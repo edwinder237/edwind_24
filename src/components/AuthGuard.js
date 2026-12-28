@@ -54,6 +54,9 @@ const AuthGuard = ({ children }) => {
     const subscription = user.subscription;
     if (!subscription) return;
 
+    // Platform owner is never locked out by billing state (decided server-side in /api/user)
+    if (subscription.ownerBypass) return;
+
     const blockedStatuses = ['canceled', 'suspended'];
     if (blockedStatuses.includes(subscription.status)) {
       window.location.href = '/subscription-inactive';

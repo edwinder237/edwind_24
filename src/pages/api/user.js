@@ -4,6 +4,7 @@ import { createHandler } from '../../lib/api/createHandler';
 import { getCurrentOrganization } from '../../lib/session/organizationSession';
 import { getOrgSubscription } from '../../lib/features/subscriptionService';
 import { getUserPermissions } from '../../lib/auth/permissionService';
+import { isPlatformOwnerRole } from '../../lib/auth/assignableRoles';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -186,6 +187,18 @@ export default createHandler({
 
     const allPermissions = [...new Set([...jwtPermissions, ...dbPermissions])];
 
+    const resolvedSubscription = subscription || (dbUnavailable
+      ? { planId: 'unknown', planName: 'Unknown', status: 'unavailable', requiresCheckout: false }
+      : { planId: 'essential', planName: 'Essential', status: 'incomplete', requiresCheckout: true }
+    );
+
+    // The platform owner is never gated by an org's billing state: no checkout wall,
+    // no inactive-subscription lock. The real status stays visible for display.
+    if (isPlatformOwnerRole(primaryRole)) {
+      resolvedSubscription.requiresCheckout = false;
+      resolvedSubscription.ownerBypass = true;
+    }
+
     const fullUser = {
       id: workosUser.id,
       workos_user_id: workosUser.id,
@@ -208,10 +221,7 @@ export default createHandler({
       createdAt: workosUser.createdAt,
       updatedAt: workosUser.updatedAt,
       directoryAttributes: {},
-      subscription: subscription || (dbUnavailable
-        ? { planId: 'unknown', planName: 'Unknown', status: 'unavailable', requiresCheckout: false }
-        : { planId: 'essential', planName: 'Essential', status: 'incomplete', requiresCheckout: true }
-      ),
+      subscription: resolvedSubscription,
       dbUnavailable,
       info: dbUser?.info || {}
     };
