@@ -1,6 +1,6 @@
 # Status
 
-Kept by pm. Last updated 2026-12-28 by the main session, at the GOMAD install.
+Kept by pm. Last updated 2026-12-28 by the main session.
 
 ## Done
 
@@ -11,15 +11,19 @@ Kept by pm. Last updated 2026-12-28 by the main session, at the GOMAD install.
 - 2026-12-28 · GOMAD v3.1 installed as a light install.
 - 2026-12-28 · The backend report is finished. It is private to the owner.
 - 2026-12-28 · The owner decided the repository stays public for now.
+- 2026-12-28 · The owner approved the GOMAD install; it is merged (pull request 5).
+- 2026-12-28 · Customers can no longer assign the platform owner role (pull request 6, M1.1). Checked, security-reviewed, merged and live: production runs `main` at `b7a58f8`.
+- 2026-12-28 · pm wrote one plan for the three streams in `docs/plan.md`, and the owner approved it.
+- 2026-12-28 · The platform owner gets through the subscription lock (pull request 7, M1.2). Checked, security-reviewed, merged with the owner's approval and live: production runs `main` at `32d3d9f`. The owner logged in and confirmed it works.
 
 ## In progress
 
-Nothing.
+- A follow-up to how role changes are saved, by the Tenancy and access session, as its next pull request.
 
 ## Next
 
-- pm completes `docs/plan.md` from the backend report.
-- M0, once the owner approves the plan.
+- Wave 1 of `docs/plan.md`: M0 (the check on every pull request and a protected `main` first), M1, M2, and M3 on its go.
+- pm creates the labels, milestones and issues for M0 to M4.
 
 ## Blocked
 
@@ -29,8 +33,7 @@ Nothing.
 
 Until the `needs-owner` label exists, these are listed here.
 
-1. Go or no-go on the first fixes the backend report asks for.
-2. Approve the GOMAD install.
-3. Approve the plan, once pm has completed it.
-4. Go or no-go on MUI step 1.
-5. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
+1. Say "go" in the Back-End session for its security fixes. It has not started.
+2. The rest is in "Waiting on the owner" in `docs/plan.md`.
+3. Go or no-go on MUI step 1.
+4. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
