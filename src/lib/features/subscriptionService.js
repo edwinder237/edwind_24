@@ -165,16 +165,28 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
         }
       } catch (verifyError) {
         if (verifyError.code === 'resource_missing') {
+          // "Not found" is NOT "canceled". Stripe never deletes live subscriptions, so a
+          // missing ID means the data was purged (test-mode retention) or the API key points
+          // at a different account/mode. Canceling here locks the whole org out with no way
+          // back in. Instead: drop the dangling ID and keep the status, so the checkout gate
+          // (requiresCheckout) asks for a new subscription — a recoverable state.
+          const missingStripeSubscriptionId = subscription.stripeSubscriptionId;
+          console.error(
+            `⚠️ [VERIFY] Stripe subscription ${missingStripeSubscriptionId} not found for org ${organizationId} — cleared stale ID, status left as "${subscription.status}"`
+          );
           const updated = await prisma.subscriptions.update({
             where: { id: subscription.id },
-            data: { status: 'canceled', canceledAt: new Date(), stripeSubscriptionId: null, stripePriceId: null },
+            data: { stripeSubscriptionId: null, stripePriceId: null },
             include: subInclude
           });
           await prisma.subscription_history.create({
             data: {
-              subscriptionId: subscription.id, eventType: 'canceled',
-              fromPlanId: subscription.planId, fromStatus: subscription.status, toStatus: 'canceled',
-              reason: 'Stripe subscription not found — marked as canceled'
+              subscriptionId: subscription.id, eventType: 'synced',
+              fromPlanId: subscription.planId, toPlanId: subscription.planId,
+              fromStatus: subscription.status, toStatus: subscription.status,
+              reason: 'Stripe subscription not found — stale Stripe ID cleared, new checkout required',
+              changedBy: 'stripe_verify', changedByRole: 'system',
+              metadata: { missingStripeSubscriptionId }
             }
           });
           subscriptionCache.delete(organizationId);
