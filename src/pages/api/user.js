@@ -87,6 +87,8 @@ export default createHandler({
     }
 
     let currentOrgId = null;
+    // True when an organization is selected but the user's live membership list has no entry for it
+    let currentOrgMembershipMissing = false;
     let currentOrgName = organizationName;
     let currentSubOrgName = dbUser?.sub_organization?.title;
     let currentSubOrgId = dbUser?.sub_organizationId;
@@ -120,13 +122,13 @@ export default createHandler({
 
           currentOrgName = currentOrg.title;
 
-          if (currentOrg.workos_org_id && memberships.length > 0) {
-            const currentOrgMembership = memberships.find(m =>
-              m.organizationId === currentOrg.workos_org_id
-            );
-            if (currentOrgMembership) {
-              primaryRole = currentOrgMembership.role?.slug || currentOrgMembership.role || 'User';
-            }
+          const currentOrgMembership = currentOrg.workos_org_id
+            ? memberships.find(m => m.organizationId === currentOrg.workos_org_id)
+            : null;
+          if (currentOrgMembership) {
+            primaryRole = currentOrgMembership.role?.slug || currentOrgMembership.role || 'User';
+          } else {
+            currentOrgMembershipMissing = true;
           }
 
           const subOrgs = await prisma.sub_organizations.findMany({
@@ -194,7 +196,9 @@ export default createHandler({
 
     // The platform owner is never gated by an org's billing state: no checkout wall,
     // no inactive-subscription lock. The real status stays visible for display.
-    if (isPlatformOwnerRole(primaryRole)) {
+    // Only when the role really is the one held in the selected organization: a role taken
+    // from another membership must not unlock the client while the API still refuses.
+    if (isPlatformOwnerRole(primaryRole) && !currentOrgMembershipMissing) {
       resolvedSubscription.requiresCheckout = false;
       resolvedSubscription.ownerBypass = true;
     }
