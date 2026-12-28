@@ -33,7 +33,7 @@ In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, pac
 | Epic | What it is | Stream | Depends on | Gates | Issues | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | Not started |
-| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 14 | 1 live, 1 in review. The rest waits on the owner's "go" in the Back-End session |
+| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 14 | 2 live, the owner's login confirmed. The rest waits on the owner's "go" in the Back-End session |
 | M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | Not started |
 | M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 1 | Waiting on the owner's go |
 | M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 14 | Not started. Its Stripe webhook item can start early |
@@ -118,7 +118,7 @@ The MUI codemods touch hundreds of screen files; the move to one data layer touc
 
 ### First merges, in order
 
-1. M1.1 is live (2026-12-28). M1.2 is in review; the owner logs in after it.
+1. M1.1 and M1.2 are live (2026-12-28), and the owner has logged in.
 2. M0.1 the check, then M0.2 protect `main`.
 3. P1 Next.js 15.5.31. A smoke check: sign in, open a project.
 4. P2 test runner.
@@ -184,7 +184,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 2. **The repository's visibility, and the private report's first actions.** The main session briefs you privately.
 3. **Approve this plan.**
 4. **Switch the three existing sessions' models** as the table says, and say "go" to the new ops and Platform eng sessions.
-5. **Log in after the platform-owner lock change merges** (M1.2), and reply "login ok".
+5. ~~Log in after the platform-owner lock change merges (M1.2).~~ Done 2026-12-28.
 6. **Name the organisations to mark billing-exempt** (M1.5), privately.
 7. **Who is on the platform-admin list** (M1.9).
 8. **Accept that every user signs in again once** after verified sessions ship (M1.6).
@@ -250,7 +250,7 @@ Each issue: what, the role that acts, done when, and its gate. "[P1]" marks a pa
 The owner gave his go for these on 2026-12-28. Detail in the private report and the Tenancy session's findings.
 
 1. **Live since 2026-12-28.** Customers can't assign the platform owner role: one shared check used by the role API, invitations, signup and onboarding. **eng** (Tenancy and access) · `needs-security` · Done when merged, with a test that the role is refused.
-2. **In review.** The platform owner gets through the subscription lock: page guard, API wrapper and user API. **eng** (Tenancy and access) · `needs-security` · Done when merged and the owner has logged in.
+2. **Live since 2026-12-28; the owner logged in and confirmed it.** The platform owner gets through the subscription lock: page guard, API wrapper and user API. **eng** (Tenancy and access) · `needs-security` · Done when merged and the owner has logged in.
 3. Add the billing-exempt column to production, by the M0.4 steps (additive; approved 2026-12-28). **ops** · Done when the column is in production and the app runs unchanged.
 4. Billing-exempt organisations: never locked, never sent to checkout, sub-accounts included. **eng** (Tenancy and access) · `needs-security` · Done when tests show an exempt organisation gets through and a normal unpaid one is still locked.
 5. Mark the platform's own organisations exempt; the owner names them privately. The console setting comes in M4.7. **ops** · `needs-owner` · Done when the owner logs in to each without checkout.

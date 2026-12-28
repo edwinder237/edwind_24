@@ -14,10 +14,11 @@ Kept by pm. Last updated 2026-12-28 by the main session.
 - 2026-12-28 · The owner approved the GOMAD install; it is merged (pull request 5).
 - 2026-12-28 · Customers can no longer assign the platform owner role (pull request 6, M1.1). Checked, security-reviewed, merged and live: production runs `main` at `b7a58f8`.
 - 2026-12-28 · pm wrote one plan for the three streams in `docs/plan.md`. It waits for the owner's approval.
+- 2026-12-28 · The platform owner gets through the subscription lock (pull request 7, M1.2). Checked, security-reviewed, merged with the owner's approval and live: production runs `main` at `32d3d9f`. The owner logged in and confirmed it works.
 
 ## In progress
 
-- The platform owner gets through the subscription lock (M1.2 in `docs/plan.md`): the code is reviewed; it is waiting to be handed over as its own pull request.
+- A follow-up to how role changes are saved, by the Tenancy and access session, as its next pull request.
 
 ## Next
 
