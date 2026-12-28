@@ -41,6 +41,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
   // Check if user has admin WorkOS role (Level 0-1)
   const isAdminUser = user?.role && ADMIN_WORKOS_ROLES.includes(user.role.toLowerCase());
 
+  // The platform owner role is managed in WorkOS only and cannot be changed from this dialog
+  const isOwnerUser = user?.role?.toLowerCase().trim() === 'owner';
+
   // Form state
   const [formData, setFormData] = useState({
     firstName: '',
@@ -292,11 +295,12 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
               value={formData.role}
               label="Role"
               onChange={handleChange('role')}
-              disabled={roleLoading || !user.workos_user_id}
+              disabled={roleLoading || !user.workos_user_id || isOwnerUser}
             >
               <MenuItem value="member">Member</MenuItem>
               <MenuItem value="admin">Admin</MenuItem>
-              <MenuItem value="owner">Owner</MenuItem>
+              {/* Owner is the platform owner role: shown read-only, never assignable here */}
+              {isOwnerUser && <MenuItem value="owner" disabled>Owner</MenuItem>}
             </Select>
           </FormControl>
         </Grid>
@@ -306,7 +310,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
             fullWidth
             variant="outlined"
             onClick={handleSaveRole}
-            disabled={loading || roleLoading || !user.workos_user_id}
+            disabled={loading || roleLoading || !user.workos_user_id || isOwnerUser}
             startIcon={roleLoading ? <CircularProgress size={16} /> : null}
             sx={{ height: '56px' }}
           >

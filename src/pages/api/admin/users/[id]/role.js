@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
+import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole, isPlatformOwnerRole } from '../../../../../lib/auth/assignableRoles';
 
 let workos;
 const getWorkOS = () => {
@@ -9,8 +10,6 @@ const getWorkOS = () => {
   }
   return workos;
 };
-
-const VALID_ROLES = ['admin', 'member', 'owner'];
 
 export default createHandler({
   scope: 'admin',
@@ -23,9 +22,11 @@ export default createHandler({
       return res.status(400).json({ error: 'Role is required' });
     }
 
-    if (!VALID_ROLES.includes(role.toLowerCase())) {
+    // 'owner' is the platform owner role and can never be assigned from here
+    const newRole = toAssignableRole(role);
+    if (!newRole) {
       return res.status(400).json({
-        error: `Invalid role. Valid roles are: ${VALID_ROLES.join(', ')}`
+        error: `Invalid role. Valid roles are: ${CUSTOMER_ASSIGNABLE_ROLES.join(', ')}`
       });
     }
 
@@ -44,6 +45,11 @@ export default createHandler({
 
     if (!subOrganizationIds.includes(targetUser.sub_organizationId)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
+    }
+
+    // The platform owner's role is managed in WorkOS only: it cannot be changed here
+    if (targetUser.organization_memberships.some(m => isPlatformOwnerRole(m.workos_role))) {
+      return res.status(403).json({ error: 'The platform owner role cannot be changed from here' });
     }
 
     if (!targetUser.workos_user_id) {
@@ -78,7 +84,7 @@ export default createHandler({
     try {
       await workosInstance.userManagement.updateOrganizationMembership(
         membershipToUpdate.id,
-        { roleSlug: role.toLowerCase() }
+        { roleSlug: newRole }
       );
     } catch (workosError) {
       console.error('WorkOS role update error:', workosError);
@@ -92,7 +98,7 @@ export default createHandler({
       await prisma.organization_memberships.updateMany({
         where: { userId: targetUser.id },
         data: {
-          workos_role: role.toLowerCase(),
+          workos_role: newRole,
           cached_at: new Date()
         }
       });
@@ -100,11 +106,11 @@ export default createHandler({
 
     return res.status(200).json({
       success: true,
-      message: `Role updated to ${role}`,
+      message: `Role updated to ${newRole}`,
       user: {
         id: targetUser.id,
         email: targetUser.email,
-        role: role.toLowerCase()
+        role: newRole
       }
     });
   }
