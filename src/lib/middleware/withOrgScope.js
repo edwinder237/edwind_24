@@ -35,6 +35,7 @@ import { WorkOS } from '@workos-inc/node';
 import { getCachedClaims } from '../auth/claimsCache.js';
 import { getCurrentOrganization, getOrganizationContext } from '../session/organizationSession.js';
 import { normalizeRole, isAdmin } from '../auth/roleNormalization.js';
+import { isPlatformOwnerRole } from '../auth/assignableRoles.js';
 import { getUserPermissions } from '../auth/permissionService.js';
 import prisma from '../prisma.js';
 import {
@@ -176,7 +177,8 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       // 4.5 Check Subscription Status
       // ============================================
-      if (!skipSubscriptionCheck) {
+      // The platform owner is never locked out by an org's billing state
+      if (!skipSubscriptionCheck && !isPlatformOwnerRole(userOrg.role)) {
         const { getOrgSubscription } = await import('../features/subscriptionService.js');
         const orgSubscription = await getOrgSubscription(currentOrgId);
         if (orgSubscription && ['canceled', 'suspended'].includes(orgSubscription.status)) {
