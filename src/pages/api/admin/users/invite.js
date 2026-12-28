@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
+import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/auth/assignableRoles';
 
 let workos;
 const getWorkOS = () => {
@@ -20,10 +21,18 @@ export default createHandler({
       select: { id: true }
     });
 
-    const { email, firstName, lastName, role = 'member', sub_organizationId, appRoleId } = req.body;
+    const { email, firstName, lastName, role: requestedRole = 'member', sub_organizationId, appRoleId } = req.body;
 
     if (!email) {
       return res.status(400).json({ error: 'Email is required' });
+    }
+
+    // 'owner' is the platform owner role and can never be granted by invitation
+    const role = toAssignableRole(requestedRole);
+    if (!role) {
+      return res.status(400).json({
+        error: `Invalid role. Valid roles are: ${CUSTOMER_ASSIGNABLE_ROLES.join(', ')}`
+      });
     }
 
     const existingUser = await prisma.user.findUnique({ where: { email } });

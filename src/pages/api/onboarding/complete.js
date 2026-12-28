@@ -5,6 +5,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
+import { toAssignableRole } from '../../../lib/auth/assignableRoles';
 
 let workos;
 const getWorkOS = () => {
@@ -233,12 +234,14 @@ export default createHandler({
     if (teamInvites && Array.isArray(teamInvites) && teamInvites.length > 0 && workosOrg) {
       for (const invite of teamInvites.slice(0, 5)) {
         if (!invite.email || !invite.email.trim()) continue;
+        // Never trust the requested role: 'owner' (platform owner) falls back to member
+        const inviteRole = toAssignableRole(invite.role) || 'member';
         try {
           const invitation = await workosInstance.userManagement.sendInvitation({
             email: invite.email.trim(),
             organizationId: workosOrg.id,
             inviterUserId: workosUserId,
-            roleSlug: invite.role || 'member',
+            roleSlug: inviteRole,
             expiresInDays: 7
           });
 
@@ -256,7 +259,7 @@ export default createHandler({
                 invitedBy: user.id,
                 invitedAt: new Date().toISOString(),
                 workos_invitation_id: invitation.id,
-                pendingRole: invite.role || 'member',
+                pendingRole: inviteRole,
                 invitedToOrganizationId: organization.id
               }
             }
