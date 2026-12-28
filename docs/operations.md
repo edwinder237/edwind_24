@@ -6,7 +6,7 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
 
 ## Code
 
-- **Repository:** `edwinder237/edwind_24` on GitHub. Public at install; the owner decides whether it stays public.
+- **Repository:** `edwinder237/edwind_24` on GitHub. Public. On 2026-12-28 the owner decided it stays public for now.
 - **Default branch:** `main`. It is not protected.
 - **Other branches:** `dev` and `dev_serve` (from before this install), and the host bot's branch behind pull request 1.
 - **How code goes in:** pull requests, merged by the main session. See `docs/decisions/`.

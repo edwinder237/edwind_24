@@ -8,7 +8,7 @@ First filled by the main session at the GOMAD install (2026-12-28), from the nam
 
 ## Keys Claude uses (network secrets)
 
-Not written while the repository is public. ops fills this in once the owner has decided the repository's visibility.
+Not written while the repository is public.
 
 | Key | Host | Lets Claude | How to cut Claude off | Renew by |
 | --- | --- | --- | --- | --- |
