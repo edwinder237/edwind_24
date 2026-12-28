@@ -2,7 +2,7 @@
 
 The source of truth for progress. Sessions read it before answering anything about progress. Kept by pm.
 
-**Draft for the owner's approval, written 2026-12-28 by pm.** It joins the plans of the three working sessions (tenancy and access, back end, front end) into one. Nothing below is built until the owner approves it, except the parts he has already given a go for, marked as such. Issues are created in GitHub only after approval.
+**Approved by the owner on 2026-12-28.** Written by pm, it joins the plans of the three working sessions (tenancy and access, back end, front end) into one. Work starts wave by wave as set out below; an item marked `needs-owner` still waits for the owner's answer.
 
 Security detail is not written here: the repository is public. Where an issue says "the private report", the detail is in the Back-End session's private report, and the main session briefs the session doing the work.
 
@@ -182,7 +182,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 
 1. **Say "go" in the Back-End session** for its security fixes (M1.6 to M1.13). It has not started.
 2. **The repository's visibility, and the private report's first actions.** The main session briefs you privately.
-3. **Approve this plan.**
+3. ~~Approve this plan.~~ Done 2026-12-28.
 4. **Switch the three existing sessions' models** as the table says, and say "go" to the new ops and Platform eng sessions.
 5. ~~Log in after the platform-owner lock change merges (M1.2).~~ Done 2026-12-28.
 6. **Name the organisations to mark billing-exempt** (M1.5), privately.
