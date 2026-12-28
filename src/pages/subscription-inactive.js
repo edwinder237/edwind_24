@@ -29,7 +29,7 @@ const SubscriptionInactivePage = () => {
   useEffect(() => {
     if (!user) return;
     const activeStatuses = ['active', 'trialing'];
-    if (activeStatuses.includes(user.subscription?.status)) {
+    if (user.subscription?.ownerBypass || activeStatuses.includes(user.subscription?.status)) {
       router.push('/');
     }
   }, [user, router]);
