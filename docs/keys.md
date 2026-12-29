@@ -40,6 +40,6 @@ None recorded. Whether any of these has a 1Password copy has not been checked.
 
 ## To do for ops
 
-- Compare the names the code reads (`process.env.…`) with the names set on the host, and report the differences to the main session.
+- ~~Compare the names the code reads (`process.env.…`) with the names set on the host, and report the differences to the main session.~~ Done 2026-12-29 (M0.7, #16): reported privately. Once the main session agrees the names, this file lists them.
 - Decide which variables should be production only. GOMAD's default is production only and Sensitive.
 - Record a renewal date for each key that expires.
