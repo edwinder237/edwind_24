@@ -9,7 +9,8 @@ import {
   buildStateCookie,
   buildClearStateCookie,
   readStateCookie,
-  checkSignInReturn
+  checkSignInReturn,
+  describeSignInReturn
 } from '../../src/lib/auth/signInState.js';
 
 const DEV = { env: { NODE_ENV: 'development' } };
@@ -124,4 +125,44 @@ test('following the decisions, a sign-in takes at most one extra hop', () => {
   // If the browser kept no cookie, the marked state arrives alone: stop, never a third attempt.
   decision = checkSignInReturn({ cookieState: null, queryState: second });
   assert.equal(decision, 'stop');
+});
+
+test('someone who starts on one address and returns on another takes one extra hop and gets in', () => {
+  // The state cookie was set on the first address, so the second address sees the state but no cookie.
+  const startedElsewhere = createSignInState();
+  assert.equal(checkSignInReturn({ cookieState: null, queryState: startedElsewhere }), 'retry');
+
+  // The fresh sign-in is started on the address they returned to, where the cookie now lives.
+  const second = createSignInState({ retry: true });
+  assert.equal(checkSignInReturn({ cookieState: second, queryState: second }), 'match');
+});
+
+test('two tabs: the tab whose state was replaced takes one extra hop and gets in', () => {
+  const firstTab = createSignInState();
+  const secondTab = createSignInState(); // started later: the one cookie now holds this
+
+  assert.equal(checkSignInReturn({ cookieState: secondTab, queryState: firstTab }), 'retry');
+  assert.equal(checkSignInReturn({ cookieState: secondTab, queryState: secondTab }), 'match');
+
+  const again = createSignInState({ retry: true });
+  assert.equal(checkSignInReturn({ cookieState: again, queryState: again }), 'match');
+});
+
+test('the reason written to the log names the situation and never a value', () => {
+  const mine = createSignInState();
+  const theirs = createSignInState();
+
+  assert.equal(describeSignInReturn({ cookieState: null, queryState: undefined }), 'no state and no cookie');
+  assert.equal(describeSignInReturn({ cookieState: mine, queryState: undefined }), 'no state');
+  assert.equal(describeSignInReturn({ cookieState: mine, queryState: '' }), 'no state');
+  assert.equal(describeSignInReturn({ cookieState: null, queryState: theirs }), 'no cookie');
+  assert.equal(describeSignInReturn({ cookieState: mine, queryState: theirs }), 'different state');
+  assert.equal(describeSignInReturn({ cookieState: mine, queryState: 'made-up.r' }), 'state not made here');
+  assert.equal(describeSignInReturn({ cookieState: mine, queryState: [mine, theirs] }), 'state not made here');
+  assert.equal(describeSignInReturn(), 'no state and no cookie');
+
+  const allowed = new Set(['no state and no cookie', 'no cookie', 'no state', 'state not made here', 'different state']);
+  for (const input of [{ cookieState: mine, queryState: theirs }, { cookieState: 'x', queryState: '<script>' }, { cookieState: null, queryState: `${theirs}\nforged log line` }]) {
+    assert.ok(allowed.has(describeSignInReturn(input)));
+  }
 });

@@ -147,3 +147,31 @@ export function checkSignInReturn({ cookieState, queryState } = {}) {
 
   return 'retry';
 }
+
+/**
+ * Says, in a few fixed words and without any value, why a return did not match.
+ * For the log line written when a fresh sign-in is started or a sign-in is refused.
+ *
+ * @param {Object} input
+ * @param {string|null} input.cookieState - From readStateCookie
+ * @param {unknown} input.queryState - The `state` value in the address
+ * @returns {'no state and no cookie'|'no cookie'|'no state'|'state not made here'|'different state'}
+ */
+export function describeSignInReturn({ cookieState, queryState } = {}) {
+  const hasCookie = isSignInState(cookieState);
+  const hasState = queryState !== undefined && queryState !== null && queryState !== '';
+
+  if (!hasState && !hasCookie) {
+    return 'no state and no cookie';
+  }
+  if (!hasState) {
+    return 'no state';
+  }
+  if (!isSignInState(queryState)) {
+    return 'state not made here';
+  }
+  if (!hasCookie) {
+    return 'no cookie';
+  }
+  return 'different state';
+}

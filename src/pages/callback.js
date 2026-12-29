@@ -7,7 +7,7 @@ import { buildAndCacheClaims } from '../lib/auth/claimsManager';
 import { encrypt } from '../lib/crypto/index.js';
 import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
-import { checkSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
+import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
@@ -67,12 +67,16 @@ export async function getServerSideProps(context) {
 
     // Complete the sign-in only if this browser started it: the state in the address
     // must equal the one in the cookie. The code is not used otherwise.
-    const returnCheck = checkSignInReturn({
+    const signInReturn = {
       cookieState: readStateCookie(context.req.headers.cookie),
       queryState: context.query.state
-    });
+    };
+    const returnCheck = checkSignInReturn(signInReturn);
 
     if (returnCheck === 'retry') {
+      // One line, no values, so it can be seen how often this happens
+      console.info(`[sign-in] Return did not match a sign-in started here (${describeSignInReturn(signInReturn)}); starting a fresh sign-in.`);
+
       // Start a fresh sign-in from here, once. A sign-in the provider started by itself
       // (an accepted invitation, for example) comes straight back, this time with our state.
       const { url, cookie } = startSignIn({ retry: true });
@@ -86,6 +90,7 @@ export async function getServerSideProps(context) {
     }
 
     if (returnCheck !== 'match') {
+      console.warn(`[sign-in] Second attempt did not match either (${describeSignInReturn(signInReturn)}); sign-in refused.`);
       context.res.setHeader('Set-Cookie', buildClearStateCookie());
       return {
         redirect: {
