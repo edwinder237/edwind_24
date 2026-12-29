@@ -1,8 +1,11 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { buildClearSessionCookies } from '../../../lib/auth/sessionIdentity.js';
+import { safeReturnPath } from '../../../lib/auth/returnPath.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
+
+const DEFAULT_RETURN_PATH = '/auth/post-logout';
 
 export default createHandler({
   scope: 'public',
@@ -10,10 +13,10 @@ export default createHandler({
     try {
       // Set by the session check from the verified session
       const sessionId = req.cookies.workos_session_id;
-      const customReturnTo = req.query.returnTo;
+      // Only a path on this site is accepted as the place to land afterwards
+      const returnPath = safeReturnPath(req.query.returnTo, DEFAULT_RETURN_PATH);
       const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:8081';
-      const defaultReturnTo = `${baseUrl}/auth/post-logout`;
-      const returnTo = customReturnTo ? `${baseUrl}${customReturnTo}` : defaultReturnTo;
+      const returnTo = `${baseUrl}${returnPath}`;
 
       res.setHeader('Set-Cookie', buildClearSessionCookies());
 
@@ -24,12 +27,12 @@ export default createHandler({
         });
         res.redirect(302, logoutUrl);
       } else {
-        res.redirect(302, customReturnTo || '/auth/post-logout');
+        res.redirect(302, returnPath);
       }
     } catch (error) {
       console.error('Logout error:', error);
       res.setHeader('Set-Cookie', buildClearSessionCookies());
-      res.redirect(302, '/auth/post-logout');
+      res.redirect(302, DEFAULT_RETURN_PATH);
     }
   }
 });

@@ -115,3 +115,50 @@ test('sign-in and signup issue the signed session', () => {
     assert.match(read(path), /buildSessionCookie\(\{ userId: \w+\.id, sessionId, permissions: jwtPermissions \}\)/, path);
   }
 });
+
+test('sign-out only ever lands on this site', () => {
+  const source = read('src/pages/api/auth/logout.js');
+  assert.match(source, /safeReturnPath\(req\.query\.returnTo, DEFAULT_RETURN_PATH\)/);
+
+  // Every redirect target is the checked path, the fixed default, or the provider's sign-out address.
+  const targets = [...source.matchAll(/res\.redirect\(302, ([^)]+)\)/g)].map((match) => match[1]);
+  assert.deepEqual(targets.sort(), ['DEFAULT_RETURN_PATH', 'logoutUrl', 'returnPath']);
+  assert.ok(!/req\.query\.returnTo(?!, DEFAULT_RETURN_PATH\))/.test(source), 'the raw returnTo value must not be used');
+});
+
+test('a sign-in that fails lands on a page that exists and explains it', () => {
+  const callback = read('src/pages/callback.js');
+  const destinations = [...callback.matchAll(/destination: ([^,\n]+),/g)].map((match) => match[1]);
+
+  for (const destination of destinations) {
+    assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'"].includes(destination), `unexpected destination ${destination}`);
+  }
+  assert.match(callback, /const SIGN_IN_FAILED_PATH = '\/\?error=authentication_failed';/);
+  assert.match(callback, /needsOnboarding \? '\/onboarding' : '\/projects'/);
+
+  // The pages those addresses point at exist, and the home page has a notice for each error it can be sent.
+  for (const page of ['src/pages/index.js', 'src/pages/onboarding.js', 'src/pages/projects/index.js']) {
+    assert.doesNotThrow(() => statSync(join(root, page)), `${page} is missing`);
+  }
+  const home = read('src/pages/index.js');
+  for (const code of ['account_inactive', 'authentication_failed']) {
+    assert.match(home, new RegExp(`${code}: '`), `the home page has no notice for ${code}`);
+  }
+});
+
+test('no API route lets a shared cache keep its answer, except public pricing', () => {
+  const allowedPublic = new Set(['src/pages/api/public/plans.js']);
+
+  for (const path of apiRoutes) {
+    const source = read(path);
+    const cacheHeaders = [...source.matchAll(/['"`]Cache-Control['"`]\s*,\s*(['"`])([^'"`]*)\1/gi)].map((match) => match[2]);
+
+    for (const value of cacheHeaders) {
+      if (allowedPublic.has(path)) {
+        continue;
+      }
+      assert.match(value, /\bprivate\b/, `${path} sends "${value}": answers behind sign-in must be private`);
+      assert.ok(!/s-maxage|\bpublic\b/.test(value), `${path} sends "${value}": no shared caching behind sign-in`);
+    }
+  }
+});
