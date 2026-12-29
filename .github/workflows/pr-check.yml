@@ -1,0 +1,46 @@
+# Runs on every pull request into main. Uses no secrets: the build passes without them.
+# Node and pnpm match what the host's production build uses (see its build log).
+name: PR check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-check:
+    name: pr-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Frozen install
+        run: pnpm install --frozen-lockfile
+
+      - name: Full build
+        run: npm run build
+
+      - name: API route lint
+        run: bash scripts/lint-api-routes.sh
+
+      - name: Unit tests
+        run: node --test tests/unit/*.test.mjs
