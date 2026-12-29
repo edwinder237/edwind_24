@@ -2,6 +2,7 @@ import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole, isPlatformOwnerRole } from '../../../../../lib/auth/assignableRoles';
+import { findMembershipForOrganization, anyMembershipIsPlatformOwner } from '../../../../../lib/auth/workosMemberships';
 
 let workos;
 const getWorkOS = () => {
@@ -14,7 +15,7 @@ const getWorkOS = () => {
 export default createHandler({
   scope: 'admin',
   PUT: async (req, res) => {
-    const { subOrganizationIds } = req.orgContext;
+    const { subOrganizationIds, organizationId, workosOrgId } = req.orgContext;
     const { id } = req.query;
     const { role } = req.body;
 
@@ -58,16 +59,21 @@ export default createHandler({
       });
     }
 
+    if (!workosOrgId) {
+      return res.status(400).json({
+        error: 'Organization is not linked to WorkOS. Please contact support.'
+      });
+    }
+
     const workosInstance = getWorkOS();
 
-    let membershipToUpdate = null;
+    let memberships;
     try {
-      const memberships = await workosInstance.userManagement.listOrganizationMemberships({
-        userId: targetUser.workos_user_id
+      const response = await workosInstance.userManagement.listOrganizationMemberships({
+        userId: targetUser.workos_user_id,
+        limit: 100
       });
-      if (memberships.data?.length > 0) {
-        membershipToUpdate = memberships.data[0];
-      }
+      memberships = response.data || [];
     } catch (err) {
       console.error('Error fetching WorkOS memberships:', err);
       return res.status(500).json({
@@ -75,9 +81,17 @@ export default createHandler({
       });
     }
 
+    // Same rule as above, checked against the live WorkOS list rather than the cached copy
+    if (anyMembershipIsPlatformOwner(memberships)) {
+      return res.status(403).json({ error: 'The platform owner role cannot be changed from here' });
+    }
+
+    // Only the membership in the caller's organization is changed
+    const membershipToUpdate = findMembershipForOrganization(memberships, workosOrgId);
+
     if (!membershipToUpdate) {
       return res.status(400).json({
-        error: 'User does not have any organization memberships in WorkOS'
+        error: 'User is not a member of this organization in WorkOS'
       });
     }
 
@@ -96,7 +110,7 @@ export default createHandler({
 
     if (targetUser.organization_memberships.length > 0) {
       await prisma.organization_memberships.updateMany({
-        where: { userId: targetUser.id },
+        where: { userId: targetUser.id, organizationId },
         data: {
           workos_role: newRole,
           cached_at: new Date()
