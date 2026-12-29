@@ -173,13 +173,15 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
    * The row this subscription may change, or the reason there is none.
    * A subscription only ever changes the row that holds it. An organization
    * named in metadata is used only to attach a live subscription to a row
-   * that holds none and belongs to the same Stripe customer.
+   * that holds none and belongs to the same Stripe customer. The organization
+   * is read from the subscription Stripe returned; the checkout session's own
+   * metadata is only a fallback.
    */
-  async function findRow(subscription, organizationIdHint) {
+  async function findRow(subscription, organizationIdFallback) {
     const held = await db.subscriptions.findFirst({ where: { stripeSubscriptionId: subscription.id } });
     if (held) return { row: held };
 
-    const organizationId = organizationIdHint || subscription.metadata?.organizationId;
+    const organizationId = subscription.metadata?.organizationId || organizationIdFallback;
     if (!organizationId) return { reason: 'no_matching_row' };
 
     const candidate = await db.subscriptions.findUnique({ where: { organizationId } });
@@ -233,11 +235,11 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     return true;
   }
 
-  async function syncSubscription(event, subscriptionId, organizationIdHint) {
+  async function syncSubscription(event, subscriptionId, organizationIdFallback) {
     const subscription = await currentSubscription(subscriptionId);
     if (!subscription) return ignored('subscription_not_found_in_stripe');
 
-    const found = await findRow(subscription, organizationIdHint);
+    const found = await findRow(subscription, organizationIdFallback);
     if (!found.row) return ignored(found.reason);
     const row = found.row;
 
@@ -288,7 +290,7 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     if (SUBSCRIPTION_EVENTS.includes(type)) {
       const subscriptionId = stripeId(object);
       if (!subscriptionId) return ignored('no_subscription_reference');
-      return syncSubscription(event, subscriptionId, object?.metadata?.organizationId);
+      return syncSubscription(event, subscriptionId, null);
     }
 
     if (INVOICE_EVENTS.includes(type)) {

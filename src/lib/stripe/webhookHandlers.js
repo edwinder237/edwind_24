@@ -14,7 +14,7 @@ import { createWebhookProcessor } from './webhookProcessor.js';
 import { WEBHOOK_STRIPE_API_VERSION } from './stripeShapes.js';
 
 // Shorter than the route's run time, so a slow Stripe call ends in a retry, not a cut-off
-const STRIPE_REQUEST_TIMEOUT_MS = 8000;
+const STRIPE_REQUEST_TIMEOUT_MS = 5000;
 
 const processor = createWebhookProcessor({
   db: prisma,

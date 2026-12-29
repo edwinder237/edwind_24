@@ -167,6 +167,45 @@ test('a completed checkout attaches a live subscription to a row that holds none
   assert.equal(state.history[0].toPlanId, 'professional');
 });
 
+test('the organization is read from the subscription Stripe returns, not from the event', async () => {
+  const { processor, state } = setup({
+    rows: [
+      subscriptionRow({ id: 1, organizationId: 'org-1', stripeSubscriptionId: null }),
+      subscriptionRow({ id: 2, organizationId: 'org-2', stripeSubscriptionId: null })
+    ],
+    stripe: { sub_x: stripeSubscription({ metadata: { organizationId: 'org-1' } }) }
+  });
+
+  // The copies inside the events name another organization
+  await processor.processEvent(
+    event('customer.subscription.created', { id: 'sub_x', metadata: { organizationId: 'org-2' } })
+  );
+  await processor.processEvent(
+    event('checkout.session.completed', { id: 'cs_1', subscription: 'sub_x', metadata: { organizationId: 'org-2' } })
+  );
+
+  assert.equal(state.rows[0].stripeSubscriptionId, 'sub_x');
+  assert.equal(state.rows[1].stripeSubscriptionId, null);
+});
+
+test('the checkout session names the organization only when the subscription does not', async () => {
+  const { processor, state } = setup({
+    rows: [subscriptionRow({ stripeSubscriptionId: null })],
+    stripe: { sub_x: stripeSubscription({ metadata: {} }) }
+  });
+
+  const fromSubscriptionEvent = await processor.processEvent(
+    event('customer.subscription.created', { id: 'sub_x', metadata: { organizationId: 'org-1' } })
+  );
+  assert.equal(fromSubscriptionEvent.reason, 'no_matching_row');
+  assert.equal(state.rows[0].stripeSubscriptionId, null);
+
+  await processor.processEvent(
+    event('checkout.session.completed', { id: 'cs_1', subscription: 'sub_x', metadata: { organizationId: 'org-1' } })
+  );
+  assert.equal(state.rows[0].stripeSubscriptionId, 'sub_x');
+});
+
 test('a subscription is not attached when the customer differs', async () => {
   const { processor, state } = setup({
     rows: [subscriptionRow({ stripeSubscriptionId: null, stripeCustomerId: 'cus_other' })],
