@@ -59,9 +59,14 @@ test('nothing but the session check decides identity outside the API routes', ()
     }
   }
 
-  // Pages render in the browser; none reads cookies on the server.
+  // Pages render in the browser; none reads cookies on the server. The one exception is the sign-in
+  // callback, which reads the sign-in state cookie (not an identity) through its own reader.
   for (const path of pageFiles) {
-    const source = read(path);
+    let source = read(path);
+    if (path === 'src/pages/callback.js') {
+      assert.equal((source.match(/headers\.cookie/g) || []).length, 1, 'the callback may read the cookie header once, for the sign-in state');
+      source = source.replace('readStateCookie(context.req.headers.cookie)', '');
+    }
     assert.ok(!/req\.cookies|headers\.cookie|getInitialProps/.test(source), `${path} reads cookies on the server: route it through attachVerifiedIdentity`);
   }
 });
@@ -131,7 +136,8 @@ test('a sign-in that fails lands on a page that exists and explains it', () => {
   const destinations = [...callback.matchAll(/destination: ([^,\n]+),/g)].map((match) => match[1]);
 
   for (const destination of destinations) {
-    assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'"].includes(destination), `unexpected destination ${destination}`);
+    // `url` is the identity provider's address, built by startSignIn for the one extra attempt.
+    assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'", 'url'].includes(destination), `unexpected destination ${destination}`);
   }
   assert.match(callback, /const SIGN_IN_FAILED_PATH = '\/\?error=authentication_failed';/);
   assert.match(callback, /needsOnboarding \? '\/onboarding' : '\/projects'/);
@@ -189,4 +195,37 @@ test('no answer behind sign-in can be kept by a shared cache, however the header
 
   // The allowed route really is the public pricing answer, and still says so.
   assert.match(read('src/pages/api/public/plans.js'), /scope: 'public'/);
+});
+
+test('the callback decides whether to complete a sign-in before it uses the code', () => {
+  const callback = read('src/pages/callback.js');
+
+  const check = callback.indexOf('checkSignInReturn(');
+  const guard = callback.indexOf("if (returnCheck !== 'match')");
+  const exchange = callback.indexOf('authenticateWithCode(');
+
+  assert.ok(check > 0 && guard > check && exchange > guard, 'the state check and its guard must come before the code exchange');
+  assert.equal((callback.match(/authenticateWithCode\(/g) || []).length, 1);
+
+  // Both early exits return before the exchange.
+  const beforeExchange = callback.slice(check, exchange);
+  assert.match(beforeExchange, /if \(returnCheck === 'retry'\) \{[\s\S]*?startSignIn\(\{ retry: true \}\)[\s\S]*?return \{/);
+  assert.match(beforeExchange, /if \(returnCheck !== 'match'\) \{[\s\S]*?return \{/);
+});
+
+test('every sign-in this app starts goes through the one helper that sets the state', () => {
+  for (const path of ['src/pages/api/auth/signin-url.js', 'src/pages/api/auth/login.js']) {
+    const source = read(path);
+    assert.match(source, /startSignIn\(\)/, `${path} should start the sign-in with startSignIn()`);
+    assert.match(source, /appendSetCookie\(res, \[cookie\]\)/, `${path} should send the state cookie`);
+  }
+
+  // Nothing else builds the provider's sign-in address, and no state is made from a weak source.
+  for (const path of sourceFiles) {
+    const source = read(path);
+    if (path !== 'src/lib/auth/signInStart.js') {
+      assert.ok(!/getAuthorizationUrl\(/.test(source), `${path} builds a sign-in address itself: use startSignIn`);
+    }
+    assert.ok(!/state:\s*['"`][^'"`]*['"`]\s*\+\s*Math\.random/.test(source), `${path} makes a state from Math.random`);
+  }
 });

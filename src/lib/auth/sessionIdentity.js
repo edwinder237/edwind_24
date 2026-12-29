@@ -127,7 +127,13 @@ export function buildClearSessionCookies(options = {}) {
   return [`${SESSION_COOKIE_NAME}=${cookieAttributes(0, env)}`, ...buildClearLegacyCookies(options)];
 }
 
-function appendSetCookie(res, cookies) {
+/**
+ * Adds Set-Cookie values to a response without dropping the ones already on it.
+ *
+ * @param {Object} res - Response
+ * @param {string[]} cookies - Set-Cookie values
+ */
+export function appendSetCookie(res, cookies) {
   if (!res || typeof res.setHeader !== 'function') {
     return;
   }

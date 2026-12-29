@@ -1,0 +1,127 @@
+// Run with: node --test tests/unit/signInState.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STATE_MAX_AGE_SECONDS,
+  stateCookieName,
+  createSignInState,
+  isSignInState,
+  buildStateCookie,
+  buildClearStateCookie,
+  readStateCookie,
+  checkSignInReturn
+} from '../../src/lib/auth/signInState.js';
+
+const DEV = { env: { NODE_ENV: 'development' } };
+const PROD = { env: { NODE_ENV: 'production' } };
+
+test('each state is new, long and of a fixed shape', () => {
+  const states = new Set(Array.from({ length: 500 }, () => createSignInState()));
+  assert.equal(states.size, 500);
+  for (const state of states) {
+    assert.match(state, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(isSignInState(state), true);
+  }
+
+  const retry = createSignInState({ retry: true });
+  assert.match(retry, /^[A-Za-z0-9_-]{43}\.r$/);
+  assert.equal(isSignInState(retry), true);
+});
+
+test('values that are not states are recognised as such', () => {
+  for (const value of [undefined, null, '', 'short', 'x'.repeat(43) + '.x', 'x'.repeat(44), `${'x'.repeat(43)}.r.r`, 'a b'.repeat(15), 42, {}, ['x'.repeat(43)], `${'x'.repeat(42)};`]) {
+    assert.equal(isSignInState(value), false, JSON.stringify(value)?.slice(0, 30));
+  }
+});
+
+test('the cookie is HttpOnly, ten minutes, same-site Lax, and host-bound in production', () => {
+  const state = createSignInState();
+
+  assert.equal(stateCookieName(DEV.env), 'edbahn_signin_state');
+  assert.equal(buildStateCookie(state, DEV), `edbahn_signin_state=${state}; HttpOnly; Path=/; Max-Age=${STATE_MAX_AGE_SECONDS}; SameSite=Lax`);
+
+  assert.equal(stateCookieName(PROD.env), '__Host-edbahn_signin_state');
+  assert.equal(buildStateCookie(state, PROD), `__Host-edbahn_signin_state=${state}; HttpOnly; Path=/; Max-Age=${STATE_MAX_AGE_SECONDS}; SameSite=Lax; Secure`);
+
+  assert.equal(buildClearStateCookie(PROD), '__Host-edbahn_signin_state=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax; Secure');
+  assert.throws(() => buildStateCookie('not-a-state', DEV), /valid state/);
+});
+
+test('the cookie is read back only when exactly one well-formed value is present', () => {
+  const state = createSignInState();
+  const other = createSignInState();
+
+  assert.equal(readStateCookie(`a=b; edbahn_signin_state=${state}; c=d`, DEV), state);
+  assert.equal(readStateCookie(` edbahn_signin_state = ${state} `, DEV), state);
+  assert.equal(readStateCookie([`a=b`, `edbahn_signin_state=${state}`], DEV), state);
+  assert.equal(readStateCookie(`edbahn_signin_state=${state}; edbahn_signin_state=${state}`, DEV), state);
+
+  // Two different values, a malformed one, another name, or nothing at all: no state.
+  assert.equal(readStateCookie(`edbahn_signin_state=${state}; edbahn_signin_state=${other}`, DEV), null);
+  assert.equal(readStateCookie('edbahn_signin_state=tampered', DEV), null);
+  assert.equal(readStateCookie(`Edbahn_Signin_State=${state}`, DEV), null);
+  assert.equal(readStateCookie(`xedbahn_signin_state=${state}`, DEV), null);
+  assert.equal(readStateCookie('', DEV), null);
+  assert.equal(readStateCookie(undefined, DEV), null);
+
+  // In production only the host-bound name counts.
+  assert.equal(readStateCookie(`edbahn_signin_state=${state}`, PROD), null);
+  assert.equal(readStateCookie(`__Host-edbahn_signin_state=${state}`, PROD), state);
+});
+
+test('a return that matches the cookie completes the sign-in', () => {
+  const state = createSignInState();
+  assert.equal(checkSignInReturn({ cookieState: state, queryState: state }), 'match');
+
+  const retry = createSignInState({ retry: true });
+  assert.equal(checkSignInReturn({ cookieState: retry, queryState: retry }), 'match');
+});
+
+test('a first return that does not match starts one fresh sign-in', () => {
+  const mine = createSignInState();
+  const theirs = createSignInState();
+
+  const cases = [
+    { cookieState: null, queryState: undefined }, // the provider started it: no state of ours anywhere
+    { cookieState: null, queryState: theirs }, // a link carrying someone else's state, no cookie here
+    { cookieState: mine, queryState: theirs }, // a link carrying someone else's state, our own sign-in in progress
+    { cookieState: mine, queryState: undefined },
+    { cookieState: mine, queryState: '' },
+    { cookieState: mine, queryState: [mine] }, // state given twice in the address
+    { cookieState: mine, queryState: `${mine}x` },
+    { cookieState: mine, queryState: mine.slice(0, -1) },
+    { cookieState: 'tampered', queryState: 'tampered' }, // equal, but not states made here
+    {}
+  ];
+
+  for (const input of cases) {
+    assert.equal(checkSignInReturn(input), 'retry', JSON.stringify(input).slice(0, 80));
+  }
+  assert.equal(checkSignInReturn(), 'retry');
+});
+
+test('a second attempt that still does not match stops', () => {
+  const retry = createSignInState({ retry: true });
+  const otherRetry = createSignInState({ retry: true });
+
+  assert.equal(checkSignInReturn({ cookieState: null, queryState: retry }), 'stop');
+  assert.equal(checkSignInReturn({ cookieState: otherRetry, queryState: retry }), 'stop');
+  assert.equal(checkSignInReturn({ cookieState: createSignInState(), queryState: retry }), 'stop');
+  // A made-up marker can only ever stop a sign-in, never complete one.
+  assert.equal(checkSignInReturn({ cookieState: null, queryState: 'anything.r' }), 'stop');
+});
+
+test('following the decisions, a sign-in takes at most one extra hop', () => {
+  // The provider starts a sign-in by itself: no cookie, no state.
+  let decision = checkSignInReturn({ cookieState: null, queryState: undefined });
+  assert.equal(decision, 'retry');
+
+  // We start again with a marked state; the provider returns it, and the cookie holds it.
+  const second = createSignInState({ retry: true });
+  decision = checkSignInReturn({ cookieState: second, queryState: second });
+  assert.equal(decision, 'match');
+
+  // If the browser kept no cookie, the marked state arrives alone: stop, never a third attempt.
+  decision = checkSignInReturn({ cookieState: null, queryState: second });
+  assert.equal(decision, 'stop');
+});
