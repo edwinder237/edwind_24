@@ -127,27 +127,12 @@ export async function getServerSideProps(context) {
 
       // Block inactive users from logging in (but not pending invites — they were just activated above)
       if (existingUser && existingUser.isActive === false) {
-        // No session is issued. End the WorkOS session too, then land on the home page with the notice.
+        // No session is issued: clear any session cookies and land on the home page with the notice.
         context.res.setHeader('Set-Cookie', buildClearSessionCookies());
-
-        const inactiveReturnPath = '/?error=account_inactive';
-        let destination = inactiveReturnPath;
-        if (sessionId) {
-          try {
-            const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:8081';
-            destination = workosInstance.userManagement.getLogoutUrl({
-              sessionId,
-              returnTo: `${baseUrl}${inactiveReturnPath}`
-            });
-          } catch (logoutUrlError) {
-            // Fall back to the home page: the account still gets no session
-            console.error('Error building the sign-out address:', logoutUrlError);
-          }
-        }
 
         return {
           redirect: {
-            destination,
+            destination: '/?error=account_inactive',
             permanent: false,
           },
         };

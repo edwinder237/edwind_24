@@ -225,6 +225,18 @@ export function withVerifiedIdentity(handler, options = {}) {
 }
 
 /**
+ * The signed-in user's id, or null. Reads the verified session only, so a
+ * request that has not been through attachVerifiedIdentity identifies no one.
+ *
+ * @param {Object} req - Request
+ * @returns {string|null}
+ */
+export function getVerifiedUserId(req) {
+  const userId = req && req.auth ? req.auth.userId : null;
+  return typeof userId === 'string' && userId.length > 0 ? userId : null;
+}
+
+/**
  * Permissions the identity provider granted when the caller signed in.
  * Empty when the caller is not signed in.
  *

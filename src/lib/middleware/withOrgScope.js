@@ -37,7 +37,7 @@ import { getCurrentOrganization, getOrganizationContext } from '../session/organ
 import { normalizeRole, isAdmin } from '../auth/roleNormalization.js';
 import { isPlatformOwnerRole } from '../auth/assignableRoles.js';
 import { getUserPermissions } from '../auth/permissionService.js';
-import { buildClearSessionCookies } from '../auth/sessionIdentity.js';
+import { buildClearSessionCookies, getVerifiedUserId } from '../auth/sessionIdentity.js';
 import prisma from '../prisma.js';
 import {
   NoOrganizationError,
@@ -78,8 +78,8 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       // 1. Authentication Check
       // ============================================
-      // Set by the session check in createHandler, from the verified session only
-      const workosUserId = req.cookies?.workos_user_id;
+      // From the verified session only (set by the session check in createHandler)
+      const workosUserId = getVerifiedUserId(req);
 
       if (!allowPublic && !workosUserId) {
         throw new UnauthorizedError('Authentication required');

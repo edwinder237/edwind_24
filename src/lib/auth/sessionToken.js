@@ -36,7 +36,7 @@ const KEY_INFO = 'session-token-v1';
 
 let cachedKey = null;
 let cachedKeySecret = null;
-let warnedAboutFallback = false;
+let announcedKeySource = false;
 
 /**
  * Picks the secret the signing key is derived from.
@@ -73,9 +73,14 @@ function getSigningKey(env) {
     return cachedKey;
   }
 
-  if (resolved.source !== 'WORKOS_COOKIE_PASSWORD' && !warnedAboutFallback && env === process.env) {
-    warnedAboutFallback = true;
-    console.warn('[session] No dedicated session secret of 32+ characters is set; using the fallback secret.');
+  // Say once per process which variable the key comes from (the name only, never the value).
+  if (!announcedKeySource && env === process.env) {
+    announcedKeySource = true;
+    if (resolved.source === 'WORKOS_COOKIE_PASSWORD') {
+      console.info('[session] Signing key derived from WORKOS_COOKIE_PASSWORD.');
+    } else {
+      console.warn(`[session] WORKOS_COOKIE_PASSWORD is missing or shorter than ${MIN_SECRET_LENGTH} characters; signing key derived from ${resolved.source}.`);
+    }
   }
 
   cachedKey = Buffer.from(crypto.hkdfSync('sha256', resolved.secret, KEY_SALT, KEY_INFO, 32));
@@ -135,6 +140,10 @@ export function createSessionToken({ userId, sessionId = null, permissions = [] 
     throw new Error('Session signing key is not configured');
   }
 
+  if (typeof now !== 'number' || !Number.isFinite(now)) {
+    throw new Error('Cannot create a session without a valid time');
+  }
+
   if (typeof userId !== 'string' || !ID_PATTERN.test(userId)) {
     throw new Error('Cannot create a session without a valid user id');
   }
@@ -170,6 +179,11 @@ export function createSessionToken({ userId, sessionId = null, permissions = [] 
  */
 export function verifySessionToken(token, { now = Date.now(), env = process.env } = {}) {
   if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
+    return null;
+  }
+
+  // Without a real clock reading the expiry cannot be checked, so nothing verifies.
+  if (typeof now !== 'number' || !Number.isFinite(now)) {
     return null;
   }
 

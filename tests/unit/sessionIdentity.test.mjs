@@ -10,7 +10,8 @@ import {
   buildSessionCookie,
   buildClearSessionCookies,
   buildClearLegacyCookies,
-  getSessionPermissions
+  getSessionPermissions,
+  getVerifiedUserId
 } from '../../src/lib/auth/sessionIdentity.js';
 
 // Made-up secret, used by these tests only.
@@ -192,6 +193,92 @@ test('other cookies pass through unchanged', () => {
   assert.equal(req.cookies.__csrf, 'token123');
   assert.equal(req.cookies.theme, 'dark');
   assert.ok(req.headers.cookie.startsWith('edwind_current_org=abc%3D%3D; __csrf=token123; '));
+});
+
+test('cookies the framework already parsed from the browser are replaced, not kept', () => {
+  // As the framework hands it over: req.cookies already holds what the browser sent.
+  const plain = request(`workos_user_id=${ALICE}; workos_session_id=session_forged`);
+  plain.cookies = { workos_user_id: ALICE, workos_session_id: 'session_forged', workos_access_token: 'a.b.c' };
+  attachVerifiedIdentity(plain, response(), OPTIONS);
+  assert.deepEqual(plain.cookies, {});
+
+  // And as a lazy property that parses on first read, the way the framework defines it.
+  const lazy = request(`workos_user_id=${ALICE}; ${SESSION_COOKIE_NAME}=${sessionFor(BOB)}`);
+  Object.defineProperty(lazy, 'cookies', {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const value = { workos_user_id: ALICE };
+      Object.defineProperty(lazy, 'cookies', { configurable: true, enumerable: true, writable: true, value });
+      return value;
+    },
+    set(value) {
+      Object.defineProperty(lazy, 'cookies', { configurable: true, enumerable: true, writable: true, value });
+    }
+  });
+  assert.equal(lazy.cookies.workos_user_id, ALICE); // read before the check, as other code might
+  attachVerifiedIdentity(lazy, response(), OPTIONS);
+  assert.equal(lazy.cookies.workos_user_id, BOB);
+  assert.equal(lazy.auth.userId, BOB);
+});
+
+test('the rewritten header reads the same through the framework parser as through req.cookies', async (t) => {
+  let parse;
+  try {
+    const { createRequire } = await import('node:module');
+    parse = createRequire(import.meta.url)('next/dist/compiled/cookie').parse;
+  } catch (error) {
+    t.skip('the framework cookie parser is not available here');
+    return;
+  }
+
+  // A fixed pseudo-random sequence, so a failure can be reproduced.
+  let seed = 20270115;
+  const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const pick = (list) => list[Math.floor(next() * list.length)];
+
+  const names = ['workos_user_id', 'workos_session_id', 'workos_access_token', SESSION_COOKIE_NAME, 'Workos_user_id', ' workos_user_id', 'workos_user_id ', '\tworkos_user_id', 'edwind_current_org', '__csrf', '__proto__', 'x', ''];
+  const values = [ALICE, `"${ALICE}"`, BOB, sessionFor(ALICE), sessionFor(BOB), `"${sessionFor(BOB)}"`, 'bogus', '', 'a%3Db', '%E0%A4%A', 'a b', 'a=b=c', 'session_forged'];
+  const separators = ['; ', ';', ' ; ', ';;', '; ;'];
+
+  let signedInRounds = 0;
+  let olderCookieOnlyRounds = 0;
+
+  for (let round = 0; round < 3000; round += 1) {
+    const parts = Array.from({ length: 1 + Math.floor(next() * 6) }, () => (next() < 0.1 ? pick(names) : `${pick(names)}${pick(['=', ' = ', '='])}${pick(values)}`));
+    const header = parts.join(pick(separators));
+
+    const req = request(header);
+    attachVerifiedIdentity(req, response(), OPTIONS);
+
+    const reparsed = parse(req.headers.cookie || '');
+    const expectedUser = req.auth ? req.auth.userId : undefined;
+
+    assert.equal(reparsed.workos_user_id, expectedUser, `raw header parse, input: ${JSON.stringify(header)}`);
+    assert.equal(req.cookies.workos_user_id, expectedUser, `req.cookies, input: ${JSON.stringify(header)}`);
+    assert.equal(reparsed.workos_session_id, req.auth ? req.auth.sessionId : undefined, `session id, input: ${JSON.stringify(header)}`);
+    assert.equal(reparsed.workos_access_token, undefined, `access token, input: ${JSON.stringify(header)}`);
+    assert.ok(expectedUser === undefined || expectedUser === ALICE || expectedUser === BOB);
+
+    if (expectedUser) signedInRounds += 1;
+    else if (/workos_user_id\s*=/.test(header)) olderCookieOnlyRounds += 1;
+  }
+
+  // The sequence really exercises both situations.
+  assert.ok(signedInRounds > 100, `signed-in rounds: ${signedInRounds}`);
+  assert.ok(olderCookieOnlyRounds > 100, `older-cookie-only rounds: ${olderCookieOnlyRounds}`);
+});
+
+test('the verified user id comes from the session check, never from a cookie', () => {
+  const signedIn = request(`${SESSION_COOKIE_NAME}=${sessionFor(ALICE)}`);
+  attachVerifiedIdentity(signedIn, response(), OPTIONS);
+  assert.equal(getVerifiedUserId(signedIn), ALICE);
+
+  // A request that never went through the check identifies no one, whatever its cookies say.
+  assert.equal(getVerifiedUserId({ headers: { cookie: `workos_user_id=${ALICE}` }, cookies: { workos_user_id: ALICE } }), null);
+  assert.equal(getVerifiedUserId({ auth: { userId: 42 } }), null);
+  assert.equal(getVerifiedUserId({ auth: null }), null);
+  assert.equal(getVerifiedUserId(undefined), null);
 });
 
 test('odd cookie names cannot change how cookies are read', () => {

@@ -93,6 +93,30 @@ test('a missing, shortened or made-up signature is refused', () => {
   }
 });
 
+test('the signature is accepted in one spelling only', () => {
+  const token = createSessionToken({ userId: USER }, at(NOW));
+  const [version, payload, signature] = token.split('.');
+  const bytes = Buffer.from(signature, 'base64url');
+
+  // The same bytes written differently must not pass.
+  for (const respelled of [`${signature}=`, bytes.toString('base64'), bytes.toString('hex'), ` ${signature}`, `${signature}\n`]) {
+    if (respelled === signature) continue;
+    assert.equal(verifySessionToken(`${version}.${payload}.${respelled}`, at(NOW)), null, JSON.stringify(respelled));
+  }
+  assert.ok(verifySessionToken(token, at(NOW)));
+});
+
+test('without a real clock reading nothing verifies and nothing is issued', () => {
+  const old = createSessionToken({ userId: USER }, at(NOW - 30 * 24 * 3600 * 1000));
+  const fresh = createSessionToken({ userId: USER }, at(NOW));
+
+  for (const now of [NaN, 'abc', null, {}, Infinity, -Infinity, '1800014400000']) {
+    assert.equal(verifySessionToken(old, { now, env: ENV }), null, `old token, now=${String(now)}`);
+    assert.equal(verifySessionToken(fresh, { now, env: ENV }), null, `fresh token, now=${String(now)}`);
+    assert.throws(() => createSessionToken({ userId: USER }, { now, env: ENV }), /valid time/);
+  }
+});
+
 test('a token signed with another key is refused', () => {
   const foreign = signedToken(validPayload(), 'some-other-secret-that-is-long-enough-000');
   assert.equal(verifySessionToken(foreign, at(NOW)), null);
@@ -117,7 +141,9 @@ test('a correctly signed token is still refused when its contents are not accept
     'session id with odd characters': validPayload({ sid: 'a b' }),
     'permissions not a list': validPayload({ perms: 'projects:read' }),
     'a permission that is not a name': validPayload({ perms: ['ok', { admin: true }] }),
-    'times that are not whole numbers': validPayload({ iat: '0', exp: 'never' }),
+    'times given as text': validPayload({ iat: '0', exp: 'never' }),
+    'times with fractions': validPayload({ iat: NOW_SECONDS + 0.5, exp: NOW_SECONDS + 3600.5 }),
+    'an expiry that is not finite': validPayload({ exp: 1e400 }),
     'payload is a list': [USER],
     'payload is a string': 'user'
   };
