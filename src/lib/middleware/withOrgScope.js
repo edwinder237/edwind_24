@@ -37,6 +37,7 @@ import { getCurrentOrganization, getOrganizationContext } from '../session/organ
 import { normalizeRole, isAdmin } from '../auth/roleNormalization.js';
 import { isPlatformOwnerRole } from '../auth/assignableRoles.js';
 import { getUserPermissions } from '../auth/permissionService.js';
+import { buildClearSessionCookies } from '../auth/sessionIdentity.js';
 import prisma from '../prisma.js';
 import {
   NoOrganizationError,
@@ -77,6 +78,7 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       // 1. Authentication Check
       // ============================================
+      // Set by the session check in createHandler, from the verified session only
       const workosUserId = req.cookies?.workos_user_id;
 
       if (!allowPublic && !workosUserId) {
@@ -98,21 +100,13 @@ export function withOrgScope(handler, options = {}) {
 
       if (dbUser && dbUser.isActive === false) {
         // Clear auth cookies
-        res.setHeader('Set-Cookie', [
-          'workos_user_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-          'workos_access_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-          'workos_session_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-        ]);
+        res.setHeader('Set-Cookie', buildClearSessionCookies());
         throw new AccountInactiveError('Your account has been deactivated');
       }
 
       // For public routes, if user was deleted (stale cookie), clear cookies and proceed
       if (allowPublic && !dbUser) {
-        res.setHeader('Set-Cookie', [
-          'workos_user_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-          'workos_access_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-          'workos_session_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-        ]);
+        res.setHeader('Set-Cookie', buildClearSessionCookies());
         return await handler(req, res);
       }
 
@@ -124,11 +118,7 @@ export function withOrgScope(handler, options = {}) {
       if (!claims) {
         if (allowPublic) {
           // Public route with stale/invalid session — clear cookies and proceed
-          res.setHeader('Set-Cookie', [
-            'workos_user_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-            'workos_access_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-            'workos_session_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-          ]);
+          res.setHeader('Set-Cookie', buildClearSessionCookies());
           return await handler(req, res);
         }
         throw new UnauthorizedError('Invalid or expired session');

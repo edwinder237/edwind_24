@@ -9,6 +9,7 @@ import { WorkOS } from '@workos-inc/node';
 import { getClaimsFromRequest } from './claimsManager';
 import { findOrganizationClaim, hasSubOrgAccess } from './claims';
 import { hasPermission } from './policyMap';
+import { getSessionPermissions } from './sessionIdentity.js';
 
 // Initialize WorkOS
 let workos;
@@ -321,25 +322,14 @@ export function isAdmin(req) {
 }
 
 /**
- * Extracts JWT permissions from WorkOS access token cookie
+ * Returns the permissions WorkOS granted when the caller signed in
  *
  * @param {Object} req - Next.js request object
  * @returns {string[]} Array of JWT permissions
  */
 export function getJwtPermissions(req) {
-  const accessToken = req.cookies?.workos_access_token;
-  if (!accessToken) return [];
-
-  try {
-    const tokenParts = accessToken.split('.');
-    if (tokenParts.length === 3) {
-      const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
-      return payload.permissions || [];
-    }
-  } catch (e) {
-    console.error('Error decoding JWT:', e.message);
-  }
-  return [];
+  // Permissions WorkOS granted at sign-in, carried by the verified session
+  return getSessionPermissions(req);
 }
 
 /**

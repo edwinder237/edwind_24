@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from "../../../lib/prisma";
 import { requireResourceCapacity, checkResourceCapacity } from "../../../lib/features/featureMiddleware";
 import { RESOURCES } from "../../../lib/features/featureAccess";
+import { withVerifiedIdentity } from "../../../lib/auth/sessionIdentity.js";
 
 const handler = createHandler({
   scope: 'org',
@@ -182,5 +183,6 @@ const handler = createHandler({
   }
 });
 
-// Wrap with resource capacity check for projects
-export default requireResourceCapacity(RESOURCES.PROJECTS, 1)(handler);
+// Wrap with resource capacity check for projects.
+// The capacity check looks the caller up before createHandler runs, so the session is verified first.
+export default withVerifiedIdentity(requireResourceCapacity(RESOURCES.PROJECTS, 1)(handler));
