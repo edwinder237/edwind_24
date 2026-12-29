@@ -18,7 +18,27 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
 - **Pull requests and other branches:** not built. The project's "Ignored Build Step" setting skips everything except production.
 - **Install and build:** `pnpm install`, then `pnpm build` (which runs `prisma generate && next build`).
 - **Node:** the project setting is 24. `package.json` allows any version from 20 up, and the version a build really used should be read from its log.
-- **Rolling back:** not recorded. The host keeps earlier deployments, and promoting one back is the usual way.
+- **Rolling back:** see "Rolling back production" below.
+
+## Rolling back production
+
+Use it when a merge broke production and the fix is not minutes away. It takes seconds and rebuilds nothing.
+
+On 2026-12-29 ops confirmed through the host's API that earlier production deployments can be rolled back to: each is listed as a rollback candidate. On the Pro plan, any deployment that was once live in production qualifies.
+
+1. **Find the last good deployment.** On the host: project `edbahn`, Deployments, filter Production. It is the newest one marked Ready from before the bad merge. By API: `GET /v6/deployments?projectId=<project>&target=production`, the newest with `readyState: READY` and `isRollbackCandidate: true` from before the bad one.
+2. **Roll back.** On the host: the production tile, Instant Rollback, choose that deployment. By API: `POST /v1/projects/<project>/rollback/<deployment>`.
+3. **Check.** Open the site, sign in, open a project.
+4. **Know what stays rolled back.** After a rollback the host stops putting new merges live on its own: a merge to `main` still builds, but production keeps the rolled-back version.
+5. **Go forward again.** Merge the fix, wait for its build, then promote that deployment. On the host: Manage on the production tile, then promote. By API: `POST /v10/projects/<project>/promote/<deployment>`. CLI: `vercel promote <deployment>`. Promoting puts merges back to going live on their own.
+
+What a rollback does not undo:
+
+- **Database changes.** The old code runs against today's database. That is why schema changes stay additive (see "Database").
+- **Environment variables.** They keep their current values.
+- **Outside services** (sign-in, payments, email, files). Anything they did stays done.
+
+Who does it: ops by API when the main session asks, or the owner on the host's website. The main session tells the owner either way.
 
 ## Database
 
