@@ -1,5 +1,5 @@
 # Runs on every pull request into main. Uses no secrets: the build passes without them.
-# Node and pnpm match what the host's production build uses (see its build log).
+# Node (from .nvmrc) and pnpm match what the host's production build uses.
 name: PR check
 
 on:
@@ -30,7 +30,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 26
+          node-version-file: .nvmrc
           cache: pnpm
 
       - name: Frozen install
