@@ -16,16 +16,67 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
 - **Where:** Vercel, project `edbahn`, connected to the repository.
 - **Production:** built from every push to `main`. A merge is a deploy.
 - **Pull requests and other branches:** not built. The project's "Ignored Build Step" setting skips everything except production.
+- **Documents-only merges:** not built (set by ops on 2026-12-29, M0.9). When every file a merge changes is a `.md` file or sits in `docs/`, `gomad/` or `.claude/`, the host skips the build and production keeps running the code it has. The next code merge builds everything since. When in doubt (no earlier deployment to compare with, or more than 10 commits since it) the host builds.
+- **The Ignored Build Step setting:**
+  `[ "$VERCEL_ENV" != production ] && exit 0; git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- . ':(exclude)*.md' ':(exclude)docs/' ':(exclude)gomad/' ':(exclude).claude/'`
+  Exit 0 skips the build; anything else builds. To undo, set it back to the setting from before 2026-12-29:
+  `if [ "$VERCEL_ENV" == "production" ]; then exit 1; else exit 0; fi`
 - **Install and build:** `pnpm install`, then `pnpm build` (which runs `prisma generate && next build`).
 - **Node:** the project setting is 24. `package.json` allows any version from 20 up, and the version a build really used should be read from its log.
-- **Rolling back:** not recorded. The host keeps earlier deployments, and promoting one back is the usual way.
+- **Rolling back:** see "Rolling back production" below.
+
+## Rolling back production
+
+Use it when a merge broke production and the fix is not minutes away. It takes seconds and rebuilds nothing.
+
+On 2026-12-29 ops confirmed through the host's API that earlier production deployments can be rolled back to: each is listed as a rollback candidate. On the Pro plan, any deployment that was once live in production qualifies.
+
+1. **Find the last good deployment.** On the host: project `edbahn`, Deployments, filter Production. It is the newest one marked Ready from before the bad merge. By API: `GET /v6/deployments?projectId=<project>&target=production`, the newest with `readyState: READY` and `isRollbackCandidate: true` from before the bad one.
+2. **Roll back.** On the host: the production tile, Instant Rollback, choose that deployment. By API: `POST /v1/projects/<project>/rollback/<deployment>`.
+3. **Check.** Open the site, sign in, open a project.
+4. **Know what stays rolled back.** After a rollback the host stops putting new merges live on its own: a merge to `main` still builds, but production keeps the rolled-back version.
+5. **Go forward again.** Merge the fix, wait for its build, then promote that deployment. On the host: Manage on the production tile, then promote. By API: `POST /v10/projects/<project>/promote/<deployment>`. CLI: `vercel promote <deployment>`. Promoting puts merges back to going live on their own.
+
+What a rollback does not undo:
+
+- **Database changes.** The old code runs against today's database. That is why schema changes stay additive (see "Database").
+- **Environment variables.** They keep their current values.
+- **Outside services** (sign-in, payments, email, files). Anything they did stays done.
+
+Who does it: ops by API when the main session asks, or the owner on the host's website. The main session tells the owner either way.
 
 ## Database
 
 - **Where:** Neon, project `edwind-24`, PostgreSQL 16.
 - **Schema:** `prisma/schema.prisma`.
-- **How schema changes reach production:** not recorded. Find out before the next schema change.
-- **Backups and restore:** not recorded.
+- **How schema changes reach production:** see "Changing the production schema" below.
+- **Backups and restore:** the provider keeps one day of history on this plan (its API says 1 day). Before each schema change ops also makes a restore point (step 2 below). No other backup is recorded.
+
+## Changing the production schema
+
+### Where things stand (checked by ops on 2026-12-29, Refs #13)
+
+- **Production's structure matches `prisma/schema.prisma` exactly.** Checked on a throwaway copy of production, comparing structure only, with no data read.
+- **The migrations folder does not match.** It doesn't replay on an empty database: the index migration needs a column that a migration sorting after it adds. And production has three tables, a column and about 18 indexes that no migration creates. Production was changed outside the migrations. M8.2 fixes that with a new baseline.
+- **Production's migration history couldn't be read.** Cloud sessions can't connect to the database directly; they reach it only through the provider's API, which gives structure but not rows. Until M8.2, nobody knows which migrations production thinks it has.
+- **So, until M8.2:** never run `prisma migrate deploy`, `prisma migrate dev` or `prisma db push` against production. Don't add folders to `prisma/migrations` either. Use the steps below.
+
+### The steps, for additive changes only
+
+Additive means new tables, new columns that are optional or have a default, and new indexes. Anything that renames, drops or rewrites goes to the owner first.
+
+1. **eng writes the change.** Edit `prisma/schema.prisma`, then make its SQL from the old and new schema files. This needs no database:
+   `npx prisma migrate diff --from-schema-datamodel <old schema file> --to-schema-datamodel prisma/schema.prisma --script`
+   The SQL goes in the pull request for review. The code that uses the change waits for step 6.
+2. **ops makes a restore point.** A branch of production, made by the provider's API, named `restore-before-<change>-<yyyymmdd>`.
+3. **ops tries it on a copy.** Make a branch of production named `ops-<change>-throwaway-copy-<yyyymmdd>`, and fetch its structure through the API (structure only, no data). Load that into a local Postgres, apply the SQL, and check that `prisma migrate diff` against the new schema file shows 0 differences. Then delete the copy.
+4. **The SQL is applied to production.** Who does it and how is not decided yet; the owner chooses. Until then nothing changes the production schema.
+5. **ops checks production.** Make a fresh copy, fetch its structure, check 0 differences against the new schema file, then delete the copy.
+6. **The code that uses the change merges.** Structure first, code second, so the code running at every moment can read the database.
+7. **Undo, if needed.** An added item can be dropped with one statement. If data was harmed, restoring from the restore point overwrites production, so it goes to the owner.
+8. **Clean up.** ops deletes the restore point after 7 days. The plan allows 10 branches.
+
+Tried once on 2026-12-29: a sample optional column, applied to a copy of production's structure and checked (0 differences), then undone (0 differences). Production was not touched.
 
 ## Checks
 
