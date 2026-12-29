@@ -16,6 +16,10 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
 - **Where:** Vercel, project `edbahn`, connected to the repository.
 - **Production:** built from every push to `main`. A merge is a deploy.
 - **Pull requests and other branches:** not built. The project's "Ignored Build Step" setting skips everything except production.
+- **Documents-only merges:** planned (M0.9, Refs #18), not set yet. Today they still build production. Once set: when every file a merge changes is a `.md` file or sits in `docs/`, `gomad/` or `.claude/`, the host skips the build and production keeps running the code it has. The next code merge builds everything since. When in doubt (no earlier deployment to compare with, or more than 10 commits since it) the host builds.
+- **The Ignored Build Step setting.** Today: `if [ "$VERCEL_ENV" == "production" ]; then exit 1; else exit 0; fi`. Planned:
+  `[ "$VERCEL_ENV" != production ] && exit 0; git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- . ':(exclude)*.md' ':(exclude)docs/' ':(exclude)gomad/' ':(exclude).claude/'`
+  Exit 0 skips the build; anything else builds. To undo, set it back to today's setting.
 - **Install and build:** `pnpm install`, then `pnpm build` (which runs `prisma generate && next build`).
 - **Node:** the project setting is 24. `package.json` allows any version from 20 up, and the version a build really used should be read from its log.
 - **Rolling back:** see "Rolling back production" below.
