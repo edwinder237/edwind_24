@@ -1,0 +1,106 @@
+// In-memory stand-in for the database calls the webhook processor makes.
+// No network, no real database.
+
+export function createFakeDb({ rows = [], history = [] } = {}) {
+  const state = {
+    rows: rows.map(row => ({ updatedAt: new Date('2026-01-01T00:00:00Z'), ...row })),
+    history: history.map(entry => ({ ...entry })),
+    failNextWrite: null
+  };
+  let tick = 0;
+
+  const matches = (record, where) =>
+    Object.entries(where).every(([key, value]) => {
+      const actual = record[key];
+      if (actual instanceof Date && value instanceof Date) return actual.getTime() === value.getTime();
+      return (actual ?? null) === (value ?? null);
+    });
+
+  const api = {
+    subscriptions: {
+      findFirst: async ({ where }) => state.rows.find(row => matches(row, where)) || null,
+      findUnique: async ({ where }) => state.rows.find(row => matches(row, where)) || null,
+      updateMany: async ({ where, data }) => {
+        if (state.failNextWrite) {
+          const error = state.failNextWrite;
+          state.failNextWrite = null;
+          throw error;
+        }
+        const targets = state.rows.filter(row => matches(row, where));
+        for (const row of targets) {
+          Object.assign(row, data);
+          tick += 1;
+          row.updatedAt = new Date(Date.UTC(2026, 0, 2) + tick * 1000);
+        }
+        return { count: targets.length };
+      }
+    },
+    subscription_history: {
+      findMany: async ({ where }) => state.history.filter(entry => matches(entry, where)),
+      create: async ({ data }) => {
+        state.history.push({ ...data });
+        return data;
+      }
+    },
+    // Runs the callback against a copy and keeps the result only if it succeeds
+    $transaction: async callback => {
+      const snapshot = {
+        rows: state.rows.map(row => ({ ...row })),
+        history: state.history.map(entry => ({ ...entry }))
+      };
+      try {
+        return await callback(api);
+      } catch (error) {
+        state.rows = snapshot.rows;
+        state.history = snapshot.history;
+        throw error;
+      }
+    }
+  };
+
+  return { db: api, state };
+}
+
+// Stripe subscription in the newer shape: billing period on the item
+export function stripeSubscription(overrides = {}) {
+  return {
+    id: 'sub_x',
+    customer: 'cus_1',
+    status: 'active',
+    metadata: { organizationId: 'org-1' },
+    cancel_at: null,
+    canceled_at: null,
+    trial_start: null,
+    trial_end: null,
+    items: {
+      data: [
+        {
+          current_period_start: 1767225600,
+          current_period_end: 1769904000,
+          price: { id: 'price_pro', product: 'prod_pro' }
+        }
+      ]
+    },
+    ...overrides
+  };
+}
+
+export function subscriptionRow(overrides = {}) {
+  return {
+    id: 1,
+    organizationId: 'org-1',
+    planId: 'professional',
+    status: 'active',
+    stripeCustomerId: 'cus_1',
+    stripeSubscriptionId: 'sub_x',
+    stripeProductId: 'prod_pro',
+    stripePriceId: 'price_pro',
+    currentPeriodStart: new Date(1767225600 * 1000),
+    currentPeriodEnd: new Date(1769904000 * 1000),
+    cancelAt: null,
+    canceledAt: null,
+    trialStart: null,
+    trialEnd: null,
+    ...overrides
+  };
+}

@@ -1,0 +1,304 @@
+/**
+ * Stripe webhook event processing.
+ *
+ * Every handled event leads to the same step: read the subscription from
+ * Stripe as it is now and bring the organization's row in line with it. The
+ * copy inside the event is never written, so a repeated, retried or late
+ * event ends in the same state as a single on-time one.
+ *
+ * This module has no direct dependency on the database or on Stripe: both are
+ * passed in, which is what lets the tests run without a network.
+ */
+
+import {
+  ENDED_SUBSCRIPTION_STATUSES,
+  LIVE_SUBSCRIPTION_STATUSES,
+  dateFromUnix,
+  invoiceSubscriptionId,
+  stripeId,
+  subscriptionPeriod,
+  subscriptionPrice
+} from './stripeShapes.js';
+
+/** A failure that is expected to pass: the caller should ask Stripe to retry. */
+export class RetryableWebhookError extends Error {
+  constructor(reason, code) {
+    super(reason);
+    this.name = 'RetryableWebhookError';
+    this.reason = reason;
+    this.code = code || null;
+  }
+}
+
+const SUBSCRIPTION_EVENTS = [
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+  'customer.subscription.trial_will_end'
+];
+
+const INVOICE_EVENTS = ['invoice.paid', 'invoice.payment_failed'];
+
+/** Fields compared to decide whether the row changes. */
+const TRACKED_FIELDS = [
+  'status',
+  'planId',
+  'stripeSubscriptionId',
+  'stripeProductId',
+  'stripePriceId',
+  'currentPeriodStart',
+  'currentPeriodEnd',
+  'cancelAt',
+  'canceledAt',
+  'trialStart',
+  'trialEnd'
+];
+
+function sameValue(a, b) {
+  if (a instanceof Date || b instanceof Date) {
+    const left = a instanceof Date ? a.getTime() : a ?? null;
+    const right = b instanceof Date ? b.getTime() : b ?? null;
+    return left === right;
+  }
+  return (a ?? null) === (b ?? null);
+}
+
+function ignored(reason) {
+  return { outcome: 'ignored', reason };
+}
+
+/**
+ * The row an organization should hold, given the subscription as Stripe has it now.
+ */
+function nextRowState(row, subscription, plan, now) {
+  // A status set by an admin is never replaced by Stripe's
+  const keepStatus = row.status === 'suspended';
+
+  if (ENDED_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
+    return {
+      status: keepStatus ? row.status : 'canceled',
+      canceledAt: row.canceledAt ?? dateFromUnix(subscription.canceled_at) ?? now,
+      stripeSubscriptionId: null,
+      stripePriceId: null
+    };
+  }
+
+  const period = subscriptionPeriod(subscription);
+  const { priceId, productId } = subscriptionPrice(subscription);
+
+  return {
+    status: keepStatus ? row.status : subscription.status,
+    planId: plan?.planId ?? row.planId,
+    stripeSubscriptionId: subscription.id,
+    stripeProductId: productId ?? row.stripeProductId,
+    stripePriceId: priceId ?? row.stripePriceId,
+    currentPeriodStart: period.start ?? row.currentPeriodStart,
+    currentPeriodEnd: period.end ?? row.currentPeriodEnd,
+    cancelAt: dateFromUnix(subscription.cancel_at),
+    canceledAt: row.status === 'canceled' ? null : row.canceledAt ?? null,
+    trialStart: dateFromUnix(subscription.trial_start),
+    trialEnd: dateFromUnix(subscription.trial_end)
+  };
+}
+
+/**
+ * History entry for a change, or null when the change needs none
+ * (for example a renewal that only moves the billing period).
+ */
+function historyFor(row, next, eventType) {
+  const statusChanged = 'status' in next && !sameValue(row.status, next.status);
+  const planChanged = 'planId' in next && !sameValue(row.planId, next.planId);
+  const attached = !row.stripeSubscriptionId && Boolean(next.stripeSubscriptionId);
+  const detached = Boolean(row.stripeSubscriptionId) && next.stripeSubscriptionId === null;
+
+  if (!statusChanged && !planChanged && !attached && !detached) return null;
+
+  const toStatus = next.status ?? row.status;
+  let type = 'synced';
+  let reason = 'Subscription updated from Stripe';
+
+  if (toStatus === 'canceled' && statusChanged) {
+    type = 'canceled';
+    reason = 'Subscription canceled';
+  } else if (attached && eventType === 'checkout.session.completed') {
+    type = 'checkout_completed';
+    reason = 'Checkout completed';
+  } else if (eventType === 'invoice.payment_failed' && statusChanged && toStatus === 'past_due') {
+    type = 'payment_failed';
+    reason = 'Payment failed';
+  } else if (eventType === 'invoice.paid' && statusChanged && toStatus === 'active') {
+    type = 'payment_succeeded';
+    reason = 'Payment successful';
+  } else if (planChanged) {
+    type = 'plan_changed';
+    reason = 'Plan changed';
+  } else if (statusChanged && row.status === 'trialing' && toStatus === 'active') {
+    type = 'trial_ended';
+    reason = 'Trial ended';
+  }
+
+  return {
+    eventType: type,
+    fromPlanId: row.planId ?? null,
+    toPlanId: next.planId ?? row.planId ?? null,
+    fromStatus: row.status ?? null,
+    toStatus,
+    reason
+  };
+}
+
+/**
+ * @param {Object} deps
+ * @param {Object} deps.db - Prisma client (or a stand-in with the same calls)
+ * @param {(subscriptionId: string) => Promise<Object>} deps.fetchSubscription - Reads a subscription from Stripe
+ * @param {(priceId: string) => Promise<Object|null>} deps.getPlanFromPriceId
+ * @param {(organizationId: string) => void} [deps.onOrganizationChanged] - Called after a committed change
+ * @param {() => Date} [deps.now]
+ * @returns {{ processEvent: (event: Object) => Promise<{ outcome: string, reason?: string, note?: string }> }}
+ */
+export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPriceId, onOrganizationChanged, now }) {
+  const clock = now || (() => new Date());
+
+  async function currentSubscription(subscriptionId) {
+    try {
+      return await fetchSubscription(subscriptionId);
+    } catch (error) {
+      // Stripe does not know this subscription: nothing to bring in line
+      if (error?.code === 'resource_missing') return null;
+      throw new RetryableWebhookError('stripe_request_failed', error?.code || error?.type);
+    }
+  }
+
+  /**
+   * The row this subscription may change, or the reason there is none.
+   * A subscription only ever changes the row that holds it. An organization
+   * named in metadata is used only to attach a live subscription to a row
+   * that holds none and belongs to the same Stripe customer.
+   */
+  async function findRow(subscription, organizationIdHint) {
+    const held = await db.subscriptions.findFirst({ where: { stripeSubscriptionId: subscription.id } });
+    if (held) return { row: held };
+
+    const organizationId = organizationIdHint || subscription.metadata?.organizationId;
+    if (!organizationId) return { reason: 'no_matching_row' };
+
+    const candidate = await db.subscriptions.findUnique({ where: { organizationId } });
+    if (!candidate) return { reason: 'no_matching_row' };
+    if (candidate.stripeSubscriptionId) return { reason: 'row_holds_another_subscription' };
+    if (!candidate.stripeCustomerId || candidate.stripeCustomerId !== stripeId(subscription.customer)) {
+      return { reason: 'customer_mismatch' };
+    }
+    if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
+      return { reason: 'subscription_not_live' };
+    }
+    return { row: candidate };
+  }
+
+  async function writeChange(row, next, history, event) {
+    const changedFields = Object.keys(next).filter(key => TRACKED_FIELDS.includes(key) && !sameValue(row[key], next[key]));
+    if (changedFields.length === 0 && !history) return false;
+
+    const data = {};
+    for (const key of changedFields) data[key] = next[key];
+
+    await db.$transaction(async tx => {
+      if (changedFields.length > 0) {
+        // Only write if the row is still the one that was read
+        const result = await tx.subscriptions.updateMany({
+          where: { id: row.id, updatedAt: row.updatedAt },
+          data
+        });
+        if (result.count !== 1) {
+          throw new RetryableWebhookError('row_changed_meanwhile');
+        }
+      }
+      if (history) {
+        await tx.subscription_history.create({
+          data: {
+            subscriptionId: row.id,
+            ...history,
+            changedBy: 'stripe_webhook',
+            changedByRole: 'system',
+            metadata: {
+              stripeEventId: event.id,
+              stripeEventType: event.type,
+              ...(history.metadata || {})
+            }
+          }
+        });
+      }
+    });
+
+    if (onOrganizationChanged) onOrganizationChanged(row.organizationId);
+    return true;
+  }
+
+  async function syncSubscription(event, subscriptionId, organizationIdHint) {
+    const subscription = await currentSubscription(subscriptionId);
+    if (!subscription) return ignored('subscription_not_found_in_stripe');
+
+    const found = await findRow(subscription, organizationIdHint);
+    if (!found.row) return ignored(found.reason);
+    const row = found.row;
+
+    const { priceId } = subscriptionPrice(subscription);
+    const plan = priceId ? await getPlanFromPriceId(priceId) : null;
+
+    const next = nextRowState(row, subscription, plan, clock());
+    let history = historyFor(row, next, event.type);
+
+    // The trial reminder changes nothing by itself: keep one audit entry per trial end
+    if (!history && event.type === 'customer.subscription.trial_will_end') {
+      const trialEnd = typeof subscription.trial_end === 'number' ? subscription.trial_end : null;
+      const earlier = await db.subscription_history.findMany({
+        where: { subscriptionId: row.id, eventType: 'trial_ending' }
+      });
+      const alreadyRecorded = earlier.some(entry => (entry.metadata?.trialEnd ?? null) === trialEnd);
+      if (!alreadyRecorded) {
+        const status = next.status ?? row.status;
+        history = {
+          eventType: 'trial_ending',
+          fromPlanId: row.planId ?? null,
+          toPlanId: next.planId ?? row.planId ?? null,
+          fromStatus: row.status ?? null,
+          toStatus: status,
+          reason: 'Trial period ending soon',
+          metadata: { trialEnd }
+        };
+      }
+    }
+
+    const changed = await writeChange(row, next, history, event);
+    const result = { outcome: changed ? 'updated' : 'unchanged' };
+    // A price no plan is linked to: the plan is left as it is
+    if (priceId && !plan) result.note = 'unknown_price';
+    return result;
+  }
+
+  async function processEvent(event) {
+    const object = event?.data?.object;
+    const type = event?.type;
+
+    if (type === 'checkout.session.completed') {
+      const subscriptionId = stripeId(object?.subscription);
+      if (!subscriptionId) return ignored('no_subscription_reference');
+      return syncSubscription(event, subscriptionId, object?.metadata?.organizationId);
+    }
+
+    if (SUBSCRIPTION_EVENTS.includes(type)) {
+      const subscriptionId = stripeId(object);
+      if (!subscriptionId) return ignored('no_subscription_reference');
+      return syncSubscription(event, subscriptionId, object?.metadata?.organizationId);
+    }
+
+    if (INVOICE_EVENTS.includes(type)) {
+      const subscriptionId = invoiceSubscriptionId(object);
+      if (!subscriptionId) return ignored('no_subscription_reference');
+      return syncSubscription(event, subscriptionId, null);
+    }
+
+    return ignored('unhandled_event_type');
+  }
+
+  return { processEvent };
+}

@@ -1,7 +1,8 @@
 import { buffer } from 'micro';
 import { createHandler } from '../../../lib/api/createHandler';
-import { constructWebhookEvent } from '../../../lib/stripe/stripeService.js';
+import { getStripe } from '../../../lib/stripe/stripeService.js';
 import { handleWebhookEvent } from '../../../lib/stripe/webhookHandlers.js';
+import { handleStripeWebhookRequest } from '../../../lib/stripe/webhookRequest.js';
 
 // Disable Next.js body parsing - we need raw body for signature verification
 export const config = {
@@ -13,34 +14,17 @@ export const config = {
 export default createHandler({
   scope: 'public',
   POST: async (req, res) => {
-    const signature = req.headers['stripe-signature'];
+    const rawBody = await buffer(req);
 
-    if (!signature) {
-      console.error('[WEBHOOK] Missing stripe-signature header');
-      return res.status(400).json({ error: 'Missing stripe-signature header' });
-    }
+    // The event is processed before the answer, so a failure reaches Stripe and is retried
+    const { status, body } = await handleStripeWebhookRequest({
+      rawBody,
+      signature: req.headers['stripe-signature'],
+      secret: process.env.STRIPE_WEBHOOK_SECRET,
+      constructEvent: (payload, signature, secret) => getStripe().webhooks.constructEvent(payload, signature, secret),
+      processEvent: handleWebhookEvent
+    });
 
-    let event;
-
-    try {
-      const rawBody = await buffer(req);
-      event = constructWebhookEvent(rawBody, signature);
-    } catch (error) {
-      console.error('[WEBHOOK] Signature verification failed:', error.message);
-      return res.status(400).json({
-        error: 'Webhook signature verification failed',
-        message: error.message
-      });
-    }
-
-    // Acknowledge receipt immediately
-    res.status(200).json({ received: true, eventId: event.id });
-
-    // Process the event asynchronously
-    try {
-      await handleWebhookEvent(event);
-    } catch (error) {
-      console.error('[WEBHOOK] Error processing event:', error);
-    }
+    return res.status(status).json(body);
   }
 });
