@@ -43,4 +43,4 @@ jobs:
         run: bash scripts/lint-api-routes.sh
 
       - name: Unit tests
-        run: node --test tests/unit/*.test.mjs
+        run: pnpm test
