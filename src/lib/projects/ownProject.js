@@ -83,7 +83,7 @@ export async function findOwnProject({ db, orgContext, projectId, include, selec
  * @param {Object} params.orgContext
  * @param {unknown} params.eventId - Event id from the request
  * @param {unknown} [params.projectId] - Project id from the request; when given, the event must belong to it
- * @param {Object} [params.include]
+ * @param {Object|Function} [params.include] - An include, or a function that builds one from the event's project id
  * @returns {Promise<Object|null>}
  */
 export async function findOwnEvent({ db, orgContext, eventId, projectId, include }) {
@@ -98,7 +98,43 @@ export async function findOwnEvent({ db, orgContext, eventId, projectId, include
     where.projectId = ownProjectId;
   }
 
+  if (typeof include === 'function') {
+    // The linked records are filtered by the event's own project, so that project is read first
+    const found = await db.events.findFirst({ where, select: { id: true, projectId: true } });
+    if (!found) return null;
+    return db.events.findFirst({ where: { ...where, projectId: found.projectId }, include: include(found.projectId) });
+  }
+
   return db.events.findFirst({ where, ...(include ? { include } : {}) });
+}
+
+/**
+ * Includes for the people and groups linked to a project or to one of its
+ * events. A link alone is not trusted: an attendee or group member must be
+ * enrolled in this project and not removed, a group must be a group of this
+ * project, and an instructor must belong to the signed-in organization.
+ *
+ * @param {Object} params
+ * @param {number} params.projectId - Id of a project already found inside the signed-in organization
+ * @param {Object} params.orgContext - Verified request context
+ * @returns {{ eventGroups: Object, eventAttendees: Object, eventInstructors: Object, groupMembers: Object, projectInstructors: Object }}
+ */
+export function projectLinks({ projectId, orgContext }) {
+  const enrolledHere = { projectId, status: { not: 'removed' } };
+  const ownInstructor = { instructor: { sub_organizationId: { in: ownSubOrganizationIds(orgContext) } } };
+
+  return {
+    // events.event_groups
+    eventGroups: { where: { groups: { projectId } }, include: { groups: true } },
+    // events.event_attendees
+    eventAttendees: { where: { enrollee: enrolledHere }, include: { enrollee: { include: { participant: true } } } },
+    // events.event_instructors
+    eventInstructors: { where: ownInstructor, include: { instructor: true } },
+    // groups.participants
+    groupMembers: { where: { participant: enrolledHere }, include: { participant: { include: { participant: true } } } },
+    // projects.project_instructors
+    projectInstructors: { where: ownInstructor, include: { instructor: true } }
+  };
 }
 
 /**
@@ -128,12 +164,13 @@ export async function findProjectEvents({ db, projectId, eventIds, include }) {
  *
  * @param {Object} params
  * @param {Object} params.db
+ * @param {Object} params.orgContext - Verified request context; an instructor must belong to this organization
  * @param {number} params.projectId
  * @param {number} params.eventId
  * @param {unknown} params.email - Address from the request
  * @returns {Promise<{ email: string, firstName: string, lastName: string, type: string, participantId?: string }|null>}
  */
-export async function findInviteRecipient({ db, projectId, eventId, email }) {
+export async function findInviteRecipient({ db, orgContext, projectId, eventId, email }) {
   if (typeof email !== 'string') return null;
   const address = email.trim();
   if (!address || address.length > 320) return null;
@@ -154,10 +191,14 @@ export async function findInviteRecipient({ db, projectId, eventId, email }) {
     };
   }
 
+  const subOrganizationIds = ownSubOrganizationIds(orgContext);
+  if (subOrganizationIds.length === 0) return null;
+
   const instructorSelect = { instructor: { select: { email: true, firstName: true, lastName: true } } };
+  const ownInstructor = { email: sameAddress, sub_organizationId: { in: subOrganizationIds } };
   const teaching =
-    (await db.event_instructors.findFirst({ where: { eventId, instructor: { email: sameAddress } }, select: instructorSelect })) ||
-    (await db.project_instructors.findFirst({ where: { projectId, instructor: { email: sameAddress } }, select: instructorSelect }));
+    (await db.event_instructors.findFirst({ where: { eventId, instructor: ownInstructor }, select: instructorSelect })) ||
+    (await db.project_instructors.findFirst({ where: { projectId, instructor: ownInstructor }, select: instructorSelect }));
   if (teaching?.instructor?.email) {
     const person = teaching.instructor;
     return {

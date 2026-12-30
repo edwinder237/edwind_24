@@ -71,3 +71,47 @@ test('answers do not carry internal error text', () => {
   const schedule = read('trainer-schedule.js');
   assert.ok(!/error\.message/.test(schedule));
 });
+
+test('linked people, groups and instructors are filtered to the project and the organization', () => {
+  for (const name of ROUTES) {
+    const source = read(name);
+    assert.match(source, /projectLinks\(\{/, `${name} should build its includes with projectLinks`);
+    assert.ok(!/event_attendees: \{/.test(source), `${name} must not write its own attendee include`);
+    assert.ok(!/event_groups: \{/.test(source), `${name} must not write its own group include`);
+    assert.ok(!/event_instructors: \{/.test(source), `${name} must not write its own instructor include`);
+    assert.ok(!/participants: \{\s*include/.test(source), `${name} must not write its own group member include`);
+    assert.ok(!/instructor: true/.test(source), `${name} must not include instructors without a filter`);
+  }
+  assert.match(read('send-single-calendar-invite.js'), /findInviteRecipient\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
+});
+
+test('every route that sends email records how many it sent', () => {
+  for (const name of ROUTES) {
+    const source = read(name);
+    assert.match(source, /logUsage\(\{\s*provider: PROVIDERS\.RESEND,/, `${name} should write a usage row`);
+    assert.match(source, /organizationId: req\.orgContext\.organizationId,/, `${name} should record the signed-in organization`);
+    assert.match(source, /inputSize: /, `${name} should record the number of emails`);
+  }
+  assert.match(read('trainer-schedule.js'), /inputSize: successCount > 0 \? totalRecipients : 0,/);
+  assert.match(read('send-single-calendar-invite.js'), /inputSize: 1,/);
+});
+
+test('subject lines are one line', () => {
+  for (const name of ['send-calendar-invites-batch.js', 'send-calendar-invites.js', 'send-single-calendar-invite.js']) {
+    const source = read(name);
+    const subjects = source.match(/subject: .*/g) || [];
+    assert.ok(subjects.length > 0);
+    for (const line of subjects) assert.match(line, /subject: oneLine\(/, `${name}: ${line}`);
+  }
+  const shared = readFileSync(`${root}src/lib/email/index.js`, 'utf8');
+  assert.match(shared, /subject: oneLine\(`Training Survey: \$\{event\.title\} \| \$\{projectTitle\}`\),/);
+  assert.match(read('trainer-schedule.js'), /customSubject\.replace\(\/\[\\r\\n\]\+\/g, ' '\)/);
+});
+
+test('the PDF browser gets the locked-down launch arguments and a time limit on each step', () => {
+  const source = read('trainer-schedule.js');
+  assert.match(source, /args: \[\.\.\.PDF_BROWSER_ARGS\]/);
+  assert.match(source, /page\.setContent\(pdfHtml, \{ waitUntil: 'load', timeout: PDF_STEP_TIMEOUT_MS \}\)/);
+  const pdfCall = source.slice(source.indexOf('page.pdf({'), source.indexOf('});', source.indexOf('page.pdf({')));
+  assert.match(pdfCall, /timeout: PDF_STEP_TIMEOUT_MS/);
+});

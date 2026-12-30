@@ -16,8 +16,8 @@ import {
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { logEmailBatch } from '../../../lib/email/emailLogger';
-import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId } from '../../../lib/projects/ownProject';
-import { safeHttpUrl, safeTimeZone } from '../../../lib/email/safeHtml';
+import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
 
 // Longest text kept for one day's focus
 const DAILY_FOCUS_MAX_LENGTH = 2000;
@@ -55,6 +55,10 @@ export default createHandler({
       }
     }
 
+    // A link alone is not enough: group members must be enrolled in this project and not removed,
+    // groups must be groups of this project, instructors must belong to this organization
+    const links = projectLinks({ projectId: toRecordId(projectId), orgContext: req.orgContext });
+
     // Fetch project details and groups with participants, inside the signed-in organization only
     const project = await findOwnProject({
       db: prisma,
@@ -71,23 +75,11 @@ export default createHandler({
             id: { in: groupIds }
           },
           include: {
-            participants: {
-              include: {
-                participant: {
-                  include: {
-                    participant: true
-                  }
-                }
-              }
-            }
+            participants: links.groupMembers
           }
         } : false,
         // Also fetch project instructors for instructor emails
-        project_instructors: instructorEmails.length > 0 ? {
-          include: {
-            instructor: true
-          }
-        } : false
+        project_instructors: instructorEmails.length > 0 ? links.projectInstructors : false
       }
     });
 
@@ -105,8 +97,8 @@ export default createHandler({
       include: {
         course: true,
         room: true,
-        event_groups: { include: { groups: true } },
-        event_instructors: { include: { instructor: true } }
+        event_groups: links.eventGroups,
+        event_instructors: links.eventInstructors
       }
     });
 
@@ -283,7 +275,7 @@ export default createHandler({
           const emailResponse = await sendWithRetry({
             from: EMAIL_SENDERS.training,
             to: [participant.email],
-            subject: `Training Session: ${event.title} | ${projectTitle}`,
+            subject: oneLine(`Training Session: ${event.title} | ${projectTitle}`),
             html: generateEventInviteTemplate({
               participantName: `${participant.firstName} ${participant.lastName}`,
               event,
@@ -389,7 +381,7 @@ export default createHandler({
             recipientEmail: r.email,
             recipientName: r.name,
             recipientType: r.groupName ? 'participant' : 'instructor',
-            subject: `Training Session: ${er.eventTitle} | ${projectTitle}`,
+            subject: oneLine(`Training Session: ${er.eventTitle} | ${projectTitle}`),
             emailType: 'calendar_invite',
             status: er.status === 'sent' ? 'sent' : 'failed',
             errorMessage: er.error || null,

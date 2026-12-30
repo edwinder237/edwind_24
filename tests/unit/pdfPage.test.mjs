@@ -1,7 +1,7 @@
 // Run with: node --test tests/unit/pdfPage.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isInlineResource, lockDownPdfPage } from '../../src/lib/projects/pdfPage.js';
+import { PDF_BROWSER_ARGS, PDF_STEP_TIMEOUT_MS, isInlineResource, lockDownPdfPage } from '../../src/lib/projects/pdfPage.js';
 
 function fakePage() {
   const page = {
@@ -57,4 +57,11 @@ test('content already inside the page is allowed', async () => {
   }
   assert.equal(isInlineResource(undefined), false);
   assert.equal(isInlineResource('about:blank#x'), false);
+});
+
+test('the browser is started with no way out to the network', () => {
+  assert.ok(PDF_BROWSER_ARGS.includes('--proxy-server=http://127.0.0.1:9'), 'everything is sent to a closed local port');
+  assert.ok(PDF_BROWSER_ARGS.includes('--proxy-bypass-list=<-loopback>'), 'local addresses do not bypass it either');
+  assert.ok(Object.isFrozen(PDF_BROWSER_ARGS));
+  assert.ok(PDF_STEP_TIMEOUT_MS > 0 && PDF_STEP_TIMEOUT_MS <= 30000);
 });

@@ -7,20 +7,7 @@
 
 import { formatInTimeZone } from 'date-fns-tz';
 import { ADMIN_EMAIL } from './resendClient';
-
-/**
- * Escape special characters for ICS format
- * @param {string} str - String to escape
- * @returns {string} Escaped string
- */
-function escapeIcal(str) {
-  if (!str) return '';
-  return str
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\n/g, '\\n');
-}
+import { escapeIcal, quoteIcalName, icalAddress } from './icsText.js';
 
 /**
  * Format a date for ICS in UTC format
@@ -118,8 +105,8 @@ DESCRIPTION:${escapeIcal(event.description)}
 LOCATION:${escapeIcal(event.location)}
 STATUS:CONFIRMED
 SEQUENCE:0
-ATTENDEE;CN=${attendeeName};RSVP=TRUE;ROLE=REQ-PARTICIPANT:mailto:${attendee.email}
-ORGANIZER;CN=${organizerName}:mailto:${organizerEmail}
+ATTENDEE;CN=${quoteIcalName(attendeeName)};RSVP=TRUE;ROLE=REQ-PARTICIPANT:mailto:${icalAddress(attendee.email)}
+ORGANIZER;CN=${quoteIcalName(organizerName)}:mailto:${icalAddress(organizerEmail)}
 REQUEST-STATUS:2.0;Success
 END:VEVENT
 END:VCALENDAR`;
@@ -175,8 +162,8 @@ DESCRIPTION:${escapeIcal(event.description)}
 LOCATION:${escapeIcal(event.location)}
 STATUS:CONFIRMED
 SEQUENCE:0
-ATTENDEE;CN=${attendeeName};RSVP=TRUE;ROLE=REQ-PARTICIPANT:mailto:${attendee.email}
-ORGANIZER;CN=${organizerName}:mailto:${ADMIN_EMAIL}
+ATTENDEE;CN=${quoteIcalName(attendeeName)};RSVP=TRUE;ROLE=REQ-PARTICIPANT:mailto:${icalAddress(attendee.email)}
+ORGANIZER;CN=${quoteIcalName(organizerName)}:mailto:${ADMIN_EMAIL}
 REQUEST-STATUS:2.0;Success
 END:VEVENT`;
   }).join('\n');

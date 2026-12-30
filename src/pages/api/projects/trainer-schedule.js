@@ -9,9 +9,10 @@ import {
 } from '../../../lib/email';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
-import { findOwnProject, findProjectEvents, eventIdsFrom } from '../../../lib/projects/ownProject';
+import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
-import { lockDownPdfPage } from '../../../lib/projects/pdfPage';
+import { lockDownPdfPage, PDF_BROWSER_ARGS, PDF_STEP_TIMEOUT_MS } from '../../../lib/projects/pdfPage';
 import { safeTimeZone } from '../../../lib/email/safeHtml';
 
 // Most addresses one schedule email may go to (To, CC and BCC together)
@@ -61,6 +62,10 @@ async function buildSchedule(req, emptyMessage) {
     return { status: 400, message: emptyMessage };
   }
 
+  // A link alone is not enough: group members and attendees must be enrolled in this
+  // project and not removed, and groups must be groups of this project
+  const links = projectLinks({ projectId: toRecordId(projectId), orgContext: req.orgContext });
+
   const project = await findOwnProject({
     db: prisma,
     orgContext: req.orgContext,
@@ -68,15 +73,7 @@ async function buildSchedule(req, emptyMessage) {
     include: {
       groups: {
         include: {
-          participants: {
-            include: {
-              participant: {
-                include: {
-                  participant: true
-                }
-              }
-            }
-          }
+          participants: links.groupMembers
         }
       },
       // Include sub_organization -> organization to get the logo
@@ -102,8 +99,8 @@ async function buildSchedule(req, emptyMessage) {
     eventIds,
     include: {
       course: true,
-      event_groups: { include: { groups: true } },
-      event_attendees: { include: { enrollee: { include: { participant: true } } } }
+      event_groups: links.eventGroups,
+      event_attendees: links.eventAttendees
     }
   });
 
@@ -194,7 +191,7 @@ async function renderPdf(emailHtml) {
 
   const launchOptions = {
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+    args: [...PDF_BROWSER_ARGS]
   };
 
   // Use found Chrome path, or let puppeteer try to find it
@@ -260,7 +257,7 @@ async function renderPdf(emailHtml) {
       </html>
     `;
 
-    await page.setContent(pdfHtml, { waitUntil: 'load', timeout: 15000 });
+    await page.setContent(pdfHtml, { waitUntil: 'load', timeout: PDF_STEP_TIMEOUT_MS });
 
     // Use scale option to fit content to A4 width
     const pdfUint8Array = await page.pdf({
@@ -268,7 +265,8 @@ async function renderPdf(emailHtml) {
       printBackground: true,
       margin: { top: '10mm', bottom: '10mm', left: '5mm', right: '5mm' },
       scale: 0.7, // Scale down to fit 900px content into A4 width
-      preferCSSPageSize: false
+      preferCSSPageSize: false,
+      timeout: PDF_STEP_TIMEOUT_MS
     });
 
     return Buffer.from(pdfUint8Array);
@@ -390,6 +388,18 @@ async function handleSend(req, res) {
     }
 
     const successCount = emailResults.filter(r => r.status === 'sent').length;
+
+    // Count every address against the organization's monthly limit (fire-and-forget)
+    logUsage({
+      provider: PROVIDERS.RESEND,
+      action: 'send_trainer_schedule',
+      organizationId: req.orgContext.organizationId,
+      userId: req.orgContext?.userId,
+      projectId: schedule.project.id,
+      inputSize: successCount > 0 ? totalRecipients : 0,
+      success: successCount > 0,
+      errorCode: successCount > 0 ? null : 'SEND_FAILED'
+    });
 
     res.status(200).json({
       success: successCount > 0,

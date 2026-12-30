@@ -9,8 +9,9 @@ import {
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { logEmail } from '../../../lib/email/emailLogger';
-import { findOwnProject, findOwnEvent, findInviteRecipient } from '../../../lib/projects/ownProject';
-import { safeHttpUrl } from '../../../lib/email/safeHtml';
+import { findOwnProject, findOwnEvent, findInviteRecipient, projectLinks } from '../../../lib/projects/ownProject';
+import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
+import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 
 export default createHandler({
   scope: 'org',
@@ -54,18 +55,14 @@ export default createHandler({
       orgContext: req.orgContext,
       eventId,
       projectId: project.id,
-      include: {
-        course: true,
-        event_groups: {
-          include: {
-            groups: true
-          }
-        },
-        event_instructors: {
-          include: {
-            instructor: true
-          }
-        }
+      // Groups of this project and instructors of this organization only
+      include: projectId => {
+        const links = projectLinks({ projectId, orgContext: req.orgContext });
+        return {
+          course: true,
+          event_groups: links.eventGroups,
+          event_instructors: links.eventInstructors
+        };
       }
     });
 
@@ -76,6 +73,7 @@ export default createHandler({
     // The recipient comes from the project's records; the address in the request only finds the record
     const recipient = await findInviteRecipient({
       db: prisma,
+      orgContext: req.orgContext,
       projectId: project.id,
       eventId: event.id,
       email: participantEmail
@@ -166,7 +164,7 @@ export default createHandler({
       recipientEmail: cleanedEmail,
       recipientName: recipientName,
       recipientType: recipient.type,
-      subject: `Training Session: ${calendarEvent.title} | ${projectTitle}`,
+      subject: oneLine(`Training Session: ${calendarEvent.title} | ${projectTitle}`),
       emailType: 'calendar_invite',
       projectId: project.id,
       projectTitle,
@@ -196,6 +194,17 @@ export default createHandler({
     }
 
     logEmail({ ...emailLogData, status: 'sent', resendEmailId: result.emailId || null });
+
+    // Count this email against the organization's monthly limit (fire-and-forget)
+    logUsage({
+      provider: PROVIDERS.RESEND,
+      action: 'send_single_calendar_invite',
+      organizationId: req.orgContext.organizationId,
+      userId: req.orgContext?.userId,
+      projectId: project.id,
+      inputSize: 1,
+      success: true
+    });
 
     res.status(200).json({
       success: true,

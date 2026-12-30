@@ -64,3 +64,18 @@ export function safeTimeZone(value, fallback = 'UTC') {
     return fallback;
   }
 }
+
+/**
+ * Text for a subject line: one line, trimmed, capped.
+ *
+ * @param {unknown} value
+ * @param {number} [maxLength]
+ * @returns {string}
+ */
+export function oneLine(value, maxLength = 250) {
+  return String(value ?? '')
+    .replace(/[\r\n\t\u2028\u2029]+/g, ' ')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+    .slice(0, maxLength);
+}

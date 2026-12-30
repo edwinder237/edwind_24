@@ -1,7 +1,7 @@
 // Run with: node --test tests/unit/safeHtml.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, escapeHtmlWithBreaks, safeHttpUrl, safeTimeZone } from '../../src/lib/email/safeHtml.js';
+import { escapeHtml, escapeHtmlWithBreaks, oneLine, safeHttpUrl, safeTimeZone } from '../../src/lib/email/safeHtml.js';
 
 test('markup characters are escaped', () => {
   assert.equal(escapeHtml('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
@@ -45,4 +45,16 @@ test('a time zone is used only if the date functions know it', () => {
   assert.equal(safeTimeZone(null), 'UTC');
   assert.equal(safeTimeZone(''), 'UTC');
   assert.equal(safeTimeZone({}), 'UTC');
+});
+
+test('a subject is one line', () => {
+  assert.equal(oneLine('Training Session: Intro\r\nBcc: x@evil.test | Project'), 'Training Session: Intro Bcc: x@evil.test | Project');
+  assert.equal(oneLine('  a\tb\u2028c\u2029d  '), 'a b c d');
+  assert.equal(oneLine('x'.repeat(400)).length, 250);
+  assert.equal(oneLine('x'.repeat(400), 20).length, 20);
+  assert.equal(oneLine(null), '');
+  assert.equal(oneLine(undefined), '');
+  for (const text of ['a\nb', 'a\rb', '\r\n', 'a\u2028b']) {
+    assert.ok(!/[\r\n\u2028\u2029]/.test(oneLine(text)));
+  }
 });

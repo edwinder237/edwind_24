@@ -10,6 +10,7 @@
 import prisma from '../prisma.js';
 import { PLAN_IDS, hasResourceCapacity } from './featureAccess';
 import { getStripe, getPlanFromPriceId } from '../stripe/stripeService.js';
+import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals } from '../usage/emailCount.js';
 
 // Simple in-memory cache for subscriptions (15 minute TTL)
 const subscriptionCache = new Map();
@@ -606,15 +607,17 @@ export async function getResourceUsage(organizationId) {
         }
       }),
 
-      // Emails sent this month (Resend provider, successful only)
-      prisma.usage_logs.count({
+      // Emails sent this month (Resend provider, successful only): each row carries
+      // the number of emails its request sent, and a row without a number counts as one
+      prisma.usage_logs.aggregate({
         where: {
           organizationId,
           provider: 'resend',
           success: true,
           createdAt: { gte: monthStart }
-        }
-      }),
+        },
+        ...EMAIL_USAGE_TOTALS
+      }).then(emailsFromUsageTotals),
 
       // Total training recipients
       prisma.training_recipients.count({

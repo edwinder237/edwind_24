@@ -29,3 +29,19 @@ export async function lockDownPdfPage(page) {
     }
   });
 }
+
+/**
+ * Launch arguments for the browser that builds the PDF. The proxy points at a
+ * closed local port and nothing bypasses it, so even requests the page-level
+ * rule never sees (prefetch, prerender) go nowhere.
+ */
+export const PDF_BROWSER_ARGS = Object.freeze([
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage',
+  '--proxy-server=http://127.0.0.1:9',
+  '--proxy-bypass-list=<-loopback>'
+]);
+
+/** Longest the page may take to load its HTML, and to print, in milliseconds. */
+export const PDF_STEP_TIMEOUT_MS = 15000;

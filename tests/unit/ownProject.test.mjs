@@ -36,11 +36,11 @@ function setup() {
       { projectId: 90, status: 'active', participant: { id: 'p-9', email: 'bo@example.test', firstName: 'Bo', lastName: 'Other' } }
     ],
     eventInstructors: [
-      { eventId: 100, instructor: { email: 'lead@example.test', firstName: 'Lee', lastName: 'Lead' } },
-      { eventId: 900, instructor: { email: 'other-lead@example.test', firstName: 'Oth', lastName: 'Er' } }
+      { eventId: 100, instructor: { email: 'lead@example.test', firstName: 'Lee', lastName: 'Lead', sub_organizationId: 1 } },
+      { eventId: 900, instructor: { email: 'other-lead@example.test', firstName: 'Oth', lastName: 'Er', sub_organizationId: 9 } }
     ],
     projectInstructors: [
-      { projectId: 10, instructor: { email: 'coach@example.test', firstName: '', lastName: '' } }
+      { projectId: 10, instructor: { email: 'coach@example.test', firstName: '', lastName: '', sub_organizationId: 2 } }
     ]
   };
 
@@ -80,11 +80,11 @@ function setup() {
     },
     event_instructors: {
       findFirst: async ({ where }) =>
-        data.eventInstructors.find(row => row.eventId === where.eventId && sameEmail(row.instructor.email, where.instructor.email)) || null
+        data.eventInstructors.find(row => row.eventId === where.eventId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId)) || null
     },
     project_instructors: {
       findFirst: async ({ where }) =>
-        data.projectInstructors.find(row => row.projectId === where.projectId && sameEmail(row.instructor.email, where.instructor.email)) || null
+        data.projectInstructors.find(row => row.projectId === where.projectId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId)) || null
     }
   };
 
@@ -163,16 +163,16 @@ test('only the named events of that one project are read, in date order', async 
 
 test('an enrolled participant is found by address, and the stored details are used', async () => {
   const { db } = setup();
-  const recipient = await findInviteRecipient({ db, projectId: 10, eventId: 100, email: ' ana@example.TEST ' });
+  const recipient = await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 100, email: ' ana@example.TEST ' });
   assert.deepEqual(recipient, { email: 'Ana@Example.test', firstName: 'Ana', lastName: 'Diaz', type: 'participant', participantId: 'p-1' });
 });
 
 test('an instructor of the event or of the project is found', async () => {
   const { db } = setup();
-  assert.deepEqual(await findInviteRecipient({ db, projectId: 10, eventId: 100, email: 'lead@example.test' }), {
+  assert.deepEqual(await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 100, email: 'lead@example.test' }), {
     email: 'lead@example.test', firstName: 'Lee', lastName: 'Lead', type: 'instructor'
   });
-  assert.deepEqual(await findInviteRecipient({ db, projectId: 10, eventId: 101, email: 'coach@example.test' }), {
+  assert.deepEqual(await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 101, email: 'coach@example.test' }), {
     email: 'coach@example.test', firstName: 'Instructor', lastName: '', type: 'instructor'
   });
 });
@@ -180,6 +180,6 @@ test('an instructor of the event or of the project is found', async () => {
 test('an address that is not in the project records is not a recipient', async () => {
   const { db } = setup();
   for (const email of ['stranger@example.test', 'gone@example.test', 'bo@example.test', 'other-lead@example.test', '', null, 5, { email: 'ana@example.test' }]) {
-    assert.equal(await findInviteRecipient({ db, projectId: 10, eventId: 100, email }), null, `${JSON.stringify(email)} must not be a recipient`);
+    assert.equal(await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 100, email }), null, `${JSON.stringify(email)} must not be a recipient`);
   }
 });

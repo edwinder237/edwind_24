@@ -15,8 +15,8 @@ import {
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { logEmailBatch } from '../../../lib/email/emailLogger';
-import { findOwnEvent } from '../../../lib/projects/ownProject';
-import { safeHttpUrl } from '../../../lib/email/safeHtml';
+import { findOwnEvent, projectLinks } from '../../../lib/projects/ownProject';
+import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
 
 // Rate limiting configuration
 const RATE_LIMIT_DELAY = 600;
@@ -46,42 +46,24 @@ export default createHandler({
       orgContext: req.orgContext,
       eventId,
       projectId,
-      include: {
-        project: {
-          select: {
-            id: true,
-            title: true,
-            sub_organizationId: true,
-            sub_organization: { select: { title: true } }
-          }
-        },
-        course: true,
-        event_groups: {
-          include: {
-            groups: true
-          }
-        },
-        event_instructors: {
-          include: {
-            instructor: true
-          }
-        },
-        event_attendees: {
-          include: {
-            enrollee: {
-              include: {
-                participant: true
-              }
+      // A link alone is not enough: attendees must be enrolled in the event's project and not removed,
+      // groups must be groups of that project, instructors must belong to this organization
+      include: eventProjectId => {
+        const links = projectLinks({ projectId: eventProjectId, orgContext: req.orgContext });
+        return {
+          project: {
+            select: {
+              id: true,
+              title: true,
+              sub_organizationId: true,
+              sub_organization: { select: { title: true } }
             }
           },
-          where: {
-            enrollee: {
-              status: {
-                not: 'removed'
-              }
-            }
-          }
-        }
+          course: true,
+          event_groups: links.eventGroups,
+          event_instructors: links.eventInstructors,
+          event_attendees: links.eventAttendees
+        };
       }
     });
 
@@ -208,7 +190,7 @@ export default createHandler({
         const emailResponse = await sendWithRetry({
           from: EMAIL_SENDERS.training,
           to: [participantData.email],
-          subject: `Training Session: ${calendarEvent.title} | ${finalProjectTitle}`,
+          subject: oneLine(`Training Session: ${calendarEvent.title} | ${finalProjectTitle}`),
           html: generateEventInviteTemplate({
             participantName: `${participant.firstName} ${participant.lastName}`,
             event: calendarEvent,
@@ -273,7 +255,7 @@ export default createHandler({
         recipientEmail: r.participantEmail,
         recipientName: r.participantName,
         recipientType: 'participant',
-        subject: `Training Session: ${calendarEvent.title} | ${finalProjectTitle}`,
+        subject: oneLine(`Training Session: ${calendarEvent.title} | ${finalProjectTitle}`),
         emailType: 'calendar_invite',
         status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
         errorMessage: r.error || null,
