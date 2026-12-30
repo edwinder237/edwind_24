@@ -116,3 +116,23 @@ test('getModulesWithActivities (GET): own course only', async () => {
   assert.equal((await callRoute(routes.list, 'GET', { orgContext: A, query: { courseId: '20' } })).statusCode, 404);
   assert.equal((await callRoute(routes.list, 'GET', { orgContext: A, query: { courseId: '10abc' } })).statusCode, 400);
 });
+
+test('db-create-module (POST): wrong field types answer 400, nothing created', async () => {
+  const before = db.modules.rows.length;
+  for (const bad of [
+    { title: { a: 1 } }, { title: '' }, { summary: 5 }, { JSONContent: 'text' }, { JSONContent: [1] },
+    { duration: 'ten' }, { duration: -5 }, { published: 'yes' }, { moduleStatus: ['x'] }, { moduleOrder: 1.5 },
+  ]) {
+    const res = await callRoute(routes.create, 'POST', { orgContext: A, body: { module: { title: 'New', courseId: 10, ...bad } } });
+    assert.equal(res.statusCode, 400, JSON.stringify(bad));
+  }
+  assert.equal(db.modules.rows.length, before, 'nothing created');
+
+  // What the screen sends
+  const ok = await callRoute(routes.create, 'POST', { orgContext: A, body: { module: {
+    title: 'New Module', summary: 'Sample Summary', content: 'Sample Content', JSONContent: { blocks: [] },
+    customDuration: 60, published: true, moduleStatus: 'active', backgroundImg: null, courseId: 10, moduleOrder: 3,
+  } } });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.body.module.moduleOrder, 3);
+});

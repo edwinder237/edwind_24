@@ -50,10 +50,18 @@ export default createHandler({
     }
 
     // The role must be one of each participant's own sub-organisation, and
-    // active unless it is the one that participant already has
+    // active unless every participant of that sub-organisation already has
+    // it. Checked once per sub-organisation.
     if (roleId !== null) {
+      const bySubOrganization = new Map();
       for (const participant of existingParticipants) {
-        await requireParticipantRole(prisma, participant.sub_organization, roleId, participant.roleId ?? null);
+        const group = bySubOrganization.get(participant.sub_organization) || [];
+        group.push(participant);
+        bySubOrganization.set(participant.sub_organization, group);
+      }
+      for (const [subOrganization, group] of bySubOrganization) {
+        const allHaveIt = group.every((participant) => participant.roleId === roleId);
+        await requireParticipantRole(prisma, subOrganization, roleId, allHaveIt ? roleId : null);
       }
     }
 
