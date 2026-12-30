@@ -129,10 +129,6 @@ export default createHandler({
 
       // If this is the first progress (count is 1 after we just created one)
       if (existingProgressCount === 1) {
-        // The history shows who started the delivery: the signed-in person. Without a name it
-        // holds a neutral word, never somebody else's name.
-        const triggeredByName = await signedInName(req) || 'Author';
-
         await createAuditLog(prisma, {
           courseId: courseId,
           entityType: 'event',
@@ -146,7 +142,7 @@ export default createHandler({
             message: 'First participant started - course version is now locked',
           },
           changedBy: req.orgContext.userId,
-          changedByName: triggeredByName,
+          changedByName: await signedInName(req),
         });
       }
     }

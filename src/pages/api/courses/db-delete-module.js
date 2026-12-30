@@ -4,11 +4,11 @@ import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLea
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { changedByName } = req.body || {};
     const moduleId = readId(req.body?.moduleId, 'module');
 
     // The module must be in one of the organisation's own courses
@@ -69,7 +69,7 @@ export default createHandler({
     // Bump course version (minor bump for module changes)
     const course = await prisma.courses.findUnique({
       where: { id: courseId },
-      select: { version: true, authorName: true },
+      select: { version: true },
     });
     const previousVersion = course?.version;
     const newVersion = bumpVersion(previousVersion, 'minor');
@@ -79,7 +79,6 @@ export default createHandler({
     });
 
     // Log the audit entry
-    const userName = changedByName || req.orgContext?.claims?.name || course?.authorName || 'Author';
     await createAuditLog(prisma, {
       courseId,
       entityType: 'module',
@@ -89,7 +88,8 @@ export default createHandler({
       newVersion,
       versionBumpType: 'minor',
       metadata: { deletedTitle: moduleToDelete.title },
-      changedByName: userName,
+      changedBy: req.orgContext.userId,
+      changedByName: await signedInName(req),
     });
 
     res.status(200).json({

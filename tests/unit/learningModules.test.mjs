@@ -16,6 +16,7 @@ function buildDb() {
   const courseB = { id: 20, sub_organizationId: 3, version: '1.0', authorName: 'Author B' };
   const db = {
     courses: model([courseA, courseB]),
+    user: model([]), // the course history looks up the signed-in person's name
     modules: model([
       { id: 101, courseId: 10, course: courseA, title: 'A1', moduleOrder: 0, level: 'Beginner', customDuration: 30, duration: 30, JSONContent: { a: 1 } },
       { id: 102, courseId: 10, course: courseA, title: 'A2', moduleOrder: 1, level: 'Beginner', customDuration: null, duration: null, JSONContent: {} },
