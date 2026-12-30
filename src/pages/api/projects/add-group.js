@@ -11,6 +11,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { createGroupWithMembers } from '../../../lib/projects/projectMembers';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -32,6 +33,8 @@ export default createHandler({
 
     const projectId = outcome.projectId;
 
+    const ids = readSubOrganizationIds(req.orgContext);
+
     // Groups of this project with their members (enrolled in this project) and curriculums
     const groupInclude = {
       participants: {
@@ -39,6 +42,7 @@ export default createHandler({
         include: { participant: true }
       },
       group_curriculums: {
+        where: { curriculum: { sub_organizationId: { in: ids } } },
         include: { curriculum: true }
       }
     };

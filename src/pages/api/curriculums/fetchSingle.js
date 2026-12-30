@@ -16,9 +16,9 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -31,21 +31,13 @@ export default createHandler({
       throw new ValidationError('Curriculum ID is required');
     }
 
-    // First verify curriculum exists and belongs to organization
-    const curriculumOwnership = await scopedFindUnique(orgContext, 'curriculums', {
-      where: { id: parseInt(curriculumId) }
-    });
-
-    if (!curriculumOwnership) {
-      throw new NotFoundError('Curriculum not found');
-    }
-
-    const curriculum = await prisma.curriculums.findUnique({
-      where: {
-        id: parseInt(curriculumId)
-      },
+    // The curriculum must be the caller's organization's
+    const own = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
+    const curriculum = await scopedFindUnique(orgContext, 'curriculums', {
+      where: { id: parseInt(curriculumId) },
       include: {
         curriculum_courses: {
+          where: { course: own },
           include: {
             course: {
               select: {
@@ -61,6 +53,7 @@ export default createHandler({
                 backgroundImg: true,
                 isActive: true,
                 course_participant_roles: {
+                  where: { role: own },
                   include: {
                     role: {
                       select: {
@@ -121,6 +114,7 @@ export default createHandler({
           ]
         },
         project_curriculums: {
+          where: { project: own },
           include: {
             project: {
               select: {
@@ -132,6 +126,7 @@ export default createHandler({
           }
         },
         curriculum_topics: {
+          where: { topic: own },
           include: {
             topic: {
               select: {
@@ -149,10 +144,7 @@ export default createHandler({
     });
 
     if (!curriculum) {
-      return res.status(404).json({
-        success: false,
-        message: 'Curriculum not found'
-      });
+      throw new NotFoundError('Curriculum not found');
     }
 
     // Calculate some statistics

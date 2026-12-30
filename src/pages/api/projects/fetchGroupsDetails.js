@@ -22,8 +22,10 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 // Helper function to calculate individual participant progress
 async function calculateIndividualParticipantProgress(participantId, projectParticipantId, groupId, projectId) {
@@ -210,28 +212,21 @@ export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { projectId } = req.body;
-    const { orgContext } = req;
 
     if (!projectId) {
       throw new ValidationError('Project ID is required');
     }
 
-    // Verify project ownership
-    const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
-    });
-
-    if (!projectOwnership) {
-      throw new NotFoundError('Project not found');
-    }
+    // The project must be the caller's organization's
+    const { id } = await requireProject(req, projectId, { select: { id: true } });
+    const ids = readSubOrganizationIds(req.orgContext);
+    const own = { sub_organizationId: { in: ids } };
 
     try {
 
     // OPTIMIZED: Fast query without progress calculation
-    const groups = await prisma.groups.findMany({
-      where: {
-        projectId: parseInt(projectId),
-      },
+    const groups = projectAnswer(await prisma.groups.findMany({
+      where: { projectId: id },
       select: {
         id: true,
         groupName: true,
@@ -253,10 +248,12 @@ export default createHandler({
                     derpartement: true,
                     roleId: true,
                     profileImg: true,
+                    sub_organization: true,
                     role: {
                       select: {
                         id: true,
-                        title: true
+                        title: true,
+                        sub_organizationId: true
                       }
                     }
                   }
@@ -266,9 +263,7 @@ export default createHandler({
           }
         },
         group_curriculums: {
-          where: {
-            isActive: true
-          },
+          where: { isActive: true, curriculum: own },
           select: {
             id: true,
             curriculum: {
@@ -276,12 +271,13 @@ export default createHandler({
                 id: true,
                 title: true,
                 description: true,
+                sub_organizationId: true
               }
             }
           }
         }
       },
-    });
+    }), ids);
 
     // Return groups WITHOUT expensive progress calculations
     const optimizedGroups = groups.map(group => ({
@@ -301,7 +297,7 @@ export default createHandler({
       id: group.id || null,
       groupName: group.groupName || '',
       chipColor: group.chipColor || '#1976d2',
-      projectId: group.projectId || parseInt(projectId)
+      projectId: group.projectId || id
     }));
 
     res.status(200).json(optimizedGroups);

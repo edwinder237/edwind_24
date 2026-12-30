@@ -8,6 +8,7 @@ import { callRoute } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { projectAnswer, FREE_FORM_FIELDS, PERSON_FIELDS_NEVER_SENT } from '../../src/lib/projects/projectAnswer.js';
 
+process.env.STRIPE_SECRET_KEY ||= 'sk_test_placeholder'; // read when the subscription service loads; nothing is sent
 register('../helpers/routeLoader.mjs', import.meta.url);
 const { Prisma } = createRequire(import.meta.url)('@prisma/client');
 
@@ -47,6 +48,7 @@ function reset() {
     training_plans: [{ id: 201, title: 'Plan', curriculumId: 41, projectId: 10 }, { id: 208, title: 'Foreign plan', curriculumId: 49, projectId: 10 }],
     supportActivities: [{ id: 1, title: 'Welcome', curriculumId: 41 }, { id: 9, title: 'Foreign welcome', curriculumId: 49 }],
     topics: [{ id: 21, title: 'TOPIC', isActive: true, ...own }, { id: 29, title: 'Foreign topic', isActive: true, ...foreign }],
+    curriculum_topics: [],
     project_topics: [{ id: 1, projectId: 10, topicId: 21 }, { id: 2, projectId: 10, topicId: 29 }],
     rooms: [{ id: 301, name: 'Room', trainingRecipientId: 31, isActive: true }, { id: 309, name: 'Foreign room', trainingRecipientId: 39, isActive: true }],
     groups: [{ id: 21, groupName: 'Group', projectId: 10 }, { id: 29, groupName: 'Foreign group', projectId: 90 }],
@@ -74,12 +76,14 @@ const ROUTES = [
   ['fetchProjectSettings', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Lead', 'Plan', 'TOPIC', 'Curriculum', 'Own bio', '555']],
   ['fetchProjectAgenda', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Event', 'Older event', 'Course five', 'Module', 'Activity', 'Welcome', 'Room', 'Lead', 'Curriculum', 'Group', 'own@example.test', 'own tag', '555']],
   ['fetchProjects', 'GET', null, ['Project ten', 'Recipient', 'Curriculum', 'Own bio', '555']],
-  ['fetchEnrolleCourseProgress', 'POST', null, ['own@example.test', 'Own note']]
+  ['fetchEnrolleCourseProgress', 'POST', null, ['own@example.test', 'Own note']],
+  ['fetchGroupsDetails', 'POST', (id) => ({ projectId: id }), ['Group', 'Curriculum', 'Lead', 'own@example.test']],
+  ['fetchProjectDashboard', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Curriculum', 'Group', '555']]
 ];
 
-async function call(orgContext, name, method, body = {}) {
-  const route = (await import(new URL(`../../src/pages/api/projects/${name}.js`, import.meta.url).href)).default;
-  const res = await callRoute(route, method, { body, orgContext });
+async function call(orgContext, name, method, body = {}, query = {}) {
+  const route = (await import(new URL(`../../src/pages/api/${name.includes('/') ? name : `projects/${name}`}.js`, import.meta.url).href)).default;
+  const res = await callRoute(route, method, { body, query, orgContext });
   return { ...res, text: JSON.stringify(res.body) };
 }
 
@@ -123,7 +127,7 @@ for (const [name, method, request, shown] of ROUTES) {
       const filled = Object.keys(person).filter((field) => person[field] !== null && !(Array.isArray(person[field]) && person[field].length === 0));
       assert.deepEqual(filled.filter((field) => !['id', 'firstName', 'lastName', 'fullName', 'email'].includes(field)), []);
     }
-    if (name !== 'fetchEnrolleCourseProgress') assert.ok(people.length > 0, 'the visitor is listed');
+    if (!['fetchEnrolleCourseProgress', 'fetchProjectDashboard'].includes(name)) assert.ok(people.length > 0, 'the visitor is listed');
     assert.deepEqual(gaps(res.body), []);
     const event = all(res.body, 'events').flat().find((row) => row?.id === 101);
     if (event) assert.deepEqual([event.course.title, event.event_groups.length], ['Course five', 1]);
@@ -186,4 +190,81 @@ test('the list of free-form fields is the schema\'s, and the fields never sent e
   assert.deepEqual([...FREE_FORM_FIELDS].sort(), [...freeForm].sort());
   const participant = models.find((model) => model.name === 'participants').fields.map((field) => field.name);
   assert.deepEqual(PERSON_FIELDS_NEVER_SENT.filter((field) => !participant.includes(field)), []);
+});
+
+test('the curriculums of a project, as a plain list', async () => {
+  reset();
+  const { body } = await call(A, 'fetchProjectCurriculums', 'POST', { projectId: 10 });
+  assert.deepEqual(body, [{ curriculum: { id: 41, title: 'Curriculum', curriculum_courses: [{ course: { id: 5, title: 'Course five', modules: [{ id: 51, customDuration: null, activities: [{ duration: null }] }] } }] } }]);
+  assert.equal((await call(A, 'fetchProjectCurriculums', 'POST', { projectId: 90 })).statusCode, 404);
+});
+
+test('the dashboard counts and names only what is shown', async () => {
+  reset();
+  const first = (await call(A, 'fetchProjectDashboard', 'POST', { projectId: 10 })).body.data.metrics;
+  assert.deepEqual([first.curriculumOverview.totalCurriculums, first.curriculumOverview.totalCourses, first.curriculumOverview.totalModules, first.curriculumOverview.totalActivities], [1, 1, 1, 1]);
+  assert.deepEqual([first.sessionsCount, first.participantsCount, first.groupsCount], [4, 2, 1]);
+  assert.deepEqual([first.projectLeadInstructor.firstName, first.projectLeadInstructor.phone], ['Own', '555']);
+  store.tables.project_instructors.splice(0, 1);
+  const visiting = (await call(A, 'fetchProjectDashboard', 'POST', { projectId: 10 })).body.data.metrics;
+  assert.deepEqual([visiting.projectLeadInstructor.firstName, visiting.projectLeadInstructor.email, visiting.projectLeadInstructor.phone], ['Visiting', 'v@example.test', null]);
+});
+
+test('a curriculum: its own courses, projects, topics and roles', async () => {
+  reset();
+  store.tables.project_curriculums.push({ id: 3, projectId: 90, curriculumId: 41 });
+  store.tables.curriculum_topics.push({ id: 1, curriculumId: 41, topicId: 21 }, { id: 2, curriculumId: 41, topicId: 29 });
+  const { statusCode, body, text } = await call(A, 'curriculums/fetchSingle', 'POST', { curriculumId: 41 });
+  assert.equal(statusCode, 200);
+  assert.doesNotMatch(text, /Foreign/);
+  const { statistics, curriculum_courses: courses, curriculum_topics: topics, project_curriculums: projects } = body.curriculum;
+  assert.deepEqual([statistics.courseCount, statistics.projectCount, statistics.topicCount], [1, 1, 1]);
+  assert.deepEqual([courses[0].course.title, courses[0].course.course_participant_roles[0].role.title, topics[0].topic.title, projects[0].project.title], ['Course five', 'Lead', 'TOPIC', 'Project ten']);
+  assert.equal(courses[0].course.modules[0].activities[0].title, 'Activity');
+  assert.equal(courses[0].course.course_participant_roles.length, 1);
+  assert.equal((await call(A, 'curriculums/fetchSingle', 'POST', { curriculumId: 49 })).statusCode, 404);
+});
+
+test('the details of a course: its events and curriculums of the organization', async () => {
+  reset();
+  store.tables.events.push({ id: 902, title: 'Foreign event', projectId: 90, courseId: 5, start: new Date(5), end: new Date(6) });
+  store.tables.curriculum_courses.push({ id: 10, curriculumId: 49, courseId: 5 });
+  const { statusCode, body, text } = await call(A, 'courses/getCourseDetails', 'GET', {}, { id: '5' });
+  assert.equal(statusCode, 200);
+  assert.doesNotMatch(text, /Foreign/);
+  assert.deepEqual([body.course.events.map((event) => event.id), body.course.curriculum_courses.map((link) => link.currculum.title), body.course.modules.length], [[101], ['Curriculum'], 1]);
+  assert.equal((await call(A, 'courses/getCourseDetails', 'GET', {}, { id: '95' })).statusCode, 404);
+});
+
+test('a new group: the answer lists the groups with the curriculums that are shown', async () => {
+  reset();
+  const { statusCode, body, text } = await call(A, 'add-group', 'POST', { projectId: 10, newGroup: { groupName: 'New group', chipColor: '#111111', employees: [{ id: 501 }] }, index: 0 });
+  assert.equal(statusCode, 201, text);
+  assert.doesNotMatch(text, /Foreign/);
+  assert.equal(body.newGroupsArray.length, 2);
+  assert.deepEqual([body.group.groupName, body.group.participants.map((member) => member.participant.id), body.group.group_curriculums.map((link) => link.curriculum.title)], ['New group', [501], ['Curriculum']]);
+});
+
+test('several people added: the list names a visitor, without their company', async () => {
+  reset();
+  store.tables.participants.push({ ...store.tables.participants[0], id: 'pc', firstName: 'Own', lastName: 'Second', email: 'second@example.test' });
+  const { statusCode, body, text } = await call(A, 'db-create-multiple-participants', 'POST', { projectId: 10, newParticipants: [{ id: 'pc' }] });
+  assert.equal(statusCode, 200, text);
+  assert.doesNotMatch(text, /Foreign|"sub_organization"/);
+  const people = Object.fromEntries(body.participants.map((row) => [row.participant.id, row.participant]));
+  assert.deepEqual([people.pa.training_recipient.name, people.pb.training_recipient, people.pb.firstName, people.pb.email], ['Recipient', null, 'Visiting', 'visitor@example.test']);
+  assert.ok(people.pc);
+});
+
+test('a copied curriculum links the organization\'s own courses, and the answer says when some were left out', async () => {
+  reset();
+  const { statusCode, body, text } = await call(A, 'curriculums/duplicate', 'POST', { id: 41 });
+  assert.equal(statusCode, 200, text);
+  assert.doesNotMatch(text, /Foreign/);
+  assert.equal(body.message, 'Curriculum duplicated successfully. Some courses were left out.');
+  const courses = (id) => store.tables.curriculum_courses.filter((link) => link.curriculumId === id).map((link) => link.courseId);
+  assert.deepEqual([courses(body.curriculum.id), courses(41), body.curriculum.courseCount, body.curriculum.supportActivitiesCount], [[5], [5, 95], 1, 1]);
+  const again = await call(A, 'curriculums/duplicate', 'POST', { id: body.curriculum.id });
+  assert.equal(again.body.message, 'Curriculum duplicated successfully');
+  assert.equal((await call(A, 'curriculums/duplicate', 'POST', { id: 49 })).statusCode, 404);
 });
