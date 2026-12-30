@@ -93,7 +93,8 @@ export default createHandler({
     return res.status(200).json({
       success: true,
       course,
-      history,
+      // The name is shown; the account id of who made the change stays on the server
+      history: history.map(({ changedBy, ...entry }) => entry),
       pagination: {
         total,
         limit: parsedLimit,

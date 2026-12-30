@@ -116,7 +116,6 @@ export default createHandler({
       return {
         assignmentId: gc.id,
         assignedAt: gc.assignedAt,
-        assignedBy: gc.assignedBy,
         isActive: gc.isActive,
         curriculum: {
           id: gc.curriculum.id,

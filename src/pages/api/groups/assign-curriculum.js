@@ -1,5 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireGroup } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
@@ -7,7 +8,7 @@ import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { groupId, curriculumId, assignedBy } = req.body;
+    const { groupId, curriculumId } = req.body;
 
     // Validate required fields
     if (!groupId || !curriculumId) {
@@ -56,7 +57,7 @@ export default createHandler({
         data: {
           groupId: group.id,
           curriculumId: curriculum.id,
-          assignedBy: assignedBy || 'system',
+          assignedBy: req.orgContext.userId,
           isActive: true
         },
         include: {
@@ -93,7 +94,7 @@ export default createHandler({
       res.status(201).json({
         success: true,
         message: 'Curriculum successfully assigned to group',
-        assignment
+        assignment: withoutRecorderIds(assignment)
       });
     } catch (error) {
       console.error('Error assigning curriculum to group:', error);

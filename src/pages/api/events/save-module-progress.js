@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
@@ -10,9 +11,9 @@ export default createHandler({
     const {
       eventId,
       moduleId,
-      activities = [], // Array of activity IDs that were completed
-      completed = true,
-      markedByName = null // Optional: name of person marking progress
+      activityIds: tickedActivityIds, // The activities that were completed, as the agenda sends them
+      activities = tickedActivityIds, // The same list under its other name
+      completed = true
     } = req.body;
 
     // Validate required fields
@@ -33,9 +34,6 @@ export default createHandler({
         projectId: true,
         project: {
           select: { title: true }
-        },
-        course: {
-          select: { authorName: true }
         }
       }
     });
@@ -131,8 +129,9 @@ export default createHandler({
 
       // If this is the first progress (count is 1 after we just created one)
       if (existingProgressCount === 1) {
-        // Determine the name of who triggered this action (use course author as fallback)
-        const triggeredByName = markedByName || req.userClaims?.name || event?.course?.authorName || 'Author';
+        // The history shows who started the delivery: the signed-in person. Without a name it
+        // holds a neutral word, never somebody else's name.
+        const triggeredByName = await signedInName(req) || 'Author';
 
         await createAuditLog(prisma, {
           courseId: courseId,
@@ -146,6 +145,7 @@ export default createHandler({
             projectTitle: event?.project?.title || 'Unknown Project',
             message: 'First participant started - course version is now locked',
           },
+          changedBy: req.orgContext.userId,
           changedByName: triggeredByName,
         });
       }

@@ -1,14 +1,15 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireScore } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', PUT: async (req, res) => {
   const {
       scoreId,
       passed,
-      overrideReason,
-      updatedBy = 'system' // Should get from session/auth
+      overrideReason
     } = req.body;
+    const updatedBy = req.orgContext.userId;
 
     // Validation
     if (!scoreId || passed === undefined) {
@@ -89,7 +90,7 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
     res.status(200).json({
       success: true,
       message: `Pass/fail status manually overridden to ${passed ? 'PASSED' : 'FAILED'}`,
-      score: updatedScore,
+      score: withoutRecorderIds(updatedScore),
       override: {
         previousStatus: autoCalculatedPassed ? 'PASSED' : 'FAILED',
         newStatus: passed ? 'PASSED' : 'FAILED',

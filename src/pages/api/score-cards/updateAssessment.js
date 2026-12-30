@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', PUT: async (req, res) => {
@@ -13,9 +14,9 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
       assessmentOrder,
       allowRetakes,
       maxAttempts,
-      scoreStrategy,
-      updatedBy = 'system' // Should get from session/auth
+      scoreStrategy
     } = req.body;
+    const updatedBy = req.orgContext.userId;
 
     if (!id) {
       return res.status(400).json({
@@ -80,7 +81,7 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
     res.status(200).json({
       success: true,
       message: 'Assessment updated successfully',
-      assessment: updatedAssessment
+      assessment: withoutRecorderIds(updatedAssessment)
     });
 }
 });

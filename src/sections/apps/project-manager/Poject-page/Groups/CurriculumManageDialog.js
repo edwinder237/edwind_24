@@ -108,7 +108,6 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         body: JSON.stringify({ 
           groupId: group.id, 
           curriculumId,
-          assignedBy: 'user' // You might want to get this from user context
         })
       });
       

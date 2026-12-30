@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireProject, requireAssessment } from '../../../lib/api/orgGuards.js';
 
 /**
@@ -10,9 +11,9 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
   const {
       projectId,
       courseAssessmentId,
-      isActive,
-      createdBy = 'system' // Should get from session/auth
+      isActive
     } = req.body;
+    const createdBy = req.orgContext.userId;
 
     // Validation
     if (!projectId || !courseAssessmentId || isActive === undefined) {
@@ -103,7 +104,7 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     res.status(200).json({
       success: true,
       message: `Assessment "${assessment.title}" has been ${actionText} for this project`,
-      config: result,
+      config: withoutRecorderIds(result),
       isActive: result.isActive
     });
 }

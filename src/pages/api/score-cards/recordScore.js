@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
@@ -62,9 +63,9 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       scoreEarned,
       scoreMaximum,
       feedback,
-      assessmentDate,
-      createdBy = 'system' // Should get from session/auth
+      assessmentDate
     } = req.body;
+    const createdBy = req.orgContext.userId;
 
     // Validation
     if (!courseAssessmentId || !participantId || scoreEarned === undefined || scoreMaximum === undefined) {
@@ -97,11 +98,26 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
         course: {
           select: {
             id: true,
-            title: true
+            title: true,
+            // The curriculum that brings this course into the enrolment's project
+            curriculum_courses: {
+              where: { currculum: { project_curriculums: { some: { projectId: participant.projectId } } } },
+              select: { id: true },
+              take: 1
+            }
           }
         }
       }
     });
+
+    // The score card offers the assessments of the project's own curriculums, and only those
+    // can be scored
+    if (assessment.course.curriculum_courses.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Assessment not found in this project'
+      });
+    }
 
     // An instructor, when one is named, must be the caller's organization's too
     let instructor = null;
@@ -229,10 +245,10 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     res.status(201).json({
       success: true,
       message: `Score recorded successfully (Attempt ${attemptNumber})`,
-      score: createdScore,
+      score: withoutRecorderIds(createdScore),
       attemptNumber,
       totalAttempts: allAttempts.length,
-      allAttempts
+      allAttempts: withoutRecorderIds(allAttempts)
     });
 }
 });
