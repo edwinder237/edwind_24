@@ -1,0 +1,253 @@
+/**
+ * Own learning content: courses, modules and curriculums a request may touch
+ * must belong to the caller's organisation (its sub-organisations).
+ *
+ * Ownership:
+ *   course      courses.sub_organizationId
+ *   module      modules -> course.sub_organizationId
+ *   curriculum  curriculums.sub_organizationId
+ *
+ * The database client is passed in, so unit tests can check the rules
+ * directly. A record of another organisation answers "not found", the same
+ * as one that does not exist.
+ */
+
+import { NotFoundError, ValidationError } from '../errors/index.js';
+import { toId } from '../calendar/eventLinks.js';
+
+/**
+ * The caller's sub-organisations, as whole numbers.
+ * @param {Object} orgContext - req.orgContext
+ * @returns {number[]}
+ */
+export function subOrgIdsOf(orgContext) {
+  const ids = orgContext?.subOrganizationIds;
+  return Array.isArray(ids) ? ids.filter((id) => Number.isInteger(id)) : [];
+}
+
+/**
+ * A required id from a request.
+ * @param {unknown} value
+ * @param {string} label - For the error, e.g. 'course'
+ * @returns {number}
+ * @throws {ValidationError}
+ */
+export function readId(value, label) {
+  const id = toId(value);
+  if (id === null) {
+    throw new ValidationError(`Invalid ${label}`);
+  }
+  return id;
+}
+
+/**
+ * A required list of ids from a request, without repeats.
+ * @param {unknown} values
+ * @param {string} label
+ * @returns {number[]}
+ * @throws {ValidationError}
+ */
+export function readIdList(values, label) {
+  if (!Array.isArray(values)) {
+    throw new ValidationError(`Invalid ${label} list`);
+  }
+  return [...new Set(values.map((value) => readId(value, label)))];
+}
+
+function requireIds(subOrganizationIds, label) {
+  if (!Array.isArray(subOrganizationIds) || subOrganizationIds.length === 0) {
+    throw new NotFoundError(`${label} not found`);
+  }
+  return subOrganizationIds;
+}
+
+/**
+ * The caller's own course, or "not found".
+ * @param {Object} db
+ * @param {number[]} subOrganizationIds
+ * @param {number} courseId
+ * @returns {Promise<{ id: number }>}
+ */
+export async function requireCourse(db, subOrganizationIds, courseId) {
+  const ids = requireIds(subOrganizationIds, 'Course');
+  const course = await db.courses.findFirst({ where: { id: courseId, sub_organizationId: { in: ids } }, select: { id: true } });
+  if (!course) throw new NotFoundError('Course not found');
+  return course;
+}
+
+/**
+ * The caller's own module (through its course), or "not found".
+ * @param {Object} db
+ * @param {number[]} subOrganizationIds
+ * @param {number} moduleId
+ * @returns {Promise<{ id: number, courseId: number }>}
+ */
+export async function requireModule(db, subOrganizationIds, moduleId) {
+  const ids = requireIds(subOrganizationIds, 'Module');
+  const module = await db.modules.findFirst({
+    where: { id: moduleId, course: { sub_organizationId: { in: ids } } },
+    select: { id: true, courseId: true },
+  });
+  if (!module) throw new NotFoundError('Module not found');
+  return module;
+}
+
+/**
+ * The caller's own curriculum, or "not found".
+ * @param {Object} db
+ * @param {number[]} subOrganizationIds
+ * @param {number} curriculumId
+ * @returns {Promise<{ id: number }>}
+ */
+export async function requireCurriculum(db, subOrganizationIds, curriculumId) {
+  const ids = requireIds(subOrganizationIds, 'Curriculum');
+  const curriculum = await db.curriculums.findFirst({
+    where: { id: curriculumId, sub_organizationId: { in: ids } },
+    select: { id: true },
+  });
+  if (!curriculum) throw new NotFoundError('Curriculum not found');
+  return curriculum;
+}
+
+/**
+ * Every curriculum in the list is the caller's own, or "not found".
+ * @param {Object} db
+ * @param {number[]} subOrganizationIds
+ * @param {number[]} curriculumIds - Without repeats
+ */
+export async function requireCurriculums(db, subOrganizationIds, curriculumIds) {
+  if (curriculumIds.length === 0) return;
+  const ids = requireIds(subOrganizationIds, 'Curriculum');
+  const found = await db.curriculums.findMany({
+    where: { id: { in: curriculumIds }, sub_organizationId: { in: ids } },
+    select: { id: true },
+  });
+  if (found.length !== curriculumIds.length) throw new NotFoundError('Curriculum not found');
+}
+
+// ---------- curriculum assignments of a course ----------
+
+/**
+ * The caller's curriculums, and those of them the course is in.
+ * Links to another organisation's curriculum are not shown.
+ */
+export async function listCurriculumAssignments(db, subOrganizationIds, courseIdInput) {
+  const courseId = readId(courseIdInput, 'course');
+  await requireCourse(db, subOrganizationIds, courseId);
+  const own = { sub_organizationId: { in: subOrganizationIds } };
+
+  const [availableCurriculums, courseCurriculums] = await Promise.all([
+    db.curriculums.findMany({
+      where: own,
+      select: { id: true, title: true, description: true, _count: { select: { curriculum_courses: true } } },
+      orderBy: { title: 'asc' },
+    }),
+    db.curriculum_courses.findMany({
+      where: { courseId, currculum: own },
+      include: { currculum: { select: { id: true, title: true, description: true } } },
+    }),
+  ]);
+  return { availableCurriculums, courseCurriculums };
+}
+
+/**
+ * Sets which of the caller's curriculums a course is in. Course and every
+ * curriculum are checked first; only links to the caller's own curriculums
+ * are replaced, any other link is left as it is.
+ */
+export async function saveCurriculumAssignments(db, subOrganizationIds, courseIdInput, curriculumIdsInput) {
+  const courseId = readId(courseIdInput, 'course');
+  const curriculumIds = readIdList(curriculumIdsInput, 'curriculum');
+  await requireCourse(db, subOrganizationIds, courseId);
+  await requireCurriculums(db, subOrganizationIds, curriculumIds);
+
+  await db.$transaction(async (tx) => {
+    await tx.curriculum_courses.deleteMany({
+      where: { courseId, currculum: { sub_organizationId: { in: subOrganizationIds } } },
+    });
+    if (curriculumIds.length > 0) {
+      await tx.curriculum_courses.createMany({
+        data: curriculumIds.map((curriculumId) => ({ curriculumId, courseId })),
+      });
+    }
+  });
+}
+
+// ---------- training plans ----------
+
+/**
+ * The `where` for training plans the caller may read: the curriculum is the
+ * organisation's own, and the project, if any, too.
+ * @param {number[]} subOrganizationIds
+ * @param {Object} query - { id, curriculumId, projectId } from the request
+ * @returns {Object}
+ */
+export function trainingPlanWhere(subOrganizationIds, { id, curriculumId, projectId } = {}) {
+  const own = { sub_organizationId: { in: requireIds(subOrganizationIds, 'Training plan') } };
+  const where = {
+    curriculum: own,
+    OR: [{ projectId: null }, { project: own }],
+  };
+  if (id !== undefined && id !== '') {
+    where.id = readId(id, 'training plan');
+  } else if (curriculumId !== undefined && curriculumId !== '') {
+    where.curriculumId = readId(curriculumId, 'curriculum');
+    if (projectId !== undefined && projectId !== '') {
+      where.projectId = readId(projectId, 'project');
+    }
+  }
+  return where;
+}
+
+/**
+ * What to return with each training plan. Nested courses, modules and
+ * support activities are limited to the organisation's own, and the project
+ * to its id and title.
+ * @param {number[]} subOrganizationIds
+ * @returns {Object}
+ */
+export function trainingPlanInclude(subOrganizationIds) {
+  const own = { sub_organizationId: { in: subOrganizationIds } };
+  return {
+    days: {
+      include: {
+        modules: {
+          where: {
+            AND: [
+              { OR: [{ moduleId: null }, { module: { course: own } }] },
+              { OR: [{ courseId: null }, { course: own }] },
+              { OR: [{ supportActivityId: null }, { supportActivity: { curriculum: own } }] },
+            ],
+          },
+          include: {
+            module: { include: { course: true, activities: true, module_objectives: true } },
+            course: { include: { modules: true, course_objectives: true } },
+            supportActivity: true,
+          },
+          orderBy: { moduleOrder: 'asc' },
+        },
+      },
+      orderBy: { dayNumber: 'asc' },
+    },
+    curriculum: {
+      include: {
+        curriculum_courses: {
+          where: { course: own },
+          include: {
+            course: {
+              include: {
+                modules: {
+                  include: { activities: true, module_objectives: true },
+                  orderBy: { moduleOrder: 'asc' },
+                },
+                course_objectives: true,
+              },
+            },
+          },
+        },
+        supportActivities: true,
+      },
+    },
+    project: { select: { id: true, title: true } },
+  };
+}

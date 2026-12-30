@@ -1,87 +1,28 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { NotFoundError } from '../../../lib/errors/index.js';
+import { subOrgIdsOf, trainingPlanWhere, trainingPlanInclude } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
     const { curriculumId, projectId, id } = req.query;
+    const subOrganizationIds = subOrgIdsOf(req.orgContext);
 
-    let where = {};
-
-    if (id) {
-      // Fetch specific training plan by ID
-      where.id = parseInt(id);
-    } else if (curriculumId) {
-      // Fetch training plan by curriculum and optionally project
-      where.curriculumId = parseInt(curriculumId);
-      if (projectId) {
-        where.projectId = parseInt(projectId);
-      }
-    }
-
+    // Only plans of the organisation's own curriculums (and projects)
     const trainingPlans = await prisma.training_plans.findMany({
-      where,
-      include: {
-        days: {
-          include: {
-            modules: {
-              include: {
-                module: {
-                  include: {
-                    course: true,
-                    activities: true,
-                    module_objectives: true
-                  }
-                },
-                course: {
-                  include: {
-                    modules: true,
-                    course_objectives: true
-                  }
-                },
-                supportActivity: true
-              },
-              orderBy: {
-                moduleOrder: 'asc'
-              }
-            }
-          },
-          orderBy: {
-            dayNumber: 'asc'
-          }
-        },
-        curriculum: {
-          include: {
-            curriculum_courses: {
-              include: {
-                course: {
-                  include: {
-                    modules: {
-                      include: {
-                        activities: true,
-                        module_objectives: true
-                      },
-                      orderBy: {
-                        moduleOrder: 'asc'
-                      }
-                    },
-                    course_objectives: true
-                  }
-                }
-              }
-            },
-            supportActivities: true
-          }
-        },
-        project: true
-      },
+      where: trainingPlanWhere(subOrganizationIds, { id, curriculumId, projectId }),
+      include: trainingPlanInclude(subOrganizationIds),
       orderBy: {
         createdAt: 'desc'
       }
     });
 
     // Return single plan if fetching by ID
-    if (id && trainingPlans.length > 0) {
+    if (id !== undefined && id !== '') {
+      if (trainingPlans.length === 0) {
+        throw new NotFoundError('Training plan not found');
+      }
       return res.status(200).json({
         success: true,
         data: trainingPlans[0]
