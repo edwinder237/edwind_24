@@ -147,6 +147,8 @@ for (const [name, method, request, shown] of ROUTES) {
 test('who has not finished a course: only enrolments of the organization\'s own projects', async () => {
   reset();
   const { body } = await call(A, 'fetchEnrolleCourseProgress', 'POST', { courseId: 5 });
+  assert.deepEqual((await call(A, 'fetchEnrolleCourseProgress', 'POST', { courseId: '5' })).body, body);
+  for (const courseId of [{ gt: 0 }, '5 or more', -5, null]) assert.equal((await call(A, 'fetchEnrolleCourseProgress', 'POST', { courseId })).statusCode, 400);
   assert.deepEqual(body.map((person) => [person.firstName, person.email, person.notes, person.roleId]), [['Own', 'own@example.test', 'Own note', 61], ['Visiting', 'visitor@example.test', null, null]]);
 });
 
@@ -179,6 +181,19 @@ test('a record whose owner the query did not select is not shown', () => {
   assert.deepEqual(projectAnswer({ course: { ...own, id: 5 } }, []), { course: null });
 });
 
+test('a person is recognised without their name, and an enrolment by its link to a person', () => {
+  const person = { id: 'p', phone: 'Foreign phone', sub_organization: 9 };
+  assert.deepEqual(projectAnswer({ participant: person, instructor: { id: 5, phone: 'Foreign phone', ...foreign } }, [1]), { participant: { id: 'p', phone: null }, instructor: { id: 5, phone: null } });
+  assert.deepEqual(projectAnswer({ participant: { ...person, sub_organization: 1 } }, [1]), { participant: { id: 'p', phone: 'Foreign phone' } });
+  assert.deepEqual(projectAnswer({ participant: { id: 501, participantId: 'p', status: 'active' } }, [1]), { participant: { id: 501, participantId: 'p', status: 'active' } });
+  assert.deepEqual(projectAnswer({ participant: { id: 501, status: 'active', participant: person } }, [1]), { participant: { id: 501, status: 'active', participant: { id: 'p', phone: null } } });
+});
+
+test('activities are looked at like any other records', () => {
+  const activities = [{ id: 1, title: 'Activity', course: { id: 95, title: 'x', ...foreign } }, { id: 2, course: { id: 5, title: 'y', ...own } }];
+  assert.deepEqual(projectAnswer({ modules: [{ activities }] }, [1]), { modules: [{ activities: [{ id: 1, title: 'Activity', course: null }, { id: 2, course: { id: 5, title: 'y' } }] }] });
+});
+
 test('an own person linked to another organization\'s role or company: the person is shown, those are not', () => {
   const person = { id: 'p', firstName: 'F', lastName: 'L', email: 'e', sub_organization: 1, role: { id: 69, title: 'x', ...foreign }, training_recipient: { id: 31, name: 'r', ...own }, credentials: {}, profilePrefs: {} };
   assert.deepEqual(projectAnswer([{ participant: { id: 1, participant: person } }], [1]), [{ participant: { id: 1, participant: { id: 'p', firstName: 'F', lastName: 'L', email: 'e', role: null, training_recipient: { id: 31, name: 'r' } } } }]);
@@ -186,7 +201,9 @@ test('an own person linked to another organization\'s role or company: the perso
 
 test('the list of free-form fields is the schema\'s, and the fields never sent exist', () => {
   const { models } = Prisma.dmmf.datamodel;
-  const freeForm = new Set(models.flatMap((model) => model.fields.filter((field) => field.type === 'Json').map((field) => field.name)));
+  const names = (kind) => models.flatMap((model) => model.fields.filter(kind).map((field) => field.name));
+  const relations = new Set(names((field) => field.kind === 'object'));
+  const freeForm = new Set(names((field) => field.type === 'Json').filter((name) => !relations.has(name)));
   assert.deepEqual([...FREE_FORM_FIELDS].sort(), [...freeForm].sort());
   const participant = models.find((model) => model.name === 'participants').fields.map((field) => field.name);
   assert.deepEqual(PERSON_FIELDS_NEVER_SENT.filter((field) => !participant.includes(field)), []);

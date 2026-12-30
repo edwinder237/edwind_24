@@ -10,7 +10,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -18,7 +18,7 @@ export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { orgContext } = req;
-    const { courseId } = req.body;
+    const courseId = toRecordId(req.body.courseId);
 
     if (!courseId) {
       throw new ValidationError('Course ID is required');

@@ -35,10 +35,11 @@ export const PERSON_FIELDS_NEVER_SENT = Object.freeze(['credentials', 'profilePr
 
 /**
  * The free-form (Json) fields of the database: what is inside is not a record, and is passed on
- * as it is. A unit test holds this list to the schema.
+ * as it is. A name that is also a relation somewhere ("activities") is not on the list, so its
+ * records are looked at. A unit test holds this list to the schema.
  */
 export const FREE_FORM_FIELDS = Object.freeze([
-  'JSONContent', 'JSONSyllabus', 'activities', 'availability', 'credentials', 'customFeatures', 'customLimits', 'extendedProps',
+  'JSONContent', 'JSONSyllabus', 'availability', 'credentials', 'customFeatures', 'customLimits', 'extendedProps',
   'features', 'fieldChanges', 'info', 'learningObjectives', 'location', 'metadata', 'newValue', 'previousValue', 'profilePrefs',
   'providerConfig', 'qualifications', 'resourceLimits', 'rootCauses', 'snapshotData', 'successMetrics', 'tags'
 ]);
@@ -46,8 +47,12 @@ const FREE_FORM = new Set(FREE_FORM_FIELDS);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
-/** An enrolment also has a relation called "participant": only a person has a name. */
-const isPerson = (value) => 'firstName' in value;
+/**
+ * A relation called "participant" leads to an enrolment or to a person. An enrolment is known by
+ * its link to a person. Everything else is taken for a person, so the owner is always checked.
+ */
+const isEnrolment = (value) => 'participantId' in value || 'participant' in value;
+const SHOWN_OF_A_VISITOR = ['id', 'firstName', 'lastName', 'email'];
 
 function without(record, fields) {
   return Object.fromEntries(Object.entries(record).filter(([field]) => !fields.includes(field)));
@@ -56,9 +61,10 @@ function without(record, fields) {
 function person(record, owner, subOrganizationIds) {
   const known = without(record, [...PERSON_FIELDS_NEVER_SENT, 'sub_organization', 'sub_organizationId']);
   if (ownsRecord(owner, subOrganizationIds)) return projectAnswer(known, subOrganizationIds);
-  const { id, firstName, lastName, email } = known;
-  const nothing = Object.fromEntries(Object.entries(known).map(([field, value]) => [field, Array.isArray(value) ? [] : null]));
-  return { ...nothing, ...('id' in known && { id }), firstName, lastName, email };
+  return Object.fromEntries(Object.entries(known).map(([field, value]) => {
+    if (SHOWN_OF_A_VISITOR.includes(field)) return [field, value];
+    return [field, Array.isArray(value) ? [] : null];
+  }));
 }
 
 /**
@@ -71,7 +77,7 @@ export function projectAnswer(value, subOrganizationIds) {
   return Object.fromEntries(Object.entries(value).map(([field, inner]) => {
     if (FREE_FORM.has(field)) return [field, inner];
     if (!isRecord(inner)) return [field, projectAnswer(inner, subOrganizationIds)];
-    if (Object.hasOwn(PEOPLE, field) && isPerson(inner)) return [field, person(inner, PEOPLE[field](inner), subOrganizationIds)];
+    if (Object.hasOwn(PEOPLE, field) && !isEnrolment(inner)) return [field, person(inner, PEOPLE[field](inner), subOrganizationIds)];
     if (Object.hasOwn(CONTENT, field)) {
       if (!ownsRecord(CONTENT[field](inner), subOrganizationIds)) return [field, null];
       return [field, projectAnswer(without(inner, ['sub_organizationId']), subOrganizationIds)];
