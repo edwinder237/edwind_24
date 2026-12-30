@@ -1299,6 +1299,7 @@ export function createActivity(activityData) {
           variant: 'filled'
         }
       }));
+      return true;
 
     } catch (error) {
       const isVersionLocked = error?.response?.status === 403 && error?.response?.data?.error === 'Version locked';
@@ -1317,6 +1318,8 @@ export function createActivity(activityData) {
           variant: 'filled'
         }
       }));
+      // The caller keeps its dialog open, so nothing typed is lost
+      return false;
     }
   };
 }

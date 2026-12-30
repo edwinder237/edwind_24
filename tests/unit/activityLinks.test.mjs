@@ -131,3 +131,16 @@ test('the course store\'s activity update answers false when saving fails', asyn
   assert.match(action, /\} catch \(error\) \{[\s\S]*return false;\s*\}\s*\};\s*\}\s*$/, 'the catch ends with return false');
   assert.match(action, /return true;/);
 });
+
+test('the add-activity dialog stays open with what was typed when saving fails', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const store = await readFile(new URL('../../src/store/reducers/courses.js', import.meta.url), 'utf8');
+  const start = store.indexOf('export function createActivity(');
+  const action = store.slice(start, store.indexOf('\nexport function', start + 1));
+  assert.match(action, /return true;/);
+  assert.match(action, /\} catch \(error\) \{[\s\S]*return false;\s*\}\s*\};\s*\}\s*$/, 'the catch ends with return false');
+
+  const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
+  assert.match(screen, /const saved = selectedModuleId \? await dispatch\(createActivity\(activityData\)\) : true;\s*\/\/[^\n]*\n\s*if \(saved !== false\) handleCloseAddActivityDialog\(\);/);
+  assert.match(screen, /const saved = await onAddActivity\(\{[\s\S]*?\}\);\s*\/\/[^\n]*\n\s*if \(saved === false\) return;\s*\/\/ Reset form/);
+});

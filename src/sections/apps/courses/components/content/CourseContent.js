@@ -333,9 +333,9 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
     }));
   };
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (formData.title.trim()) {
-      onAddActivity({
+      const saved = await onAddActivity({
         title: formData.title,
         summary: formData.description,
         duration: parseInt(formData.duration) || 30,
@@ -343,6 +343,8 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
         contentUrl: formData.contentUrl,
         moduleId: moduleId
       });
+      // Saving failed: keep the dialog as it is, with what was typed
+      if (saved === false) return;
       // Reset form
       setFormData({
         title: '',
@@ -1213,14 +1215,14 @@ const CourseContent = ({ courseId }) => {
       };
 
       // Save to database using Redux action
-      if (selectedModuleId) {
-        await dispatch(createActivity(activityData));
-      }
+      const saved = selectedModuleId ? await dispatch(createActivity(activityData)) : true;
 
-      // Close dialog
-      handleCloseAddActivityDialog();
+      // Close dialog only when it saved; on failure it stays open with what was typed
+      if (saved !== false) handleCloseAddActivityDialog();
+      return saved;
     } catch (error) {
       console.error('Error adding activity:', error);
+      return false;
     }
   };
 

@@ -5,7 +5,9 @@ import { readFolder, readUploadedImage, imageKey } from '../../../lib/images/saf
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '10mb',
+      // The host's own limit for a request body; the picture itself may be
+      // at most MAX_UPLOAD_BYTES (3 MB), checked in readUploadedImage
+      sizeLimit: '4.5mb',
     },
   },
 };
