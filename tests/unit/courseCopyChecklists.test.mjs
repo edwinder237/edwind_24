@@ -98,3 +98,13 @@ test('copying a course: activities in one statement; a failing step leaves nothi
   await assert.rejects(callRoute(routes.duplicate, 'POST', { orgContext: A, body: { id: 10 } }), /stopped/);
   assert.deepEqual(counts(), before, 'no course, module, activity or item left');
 });
+
+test('copying a course: each copied activity lands in the copy of its own module', async () => {
+  db.modules.rows[0].activities = [{ title: 'A1 first', ActivityOrder: 0 }, { title: 'A1 second', ActivityOrder: 1 }];
+  db.modules.rows[1].activities = [{ title: 'A2 only', ActivityOrder: 0 }];
+  assert.equal((await callRoute(routes.duplicate, 'POST', { orgContext: A, body: { id: 10 } })).statusCode, 200);
+  const newCourse = db.courses.rows.at(-1);
+  const copyOf = (title) => db.modules.rows.find((m) => m.courseId === newCourse.id && m.title === title).id;
+  const placed = Object.fromEntries(db.activities.rows.map((a) => [a.title, a.moduleId]));
+  assert.deepEqual(placed, { 'A1 first': copyOf('M1'), 'A1 second': copyOf('M1'), 'A2 only': copyOf('M2') });
+});
