@@ -19,6 +19,7 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS } from '../../../lib/api/responseFields.js';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -83,12 +84,13 @@ export default createHandler({
       },
       data: updateData,
       include: {
-        user: true,
+        // Named fields only: the whole user or organisation row is never sent with a project
+        user: { select: PERSON_SUMMARY_FIELDS },
         training_recipient: true,
         project_settings: true,
         sub_organization: {
           include: {
-            organization: true
+            organization: { select: ORGANIZATION_SUMMARY_FIELDS }
           }
         },
         project_instructors: {
