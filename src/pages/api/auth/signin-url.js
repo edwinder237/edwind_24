@@ -1,18 +1,15 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { startSignIn } from '../../../lib/auth/signInStart.js';
+import { appendSetCookie } from '../../../lib/auth/sessionIdentity.js';
 
 export default createHandler({
   scope: 'public',
   GET: async (req, res) => {
-    const authorizationUrl = workos.userManagement.getAuthorizationUrl({
-      provider: 'authkit',
-      redirectUri: process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI,
-      clientId: process.env.WORKOS_CLIENT_ID,
-      state: 'random-state-' + Math.random().toString(36).substring(7),
-    });
+    // The address carries a one-time value; the cookie remembers it for this browser
+    const { url, cookie } = startSignIn();
 
-    res.status(200).json({ url: authorizationUrl });
+    appendSetCookie(res, [cookie]);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).json({ url });
   }
 });
