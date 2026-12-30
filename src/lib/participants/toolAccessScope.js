@@ -145,3 +145,33 @@ export function shapeEventParticipants(attendees, subOrganizationIds) {
       };
     });
 }
+
+/**
+ * Checks a participant role is one of the organisation's own.
+ * @returns {Promise<number>} The role id
+ */
+export async function requireParticipantRole(db, subOrganizationIds, roleId) {
+  const ids = ownIds(subOrganizationIds, 'Role');
+  const role = await db.sub_organization_participant_role.findFirst({
+    where: { id: roleId, sub_organizationId: { in: ids } },
+    select: { id: true },
+  });
+  if (!role) throw new NotFoundError('Role not found');
+  return roleId;
+}
+
+/**
+ * In a list of project enrolments, tool logins are kept only for participants
+ * of the caller's organisation; anyone else stays listed with none.
+ * @param {Object[]} projectParticipants - With participant.toolAccesses
+ * @param {number[]} subOrganizationIds
+ * @returns {Object[]}
+ */
+export function withOwnToolAccessOnly(projectParticipants, subOrganizationIds) {
+  const ids = Array.isArray(subOrganizationIds) ? subOrganizationIds : [];
+  return projectParticipants.map((enrolment) => {
+    const participant = enrolment.participant;
+    if (!participant || ids.includes(participant.sub_organization)) return enrolment;
+    return { ...enrolment, participant: { ...participant, toolAccesses: [] } };
+  });
+}

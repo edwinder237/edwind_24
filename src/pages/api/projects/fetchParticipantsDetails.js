@@ -25,6 +25,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { withOwnToolAccessOnly } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
@@ -82,6 +83,6 @@ export default createHandler({
     // An organisation's data: never stored by a shared cache
     res.setHeader('Cache-Control', 'private, no-store');
 
-    return res.status(200).json(projectParticipants);
+    return res.status(200).json(withOwnToolAccessOnly(projectParticipants, orgContext.subOrganizationIds));
   }
 });

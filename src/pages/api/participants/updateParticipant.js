@@ -10,18 +10,21 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import prisma from '../../../lib/prisma';
+import { toId } from '../../../lib/calendar/eventLinks.js';
+import { readParticipantId, requireParticipant, requireParticipantRole } from '../../../lib/participants/toolAccessScope';
 
 async function updateHandler(req, res) {
   const { orgContext } = req;
-  const { participantId, updates } = req.body;
+  const { updates } = req.body || {};
+  const participantId = readParticipantId(req.body?.participantId);
 
-  if (!participantId) {
-    throw new ValidationError('Participant ID is required');
-  }
-
-  if (!updates || typeof updates !== 'object') {
+  if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
     throw new ValidationError('Updates object is required');
   }
+
+  // The participant must be the organisation's own, before anything else
+  await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
 
   try {
     // Verify participant ownership
@@ -51,14 +54,19 @@ async function updateHandler(req, res) {
       if (updates.role === null) {
         // Disconnect role if null
         validFields.role = { disconnect: true };
-      } else if (updates.role.id) {
-        // Connect to role by ID
-        validFields.role = { connect: { id: parseInt(updates.role.id) } };
+      } else if (updates.role.id !== undefined && updates.role.id !== null && updates.role.id !== '') {
+        // Connect to one of the organisation's own roles
+        const roleId = toId(updates.role.id);
+        if (roleId === null) {
+          throw new ValidationError('Invalid role');
+        }
+        await requireParticipantRole(prisma, orgContext.subOrganizationIds, roleId);
+        validFields.role = { connect: { id: roleId } };
       }
     }
 
     // Add updatedBy and lastUpdated
-    validFields.updatedby = updates.updatedby || 'system';
+    validFields.updatedby = orgContext.userId;
     validFields.lastUpdated = new Date();
 
     // Update the participant with org scoping

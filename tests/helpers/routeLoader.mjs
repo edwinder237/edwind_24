@@ -1,0 +1,28 @@
+// Node module hooks for tests that call API route handlers directly.
+// - The app imports relative files without ".js" (Next.js resolves them);
+//   this tries "<path>.js" and "<path>/index.js".
+// - The route wrapper (createHandler) is replaced by a stand-in that returns
+//   the route's methods, so a test calls a method's own code with a request
+//   whose org context it chooses. The wrapper's sign-in and scope checks have
+//   their own tests.
+import { existsSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const STUB_HANDLER = new URL('./stubCreateHandler.mjs', import.meta.url).href;
+
+export async function resolve(specifier, context, nextResolve) {
+  if (/\/lib\/api\/createHandler(\.js)?$/.test(specifier)) {
+    return { url: STUB_HANDLER, shortCircuit: true };
+  }
+  if ((specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL?.startsWith('file:')) {
+    const base = fileURLToPath(new URL(specifier, context.parentURL));
+    if (!existsSync(base) || !/\.[cm]?js$/.test(base)) {
+      for (const candidate of [`${base}.js`, `${base}/index.js`]) {
+        if (existsSync(candidate)) {
+          return { url: pathToFileURL(candidate).href, shortCircuit: true };
+        }
+      }
+    }
+  }
+  return nextResolve(specifier, context);
+}
