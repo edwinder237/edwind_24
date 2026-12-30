@@ -28,64 +28,67 @@ export default createHandler({
       return res.status(404).json({ success: false, message: 'Course not found' });
     }
 
-    // Create the duplicated course
-    const duplicatedCourse = await prisma.courses.create({
-      data: {
-        title: `${originalCourse.title} (Copy)`,
-        summary: originalCourse.summary,
-        language: originalCourse.language,
-        deliveryMethod: originalCourse.deliveryMethod,
-        goLiveDate: originalCourse.goLiveDate,
-        maxParticipants: originalCourse.maxParticipants,
-        deadline: originalCourse.deadline,
-        level: originalCourse.level,
-        accessRestrictions: originalCourse.accessRestrictions,
-        certification: originalCourse.certification,
-        tags: originalCourse.tags,
-        CourseType: originalCourse.CourseType,
-        courseCategory: originalCourse.courseCategory,
-        courseStatus: originalCourse.courseStatus,
-        targetAudience: originalCourse.targetAudience,
-        isMandatoryToAllRole: originalCourse.isMandatoryToAllRole,
-        backgroundImg: originalCourse.backgroundImg,
-        resources: originalCourse.resources,
-        syllabusId: originalCourse.syllabusId,
-        JSONSyllabus: originalCourse.JSONSyllabus,
-        rating: originalCourse.rating,
-        code: originalCourse.code,
-        version: originalCourse.version,
-        published: false, // Set as draft for duplicated courses
-        sub_organizationId: originalCourse.sub_organizationId,
-        createdBy: originalCourse.createdBy
-      }
-    });
+    // The whole copy is made in one transaction: if any step fails, nothing
+    // of it is left. A large course takes longer than the default limit.
+    const duplicatedCourse = await prisma.$transaction(async (tx) => {
+      // Create the duplicated course
+      const duplicatedCourse = await tx.courses.create({
+        data: {
+          title: `${originalCourse.title} (Copy)`,
+          summary: originalCourse.summary,
+          language: originalCourse.language,
+          deliveryMethod: originalCourse.deliveryMethod,
+          goLiveDate: originalCourse.goLiveDate,
+          maxParticipants: originalCourse.maxParticipants,
+          deadline: originalCourse.deadline,
+          level: originalCourse.level,
+          accessRestrictions: originalCourse.accessRestrictions,
+          certification: originalCourse.certification,
+          tags: originalCourse.tags,
+          CourseType: originalCourse.CourseType,
+          courseCategory: originalCourse.courseCategory,
+          courseStatus: originalCourse.courseStatus,
+          targetAudience: originalCourse.targetAudience,
+          isMandatoryToAllRole: originalCourse.isMandatoryToAllRole,
+          backgroundImg: originalCourse.backgroundImg,
+          resources: originalCourse.resources,
+          syllabusId: originalCourse.syllabusId,
+          JSONSyllabus: originalCourse.JSONSyllabus,
+          rating: originalCourse.rating,
+          code: originalCourse.code,
+          version: originalCourse.version,
+          published: false, // Set as draft for duplicated courses
+          sub_organizationId: originalCourse.sub_organizationId,
+          createdBy: originalCourse.createdBy
+        }
+      });
 
-    // Original module id -> its copy's id, for the checklist items below
-    const copiedModuleIds = new Map();
+      // Original module id -> its copy's id, for the checklist items below
+      const copiedModuleIds = new Map();
+      const activityRows = [];
 
-    // Duplicate modules and their activities
-    if (originalCourse.modules.length > 0) {
-      for (const module of originalCourse.modules) {
-        const duplicatedModule = await prisma.modules.create({
-          data: {
-            title: module.title,
-            summary: module.summary,
-            content: module.content,
-            JSONContent: module.JSONContent,
-            // Skip customDuration and duration to let them be calculated from activities
-            moduleStatus: module.moduleStatus,
-            backgroundImg: module.backgroundImg,
-            moduleOrder: module.moduleOrder,
-            published: module.published,
-            courseId: duplicatedCourse.id
-          }
-        });
-        copiedModuleIds.set(module.id, duplicatedModule.id);
+      // Duplicate modules and their activities
+      if (originalCourse.modules.length > 0) {
+        for (const module of originalCourse.modules) {
+          const duplicatedModule = await tx.modules.create({
+            data: {
+              title: module.title,
+              summary: module.summary,
+              content: module.content,
+              JSONContent: module.JSONContent,
+              // Skip customDuration and duration to let them be calculated from activities
+              moduleStatus: module.moduleStatus,
+              backgroundImg: module.backgroundImg,
+              moduleOrder: module.moduleOrder,
+              published: module.published,
+              courseId: duplicatedCourse.id
+            }
+          });
+          copiedModuleIds.set(module.id, duplicatedModule.id);
 
-        // Duplicate activities for this module
-        if (module.activities.length > 0) {
-          await prisma.activities.createMany({
-            data: module.activities.map(activity => ({
+          // Activities of this module, created together below
+          for (const activity of module.activities) {
+            activityRows.push({
               title: activity.title,
               summary: activity.summary,
               content: activity.content,
@@ -97,29 +100,36 @@ export default createHandler({
               ActivityOrder: activity.ActivityOrder,
               published: activity.published,
               moduleId: duplicatedModule.id
-            }))
-          });
+            });
+          }
         }
       }
-    }
 
-    // Duplicate course checklist items
-    if (originalCourse.course_checklist_items.length > 0) {
-      await prisma.course_checklist_items.createMany({
-        data: originalCourse.course_checklist_items.map(checklistItem => ({
-          title: checklistItem.title,
-          description: checklistItem.description,
-          category: checklistItem.category,
-          priority: checklistItem.priority,
-          itemOrder: checklistItem.itemOrder,
-          // The copy's own module; an item whose module is not one of the
-          // original course's gets none
-          moduleId: copiedModuleIds.get(checklistItem.moduleId) ?? null,
-          courseId: duplicatedCourse.id,
-          createdBy: checklistItem.createdBy
-        }))
-      });
-    }
+      // All the copied modules' activities in one statement
+      if (activityRows.length > 0) {
+        await tx.activities.createMany({ data: activityRows });
+      }
+
+      // Duplicate course checklist items
+      if (originalCourse.course_checklist_items.length > 0) {
+        await tx.course_checklist_items.createMany({
+          data: originalCourse.course_checklist_items.map(checklistItem => ({
+            title: checklistItem.title,
+            description: checklistItem.description,
+            category: checklistItem.category,
+            priority: checklistItem.priority,
+            itemOrder: checklistItem.itemOrder,
+            // The copy's own module; an item whose module is not one of the
+            // original course's gets none
+            moduleId: copiedModuleIds.get(checklistItem.moduleId) ?? null,
+            courseId: duplicatedCourse.id,
+            createdBy: checklistItem.createdBy
+          }))
+        });
+      }
+
+      return duplicatedCourse;
+    }, { maxWait: 10000, timeout: 30000 });
 
     // Fetch the complete duplicated course for response
     const completeDuplicatedCourse = await prisma.courses.findUnique({
