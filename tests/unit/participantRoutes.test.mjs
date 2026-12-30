@@ -379,3 +379,22 @@ test('bulk removal: if the second step fails, nothing changes', async () => {
   assert.deepEqual(db.project_participants.rows.map((r) => r.status), ['active', 'active', 'active'], 'no enrolment marked removed');
   assert.equal(db.event_attendees.rows.length, 3, 'no attendance removed');
 });
+
+test('bulk-assign-role: the role is checked once per sub-organisation', async () => {
+  db.participants.rows.push(
+    { id: 'pa-4', sub_organization: 1, roleId: 61, firstName: 'Own', lastName: 'Four' },
+    { id: 'pa-5', sub_organization: 1, roleId: null, firstName: 'Own', lastName: 'Five' },
+  );
+  let lookups = 0;
+  const findRole = db.sub_organization_participant_role.findFirst;
+  db.sub_organization_participant_role.findFirst = (args) => { lookups += 1; return findRole(args); };
+  const res = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds: ['pa-1', 'pa-4', 'pa-5'], roleId: 61 } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(lookups, 1, 'three participants of one sub-organisation: one lookup');
+
+  // Inactive role: accepted only when every participant of the sub-organisation already has it
+  db.participants.rows.find((p) => p.id === 'pa-1').roleId = 64;
+  db.participants.rows.find((p) => p.id === 'pa-4').roleId = 64;
+  assert.equal((await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds: ['pa-1', 'pa-4'], roleId: 64 } })).statusCode, 200);
+  assert.equal((await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds: ['pa-1', 'pa-5'], roleId: 64 } })).statusCode, 400);
+});

@@ -5,6 +5,38 @@ import { createAuditLog } from '../../../lib/utils/auditLog';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 
+// A text field: a string, or empty
+function readText(value, name, { required = false } = {}) {
+  if (value === undefined || value === null || value === '') {
+    if (required) throw new ValidationError(`Invalid ${name}`);
+    return null;
+  }
+  if (typeof value !== 'string') throw new ValidationError(`Invalid ${name}`);
+  return value;
+}
+
+// A whole number of zero or more, or empty
+function readWholeNumber(value, name) {
+  if (value === undefined || value === null || value === '' || value === 0) return null;
+  const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (!Number.isInteger(number) || number < 0) throw new ValidationError(`Invalid ${name}`);
+  return number;
+}
+
+// true or false, or the default when not given
+function readFlag(value, name, fallback) {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== 'boolean') throw new ValidationError(`Invalid ${name}`);
+  return value;
+}
+
+// The editor's content: one object, or an empty one
+function readContent(value) {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) throw new ValidationError('Invalid JSONContent');
+  return value;
+}
+
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
@@ -36,18 +68,19 @@ export default createHandler({
       }
     }
 
-    // Create a clean module object for database insertion
+    // Create a clean module object for database insertion; wrong types
+    // answer 400 instead of failing in the database
     const moduleData = {
-      title: module.title,
-      summary: module.summary || 'Sample Summary',
-      content: module.content || 'Sample Content',
-      JSONContent: module.JSONContent || {},
-      customDuration: module.duration || null,
-      published: module.published !== undefined ? module.published : true,
-      moduleStatus: module.moduleStatus || 'active',
-      backgroundImg: module.backgroundImg || null,
+      title: readText(module.title, 'title', { required: true }),
+      summary: readText(module.summary, 'summary') || 'Sample Summary',
+      content: readText(module.content, 'content') || 'Sample Content',
+      JSONContent: readContent(module.JSONContent),
+      customDuration: readWholeNumber(module.duration, 'duration'),
+      published: readFlag(module.published, 'published', true),
+      moduleStatus: readText(module.moduleStatus, 'moduleStatus') || 'active',
+      backgroundImg: readText(module.backgroundImg, 'backgroundImg') || null,
       courseId,
-      moduleOrder: module.moduleOrder || 1,
+      moduleOrder: readWholeNumber(module.moduleOrder, 'moduleOrder') || 1,
     };
 
     const newModule = await prisma.modules.create({
