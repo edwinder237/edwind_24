@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { scheduleSentNotice } from '../../src/utils/scheduleSendResult.js';
+import { invitesSentNotice, scheduleSentNotice } from '../../src/utils/scheduleSendResult.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const ONE = ['lee@example.test'];
@@ -37,4 +37,31 @@ test('the screen builds its message from the answer', () => {
   assert.match(screen, /const notice = scheduleSentNotice\(\{ recipients: toEmails, result \}\);/);
   assert.match(screen, /setTrainerEmailResult\(\{ type: notice\.type, message: notice\.message \}\);/);
   assert.ok(!/message: `Schedule sent to \$\{recipientSummary\}`/.test(screen), 'the old message that could not mention the PDF is gone');
+});
+
+test('events that were left out are named by number, with or without a missing PDF', () => {
+  assert.deepEqual(scheduleSentNotice({ recipients: ONE, result: { eventsLeftOut: 1 } }), {
+    type: 'warning', message: 'Schedule sent to lee@example.test. 1 event was left out: it was not found in this project.', showForMs: 10000
+  });
+  assert.equal(
+    scheduleSentNotice({ recipients: THREE, result: { eventsLeftOut: 2, pdfRequested: true, pdfAttached: false } }).message,
+    'Schedule sent to 3 recipients, but the PDF could not be attached. 2 events were left out: they were not found in this project.'
+  );
+  for (const eventsLeftOut of [0, undefined, null, -1, 'two']) assert.equal(scheduleSentNotice({ recipients: ONE, result: { eventsLeftOut } }).type, 'success');
+});
+
+test('calendar invites say it too', () => {
+  assert.deepEqual(invitesSentNotice({ message: 'Sent!', result: { eventsLeftOut: 0 } }), { type: 'success', message: 'Sent!', showForMs: 3000 });
+  assert.deepEqual(invitesSentNotice({ message: 'Sent!', result: { eventsLeftOut: 3 } }), {
+    type: 'warning', message: 'Sent! 3 events were left out: they were not found in this project.', showForMs: 10000
+  });
+});
+
+test('both routes answer with the number, and the screen uses it', () => {
+  const schedule = readFileSync(`${root}src/pages/api/projects/trainer-schedule.js`, 'utf8');
+  assert.match(schedule, /eventsLeftOut: countEventsLeftOut\(req\.body\.events, events\)/);
+  assert.equal(schedule.split('eventsLeftOut: schedule.eventsLeftOut').length - 1, 2, 'in the preview and in the send');
+  assert.match(readFileSync(`${root}src/pages/api/projects/send-calendar-invites.js`, 'utf8'), /eventsLeftOut: countEventsLeftOut\(req\.body\.events, events\)/);
+  const screen = readFileSync(`${root}src/sections/apps/project-manager/Poject-page/Agenda-tab/features/scheduling/components/ScheduleExport.js`, 'utf8');
+  assert.match(screen, /const notice = invitesSentNotice\(\{/);
 });

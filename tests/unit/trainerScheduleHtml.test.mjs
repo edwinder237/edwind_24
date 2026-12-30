@@ -93,6 +93,14 @@ test('a logo address that is not a web address is not used, and one with quotes 
   assert.ok(!quoted.includes('"onload="'));
 });
 
+test('a logo address with characters that mean something to text replacement is kept as written', () => {
+  for (const [address, written] of [['https://files.example.test/a$&b.png', 'a$&amp;b.png'], ["https://files.example.test/a$'$`$1$$.png", 'a$&#039;$%60$1$$.png']]) {
+    const html = schedule({ organizationLogoUrl: address });
+    assert.ok(html.includes(`<img src="https://files.example.test/${written}"`), html.match(/<img src="https:\/\/files[^>]*>/)?.[0]);
+    assert.equal(html.length - schedule({ organizationLogoUrl: 'https://files.example.test/' }).length, written.length, 'nothing else is copied in');
+  }
+});
+
 test('characters that mean something to text replacement are kept as written', () => {
   const html = schedule({
     projectTitle: 'Price $& and $1 and $`',

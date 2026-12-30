@@ -3,7 +3,9 @@
 // the schema and a stand-in for Stripe: no network, no keys.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
@@ -193,6 +195,26 @@ test('after a checkout without a period, stored dates stay and none is made up',
 
   setup(NONE, { row: false });
   const res = await call(verify, 'GET', { query: { session_id: 'cs_1' } });
-  assert.match(res.redirectedTo, /checkout=success/);
   assert.equal(await storedRow(), null);
+  // The billing tab, which syncs by itself when it is opened this way
+  assert.equal(res.redirectedTo, '/organization-settings?tab=billing&checkout=success');
+});
+
+test('a plan Stripe has changed is answered as changed, even with no date anywhere', async () => {
+  setup(monthly, { afterChange: annual({}) });
+  store.db.subscriptions.findUnique = (find => async args => ({ ...(await find(args)), currentPeriodEnd: null }))(store.db.subscriptions.findUnique);
+  const res = await call(changePlan, 'POST', { body: { planId: 'professional', interval: 'annual' } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.subscription.currentPeriodEnd, null);
+});
+
+test('the billing tab finishes a checkout by itself, and warns against paying twice when it cannot', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const card = readFileSync(`${root}src/sections/apps/organization/SubscriptionCard.js`, 'utf8');
+  assert.match(card, /if \(checkoutStatus === 'success'\) \{[\s\S]{0,120}finishCheckout\(\);/);
+  assert.match(card, /finishCheckout = async \(\) => setSetupUnfinished\(!\(await syncSubscription\(\)\)\);/);
+  assert.match(card, /\{setupUnfinished \? \([\s\S]*?onClick=\{finishCheckout\}[\s\S]*?do not pay again/);
+  const page = readFileSync(`${root}src/pages/organization-settings.js`, 'utf8');
+  assert.match(page, /billing: 2/);
 });

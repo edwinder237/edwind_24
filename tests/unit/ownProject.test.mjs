@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MAX_EVENTS_PER_REQUEST,
+  countEventsLeftOut,
   eventIdsFrom,
   findInviteRecipient,
   findOwnEvent,
@@ -152,6 +153,15 @@ test('event ids are read from ids or from objects, and entries without a usable 
   assert.deepEqual(eventIdsFrom([100, { title: 'no id' }, 'abc', null, { id: 'temp-1' }, 101]), [100, 101]);
   assert.equal(eventIdsFrom(['abc', { id: 'temp-1' }]), null, 'nothing usable is refused');
   assert.equal(eventIdsFrom(Array.from({ length: MAX_EVENTS_PER_REQUEST + 1 }, (_, i) => i + 1)), null);
+});
+
+test('events left out are counted: without a usable id or not found, repeats not counted', () => {
+  const found = [{ id: 100 }, { id: 101 }];
+  assert.equal(countEventsLeftOut([100, '101', { id: 100 }], found), 0);
+  assert.equal(countEventsLeftOut([100, 101, { title: 'no id' }, null, { id: 'temp-1' }], found), 3);
+  assert.equal(countEventsLeftOut([100, 101, 999, 999], found), 1, 'an id that was not found, once');
+  assert.equal(countEventsLeftOut([100, 101, 999, 'abc'], found), 2);
+  assert.equal(countEventsLeftOut(undefined, []), 0);
 });
 
 test('only the named events of that one project are read, in date order', async () => {
