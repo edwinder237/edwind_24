@@ -15,36 +15,27 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { id } = req.body;
-    const { orgContext } = req;
 
     if (!id) {
       throw new ValidationError('Project ID is required');
     }
 
     try {
-      const projectId = parseInt(id);
+      const ids = readSubOrganizationIds(req.orgContext);
+      const own = { sub_organizationId: { in: ids } };
 
-      // First verify project exists and belongs to organization
-      const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-        where: { id: projectId }
-      });
-
-      if (!projectOwnership) {
-        throw new NotFoundError('Project not found');
-      }
-      const project = await prisma.projects.findUnique({
-        where: {
-          id: parseInt(id),
-        },
+      // The project must be the caller's organization's
+      const project = await requireProject(req, id, {
         include: {
           training_recipient: true,
           project_settings: true,  // Include project settings for dates
@@ -104,11 +95,13 @@ export default createHandler({
                     }
                   },
                   course_participant_roles: {
+                    where: { role: own },
                     include: {
                       role: {
                         select: {
                           id: true,
-                          title: true
+                          title: true,
+                          sub_organizationId: true
                         }
                       }
                     }
@@ -137,6 +130,7 @@ export default createHandler({
                 },
               },
               event_groups: {
+                where: { groups: { project: own } },
                 include: {
                   groups: {
                     include: {
@@ -161,10 +155,12 @@ export default createHandler({
             },
           },
           project_curriculums: {
+            where: { curriculum: own },
             include: {
               curriculum: {
                 include: {
                   curriculum_courses: {
+                    where: { course: own },
                     include: {
                       course: {
                         include: {
@@ -188,11 +184,7 @@ export default createHandler({
         },
       });
 
-      if (!project) {
-        return res.status(404).json({ Project: null, error: `Project with ID ${id} not found` });
-      }
-
-      res.status(200).json({ project });
+      res.status(200).json({ project: projectAnswer(project, ids) });
     } catch (error) {
       console.error('Error fetching single project:', error);
       throw error;
