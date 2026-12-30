@@ -2,8 +2,8 @@
  * Scoped Database Interface (req.db)
  *
  * Wraps the shared Prisma singleton with organization-scoped queries.
- * Models that have `sub_organizationId` are automatically filtered.
- * Models without it pass through to the raw Prisma client.
+ * Models that carry a sub-organization field are automatically filtered.
+ * Models without one are refused: check their parent record, then use `$raw`.
  *
  * Usage (inside a createHandler route):
  *   const projects = await req.db.projects.findMany({ orderBy: { createdAt: 'desc' } });
@@ -23,26 +23,14 @@ import {
   scopedDeleteMany,
   scopedAggregate,
   scopedGroupBy,
+  TENANCY_FIELDS,
 } from '../prisma/scopedQueries.js';
 
 /**
- * Models that have `sub_organizationId` and MUST be scoped.
- * Matches the Prisma client accessor name (model name as used in prisma.xxx).
+ * Models that carry a sub-organization field and MUST be scoped.
+ * The list lives with the scoped helpers, so there is one of it.
  */
-const SCOPED_MODELS = new Set([
-  'user',
-  'projects',
-  'courses',
-  'curriculums',
-  'instructors',
-  'training_recipients',
-  'course_tags',
-  'organization_tools',
-  'topics',
-  'sub_organization_participant_role',
-  'email_logs',
-  'notifications',
-]);
+const SCOPED_MODELS = new Set(Object.keys(TENANCY_FIELDS));
 
 /**
  * Build a scoped model interface that delegates to scopedQueries.
@@ -73,8 +61,8 @@ function createScopedModel(orgContext, modelName) {
 /**
  * Create the scoped database interface attached to req.db.
  *
- * - Scoped models: all operations auto-filter by sub_organizationId
- * - Unscoped models: pass-through to the raw Prisma client
+ * - Scoped models: all operations auto-filter by their sub-organization field
+ * - Unscoped models: refused (no field to check)
  * - $raw: escape hatch for cross-org queries (flagged in code review / CI)
  * - $transaction: raw Prisma transaction support
  * - $orgContext: access to the org context for custom logic
@@ -86,7 +74,7 @@ export function createScopedDb(orgContext) {
   // Use a Proxy so any prisma model name resolves automatically:
   //  - If it's a scoped model → return scoped wrapper
   //  - If it's a special key ($raw, $transaction, $orgContext) → return escape hatch
-  //  - Otherwise → pass through to raw prisma client
+  //  - Otherwise → refused: there is nothing to check it against
   return new Proxy({}, {
     get(_, prop) {
       // Escape hatches
@@ -99,9 +87,10 @@ export function createScopedDb(orgContext) {
         return createScopedModel(orgContext, prop);
       }
 
-      // Unscoped models — pass through to raw Prisma
-      if (prisma[prop]) {
-        return prisma[prop];
+      // A model with no sub-organization field cannot be scoped here. It is refused rather
+      // than handed over unchecked: check its parent record first, then use req.db.$raw on purpose.
+      if (typeof prop === 'string' && prisma[prop] && typeof prisma[prop].findMany === 'function') {
+        throw new Error(`req.db cannot scope "${prop}": it has no sub-organization field. Check its parent record, then use req.db.$raw.${prop}.`);
       }
 
       return undefined;

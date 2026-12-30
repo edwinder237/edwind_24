@@ -8,6 +8,7 @@ import { format } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { enUS } from 'date-fns/locale';
 import { SUPPORT_EMAIL } from '../resendClient';
+import { escapeHtml, escapeHtmlWithBreaks, safeHttpUrl } from '../safeHtml.js';
 
 /**
  * Generate single event invitation email template
@@ -21,6 +22,8 @@ import { SUPPORT_EMAIL } from '../resendClient';
  */
 export function generateEventInviteTemplate({ participantName, event, projectTitle, groupName }) {
   const eventTimezone = event.timezone || 'UTC';
+  // Every value below is escaped: titles, names and descriptions are text, never markup
+  const meetingLink = safeHttpUrl(event.meetingLink);
 
   // Format date and time in the event's timezone
   const startTime = eventTimezone !== 'UTC'
@@ -37,32 +40,32 @@ export function generateEventInviteTemplate({ participantName, event, projectTit
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Training Session - ${event.title}</title>
+      <title>Training Session - ${escapeHtml(event.title)}</title>
     </head>
     <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
 
       <div style="background: #ffffff; border-radius: 12px; padding: 30px; border: 1px solid #e1e5e9; margin-bottom: 20px;">
         <p style="font-size: 18px; margin-bottom: 20px;">
-          Hello <strong>${participantName}</strong>,
+          Hello <strong>${escapeHtml(participantName)}</strong>,
         </p>
 
         <p style="color: #6c757d; margin-bottom: 25px;">
-          You are invited to attend the following training session${groupName ? ` as part of the <strong>${groupName}</strong> group` : ''}:
+          You are invited to attend the following training session${groupName ? ` as part of the <strong>${escapeHtml(groupName)}</strong> group` : ''}:
         </p>
 
         <div style="background-color: #f8f9fa; border-radius: 8px; padding: 20px; margin: 25px 0; border-left: 4px solid #1976d2;">
-          <h2 style="margin: 0 0 15px 0; color: #1976d2; font-size: 24px;">${event.title}</h2>
-          ${event.course && event.course !== event.title ? `<p style="margin: 0 0 10px 0; color: #6c757d; font-weight: 500;">Course: ${event.course}</p>` : ''}
+          <h2 style="margin: 0 0 15px 0; color: #1976d2; font-size: 24px;">${escapeHtml(event.title)}</h2>
+          ${event.course && event.course !== event.title ? `<p style="margin: 0 0 10px 0; color: #6c757d; font-weight: 500;">Course: ${escapeHtml(event.course)}</p>` : ''}
 
           <div style="margin: 15px 0;">
             <p style="margin: 5px 0;"><strong>Date:</strong> ${startTime}</p>
             <p style="margin: 5px 0;"><strong>Time:</strong> ${timeRange}</p>
-            <p style="margin: 5px 0;"><strong>Time Zone:</strong> ${eventTimezone}</p>
-            ${event.room ? `<p style="margin: 5px 0;"><strong>Room:</strong> ${event.room.name}${event.room.location ? ` (${event.room.location})` : ''}</p>` : ''}
-            ${event.location && !event.room ? `<p style="margin: 5px 0;"><strong>Location:</strong> ${event.location}</p>` : ''}
-            ${event.meetingLink ? `
+            <p style="margin: 5px 0;"><strong>Time Zone:</strong> ${escapeHtml(eventTimezone)}</p>
+            ${event.room ? `<p style="margin: 5px 0;"><strong>Room:</strong> ${escapeHtml(event.room.name)}${event.room.location ? ` (${escapeHtml(event.room.location)})` : ''}</p>` : ''}
+            ${event.location && !event.room ? `<p style="margin: 5px 0;"><strong>Location:</strong> ${escapeHtml(event.location)}</p>` : ''}
+            ${meetingLink ? `
               <p style="margin: 5px 0;"><strong>Join Meeting:</strong>
-                <a href="${event.meetingLink}" target="_blank" style="color: #1976d2; text-decoration: none; font-weight: 500;">
+                <a href="${escapeHtml(meetingLink)}" target="_blank" style="color: #1976d2; text-decoration: none; font-weight: 500;">
                   Click to Join
                 </a>
               </p>
@@ -71,7 +74,7 @@ export function generateEventInviteTemplate({ participantName, event, projectTit
 
           ${event.description ? `
             <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #dee2e6;">
-              <p style="margin: 0; color: #6c757d;">${event.description.replace(/\n/g, '<br>')}</p>
+              <p style="margin: 0; color: #6c757d;">${escapeHtmlWithBreaks(event.description)}</p>
             </div>
           ` : ''}
         </div>
@@ -115,8 +118,8 @@ export function generateScheduleSummaryTemplate({ participantName, projectTitle,
     return `
       <tr style="border-bottom: 1px solid #e1e5e9;">
         <td style="padding: 12px 8px; background-color: #f8f9fa;">
-          <strong>${event.title}</strong>
-          ${event.course ? `<br><span style="color: #6c757d; font-size: 0.875rem;">${event.course}</span>` : ''}
+          <strong>${escapeHtml(event.title)}</strong>
+          ${event.course ? `<br><span style="color: #6c757d; font-size: 0.875rem;">${escapeHtml(event.course)}</span>` : ''}
         </td>
         <td style="padding: 12px 8px;">
           <div style="margin-bottom: 4px;">
@@ -127,12 +130,12 @@ export function generateScheduleSummaryTemplate({ participantName, projectTitle,
           </div>
           ${event.location ? `
             <div style="margin-bottom: 4px;">
-              <strong>Location:</strong> ${event.location}
+              <strong>Location:</strong> ${escapeHtml(event.location)}
             </div>
           ` : ''}
           ${event.description ? `
             <div style="margin-top: 8px; color: #6c757d; font-size: 0.875rem;">
-              ${event.description.replace(/\n/g, '<br>')}
+              ${escapeHtmlWithBreaks(event.description)}
             </div>
           ` : ''}
         </td>
@@ -152,16 +155,16 @@ export function generateScheduleSummaryTemplate({ participantName, projectTitle,
 
       <div style="background: linear-gradient(135deg, #1976d2 0%, #42a5f5 100%); color: white; padding: 30px; border-radius: 12px; margin-bottom: 30px; text-align: center;">
         <h1 style="margin: 0; font-size: 28px; font-weight: 700;">Training Schedule</h1>
-        <p style="margin: 10px 0 0 0; opacity: 0.9; font-size: 16px;">${projectTitle}</p>
+        <p style="margin: 10px 0 0 0; opacity: 0.9; font-size: 16px;">${escapeHtml(projectTitle)}</p>
       </div>
 
       <div style="background: #ffffff; border-radius: 12px; padding: 30px; border: 1px solid #e1e5e9; margin-bottom: 20px;">
         <p style="font-size: 18px; margin-bottom: 20px;">
-          Hello <strong>${participantName}</strong>,
+          Hello <strong>${escapeHtml(participantName)}</strong>,
         </p>
 
         <p style="color: #6c757d; margin-bottom: 25px;">
-          You have been invited to participate in the <strong>${projectTitle}</strong> training program${groupName ? ` as part of the <strong>${groupName}</strong> group` : ''}. Please find your training schedule below:
+          You have been invited to participate in the <strong>${escapeHtml(projectTitle)}</strong> training program${groupName ? ` as part of the <strong>${escapeHtml(groupName)}</strong> group` : ''}. Please find your training schedule below:
         </p>
 
         <table style="width: 100%; border-collapse: collapse; margin: 25px 0; border: 1px solid #e1e5e9; border-radius: 8px; overflow: hidden;">

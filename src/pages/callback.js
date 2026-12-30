@@ -6,6 +6,12 @@ import prisma from '../lib/prisma';
 import { buildAndCacheClaims } from '../lib/auth/claimsManager';
 import { encrypt } from '../lib/crypto/index.js';
 import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
+import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
+import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
+import { startSignIn } from '../lib/auth/signInStart.js';
+
+// Where a sign-in that could not be completed lands: the home page, which shows a notice
+const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
 
 // Initialize WorkOS only when needed to avoid build-time errors
 let workos;
@@ -53,7 +59,42 @@ export async function getServerSideProps(context) {
     if (!code) {
       return {
         redirect: {
-          destination: '/workos-test?error=no_code',
+          destination: SIGN_IN_FAILED_PATH,
+          permanent: false,
+        },
+      };
+    }
+
+    // Complete the sign-in only if this browser started it: the state in the address
+    // must equal the one in the cookie. The code is not used otherwise.
+    const signInReturn = {
+      cookieState: readStateCookie(context.req.headers.cookie),
+      queryState: context.query.state
+    };
+    const returnCheck = checkSignInReturn(signInReturn);
+
+    if (returnCheck === 'retry') {
+      // One line, no values, so it can be seen how often this happens
+      console.info(`[sign-in] Return did not match a sign-in started here (${describeSignInReturn(signInReturn)}); starting a fresh sign-in.`);
+
+      // Start a fresh sign-in from here, once. A sign-in the provider started by itself
+      // (an accepted invitation, for example) comes straight back, this time with our state.
+      const { url, cookie } = startSignIn({ retry: true });
+      context.res.setHeader('Set-Cookie', cookie);
+      return {
+        redirect: {
+          destination: url,
+          permanent: false,
+        },
+      };
+    }
+
+    if (returnCheck !== 'match') {
+      console.warn(`[sign-in] Second attempt did not match either (${describeSignInReturn(signInReturn)}); sign-in refused.`);
+      context.res.setHeader('Set-Cookie', buildClearStateCookie());
+      return {
+        redirect: {
+          destination: SIGN_IN_FAILED_PATH,
           permanent: false,
         },
       };
@@ -126,24 +167,12 @@ export async function getServerSideProps(context) {
 
       // Block inactive users from logging in (but not pending invites — they were just activated above)
       if (existingUser && existingUser.isActive === false) {
-        // Store the session ID in a cookie temporarily so logout API can use it
-        // Then redirect through logout API to properly clear WorkOS session
-        const cookiesToSet = [
-          'workos_user_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-          'workos_access_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-        ];
+        // No session is issued: clear any session cookies and land on the home page with the notice.
+        context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
 
-        // Keep session ID temporarily for logout, it will be cleared by logout API
-        if (sessionId) {
-          cookiesToSet.push(`workos_session_id=${sessionId}; HttpOnly; Path=/; Max-Age=60; SameSite=Strict`);
-        }
-
-        context.res.setHeader('Set-Cookie', cookiesToSet);
-
-        // Redirect through our logout API which properly handles WorkOS logout
         return {
           redirect: {
-            destination: '/api/auth/logout?returnTo=/?error=account_inactive',
+            destination: '/?error=account_inactive',
             permanent: false,
           },
         };
@@ -302,13 +331,12 @@ export async function getServerSideProps(context) {
       // Continue without setting org cookie
     }
 
-    // Set session cookies including session ID for logout
-    const isProduction = process.env.NODE_ENV === 'production';
-    const secureSuffix = isProduction ? '; Secure' : '';
+    // Issue the signed session. It carries the user, the WorkOS session id (for sign-out)
+    // and the permissions WorkOS granted, all taken from the exchange above.
     const cookies = [
-      `workos_user_id=${user.id}; HttpOnly; Path=/; Max-Age=${60 * 60 * 24 * 7}; SameSite=Strict${secureSuffix}`,
-      `workos_access_token=${accessToken}; HttpOnly; Path=/; Max-Age=${60 * 60 * 24 * 7}; SameSite=Strict${secureSuffix}`,
-      `workos_session_id=${sessionId}; HttpOnly; Path=/; Max-Age=${60 * 60 * 24 * 7}; SameSite=Strict${secureSuffix}`,
+      buildSessionCookie({ userId: user.id, sessionId, permissions: jwtPermissions }),
+      ...buildClearLegacyCookies(),
+      buildClearStateCookie(), // the state works once
       csrfCookieHeader(generateCsrfToken()),
     ];
 
@@ -331,9 +359,10 @@ export async function getServerSideProps(context) {
     };
   } catch (error) {
     console.error('Error in callback:', error);
+    context.res.setHeader('Set-Cookie', buildClearStateCookie());
     return {
       redirect: {
-        destination: '/workos-test?error=authentication_failed',
+        destination: SIGN_IN_FAILED_PATH,
         permanent: false,
       },
     };

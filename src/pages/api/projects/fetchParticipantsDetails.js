@@ -25,6 +25,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { withForeignParticipantsReduced } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
@@ -79,9 +80,9 @@ export default createHandler({
     }
   });
 
-  // Set cache headers for better performance
-    res.setHeader('Cache-Control', 's-maxage=10, stale-while-revalidate');
+    // An organisation's data: never stored by a shared cache
+    res.setHeader('Cache-Control', 'private, no-store');
 
-    return res.status(200).json(projectParticipants);
+    return res.status(200).json(withForeignParticipantsReduced(projectParticipants, orgContext.subOrganizationIds));
   }
 });

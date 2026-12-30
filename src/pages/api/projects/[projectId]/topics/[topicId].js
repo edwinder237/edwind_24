@@ -1,5 +1,7 @@
 import prisma from "../../../../../lib/prisma";
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { scopedFindFirst, scopedUpdate } from '../../../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds } from '../../../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -35,7 +37,7 @@ export default createHandler({
       }
 
       // Verify project exists
-      const project = await prisma.projects.findUnique({
+      const project = await scopedFindFirst(req.orgContext, 'projects', {
         where: { id: projectIdInt }
       });
 
@@ -65,7 +67,21 @@ export default createHandler({
       }
 
       // Check if another topic with the same title exists (excluding current topic)
-      const existingTopic = await prisma.topics.findFirst({
+      // The topic itself must be one of the caller's organization
+      const ownTopic = await scopedFindFirst(req.orgContext, 'topics', {
+        where: { id: topicIdInt },
+        select: { id: true }
+      });
+
+      if (!ownTopic) {
+        return res.status(404).json({
+          success: false,
+          error: 'Topic not found'
+        });
+      }
+
+      // Check if another topic of this organization has the same title (excluding current topic)
+      const existingTopic = await scopedFindFirst(req.orgContext, 'topics', {
         where: {
           title: title.trim().toUpperCase(),
           id: { not: topicIdInt }
@@ -80,8 +96,8 @@ export default createHandler({
       }
 
       // Update the topic
-      const updatedTopic = await prisma.topics.update({
-        where: { id: topicIdInt },
+      const updatedTopic = await scopedUpdate(req.orgContext, 'topics', {
+        where: { id: ownTopic.id },
         data: {
           title: title.trim().toUpperCase(),
           description: description?.trim() || null,
@@ -132,7 +148,7 @@ export default createHandler({
 
     try {
       // Verify project exists
-      const project = await prisma.projects.findUnique({
+      const project = await scopedFindFirst(req.orgContext, 'projects', {
         where: { id: projectIdInt }
       });
 
@@ -147,7 +163,8 @@ export default createHandler({
       const projectTopic = await prisma.project_topics.findFirst({
         where: {
           projectId: projectIdInt,
-          topicId: topicIdInt
+          topicId: topicIdInt,
+          topic: { sub_organizationId: { in: readSubOrganizationIds(req.orgContext) } }
         }
       });
 

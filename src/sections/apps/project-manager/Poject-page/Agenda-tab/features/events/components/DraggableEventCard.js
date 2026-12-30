@@ -60,6 +60,7 @@ import { fetchProjectAgenda } from 'store/reducers/project/agenda';
 import { openSnackbar } from 'store/reducers/snackbar';
 import EventDetailsSection from './EventDetailsSection';
 import EmailAccessDialog from 'components/EmailAccessDialog';
+import { emailSendOutcome } from 'utils/emailSendOutcome';
 import SendInviteDialog from 'components/SendInviteDialog';
 import { APP_COLOR_OPTIONS } from 'constants/eventColors';
 import { useTimeRangeInput } from 'hooks/useTimeRangeInput';
@@ -453,7 +454,9 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         body: JSON.stringify({
           participants: emailParticipants,
           credentials: credentials,
-          projectName: project?.title || 'Training Project'
+          projectName: project?.title || 'Training Project',
+          // The event's project: recipients must be enrolled in it, and replies go to its instructor
+          projectId: project?.id
         }),
       });
 
@@ -464,10 +467,15 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       }
 
       const { summary } = result;
-      let message = `Email sending completed!\n`;
+      // A warning when nobody was sent anything, saying how many were skipped
+      const outcome = emailSendOutcome(summary);
+      let message = `${outcome.headline}\n`;
       message += `Emails sent: ${summary.emailsSent}\n`;
       if (summary.emailsFailed > 0) {
         message += `Failed: ${summary.emailsFailed}\n`;
+      }
+      if (outcome.skipped > 0) {
+        message += `Skipped: ${outcome.skipped}\n`;
       }
       message += `Credential types: ${summary.credentialTypes}`;
 
@@ -475,7 +483,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         open: true,
         message: message,
         variant: 'alert',
-        alert: { color: summary.emailsFailed > 0 ? 'warning' : 'success' },
+        alert: { color: outcome.color },
         close: false,
         anchorOrigin: { vertical: 'bottom', horizontal: 'right' }
       }));

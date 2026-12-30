@@ -33,3 +33,6 @@ yarn-debug.log*
 yarn-error.log*
 
 .sourcefile
+
+# Local database backups (personal data): never committed
+backups/

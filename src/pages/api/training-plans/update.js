@@ -1,82 +1,46 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import {
+  subOrgIdsOf,
+  readId,
+  requireTrainingPlan,
+  readPlanDays,
+  verifyPlanReferences,
+  planDaysCreate,
+  TRAINING_PLAN_RESULT_INCLUDE,
+} from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
   PUT: async (req, res) => {
-    const {
-      id,
-      title,
-      description,
-      totalDays,
-      status,
-      days,
-      updatedBy
-    } = req.body;
+    const { title, description, totalDays, status, updatedBy } = req.body || {};
+    const subOrganizationIds = subOrgIdsOf(req.orgContext);
 
-    if (!id) {
-      return res.status(400).json({ message: 'Training plan ID is required' });
-    }
+    // Check first: the plan and everything the days point to must be the organisation's own
+    const id = readId(req.body?.id, 'training plan');
+    const days = readPlanDays(req.body?.days);
+    await requireTrainingPlan(prisma, subOrganizationIds, id);
+    await verifyPlanReferences(prisma, subOrganizationIds, days);
 
-    // First, delete existing days and modules for a clean update
-    await prisma.training_plan_days.deleteMany({
-      where: {
-        trainingPlanId: parseInt(id)
-      }
-    });
+    // Then replace the days and update the plan in one transaction
+    const trainingPlan = await prisma.$transaction(async (tx) => {
+      await tx.training_plan_days.deleteMany({
+        where: { trainingPlanId: id }
+      });
 
-    // Update training plan with new data
-    const trainingPlan = await prisma.training_plans.update({
-      where: {
-        id: parseInt(id)
-      },
-      data: {
-        title,
-        description,
-        totalDays: totalDays || 5,
-        status: status || 'draft',
-        updatedBy,
-        updatedAt: new Date(),
-        days: {
-          create: days?.map((day, dayIndex) => ({
-            dayNumber: dayIndex + 1,
-            dayTitle: day.dayTitle,
-            dayDescription: day.dayDescription,
-            date: day.date ? new Date(day.date) : null,
-            modules: {
-              create: day.modules?.map((module, moduleIndex) => ({
-                moduleId: module.moduleId ? parseInt(module.moduleId) : null,
-                courseId: module.courseId ? parseInt(module.courseId) : null,
-                supportActivityId: module.supportActivityId ? parseInt(module.supportActivityId) : null,
-                customTitle: module.title || module.customTitle,
-                customDuration: module.duration || module.customDuration,
-                moduleOrder: moduleIndex + 1,
-                activities: module.activities || null,
-                learningObjectives: module.learningObjectives || null,
-                notes: module.notes
-              })) || []
-            }
-          })) || []
-        }
-      },
-      include: {
-        days: {
-          include: {
-            modules: {
-              include: {
-                module: true,
-                course: true,
-                supportActivity: true
-              }
-            }
-          },
-          orderBy: {
-            dayNumber: 'asc'
-          }
+      return tx.training_plans.update({
+        where: { id },
+        data: {
+          title,
+          description,
+          totalDays: totalDays || 5,
+          status: status || 'draft',
+          updatedBy,
+          updatedAt: new Date(),
+          days: { create: planDaysCreate(days) }
         },
-        curriculum: true,
-        project: true
-      }
+        include: TRAINING_PLAN_RESULT_INCLUDE
+      });
     });
 
     res.status(200).json({

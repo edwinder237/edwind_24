@@ -29,6 +29,7 @@ import {
   withPublicScope,
 } from '../middleware/withOrgScope.js';
 import { asyncHandler } from '../errors/index.js';
+import { withVerifiedIdentity } from '../auth/sessionIdentity.js';
 import { createScopedDb } from './scopedDb.js';
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
@@ -109,5 +110,7 @@ export function createHandler(options) {
       throw new Error(`createHandler: unknown scope "${scope}"`);
   }
 
-  return wrapped;
+  // Verify the caller's session first, for every scope, so that the scope
+  // checks and the route code only ever see a verified identity.
+  return withVerifiedIdentity(wrapped);
 }

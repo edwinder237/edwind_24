@@ -1,33 +1,28 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { projectId } = req.body;
-    const { orgContext } = req;
 
     if (!projectId) {
       throw new ValidationError('Project ID is required');
     }
 
+    // The project must be the caller's organization's
+    const { id } = await requireProject(req, projectId, { select: { id: true } });
+    const ids = readSubOrganizationIds(req.orgContext);
+    const own = { sub_organizationId: { in: ids } };
+
     try {
-    // First verify project exists and belongs to organization
-    const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
-    });
-
-    if (!projectOwnership) {
-      throw new NotFoundError('Project not found');
-    }
-
     // Single optimized query to get all agenda-related data
-    const agendaData = await prisma.projects.findUnique({
-      where: {
-        id: parseInt(projectId),
-      },
+    const agenda = await prisma.projects.findUnique({
+      where: { id },
       select: {
         id: true,
         title: true,
@@ -72,6 +67,7 @@ export default createHandler({
                 backgroundImg: true,
                 code: true,
                 version: true,
+                sub_organizationId: true,
                 
                 // Modules and activities for course content
                 modules: {
@@ -110,6 +106,7 @@ export default createHandler({
                 
                 // Course participant roles for role-based filtering
                 course_participant_roles: {
+                  where: { role: own },
                   select: {
                     id: true,
                     isRequired: true,
@@ -117,7 +114,8 @@ export default createHandler({
                       select: {
                         id: true,
                         title: true,
-                        description: true
+                        description: true,
+                        sub_organizationId: true
                       }
                     }
                   }
@@ -132,7 +130,8 @@ export default createHandler({
                 title: true,
                 description: true,
                 activityType: true,
-                duration: true
+                duration: true,
+                curriculum: { select: { sub_organizationId: true } }
               }
             },
             
@@ -159,20 +158,23 @@ export default createHandler({
                         participantStatus: true,
                         participantType: true,
                         profileImg: true,
+                        sub_organization: true,
                         tag: true,
 
                         role: {
                           select: {
                             id: true,
                             title: true,
-                            description: true
+                            description: true,
+                            sub_organizationId: true
                           }
                         },
 
                         training_recipient: {
                           select: {
                             id: true,
-                            name: true
+                            name: true,
+                            sub_organizationId: true
                           }
                         }
                       }
@@ -191,6 +193,7 @@ export default createHandler({
 
             // Event groups with participant details
             event_groups: {
+              where: { groups: { project: own } },
               select: {
                 id: true,
                 groupId: true,
@@ -220,20 +223,23 @@ export default createHandler({
                                 participantStatus: true,
                                 participantType: true,
                                 profileImg: true,
+                                sub_organization: true,
                                 tag: true,
 
                                 role: {
                                   select: {
                                     id: true,
                                     title: true,
-                                    description: true
+                                    description: true,
+                                    sub_organizationId: true
                                   }
                                 },
 
                                 training_recipient: {
                                   select: {
                                     id: true,
-                                    name: true
+                                    name: true,
+                                    sub_organizationId: true
                                   }
                                 }
                               }
@@ -270,7 +276,8 @@ export default createHandler({
                     instructorType: true,
                     status: true,
                     profileImage: true,
-                    expertise: true
+                    expertise: true,
+                    sub_organizationId: true
                   }
                 }
               }
@@ -286,7 +293,8 @@ export default createHandler({
                 capacity: true,
                 type: true,
                 roomType: true,
-                status: true
+                status: true,
+                training_recipient: { select: { sub_organizationId: true } }
               }
             }
           },
@@ -325,20 +333,23 @@ export default createHandler({
                         participantStatus: true,
                         participantType: true,
                         profileImg: true,
+                        sub_organization: true,
                         tag: true,
 
                         role: {
                           select: {
                             id: true,
                             title: true,
-                            description: true
+                            description: true,
+                            sub_organizationId: true
                           }
                         },
 
                         training_recipient: {
                           select: {
                             id: true,
-                            name: true
+                            name: true,
+                            sub_organizationId: true
                           }
                         }
                       }
@@ -356,6 +367,7 @@ export default createHandler({
             },
 
             group_curriculums: {
+              where: { curriculum: own },
               select: {
                 id: true,
                 curriculumId: true,
@@ -369,17 +381,20 @@ export default createHandler({
                     title: true,
                     description: true,
                     curriculum_courses: {
+                      where: { course: own },
                       select: {
                         id: true,
                         courseId: true,
                         course: {
                           select: {
                             id: true,
-                            title: true
+                            title: true,
+                            sub_organizationId: true
                           }
                         }
                       }
-                    }
+                    },
+                    sub_organizationId: true
                   }
                 }
               }
@@ -403,20 +418,23 @@ export default createHandler({
                 participantStatus: true,
                 participantType: true,
                 profileImg: true,
+                sub_organization: true,
                 tag: true,
 
                 role: {
                   select: {
                     id: true,
                     title: true,
-                    description: true
+                    description: true,
+                    sub_organizationId: true
                   }
                 },
 
                 training_recipient: {
                   select: {
                     id: true,
-                    name: true
+                    name: true,
+                    sub_organizationId: true
                   }
                 }
               }
@@ -431,6 +449,7 @@ export default createHandler({
 
         // Project curriculums for context
         project_curriculums: {
+          where: { curriculum: own },
           select: {
             id: true,
             
@@ -439,8 +458,11 @@ export default createHandler({
                 id: true,
                 title: true,
                 description: true,
+                sub_organizationId: true,
                 
                 curriculum_courses: {
+                
+                  where: { course: own },
                   select: {
                     id: true,
 
@@ -454,16 +476,19 @@ export default createHandler({
                         level: true,
                         backgroundImg: true,
                         version: true,
+                        sub_organizationId: true,
 
                         // Course participant roles for scheduling stats
                         course_participant_roles: {
+                          where: { role: own },
                           select: {
                             id: true,
                             isRequired: true,
                             role: {
                               select: {
                                 id: true,
-                                title: true
+                                title: true,
+                                sub_organizationId: true
                               }
                             }
                           }
@@ -493,7 +518,8 @@ export default createHandler({
                 instructorType: true,
                 status: true,
                 profileImage: true,
-                expertise: true
+                expertise: true,
+                sub_organizationId: true
               }
             }
           }
@@ -501,9 +527,10 @@ export default createHandler({
       }
     });
 
-    if (!agendaData) {
+    if (!agenda) {
       return res.status(404).json({ error: 'Project not found' });
     }
+    const agendaData = projectAnswer(agenda, ids);
 
     // Fetch available rooms based on project's training recipient
     let availableRooms = [];
@@ -511,6 +538,7 @@ export default createHandler({
       availableRooms = await prisma.rooms.findMany({
         where: {
           trainingRecipientId: agendaData.trainingRecipientId,
+          training_recipient: own,
           isActive: true
         },
         select: {

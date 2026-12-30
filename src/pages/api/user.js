@@ -5,30 +5,20 @@ import { getCurrentOrganization } from '../../lib/session/organizationSession';
 import { getOrgSubscription } from '../../lib/features/subscriptionService';
 import { getUserPermissions } from '../../lib/auth/permissionService';
 import { isPlatformOwnerRole } from '../../lib/auth/assignableRoles';
+import { buildClearSessionCookies, getSessionPermissions } from '../../lib/auth/sessionIdentity.js';
+import { publicUserInfo } from '../../lib/onboarding/onboardingClaim.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'auth',
   GET: async (req, res) => {
+    // Both come from the verified session
     const userId = req.cookies.workos_user_id;
-    const accessToken = req.cookies.workos_access_token;
+    const jwtPermissions = getSessionPermissions(req);
 
     if (!userId) {
       return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    let jwtPermissions = [];
-    if (accessToken) {
-      try {
-        const tokenParts = accessToken.split('.');
-        if (tokenParts.length === 3) {
-          const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
-          jwtPermissions = payload.permissions || [];
-        }
-      } catch (e) {
-        console.error('Error decoding stored JWT:', e.message);
-      }
     }
 
     const workosUser = await workos.userManagement.getUser(userId);
@@ -75,11 +65,7 @@ export default createHandler({
     }
 
     if (dbUser && dbUser.isActive === false) {
-      res.setHeader('Set-Cookie', [
-        'workos_user_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-        'workos_access_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-        'workos_session_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-      ]);
+      res.setHeader('Set-Cookie', buildClearSessionCookies());
       return res.status(401).json({
         error: 'Your account has been deactivated',
         code: 'ACCOUNT_INACTIVE'
@@ -109,11 +95,7 @@ export default createHandler({
 
         if (currentOrg) {
           if (currentOrg.status === 'inactive') {
-            res.setHeader('Set-Cookie', [
-              'workos_user_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-              'workos_access_token=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-              'workos_session_id=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict',
-            ]);
+            res.setHeader('Set-Cookie', buildClearSessionCookies());
             return res.status(401).json({
               error: 'Your organization has been deactivated',
               code: 'ORGANIZATION_INACTIVE'
@@ -227,7 +209,8 @@ export default createHandler({
       directoryAttributes: {},
       subscription: resolvedSubscription,
       dbUnavailable,
-      info: dbUser?.info || {}
+      // The onboarding record stays on the server
+      info: publicUserInfo(dbUser?.info)
     };
 
     res.status(200).json(fullUser);

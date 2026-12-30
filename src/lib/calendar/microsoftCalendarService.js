@@ -15,6 +15,9 @@ const REDIRECT_URI = process.env.MICROSOFT_CALENDAR_REDIRECT_URI;
 
 const SCOPES = ['Calendars.ReadWrite', 'User.Read', 'offline_access'];
 
+/** Give up on a token request after this long */
+const TOKEN_REQUEST_TIMEOUT_MS = 10 * 1000;
+
 /**
  * Get the MSAL confidential client application
  * @returns {msal.ConfidentialClientApplication}
@@ -46,78 +49,95 @@ export async function getAuthUrl(state) {
 }
 
 /**
- * Exchange authorization code for tokens
+ * POST to the Microsoft identity token endpoint.
+ * Errors carry only the OAuth error code (e.g. invalid_grant), never a token.
+ * @param {Object} params - Form fields for the token request
+ * @returns {Promise<Object>} The token response
+ */
+async function requestToken(params) {
+  const response = await fetch(`https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
+    body: new URLSearchParams({
+      client_id: CLIENT_ID,
+      client_secret: CLIENT_SECRET,
+      scope: SCOPES.join(' '),
+      ...params,
+    }).toString(),
+  });
+
+  let data = {};
+  try {
+    data = await response.json();
+  } catch {
+    // Non-JSON error body: fall back to the status code
+  }
+
+  if (!response.ok) {
+    throw new Error(`Microsoft token request failed: ${data.error || `HTTP ${response.status}`}`);
+  }
+  return data;
+}
+
+/**
+ * A stored "refresh token" that is really an ID token (a JWT). Connections
+ * made before refresh tokens were stored hold one; Microsoft will refuse it.
+ * Real Microsoft refresh tokens are opaque, never a three-part JWT.
+ * @param {string} token
+ * @returns {boolean}
+ */
+export function isIdTokenNotRefreshToken(token) {
+  return /^eyJ[\w-]*\.[\w-]*\.[\w-]*$/.test(token || '');
+}
+
+/**
+ * Exchange authorization code for tokens, including the refresh token
+ * (granted by the offline_access scope requested in getAuthUrl).
  * @param {string} code - Authorization code from Microsoft callback
  * @returns {Promise<{access_token: string, refresh_token: string, expiry_date: number, email: string}>}
  */
 export async function exchangeCodeForTokens(code) {
-  const msalClient = getMsalClient();
-  const response = await msalClient.acquireTokenByCode({
+  const data = await requestToken({
+    grant_type: 'authorization_code',
     code,
-    scopes: SCOPES,
-    redirectUri: REDIRECT_URI,
+    redirect_uri: REDIRECT_URI,
   });
 
+  if (!data.refresh_token) {
+    // Without it the connection would stop working once the access token expires
+    throw new Error('Microsoft did not return a refresh token (offline access not granted)');
+  }
+
   // Get user email from the Graph API
-  const client = getGraphClient(response.accessToken);
+  const client = getGraphClient(data.access_token);
   const me = await client.api('/me').select('mail,userPrincipalName').get();
 
   return {
-    access_token: response.accessToken,
-    refresh_token: response.idToken, // MSAL doesn't directly expose refresh tokens; we use the account for silent auth
-    expiry_date: response.expiresOn ? response.expiresOn.getTime() : Date.now() + 3600 * 1000,
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    expiry_date: Date.now() + data.expires_in * 1000,
     email: me.mail || me.userPrincipalName,
-    account: response.account, // Store for silent token acquisition
   };
 }
 
 /**
- * Refresh an expired access token using MSAL silent flow
- * @param {string} refreshToken - Not used directly; MSAL manages token cache
- * @param {Object} [account] - MSAL account object
- * @returns {Promise<{access_token: string, expiry_date: number}>}
+ * Refresh an expired access token with the stored refresh token.
+ * Microsoft may rotate the refresh token: the new one is returned when it does.
+ * @param {string} refreshToken - The stored refresh token
+ * @returns {Promise<{access_token: string, refresh_token: string, expiry_date: number}>}
  */
-export async function refreshAccessToken(refreshToken, account) {
-  const msalClient = getMsalClient();
-
-  // If we have an account, try silent acquisition
-  if (account) {
-    try {
-      const response = await msalClient.acquireTokenSilent({
-        scopes: SCOPES,
-        account,
-      });
-      return {
-        access_token: response.accessToken,
-        expiry_date: response.expiresOn ? response.expiresOn.getTime() : Date.now() + 3600 * 1000,
-      };
-    } catch {
-      // Fall through to refresh token flow
-    }
+export async function refreshAccessToken(refreshToken) {
+  if (isIdTokenNotRefreshToken(refreshToken)) {
+    // Connected before the fix: needs a reconnect, without calling Microsoft
+    throw new Error('Microsoft token refresh failed: invalid_grant (stored token cannot refresh)');
   }
 
-  // Fallback: use refresh token directly via HTTP
-  const tokenEndpoint = `https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`;
-  const params = new URLSearchParams({
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
+  const data = await requestToken({
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
-    scope: SCOPES.join(' '),
   });
 
-  const response = await fetch(tokenEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: params.toString(),
-  });
-
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(`Microsoft token refresh failed: ${error.error_description || error.error}`);
-  }
-
-  const data = await response.json();
   return {
     access_token: data.access_token,
     refresh_token: data.refresh_token || refreshToken,

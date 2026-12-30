@@ -69,6 +69,7 @@ import MainCard from 'components/MainCard';
 import GoogleMaps from 'sections/apps/project-manager/projects-list/google-map-autocomplete/GoogleMap';
 import DeleteCard from 'components/cards/DeleteCard';
 import ActivityTimeline from 'components/ActivityTimeline';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from 'lib/images/uploadLimit';
 
 // ==============================|| TRAINING RECIPIENT DETAIL PAGE ||============================== //
 
@@ -146,12 +147,11 @@ const TrainingRecipientDetail = () => {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    // Validate file size (10MB max)
-    const maxSize = 10 * 1024 * 1024; // 10MB in bytes
-    if (file.size > maxSize) {
+    // Validate file size: the largest picture the upload can carry
+    if (file.size > MAX_UPLOAD_BYTES) {
       dispatch(openSnackbar({
         open: true,
-        message: 'Image size must be less than 10MB',
+        message: `Image size must be at most ${MAX_UPLOAD_LABEL}`,
         variant: 'alert',
         alert: { color: 'warning' },
         close: false,

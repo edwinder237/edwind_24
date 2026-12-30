@@ -8,7 +8,9 @@ import { openSnackbar } from "./snackbar";
 
 // Utility function to extract error message
 const getErrorMessage = (error, defaultMessage = 'An error occurred') => {
-  return error?.response?.data?.message || error?.message || defaultMessage;
+  // The routes answer with "error" (some older ones with "message")
+  const data = error?.response?.data;
+  return data?.message || data?.error || error?.message || defaultMessage;
 };
 
 const initialState = {
@@ -1297,6 +1299,7 @@ export function createActivity(activityData) {
           variant: 'filled'
         }
       }));
+      return true;
 
     } catch (error) {
       const isVersionLocked = error?.response?.status === 403 && error?.response?.data?.error === 'Version locked';
@@ -1315,6 +1318,8 @@ export function createActivity(activityData) {
           variant: 'filled'
         }
       }));
+      // The caller keeps its dialog open, so nothing typed is lost
+      return false;
     }
   };
 }
@@ -1348,6 +1353,7 @@ export function updateActivity(activityId, activityData) {
           variant: 'filled'
         }
       }));
+      return true;
 
     } catch (error) {
       const isVersionLocked = error?.response?.status === 403 && error?.response?.data?.error === 'Version locked';
@@ -1366,6 +1372,8 @@ export function updateActivity(activityId, activityData) {
           variant: 'filled'
         }
       }));
+      // The caller keeps its dialog open, so nothing typed is lost
+      return false;
     }
   };
 }

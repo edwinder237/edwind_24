@@ -8,6 +8,7 @@
 import prisma from '../prisma.js';
 import { mapRoleToPermissions } from './policyMap.js';
 import { createEmptyClaims, CLAIMS_CONFIG } from './claims.js';
+import { getSessionPermissions } from './sessionIdentity.js';
 
 /**
  * Builds complete user claims from WorkOS memberships
@@ -180,20 +181,8 @@ export async function rebuildClaimsFromWorkOS(workosUserId, workosClient, req = 
       userId: workosUserId
     });
 
-    // Try to extract JWT permissions from stored access token
-    let jwtPermissions = [];
-    if (req && req.cookies && req.cookies.workos_access_token) {
-      try {
-        const accessToken = req.cookies.workos_access_token;
-        const tokenParts = accessToken.split('.');
-        if (tokenParts.length === 3) {
-          const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
-          jwtPermissions = payload.permissions || [];
-        }
-      } catch (jwtError) {
-        // Could not extract permissions from JWT
-      }
-    }
+    // Permissions WorkOS granted at sign-in, carried by the verified session
+    const jwtPermissions = getSessionPermissions(req);
 
     // Build claims from fresh data with JWT permissions
     const claims = await buildUserClaims(workosUserId, memberships.data, jwtPermissions);

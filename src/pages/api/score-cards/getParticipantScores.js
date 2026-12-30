@@ -1,5 +1,9 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
+import { requireEnrollee } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { readId } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({ scope: 'org', GET: async (req, res) => {
   const { participantId, courseId, projectId, currentOnly } = req.query;
@@ -11,11 +15,11 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       });
     }
 
-    const parsedParticipantId = parseInt(participantId);
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
 
     // Get the project participant to find their project and curriculum
-    const projectParticipant = await prisma.project_participants.findUnique({
-      where: { id: parsedParticipantId },
+    // The enrolment must be in a project of the caller's organization
+    const projectParticipant = await requireEnrollee(req, participantId, {
       include: {
         project: {
           include: {
@@ -24,6 +28,8 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
                 curriculum: {
                   include: {
                     curriculum_courses: {
+                      // Only courses of the caller's organization: an assessment belongs to its course
+                      where: { course: { sub_organizationId: { in: subOrganizationIds } } },
                       include: {
                         course: {
                           include: {
@@ -45,12 +51,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       }
     });
 
-    if (!projectParticipant) {
-      return res.status(404).json({
-        success: false,
-        message: 'Project participant not found'
-      });
-    }
+    const parsedParticipantId = projectParticipant.id;
 
     // Get project-level assessment overrides for this project
     const projectOverrides = await prisma.project_assessment_config.findMany({
@@ -93,15 +94,15 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
     });
 
     // Build where clause for existing scores
+    // Scores of this enrolment, for assessments of the caller's own courses
     const scoreWhereClause = {
-      participantId: parsedParticipantId
+      participantId: parsedParticipantId,
+      courseAssessment: { course: { sub_organizationId: { in: subOrganizationIds } } }
     };
 
     // Filter by course if provided
     if (courseId) {
-      scoreWhereClause.courseAssessment = {
-        courseId: parseInt(courseId)
-      };
+      scoreWhereClause.courseAssessment.courseId = readId(courseId, 'course');
     }
 
     // Only show current scores if requested
@@ -147,8 +148,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
           select: {
             id: true,
             firstName: true,
-            lastName: true,
-            email: true
+            lastName: true
           }
         }
       },
@@ -220,8 +220,8 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
 
     res.status(200).json({
       success: true,
-      scores,
-      groupedByAssessment: Object.values(groupedByAssessment),
+      scores: withoutRecorderIds(scores),
+      groupedByAssessment: withoutRecorderIds(Object.values(groupedByAssessment)),
       totalScores: scores.length,
       totalAssessments: allAssessments.length
     });

@@ -6,13 +6,17 @@
  * Creates default subscription plan definitions in the database.
  * Run this once to populate the subscription_plans table.
  *
- * Usage: node scripts/seed-subscription-plans.js
+ * Usage: node scripts/seed-subscription-plans.js --confirm-host=<database host>
  */
 
-const { PrismaClient } = require('@prisma/client');
+const { guardWrites, getPrisma } = require('./lib/scriptGuard.cjs');
+
+// Changes data: stop unless the operator named the database host
+guardWrites();
+
 const { PLAN_DEFINITIONS } = require('../src/lib/features/featureAccess');
 
-const prisma = new PrismaClient();
+const prisma = getPrisma();
 
 async function seedPlans() {
   console.log('🌱 Seeding subscription plans...\n');
@@ -160,8 +164,6 @@ async function seedPlans() {
   } catch (error) {
     console.error('❌ Error seeding subscription plans:', error);
     throw error;
-  } finally {
-    await prisma.$disconnect();
   }
 }
 

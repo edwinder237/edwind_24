@@ -6,6 +6,8 @@ import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { toAssignableRole } from '../../../lib/auth/assignableRoles';
+import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
+import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
 
 let workos;
 const getWorkOS = () => {
@@ -18,6 +20,12 @@ const getWorkOS = () => {
 export default createHandler({
   scope: 'public',
   POST: async (req, res) => {
+    // New sign-ups paused: answer before reading or creating anything
+    if (NEW_SIGNUPS_PAUSED) {
+      res.setHeader('Retry-After', '3600');
+      return res.status(503).json({ success: false, paused: true, error: SIGNUPS_PAUSED_MESSAGE });
+    }
+
     const {
       firstName,
       lastName,
@@ -117,10 +125,12 @@ export default createHandler({
     const { accessToken } = authResult;
 
     let sessionId = null;
+    let jwtPermissions = [];
     const tokenParts = accessToken.split('.');
     if (tokenParts.length === 3) {
       const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
       sessionId = payload.sid;
+      jwtPermissions = payload.permissions || [];
     }
 
     // 3. Create DB user
@@ -362,7 +372,6 @@ export default createHandler({
     }
 
     // 13. Set all session cookies
-    const COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
     const ORG_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
 
     const encryptedOrgData = encrypt({
@@ -375,20 +384,9 @@ export default createHandler({
     const isSecure = process.env.NODE_ENV === 'production';
 
     const cookies = [
-      serialize('workos_user_id', workosUser.id, {
-        httpOnly: true,
-        secure: isSecure,
-        sameSite: 'lax',
-        maxAge: COOKIE_MAX_AGE,
-        path: '/'
-      }),
-      serialize('workos_access_token', accessToken, {
-        httpOnly: true,
-        secure: isSecure,
-        sameSite: 'lax',
-        maxAge: COOKIE_MAX_AGE,
-        path: '/'
-      }),
+      // The signed session, issued the same way as at sign-in
+      buildSessionCookie({ userId: workosUser.id, sessionId, permissions: jwtPermissions }),
+      ...buildClearLegacyCookies(),
       serialize('edwind_current_org', encryptedOrgData, {
         httpOnly: true,
         secure: isSecure,
@@ -397,18 +395,6 @@ export default createHandler({
         path: '/'
       })
     ];
-
-    if (sessionId) {
-      cookies.push(
-        serialize('workos_session_id', sessionId, {
-          httpOnly: true,
-          secure: isSecure,
-          sameSite: 'lax',
-          maxAge: COOKIE_MAX_AGE,
-          path: '/'
-        })
-      );
-    }
 
     res.setHeader('Set-Cookie', cookies);
 

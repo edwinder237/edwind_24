@@ -1,5 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { publicSurvey } from '../../../lib/learning/surveySettings';
+import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -13,9 +15,13 @@ export default createHandler({
       });
     }
 
+    // The curriculum must be the organisation's own
+    const parsedCurriculumId = readId(curriculumId, 'curriculum');
+    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), parsedCurriculumId);
+
     const surveys = await prisma.curriculum_surveys.findMany({
       where: {
-        curriculumId: parseInt(curriculumId),
+        curriculumId: parsedCurriculumId,
         isActive: true
       },
       include: {
@@ -31,7 +37,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      surveys
+      surveys: surveys.map(publicSurvey)
     });
   }
 });

@@ -9,17 +9,17 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { readParticipantId, requireParticipant } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
 
-  const { participantId } = req.query;
+  const participantId = readParticipantId(req.query.participantId);
   const { orgContext } = req;
 
-  if (!participantId) {
-    throw new ValidationError('Participant ID is required');
-  }
+  // The participant must be the organisation's own, before anything else
+  await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
 
   // Fetch participant with org scoping
   const participant = await scopedFindUnique(orgContext, 'participants', {

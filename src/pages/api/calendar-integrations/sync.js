@@ -1,12 +1,13 @@
 /**
  * POST /api/calendar-integrations/sync
  *
- * Triggers a full sync of all events for the current user.
- * Optionally scoped to a specific project.
+ * Triggers a full sync of the current organisation's events to the user's
+ * connected calendars. Optionally limited to one project of that organisation.
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { syncAllProjectEvents } from '../../../lib/calendar/calendarSyncService';
+import { canViewAll } from '../../../lib/auth/permissionService.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
@@ -26,10 +27,23 @@ export default createHandler({
         return res.status(404).json({ error: 'User not found' });
       }
 
+      // A sync only takes events of the caller's current organisation
+      const subOrganizationIds = req.orgContext?.subOrganizationIds;
+      if (!Array.isArray(subOrganizationIds) || subOrganizationIds.length === 0) {
+        return res.status(403).json({ error: 'Select an organization before syncing' });
+      }
+
       const { projectId, syncScope = 'future' } = req.body || {};
+      if (projectId !== undefined && projectId !== null && projectId !== '' && !(Number.isInteger(Number(projectId)) && Number(projectId) > 0)) {
+        return res.status(400).json({ error: 'Invalid project' });
+      }
       const futureOnly = syncScope !== 'all';
 
-      const result = await syncAllProjectEvents(user.id, projectId, { futureOnly });
+      // Same rule as the project list: without it, only the caller's own projects
+      const permissions = Array.isArray(req.orgContext.permissions) ? req.orgContext.permissions : [];
+      const viewAllProjects = req.orgContext.isAdmin === true || canViewAll(permissions, 'projects');
+
+      const result = await syncAllProjectEvents(user.id, projectId, { futureOnly, subOrganizationIds, viewAllProjects });
 
       // If all integrations were skipped due to auth errors, return early with their message
       if (result.message) {

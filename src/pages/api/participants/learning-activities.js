@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -13,22 +15,22 @@ export default createHandler({
       });
     }
 
-    // Get participant's enrolled courses in the project
+    // The project must be one of the caller's organization.
+    // Courses and progress are read only where they are the caller's too.
+    const project = await requireProject(req, projectId, { select: { id: true } });
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+    const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
+
+    // The person must be enrolled in the project
     const participant = await prisma.project_participants.findFirst({
       where: {
-        projectId: parseInt(projectId),
+        projectId: project.id,
         participant: { id: participantId }, // Use relation to find by participants.id
         status: {
           not: 'removed'
         }
       },
-      include: {
-        courses_enrollee_progress: {
-          include: {
-            course: true
-          }
-        }
-      }
+      select: { id: true }
     });
 
     if (!participant) {
@@ -44,8 +46,10 @@ export default createHandler({
       prisma.courses_enrollee_progress.findMany({
         where: {
           enrollee: {
-            participant: { id: participantId }
-          }
+            participant: { id: participantId },
+            project: { sub_organizationId: { in: subOrganizationIds } }
+          },
+          course: ownCourse
         },
         include: {
           course: true
@@ -55,8 +59,9 @@ export default createHandler({
       // Get courses from events the participant is assigned to (with module progress and attendance)
       prisma.events.findMany({
         where: {
-          projectId: parseInt(projectId),
+          projectId: project.id,
           courseId: { not: null },
+          course: ownCourse,
           OR: [
             {
               event_attendees: {

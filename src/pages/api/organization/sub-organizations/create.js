@@ -29,7 +29,8 @@ import { RESOURCES } from '../../../../lib/features/featureAccess';
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
-  scope: 'org',
+  // Managing sub-organizations is for the organization's admins
+  scope: 'admin',
   POST: async (req, res) => {
 
   const { orgContext } = req;

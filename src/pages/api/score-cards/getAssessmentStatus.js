@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireAssessment, requireProject } from '../../../lib/api/orgGuards.js';
+import { requireCurriculum, subOrgIdsOf, readId } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({ scope: 'org', GET: async (req, res) => {
   const { assessmentId, projectId, curriculumId } = req.query;
@@ -11,9 +13,8 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       });
     }
 
-    // Get assessment base status
-    const assessment = await prisma.course_assessments.findUnique({
-      where: { id: parseInt(assessmentId) },
+    // The assessment must belong to a course of the caller's organization
+    const assessment = await requireAssessment(req, assessmentId, {
       include: {
         course: {
           select: {
@@ -24,12 +25,11 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       }
     });
 
-    if (!assessment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found'
-      });
-    }
+    // A project or a curriculum, when one is named, must be the caller's too
+    const project = projectId ? await requireProject(req, projectId, { select: { id: true } }) : null;
+    const curriculum = curriculumId
+      ? await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), readId(curriculumId, 'curriculum'))
+      : null;
 
     let finalStatus = {
       assessmentId: assessment.id,
@@ -43,12 +43,12 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
     };
 
     // Check for project override (highest precedence)
-    if (projectId) {
+    if (project) {
       const projectOverride = await prisma.project_assessment_config.findUnique({
         where: {
           unique_project_assessment: {
-            projectId: parseInt(projectId),
-            courseAssessmentId: parseInt(assessmentId)
+            projectId: project.id,
+            courseAssessmentId: assessment.id
           }
         },
         include: {
@@ -80,12 +80,12 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
     }
 
     // Check for curriculum override (if no project override)
-    if (curriculumId) {
+    if (curriculum) {
       const curriculumOverride = await prisma.curriculum_assessment_config.findUnique({
         where: {
           unique_curriculum_assessment: {
-            curriculumId: parseInt(curriculumId),
-            courseAssessmentId: parseInt(assessmentId)
+            curriculumId: curriculum.id,
+            courseAssessmentId: assessment.id
           }
         },
         include: {

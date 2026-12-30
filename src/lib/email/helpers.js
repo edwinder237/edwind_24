@@ -5,6 +5,7 @@
  */
 
 import prisma from '../prisma';
+import { headerToken } from './safeHtml.js';
 import { ADMIN_EMAIL } from './resendClient';
 
 /**
@@ -16,7 +17,8 @@ import { ADMIN_EMAIL } from './resendClient';
 export function generateUniqueMessageId(prefix = 'email', id = '') {
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(2, 15);
-  return `${prefix}-${id}-${timestamp}-${random}@${ADMIN_EMAIL.split('@')[1]}`;
+  // Nothing but plain characters from the caller's values goes into a header
+  return `${headerToken(prefix)}-${headerToken(id)}-${timestamp}-${random}@${ADMIN_EMAIL.split('@')[1]}`;
 }
 
 /**
@@ -89,27 +91,8 @@ export function formatRecipientName(firstName, lastName, fallback = 'Participant
   return name || fallback;
 }
 
-/**
- * Create hidden content to prevent Gmail from collapsing emails
- * This generates unique invisible content that makes each email unique
- * @param {string} context - Context string (e.g., participant name)
- * @returns {string} HTML for hidden unique content
- */
-export function createHiddenUniqueContent(context = '') {
-  const timestamp = new Date().toISOString();
-  const uniqueId = Math.random().toString(36).substring(2, 15);
-
-  return `
-    <!-- Unique content to prevent Gmail threading/collapsing -->
-    <div style="display: none; opacity: 0; color: transparent; height: 0; width: 0; font-size: 0; line-height: 0; max-height: 0; max-width: 0; mso-hide: all;">
-      ${context.replace(/\s+/g, '-')}-${uniqueId}-${timestamp}-${Math.random().toString(36).substring(2, 15)}
-    </div>
-    <!-- Additional unique preheader text -->
-    <div style="display: none; font-size: 1px; color: #ffffff; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden;">
-      ${context} - Generated on ${new Date().toLocaleString()} - ID: ${uniqueId}
-    </div>
-  `;
-}
+// Kept in its own file with no imports, so the templates can be loaded and tested on their own
+export { createHiddenUniqueContent } from './hiddenContent.js';
 
 /**
  * Escape special characters for safe HTML output

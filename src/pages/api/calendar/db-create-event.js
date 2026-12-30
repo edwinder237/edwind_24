@@ -5,11 +5,13 @@ import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
 import { canAccessFeature } from '../../../lib/features/featureAccess';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
+import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
 
 export default createHandler({
   POST: async (req, res) => {
-    const { newEvent, events, projectId, createdByName } = req.body;
+    const { newEvent, events, projectId } = req.body;
 
     if (!projectId) {
       throw new ValidationError('Project ID is required');
@@ -23,6 +25,10 @@ export default createHandler({
     if (!project) {
       throw new NotFoundError('Project not found');
     }
+
+    // The course, support activity and room must be the organisation's own
+    const links = readEventLinks(newEvent);
+    await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
 
     // Check event_management feature access
     const subscription = await getOrgSubscription(req.orgContext.organizationId);
@@ -54,9 +60,9 @@ export default createHandler({
       meetingLink: newEvent.meetingLink || null,
       extendedProps: {},
       project: { connect: { id: parseInt(projectId) } },
-      ...(newEvent.courseId && { course: { connect: { id: parseInt(newEvent.courseId) } } }),
-      ...(newEvent.supportActivityId && { supportActivity: { connect: { id: parseInt(newEvent.supportActivityId) } } }),
-      ...(newEvent.roomId && { room: { connect: { id: parseInt(newEvent.roomId) } } })
+      ...(links.courseId && { course: { connect: { id: links.courseId } } }),
+      ...(links.supportActivityId && { supportActivity: { connect: { id: links.supportActivityId } } }),
+      ...(links.roomId && { room: { connect: { id: links.roomId } } })
     };
 
     const createdEvent = await prisma.events.create({
@@ -64,11 +70,9 @@ export default createHandler({
     });
 
     // Log audit entry if event is linked to a course
-    if (newEvent.courseId) {
-      const scheduledByName = createdByName || req.orgContext.claims?.name || 'Project Manager';
-
+    if (links.courseId) {
       await createAuditLog(prisma, {
-        courseId: parseInt(newEvent.courseId),
+        courseId: links.courseId,
         entityType: 'event',
         entityId: createdEvent.id,
         actionType: 'create',
@@ -81,7 +85,8 @@ export default createHandler({
           projectTitle: project.title || 'Unknown Project',
           deliveryMode: newEvent.deliveryMode || 'in_person',
         },
-        changedByName: scheduledByName,
+        changedBy: req.orgContext.userId,
+        changedByName: await signedInName(req),
       });
     }
 

@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS projects (
 INSERT INTO projects (id, title,parent_id, summary, duration, type, status, start_date, end_date, creation_date, eventsIds_JSON, participantsIds_JSON, groupsId_JSON,  curriculumId_JSON)
 VALUES (
     '115',
-    'Montreal Honda Training',
+    'Sample Project A',
     4488,
     'introduction to the toolset',
     142,
@@ -76,7 +76,7 @@ VALUES (
     'Active',
     'Instructor',
     'Human Resources',
-    'Montreal Honda',
+    'Sample Recipient A',
     '2023-01-10'
 );
 SELECT * FROM projects;

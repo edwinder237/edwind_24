@@ -310,6 +310,18 @@ const EditActivityDialog = ({ open, onClose, onSave, activity }) => {
 const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
   const theme = useTheme();
   const [step, setStep] = useState(1); // Step 1: Choose type, Step 2: Fill details
+  // One save at a time: further clicks on "Add" are ignored while it runs
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const stopSaving = () => {
+    savingRef.current = false;
+    setSaving(false);
+  };
+
+  // Closed meanwhile: the next opening starts ready to save
+  useEffect(() => {
+    if (!open) stopSaving();
+  }, [open]);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -333,16 +345,26 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
     }));
   };
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
+    if (savingRef.current) return;
     if (formData.title.trim()) {
-      onAddActivity({
-        title: formData.title,
-        summary: formData.description,
-        duration: parseInt(formData.duration) || 30,
-        activityType: formData.type,
-        contentUrl: formData.contentUrl,
-        moduleId: moduleId
-      });
+      savingRef.current = true;
+      setSaving(true);
+      let saved;
+      try {
+        saved = await onAddActivity({
+          title: formData.title,
+          summary: formData.description,
+          duration: parseInt(formData.duration) || 30,
+          activityType: formData.type,
+          contentUrl: formData.contentUrl,
+          moduleId: moduleId
+        });
+      } finally {
+        stopSaving();
+      }
+      // Saving failed: keep the dialog as it is, with what was typed
+      if (saved === false) return;
       // Reset form
       setFormData({
         title: '',
@@ -356,6 +378,7 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
   };
 
   const handleClose = () => {
+    stopSaving();
     setFormData({
       title: '',
       description: '',
@@ -685,7 +708,7 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
               onClick={handleAdd} 
               variant="contained"
               startIcon={<Add />}
-              disabled={!formData.title.trim()}
+              disabled={saving || !formData.title.trim()}
               sx={{
                 textTransform: 'none',
                 fontWeight: 600,
@@ -1120,7 +1143,6 @@ const CourseContent = ({ courseId }) => {
           data: {},
         }],
       },
-      customDuration: 60,
       published: true,
       moduleStatus: "active",
       backgroundImg: null,
@@ -1185,10 +1207,10 @@ const CourseContent = ({ courseId }) => {
   const handleSaveActivity = async (updatedData) => {
     try {
       // Update via Redux action (which handles API call, state update, and snackbar)
-      await dispatch(updateActivity(editingActivity.id, updatedData));
+      const saved = await dispatch(updateActivity(editingActivity.id, updatedData));
 
-      // Close dialog
-      handleCloseEditActivityDialog();
+      // Close dialog only when it saved; on failure it stays open with what was typed
+      if (saved !== false) handleCloseEditActivityDialog();
     } catch (error) {
       console.error('Error updating activity:', error);
       // Error handling is already done in the Redux action
@@ -1214,14 +1236,14 @@ const CourseContent = ({ courseId }) => {
       };
 
       // Save to database using Redux action
-      if (selectedModuleId) {
-        await dispatch(createActivity(activityData));
-      }
+      const saved = selectedModuleId ? await dispatch(createActivity(activityData)) : true;
 
-      // Close dialog
-      handleCloseAddActivityDialog();
+      // Close dialog only when it saved; on failure it stays open with what was typed
+      if (saved !== false) handleCloseAddActivityDialog();
+      return saved;
     } catch (error) {
       console.error('Error adding activity:', error);
+      return false;
     }
   };
 

@@ -1,5 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireGroup } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -14,15 +16,17 @@ export default createHandler({
       });
     }
 
-    // Check if group exists
-    const group = await prisma.groups.findUnique({
-      where: { id: parseInt(groupId) },
-      include: { 
+    // The group must belong to a project of the caller's organization.
+    // Of the project's curriculums, only those of the caller's organization are offered.
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+    const group = await requireGroup(req, groupId, {
+      include: {
         project: {
           select: {
             id: true,
             title: true,
             project_curriculums: {
+              where: { curriculum: { sub_organizationId: { in: subOrganizationIds } } },
               include: {
                 curriculum: true
               }
@@ -32,14 +36,10 @@ export default createHandler({
       }
     });
 
-    if (!group) {
-      return res.status(404).json({ error: 'Group not found' });
-    }
-
     // Get all curriculums already assigned to this group
     const assignedCurriculums = await prisma.group_curriculums.findMany({
       where: {
-        groupId: parseInt(groupId),
+        groupId: group.id,
         isActive: true
       },
       select: {

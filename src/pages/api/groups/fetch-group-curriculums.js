@@ -1,6 +1,8 @@
 import prisma from "../../../lib/prisma";
 import { transformCourseWithCompletion } from "../../../utils/courseCompletionCalculator";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireGroup } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -15,10 +17,9 @@ export default createHandler({
       });
     }
 
-    // Check if group exists
-    const group = await prisma.groups.findUnique({
-      where: { id: parseInt(groupId) },
-      include: { 
+    // The group must belong to a project of the caller's organization
+    const group = await requireGroup(req, groupId, {
+      include: {
         project: {
           select: {
             id: true,
@@ -27,17 +28,14 @@ export default createHandler({
         }
       }
     });
-
-    if (!group) {
-      return res.status(404).json({ error: 'Group not found' });
-    }
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
 
     // Get the project ID for filtering events
     const projectId = group.project.id;
     
     // Get all participants in this group to check event attendance
     const groupParticipants = await prisma.group_participants.findMany({
-      where: { groupId: parseInt(groupId) },
+      where: { groupId: group.id },
       select: { participantId: true }
     });
     
@@ -46,13 +44,17 @@ export default createHandler({
     // Fetch all curriculums assigned to this group
     const groupCurriculums = await prisma.group_curriculums.findMany({
       where: {
-        groupId: parseInt(groupId),
-        isActive: true
+        groupId: group.id,
+        isActive: true,
+        // Only curriculums of the caller's organization
+        curriculum: { sub_organizationId: { in: subOrganizationIds } }
       },
       include: {
         curriculum: {
           include: {
             curriculum_courses: {
+              // Only courses of the caller's organization
+              where: { course: { sub_organizationId: { in: subOrganizationIds } } },
               include: {
                 course: {
                   select: {
@@ -68,7 +70,7 @@ export default createHandler({
                         title: true,
                         event_groups: {
                           where: {
-                            groupId: parseInt(groupId)
+                            groupId: group.id
                           },
                           select: {
                             id: true
@@ -114,7 +116,6 @@ export default createHandler({
       return {
         assignmentId: gc.id,
         assignedAt: gc.assignedAt,
-        assignedBy: gc.assignedBy,
         isActive: gc.isActive,
         curriculum: {
           id: gc.curriculum.id,

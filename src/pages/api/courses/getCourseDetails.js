@@ -7,9 +7,9 @@
  * FIXED: Now uses org scoping to prevent cross-org data leaks.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -23,14 +23,16 @@ export default createHandler({
     }
 
     const courseId = parseInt(id);
+    const own = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
 
     // Fetch course with org scoping - returns null if not found or not in org
     const course = await scopedFindUnique(orgContext, 'courses', {
       where: { id: courseId },
       include: {
         modules: true,
-        events: true,
+        events: { where: { project: own } },
         curriculum_courses: {
+          where: { currculum: own },
           include: {
             currculum: {
               select: {

@@ -11,6 +11,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique, scopedCreate } from '../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -28,11 +29,10 @@ export default createHandler({
       where: { id: parseInt(id) },
       include: {
         curriculum_courses: {
-          include: {
-            course: true
-          }
+          where: { course: { sub_organizationId: { in: readSubOrganizationIds(orgContext) } } }
         },
-        supportActivities: true
+        supportActivities: true,
+        _count: { select: { curriculum_courses: true } }
       }
     });
 
@@ -47,7 +47,8 @@ export default createHandler({
       sub_organizationId: originalCurriculum.sub_organizationId, // Keep same sub-org
     });
 
-    // Duplicate curriculum courses
+    // Duplicate curriculum courses: the copy links the organization's own courses
+    const leftOut = originalCurriculum._count.curriculum_courses - originalCurriculum.curriculum_courses.length;
     if (originalCurriculum.curriculum_courses.length > 0) {
       await prisma.curriculum_courses.createMany({
         data: originalCurriculum.curriculum_courses.map(cc => ({
@@ -100,7 +101,9 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      message: 'Curriculum duplicated successfully',
+      message: leftOut > 0
+        ? 'Curriculum duplicated successfully. Some courses were left out.'
+        : 'Curriculum duplicated successfully',
       curriculum: formattedCurriculum
     });
   }

@@ -24,36 +24,27 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { trainingPlanWhere } from '../../../lib/learning/ownLearning';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { projectId } = req.body;
-    const { orgContext } = req;
 
     if (!projectId) {
       throw new ValidationError('Project ID is required');
     }
 
     try {
-    const projectIdInt = parseInt(projectId);
+    const ids = readSubOrganizationIds(req.orgContext);
+    const own = { sub_organizationId: { in: ids } };
 
-    // First verify project exists and belongs to organization
-    const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: projectIdInt }
-    });
-
-    if (!projectOwnership) {
-      throw new NotFoundError('Project not found');
-    }
-    
-    // Get project with its settings and basic related data
-    const project = await prisma.projects.findUnique({
-      where: {
-        id: projectIdInt,
-      },
+    // The caller's organization's project, with its settings and basic related data
+    const project = projectAnswer(await requireProject(req, projectId, {
       include: {
         // Include project settings
         project_settings: true,
@@ -80,6 +71,7 @@ export default createHandler({
             address: true,
             website: true,
             industry: true,
+            sub_organizationId: true,
           }
         },
         
@@ -96,6 +88,7 @@ export default createHandler({
                 bio: true,
                 profileImage: true,
                 status: true,
+                sub_organizationId: true,
               }
             }
           }
@@ -103,6 +96,7 @@ export default createHandler({
         
         // Include project topics
         project_topics: {
+          where: { topic: own },
           include: {
             topic: {
               select: {
@@ -112,6 +106,7 @@ export default createHandler({
                 color: true,
                 icon: true,
                 isActive: true,
+                sub_organizationId: true,
               }
             }
           }
@@ -119,6 +114,7 @@ export default createHandler({
         
         // Include project curriculums
         project_curriculums: {
+          where: { curriculum: own },
           include: {
             curriculum: {
               select: {
@@ -128,6 +124,7 @@ export default createHandler({
                 description: true,
                 createdAt: true,
                 updatedAt: true,
+                sub_organizationId: true,
               }
             }
           }
@@ -143,14 +140,7 @@ export default createHandler({
           }
         }
       }
-    });
-    
-    if (!project) {
-      return res.status(404).json({ 
-        success: false,
-        error: 'Project not found' 
-      });
-    }
+    }), ids);
     
     // Fetch all available resources in parallel (no dependencies between them)
     const [
@@ -176,9 +166,7 @@ export default createHandler({
         }
       }),
       prisma.training_plans.findMany({
-        where: {
-          projectId: projectIdInt
-        },
+        where: { ...trainingPlanWhere(ids), projectId: project.id },
         select: {
           id: true,
           title: true,

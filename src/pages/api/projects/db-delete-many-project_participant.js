@@ -1,40 +1,27 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from "../../../lib/prisma";
+import { readNumericId, readEnrolmentIds, requireEnrolments } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { participantIds } = req.body;
+    // Whole-number ids, without repeats, a limited number at a time
+    const ids = readEnrolmentIds(req.body?.participantIds);
+    const projectId = req.body?.projectId ? readNumericId(req.body.projectId, 'project') : null;
 
-    if (!participantIds || !Array.isArray(participantIds) || participantIds.length === 0) {
-      return res.status(400).json({ error: 'Participant IDs array is required' });
-    }
+    // All or nothing: every enrolment must be in one of the organisation's own projects
+    await requireEnrolments(prisma, req.orgContext.subOrganizationIds, ids, projectId);
 
-    // Convert string IDs to integers
-    const ids = participantIds.map(id => parseInt(id));
-
-    // Mark participants as removed instead of deleting (soft delete)
-    // This avoids foreign key constraint violations with event_attendees
-    const updatedProjectParticipants = await prisma.project_participants.updateMany({
-      where: {
-        id: {
-          in: ids,
-        },
-      },
-      data: {
-        status: 'removed'
-      }
-    });
-
-    // Also remove these participants from all event attendees
-    // This maintains data integrity - removed participants shouldn't appear in events
-    const deletedAttendees = await prisma.event_attendees.deleteMany({
-      where: {
-        enrolleeId: {
-          in: ids
-        }
-      }
-    });
+    // Mark them removed (soft delete) and take them off events, together
+    const [updatedProjectParticipants, deletedAttendees] = await prisma.$transaction([
+      prisma.project_participants.updateMany({
+        where: { id: { in: ids } },
+        data: { status: 'removed' }
+      }),
+      prisma.event_attendees.deleteMany({
+        where: { enrolleeId: { in: ids } }
+      })
+    ]);
 
     res.status(200).json({
       message: `${updatedProjectParticipants.count} participants successfully marked as removed`,

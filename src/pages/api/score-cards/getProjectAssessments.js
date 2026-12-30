@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 /**
  * Get project-level assessment data aggregated across all participants
@@ -18,17 +20,19 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       });
     }
 
-    const parsedProjectId = parseInt(projectId);
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
 
     // Fetch project with curriculum courses and their assessments
-    const project = await prisma.projects.findUnique({
-      where: { id: parsedProjectId },
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, {
       include: {
         project_curriculums: {
           include: {
             curriculum: {
               include: {
                 curriculum_courses: {
+                  // Only courses of the caller's organization: an assessment belongs to its course
+                  where: { course: { sub_organizationId: { in: subOrganizationIds } } },
                   include: {
                     course: {
                       include: {
@@ -48,12 +52,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       }
     });
 
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: 'Project not found'
-      });
-    }
+    const parsedProjectId = project.id;
 
     // Get project-level assessment overrides
     const projectOverrides = await prisma.project_assessment_config.findMany({
@@ -256,8 +255,8 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       };
     });
 
-    // Set cache headers for performance (10 second cache)
-    res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=59');
+    // An organisation's data: never stored by a shared cache
+    res.setHeader('Cache-Control', 'private, no-store');
 
     res.status(200).json({
       success: true,

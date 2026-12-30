@@ -1,6 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-const { getProgressCache, getCacheDuration } = require('../../../utils/progressCache');
+import { requireGroup } from '../../../lib/api/orgGuards.js';
+import { getProgressCache, getCacheDuration } from '../../../utils/progressCache';
 
 // Use shared cache instance
 const progressCache = getProgressCache();
@@ -196,17 +197,10 @@ export default createHandler({
       return res.status(400).json({ error: 'Group ID and Project ID are required' });
     }
 
-    // Check cache first
-    const cacheKey = `${groupId}-${projectId}`;
-    const cached = progressCache.get(cacheKey);
-    
-    if (cached && (Date.now() - cached.timestamp) < CACHE_DURATION) {
-      return res.status(200).json(cached.data);
-    }
-
-    // Get group with participants
-    const group = await prisma.groups.findUnique({
-      where: { id: parseInt(groupId) },
+    // The group must be in that project, and the project must be the caller's organization's.
+    // This comes before the cache: a cached answer is given only to someone who may have it.
+    const group = await requireGroup(req, groupId, {
+      projectId,
       include: {
         participants: {
           include: {
@@ -226,12 +220,16 @@ export default createHandler({
       }
     });
 
-    if (!group) {
-      return res.status(404).json({ error: 'Group not found' });
+    // Check cache
+    const cacheKey = `${group.id}-${group.projectId}`;
+    const cached = progressCache.get(cacheKey);
+
+    if (cached && (Date.now() - cached.timestamp) < CACHE_DURATION) {
+      return res.status(200).json(cached.data);
     }
 
     // Calculate group progress
-    const groupProgress = await calculateGroupCurriculumProgress(parseInt(groupId), projectId);
+    const groupProgress = await calculateGroupCurriculumProgress(group.id, group.projectId);
     
     // Calculate individual participant progress
     const participantsWithProgress = await Promise.all(
@@ -239,7 +237,7 @@ export default createHandler({
         try {
           const participantId = participantRelation.participant.participant.id; // UUID
           const projectParticipantId = participantRelation.participant.id; // Integer ID
-          const individualProgress = await calculateIndividualParticipantProgress(participantId, projectParticipantId, parseInt(groupId), projectId);
+          const individualProgress = await calculateIndividualParticipantProgress(participantId, projectParticipantId, group.id, group.projectId);
           
           return {
             participantId: projectParticipantId,
@@ -255,7 +253,7 @@ export default createHandler({
     );
 
     const result = {
-      groupId: parseInt(groupId),
+      groupId: group.id,
       groupProgress: groupProgress || 0,
       participantProgress: participantsWithProgress
     };

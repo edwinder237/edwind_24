@@ -24,6 +24,7 @@ import { Assignment } from '@mui/icons-material';
 // Project imports
 import MainCard from 'components/MainCard';
 import { PopupTransition } from 'components/@extended/Transitions';
+import { formLink } from 'lib/learning/surveySettings';
 
 const SatisfactionSurveyDialog = ({
   open,
@@ -53,7 +54,7 @@ const SatisfactionSurveyDialog = ({
     try {
       await onSend({
         participants: selectedParticipants,
-        surveyUrl: selectedSurvey.providerConfig?.formUrl,
+        surveyUrl: formLink(selectedSurvey.providerConfig),
         surveyTitle: selectedSurvey.title,
       });
 
@@ -137,15 +138,17 @@ const SatisfactionSurveyDialog = ({
                         {surveys[0].description}
                       </Typography>
                     )}
-                    <Link
-                      href={surveys[0].providerConfig?.formUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      variant="caption"
-                      sx={{ display: 'block', mt: 1 }}
-                    >
-                      {surveys[0].providerConfig?.formUrl}
-                    </Link>
+                    {formLink(surveys[0].providerConfig) && (
+                      <Link
+                        href={formLink(surveys[0].providerConfig)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        variant="caption"
+                        sx={{ display: 'block', mt: 1 }}
+                      >
+                        {surveys[0].providerConfig?.formUrl}
+                      </Link>
+                    )}
                   </Box>
                 </Box>
               ) : (
@@ -179,15 +182,17 @@ const SatisfactionSurveyDialog = ({
                                   {survey.description}
                                 </Typography>
                               )}
-                              <Link
-                                href={survey.providerConfig?.formUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                variant="caption"
-                                sx={{ display: 'block', mt: 1 }}
-                              >
-                                {survey.providerConfig?.formUrl}
-                              </Link>
+                              {formLink(survey.providerConfig) && (
+                                <Link
+                                  href={formLink(survey.providerConfig)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  variant="caption"
+                                  sx={{ display: 'block', mt: 1 }}
+                                >
+                                  {survey.providerConfig?.formUrl}
+                                </Link>
+                              )}
                             </Box>
                           }
                         />

@@ -9,6 +9,8 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -50,15 +52,39 @@ export default createHandler({
     }
   });
 
+  // A person whose own record belongs to another organization is listed by name and email
+  // only: their department, role and training recipient are that organization's.
+  const subOrganizationIds = readSubOrganizationIds(orgContext) || [];
+  const describe = (participant, { isEnrolled, fromOtherTR }) => {
+    const own = ownsRecord(participant.sub_organization, subOrganizationIds);
+    return {
+      id: participant.id,
+      firstName: participant.firstName,
+      middleName: own ? participant.middleName : null,
+      lastName: participant.lastName,
+      email: participant.email,
+      status: participant.participantStatus || 'Active',
+      department: own ? participant.derpartement : null,
+      role: (own && participant.role?.title) || 'Participant',
+      roleId: own ? participant.roleId : null,
+      isEnrolled,
+      fromOtherTR,
+      trainingRecipientName: own ? participant.training_recipient?.name : null
+    };
+  };
+
   // If projectId is provided, include enrollment information
   let formattedParticipants = [];
   let enrolledIds = [];
 
   if (projectId) {
     // Get ALL participants (including removed) to determine enrollment status
+    // The project, when one is named, must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     const allProjectParticipants = await prisma.project_participants.findMany({
       where: {
-        projectId: parseInt(projectId)
+        projectId: project.id
       },
       include: {
         participant: {
@@ -84,56 +110,21 @@ export default createHandler({
 
     enrolledIds = fromThisTR.map(p => p.participantId);
 
-    // Format participants from this training recipient
-    const thisTrainingRecipientParticipants = participants.map(participant => ({
-      id: participant.id,
-      firstName: participant.firstName,
-      middleName: participant.middleName,
-      lastName: participant.lastName,
-      email: participant.email,
-      status: participant.participantStatus || 'Active',
-      department: participant.derpartement,
-      role: participant.role?.title || 'Participant',
-      roleId: participant.roleId,
-      isEnrolled: enrolledIds.includes(participant.id),
-      fromOtherTR: false,
-      trainingRecipientName: participant.training_recipient?.name
-    }));
+    // Participants from this training recipient
+    const thisTrainingRecipientParticipants = participants.map(participant =>
+      describe(participant, { isEnrolled: enrolledIds.includes(participant.id), fromOtherTR: false })
+    );
 
-    // Format enrolled participants from other TRs (read-only, for display)
-    const otherTRParticipants = fromOtherTRs.map(enrollment => ({
-      id: enrollment.participant.id,
-      firstName: enrollment.participant.firstName,
-      middleName: enrollment.participant.middleName,
-      lastName: enrollment.participant.lastName,
-      email: enrollment.participant.email,
-      status: enrollment.participant.participantStatus || 'Active',
-      department: enrollment.participant.derpartement,
-      role: enrollment.participant.role?.title || 'Participant',
-      roleId: enrollment.participant.roleId,
-      isEnrolled: true,
-      fromOtherTR: true,
-      trainingRecipientName: enrollment.participant.training_recipient?.name
-    }));
+    // Enrolled participants from other TRs (read-only, for display)
+    const otherTRParticipants = fromOtherTRs.map(enrollment =>
+      describe(enrollment.participant, { isEnrolled: true, fromOtherTR: true })
+    );
 
     // Combine both lists
     formattedParticipants = [...thisTrainingRecipientParticipants, ...otherTRParticipants];
   } else {
     // No project context - just return all participants from this TR
-    formattedParticipants = participants.map(participant => ({
-      id: participant.id,
-      firstName: participant.firstName,
-      middleName: participant.middleName,
-      lastName: participant.lastName,
-      email: participant.email,
-      status: participant.participantStatus || 'Active',
-      department: participant.derpartement,
-      role: participant.role?.title || 'Participant',
-      roleId: participant.roleId,
-      isEnrolled: false,
-      fromOtherTR: false,
-      trainingRecipientName: participant.training_recipient?.name
-    }));
+    formattedParticipants = participants.map(participant => describe(participant, { isEnrolled: false, fromOtherTR: false }));
   }
 
   // Count enrolled and available

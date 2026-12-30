@@ -1,0 +1,547 @@
+/**
+ * Putting people and groups on events, and people in groups.
+ *
+ * Every id from a request is looked up before anything is written:
+ *   - a project, event or group must belong to the signed-in organization;
+ *   - a person enrolled in a project must be a person of the signed-in organization;
+ *   - the person (an enrolment in a project) must be enrolled in that same project
+ *     and not removed from it (taking a removed person out of a group still works);
+ *   - a group put on an event must be a group of the event's project.
+ * Anything else is reported as not found, and nothing is written for it.
+ *
+ * The database is passed in, so the unit tests run without one.
+ */
+
+import { findOwnEvent, findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, toRecordId } from './ownProject.js';
+
+/** Most people or groups one request may name. */
+export const MAX_LINKS_PER_REQUEST = 500;
+
+/** Attendance values a request may set when adding a person to an event. */
+export const ATTENDANCE_STATUSES = Object.freeze(['scheduled', 'present', 'absent', 'late', 'not_needed']);
+export const ATTENDANCE_TYPES = Object.freeze(['individual', 'group']);
+
+const notFound = message => ({ error: { status: 404, message } });
+const invalid = message => ({ error: { status: 400, message } });
+
+/**
+ * A group of a project of the signed-in organization.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {unknown} params.groupId
+ * @returns {Promise<{ id: number, projectId: number }|null>}
+ */
+export async function findOwnGroup({ db, orgContext, groupId }) {
+  const id = toRecordId(groupId);
+  const subOrganizationIds = ownSubOrganizationIds(orgContext);
+  if (!id || subOrganizationIds.length === 0) return null;
+
+  return db.groups.findFirst({
+    where: { id, project: { sub_organizationId: { in: subOrganizationIds } } },
+    select: { id: true, projectId: true }
+  });
+}
+
+/**
+ * Ids named by a request: a list of ids, or of objects that carry one.
+ *
+ * @param {unknown} list
+ * @returns {number[]|null} Unique ids (possibly none), or null when the list is too long or holds something else
+ */
+export function recordIdsFrom(list) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list) || list.length > MAX_LINKS_PER_REQUEST) return null;
+  const ids = new Set();
+  for (const item of list) {
+    const id = toRecordId(item && typeof item === 'object' ? item.id : item);
+    if (!id) return null;
+    ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
+ * Enrolments of one project among the given ids. An enrolment marked as
+ * removed is left out, as every list does, unless the caller is only taking
+ * the person out of something.
+ */
+async function enrolmentsOfProject(db, projectId, enrolmentIds, { includeRemoved = false } = {}) {
+  if (enrolmentIds.length === 0) return [];
+  return db.project_participants.findMany({
+    where: { id: { in: enrolmentIds }, projectId, ...(includeRemoved ? {} : { status: { not: 'removed' } }) },
+    select: { id: true }
+  });
+}
+
+/** Adds an attendee unless the person is already on the event. Returns the new row, or null. */
+async function addAttendee(db, data) {
+  const existing = await db.event_attendees.findFirst({
+    where: { eventsId: data.eventsId, enrolleeId: data.enrolleeId },
+    select: { id: true }
+  });
+  if (existing) return null;
+  return db.event_attendees.create({ data });
+}
+
+/**
+ * Adds one person to one event.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {unknown} params.eventId
+ * @param {unknown} params.participantId - Id of the person's enrolment in the project
+ * @param {unknown} [params.attendanceStatus]
+ * @param {unknown} [params.attendanceType]
+ * @returns {Promise<{ attendee: Object }|{ error: { status: number, message: string } }>}
+ */
+export async function addParticipantToEvent({ db, orgContext, eventId, participantId, attendanceStatus, attendanceType }) {
+  if (!eventId || !participantId) return invalid('Event ID and participant ID are required');
+  attendanceStatus = attendanceStatus ?? 'scheduled';
+  attendanceType = attendanceType ?? 'individual';
+  if (!ATTENDANCE_STATUSES.includes(attendanceStatus) || !ATTENDANCE_TYPES.includes(attendanceType)) {
+    return invalid('Unknown attendance status or type');
+  }
+
+  const event = await findOwnEvent({ db, orgContext, eventId });
+  if (!event) return notFound('Event not found');
+
+  const enrolmentId = toRecordId(participantId);
+  const [enrolment] = enrolmentId ? await enrolmentsOfProject(db, event.projectId, [enrolmentId]) : [];
+  if (!enrolment) return notFound('Participant not found in this project');
+
+  let attendee;
+  try {
+    attendee = await addAttendee(db, {
+      eventsId: event.id,
+      enrolleeId: enrolment.id,
+      attendanceType,
+      attendance_status: attendanceStatus,
+      createdBy: orgContext.userId,
+      updatedby: orgContext.userId
+    });
+  } catch (error) {
+    if (error?.code !== 'P2002') throw error;
+    attendee = null;
+  }
+  if (!attendee) return invalid('Participant is already added to this event');
+
+  return { attendee };
+}
+
+/**
+ * Adds several people and groups to one event. People and groups that are
+ * not of the event's project are reported and skipped.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {unknown} params.eventId
+ * @param {unknown} params.participants - Enrolment ids, or objects with one
+ * @param {unknown} params.groups - Group ids, or objects with one
+ * @returns {Promise<{ results: Object }|{ error: { status: number, message: string } }>}
+ */
+export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId, participants, groups }) {
+  if (!eventId) return invalid('Event ID is required');
+
+  const enrolmentIds = recordIdsFrom(participants);
+  const groupIds = recordIdsFrom(groups);
+  if (!enrolmentIds || !groupIds) return invalid('Participants and groups must be lists of ids');
+
+  const event = await findOwnEvent({ db, orgContext, eventId });
+  if (!event) return notFound('Event not found');
+
+  const results = { addedParticipants: [], addedGroups: [], errors: [] };
+
+  // What is not of this project is reported and skipped; this is decided before anything is written
+  const ownEnrolments = new Set((await enrolmentsOfProject(db, event.projectId, enrolmentIds)).map(row => row.id));
+  const ownGroups = groupIds.length > 0
+    ? await db.groups.findMany({ where: { id: { in: groupIds }, projectId: event.projectId }, select: { id: true } })
+    : [];
+  const ownGroupIds = new Set(ownGroups.map(row => row.id));
+
+  for (const enrolmentId of enrolmentIds) {
+    if (!ownEnrolments.has(enrolmentId)) results.errors.push({ type: 'participant', id: enrolmentId, error: 'Not found in this project' });
+  }
+  for (const groupId of groupIds) {
+    if (!ownGroupIds.has(groupId)) results.errors.push({ type: 'group', id: groupId, error: 'Not found in this project' });
+  }
+
+  const peopleToAdd = enrolmentIds.filter(id => ownEnrolments.has(id));
+  const groupsToAdd = groupIds.filter(id => ownGroupIds.has(id));
+
+  // Everything is written in one step: all of it, or none of it. Rows that already exist are left as they are.
+  await db.$transaction(async tx => {
+    if (peopleToAdd.length > 0) {
+      results.addedParticipants = await tx.event_attendees.createManyAndReturn({
+        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual' })),
+        skipDuplicates: true
+      });
+    }
+
+    if (groupsToAdd.length > 0) {
+      results.addedGroups = await tx.event_groups.createManyAndReturn({
+        data: groupsToAdd.map(groupId => ({ eventsId: event.id, groupId })),
+        skipDuplicates: true
+      });
+    }
+
+    const newGroupIds = results.addedGroups.map(link => link.groupId);
+    if (newGroupIds.length > 0) {
+      // Members of the newly added groups who are enrolled in this project and not removed
+      const members = await tx.group_participants.findMany({
+        where: { groupId: { in: newGroupIds }, participant: { projectId: event.projectId, status: { not: 'removed' } } },
+        select: { participantId: true }
+      });
+      const memberIds = [...new Set(members.map(member => member.participantId))];
+      if (memberIds.length > 0) {
+        await tx.event_attendees.createMany({
+          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+          skipDuplicates: true
+        });
+      }
+    }
+  });
+
+  return { results };
+}
+
+/** Events of the project that have this group, as a list of event ids. */
+async function eventIdsOfGroup(db, projectId, groupId) {
+  const links = await db.event_groups.findMany({
+    where: { groupId, event: { projectId } },
+    select: { eventsId: true }
+  });
+  return links.map(link => link.eventsId);
+}
+
+/**
+ * Puts the person on events as a group attendee. Someone already on an event
+ * keeps the attendance recorded for them (present, absent, ...).
+ */
+async function scheduleOnEvents(db, eventIds, enrolleeId) {
+  if (eventIds.length === 0) return;
+  await db.event_attendees.createMany({
+    data: eventIds.map(eventsId => ({ eventsId, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+    skipDuplicates: true
+  });
+}
+
+/**
+ * Adds one person to one group, and to the project's events that have the group.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {unknown} params.groupId
+ * @param {unknown} params.participantId - Id of the person's enrolment in the project
+ * @returns {Promise<{ group: Object, affectedEventIds: number[] }|{ error: { status: number, message: string } }>}
+ */
+export async function addParticipantToGroup({ db, orgContext, groupId, participantId }) {
+  if (!groupId || !participantId) return invalid('Group ID and Participant ID are required');
+
+  const group = await findOwnGroup({ db, orgContext, groupId });
+  if (!group) return notFound('Group not found');
+
+  const enrolmentId = toRecordId(participantId);
+  const [enrolment] = enrolmentId ? await enrolmentsOfProject(db, group.projectId, [enrolmentId]) : [];
+  if (!enrolment) return notFound('Participant not found in project participants');
+
+  const existing = await db.group_participants.findFirst({
+    where: { groupId: group.id, participantId: enrolment.id },
+    select: { id: true }
+  });
+  if (existing) return invalid('Participant is already in this group');
+
+  // The membership and the events that follow from it are written in one step
+  const affectedEventIds = await db.$transaction(async tx => {
+    await tx.group_participants.create({ data: { groupId: group.id, participantId: enrolment.id } });
+    const eventIds = await eventIdsOfGroup(tx, group.projectId, group.id);
+    await scheduleOnEvents(tx, eventIds, enrolment.id);
+    return eventIds;
+  });
+
+  const updatedGroup = await db.groups.findFirst({
+    where: { id: group.id, projectId: group.projectId },
+    include: {
+      participants: {
+        // Members enrolled in this project only
+        where: { participant: { projectId: group.projectId } },
+        include: {
+          participant: {
+            include: {
+              participant: {
+                select: { id: true, firstName: true, lastName: true, email: true, derpartement: true, profileImg: true }
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  return { group: updatedGroup, affectedEventIds };
+}
+
+/**
+ * Moves one person out of a group, into a group, or from one to the other,
+ * and keeps the project's events in step. Runs in one transaction.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {unknown} params.participantId - Id of the person's enrolment in the project
+ * @param {unknown} [params.fromGroupId]
+ * @param {unknown} [params.toGroupId]
+ * @returns {Promise<{ result: Object }|{ error: { status: number, message: string } }>}
+ */
+export async function moveParticipantBetweenGroups({ db, orgContext, participantId, fromGroupId, toGroupId }) {
+  if (!participantId) return invalid('Participant ID is required');
+  if (!fromGroupId && !toGroupId) return invalid('At least one of fromGroupId or toGroupId must be specified');
+
+  const fromGroup = fromGroupId ? await findOwnGroup({ db, orgContext, groupId: fromGroupId }) : null;
+  const toGroup = toGroupId ? await findOwnGroup({ db, orgContext, groupId: toGroupId }) : null;
+  if ((fromGroupId && !fromGroup) || (toGroupId && !toGroup)) return notFound('Group not found');
+  if (fromGroup && toGroup && fromGroup.projectId !== toGroup.projectId) return notFound('Group not found');
+
+  const projectId = (fromGroup || toGroup).projectId;
+  const enrolmentId = toRecordId(participantId);
+  // Joining a group needs a live enrolment; only leaving one also works for a removed person
+  const [enrolment] = enrolmentId ? await enrolmentsOfProject(db, projectId, [enrolmentId], { includeRemoved: !toGroup }) : [];
+  if (!enrolment) return notFound('Participant not found in project participants');
+
+  const result = await db.$transaction(async tx => {
+    const operations = [];
+    const eventsToRemoveFrom = [];
+    const eventsToAddTo = [];
+    const toGroupEventIds = toGroup ? await eventIdsOfGroup(tx, projectId, toGroup.id) : [];
+
+    if (fromGroup) {
+      const removed = await tx.group_participants.deleteMany({
+        where: { participantId: enrolment.id, groupId: fromGroup.id }
+      });
+      operations.push({ type: 'remove', groupId: fromGroupId, count: removed.count });
+
+      // Events are touched only when the person really was in the group
+      const fromGroupEventIds = removed.count > 0 ? await eventIdsOfGroup(tx, projectId, fromGroup.id) : [];
+      for (const eventsId of fromGroupEventIds) {
+        // The person stays on the event when another of its groups still holds them, or the target group is on it
+        const stillInAnotherGroup = await tx.event_groups.findFirst({
+          where: {
+            eventsId,
+            groupId: { not: fromGroup.id },
+            groups: { projectId, participants: { some: { participantId: enrolment.id } } }
+          },
+          select: { id: true }
+        });
+        if (!stillInAnotherGroup && !toGroupEventIds.includes(eventsId)) {
+          // Only attendance that came from a group; a person added on their own stays
+          const gone = await tx.event_attendees.deleteMany({ where: { eventsId, enrolleeId: enrolment.id, attendanceType: 'group' } });
+          if (gone.count > 0) eventsToRemoveFrom.push(eventsId);
+        }
+      }
+    }
+
+    if (toGroup) {
+      const existing = await tx.group_participants.findFirst({
+        where: { participantId: enrolment.id, groupId: toGroup.id },
+        select: { id: true }
+      });
+      if (existing) {
+        operations.push({ type: 'add', groupId: toGroupId, result: 'already_member' });
+      } else {
+        const added = await tx.group_participants.create({ data: { participantId: enrolment.id, groupId: toGroup.id } });
+        operations.push({ type: 'add', groupId: toGroupId, result: added });
+        await scheduleOnEvents(tx, toGroupEventIds, enrolment.id);
+        eventsToAddTo.push(...toGroupEventIds);
+      }
+    }
+
+    return {
+      operations,
+      participantId: enrolment.id,
+      fromGroupId: fromGroup ? fromGroup.id : null,
+      toGroupId: toGroup ? toGroup.id : null,
+      eventsToRemoveFrom,
+      eventsToAddTo
+    };
+  });
+
+  return { result };
+}
+
+/**
+ * Enrols people the organization already holds into one of its projects.
+ * People already enrolled are left alone, or made active again if they were
+ * not. Ids that are not people of this organization are counted and skipped.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {unknown} params.projectId
+ * @param {unknown} params.participants - Participant ids, or objects with one
+ * @param {Function} [params.checkLimit] - `count => ({ allowed, status, body })` for new enrolments
+ * @returns {Promise<{ projectId: number, created: number, reactivated: number, notFound: number }|{ error: Object }>}
+ */
+export async function enrolParticipants({ db, orgContext, projectId, participants, checkLimit }) {
+  const participantIds = participantIdsFrom(participants);
+  if (!participantIds) return invalid('Participants must be a list of participant ids');
+
+  const project = await findOwnProject({ db, orgContext, projectId, select: { id: true, trainingRecipientId: true } });
+  if (!project) return notFound('Project not found');
+  if (!project.trainingRecipientId) {
+    return invalid('Cannot add participants: project must be linked to a training recipient');
+  }
+
+  const people = await findOwnParticipants({ db, orgContext, participantIds, select: { id: true } });
+  const ownIds = people.map(person => person.id);
+
+  const enrolments = ownIds.length > 0
+    ? await db.project_participants.findMany({
+        where: { projectId: project.id, participantId: { in: ownIds } },
+        select: { id: true, participantId: true, status: true }
+      })
+    : [];
+  const enrolledIds = new Set(enrolments.map(enrolment => enrolment.participantId));
+  const toReactivate = enrolments.filter(enrolment => enrolment.status !== 'active').map(enrolment => enrolment.id);
+  const toCreate = ownIds.filter(id => !enrolledIds.has(id));
+
+  if (toCreate.length > 0 && checkLimit) {
+    const limit = await checkLimit(toCreate.length);
+    if (!limit.allowed) return { error: { status: limit.status, body: limit.body } };
+  }
+
+  let reactivated = 0;
+  if (toReactivate.length > 0) {
+    const updated = await db.project_participants.updateMany({
+      where: { id: { in: toReactivate }, projectId: project.id },
+      data: { status: 'active', trainingRecipientId: project.trainingRecipientId }
+    });
+    reactivated = updated.count;
+  }
+
+  let created = 0;
+  if (toCreate.length > 0) {
+    const result = await db.project_participants.createMany({
+      data: toCreate.map(participantId => ({
+        projectId: project.id,
+        participantId,
+        trainingRecipientId: project.trainingRecipientId,
+        status: 'active'
+      })),
+      skipDuplicates: true
+    });
+    created = result.count;
+  }
+
+  return { projectId: project.id, created, reactivated, notFound: participantIds.length - ownIds.length };
+}
+
+/** What the enrolment list shows about a person: no tool logins, preferences or notes. */
+const ENROLLED_PERSON_FIELDS = {
+  id: true,
+  firstName: true,
+  middleName: true,
+  lastName: true,
+  email: true,
+  participantStatus: true,
+  participantType: true,
+  derpartement: true,
+  tag: true,
+  roleId: true,
+  profileImg: true,
+  externalId: true,
+  trainingRecipientId: true,
+  sub_organization: true,
+  training_recipient: { select: { id: true, name: true, sub_organizationId: true } }
+};
+
+/**
+ * The enrolments of one project, for the list a screen shows after adding people. The route
+ * passes them through projectAnswer, which reads the owners selected here.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {number} params.projectId - Id of a project already found inside the signed-in organization
+ * @returns {Promise<Object[]>}
+ */
+export function listProjectEnrolments({ db, projectId }) {
+  return db.project_participants.findMany({
+    where: { projectId },
+    include: {
+      participant: { select: ENROLLED_PERSON_FIELDS },
+      group: { where: { group: { projectId } }, include: { group: true } }
+    },
+    orderBy: { id: 'desc' }
+  });
+}
+
+/** A colour for a group chip: a short, plain value, or the default. */
+function chipColour(value) {
+  return typeof value === 'string' && /^[#A-Za-z0-9(),.% ]{1,32}$/.test(value) ? value : '#1976d2';
+}
+
+/**
+ * Creates a group in a project of the signed-in organization, with every
+ * curriculum of the project. Members named by the request are added only when
+ * they are enrolled in that project.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {unknown} params.projectId
+ * @param {Object} params.newGroup - `{ groupName, chipColor, employees: [{ id }] }` as the screen sends it
+ * @returns {Promise<{ projectId: number, groupId: number, skippedMembers: number }|{ error: Object }>}
+ */
+export async function createGroupWithMembers({ db, orgContext, projectId, newGroup }) {
+  if (!projectId) return invalid('Project ID is required');
+
+  const groupName = typeof newGroup?.groupName === 'string' ? newGroup.groupName.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 100) : '';
+  if (!groupName) return invalid('Group name is required');
+
+  const memberIds = recordIdsFrom(newGroup.employees);
+  if (!memberIds) return invalid('Group members must be a list of ids');
+
+  const project = await findOwnProject({ db, orgContext, projectId, select: { id: true } });
+  if (!project) return notFound('Project not found');
+
+  const ownMembers = await enrolmentsOfProject(db, project.id, memberIds);
+
+  // The group, its members and its curriculums are written in one step
+  const group = await db.$transaction(async tx => {
+    const created = await tx.groups.create({
+      data: { groupName, chipColor: chipColour(newGroup.chipColor), projectId: project.id }
+    });
+
+    if (ownMembers.length > 0) {
+      await tx.group_participants.createMany({
+        data: ownMembers.map(member => ({ groupId: created.id, participantId: member.id })),
+        skipDuplicates: true
+      });
+    }
+
+    // A new group gets every curriculum of its project
+    const curriculums = await tx.project_curriculums.findMany({
+      where: { projectId: project.id },
+      select: { curriculumId: true }
+    });
+    if (curriculums.length > 0) {
+      await tx.group_curriculums.createMany({
+        data: curriculums.map(link => ({
+          groupId: created.id,
+          curriculumId: link.curriculumId,
+          isActive: true,
+          assignedAt: new Date(),
+          assignedBy: 'system'
+        })),
+        skipDuplicates: true
+      });
+    }
+
+    return created;
+  });
+
+  return { projectId: project.id, groupId: group.id, skippedMembers: memberIds.length - ownMembers.length };
+}

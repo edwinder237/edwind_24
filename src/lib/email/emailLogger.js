@@ -7,6 +7,7 @@
  */
 
 import prisma from '../prisma';
+import { saveEmailLogs } from './emailLogStore.js';
 
 /**
  * Log a single email send (fire-and-forget).
@@ -58,3 +59,12 @@ export function logEmailBatch(records) {
     }
   });
 }
+
+/**
+ * Log emails and wait for the write, so the rows are not lost when the
+ * request ends. Never throws.
+ *
+ * @param {Array<Object>} records - Array of email log params (same shape as logEmail)
+ * @returns {Promise<number>} How many rows were written
+ */
+export const logEmailsNow = records => saveEmailLogs({ db: prisma, records });

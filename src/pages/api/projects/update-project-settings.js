@@ -1,4 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from "../../../lib/prisma";
 
 export default createHandler({
@@ -24,9 +26,10 @@ export default createHandler({
       });
     }
 
-    // Check if project exists
-    const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+    // Check the project exists in the caller's organization
+    const projectRecordId = toRecordId(projectId);
+    const project = projectRecordId === null ? null : await scopedFindFirst(req.orgContext, 'projects', {
+      where: { id: projectRecordId },
       select: { id: true, title: true }
     });
 
@@ -66,7 +69,7 @@ export default createHandler({
     let oldTimezone = null;
     if (timezone !== undefined) {
       const existing = await prisma.project_settings.findUnique({
-        where: { projectId: parseInt(projectId) },
+        where: { projectId: project.id },
         select: { timezone: true }
       });
       oldTimezone = existing?.timezone;
@@ -74,10 +77,10 @@ export default createHandler({
 
     // Upsert project settings (create if doesn't exist, update if exists)
     const projectSettings = await prisma.project_settings.upsert({
-      where: { projectId: parseInt(projectId) },
+      where: { projectId: project.id },
       update: updateData,
       create: {
-        projectId: parseInt(projectId),
+        projectId: project.id,
         startDate: updateData.startDate || null,
         endDate: updateData.endDate || null,
         startOfDayTime: updateData.startOfDayTime || '09:00',
@@ -94,7 +97,7 @@ export default createHandler({
     if (timezone && oldTimezone && oldTimezone !== timezone) {
       const result = await prisma.events.updateMany({
         where: {
-          projectId: parseInt(projectId),
+          projectId: project.id,
           timezone: oldTimezone
         },
         data: { timezone }
