@@ -24,7 +24,55 @@ export const ORGANIZATION_SETTINGS_SELECT = Object.freeze({
 /** Contact fields kept in the organization's info. */
 const CONTACT_FIELDS = ['address', 'phone', 'email', 'website'];
 
+/** Longest contact value that is stored. */
+export const CONTACT_FIELD_MAX_LENGTH = 500;
+
+/** Extensions a logo file can have (see the image types the upload route accepts). */
+const LOGO_EXTENSIONS = ['jpg', 'png', 'webp', 'svg'];
+
 const NOT_FOUND = Object.freeze({ status: 404, body: { error: 'Organization not found' } });
+const INVALID_CONTACT = Object.freeze({ status: 400, body: { error: 'Contact details must be text' } });
+
+/**
+ * Contact details from a request: text only, trimmed, with a length cap.
+ * A field that is missing or empty is stored as empty.
+ *
+ * @param {Object} body - Request body
+ * @returns {Object|null} The four contact fields, or null when one of them is not acceptable
+ */
+export function contactDetailsFrom(body) {
+  const details = {};
+  for (const field of CONTACT_FIELDS) {
+    const value = body?.[field];
+    if (value === undefined || value === null || value === '') {
+      details[field] = null;
+      continue;
+    }
+    if (typeof value !== 'string') return null;
+    const text = value.trim();
+    if (text.length > CONTACT_FIELD_MAX_LENGTH) return null;
+    details[field] = text === '' ? null : text;
+  }
+  return details;
+}
+
+/**
+ * Whether a stored file key is a logo this organization uploaded:
+ * organizations/<its id>_<digits>.<allowed extension>
+ *
+ * @param {string} key - File key inside storage
+ * @param {string} organizationId
+ * @returns {boolean}
+ */
+export function isOwnLogoKey(key, organizationId) {
+  if (typeof key !== 'string' || typeof organizationId !== 'string' || !organizationId) return false;
+  const prefix = `organizations/${organizationId}_`;
+  if (!key.startsWith(prefix)) return false;
+  const rest = key.slice(prefix.length);
+  const dot = rest.lastIndexOf('.');
+  if (dot <= 0) return false;
+  return /^\d+$/.test(rest.slice(0, dot)) && LOGO_EXTENSIONS.includes(rest.slice(dot + 1));
+}
 
 /**
  * The organization as the settings screens receive it: named fields only.
@@ -82,13 +130,16 @@ export async function updateOwnOrganizationSettings({ db, orgContext, body, now 
   const organizationId = ownOrganizationId(orgContext, body?.organizationId);
   if (!organizationId) return NOT_FOUND;
 
+  const contact = contactDetailsFrom(body);
+  if (!contact) return INVALID_CONTACT;
+
   const existing = await db.organizations.findUnique({
     where: { id: organizationId },
     select: { info: true }
   });
   if (!existing) return NOT_FOUND;
 
-  const { organizationName, subOrganizationName, description, address, phone, email, website } = body || {};
+  const { organizationName, subOrganizationName, description } = body || {};
   const storedInfo = existing.info && typeof existing.info === 'object' && !Array.isArray(existing.info) ? existing.info : {};
 
   await db.organizations.update({
@@ -97,7 +148,7 @@ export async function updateOwnOrganizationSettings({ db, orgContext, body, now 
       title: organizationName,
       description,
       // Other keys stored in info are kept
-      info: { ...storedInfo, address, phone, email, website },
+      info: { ...storedInfo, ...contact },
       lastUpdated: now(),
       updatedby: orgContext.userId
     },
@@ -157,15 +208,6 @@ export async function replaceOwnOrganizationLogo({ db, orgContext, requestedId, 
   await storage.put(key);
   const logoUrl = `${storage.publicUrlBase}/${key}`;
 
-  const previousPrefix = `${storage.publicUrlBase}/`;
-  if (existing.logo_url && existing.logo_url.startsWith(previousPrefix)) {
-    try {
-      await storage.remove(existing.logo_url.slice(previousPrefix.length));
-    } catch (error) {
-      // The new logo is in place; an old file left behind is not a failure
-    }
-  }
-
   const organization = await db.organizations.update({
     where: { id: organizationId },
     data: {
@@ -175,6 +217,20 @@ export async function replaceOwnOrganizationLogo({ db, orgContext, requestedId, 
     },
     select: ORGANIZATION_SETTINGS_SELECT
   });
+
+  // The previous file goes only once the row points at the new one, and only
+  // if it is a logo this organization uploaded
+  const previousPrefix = `${storage.publicUrlBase}/`;
+  if (existing.logo_url && existing.logo_url.startsWith(previousPrefix)) {
+    const previousKey = existing.logo_url.slice(previousPrefix.length);
+    if (previousKey !== key && isOwnLogoKey(previousKey, organizationId)) {
+      try {
+        await storage.remove(previousKey);
+      } catch (error) {
+        // The new logo is in place; an old file left behind is not a failure
+      }
+    }
+  }
 
   return {
     status: 200,
