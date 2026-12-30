@@ -172,3 +172,26 @@ export async function verifyGroups(db, projectId, groupIds) {
     throw new NotFoundError('Group not found');
   }
 }
+
+/**
+ * Which members of a group to add to an event: only enrolments in the
+ * event's own project. A group can hold an enrolment of another project
+ * (added through an older route); such a person is not brought in.
+ * @param {number} groupId
+ * @param {number} projectId - The event's project
+ * @returns {Object} Prisma where for group_participants
+ */
+export function groupMembersToAddWhere(groupId, projectId) {
+  return { groupId, participant: { projectId } };
+}
+
+/**
+ * Which members of a group to take off an event when the group is removed:
+ * all of them, whatever their project, so nobody the group brought in is
+ * left behind on the event.
+ * @param {number} groupId
+ * @returns {Object} Prisma where for group_participants
+ */
+export function groupMembersToRemoveWhere(groupId) {
+  return { groupId };
+}

@@ -13,6 +13,8 @@ import {
   verifyInstructor,
   readGroupIds,
   verifyGroups,
+  groupMembersToAddWhere,
+  groupMembersToRemoveWhere,
 } from '../../src/lib/calendar/eventLinks.js';
 import { buildFullSyncWhere } from '../../src/lib/calendar/syncScope.js';
 
@@ -187,4 +189,47 @@ test('the update route checks instructor and groups before the transaction, and 
 test('the create route takes no groups, instructors or participants', async () => {
   const route = await readFile(new URL('../../src/pages/api/calendar/db-create-event.js', import.meta.url), 'utf8');
   assert.doesNotMatch(route, /selectedGroups|instructor|participant|enrollee|event_groups|event_attendees/i);
+});
+
+// ---------- group members: added by project, removed in full ----------
+
+// Group 41 belongs to project 10 but also holds an enrolment of project 20
+// (as an older route could add); enrolments: 501 in project 10, 502 in project 20.
+const enrolments = { 501: { projectId: 10 }, 502: { projectId: 20 } };
+const memberships = [
+  { groupId: 41, participantId: 501 },
+  { groupId: 41, participantId: 502 },
+  { groupId: 42, participantId: 501 },
+];
+// Applies the group_participants where clauses the route uses
+const members = (where) =>
+  memberships
+    .filter((m) => m.groupId === where.groupId)
+    .filter((m) => where.participant === undefined || enrolments[m.participantId].projectId === where.participant.projectId)
+    .filter(() => Object.keys(where).every((k) => ['groupId', 'participant'].includes(k)))
+    .map((m) => m.participantId);
+
+test("adding a group brings in only enrolments of the event's own project", () => {
+  assert.deepEqual(members(groupMembersToAddWhere(41, 10)), [501]);
+  assert.deepEqual(members(groupMembersToAddWhere(41, 20)), [502]);
+});
+
+test('removing a group takes off everyone it brought, whatever their project', () => {
+  assert.deepEqual(members(groupMembersToRemoveWhere(41)), [501, 502]);
+});
+
+test('the update route uses these filters, a strict event id, and never changes the project', async () => {
+  const route = await readFile(new URL('../../src/pages/api/calendar/db-update-event.js', import.meta.url), 'utf8');
+  assert.match(route, /where: groupMembersToAddWhere\(groupId, existingEvent\.projectId\)/);
+  assert.match(route, /where: groupMembersToRemoveWhere\(removedGroupId\)/);
+  assert.doesNotMatch(route, /where: \{ groupId(: groupId)? \}/, 'no unfiltered member query left');
+  assert.match(route, /const parsedEventId = toId\(eventId\);/);
+  assert.doesNotMatch(route, /parseInt\(/);
+
+  // The client sends event.projectId: updateData must never carry it
+  const start = route.indexOf('const updateData = {');
+  const end = route.indexOf('};', start);
+  assert.ok(start !== -1 && end > start);
+  const updateData = route.slice(start, end);
+  assert.doesNotMatch(updateData, /projectId|project:|\.\.\.event\b/);
 });

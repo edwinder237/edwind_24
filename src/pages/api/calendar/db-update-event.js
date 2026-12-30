@@ -9,6 +9,9 @@ import {
   verifyInstructor,
   readGroupIds,
   verifyGroups,
+  toId,
+  groupMembersToAddWhere,
+  groupMembersToRemoveWhere,
 } from '../../../lib/calendar/eventLinks';
 
 export default createHandler({
@@ -19,7 +22,10 @@ export default createHandler({
       throw new ValidationError('Event ID is required');
     }
 
-    const parsedEventId = parseInt(eventId);
+    const parsedEventId = toId(eventId);
+    if (parsedEventId === null) {
+      throw new ValidationError('Invalid event ID');
+    }
 
     // Verify the event belongs to a project in the user's org
     const existingEvent = await prisma.events.findUnique({
@@ -122,7 +128,8 @@ export default createHandler({
         if (groupsToRemove.length > 0) {
           for (const removedGroupId of groupsToRemove) {
             const groupParticipants = await tx.group_participants.findMany({
-              where: { groupId: removedGroupId },
+              // Everyone the group brought in, whatever their project
+              where: groupMembersToRemoveWhere(removedGroupId),
               select: { participantId: true }
             });
 
@@ -156,7 +163,8 @@ export default createHandler({
           // Add attendees from newly assigned groups
           for (const groupId of groupsToAdd) {
             const groupParticipants = await tx.group_participants.findMany({
-              where: { groupId: groupId },
+              // Only enrolments in this event's own project
+              where: groupMembersToAddWhere(groupId, existingEvent.projectId),
               select: { participantId: true }
             });
 
