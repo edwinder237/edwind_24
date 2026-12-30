@@ -96,10 +96,11 @@ test('onboarding without an organisation is answered 503 and nothing is created'
   assert.equal(outbound.length, 0);
 });
 
-test('onboarding while paused: a person who already has an organisation, or an invited person, is refused there too; nothing is created', async () => {
+test('onboarding: a person who already has an organisation, or an invited person, is refused (409), paused or not; nothing is created', async () => {
   for (const cookie of ['workos_user_id=user_invited', 'workos_user_id=user_member']) {
     const res = await post(onboardingRoute, { cookie, body: { organizationName: 'Example' } });
-    assert.equal(res.statusCode, 503, cookie);
+    assert.equal(res.statusCode, 409, cookie);
+    assert.equal(res.body.error, 'You already belong to an organisation');
     assert.equal(res.reached, undefined, 'stopped before creating anything');
   }
   assert.equal(db.created.length, 0);

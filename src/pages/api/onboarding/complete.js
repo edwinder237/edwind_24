@@ -47,6 +47,12 @@ export default createHandler({
       return res.status(404).json({ error: 'User not found' });
     }
 
+    // A person who already belongs to an organisation does not create
+    // another one here, whether or not sign-ups are open
+    if (user.sub_organizationId) {
+      return res.status(409).json({ success: false, error: 'You already belong to an organisation' });
+    }
+
     // While paused, this route creates nothing, for anyone
     if (NEW_SIGNUPS_PAUSED) {
       res.setHeader('Retry-After', '3600');
