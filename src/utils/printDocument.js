@@ -24,7 +24,8 @@ export const PRINT_DOCUMENT_POLICY = [
 export const PREVIEW_FRAME_SANDBOX = '';
 
 /** A tag that would send the window somewhere else after a delay. */
-const REFRESH_TAG = /<meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh\b[^>]*>/gi;
+// [^<>] keeps each attempt inside one tag, so a page full of unclosed tags cannot make this slow
+const REFRESH_TAG = /<meta\b[^<>]*http-equiv\s*=\s*["']?\s*refresh\b[^<>]*>/gi;
 
 /**
  * @param {string} html - The schedule page from the server

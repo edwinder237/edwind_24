@@ -79,7 +79,19 @@ test('the schedule screen uses both', () => {
   assert.match(source, /const htmlWithPrintStyles = buildPrintDocument\(htmlContent, printStyles\);/);
   assert.match(source, /printWindow\.document\.write\(htmlWithPrintStyles\);/);
   assert.equal((source.match(/document\.write\(/g) || []).length, 1, 'nothing else is written into a window');
-  assert.match(source, /<iframe\s+sandbox=\{PREVIEW_FRAME_SANDBOX\}\s+srcDoc=\{buildPreviewDocument\(previewHtml\)\}/);
+  assert.match(source, /const previewDocument = useMemo\(\(\) => buildPreviewDocument\(previewHtml\), \[previewHtml\]\);/);
+  assert.match(source, /<iframe\s+sandbox=\{PREVIEW_FRAME_SANDBOX\}\s+srcDoc=\{previewDocument\}/);
   assert.equal((source.match(/<iframe/g) || []).length, 1, 'every frame on this screen is sandboxed');
   assert.ok(!/dangerouslySetInnerHTML/.test(source));
+});
+
+test('a page full of unclosed tags is handled quickly', () => {
+  const page = '<!DOCTYPE html>' + '<meta x '.repeat(40000) + '<p>end</p>';
+  const started = process.hrtime.bigint();
+  const out = buildPrintDocument(page);
+  const milliseconds = Number(process.hrtime.bigint() - started) / 1e6;
+  assert.ok(out.endsWith('<p>end</p>'));
+  assert.ok(milliseconds < 500, `took ${milliseconds.toFixed(0)} ms`);
+  // and a real refresh tag among them still goes
+  assert.ok(!/refresh/i.test(buildPrintDocument('<meta x <meta http-equiv="refresh" content="0"><p>ok</p>')));
 });
