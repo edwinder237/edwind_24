@@ -116,7 +116,7 @@
     "webpack-bundle-analyzer": "^4.9.0"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": "26.x"
   },
   "pnpm": {
     "overrides": {
