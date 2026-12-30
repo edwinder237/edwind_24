@@ -239,6 +239,9 @@ const SubscriptionCard = () => {
     } catch (err) {
       console.error('Error cancelling subscription:', err);
       alert(err.response?.data?.message || 'Failed to cancel subscription');
+      // Show what is really the case now
+      setCancelDialogOpen(false);
+      await fetchSubscription();
     } finally {
       setCancelling(false);
     }
@@ -253,6 +256,7 @@ const SubscriptionCard = () => {
     } catch (err) {
       console.error('Error reactivating subscription:', err);
       alert(err.response?.data?.message || 'Failed to reactivate subscription');
+      await fetchSubscription();
     }
   };
 
@@ -478,7 +482,7 @@ const SubscriptionCard = () => {
               </Button>
             }
           >
-            Cancels on {new Date(subscription.currentPeriodEnd).toLocaleDateString()} — you'll lose access after this date.
+            Cancels on {new Date(subscription.cancelAt || subscription.currentPeriodEnd).toLocaleDateString()} — you'll lose access after this date.
           </Alert>
         )}
 

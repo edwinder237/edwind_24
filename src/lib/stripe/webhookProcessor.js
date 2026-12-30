@@ -15,6 +15,7 @@ import {
   LIVE_SUBSCRIPTION_STATUSES,
   dateFromUnix,
   invoiceSubscriptionId,
+  scheduledCancellation,
   stripeId,
   subscriptionPeriod,
   subscriptionPrice
@@ -94,7 +95,7 @@ function nextRowState(row, subscription, plan, now) {
     stripePriceId: priceId ?? row.stripePriceId,
     currentPeriodStart: period.start ?? row.currentPeriodStart,
     currentPeriodEnd: period.end ?? row.currentPeriodEnd,
-    cancelAt: dateFromUnix(subscription.cancel_at),
+    cancelAt: scheduledCancellation(subscription),
     canceledAt: row.status === 'canceled' ? null : row.canceledAt ?? null,
     trialStart: dateFromUnix(subscription.trial_start),
     trialEnd: dateFromUnix(subscription.trial_end)

@@ -12,6 +12,7 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
   const matches = (record, where) =>
     Object.entries(where).every(([key, value]) => {
       const actual = record[key];
+      if (Array.isArray(value?.in)) return value.in.includes(actual);
       if (actual instanceof Date && value instanceof Date) return actual.getTime() === value.getTime();
       return (actual ?? null) === (value ?? null);
     });
@@ -36,6 +37,11 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
       }
     },
     subscription_history: {
+      // Newest first is the only order the code asks for
+      findFirst: async ({ where, orderBy }) => {
+        const found = state.history.filter(entry => matches(entry, where));
+        return (orderBy?.id === 'desc' ? found[found.length - 1] : found[0]) || null;
+      },
       findMany: async ({ where }) => state.history.filter(entry => matches(entry, where)),
       create: async ({ data }) => {
         state.history.push({ ...data });

@@ -50,6 +50,32 @@ export function subscriptionPeriod(subscription) {
 }
 
 /**
+ * When a subscription is set to end, or null when no end is scheduled.
+ *
+ * Stripe gives the date in cancel_at. A subscription only marked to end with
+ * its billing period, without that date, ends when the period does.
+ *
+ * @param {Object} subscription - Stripe subscription
+ * @returns {Date|null}
+ */
+export function scheduledCancellation(subscription) {
+  const date = dateFromUnix(subscription?.cancel_at);
+  if (date) return date;
+  return subscription?.cancel_at_period_end === true ? subscriptionPeriod(subscription).end : null;
+}
+
+/**
+ * Whether an organization's row, as stored, is live and set to end. A row
+ * keeps its date after the subscription ended; that is no longer a scheduled one.
+ *
+ * @param {Object} row - Row of the subscriptions table
+ * @returns {boolean}
+ */
+export function rowIsScheduledToEnd(row) {
+  return Boolean(row?.cancelAt && row.stripeSubscriptionId && row.status !== 'canceled');
+}
+
+/**
  * Price and product of a subscription's first item.
  *
  * @param {Object} subscription - Stripe subscription
