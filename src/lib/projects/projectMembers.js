@@ -454,11 +454,13 @@ const ENROLLED_PERSON_FIELDS = {
   profileImg: true,
   externalId: true,
   trainingRecipientId: true,
-  training_recipient: { select: { id: true, name: true } }
+  sub_organization: true,
+  training_recipient: { select: { id: true, name: true, sub_organizationId: true } }
 };
 
 /**
- * The enrolments of one project, for the list a screen shows after adding people.
+ * The enrolments of one project, for the list a screen shows after adding people. The route
+ * passes them through projectAnswer, which reads the owners selected here.
  *
  * @param {Object} params
  * @param {Object} params.db
