@@ -1,0 +1,82 @@
+// Run with: node --test tests/unit/activityLinks.test.mjs
+// Activity links: only empty, http or https are saved or opened.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { model, callRoute } from '../helpers/stubDb.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+
+const { httpLink, readContentUrl } = await import('../../src/lib/learning/activityLinks.js');
+
+const A = { subOrganizationIds: [1], userId: 'user_a', organizationId: 'org-a', isAdmin: false, permissions: [] };
+
+// ---------- the routes ----------
+
+function buildDb() {
+  const course = { id: 10, sub_organizationId: 1, version: '1.0.0', authorName: 'A' };
+  const module = { id: 101, courseId: 10, course };
+  return {
+    courses: model([course]),
+    modules: model([module]),
+    activities: model([{ id: 1001, moduleId: 101, module, title: 'Old', contentUrl: 'docs/old-page' }]),
+    course_audit_logs: model([]),
+  };
+}
+let db = buildDb();
+globalThis.prisma = new Proxy({}, { get: (_, name) => db[name] });
+const load = (path) => import(new URL(`../../src/pages/api/${path}`, import.meta.url).href).then((m) => m.default);
+const create = await load('courses/createActivity.js');
+const update = await load('courses/updateActivity.js');
+
+// ---------- the rule ----------
+
+
+test('httpLink: http and https open; a link typed without a scheme is read as https; others do not', () => {
+  assert.equal(httpLink('https://example.test/a'), 'https://example.test/a');
+  assert.equal(httpLink(' http://example.test/a '), 'http://example.test/a');
+  assert.equal(httpLink('example.test/page'), 'https://example.test/page');
+  for (const value of ['javascript:alert(1)', 'JavaScript:alert(1)', 'data:text/html,x', 'mailto:a@example.test', 'vbscript:x', '', '   ', null, 42, 'https://user:pw@example.test']) {
+    assert.equal(httpLink(value), null, String(value));
+  }
+});
+
+test('readContentUrl: empty clears, unchanged saved values stay, anything else must be http(s)', () => {
+  assert.equal(readContentUrl(undefined), undefined);
+  assert.equal(readContentUrl(null), '');
+  assert.equal(readContentUrl(''), '');
+  assert.equal(readContentUrl('example.test/x'), 'https://example.test/x');
+  assert.equal(readContentUrl('ftp-not-a-scheme'), 'https://ftp-not-a-scheme/');
+  assert.throws(() => readContentUrl('javascript:alert(1)'), /http/);
+  assert.throws(() => readContentUrl({ href: 'x' }), /http/);
+  // Saved before this rule, sent back unchanged by the edit form
+  assert.equal(readContentUrl('javascript:old', 'javascript:old'), 'javascript:old');
+  assert.throws(() => readContentUrl('javascript:new', 'javascript:old'), /http/);
+});
+
+// ---------- the routes ----------
+
+test('createActivity and updateActivity: links checked on save', async () => {
+  db = buildDb();
+  assert.equal((await callRoute(create, 'POST', { orgContext: A, body: { title: 'T', moduleId: 101, contentUrl: 'javascript:alert(1)' } })).statusCode, 400);
+  assert.equal(db.activities.rows.length, 1, 'nothing created');
+  const created = await callRoute(create, 'POST', { orgContext: A, body: { title: 'T', moduleId: 101, contentUrl: 'example.test/page' } });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.body.activity.contentUrl, 'https://example.test/page');
+
+  const activity = () => db.activities.rows.find((a) => a.id === 1001);
+  assert.equal((await callRoute(update, 'PUT', { orgContext: A, body: { id: 1001, title: 'Kept', contentUrl: 'docs/old-page' } })).statusCode, 200, 'unchanged saved link');
+  assert.equal(activity().contentUrl, 'docs/old-page');
+  assert.equal((await callRoute(update, 'PUT', { orgContext: A, body: { id: 1001, contentUrl: 'data:text/html,x' } })).statusCode, 400);
+  assert.equal(activity().contentUrl, 'docs/old-page', 'nothing changed');
+  assert.equal((await callRoute(update, 'PUT', { orgContext: A, body: { id: 1001, contentUrl: '' } })).statusCode, 200);
+  assert.equal(activity().contentUrl, '');
+});
+
+test('the agenda steps open and send activity links only through httpLink', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../src/sections/apps/project-manager/Poject-page/Agenda-tab/features/modules/components/VerticalLinearStepper.js', import.meta.url), 'utf8');
+  assert.ok(!/window\.open\(\s*activitie\.contentUrl/.test(source), 'no raw link opened');
+  assert.ok(!/moduleUrl:\s*currentActivity\.contentUrl/.test(source), 'no raw link sent');
+  assert.match(source, /const link = httpLink\(activitie\.contentUrl\);\s*if \(link\) window\.open\(link, '_blank', 'noopener,noreferrer'\)/);
+});

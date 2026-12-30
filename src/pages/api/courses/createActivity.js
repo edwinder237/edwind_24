@@ -3,6 +3,7 @@ import prisma from '../../../lib/prisma';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
+import { readContentUrl } from '../../../lib/learning/activityLinks';
 
 export default createHandler({
   scope: 'org',
@@ -27,6 +28,9 @@ export default createHandler({
         message: 'Activity title and module ID are required',
       });
     }
+
+    // Only empty, http or https links
+    const link = readContentUrl(contentUrl, undefined);
 
     // The activity goes into a module of one of the organisation's own courses
     const parsedModuleId = readId(moduleId, 'module');
@@ -61,7 +65,7 @@ export default createHandler({
         title,
         summary: summary || null,
         content: content || null,
-        contentUrl: contentUrl || '',
+        contentUrl: link || '',
         duration: duration ? parseInt(duration) : null,
         activityType,
         activityCategory,
