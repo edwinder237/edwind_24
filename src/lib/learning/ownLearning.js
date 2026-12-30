@@ -93,6 +93,22 @@ export async function requireModule(db, subOrganizationIds, moduleId) {
 }
 
 /**
+ * Every module in the list is one of the given course's, or "not found" for
+ * the whole list.
+ * @param {Object} db
+ * @param {number} courseId - Already checked to be the caller's own
+ * @param {number[]} moduleIds - Without repeats
+ */
+export async function requireCourseModules(db, courseId, moduleIds) {
+  if (moduleIds.length === 0) return;
+  const found = await db.modules.findMany({
+    where: { id: { in: moduleIds }, courseId },
+    select: { id: true },
+  });
+  if (found.length !== moduleIds.length) throw new NotFoundError('Module not found');
+}
+
+/**
  * The caller's own curriculum, or "not found".
  * @param {Object} db
  * @param {number[]} subOrganizationIds
