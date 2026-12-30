@@ -17,8 +17,8 @@ export default createHandler({
   POST: async (req, res) => {
     const { newGroup, index } = req.body;
 
-    // The project is looked up inside the signed-in organization, and members
-    // are added only when they are enrolled in that project
+    // The project is looked up inside the signed-in organization, members are added only when
+    // they are enrolled in that project, and the group gets the project's curriculums: one step
     const outcome = await createGroupWithMembers({
       db: prisma,
       orgContext: req.orgContext,
@@ -31,27 +31,6 @@ export default createHandler({
     }
 
     const projectId = outcome.projectId;
-
-    // Automatically assign all project curriculums to the new group
-    const projectCurriculums = await prisma.project_curriculums.findMany({
-      where: { projectId: projectId },
-      select: { curriculumId: true }
-    });
-
-    if (projectCurriculums.length > 0) {
-      const groupCurriculums = projectCurriculums.map(pc => ({
-        groupId: outcome.groupId,
-        curriculumId: pc.curriculumId,
-        isActive: true,
-        assignedAt: new Date(),
-        assignedBy: 'system'
-      }));
-
-      await prisma.group_curriculums.createMany({
-        data: groupCurriculums,
-        skipDuplicates: true
-      });
-    }
 
     // Groups of this project with their members (enrolled in this project) and curriculums
     const groupInclude = {
