@@ -8,10 +8,10 @@ import {
 } from '../../../lib/email';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
-import { logEmail } from '../../../lib/email/emailLogger';
+import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { findOwnProject, findOwnEvent, findInviteRecipient, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
-import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
+import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
 
 export default createHandler({
   scope: 'org',
@@ -94,6 +94,22 @@ export default createHandler({
     const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, 1);
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
+    // The usage row is written before sending, so the limit holds even if this request is cut off.
+    // If it cannot be written, nothing is sent.
+    let usage;
+    try {
+      usage = await startEmailUsage({
+        action: 'send_single_calendar_invite',
+        organizationId: req.orgContext.organizationId,
+        userId: req.orgContext?.userId,
+        projectId: project.id,
+        emails: 1
+      });
+    } catch (error) {
+      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
+      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
+    }
+
     // Prepare event data
     const startDate = new Date(event.start);
     const endDate = event.end ? new Date(event.end) : new Date(startDate.getTime() + 60 * 60 * 1000);
@@ -158,7 +174,9 @@ export default createHandler({
       groupName: groupNames.length > 0 ? groupNames.join(', ') : null
     });
 
-    // Log individual email (fire-and-forget)
+    // Correct the usage row to what was really sent, then log the email (both awaited)
+    await finishEmailUsage({ id: usage.id, emailsSent: result.success ? 1 : 0 });
+
     const emailLogData = {
       sub_organizationId: project.sub_organizationId,
       recipientEmail: cleanedEmail,
@@ -175,7 +193,7 @@ export default createHandler({
     if (!result.success) {
       console.error('Email send error:', result.error?.code || 'unknown');
 
-      logEmail({ ...emailLogData, status: 'failed', errorMessage: result.error?.message || 'Email service error' });
+      await logEmailsNow([{ ...emailLogData, status: 'failed', errorMessage: result.error?.message || 'Email service error' }]);
 
       // Provide user-friendly error messages
       let userMessage = `Failed to send calendar invite to ${recipientName}.`;
@@ -193,18 +211,7 @@ export default createHandler({
       });
     }
 
-    logEmail({ ...emailLogData, status: 'sent', resendEmailId: result.emailId || null });
-
-    // Count this email against the organization's monthly limit (fire-and-forget)
-    logUsage({
-      provider: PROVIDERS.RESEND,
-      action: 'send_single_calendar_invite',
-      organizationId: req.orgContext.organizationId,
-      userId: req.orgContext?.userId,
-      projectId: project.id,
-      inputSize: 1,
-      success: true
-    });
+    await logEmailsNow([{ ...emailLogData, status: 'sent', resendEmailId: result.emailId || null }]);
 
     res.status(200).json({
       success: true,

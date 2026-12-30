@@ -13,7 +13,9 @@ export function escapeIcal(str) {
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
-    .replace(/\r\n|\r|\n/g, '\\n');
+    .replace(/\r\n|\r|\n|\u0085|\u2028|\u2029/g, '\\n')
+    // any other control character has no place in calendar text
+    .replace(/[\x00-\x1f\x7f]/g, ' ');
 }
 
 /**
@@ -24,7 +26,7 @@ export function escapeIcal(str) {
  */
 export function quoteIcalName(name) {
   const text = String(name ?? '')
-    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]+/g, ' ')
     .replace(/"/g, "'")
     .replace(/ {2,}/g, ' ')
     .trim();
@@ -37,5 +39,5 @@ export function quoteIcalName(name) {
  * @returns {string}
  */
 export function icalAddress(email) {
-  return String(email ?? '').replace(/[\s;,:"<>]+/g, '');
+  return String(email ?? '').replace(/[\s\x00-\x1f\x7f\u0085;,:"<>]+/g, '');
 }

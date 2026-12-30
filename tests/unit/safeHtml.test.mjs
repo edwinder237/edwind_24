@@ -57,4 +57,9 @@ test('a subject is one line', () => {
   for (const text of ['a\nb', 'a\rb', '\r\n', 'a\u2028b']) {
     assert.ok(!/[\r\n\u2028\u2029]/.test(oneLine(text)));
   }
+  // every other control character goes too
+  assert.equal(oneLine('a\x00b\x0bc\x1bd\x7fe\u0085f'), 'a b c d e f');
+  for (let code = 0; code < 32; code++) {
+    assert.ok(!oneLine(`a${String.fromCharCode(code)}b`).includes(String.fromCharCode(code)), `control character ${code}`);
+  }
 });

@@ -85,15 +85,35 @@ test('linked people, groups and instructors are filtered to the project and the 
   assert.match(read('send-single-calendar-invite.js'), /findInviteRecipient\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
 });
 
-test('every route that sends email records how many it sent', () => {
+test('every route writes its usage row before sending, waits for it, and corrects it afterwards', () => {
+  const SENDS = {
+    'send-calendar-invites-batch.js': 'sendWithRetry({',
+    'send-calendar-invites.js': 'sendWithRetry({',
+    'send-single-calendar-invite.js': 'await sendCalendarInvite({',
+    'trainer-schedule.js': 'await sendWithRetry(emailConfig)'
+  };
   for (const name of ROUTES) {
     const source = read(name);
-    assert.match(source, /logUsage\(\{\s*provider: PROVIDERS\.RESEND,/, `${name} should write a usage row`);
-    assert.match(source, /organizationId: req\.orgContext\.organizationId,/, `${name} should record the signed-in organization`);
-    assert.match(source, /inputSize: /, `${name} should record the number of emails`);
+    const start = source.indexOf('usage = await startEmailUsage({');
+    const limit = source.indexOf('enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH');
+    const send = source.indexOf(SENDS[name]);
+    const finish = source.indexOf('await finishEmailUsage({ id: usage.id,');
+    assert.ok(limit > 0 && start > limit, `${name}: the row is written after the limit check`);
+    assert.ok(send > start, `${name}: the row is written before anything is sent`);
+    assert.ok(finish > send, `${name}: the row is corrected after sending`);
+    const block = source.slice(start, send);
+    assert.match(block, /organizationId: req\.orgContext\.organizationId,/, `${name}: the signed-in organization`);
+    assert.match(block, /emails: (1|attendeesToSend\.length|totalEmailsToSend|totalRecipients)\n/, `${name}: the number about to be sent`);
+    assert.match(block, /\} catch \(error\) \{[^}]*return res\.status\(503\)\.json\(\{ success: false, message: 'Emails cannot be sent right now\. Please try again in a moment\.' \}\);/s, `${name}: no send when the row cannot be written`);
+    assert.ok(!/\blogUsage\(/.test(source), `${name} must not use the fire-and-forget usage row`);
+    assert.ok(!/\blogEmail\(|\blogEmailBatch\(/.test(source), `${name} must not use the fire-and-forget email log`);
+    assert.ok(!/error\.message/.test(block), `${name} must not send internal error text`);
   }
-  assert.match(read('trainer-schedule.js'), /inputSize: successCount > 0 \? totalRecipients : 0,/);
-  assert.match(read('send-single-calendar-invite.js'), /inputSize: 1,/);
+  assert.match(read('trainer-schedule.js'), /emailsSent: successCount > 0 \? totalRecipients : 0 \}\);/);
+  assert.match(read('send-single-calendar-invite.js'), /emailsSent: result\.success \? 1 : 0 \}\);/);
+  for (const name of ['send-calendar-invites-batch.js', 'send-calendar-invites.js', 'send-single-calendar-invite.js']) {
+    assert.match(read(name), /await logEmailsNow\(/, `${name} should wait for the email log`);
+  }
 });
 
 test('subject lines are one line', () => {

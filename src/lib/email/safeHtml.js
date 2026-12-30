@@ -74,7 +74,8 @@ export function safeTimeZone(value, fallback = 'UTC') {
  */
 export function oneLine(value, maxLength = 250) {
   return String(value ?? '')
-    .replace(/[\r\n\t\u2028\u2029]+/g, ' ')
+    // line breaks, tabs and every other control character
+    .replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]+/g, ' ')
     .replace(/ {2,}/g, ' ')
     .trim()
     .slice(0, maxLength);

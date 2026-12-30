@@ -40,3 +40,16 @@ test('the calendar file uses them for every name and address it writes', () => {
   assert.ok(!/mailto:\$\{(?!icalAddress\(|ADMIN_EMAIL\})/.test(source), 'every address must be cleaned');
   assert.equal((source.match(/CN=\$\{quoteIcalName\(/g) || []).length, 4);
 });
+
+test('other control characters are removed, and line breaks in text stay as line breaks', () => {
+  assert.equal(escapeIcal('line one\nline two'), 'line one\\nline two');
+  assert.equal(escapeIcal('a\u0085b\u2028c\u2029d'), 'a\\nb\\nc\\nd');
+  assert.equal(escapeIcal('a\x00b\x0bc\x1bd\x7fe\tf'), 'a b c d e f');
+  assert.equal(quoteIcalName('A\x00B\x0bC\x1b\x7fD\u0085E'), '"A B C D E"');
+  assert.equal(icalAddress('ana\x00@example\x7f.test\u0085'), 'ana@example.test');
+  for (let code = 0; code < 32; code++) {
+    const character = String.fromCharCode(code);
+    assert.ok(!quoteIcalName(`a${character}b`).includes(character), `name: control character ${code}`);
+    assert.ok(!escapeIcal(`a${character}b`).includes(character), `text: control character ${code}`);
+  }
+});

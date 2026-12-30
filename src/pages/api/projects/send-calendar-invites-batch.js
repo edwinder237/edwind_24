@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
+import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
   cleanEmail,
@@ -14,7 +14,7 @@ import {
 } from '../../../lib/email';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
-import { logEmailBatch } from '../../../lib/email/emailLogger';
+import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { findOwnEvent, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
 
@@ -143,6 +143,22 @@ export default createHandler({
     const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, attendeesToSend.length);
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
+    // The usage row is written before sending, so the limit holds even if this request is cut off.
+    // If it cannot be written, nothing is sent.
+    let usage;
+    try {
+      usage = await startEmailUsage({
+        action: 'send_calendar_invites_batch',
+        organizationId: req.orgContext.organizationId,
+        userId: req.orgContext?.userId,
+        projectId: project.id,
+        emails: attendeesToSend.length
+      });
+    } catch (error) {
+      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
+      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
+    }
+
     // Send emails to selected participants
     const emailResults = [];
 
@@ -235,22 +251,13 @@ export default createHandler({
     const failureCount = emailResults.filter(r => r.status === 'failed').length;
     const skippedCount = emailResults.filter(r => r.status === 'skipped').length;
 
-    // Log email usage (fire-and-forget)
-    logUsage({
-      provider: PROVIDERS.RESEND,
-      action: 'send_calendar_invites_batch',
-      organizationId: req.orgContext.organizationId,
-      userId: req.orgContext?.userId,
-      projectId: project.id,
-      inputSize: successCount,
-      success: successCount > 0,
-      errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null
-    });
+    // Correct the usage row to what was really sent (awaited)
+    await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
-    // Log individual emails (fire-and-forget)
+    // Log individual emails (awaited; a failed log does not fail the send)
     const subOrgId = project.sub_organizationId;
     if (subOrgId) {
-      logEmailBatch(emailResults.filter(r => r.participantEmail).map(r => ({
+      await logEmailsNow(emailResults.filter(r => r.participantEmail).map(r => ({
         sub_organizationId: subOrgId,
         recipientEmail: r.participantEmail,
         recipientName: r.participantName,

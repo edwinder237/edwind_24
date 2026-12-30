@@ -10,7 +10,7 @@ import {
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
-import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
+import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
 import { lockDownPdfPage, PDF_BROWSER_ARGS, PDF_STEP_TIMEOUT_MS } from '../../../lib/projects/pdfPage';
 import { safeTimeZone } from '../../../lib/email/safeHtml';
@@ -318,6 +318,22 @@ async function handleSend(req, res) {
     const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, totalRecipients);
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
+    // The usage row is written before sending, so the limit holds even if this request is cut off.
+    // If it cannot be written, nothing is sent.
+    let usage;
+    try {
+      usage = await startEmailUsage({
+        action: 'send_trainer_schedule',
+        organizationId: req.orgContext.organizationId,
+        userId: req.orgContext?.userId,
+        projectId: schedule.project.id,
+        emails: totalRecipients
+      });
+    } catch (error) {
+      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
+      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
+    }
+
     // Generate PDF attachment if requested
     let pdfAttachment = null;
     if (includePdf) {
@@ -389,17 +405,8 @@ async function handleSend(req, res) {
 
     const successCount = emailResults.filter(r => r.status === 'sent').length;
 
-    // Count every address against the organization's monthly limit (fire-and-forget)
-    logUsage({
-      provider: PROVIDERS.RESEND,
-      action: 'send_trainer_schedule',
-      organizationId: req.orgContext.organizationId,
-      userId: req.orgContext?.userId,
-      projectId: schedule.project.id,
-      inputSize: successCount > 0 ? totalRecipients : 0,
-      success: successCount > 0,
-      errorCode: successCount > 0 ? null : 'SEND_FAILED'
-    });
+    // Correct the usage row: every address counts when the email went out, none when it did not (awaited)
+    await finishEmailUsage({ id: usage.id, emailsSent: successCount > 0 ? totalRecipients : 0 });
 
     res.status(200).json({
       success: successCount > 0,
