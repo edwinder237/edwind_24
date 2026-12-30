@@ -229,6 +229,7 @@ export function makeRes() {
     headers: {},
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
+    send(body) { this.body = body; return this; },
     setHeader(name, value) { this.headers[name] = value; },
     getHeader(name) { return this.headers[name]; },
   };

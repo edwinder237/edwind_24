@@ -15,7 +15,7 @@ process.env.R2_TOKEN = 'test-token';
 globalThis.prisma = { usage_logs: model([]) };
 
 const images = await import('../../src/lib/images/safeImages.js');
-const { readFolder, sniffImageType, imageKey, IMAGE_KEY_PATTERN, readUploadedImage, readPlacePhotoRequest, fetchPlacePhoto } = images;
+const { readFolder, sniffImageType, imageKey, IMAGE_KEY_PATTERN, readUploadedImage, readPlacePhotoRequest, fetchPlacePhoto, MAX_REDIRECTS } = images;
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
@@ -128,6 +128,7 @@ test('a place photo must be a real picture and within the size limit', async () 
 const load = (path) => import(new URL(`../../src/pages/api/${path}`, import.meta.url).href).then((m) => m.default);
 const saveFromUrl = await load('images/save-from-url.js');
 const upload = await load('images/upload.js');
+const photoRoute = await load('maps/photo.js');
 const ORG = { subOrganizationIds: [1], organizationId: 'org-a1', userId: 'user_a' };
 
 function withNetwork(script) {
@@ -206,4 +207,72 @@ test('storage failure: no storage detail in the answer', async () => {
   } finally {
     net.restore();
   }
+});
+
+test('a place photo follows at most MAX_REDIRECTS redirects', async () => {
+  assert.equal(MAX_REDIRECTS, 3);
+  // Google's own hosts sending the request round and round
+  const endless = fakeFetch((url) => ({ redirect: url.hostname === 'lh3.googleusercontent.com' ? 'https://lh4.googleusercontent.com/p/x' : 'https://lh3.googleusercontent.com/p/x' }));
+  await assert.rejects(fetchPlacePhoto({ photoReference: REF, maxWidth: 800 }, { apiKey: 'k', fetchImpl: endless }), /not available/);
+  assert.equal(endless.calls.length, MAX_REDIRECTS + 1, 'the first request and three redirects, no more');
+
+  // Exactly the limit still works
+  let hops = 0;
+  const three = fakeFetch(() => (hops++ < MAX_REDIRECTS ? { redirect: 'https://lh5.googleusercontent.com/p/y' } : { body: PNG }));
+  assert.equal((await fetchPlacePhoto({ photoReference: REF, maxWidth: 800 }, { apiKey: 'k', fetchImpl: three })).contentType, 'image/png');
+});
+
+test('maps/photo: the same reading rules as saving a place photo', async () => {
+  const net = withNetwork((url) => (url.hostname === 'maps.googleapis.com' ? { redirect: 'https://lh3.googleusercontent.com/p/abc' } : { body: PNG, headers: { 'content-type': 'text/html' } }));
+  try {
+    for (const query of [{}, { photoReference: 'short' }, { photoReference: `${REF}&key=x` }, { photoReference: [REF, REF] }]) {
+      assert.equal((await callRoute(photoRoute, 'GET', { query })).statusCode, 400, JSON.stringify(query).slice(0, 40));
+    }
+    assert.equal(net.calls.length, 0, 'no request for a refused reference');
+
+    const ok = await callRoute(photoRoute, 'GET', { query: { photoReference: REF, maxWidth: '99999' } });
+    assert.equal(ok.statusCode, 200);
+    assert.equal(ok.headers['Content-Type'], 'image/png', 'type read from the picture, not the header');
+    assert.equal(ok.headers['X-Content-Type-Options'], 'nosniff');
+    assert.equal(new URL(net.calls[0].url).searchParams.get('maxwidth'), '1600', 'width held to 1600');
+    assert.ok(net.calls.every((c) => c.init.redirect === 'manual'));
+  } finally {
+    net.restore();
+  }
+
+  for (const [script, why] of [
+    [(url) => (url.hostname === 'maps.googleapis.com' ? { redirect: 'https://other.example/x.png' } : { body: PNG }), 'another host'],
+    [() => ({ body: Buffer.from('<html>page</html>') }), 'not a picture'],
+  ]) {
+    const bad = withNetwork(script);
+    try {
+      assert.equal((await callRoute(photoRoute, 'GET', { query: { photoReference: REF } })).statusCode, 400, why);
+    } finally {
+      bad.restore();
+    }
+  }
+});
+
+test('upload limit: what the screen allows fits the host\'s 4.5 MB request limit', async () => {
+  const { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } = await import('../../src/lib/images/uploadLimit.js');
+  assert.equal(MAX_UPLOAD_BYTES, 3 * 1024 * 1024);
+  assert.equal(MAX_UPLOAD_LABEL, '3 MB');
+
+  // The largest picture allowed, as the screen sends it, stays under the host's limit
+  const largest = Buffer.concat([PNG, Buffer.alloc(MAX_UPLOAD_BYTES - PNG.length)]);
+  const body = JSON.stringify({ image: `data:image/png;base64,${largest.toString('base64')}`, fileName: 'x.png', prefix: 'training-recipients' });
+  assert.ok(Buffer.byteLength(body) < 4.5 * 1000 * 1000, `${Buffer.byteLength(body)} bytes`);
+  assert.equal(readUploadedImage(`data:image/png;base64,${largest.toString('base64')}`).bytes.length, MAX_UPLOAD_BYTES);
+
+  // One byte more is refused with a message that names the limit
+  const tooLarge = Buffer.concat([largest, Buffer.alloc(1)]);
+  assert.throws(() => readUploadedImage(`data:image/png;base64,${tooLarge.toString('base64')}`), /at most 3 MB/);
+
+  const { readFile } = await import('node:fs/promises');
+  const route = await readFile(new URL('../../src/pages/api/images/upload.js', import.meta.url), 'utf8');
+  assert.match(route, /sizeLimit: '4\.5mb'/);
+  const screen = await readFile(new URL('../../src/pages/project-manager/training-recipients/[id].js', import.meta.url), 'utf8');
+  assert.match(screen, /if \(file\.size > MAX_UPLOAD_BYTES\)/);
+  assert.match(screen, /message: `Image size must be at most \$\{MAX_UPLOAD_LABEL\}`/);
+  assert.ok(!/10 ?MB/i.test(screen), 'no 10 MB left on the screen');
 });

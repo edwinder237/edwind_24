@@ -14,6 +14,7 @@
 
 import { createId } from '@paralleldrive/cuid2';
 import { ValidationError } from '../errors/index.js';
+import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from './uploadLimit.js';
 
 /** Folders an image may be saved in. */
 export const IMAGE_FOLDERS = ['places', 'training-recipients'];
@@ -24,7 +25,8 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 /** Time allowed for each request to the photo service, in milliseconds. */
 export const PHOTO_FETCH_TIMEOUT_MS = 10 * 1000;
 
-const MAX_REDIRECTS = 3;
+/** Most redirects followed when fetching a place photo. */
+export const MAX_REDIRECTS = 3;
 const PHOTO_SERVICE_HOST = 'maps.googleapis.com';
 const PHOTO_HOSTS = /^(maps\.googleapis\.com|lh[3-6]\.googleusercontent\.com)$/;
 
@@ -87,8 +89,8 @@ export function readUploadedImage(data) {
     throw new ValidationError('No image data provided');
   }
   // Base64 grows data by a third: refuse early what cannot fit
-  if (data.length > Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 200) {
-    throw new ValidationError('Image too large');
+  if (data.length > Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 200) {
+    throw new ValidationError(`Image too large: at most ${MAX_UPLOAD_LABEL}`);
   }
   const match = /^data:[^,]{0,100};base64,(.*)$/s.exec(data);
   const base64 = match ? match[1] : data;
@@ -96,8 +98,11 @@ export function readUploadedImage(data) {
     throw new ValidationError('Invalid image data');
   }
   const bytes = Buffer.from(base64, 'base64');
-  if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) {
+  if (bytes.length === 0) {
     throw new ValidationError('Invalid image size');
+  }
+  if (bytes.length > MAX_UPLOAD_BYTES) {
+    throw new ValidationError(`Image too large: at most ${MAX_UPLOAD_LABEL}`);
   }
   const contentType = sniffImageType(bytes);
   if (!contentType) {
@@ -117,11 +122,24 @@ export function readPlacePhotoRequest(imageUrl) {
     throw new ValidationError('Only place photos can be saved');
   }
   const params = new URLSearchParams(imageUrl.slice('/api/maps/photo?'.length));
-  const photoReference = params.get('photoReference');
-  if (!photoReference || !/^[A-Za-z0-9_-]{10,2000}$/.test(photoReference)) {
-    throw new ValidationError('Only place photos can be saved');
+  return readPlacePhotoQuery({ photoReference: params.get('photoReference'), maxWidth: params.get('maxWidth') }, 'Only place photos can be saved');
+}
+
+/**
+ * A place photo's reference and width from a query: the reference is plain
+ * id characters, the width a whole number held to 1..1600 (800 when not
+ * given or not a number).
+ * @param {{ photoReference?: unknown, maxWidth?: unknown }} query
+ * @param {string} [message] - For the error
+ * @returns {{ photoReference: string, maxWidth: number }}
+ */
+export function readPlacePhotoQuery(query, message = 'Invalid photo reference') {
+  const photoReference = query?.photoReference;
+  if (typeof photoReference !== 'string' || !/^[A-Za-z0-9_-]{10,2000}$/.test(photoReference)) {
+    throw new ValidationError(message);
   }
-  const width = Number(params.get('maxWidth') || 800);
+  const rawWidth = query?.maxWidth;
+  const width = typeof rawWidth === 'string' || typeof rawWidth === 'number' ? Number(rawWidth || 800) : 800;
   const maxWidth = Number.isInteger(width) ? Math.min(Math.max(width, 1), 1600) : 800;
   return { photoReference, maxWidth };
 }
