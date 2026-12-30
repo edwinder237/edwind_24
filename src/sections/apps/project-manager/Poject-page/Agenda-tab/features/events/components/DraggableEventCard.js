@@ -453,7 +453,9 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         body: JSON.stringify({
           participants: emailParticipants,
           credentials: credentials,
-          projectName: project?.title || 'Training Project'
+          projectName: project?.title || 'Training Project',
+          // The event's project: recipients must be enrolled in it, and replies go to its instructor
+          projectId: project?.id
         }),
       });
 

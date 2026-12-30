@@ -245,17 +245,21 @@ export function participantIdsFrom(list) {
  * @param {Object} params.db
  * @param {Object} params.orgContext
  * @param {string[]} params.participantIds
+ * @param {number} [params.enrolledInProjectId] - When given, only people enrolled in this project and not removed from it
  * @param {Object} [params.select]
  * @returns {Promise<Object[]>}
  */
-export async function findOwnParticipants({ db, orgContext, participantIds, select }) {
+export async function findOwnParticipants({ db, orgContext, participantIds, enrolledInProjectId, select }) {
   const subOrganizationIds = ownSubOrganizationIds(orgContext);
   if (!Array.isArray(participantIds) || participantIds.length === 0 || subOrganizationIds.length === 0) return [];
 
-  return db.participants.findMany({
-    where: { id: { in: participantIds }, sub_organization: { in: subOrganizationIds }, deletedAt: null },
-    ...(select ? { select } : {})
-  });
+  const where = { id: { in: participantIds }, sub_organization: { in: subOrganizationIds }, deletedAt: null };
+  if (enrolledInProjectId !== undefined && enrolledInProjectId !== null) {
+    // The same rule as everywhere else: an enrolment in the project that is not marked as removed
+    where.projects = { some: { projectId: enrolledInProjectId, status: { not: 'removed' } } };
+  }
+
+  return db.participants.findMany({ where, ...(select ? { select } : {}) });
 }
 
 /**

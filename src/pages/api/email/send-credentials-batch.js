@@ -51,6 +51,17 @@ export default createHandler({
     // The person behind each result, by position: the log uses the person's own id, never an id from the request
     const personIds = [];
 
+    // Named, but not or no longer in this project: no email, reported as skipped
+    for (const person of context.notInProject) {
+      personIds.push(person.id);
+      emailResults.push({
+        participantId: context.rowIdFor(person),
+        participantName: `${person.firstName || ''} ${person.lastName || ''}`.trim(),
+        error: 'No longer in this project',
+        status: 'skipped'
+      });
+    }
+
     for (const person of people) {
       const participantName = `${person.firstName || ''} ${person.lastName || ''}`.trim();
       const rowId = context.rowIdFor(person);
