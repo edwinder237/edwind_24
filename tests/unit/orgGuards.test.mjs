@@ -240,14 +240,21 @@ test('a module named with an event must be a module of the course that event del
   const client = standInClient();
   const guards = createOrgGuards(client);
   const eventOnCourseA = { id: 100, courseId: 400 };
-  assert.equal((await guards.requireModuleOfEvent(eventOnCourseA, '800')).id, 800);
+  assert.equal((await guards.requireModuleOfEvent(ORG_A, eventOnCourseA, '800')).id, 800);
   // A module of another course, a module that does not exist, an event with no course: not found.
-  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 870), notFound('Module'));
-  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 99999), notFound('Module'));
-  await assert.rejects(guards.requireModuleOfEvent({ id: 110, courseId: null }, 800), notFound('Module'));
-  await assert.rejects(guards.requireModuleOfEvent({ id: 110 }, 800), notFound('Module'));
-  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 'abc'), badRequest);
+  await assert.rejects(guards.requireModuleOfEvent(ORG_A, eventOnCourseA, 870), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(ORG_A, eventOnCourseA, 99999), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(ORG_A, { id: 110, courseId: null }, 800), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(ORG_A, { id: 110 }, 800), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(ORG_A, eventOnCourseA, 'abc'), badRequest);
   // The course always comes from the event record, never from the caller's options.
-  await guards.requireModuleOfEvent(eventOnCourseA, 800, { where: { courseId: 470 }, select: { id: true } });
-  assert.deepEqual(client.seen.at(-1).query, { where: { id: 800, courseId: 400 }, select: { id: true } });
+  await guards.requireModuleOfEvent(ORG_A, eventOnCourseA, 800, { where: { courseId: 470 }, select: { id: true } });
+  assert.deepEqual(client.seen.at(-1).query, {
+    where: { id: 800, courseId: 400, course: { sub_organizationId: { in: [1, 2] } } },
+    select: { id: true }
+  });
+  // An older event of A that names B's course: B's module is not found for A, and A's event is not B's to use.
+  const eventOnCourseB = { id: 111, courseId: 470 };
+  await assert.rejects(guards.requireModuleOfEvent(ORG_A, eventOnCourseB, 870), notFound('Module'));
+  assert.equal((await guards.requireModuleOfEvent(ORG_B, eventOnCourseB, 870)).id, 870);
 });

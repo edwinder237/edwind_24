@@ -25,7 +25,15 @@ import {
   InvalidSubOrganizationError,
   ValidationError
 } from '../errors/index.js';
-import { TENANCY_FIELDS, isScopedModel, tenancyFieldOf, readSubOrganizationIds, scopeWhere, ownsRecord } from './tenancy.js';
+import {
+  TENANCY_FIELDS,
+  isScopedModel,
+  tenancyFieldOf,
+  readSubOrganizationIds,
+  scopeWhere,
+  ownsRecord,
+  fieldWritingElsewhere
+} from './tenancy.js';
 
 // The list of models these helpers can scope, for callers that need it (req.db).
 export { TENANCY_FIELDS, isScopedModel };
@@ -67,6 +75,22 @@ function validateSubOrganization(orgContext, subOrganizationId) {
     throw new InvalidSubOrganizationError(
       'Sub-organization does not belong to current organization'
     );
+  }
+}
+
+/**
+ * A write through these helpers changes the record itself and nothing else: its data may
+ * not reach other records, or its own organization, through a relation.
+ * @param {string} model - Prisma model name
+ * @param {Object} data - The data of the write
+ */
+function validateWriteData(model, data) {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new ValidationError('Data to write is required');
+  }
+  const field = fieldWritingElsewhere(model, data);
+  if (field) {
+    throw new ValidationError(`The field "${field}" cannot be written this way`);
   }
 }
 
@@ -204,6 +228,8 @@ export async function scopedCreate(orgContext, model, data) {
   const field = tenancyFieldOf(model);
   const ids = accessibleSubOrganizationIds(orgContext);
 
+  validateWriteData(model, data);
+
   // Validate the sub-organization if provided
   if (data[field]) {
     validateSubOrganization(orgContext, data[field]);
@@ -262,10 +288,12 @@ export async function scopedUpdate(orgContext, model, whereOrOptions, data) {
     throw new NotFoundError(`${model} not found`);
   }
 
+  validateWriteData(model, updateData);
+
   // If the update names a sub-organization, it must be one of the caller's:
   // a record cannot be moved out of the organization.
   const field = tenancyFieldOf(model);
-  if (updateData && updateData[field] !== undefined) {
+  if (updateData[field] !== undefined) {
     validateSubOrganization(orgContext, updateData[field]);
   }
 
@@ -293,9 +321,11 @@ export async function scopedUpdateMany(orgContext, model, where, data) {
 
   const scopedWhere = addSubOrgFilter(orgContext, model, where);
 
+  validateWriteData(model, data);
+
   // Records cannot be moved out of the organization in bulk either.
   const field = tenancyFieldOf(model);
-  if (data && data[field] !== undefined) {
+  if (data[field] !== undefined) {
     validateSubOrganization(orgContext, data[field]);
   }
 

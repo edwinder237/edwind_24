@@ -24,7 +24,8 @@ import {
   groupWhere,
   enrolleeWhere,
   assessmentWhere,
-  scoreWhere
+  scoreWhere,
+  moduleOfCourseWhere
 } from '../prisma/tenancy.js';
 
 /**
@@ -156,15 +157,17 @@ export function createOrgGuards(client) {
   }
 
   /**
-   * The module with this id, if it is a module of the course the event delivers.
+   * The module with this id, if it is a module of the course the event delivers and that
+   * course is the caller's.
    * `event` is the record a call to requireEvent returned, with `courseId` selected.
    * Progress is recorded per event and module, so a module of any other course
    * (or any module, for an event with no course) is not found.
    */
-  async function requireModuleOfEvent(event, moduleId, options) {
+  async function requireModuleOfEvent(req, event, moduleId, options) {
+    const ids = callerSubOrganizationIds(req);
     const id = idFrom(moduleId, 'Module');
     const courseId = event ? toRecordId(event.courseId) : null;
-    const module = courseId === null ? null : await client.modules.findFirst({ where: { id, courseId }, ...shape(options) });
+    const module = courseId === null ? null : await client.modules.findFirst({ where: moduleOfCourseWhere(id, courseId, ids), ...shape(options) });
     if (!module) {
       throw new NotFoundError('Module not found');
     }
