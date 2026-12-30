@@ -215,6 +215,10 @@ const AgendaTabRTK = React.memo(() => {
         display: 'flex',
         flexDirection: 'column',
         p: 0
+      },
+      // The theme's ':last-child' padding weighs the same as the rule above, so load order decided. This one always wins.
+      '& .MuiCardContent-root:last-child': {
+        pb: 0
       }
     },
     viewContainer: {
