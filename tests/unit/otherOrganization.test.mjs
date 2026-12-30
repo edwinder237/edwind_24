@@ -495,7 +495,8 @@ test('every route behind sign-in is asked for the records of another organizatio
   const behindSignIn = [];
   for (const path of paths) {
     const route = await quietly(() => load(path));
-    if (!route || route.scope === 'public') continue; // no sign-in, so no organization of its own
+    // public: no sign-in, so no organization of its own. platform: for the owner of EDWIND, across all organizations
+    if (!route || ['public', 'platform'].includes(route.scope)) continue;
     behindSignIn.push(...Object.keys(route).filter((key) => /^[A-Z]+$/.test(key)).map((method) => `${method} ${path}`));
   }
   assert.ok(behindSignIn.length > 300, `only ${behindSignIn.length} found: is this still where the routes are?`);
