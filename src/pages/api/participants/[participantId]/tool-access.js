@@ -1,122 +1,81 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { ConflictError, ValidationError } from '../../../../lib/errors/index.js';
+import {
+  readParticipantId,
+  requireParticipant,
+  readOwnOrganizationToolId,
+} from '../../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
-  GET: async (req, res) => {
-    const { participantId } = req.query;
-
-    if (!participantId) {
-      return res.status(400).json({ error: 'Participant ID is required' });
-    }
-
-    return await getToolAccesses(req, res);
-  },
-  POST: async (req, res) => {
-    const { participantId } = req.query;
-
-    if (!participantId) {
-      return res.status(400).json({ error: 'Participant ID is required' });
-    }
-
-    return await createToolAccess(req, res);
-  }
+  GET: getToolAccesses,
+  POST: createToolAccess
 });
 
 async function getToolAccesses(req, res) {
-  const { participantId } = req.query;
+  const participantId = readParticipantId(req.query.participantId);
 
-  try {
-    // Verify participant exists
-    const participant = await prisma.participants.findUnique({
-      where: { id: participantId }
-    });
+  // The participant must be the organisation's own
+  await requireParticipant(prisma, req.orgContext.subOrganizationIds, participantId);
 
-    if (!participant) {
-      return res.status(404).json({ error: 'Participant not found' });
+  const toolAccesses = await prisma.toolAccesses.findMany({
+    where: {
+      participantId: participantId,
+      isActive: true
+    },
+    orderBy: {
+      createdAt: 'desc'
     }
+  });
 
-    const toolAccesses = await prisma.toolAccesses.findMany({
-      where: {
-        participantId: participantId,
-        isActive: true
-      },
-      orderBy: {
-        createdAt: 'desc'
-      }
-    });
-
-    return res.status(200).json(toolAccesses);
-  } catch (error) {
-    console.error('Error fetching tool accesses:', error);
-    return res.status(500).json({ 
-      error: 'Failed to fetch tool accesses',
-      message: error.message 
-    });
-  }
+  return res.status(200).json(toolAccesses);
 }
 
 async function createToolAccess(req, res) {
-  const { participantId } = req.query;
-  const { tool, toolType, toolUrl, toolDescription, username, accessCode, organizationToolId } = req.body;
+  const participantId = readParticipantId(req.query.participantId);
+  const { tool, toolType, toolUrl, toolDescription, username, accessCode } = req.body || {};
 
   if (!tool || !username || !accessCode) {
-    return res.status(400).json({ 
-      error: 'Tool name, username, and access code are required' 
-    });
+    throw new ValidationError('Tool name, username, and access code are required');
   }
 
-  try {
-    // Verify participant exists
-    const participant = await prisma.participants.findUnique({
-      where: { id: participantId }
-    });
+  // The participant and the organisation tool must be the organisation's own
+  await requireParticipant(prisma, req.orgContext.subOrganizationIds, participantId);
+  const organizationToolId = await readOwnOrganizationToolId(prisma, req.orgContext.subOrganizationIds, req.body.organizationToolId);
 
-    if (!participant) {
-      return res.status(404).json({ error: 'Participant not found' });
+  // Check if tool access already exists for this participant and tool
+  const existingToolAccess = await prisma.toolAccesses.findFirst({
+    where: {
+      participantId: participantId,
+      tool: tool,
+      username: username,
+      isActive: true
     }
+  });
 
-    // Check if tool access already exists for this participant and tool
-    const existingToolAccess = await prisma.toolAccesses.findFirst({
-      where: {
-        participantId: participantId,
-        tool: tool,
-        username: username,
-        isActive: true
-      }
-    });
-
-    if (existingToolAccess) {
-      return res.status(409).json({ 
-        error: 'Tool access already exists for this participant and tool/username combination' 
-      });
-    }
-
-    const toolAccess = await prisma.toolAccesses.create({
-      data: {
-        tool,
-        toolType: toolType || tool.toLowerCase(),
-        toolUrl: toolUrl || null,
-        toolDescription: toolDescription || null,
-        username,
-        accessCode,
-        participantId,
-        isActive: true,
-        organizationToolId: organizationToolId || null,
-        createdBy: 'user', // TODO: Replace with actual user ID
-        updatedBy: 'user', // TODO: Replace with actual user ID
-      }
-    });
-
-    return res.status(201).json({
-      message: 'Tool access created successfully',
-      toolAccess
-    });
-  } catch (error) {
-    console.error('Error creating tool access:', error);
-    return res.status(500).json({ 
-      error: 'Failed to create tool access',
-      message: error.message 
-    });
+  if (existingToolAccess) {
+    throw new ConflictError('Tool access already exists for this participant and tool/username combination');
   }
+
+  const toolAccess = await prisma.toolAccesses.create({
+    data: {
+      tool,
+      toolType: toolType || tool.toLowerCase(),
+      toolUrl: toolUrl || null,
+      toolDescription: toolDescription || null,
+      username,
+      accessCode,
+      participantId,
+      isActive: true,
+      organizationToolId: organizationToolId ?? null,
+      createdBy: req.orgContext.userId,
+      updatedBy: req.orgContext.userId,
+    }
+  });
+
+  return res.status(201).json({
+    message: 'Tool access created successfully',
+    toolAccess
+  });
 }
