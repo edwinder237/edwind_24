@@ -154,66 +154,56 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
   if (!event) return notFound('Event not found');
 
   const results = { addedParticipants: [], addedGroups: [], errors: [] };
-  const failed = (type, id, extra = {}) => results.errors.push({ type, id, ...extra, error: 'Could not be added' });
 
-  // People named one by one
+  // What is not of this project is reported and skipped; this is decided before anything is written
   const ownEnrolments = new Set((await enrolmentsOfProject(db, event.projectId, enrolmentIds)).map(row => row.id));
-  for (const enrolmentId of enrolmentIds) {
-    if (!ownEnrolments.has(enrolmentId)) {
-      results.errors.push({ type: 'participant', id: enrolmentId, error: 'Not found in this project' });
-      continue;
-    }
-    try {
-      const attendee = await addAttendee(db, {
-        eventsId: event.id,
-        enrolleeId: enrolmentId,
-        attendance_status: 'scheduled',
-        attendanceType: 'individual'
-      });
-      if (attendee) results.addedParticipants.push(attendee);
-    } catch (error) {
-      failed('participant', enrolmentId);
-    }
-  }
-
-  // Groups, with their members
   const ownGroups = groupIds.length > 0
     ? await db.groups.findMany({ where: { id: { in: groupIds }, projectId: event.projectId }, select: { id: true } })
     : [];
   const ownGroupIds = new Set(ownGroups.map(row => row.id));
 
+  for (const enrolmentId of enrolmentIds) {
+    if (!ownEnrolments.has(enrolmentId)) results.errors.push({ type: 'participant', id: enrolmentId, error: 'Not found in this project' });
+  }
   for (const groupId of groupIds) {
-    if (!ownGroupIds.has(groupId)) {
-      results.errors.push({ type: 'group', id: groupId, error: 'Not found in this project' });
-      continue;
+    if (!ownGroupIds.has(groupId)) results.errors.push({ type: 'group', id: groupId, error: 'Not found in this project' });
+  }
+
+  const peopleToAdd = enrolmentIds.filter(id => ownEnrolments.has(id));
+  const groupsToAdd = groupIds.filter(id => ownGroupIds.has(id));
+
+  // Everything is written in one step: all of it, or none of it. Rows that already exist are left as they are.
+  await db.$transaction(async tx => {
+    if (peopleToAdd.length > 0) {
+      results.addedParticipants = await tx.event_attendees.createManyAndReturn({
+        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual' })),
+        skipDuplicates: true
+      });
     }
-    try {
-      const existing = await db.event_groups.findFirst({ where: { eventsId: event.id, groupId }, select: { id: true } });
-      if (existing) continue;
 
-      results.addedGroups.push(await db.event_groups.create({ data: { eventsId: event.id, groupId } }));
+    if (groupsToAdd.length > 0) {
+      results.addedGroups = await tx.event_groups.createManyAndReturn({
+        data: groupsToAdd.map(groupId => ({ eventsId: event.id, groupId })),
+        skipDuplicates: true
+      });
+    }
 
-      // Members who are enrolled in this project and not removed
-      const members = await db.group_participants.findMany({
-        where: { groupId, participant: { projectId: event.projectId, status: { not: 'removed' } } },
+    const newGroupIds = results.addedGroups.map(link => link.groupId);
+    if (newGroupIds.length > 0) {
+      // Members of the newly added groups who are enrolled in this project and not removed
+      const members = await tx.group_participants.findMany({
+        where: { groupId: { in: newGroupIds }, participant: { projectId: event.projectId, status: { not: 'removed' } } },
         select: { participantId: true }
       });
-      for (const member of members) {
-        try {
-          await addAttendee(db, {
-            eventsId: event.id,
-            enrolleeId: member.participantId,
-            attendance_status: 'scheduled',
-            attendanceType: 'group'
-          });
-        } catch (error) {
-          failed('group_participant', member.participantId, { groupId, participantId: member.participantId });
-        }
+      const memberIds = [...new Set(members.map(member => member.participantId))];
+      if (memberIds.length > 0) {
+        await tx.event_attendees.createMany({
+          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+          skipDuplicates: true
+        });
       }
-    } catch (error) {
-      failed('group', groupId);
     }
-  }
+  });
 
   return { results };
 }
@@ -227,12 +217,15 @@ async function eventIdsOfGroup(db, projectId, groupId) {
   return links.map(link => link.eventsId);
 }
 
-/** Puts the person on an event as a group attendee, or sets them back to scheduled. */
-function scheduleOnEvent(db, eventsId, enrolleeId) {
-  return db.event_attendees.upsert({
-    where: { eventsId_enrolleeId: { eventsId, enrolleeId } },
-    update: { attendance_status: 'scheduled' },
-    create: { eventsId, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' }
+/**
+ * Puts the person on events as a group attendee. Someone already on an event
+ * keeps the attendance recorded for them (present, absent, ...).
+ */
+async function scheduleOnEvents(db, eventIds, enrolleeId) {
+  if (eventIds.length === 0) return;
+  await db.event_attendees.createMany({
+    data: eventIds.map(eventsId => ({ eventsId, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+    skipDuplicates: true
   });
 }
 
@@ -262,12 +255,13 @@ export async function addParticipantToGroup({ db, orgContext, groupId, participa
   });
   if (existing) return invalid('Participant is already in this group');
 
-  await db.group_participants.create({ data: { groupId: group.id, participantId: enrolment.id } });
-
-  const affectedEventIds = await eventIdsOfGroup(db, group.projectId, group.id);
-  for (const eventsId of affectedEventIds) {
-    await scheduleOnEvent(db, eventsId, enrolment.id);
-  }
+  // The membership and the events that follow from it are written in one step
+  const affectedEventIds = await db.$transaction(async tx => {
+    await tx.group_participants.create({ data: { groupId: group.id, participantId: enrolment.id } });
+    const eventIds = await eventIdsOfGroup(tx, group.projectId, group.id);
+    await scheduleOnEvents(tx, eventIds, enrolment.id);
+    return eventIds;
+  });
 
   const updatedGroup = await db.groups.findFirst({
     where: { id: group.id, projectId: group.projectId },
@@ -360,10 +354,8 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
       } else {
         const added = await tx.group_participants.create({ data: { participantId: enrolment.id, groupId: toGroup.id } });
         operations.push({ type: 'add', groupId: toGroupId, result: added });
-        for (const eventsId of toGroupEventIds) {
-          await scheduleOnEvent(tx, eventsId, enrolment.id);
-          eventsToAddTo.push(eventsId);
-        }
+        await scheduleOnEvents(tx, toGroupEventIds, enrolment.id);
+        eventsToAddTo.push(...toGroupEventIds);
       }
     }
 
@@ -490,8 +482,9 @@ function chipColour(value) {
 }
 
 /**
- * Creates a group in a project of the signed-in organization. Members named
- * by the request are added only when they are enrolled in that project.
+ * Creates a group in a project of the signed-in organization, with every
+ * curriculum of the project. Members named by the request are added only when
+ * they are enrolled in that project.
  *
  * @param {Object} params
  * @param {Object} params.db
@@ -514,16 +507,39 @@ export async function createGroupWithMembers({ db, orgContext, projectId, newGro
 
   const ownMembers = await enrolmentsOfProject(db, project.id, memberIds);
 
-  const group = await db.groups.create({
-    data: { groupName, chipColor: chipColour(newGroup.chipColor), projectId: project.id }
-  });
-
-  if (ownMembers.length > 0) {
-    await db.group_participants.createMany({
-      data: ownMembers.map(member => ({ groupId: group.id, participantId: member.id })),
-      skipDuplicates: true
+  // The group, its members and its curriculums are written in one step
+  const group = await db.$transaction(async tx => {
+    const created = await tx.groups.create({
+      data: { groupName, chipColor: chipColour(newGroup.chipColor), projectId: project.id }
     });
-  }
+
+    if (ownMembers.length > 0) {
+      await tx.group_participants.createMany({
+        data: ownMembers.map(member => ({ groupId: created.id, participantId: member.id })),
+        skipDuplicates: true
+      });
+    }
+
+    // A new group gets every curriculum of its project
+    const curriculums = await tx.project_curriculums.findMany({
+      where: { projectId: project.id },
+      select: { curriculumId: true }
+    });
+    if (curriculums.length > 0) {
+      await tx.group_curriculums.createMany({
+        data: curriculums.map(link => ({
+          groupId: created.id,
+          curriculumId: link.curriculumId,
+          isActive: true,
+          assignedAt: new Date(),
+          assignedBy: 'system'
+        })),
+        skipDuplicates: true
+      });
+    }
+
+    return created;
+  });
 
   return { projectId: project.id, groupId: group.id, skippedMembers: memberIds.length - ownMembers.length };
 }

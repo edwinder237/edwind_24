@@ -74,6 +74,20 @@ export function createFakeDb(schema, data) {
       table().push(row);
       return { ...row };
     };
+    // A table may declare its unique field groups as `$unique: [['fieldA', 'fieldB']]`
+    const isDuplicate = values =>
+      (schema[model].$unique || []).some(fields => table().some(row => fields.every(field => row[field] === values[field])));
+    const createSeveral = async ({ data: rows, skipDuplicates = false }) => {
+      const created = [];
+      for (const values of rows) {
+        if (isDuplicate(values)) {
+          if (skipDuplicates) continue;
+          throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+        }
+        created.push(await create({ data: values }));
+      }
+      return created;
+    };
     db[model] = {
       create,
       deleteMany: async ({ where } = {}) => {
@@ -90,10 +104,8 @@ export function createFakeDb(schema, data) {
         Object.assign(row, update);
         return { ...row };
       },
-      createMany: async ({ data: rows }) => {
-        for (const values of rows) await create({ data: values });
-        return { count: rows.length };
-      },
+      createMany: async query => ({ count: (await createSeveral(query)).length }),
+      createManyAndReturn: createSeveral,
       updateMany: async ({ where, data: values }) => {
         const rows = table().filter(row => matches(model, row, where));
         rows.forEach(row => Object.assign(row, values));
@@ -107,6 +119,16 @@ export function createFakeDb(schema, data) {
       }
     };
   }
-  db.$transaction = async run => run(db);
+  // All or nothing: when the step throws, every table goes back to what it was
+  db.$transaction = async run => {
+    const before = structuredClone(data);
+    try {
+      return await run(db);
+    } catch (error) {
+      for (const key of Object.keys(data)) delete data[key];
+      Object.assign(data, before);
+      throw error;
+    }
+  };
   return db;
 }
