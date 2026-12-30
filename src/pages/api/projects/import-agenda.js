@@ -394,7 +394,6 @@ async function processImportAgenda(options) {
           const courseId = sequencedItem.courseId;
           const courseInfo = sequencedItem.data;
 
-          try {
           // Create course item info
           const itemInfo = {
             type: 'course',
@@ -405,6 +404,7 @@ async function processImportAgenda(options) {
             modules: courseInfo.modules
           };
 
+          try {
           const duration = resolveDuration(itemInfo);
 
           // Get required roles for this course
@@ -470,7 +470,7 @@ async function processImportAgenda(options) {
 
           } catch (itemError) {
             console.error(`Error processing course ${courseId}:`, itemError);
-            warnings.push(`Failed to process course "${itemInfo.title}": ${itemError.message}`);
+            warnings.push(`Failed to process course "${itemInfo.title}"`);
             job.processed++;
             jobStore.set(jobId, job);
           }
@@ -479,15 +479,15 @@ async function processImportAgenda(options) {
           // Process support activity
           const supportActivity = sequencedItem.data;
 
-          try {
-            const itemInfo = {
-              type: 'supportActivity',
-              id: supportActivity.supportActivityId,
-              title: supportActivity.customTitle || supportActivity.supportActivity?.title || 'Support Activity',
-              duration: supportActivity.customDuration || supportActivity.supportActivity?.duration,
-              item: supportActivity.supportActivity
-            };
+          const itemInfo = {
+            type: 'supportActivity',
+            id: supportActivity.supportActivityId,
+            title: supportActivity.customTitle || supportActivity.supportActivity?.title || 'Support Activity',
+            duration: supportActivity.customDuration || supportActivity.supportActivity?.duration,
+            item: supportActivity.supportActivity
+          };
 
+          try {
             const duration = resolveDuration(itemInfo);
 
             // Schedule the support activity
@@ -533,7 +533,7 @@ async function processImportAgenda(options) {
 
           } catch (itemError) {
             console.error(`Error processing support activity:`, itemError);
-            warnings.push(`Failed to process support activity "${itemInfo.title}": ${itemError.message}`);
+            warnings.push(`Failed to process support activity "${itemInfo.title}"`);
             job.processed++;
             jobStore.set(jobId, job);
           }
