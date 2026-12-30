@@ -154,3 +154,69 @@ export function scoreWhere(scoreId, subOrganizationIds) {
   const own = { sub_organizationId: { in: subOrganizationIds } };
   return { id: scoreId, participant: { project: own }, courseAssessment: { course: own } };
 }
+
+/**
+ * Filter: a module of the course an event delivers, when that course is the caller's.
+ * An older event can name another organization's course; its modules are not found here.
+ */
+export function moduleOfCourseWhere(moduleId, courseId, subOrganizationIds) {
+  return { id: moduleId, courseId, course: { sub_organizationId: { in: subOrganizationIds } } };
+}
+
+/**
+ * Fields that hold free-form JSON, per listed model. Everywhere else, an object in the
+ * data of a write is an instruction to the database (connect, create, set, ...), not a value.
+ */
+export const JSON_FIELDS = Object.freeze({
+  user: ['info'],
+  projects: ['tags', 'location'],
+  courses: ['JSONSyllabus'],
+  instructors: ['qualifications', 'availability'],
+  training_recipients: ['location'],
+  participants: ['profilePrefs', 'credentials']
+});
+
+/**
+ * The only writes through a relation the scoped helpers accept: linking to one existing
+ * record by its id, or unlinking. The route looks that record up in the caller's
+ * organization first. Anything not listed is refused, whatever the relation is called.
+ */
+export const ALLOWED_RELATION_WRITES = Object.freeze({
+  projects: { user: ['connect'] }, // projects/reassign: the new owner is looked up first
+  participants: { role: ['connect', 'disconnect'] } // participants/updateParticipant: the role is looked up first
+});
+
+function isAllowedRelationWrite(operations, value) {
+  const entries = Object.entries(value);
+  if (!operations || entries.length !== 1 || !operations.includes(entries[0][0])) {
+    return false;
+  }
+  const [operation, target] = entries[0];
+  if (operation === 'disconnect') {
+    return target === true;
+  }
+  // connect: exactly one id, nothing nested
+  return target !== null && typeof target === 'object' && Object.keys(target).length === 1
+    && (typeof target.id === 'string' || Number.isInteger(target.id));
+}
+
+/**
+ * The first field in the data of a write that reaches past the record itself, or null.
+ * Values are primitives, dates, bytes and lists of primitives; JSON fields hold anything.
+ */
+export function fieldWritingElsewhere(model, data) {
+  const jsonFields = JSON_FIELDS[model] || [];
+  const allowed = ALLOWED_RELATION_WRITES[model] || {};
+  for (const [field, value] of Object.entries(data)) {
+    if (value === null || typeof value !== 'object' || jsonFields.includes(field)) continue;
+    if (value instanceof Date || value instanceof Uint8Array) continue;
+    if (Array.isArray(value)) {
+      if (value.every((item) => item === null || typeof item !== 'object')) continue;
+      return field;
+    }
+    if (!isAllowedRelationWrite(Object.hasOwn(allowed, field) ? allowed[field] : null, value)) {
+      return field;
+    }
+  }
+  return null;
+}
