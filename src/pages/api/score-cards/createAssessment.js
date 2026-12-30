@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireCourse, subOrgIdsOf, readId } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({ scope: 'org', POST: async (req, res) => {
   const {
@@ -47,22 +48,13 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       });
     }
 
-    // Check if course exists
-    const course = await prisma.courses.findUnique({
-      where: { id: parseInt(courseId) }
-    });
-
-    if (!course) {
-      return res.status(404).json({
-        success: false,
-        message: 'Course not found'
-      });
-    }
+    // The course must be one of the caller's organization
+    const course = await requireCourse(prisma, subOrgIdsOf(req.orgContext), readId(courseId, 'course'));
 
     // Create the assessment
     const assessment = await prisma.course_assessments.create({
       data: {
-        courseId: parseInt(courseId),
+        courseId: course.id,
         title,
         description: description || null,
         maxScore: parseFloat(maxScore),

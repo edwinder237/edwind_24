@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject, requireAssessment } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', POST: async (req, res) => {
   const {
@@ -17,21 +18,11 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       });
     }
 
-    // Check if project exists
-    const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) }
-    });
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId);
 
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: 'Project not found'
-      });
-    }
-
-    // Check if assessment exists
-    const assessment = await prisma.course_assessments.findUnique({
-      where: { id: parseInt(courseAssessmentId) },
+    // The assessment must belong to a course of the caller's organization
+    const assessment = await requireAssessment(req, courseAssessmentId, {
       include: {
         course: {
           select: {
@@ -42,19 +33,12 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       }
     });
 
-    if (!assessment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found'
-      });
-    }
-
     // Check if override already exists
     const existingOverride = await prisma.project_assessment_config.findUnique({
       where: {
         unique_project_assessment: {
-          projectId: parseInt(projectId),
-          courseAssessmentId: parseInt(courseAssessmentId)
+          projectId: project.id,
+          courseAssessmentId: assessment.id
         }
       }
     });
@@ -66,8 +50,8 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       override = await prisma.project_assessment_config.update({
         where: {
           unique_project_assessment: {
-            projectId: parseInt(projectId),
-            courseAssessmentId: parseInt(courseAssessmentId)
+            projectId: project.id,
+            courseAssessmentId: assessment.id
           }
         },
         data: {
@@ -98,8 +82,8 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       // Create new override
       override = await prisma.project_assessment_config.create({
         data: {
-          projectId: parseInt(projectId),
-          courseAssessmentId: parseInt(courseAssessmentId),
+          projectId: project.id,
+          courseAssessmentId: assessment.id,
           isActive,
           createdBy
         },

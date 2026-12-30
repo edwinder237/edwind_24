@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireScore } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', PUT: async (req, res) => {
   const {
@@ -24,20 +25,12 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
       });
     }
 
-    // Check if score exists
-    const existingScore = await prisma.participant_assessment_scores.findUnique({
-      where: { id: parseInt(scoreId) },
+    // The score must belong to an enrolment in a project of the caller's organization
+    const existingScore = await requireScore(req, scoreId, {
       include: {
         courseAssessment: true
       }
     });
-
-    if (!existingScore) {
-      return res.status(404).json({
-        success: false,
-        message: 'Score record not found'
-      });
-    }
 
     // Calculate what the auto-calculated passed status would be
     const autoCalculatedPassed = existingScore.scorePercentage >= existingScore.courseAssessment.passingScore;
@@ -53,7 +46,7 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
 
     // Update the score with override
     const updatedScore = await prisma.participant_assessment_scores.update({
-      where: { id: parseInt(scoreId) },
+      where: { id: existingScore.id },
       data: {
         passed,
         isOverridden: true,

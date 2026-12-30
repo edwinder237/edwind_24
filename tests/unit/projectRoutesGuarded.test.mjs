@@ -9,32 +9,65 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const read = (path) => readFileSync(`${ROOT}src/pages/api/projects/${path}`, 'utf8');
+const read = (path) => readFileSync(`${ROOT}src/pages/api/${path}`, 'utf8');
 
-// Routes under src/pages/api/projects whose every method starts with an organization check.
+// Routes under src/pages/api whose every method starts with an organization check.
 const GUARDED = [
-  'db-create-project.js',
-  'instructors.js',
-  'parking-lot.js',
-  'checklist-participant-progress.js',
-  'training-report-data.js',
-  'db-delete-many-project_participant.js',
-  'move-participant-between-events.js',
-  'available-roles.js',
-  'db-count-enrollee.js',
-  'fetch-project-settings.js',
-  'update-project-settings.js',
-  'import-curriculum-schedule.js',
-  '[projectId]/topics.js',
-  '[projectId]/topics/[topicId].js',
-  'db-create-multiple-participants.js',
-  'import-agenda.js',
-  'checklist-progress.js'
+  'projects/db-create-project.js',
+  'projects/instructors.js',
+  'projects/parking-lot.js',
+  'projects/checklist-participant-progress.js',
+  'projects/training-report-data.js',
+  'projects/db-delete-many-project_participant.js',
+  'projects/move-participant-between-events.js',
+  'projects/available-roles.js',
+  'projects/db-count-enrollee.js',
+  'projects/fetch-project-settings.js',
+  'projects/update-project-settings.js',
+  'projects/import-curriculum-schedule.js',
+  'projects/[projectId]/topics.js',
+  'projects/[projectId]/topics/[topicId].js',
+  'projects/db-create-multiple-participants.js',
+  'projects/import-agenda.js',
+  'projects/checklist-progress.js',
+  'participants/fetch-event-participants-with-tools.js',
+  'participants/[participantId]/tool-access.js',
+  'participants/[participantId]/tool-access/[toolAccessId].js',
+  'courses/curriculum-assignments.js',
+  'score-cards/createAssessment.js',
+  'score-cards/updateAssessment.js',
+  'score-cards/deleteAssessment.js',
+  'score-cards/getCourseAssessments.js',
+  'score-cards/getCurriculumAssessments.js',
+  'score-cards/getAssessmentStatus.js',
+  'score-cards/configureCurriculumOverride.js',
+  'score-cards/configureProjectOverride.js',
+  'score-cards/toggleAssessmentForProject.js',
+  'score-cards/recordScore.js',
+  'score-cards/overrideScore.js',
+  'score-cards/getProjectAssessments.js',
+  'score-cards/getParticipantScores.js',
+  'score-cards/getAttemptHistory.js'
 ];
 
 // What counts as an organization check: a route guard, a scoped helper, or the caller's
 // sub-organizations read through the tenancy rule (for a filter the route builds itself).
-const GUARD = /\b(requireProject|requireEvent|requireGroup|requireEnrollee|requireEnrolment|requireEnrolments|readSubOrganizationIds|scopedFindFirst|scopedFindUnique|scopedFindMany|scopedCreate|scopedUpdate|scopedDelete)\(/;
+const GUARD = new RegExp(
+  '\\b(' +
+    [
+      // route guards
+      'requireProject', 'requireEvent', 'requireGroup', 'requireEnrollee', 'requireAssessment', 'requireScore',
+      // guards for learning content and for participants' tools
+      'requireCourse', 'requireModule', 'requireCurriculum', 'requireParticipant', 'requireToolAccess',
+      // guards for enrolments, as other routes on main use them
+      'requireEnrolment', 'requireEnrolments',
+      // the caller's sub-organizations, read for a filter the route builds itself
+      'readSubOrganizationIds', 'subOrgIdsOf',
+      // scoped helpers
+      'scopedFindFirst', 'scopedFindUnique', 'scopedFindMany', 'scopedCreate', 'scopedUpdate', 'scopedDelete'
+    ].join('|') +
+    ')\\('
+);
 // A database call on the shared client or inside a transaction.
 const DATABASE_CALL = /\b(prisma|tx)\.[a-z_][A-Za-z_]*\.(findMany|findFirst|findUnique|count|aggregate|groupBy|create|createMany|update|updateMany|upsert|delete|deleteMany)\(/;
 // A lookup of the signed-in user's own row by the verified id: allowed before the guard.
@@ -52,7 +85,7 @@ function withoutComments(source) {
 // in place (`GET: async (req, res) => { ... }`) or by name (`GET: handleGet`); for a name,
 // the body is the function of that name.
 function methodSections(source) {
-  const marks = [...source.matchAll(/^  (GET|POST|PUT|DELETE|PATCH): /gm)];
+  const marks = [...source.matchAll(/(?:^  |^export default createHandler\(\{ (?:scope: '[a-z]+', )?)(GET|POST|PUT|DELETE|PATCH): /gm)];
   assert.ok(marks.length > 0, 'the route has method handlers');
   return marks.map((mark, index) => {
     const inPlace = source.slice(mark.index, index + 1 < marks.length ? marks[index + 1].index : source.length);
@@ -68,9 +101,37 @@ function methodSections(source) {
   });
 }
 
+// The body of a function defined in the same file, or '' when there is none of that name.
+function functionBody(source, name) {
+  const start = source.search(new RegExp(`^(?:async )?function ${name}\\(`, 'm'));
+  if (start === -1) {
+    return '';
+  }
+  const rest = source.slice(start + 1);
+  const end = rest.search(/^(?:async )?function |^export default /m);
+  return source.slice(start, end === -1 ? source.length : start + 1 + end);
+}
+
+// A method's code as it really runs: where it calls a function of the same file, that
+// function's body stands in for the call. Without this, a method that only checks its
+// input and hands the work on would look as if it touched no record at all.
+function withCalledFunctions(source, body, seen = new Set()) {
+  return body.replace(/\b([A-Za-z_]\w*)\(/g, (call, name) => {
+    if (seen.has(name) || body.startsWith(`async function ${name}(`) || body.startsWith(`function ${name}(`)) {
+      return call;
+    }
+    const called = functionBody(source, name);
+    if (!called) {
+      return call;
+    }
+    return `${withCalledFunctions(source, called, new Set([...seen, name]))}\n${call}`;
+  });
+}
+
 function check(file, source) {
   const problems = [];
-  for (const { method, body } of methodSections(source)) {
+  for (const { method, body: written } of methodSections(source)) {
+    const body = withCalledFunctions(source, written);
     const code = body.replace(OWN_USER_LOOKUP, 'OWN_USER_LOOKUP(');
     const firstCall = code.search(DATABASE_CALL);
     if (firstCall === -1) {
@@ -105,6 +166,7 @@ test('a route that uses the project guard takes the project id from it, not from
     checked += 1;
   }
   assert.ok(checked >= 10, `routes on the project guard (${checked})`);
+  assert.equal(GUARDED.length, 35);
 });
 
 test('the check itself can tell a guarded method from an unguarded one', () => {
@@ -154,6 +216,22 @@ export default createHandler({
   PUT: handlePut
 });`;
   assert.deepEqual(check('sample.js', byName), ['sample.js GET: database call with no organization check']);
+
+  // A method that only checks its input and hands the work to a function below is followed there.
+  const handsOn = (guardLine) => `export default createHandler({
+  GET: async (req, res) => {
+    if (!req.query.id) {
+      return res.status(400).json({});
+    }
+    return await listThings(req, res);
+  }
+});
+
+async function listThings(req, res) {
+${guardLine}  return res.json(await prisma.events.findMany({ where: { projectId: 5 } }));
+}`;
+  assert.deepEqual(check('sample.js', handsOn('')), ['sample.js GET: database call with no organization check']);
+  assert.deepEqual(check('sample.js', handsOn('  const project = await requireProject(req, req.query.id);\n')), []);
 
   // A guard written only in a comment does not count.
   const commented = withoutComments(guarded.replace('    const project = await requireProject(req, req.query.projectId);', '    // const project = await requireProject(req, req.query.projectId);\n    const project = { id: 1 };'));

@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject, requireAssessment } from '../../../lib/api/orgGuards.js';
 
 /**
  * Toggle assessment active status for a specific project
@@ -21,24 +22,11 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       });
     }
 
-    const parsedProjectId = parseInt(projectId);
-    const parsedAssessmentId = parseInt(courseAssessmentId);
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId);
 
-    // Check if project exists
-    const project = await prisma.projects.findUnique({
-      where: { id: parsedProjectId }
-    });
-
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: 'Project not found'
-      });
-    }
-
-    // Check if assessment exists
-    const assessment = await prisma.course_assessments.findUnique({
-      where: { id: parsedAssessmentId },
+    // The assessment must belong to a course of the caller's organization
+    const assessment = await requireAssessment(req, courseAssessmentId, {
       include: {
         course: {
           select: {
@@ -49,12 +37,8 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       }
     });
 
-    if (!assessment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found'
-      });
-    }
+    const parsedProjectId = project.id;
+    const parsedAssessmentId = assessment.id;
 
     // Check if override already exists
     const existingOverride = await prisma.project_assessment_config.findUnique({
