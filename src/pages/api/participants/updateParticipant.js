@@ -12,7 +12,12 @@ import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQuerie
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import prisma from '../../../lib/prisma';
 import { toId } from '../../../lib/calendar/eventLinks.js';
-import { readParticipantId, requireParticipant, requireParticipantRole } from '../../../lib/participants/toolAccessScope';
+import {
+  readParticipantId,
+  requireParticipant,
+  requireParticipantRole,
+  readParticipantText,
+} from '../../../lib/participants/toolAccessScope';
 
 async function updateHandler(req, res) {
   const { orgContext } = req;
@@ -24,7 +29,7 @@ async function updateHandler(req, res) {
   }
 
   // The participant must be the organisation's own, before anything else
-  await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
+  const ownParticipant = await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
 
   try {
     // Verify participant ownership
@@ -39,15 +44,11 @@ async function updateHandler(req, res) {
     // Extract valid fields for updating
     const validFields = {};
 
-    if (updates.firstName !== undefined) validFields.firstName = updates.firstName;
-    if (updates.lastName !== undefined) validFields.lastName = updates.lastName;
-    if (updates.email !== undefined) validFields.email = updates.email;
-    if (updates.derpartement !== undefined) validFields.derpartement = updates.derpartement;
-    if (updates.tag !== undefined) validFields.tag = updates.tag;
-    if (updates.notes !== undefined) validFields.notes = updates.notes;
-    if (updates.participantStatus !== undefined) validFields.participantStatus = updates.participantStatus;
-    if (updates.participantType !== undefined) validFields.participantType = updates.participantType;
-    if (updates.externalId !== undefined) validFields.externalId = updates.externalId || null;
+    // Text fields: strings of a sensible length only
+    for (const field of ['firstName', 'lastName', 'email', 'derpartement', 'tag', 'notes', 'participantStatus', 'participantType']) {
+      if (updates[field] !== undefined) validFields[field] = readParticipantText(field, updates[field]);
+    }
+    if (updates.externalId !== undefined) validFields.externalId = readParticipantText('externalId', updates.externalId) || null;
 
     // Handle role relationship
     if (updates.role !== undefined) {
@@ -60,7 +61,8 @@ async function updateHandler(req, res) {
         if (roleId === null) {
           throw new ValidationError('Invalid role');
         }
-        await requireParticipantRole(prisma, orgContext.subOrganizationIds, roleId);
+        // The role must be one of the participant's own sub-organisation
+        await requireParticipantRole(prisma, ownParticipant.sub_organization, roleId);
         validFields.role = { connect: { id: roleId } };
       }
     }

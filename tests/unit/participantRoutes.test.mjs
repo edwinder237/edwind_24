@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { model, callRoute } from '../helpers/stubDb.mjs';
+import { model, callRoute, transaction } from '../helpers/stubDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
@@ -15,15 +15,21 @@ const B = { subOrganizationIds: [3], userId: 'user_b', organizationId: 'org-b', 
 function buildDb() {
   const roleA = { id: 61, title: 'Lead', sub_organizationId: 1 };
   const roleB = { id: 63, title: 'Guest', sub_organizationId: 3 };
+  // Same organisation as A, but another sub-organisation than participant pa-1's
+  const roleA2 = { id: 62, title: 'Coach', sub_organizationId: 2 };
   const toolA = { id: 81, participantId: 'pa-1', tool: 'LMS', username: 'ua', accessCode: 'code-a', isActive: true, organizationToolId: null };
   const toolB = { id: 82, participantId: 'pb-1', tool: 'LMS', username: 'ub', accessCode: 'code-b', isActive: true, organizationToolId: null };
   const pa = { id: 'pa-1', sub_organization: 1, firstName: 'Own', lastName: 'One', email: 'own@example.test', participantStatus: 'active', role: roleA, toolAccesses: [toolA] };
-  const pb = { id: 'pb-1', sub_organization: 3, firstName: 'Other', lastName: 'One', email: 'other@example.test', participantStatus: 'active', role: roleB, toolAccesses: [toolB] };
+  const pb = {
+    id: 'pb-1', sub_organization: 3, firstName: 'Other', lastName: 'One', email: 'other@example.test', profileImg: 'b.png', participantStatus: 'active',
+    role: roleB, toolAccesses: [toolB], training_recipient: { id: 9, name: 'Recipient B' },
+    notes: 'private note', profilePrefs: { x: 1 }, credentials: 'secret', externalId: 'ext-b', userId: 'user_b',
+  };
   const projectA = { id: 10, sub_organizationId: 1 };
   const projectB = { id: 20, sub_organizationId: 3 };
   const db = {
     participants: model([pa, pb]),
-    sub_organization_participant_role: model([roleA, roleB]),
+    sub_organization_participant_role: model([roleA, roleA2, roleB]),
     toolAccesses: model([toolA, toolB]),
     organization_tools: model([{ id: 71, sub_organizationId: 2 }, { id: 72, sub_organizationId: 3 }]),
     projects: model([projectA, projectB]),
@@ -39,10 +45,12 @@ function buildDb() {
       { id: 3, eventsId: 91, enrolleeId: 503, attendance_status: 'scheduled', enrollee: { id: 503, projectId: 20, status: 'active', participant: pb } },
     ]),
     project_participants: model([
-      { id: 501, projectId: 10, status: 'active', participant: pa },
-      { id: 502, projectId: 10, status: 'active', participant: pb },
+      { id: 501, projectId: 10, status: 'active', note: 'n-a', participant: pa, project: projectA },
+      { id: 502, projectId: 10, status: 'active', note: 'n-b', participant: pb, project: projectA },
+      { id: 601, projectId: 20, status: 'active', note: 'n-c', participant: pb, project: projectB },
     ]),
   };
+  db.$transaction = transaction(db);
   return db;
 }
 
@@ -57,6 +65,9 @@ const routes = {
   status: await load('participants/get-status.js'),
   list: await load('projects/fetchParticipants.js'),
   details: await load('projects/fetchParticipantsDetails.js'),
+  getNote: await load('participants/get-note.js'),
+  updateNote: await load('participants/update-note.js'),
+  removeMany: await load('projects/db-delete-many-project_participant.js'),
   eventTools: await load('participants/fetch-event-participants-with-tools.js'),
   toolAccess: await load('participants/[participantId]/tool-access.js'),
   oneToolAccess: await load('participants/[participantId]/tool-access/[toolAccessId].js'),
@@ -85,6 +96,8 @@ test('updateParticipant (POST and PUT): own participant updated, another organis
 test('updateParticipant: a role must be the organisation\'s own; ids are strict', async () => {
   const foreignRole = await callRoute(routes.update, 'POST', { orgContext: A, body: { participantId: 'pa-1', updates: { role: { id: 63 } } } });
   assert.equal(foreignRole.statusCode, 404);
+  const otherSubRole = await callRoute(routes.update, 'POST', { orgContext: A, body: { participantId: 'pa-1', updates: { role: { id: 62 } } } });
+  assert.equal(otherSubRole.statusCode, 404, "a role of another sub-organisation than the participant's");
   const ownRole = await callRoute(routes.update, 'POST', { orgContext: A, body: { participantId: 'pa-1', updates: { role: { id: '61' } } } });
   assert.equal(ownRole.statusCode, 200);
   assert.equal((await callRoute(routes.update, 'POST', { orgContext: A, body: { participantId: 'pa-1', updates: { role: { id: '6x' } } } })).statusCode, 400);
@@ -107,15 +120,54 @@ test('get-status (GET): own status returned, another organisation\'s refused', a
   assert.equal((await callRoute(routes.status, 'GET', { orgContext: B, query: { participantId: 'pa-1' } })).statusCode, 404);
 });
 
-test('project participant lists (POST): tool logins only for the organisation\'s own participants', async () => {
+test('project participant lists (POST): another organisation\'s participant gets only the basic fields', async () => {
   for (const route of [routes.list, routes.details]) {
     const own = await callRoute(route, 'POST', { orgContext: A, body: { projectId: 10 } });
     assert.equal(own.statusCode, 200);
     const byId = Object.fromEntries(own.body.map((e) => [e.participant.id, e.participant]));
     assert.equal(byId['pa-1'].toolAccesses[0].accessCode, 'code-a');
-    assert.deepEqual(byId['pb-1'].toolAccesses, [], 'listed, without logins');
+    assert.deepEqual(byId['pb-1'], {
+      id: 'pb-1', firstName: 'Other', lastName: 'One', email: 'other@example.test', profileImg: 'b.png', participantStatus: 'active',
+      role: null, training_recipient: null, toolAccesses: [],
+    });
     assert.equal((await callRoute(route, 'POST', { orgContext: B, body: { projectId: 10 } })).statusCode, 404);
   }
+});
+
+// ---------- enrolment notes and bulk removal ----------
+
+test('get-note (GET) and update-note (POST): only enrolments of own projects; the answer is id and note', async () => {
+  const own = await callRoute(routes.getNote, 'GET', { orgContext: A, query: { projectParticipantId: '501' } });
+  assert.deepEqual([own.statusCode, own.body], [200, { note: 'n-a' }]);
+  assert.equal((await callRoute(routes.getNote, 'GET', { orgContext: A, query: { projectParticipantId: '601' } })).statusCode, 404);
+  assert.equal((await callRoute(routes.getNote, 'GET', { orgContext: A, query: { projectParticipantId: '5x' } })).statusCode, 400);
+
+  const foreign = await callRoute(routes.updateNote, 'POST', { orgContext: A, body: { projectParticipantId: 601, note: 'x' } });
+  assert.equal(foreign.statusCode, 404);
+  assert.equal(db.project_participants.rows[2].note, 'n-c');
+  const updated = await callRoute(routes.updateNote, 'POST', { orgContext: A, body: { projectParticipantId: 501, note: 'new' } });
+  assert.equal(updated.statusCode, 200);
+  assert.deepEqual(updated.body.data, { id: 501, note: 'new' });
+  assert.equal((await callRoute(routes.updateNote, 'POST', { orgContext: A, body: { projectParticipantId: 501, note: 'x'.repeat(2001) } })).statusCode, 400);
+  assert.equal((await callRoute(routes.updateNote, 'POST', { orgContext: A, body: { projectParticipantId: 501, note: { a: 1 } } })).statusCode, 400);
+});
+
+test('bulk removal (POST): all or nothing, only own enrolments, strict and capped ids', async () => {
+  db.event_attendees.rows.push({ id: 9, eventsId: 92, enrolleeId: 601, enrollee: { id: 601 } });
+  const mixed = await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: [501, 601] } });
+  assert.equal(mixed.statusCode, 404);
+  assert.deepEqual(db.project_participants.rows.map((r) => r.status), ['active', 'active', 'active'], 'nothing changed');
+  assert.equal(db.event_attendees.rows.length, 4, 'no attendance removed');
+
+  assert.equal((await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: [501], projectId: 20 } })).statusCode, 404, 'not of the given project');
+  assert.equal((await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: ['501 '] } })).statusCode, 400);
+  assert.equal((await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: Array.from({ length: 501 }, (_, i) => i + 1) } })).statusCode, 400);
+  assert.equal((await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: [] } })).statusCode, 400);
+
+  const own = await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: ['501', 502], projectId: 10 } });
+  assert.equal(own.statusCode, 200);
+  assert.deepEqual(db.project_participants.rows.map((r) => r.status), ['removed', 'removed', 'active']);
+  assert.deepEqual(db.event_attendees.rows.map((r) => r.enrolleeId).sort(), [503, 601]);
 });
 
 // ---------- participant tools (#93) ----------
@@ -210,4 +262,31 @@ test('tool logins: strings of limited length, links only http(s), nothing saved 
   assert.equal(ok.statusCode, 201);
   assert.equal(ok.body.toolAccess.toolUrl, 'https://lms.example.test/login');
   assert.equal(ok.body.toolAccess.toolType, 'lms');
+});
+
+test('updateParticipant: text fields only as strings of a sensible length', async () => {
+  for (const updates of [{ firstName: 'x'.repeat(101) }, { email: { $ne: 1 } }, { notes: 'n'.repeat(5001) }, { externalId: 7 }]) {
+    assert.equal((await callRoute(routes.update, 'POST', { orgContext: A, body: { participantId: 'pa-1', updates } })).statusCode, 400, JSON.stringify(updates).slice(0, 40));
+  }
+  assert.equal(db.participants.rows[0].firstName, 'Own', 'nothing changed');
+  assert.equal((await callRoute(routes.update, 'POST', { orgContext: A, body: { participantId: 'pa-1', updates: { notes: '', externalId: '' } } })).statusCode, 200);
+});
+
+test('a login saved before the field rules can still be edited and switched off; only a changed invalid value is refused', async () => {
+  Object.assign(db.toolAccesses.rows[0], { toolUrl: 'lms.example.test/login', toolDescription: 'd'.repeat(1500) });
+  const saved = db.toolAccesses.rows[0];
+  const same = { tool: saved.tool, username: saved.username, accessCode: saved.accessCode, toolUrl: saved.toolUrl, toolDescription: saved.toolDescription };
+
+  const off = await callRoute(routes.oneToolAccess, 'PUT', { orgContext: A, query: { participantId: 'pa-1', toolAccessId: '81' }, body: { ...same, isActive: false } });
+  assert.equal(off.statusCode, 200, 'switched off with its old values');
+  assert.equal(db.toolAccesses.rows[0].isActive, false);
+
+  const listed = await callRoute(routes.toolAccess, 'GET', { orgContext: A, query: { participantId: 'pa-1' } });
+  assert.equal(listed.statusCode, 200);
+
+  const changed = await callRoute(routes.oneToolAccess, 'PUT', { orgContext: A, query: { participantId: 'pa-1', toolAccessId: '81' }, body: { ...same, toolUrl: 'other.example.test' } });
+  assert.equal(changed.statusCode, 400, 'a changed link must be http(s)');
+
+  const removed = await callRoute(routes.oneToolAccess, 'DELETE', { orgContext: A, query: { participantId: 'pa-1', toolAccessId: '81' } });
+  assert.equal(removed.statusCode, 200);
 });

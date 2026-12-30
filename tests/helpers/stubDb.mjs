@@ -72,13 +72,30 @@ export function model(rows, { log } = {}) {
         throw error;
       }
       Object.assign(row, args.data);
-      return { ...row };
+      return project(row, args.select);
     },
     create: async (args) => {
       record('create', args);
       const row = { id: rows.length + 1000, ...args.data };
       rows.push(row);
       return { ...row };
+    },
+    updateMany: async (args) => {
+      record('updateMany', args);
+      const hit = rows.filter((r) => matches(r, args.where));
+      for (const row of hit) Object.assign(row, args.data);
+      return { count: hit.length };
+    },
+    deleteMany: async (args = {}) => {
+      record('deleteMany', args);
+      let count = 0;
+      for (let i = rows.length - 1; i >= 0; i -= 1) {
+        if (matches(rows[i], args.where)) {
+          rows.splice(i, 1);
+          count += 1;
+        }
+      }
+      return { count };
     },
     delete: async (args) => {
       record('delete', args);
@@ -91,6 +108,14 @@ export function model(rows, { log } = {}) {
       return rows.splice(index, 1)[0];
     },
   };
+}
+
+/**
+ * $transaction for a stand-in database: a list of operations, or a function
+ * given the database itself.
+ */
+export function transaction(db) {
+  return async (arg) => (typeof arg === 'function' ? arg(db) : Promise.all(arg));
 }
 
 /** A fake response that records status and JSON body. */

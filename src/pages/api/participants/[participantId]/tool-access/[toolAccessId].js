@@ -26,11 +26,11 @@ async function ownToolAccess(req) {
 }
 
 async function updateToolAccess(req, res) {
-  // Strings of limited length; a link only http(s)
-  const { tool, toolType, toolUrl, toolDescription, username, accessCode } = readToolAccessFields(req.body);
-  const { isActive } = req.body || {};
-
   const { participantId, toolAccessId, toolAccess: existingToolAccess } = await ownToolAccess(req);
+
+  // Strings of limited length; a link only http(s). A value left as saved is kept as it is.
+  const { tool, toolType, toolUrl, toolDescription, username, accessCode } = readToolAccessFields(req.body, existingToolAccess);
+  const { isActive } = req.body || {};
   const organizationToolId = await readOwnOrganizationToolId(prisma, req.orgContext.subOrganizationIds, req.body.organizationToolId);
 
   // Check for duplicate tool/username combination (excluding current record)
