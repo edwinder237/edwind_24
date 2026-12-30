@@ -1,9 +1,12 @@
 /**
  * Check organizations in database vs WorkOS
+ *
+ * Read-only. Usage: node scripts/check-organizations.js
  */
 
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const { getPrisma, run } = require('./lib/scriptGuard.cjs');
+
+const prisma = getPrisma();
 
 async function checkOrganizations() {
   try {
@@ -27,9 +30,7 @@ async function checkOrganizations() {
 
   } catch (error) {
     console.error('Error:', error);
-  } finally {
-    await prisma.$disconnect();
   }
 }
 
-checkOrganizations();
+run(checkOrganizations);

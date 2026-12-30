@@ -1,5 +1,9 @@
 // Migration script to set attendanceType for existing event_attendees records
 import { PrismaClient } from '@prisma/client';
+import scriptGuard from './lib/scriptGuard.cjs';
+
+// One-off script that changes data: stop unless the operator named the database host
+scriptGuard.guardWrites();
 
 const prisma = new PrismaClient();
 

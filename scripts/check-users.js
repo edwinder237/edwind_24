@@ -26,7 +26,6 @@ async function checkUsers() {
       console.log(`   Name: ${user.firstName} ${user.lastName}\n`);
     });
 
-    console.log('Current WorkOS User ID from session: user_01JZXNQA3JRE71HVV7YDGFSC1Q\n');
 
   } catch (error) {
     console.error('Error:', error);

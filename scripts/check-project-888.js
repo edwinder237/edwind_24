@@ -1,15 +1,16 @@
 /**
- * Check project "888" details
+ * Check a project's details, by title
  */
 
 const { PrismaClient } = require('@prisma/client');
+const PROJECT_TITLE = require('./lib/scriptGuard.cjs').requireArg('title', 'the project title');
 const prisma = new PrismaClient();
 
 async function checkProject() {
   try {
     const project = await prisma.projects.findFirst({
       where: {
-        title: '888'
+        title: PROJECT_TITLE
       },
       include: {
         user: true
@@ -17,11 +18,11 @@ async function checkProject() {
     });
 
     if (!project) {
-      console.log('❌ Project "888" not found');
+      console.log(`❌ Project "${PROJECT_TITLE}" not found`);
       return;
     }
 
-    console.log('📊 Project "888" details:\n');
+    console.log(`📊 Project "${PROJECT_TITLE}" details:\n`);
     console.log(`Project ID: ${project.id}`);
     console.log(`Title: ${project.title}`);
     console.log(`Created By: ${project.CreatedBy}`);

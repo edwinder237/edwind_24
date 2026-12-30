@@ -4,17 +4,20 @@
  * This script fetches all organizations from WorkOS and syncs them to the local database.
  * It creates organization records with the correct workos_org_id for claims to work properly.
  *
- * Usage: node scripts/sync-workos-organizations.js
+ * Usage: node scripts/sync-workos-organizations.js --confirm-host=<database host>
  */
 
 import { WorkOS } from '@workos-inc/node';
-import { PrismaClient } from '@prisma/client';
+import scriptGuard from './lib/scriptGuard.cjs';
 import dotenv from 'dotenv';
 
 // Load environment variables
 dotenv.config();
 
-const prisma = new PrismaClient();
+// Changes data: stop unless the operator named the database host
+scriptGuard.guardWrites();
+
+const prisma = scriptGuard.getPrisma();
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 async function syncOrganizations() {
@@ -88,8 +91,6 @@ async function syncOrganizations() {
   } catch (error) {
     console.error('❌ Error syncing organizations:', error);
     throw error;
-  } finally {
-    await prisma.$disconnect();
   }
 }
 

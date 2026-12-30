@@ -1,5 +1,8 @@
 const { PrismaClient } = require('@prisma/client');
 
+// One-off script that changes data: stop unless the operator named the database host
+require('./lib/scriptGuard.cjs').guardWrites();
+
 const prisma = new PrismaClient();
 
 // Sample locations for different projects
