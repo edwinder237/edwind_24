@@ -62,7 +62,10 @@ const GUARDED = [
   'groups/clear-progress-cache.js',
   'participants/get-note.js',
   'participants/update-note.js',
-  'participants/checklist-items.js'
+  'participants/checklist-items.js',
+  'participants/learning-activities.js',
+  'training-recipients/fetch-participants.js',
+  'projects/updateAttendanceStatus.js'
 ];
 
 // What counts as an organization check: a route guard, a scoped helper, or the caller's
@@ -181,7 +184,7 @@ test('a route that uses the project guard takes the project id from it, not from
     checked += 1;
   }
   assert.ok(checked >= 10, `routes on the project guard (${checked})`);
-  assert.equal(GUARDED.length, 50);
+  assert.equal(GUARDED.length, 53);
 });
 
 test('the check itself can tell a guarded method from an unguarded one', () => {
