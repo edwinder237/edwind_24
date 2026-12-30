@@ -1,5 +1,6 @@
-import { uploadBase64ImageToR2 } from '../../../lib/r2-client-cloudflare';
+import { putImageToR2 } from '../../../lib/r2-client-cloudflare';
 import { createHandler } from '../../../lib/api/createHandler';
+import { readFolder, readUploadedImage, imageKey } from '../../../lib/images/safeImages';
 
 export const config = {
   api: {
@@ -9,20 +10,19 @@ export const config = {
   },
 };
 
+/**
+ * POST /api/images/upload
+ *
+ * Saves an uploaded picture (base64 or a data URL) into image storage.
+ * Only JPEG, PNG, GIF and WebP, recognised by content; the name is made here.
+ */
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { image, fileName, prefix = 'training-recipients' } = req.body;
+    const folder = readFolder(req.body?.prefix ?? 'training-recipients', ['training-recipients']);
+    const { bytes, contentType } = readUploadedImage(req.body?.image);
 
-    if (!image) {
-      return res.status(400).json({
-        success: false,
-        message: 'No image data provided'
-      });
-    }
-
-    // Upload base64 image to R2
-    const result = await uploadBase64ImageToR2(image, prefix, fileName);
+    const result = await putImageToR2(imageKey(folder, req.orgContext.organizationId, contentType), bytes, contentType);
 
     res.status(200).json({
       success: true,
@@ -30,7 +30,6 @@ export default createHandler({
       data: {
         r2Key: result.key,
         r2Url: result.url,
-        etag: result.etag,
         size: result.size,
         contentType: result.contentType
       }

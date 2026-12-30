@@ -1,5 +1,6 @@
 import { createId } from '@paralleldrive/cuid2';
 import { logUsage, PROVIDERS } from './usage/usageLogger';
+import { IMAGE_KEY_PATTERN } from './images/safeImages.js';
 
 // Cloudflare R2 Configuration
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -16,6 +17,42 @@ const CONTENT_TYPE_EXTENSIONS = {
   'image/gif': 'gif',
   'image/svg+xml': 'svg'
 };
+
+/**
+ * Store checked image bytes under a name made by imageKey (src/lib/images/safeImages.js).
+ * Only such names are accepted.
+ * Errors carry no storage detail; the detail stays in the server log.
+ * @param {string} key - From imageKey
+ * @param {Buffer} bytes - Checked image bytes
+ * @param {string} contentType - From sniffImageType
+ * @returns {Promise<{url: string, key: string, size: number, contentType: string}>}
+ */
+export async function putImageToR2(key, bytes, contentType) {
+  if (typeof key !== 'string' || !IMAGE_KEY_PATTERN.test(key)) {
+    throw new Error('Refusing to store an image under this name');
+  }
+  const uploadResponse = await fetch(
+    `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`,
+    {
+      method: 'PUT',
+      headers: {
+        'Authorization': `Bearer ${R2_TOKEN}`,
+        'Content-Type': contentType,
+      },
+      body: bytes,
+      signal: AbortSignal.timeout(30000)
+    }
+  );
+
+  if (!uploadResponse.ok) {
+    console.error(`[R2] Image store failed with status ${uploadResponse.status}`);
+    logUsage({ provider: PROVIDERS.R2, action: 'upload', success: false, errorCode: `status_${uploadResponse.status}` });
+    throw new Error('Image could not be stored');
+  }
+
+  logUsage({ provider: PROVIDERS.R2, action: 'upload', inputSize: bytes.length, success: true });
+  return { url: `${PUBLIC_URL_BASE}/${key}`, key, size: bytes.length, contentType };
+}
 
 /**
  * Upload an image from a URL to R2 bucket using Cloudflare API
