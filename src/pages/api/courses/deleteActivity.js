@@ -2,20 +2,25 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
+import { subOrgIdsOf, readId, requireActivity } from '../../../lib/learning/ownLearning';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 
 export default createHandler({
   scope: 'org',
   DELETE: async (req, res) => {
-    const { id, changedByName } = req.query;
+    const { id, changedByName } = req.query || {};
 
     if (!id) {
       return res.status(400).json({ message: 'Activity ID is required' });
     }
 
+    // The activity must be in one of the organisation's own courses
+    const activityId = readId(id, 'activity');
+    await requireActivity(prisma, subOrgIdsOf(req.orgContext), activityId);
+
     // Check if activity exists and get course info for version check
     const existingActivity = await prisma.activities.findUnique({
-      where: { id: parseInt(id) },
+      where: { id: activityId },
       include: {
         module: {
           select: {
@@ -51,7 +56,7 @@ export default createHandler({
 
     // Delete the activity from the database
     await prisma.activities.delete({
-      where: { id: parseInt(id) },
+      where: { id: activityId },
     });
 
     // Bump course version (patch bump for activity changes)
@@ -78,7 +83,7 @@ export default createHandler({
       await createAuditLog(prisma, {
         courseId: module.courseId,
         entityType: 'activity',
-        entityId: parseInt(id),
+        entityId: activityId,
         actionType: 'delete',
         previousVersion,
         newVersion,
@@ -91,7 +96,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Activity deleted successfully',
-      deletedActivityId: parseInt(id),
+      deletedActivityId: activityId,
       courseId: module?.courseId || null,
       courseVersion: newVersion,
     });
