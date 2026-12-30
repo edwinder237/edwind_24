@@ -205,7 +205,8 @@ export default createHandler({
         planName: targetPlan.name,
         status: updatedSubscription.status,
         billingInterval,
-        currentPeriodEnd: currentPeriodEnd.toISOString()
+        // Stripe has already changed the plan: a missing date must not turn that into an error
+        currentPeriodEnd: currentPeriodEnd?.toISOString() ?? null
       }
     });
     } catch (err) {

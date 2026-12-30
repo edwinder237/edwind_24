@@ -15,7 +15,7 @@ import {
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
-import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
 
 // Longest text kept for one day's focus
@@ -406,6 +406,7 @@ export default createHandler({
     res.status(200).json({
       success: successCount > 0,
       message: responseMessage,
+      eventsLeftOut: countEventsLeftOut(req.body.events, events),
       results: inviteResults,
       summary: {
         totalParticipants: allParticipants.length,

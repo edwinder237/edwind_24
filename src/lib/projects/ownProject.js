@@ -46,6 +46,22 @@ export function eventIdsFrom(list) {
 }
 
 /**
+ * How many of the events a request named are not among those found: entries
+ * without a usable id, and ids that are not events of the project. The two are
+ * counted together, so the number says nothing about other projects.
+ *
+ * @param {unknown} list - The request's list, as given to eventIdsFrom
+ * @param {Object[]} found - What findProjectEvents returned
+ * @returns {number}
+ */
+export function countEventsLeftOut(list, found) {
+  if (!Array.isArray(list)) return 0;
+  const withoutId = list.filter(item => !toRecordId(item && typeof item === 'object' ? item.id : item)).length;
+  const named = eventIdsFrom(list)?.length ?? 0;
+  return withoutId + Math.max(0, named - found.length);
+}
+
+/**
  * A project of the signed-in organization.
  *
  * @param {Object} params

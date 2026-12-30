@@ -151,5 +151,7 @@ test('the schedule and the training report take their logo from here and fetch n
   assert.match(schedule, /const pdfBuffer = await renderPdf\(pdfHtml\);/);
   const report = readFileSync(`${root}src/pages/api/projects/training-report-data.js`, 'utf8');
   assert.match(report, /await ownLogoAsData\(\{\s*logoUrl: organization\?\.logo_url,\s*organizationId: req\.orgContext\.organizationId\s*\}\)/);
+  // Without data, only an own address reaches the browser
+  assert.match(report, /logoUrl: logoDataUrl \|\| ownLogoAddress\(safeHttpUrl\(organization\.logo_url\), req\.orgContext\.organizationId\)/);
   for (const source of [schedule, report]) assert.ok(!/\bfetch\(/.test(source));
 });

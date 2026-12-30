@@ -74,6 +74,8 @@ export default createHandler({
             ? '[VERIFY] Stripe gave no complete billing period: the stored dates were kept'
             : '[VERIFY] Stripe gave no complete billing period: the subscription was not saved'
         );
+        // Paid, but not set up here: the billing tab syncs by itself, and says so if it cannot finish yet
+        if (updated.count === 0) return res.redirect('/organization-settings?tab=billing&checkout=success');
       }
 
       invalidateSubscriptionCache(organizationId);

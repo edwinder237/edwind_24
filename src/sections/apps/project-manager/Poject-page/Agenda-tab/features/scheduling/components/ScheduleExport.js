@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { buildPrintDocument, buildPreviewDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
-import { scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
+import { invitesSentNotice, scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
 import {
   Box,
   Typography,
@@ -645,14 +645,16 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         const instructorNote = sendToInstructors && instructorEmails.length > 0
           ? ` (including ${instructorEmails.length} instructor${instructorEmails.length !== 1 ? 's' : ''})`
           : '';
-        setInviteResult({
-          type: 'success',
-          message: `Calendar invites sent successfully! ${recipientCount} recipient${recipientCount !== 1 ? 's' : ''} received invites${instructorNote}.`
+        // Says so when some of the events were left out
+        const notice = invitesSentNotice({
+          message: `Calendar invites sent successfully! ${recipientCount} recipient${recipientCount !== 1 ? 's' : ''} received invites${instructorNote}.`,
+          result
         });
-        // Auto close after 3 seconds
+        setInviteResult({ type: notice.type, message: notice.message });
+        // Auto close after a moment (longer when there is something to read)
         setTimeout(() => {
           handleCloseGroupSelection();
-        }, 3000);
+        }, notice.showForMs);
       } else {
         setInviteResult({
           type: 'error',

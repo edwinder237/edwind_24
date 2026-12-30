@@ -68,6 +68,7 @@ const SubscriptionCard = () => {
   const [invoices, setInvoices] = useState([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [setupUnfinished, setSetupUnfinished] = useState(false); // Back from checkout, not set up here yet
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [invoicesOpen, setInvoicesOpen] = useState(false);
 
@@ -78,7 +79,7 @@ const SubscriptionCard = () => {
 
     if (checkoutStatus === 'success') {
       // Sync subscription from Stripe after successful checkout
-      syncSubscription();
+      finishCheckout();
       // Clean up URL
       window.history.replaceState({}, '', window.location.pathname);
     } else {
@@ -90,13 +91,17 @@ const SubscriptionCard = () => {
     fetchInvoices(); // Fetch invoices on mount
   }, []);
 
+  // Returns whether the subscription is now set up here
   const syncSubscription = async (showAlert = false) => {
+    let synced = false;
     try {
       setSyncing(true);
       setLoading(true);
       // Sync from Stripe
       const syncResponse = await axios.post('/api/subscriptions/sync');
       if (syncResponse.data.success) {
+        synced = true;
+        setSetupUnfinished(false);
         // Now fetch the full subscription data and payment method
         await Promise.all([fetchSubscription(), fetchPaymentMethod(), fetchInvoices()]);
         if (showAlert) {
@@ -120,7 +125,10 @@ const SubscriptionCard = () => {
       // Notify other components that subscription may have changed
       window.dispatchEvent(new CustomEvent('subscription-updated'));
     }
+    return synced;
   };
+
+  const finishCheckout = async () => setSetupUnfinished(!(await syncSubscription()));
 
   const fetchSubscription = async () => {
     try {
@@ -394,9 +402,24 @@ const SubscriptionCard = () => {
 
             <Divider />
 
-            <Alert severity="info" sx={{ mb: 2 }}>
-              Choose a subscription plan to unlock all features
-            </Alert>
+            {setupUnfinished ? (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                action={
+                  <Button color="inherit" size="small" onClick={finishCheckout} disabled={syncing}>
+                    Sync from Stripe
+                  </Button>
+                }
+              >
+                Your subscription could not be set up here yet. If you have just paid, please do not pay again: wait a
+                moment, then press &quot;Sync from Stripe&quot;.
+              </Alert>
+            ) : (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                Choose a subscription plan to unlock all features
+              </Alert>
+            )}
 
             <Grid container spacing={2}>
               {plans.length > 0 ? (

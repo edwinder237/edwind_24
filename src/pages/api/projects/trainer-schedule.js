@@ -8,7 +8,7 @@ import {
   EMAIL_SENDERS
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
-import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
 import { lockDownPdfPage, PDF_BROWSER_ARGS, PDF_STEP_TIMEOUT_MS } from '../../../lib/projects/pdfPage';
@@ -48,7 +48,7 @@ export default createHandler({
  * Build the schedule for a project of the signed-in organization.
  * The request names the project and the events; what is shown comes from the database.
  *
- * @returns {Promise<{ status: number, message: string }|{ html: string, project: Object }>}
+ * @returns {Promise<{ status: number, message: string }|{ html: string, project: Object, eventsLeftOut: number }>}
  */
 async function buildSchedule(req, emptyMessage) {
   const { projectId, dailyFocusData, showLogo = true, showFocusOfDay = true, showTimezone = true } = req.body;
@@ -121,7 +121,7 @@ async function buildSchedule(req, emptyMessage) {
     language: SCHEDULE_LANGUAGES.includes(req.body.language) ? req.body.language : 'en'
   });
 
-  return { html, project };
+  return { html, project, eventsLeftOut: countEventsLeftOut(req.body.events, events) };
 }
 
 /**
@@ -155,7 +155,8 @@ async function handlePreview(req, res) {
 
     res.status(200).json({
       success: true,
-      html: schedule.html
+      html: schedule.html,
+      eventsLeftOut: schedule.eventsLeftOut
     });
 
   } catch (error) {
@@ -419,6 +420,7 @@ async function handleSend(req, res) {
       results: emailResults,
       recipientCount: totalRecipients,
       // So the screen can say when the PDF was asked for and could not be made
+      eventsLeftOut: schedule.eventsLeftOut,
       pdfRequested: Boolean(includePdf),
       pdfAttached: Boolean(pdfAttachment)
     });
