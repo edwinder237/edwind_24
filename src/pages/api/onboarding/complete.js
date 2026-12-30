@@ -2,6 +2,7 @@ import { WorkOS } from '@workos-inc/node';
 import { parse, serialize } from 'cookie';
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
@@ -44,6 +45,13 @@ export default createHandler({
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
+    }
+
+    // New sign-ups paused: someone without an organisation cannot create one now.
+    // A person who already has one (including an invited person) is not affected.
+    if (NEW_SIGNUPS_PAUSED && !user.sub_organizationId) {
+      res.setHeader('Retry-After', '3600');
+      return res.status(503).json({ success: false, paused: true, error: SIGNUPS_PAUSED_MESSAGE });
     }
 
     const workosInstance = getWorkOS();

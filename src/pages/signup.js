@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
+import { NEW_SIGNUPS_PAUSED } from '../lib/signup/signupPause';
 import Image from 'next/legacy/image';
 
 // material-ui
@@ -97,7 +98,7 @@ const FALLBACK_PLANS = [
 
 // ==============================|| SIGN-UP PAGE ||============================== //
 
-const SignupPage = () => {
+const SignupForm = () => {
   const router = useRouter();
   const { user, isAuthenticated, isLoading: authLoading } = useUser();
 
@@ -1028,6 +1029,20 @@ const SignupPage = () => {
     </>
   );
 };
+
+// While new sign-ups are paused, a short notice replaces the form
+const SignupPausedNotice = () => (
+  <Container maxWidth="sm" sx={{ py: { xs: 8, md: 12 } }}>
+    <Typography variant="h3" component="h1" gutterBottom>
+      New sign-ups are paused for a short while
+    </Typography>
+    <Typography variant="body1" color="text.secondary">
+      Already have an account? Sign in as usual. Invitations from your organisation still work.
+    </Typography>
+  </Container>
+);
+
+const SignupPage = () => (NEW_SIGNUPS_PAUSED ? <SignupPausedNotice /> : <SignupForm />);
 
 SignupPage.getLayout = function getLayout(page) {
   return <Layout variant="landing">{page}</Layout>;
