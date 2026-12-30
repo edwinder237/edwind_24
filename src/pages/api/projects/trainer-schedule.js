@@ -7,13 +7,13 @@ import {
   sendWithRetry,
   EMAIL_SENDERS
 } from '../../../lib/email';
-import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
-import { RESOURCES } from '../../../lib/features/featureAccess';
+import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
-import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
+import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
 import { lockDownPdfPage, PDF_BROWSER_ARGS, PDF_STEP_TIMEOUT_MS } from '../../../lib/projects/pdfPage';
-import { safeTimeZone } from '../../../lib/email/safeHtml';
+import { ownLogoAddress, fetchImageAsData, embedImage } from '../../../lib/projects/pdfImages';
+import { safeTimeZone, escapeHtml, safeHttpUrl } from '../../../lib/email/safeHtml';
 
 // Most addresses one schedule email may go to (To, CC and BCC together)
 const MAX_SCHEDULE_RECIPIENTS = 20;
@@ -299,7 +299,8 @@ async function handleSend(req, res) {
       });
     }
 
-    const totalRecipients = to.valid.length + cc.valid.length + bcc.valid.length;
+    // An address named in more than one of To, CC and BCC counts once
+    const totalRecipients = new Set([...to.valid, ...cc.valid, ...bcc.valid]).size;
     if (totalRecipients > MAX_SCHEDULE_RECIPIENTS) {
       return res.status(400).json({
         message: `A schedule can be sent to at most ${MAX_SCHEDULE_RECIPIENTS} addresses at once`
@@ -314,31 +315,32 @@ async function handleSend(req, res) {
     const emailHtml = schedule.html;
     const projectTitle = schedule.project.title || 'Training Project';
 
-    // Check email limit
-    const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, totalRecipients);
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-
-    // The usage row is written before sending, so the limit holds even if this request is cut off.
-    // If it cannot be written, nothing is sent.
-    let usage;
-    try {
-      usage = await startEmailUsage({
-        action: 'send_trainer_schedule',
-        organizationId: req.orgContext.organizationId,
-        userId: req.orgContext?.userId,
-        projectId: schedule.project.id,
-        emails: totalRecipients
-      });
-    } catch (error) {
-      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
-      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
-    }
+    // The emails are reserved first, and the monthly limit is checked with them counted, so requests
+    // arriving at the same moment cannot pass it together. When that cannot be done, nothing is sent.
+    const reservation = await reserveEmailSend({
+      action: 'send_trainer_schedule',
+      organizationId: req.orgContext.organizationId,
+      userId: req.orgContext?.userId,
+      projectId: schedule.project.id,
+      emails: totalRecipients
+    });
+    if (!reservation.allowed) return res.status(reservation.status).json(reservation.body);
+    const usage = reservation.usage;
 
     // Generate PDF attachment if requested
     let pdfAttachment = null;
     if (includePdf) {
       try {
-        const pdfBuffer = await renderPdf(emailHtml);
+        // The PDF page loads nothing itself: the organization's own logo is fetched here and placed in
+        // the page as data. A logo that is not ours, or cannot be fetched, is taken out of the PDF page.
+        let pdfHtml = emailHtml;
+        const pageLogo = safeHttpUrl(schedule.project.sub_organization?.organization?.logo_url);
+        if (pageLogo && req.body.showLogo !== false) {
+          const ownLogo = ownLogoAddress(pageLogo, req.orgContext.organizationId);
+          pdfHtml = embedImage(emailHtml, escapeHtml(pageLogo), ownLogo ? await fetchImageAsData({ url: ownLogo }) : null);
+        }
+
+        const pdfBuffer = await renderPdf(pdfHtml);
         pdfAttachment = {
           filename: `${projectTitle.replace(/[^a-zA-Z0-9]/g, '_')}_Schedule.pdf`,
           content: pdfBuffer
@@ -406,7 +408,7 @@ async function handleSend(req, res) {
     const successCount = emailResults.filter(r => r.status === 'sent').length;
 
     // Correct the usage row: every address counts when the email went out, none when it did not (awaited)
-    await finishEmailUsage({ id: usage.id, emailsSent: successCount > 0 ? totalRecipients : 0 });
+    if (usage) await finishEmailUsage({ id: usage.id, emailsSent: successCount > 0 ? totalRecipients : 0 });
 
     res.status(200).json({
       success: successCount > 0,

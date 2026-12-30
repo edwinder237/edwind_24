@@ -1,12 +1,11 @@
 import prisma from '../../../lib/prisma';
-import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
+import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
   delay,
   sendSurvey
 } from '../../../lib/email';
-import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
-import { RESOURCES } from '../../../lib/features/featureAccess';
+import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { createHandler } from '../../../lib/api/createHandler';
 import { loadBatchEmailContext } from '../../../lib/projects/emailRecipients';
@@ -46,29 +45,22 @@ export default createHandler({
     const { people, project, projectName } = context;
     const userId = req.orgContext?.userId;
 
-    // Check email limit
-    const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, people.length);
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-
     // The instructor comes from the project's records; without a project, the sender's text is shown as text
     const instructorEmail = context.instructor?.email || null;
     const instructorName = context.instructor?.name || (project ? null : shortText(req.body.instructorName, 120));
 
-    // The usage row is written before sending, so the limit holds even if this request is cut off.
-    // If it cannot be written, nothing is sent.
-    let usage = null;
-    try {
-      usage = people.length > 0 ? await startEmailUsage({
-        action: 'send_survey_batch',
-        organizationId: req.orgContext.organizationId,
-        userId: req.orgContext?.userId,
-        projectId: project?.id || null,
-        emails: people.length
-      }) : null;
-    } catch (error) {
-      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
-      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
-    }
+    // The emails are reserved first, and the monthly limit is checked with them counted, so requests
+    // arriving at the same moment cannot pass it together. When that cannot be done, nothing is sent.
+    const reservation = await reserveEmailSend({
+      action: 'send_survey_batch',
+      organizationId: req.orgContext.organizationId,
+      userId: req.orgContext?.userId,
+      projectId: project?.id || null,
+      // Only people with a usable address get an email
+      emails: people.filter(person => isValidEmail(person.email)).length
+    });
+    if (!reservation.allowed) return res.status(reservation.status).json(reservation.body);
+    const usage = reservation.usage;
 
     const emailResults = [];
     // The person behind each result, by position: the log uses the person's own id, never an id from the request

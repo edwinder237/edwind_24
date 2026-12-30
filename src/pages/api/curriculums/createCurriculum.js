@@ -25,17 +25,24 @@ import { scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
+import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
+import { readOwnCourseIds, readOwnTopicIds } from '../../../lib/learning/ownLists';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { orgContext } = req;
 
-    const { name, description, difficulty, estimatedDuration, selectedCourses, selectedTopicIds } = req.body;
+    const { name, description, difficulty, estimatedDuration, selectedCourses, selectedTopicIds } = req.body || {};
 
     if (!name || !selectedCourses || selectedCourses.length === 0) {
       throw new ValidationError('Name and at least one course are required');
     }
+
+    // Every course and topic must be the organisation's own, before anything is saved
+    const ownIds = subOrgIdsOf(orgContext);
+    const courseIds = await readOwnCourseIds(prisma, ownIds, selectedCourses);
+    const topicIds = selectedTopicIds ? await readOwnTopicIds(prisma, ownIds, selectedTopicIds) : [];
 
     // Check curriculum limit
     const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.CURRICULUMS);
@@ -48,24 +55,24 @@ export default createHandler({
     });
 
     const curriculumCourses = await Promise.all(
-      selectedCourses.map(courseId =>
+      courseIds.map(courseId =>
         prisma.curriculum_courses.create({
           data: {
             curriculumId: curriculum.id,
-            courseId: parseInt(courseId)
+            courseId
           }
         })
       )
     );
 
     // Create topic relationships if provided
-    if (selectedTopicIds && selectedTopicIds.length > 0) {
+    if (topicIds.length > 0) {
       await Promise.all(
-        selectedTopicIds.map(topicId =>
+        topicIds.map(topicId =>
           prisma.curriculum_topics.create({
             data: {
               curriculumId: curriculum.id,
-              topicId: parseInt(topicId)
+              topicId
             }
           })
         )

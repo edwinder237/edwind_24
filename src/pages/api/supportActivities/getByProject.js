@@ -1,10 +1,11 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { projectId } = req.body;
+    const { projectId } = req.body || {};
 
     if (!projectId) {
       return res.status(400).json({
@@ -13,9 +14,11 @@ export default createHandler({
       });
     }
 
-    // Get all curriculums for this project
-    const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+    // Get all curriculums for this project: the organisation's own project only
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const parsedProjectId = readId(projectId, 'project');
+    const project = ownIds.length === 0 ? null : await prisma.projects.findFirst({
+      where: { id: parsedProjectId, sub_organizationId: { in: ownIds } },
       select: {
         project_curriculums: {
           select: {
@@ -52,6 +55,8 @@ export default createHandler({
         curriculumId: {
           in: curriculumIds
         },
+        // Only support activities of the organisation's own curriculums
+        curriculum: { sub_organizationId: { in: ownIds } },
         isActive: true
       },
       include: {

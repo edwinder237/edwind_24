@@ -47,11 +47,12 @@ const request = { action: 'send_calendar_invites', organizationId: 'org-a', user
 
 test('the row is written before sending, with what is about to go out', async () => {
   const db = fakeDb();
-  const usage = await startEmailUsage({ db, ...request, emails: 40 });
+  const now = new Date(2026, 11, 15, 10, 0, 0);
+  const usage = await startEmailUsage({ db, ...request, emails: 40, now });
   assert.deepEqual(usage, { id: 1, emails: 40 });
   assert.deepEqual(db.rows[0], {
     id: 1, provider: 'resend', action: 'send_calendar_invites', organizationId: 'org-a', userId: 'user-a', projectId: 10,
-    inputSize: 40, success: true, estimatedCostUsd: 40 * COST_PER_EMAIL_USD
+    inputSize: 40, success: true, estimatedCostUsd: 40 * COST_PER_EMAIL_USD, createdAt: now
   });
   // A request cut off right here still counts its 40 emails
   assert.equal(counted(db.rows), 40);

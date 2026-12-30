@@ -1,33 +1,19 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { moduleId } = req.body;
+    const { moduleId } = req.body || {};
 
     if (!moduleId) {
       return res.status(400).json({ error: 'Missing required field: moduleId' });
     }
 
-    // Ensure moduleId is an integer
-    const parsedModuleId = parseInt(moduleId);
-    if (isNaN(parsedModuleId)) {
-      return res.status(400).json({ error: 'Invalid moduleId: must be a number' });
-    }
-
-    // First check if the module exists
-    const existingModule = await prisma.modules.findUnique({
-      where: { id: parsedModuleId }
-    });
-
-    if (!existingModule) {
-      return res.status(404).json({
-        success: false,
-        error: "Module not found",
-        moduleId: parsedModuleId
-      });
-    }
+    // The module must be in one of the organisation's own courses
+    const parsedModuleId = readId(moduleId, 'module');
+    await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
 
     // Clear the duration override by setting it to null
     const updatedModule = await prisma.modules.update({

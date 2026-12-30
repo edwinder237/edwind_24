@@ -2,15 +2,24 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { ValidationError } from '../../../lib/errors/index.js';
+import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { module, changedByName } = req.body;
+    const { module, changedByName } = req.body || {};
+    if (!module || typeof module !== 'object' || Array.isArray(module)) {
+      throw new ValidationError('Invalid module');
+    }
+
+    // The module goes into one of the organisation's own courses
+    const courseId = readId(module.courseId, 'course');
+    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
 
     // Check if the course's current version is locked before creating
     const courseForVersionCheck = await prisma.courses.findUnique({
-      where: { id: parseInt(module.courseId) },
+      where: { id: courseId },
       select: { currentVersionId: true, version: true }
     });
 
@@ -22,7 +31,7 @@ export default createHandler({
           error: 'Version locked',
           message: `This course version (${courseForVersionCheck.version}) has participants who have started. Create a new draft version to make changes.`,
           requiresNewVersion: true,
-          courseId: parseInt(module.courseId)
+          courseId
         });
       }
     }
@@ -37,7 +46,7 @@ export default createHandler({
       published: module.published !== undefined ? module.published : true,
       moduleStatus: module.moduleStatus || 'active',
       backgroundImg: module.backgroundImg || null,
-      courseId: parseInt(module.courseId),
+      courseId,
       moduleOrder: module.moduleOrder || 1,
     };
 
@@ -47,7 +56,7 @@ export default createHandler({
 
     // Get current course version and author (don't bump on creation - only bump when content changes)
     const course = await prisma.courses.findUnique({
-      where: { id: parseInt(module.courseId) },
+      where: { id: courseId },
       select: { version: true, authorName: true },
     });
     const currentVersion = course?.version;
@@ -55,7 +64,7 @@ export default createHandler({
     // Log the audit entry (no version bump for creation)
     const userName = changedByName || req.orgContext?.claims?.name || course?.authorName || 'Author';
     await createAuditLog(prisma, {
-      courseId: parseInt(module.courseId),
+      courseId,
       entityType: 'module',
       entityId: newModule.id,
       actionType: 'create',

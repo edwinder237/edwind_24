@@ -1,5 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -9,9 +10,8 @@ export default createHandler({
       description,
       activityType,
       duration,
-      curriculumId,
-      createdBy
-    } = req.body;
+      curriculumId
+    } = req.body || {};
 
     if (!title || !curriculumId) {
       return res.status(400).json({
@@ -20,17 +20,9 @@ export default createHandler({
       });
     }
 
-    // Check if curriculum exists
-    const curriculum = await prisma.curriculums.findUnique({
-      where: { id: parseInt(curriculumId) }
-    });
-
-    if (!curriculum) {
-      return res.status(404).json({
-        success: false,
-        message: 'Curriculum not found'
-      });
-    }
+    // The curriculum must be the organisation's own
+    const parsedCurriculumId = readId(curriculumId, 'curriculum');
+    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), parsedCurriculumId);
 
     const supportActivity = await prisma.supportActivities.create({
       data: {
@@ -38,8 +30,8 @@ export default createHandler({
         description,
         activityType: activityType || 'General',
         duration: duration ? parseInt(duration) : null,
-        curriculumId: parseInt(curriculumId),
-        createdBy: createdBy || null
+        curriculumId: parsedCurriculumId,
+        createdBy: req.orgContext.userId
       },
       include: {
         curriculum: {

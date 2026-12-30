@@ -32,13 +32,17 @@ const schema = {
   },
   group_participants: {
     participant: { model: 'project_participants', our: 'participantId', their: 'id' },
-    group: { model: 'groups', our: 'groupId', their: 'id' }
+    group: { model: 'groups', our: 'groupId', their: 'id' },
+    $unique: [['groupId', 'participantId']]
   },
   event_groups: {
     groups: { model: 'groups', our: 'groupId', their: 'id' },
-    event: { model: 'events', our: 'eventsId', their: 'id' }
+    event: { model: 'events', our: 'eventsId', their: 'id' },
+    $unique: [['eventsId', 'groupId']]
   },
-  event_attendees: {},
+  event_attendees: { $unique: [['eventsId', 'enrolleeId']] },
+  project_curriculums: {},
+  group_curriculums: { $unique: [['groupId', 'curriculumId']] },
   project_participants: {
     participant: { model: 'participants', our: 'participantId', their: 'id' },
     group: { model: 'group_participants', many: true, our: 'id', their: 'participantId' }
@@ -91,7 +95,13 @@ function setup() {
       { id: 3, eventsId: 900, groupId: 29 },
       { id: 4, eventsId: 900, groupId: 21 } // an old stray link: A's group on B's event
     ],
-    event_attendees: [{ id: 1, eventsId: 100, enrolleeId: 1, attendance_status: 'present', attendanceType: 'group' }]
+    event_attendees: [{ id: 1, eventsId: 100, enrolleeId: 1, attendance_status: 'present', attendanceType: 'group' }],
+    project_curriculums: [
+      { id: 1, projectId: 10, curriculumId: 70 },
+      { id: 2, projectId: 10, curriculumId: 71 },
+      { id: 3, projectId: 90, curriculumId: 79 }
+    ],
+    group_curriculums: []
   };
   return { db: createFakeDb(schema, data), data };
 }
@@ -365,7 +375,7 @@ test('the enrolment list asks only for the fields a list needs', async () => {
 test('the group and enrolment routes use the shared module', () => {
   const group = readFileSync(`${root}src/pages/api/projects/add-group.js`, 'utf8');
   assert.match(group, /await createGroupWithMembers\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
-  assert.ok(!/prisma\.groups\.create\(|group_participants\.createMany\(/.test(group), 'the group and its members are written by the shared module');
+  assert.ok(!/prisma\.groups\.create\(|group_participants\.createMany\(|group_curriculums\.createMany\(/.test(group), 'the group, its members and its curriculums are written by the shared module');
   assert.ok(!/parseInt\(/.test(group));
   assert.match(group, /where: \{ participant: \{ projectId \} \},/);
   const enrol = readFileSync(`${root}src/pages/api/projects/db-create-multiple-participants.js`, 'utf8');
@@ -424,6 +434,92 @@ test('leaving a group removes group attendance only; a person added on their own
   assert.deepEqual(second.result.eventsToRemoveFrom, []);
   assert.deepEqual(attendeesOf(data, 100), [1]);
   assert.equal(data.event_attendees.find(row => row.id === 51).attendance_status, 'present');
+});
+
+test('joining a group keeps the attendance already recorded on its events', async () => {
+  const { db, data } = setup();
+  // Enrolment 2 is on event 100 as an individual and marked absent; group 20 is on event 100
+  data.event_attendees.push({ id: 60, eventsId: 100, enrolleeId: 2, attendance_status: 'absent', attendanceType: 'individual' });
+  const outcome = await addParticipantToGroup({ db, orgContext: ORG_A, groupId: 20, participantId: 2 });
+  assert.deepEqual(outcome.affectedEventIds, [100]);
+  const row = data.event_attendees.find(entry => entry.id === 60);
+  assert.deepEqual([row.attendance_status, row.attendanceType], ['absent', 'individual']);
+  assert.equal(data.event_attendees.filter(entry => entry.eventsId === 100 && entry.enrolleeId === 2).length, 1);
+
+  // The same through a move: enrolment 1 is marked present on event 100; moving them out and back in keeps it
+  const first = data.event_attendees.find(entry => entry.id === 1);
+  first.attendanceType = 'individual';
+  await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
+  await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, toGroupId: 20 });
+  assert.equal(data.event_attendees.find(entry => entry.id === 1).attendance_status, 'present');
+});
+
+test('a new group gets the curriculums of its own project', async () => {
+  const { db, data } = setup();
+  const outcome = await createGroupWithMembers({ db, orgContext: ORG_A, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 1 }] } });
+  const links = data.group_curriculums.filter(link => link.groupId === outcome.groupId);
+  assert.deepEqual(links.map(link => link.curriculumId).sort(), [70, 71]);
+  assert.ok(links.every(link => link.isActive === true && link.assignedBy === 'system' && link.assignedAt instanceof Date));
+});
+
+test('when a later write fails, nothing of the step is kept', async () => {
+  const fail = () => { throw Object.assign(new Error('connection lost'), { code: 'P1001' }); };
+
+  // Joining a group: the membership is not kept when the events cannot be written
+  let { db, data } = setup();
+  db.event_attendees.createMany = fail;
+  let before = snapshot(data);
+  await assert.rejects(addParticipantToGroup({ db, orgContext: ORG_A, groupId: 21, participantId: 2 }));
+  assert.equal(snapshot(data), before);
+
+  // A new group: neither the group nor its members are kept when the curriculums cannot be written
+  ({ db, data } = setup());
+  db.group_curriculums.createMany = fail;
+  before = JSON.stringify([data.groups, data.group_participants, data.group_curriculums]);
+  await assert.rejects(createGroupWithMembers({ db, orgContext: ORG_A, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 1 }] } }));
+  assert.equal(JSON.stringify([data.groups, data.group_participants, data.group_curriculums]), before);
+
+  // The bulk route: people and groups already written are not kept when the members cannot be written
+  ({ db, data } = setup());
+  db.event_attendees.createMany = fail;
+  before = snapshot(data);
+  await assert.rejects(addParticipantsAndGroupsToEvent({ db, orgContext: ORG_A, eventId: 101, participants: [{ id: 2 }], groups: [{ id: 20 }] }));
+  assert.equal(snapshot(data), before);
+});
+
+test('the answer after joining a group shows only members enrolled in the project', async () => {
+  const { db, data } = setup();
+  // planted: an enrolment of another organization's project as a member of group 21
+  data.group_participants.push({ id: 70, groupId: 21, participantId: 9 });
+  const outcome = await addParticipantToGroup({ db, orgContext: ORG_A, groupId: 21, participantId: 2 });
+  assert.deepEqual(outcome.group.participants.map(member => member.participantId), [2]);
+});
+
+test('a group of another project does not keep someone on an event when they leave a group', async () => {
+  const { db, data } = setup();
+  // planted: group 29 (another organization's project) is linked to event 100 and holds enrolment 1
+  data.event_groups.push({ id: 80, eventsId: 100, groupId: 29 });
+  data.group_participants.push({ id: 81, groupId: 29, participantId: 1 });
+  const { result } = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
+  assert.deepEqual(result.eventsToRemoveFrom, [100]);
+  assert.deepEqual(attendeesOf(data, 100), []);
+
+  // a second group of the SAME project on the event does keep them
+  const again = setup();
+  again.data.event_groups.push({ id: 82, eventsId: 100, groupId: 21 });
+  again.data.group_participants.push({ id: 83, groupId: 21, participantId: 1 });
+  const kept = await moveParticipantBetweenGroups({ db: again.db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
+  assert.deepEqual(kept.result.eventsToRemoveFrom, []);
+  assert.deepEqual(attendeesOf(again.data, 100), [1]);
+});
+
+test('the enrolment list shows only memberships in groups of the project', async () => {
+  const { db, data } = setup();
+  // planted: enrolment 1 (project 10) as a member of another organization's group 29
+  data.group_participants.push({ id: 90, groupId: 29, participantId: 1 });
+  const list = await listProjectEnrolments({ db, projectId: 10 });
+  const first = list.find(row => row.id === 1);
+  assert.deepEqual(first.group.map(membership => membership.group.groupName), ['A one']);
 });
 
 test('the four routes do their work through the shared module', () => {

@@ -46,9 +46,11 @@ async function updateHandler(req, res) {
 
     // Text fields: strings of a sensible length only
     for (const field of ['firstName', 'lastName', 'email', 'derpartement', 'tag', 'notes', 'participantStatus', 'participantType']) {
-      if (updates[field] !== undefined) validFields[field] = readParticipantText(field, updates[field]);
+      if (updates[field] !== undefined) validFields[field] = readParticipantText(field, updates[field], existingParticipant[field]);
     }
-    if (updates.externalId !== undefined) validFields.externalId = readParticipantText('externalId', updates.externalId) || null;
+    if (updates.externalId !== undefined) {
+      validFields.externalId = readParticipantText('externalId', updates.externalId, existingParticipant.externalId) || null;
+    }
 
     // Handle role relationship
     if (updates.role !== undefined) {
@@ -61,8 +63,9 @@ async function updateHandler(req, res) {
         if (roleId === null) {
           throw new ValidationError('Invalid role');
         }
-        // The role must be one of the participant's own sub-organisation
-        await requireParticipantRole(prisma, ownParticipant.sub_organization, roleId);
+        // The role must be one of the participant's own sub-organisation, and
+        // active unless it is the one already set
+        await requireParticipantRole(prisma, ownParticipant.sub_organization, roleId, ownParticipant.roleId ?? null);
         validFields.role = { connect: { id: roleId } };
       }
     }

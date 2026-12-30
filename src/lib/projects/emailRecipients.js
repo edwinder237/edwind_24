@@ -139,8 +139,10 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
 export function selectedToolAccesses(toolAccesses, selection) {
   if (!Array.isArray(toolAccesses) || !Array.isArray(selection)) return [];
   const wanted = selection.filter(item => item && typeof item === 'object' && typeof item.tool === 'string');
-  // A stored access without a type is chosen by its name alone: the screen shows a placeholder type for it
+  // A stored access without a type is chosen by its name, and only by a selection that has no type
+  // either: the screen sends no type, or its placeholder "Tool", for it
+  const untyped = type => type === undefined || type === null || type === '' || type === 'Tool';
   return toolAccesses.filter(access =>
-    wanted.some(item => item.tool === access.tool && (!access.toolType || item.toolType === access.toolType))
+    wanted.some(item => item.tool === access.tool && (access.toolType ? item.toolType === access.toolType : untyped(item.toolType)))
   );
 }

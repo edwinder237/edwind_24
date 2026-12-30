@@ -25,7 +25,7 @@ test('nothing reads identity from a cookie, and the limit is counted for the sig
   for (const name of ROUTES) {
     const source = read(name);
     assert.ok(!/req\.cookies/.test(source), `${name} must not read cookies`);
-    assert.match(source, /enforceResourceLimit\(req\.orgContext\.organizationId, RESOURCES\.EMAILS_PER_MONTH/, `${name} should count the send limit for the signed-in organization`);
+    assert.match(source, /await reserveEmailSend\(\{\s*action: '[a-z_]+',\s*organizationId: req\.orgContext\.organizationId,/, `${name} should count the send limit for the signed-in organization`);
     assert.ok(!/getOrgIdFromProject/.test(source), `${name} must not take the organization from a project id`);
   }
 });
@@ -85,7 +85,7 @@ test('linked people, groups and instructors are filtered to the project and the 
   assert.match(read('send-single-calendar-invite.js'), /findInviteRecipient\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
 });
 
-test('every route writes its usage row before sending, waits for it, and corrects it afterwards', () => {
+test('every route reserves its emails and checks the limit in one step, before sending, and corrects the row afterwards', () => {
   const SENDS = {
     'send-calendar-invites-batch.js': 'sendWithRetry({',
     'send-calendar-invites.js': 'sendWithRetry({',
@@ -94,22 +94,21 @@ test('every route writes its usage row before sending, waits for it, and correct
   };
   for (const name of ROUTES) {
     const source = read(name);
-    const start = source.indexOf('usage = await startEmailUsage({');
-    const limit = source.indexOf('enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH');
+    const reserve = source.indexOf('const reservation = await reserveEmailSend({');
     const send = source.indexOf(SENDS[name]);
-    const finish = source.indexOf('await finishEmailUsage({ id: usage.id,');
-    assert.ok(limit > 0 && start > limit, `${name}: the row is written after the limit check`);
-    assert.ok(send > start, `${name}: the row is written before anything is sent`);
+    const finish = source.search(/await finishEmailUsage\(\{ id: usage\.id,/);
+    assert.ok(reserve > 0 && send > reserve, `${name}: the emails are reserved before anything is sent`);
     assert.ok(finish > send, `${name}: the row is corrected after sending`);
-    const block = source.slice(start, send);
+    const block = source.slice(reserve, send);
     assert.match(block, /organizationId: req\.orgContext\.organizationId,/, `${name}: the signed-in organization`);
-    assert.match(block, /emails: (1|attendeesToSend\.length|totalEmailsToSend|totalRecipients)\n/, `${name}: the number about to be sent`);
-    assert.match(block, /\} catch \(error\) \{[^}]*return res\.status\(503\)\.json\(\{ success: false, message: 'Emails cannot be sent right now\. Please try again in a moment\.' \}\);/s, `${name}: no send when the row cannot be written`);
+    assert.match(block, /emails: (1|attendeesToSend\.filter\(attendee => isValidEmail\(attendee\.enrollee\?\.participant\?\.email\)\)\.length|totalEmailsToSend|totalRecipients)\n/, `${name}: the number of messages really about to be sent`);
+    assert.match(block, /if \(!reservation\.allowed\) return res\.status\(reservation\.status\)\.json\(reservation\.body\);\n\s*const usage = reservation\.usage;/, `${name}: no send when the reservation is refused`);
+    assert.ok(!/enforceResourceLimit\(|startEmailUsage\(/.test(source), `${name} must not check the limit and write the row in two steps`);
     assert.ok(!/\blogUsage\(/.test(source), `${name} must not use the fire-and-forget usage row`);
     assert.ok(!/\blogEmail\(|\blogEmailBatch\(/.test(source), `${name} must not use the fire-and-forget email log`);
-    assert.ok(!/error\.message/.test(block), `${name} must not send internal error text`);
   }
   assert.match(read('trainer-schedule.js'), /emailsSent: successCount > 0 \? totalRecipients : 0 \}\);/);
+  assert.match(read('trainer-schedule.js'), /const totalRecipients = new Set\(\[\.\.\.to\.valid, \.\.\.cc\.valid, \.\.\.bcc\.valid\]\)\.size;/);
   assert.match(read('send-single-calendar-invite.js'), /emailsSent: result\.success \? 1 : 0 \}\);/);
   for (const name of ['send-calendar-invites-batch.js', 'send-calendar-invites.js', 'send-single-calendar-invite.js']) {
     assert.match(read(name), /await logEmailsNow\(/, `${name} should wait for the email log`);

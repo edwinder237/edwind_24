@@ -19,92 +19,69 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
+import {
+  readNumericId,
+  readParticipantIds,
+  requireParticipantRole,
+} from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-  const { orgContext } = req;
-  const { participantIds, roleId } = req.body;
+    const { orgContext } = req;
+    // Plain ids, without repeats, a limited number at a time
+    const participantIds = readParticipantIds(req.body?.participantIds);
+    const roleId = req.body?.roleId === null ? null : readNumericId(req.body?.roleId, 'role');
 
-  if (!participantIds || !Array.isArray(participantIds) || participantIds.length === 0) {
-    throw new ValidationError('participantIds array is required and must not be empty');
-  }
-    // Verify all participants exist and belong to accessible sub-organizations
+    // All or nothing: every participant must be the organisation's own
     // Note: participants table uses 'sub_organization' instead of 'sub_organizationId'
-    const existingParticipants = await prisma.participants.findMany({
+    const subOrganizationIds = (orgContext.subOrganizationIds || []).filter((id) => Number.isInteger(id));
+    const existingParticipants = subOrganizationIds.length === 0 ? [] : await prisma.participants.findMany({
       where: {
-        id: {
-          in: participantIds
-        },
-        sub_organization: {
-          in: orgContext.subOrganizationIds
-        }
+        id: { in: participantIds },
+        sub_organization: { in: subOrganizationIds }
       },
-      select: {
-        id: true,
-        sub_organization: true
-      }
+      select: { id: true, sub_organization: true, roleId: true }
     });
 
-    // Check if all requested participants were found
-    const foundIds = existingParticipants.map(p => p.id);
-    const missingIds = participantIds.filter(id => !foundIds.includes(id));
-
-    if (missingIds.length > 0) {
-      throw new NotFoundError(`Participants not found or not accessible: ${missingIds.join(', ')}`);
+    if (existingParticipants.length !== participantIds.length) {
+      throw new NotFoundError('Participants not found or not accessible');
     }
 
-    // If roleId is provided, verify the role exists and is accessible
-    if (roleId !== null && roleId !== undefined) {
-      const role = await scopedFindMany(orgContext, 'sub_organization_participant_role', {
-        where: {
-          id: parseInt(roleId),
-          isActive: true
-        },
-        select: {
-          id: true,
-          title: true
-        }
-      });
-
-      if (role.length === 0) {
-        throw new NotFoundError('Role not found or not accessible');
+    // The role must be one of each participant's own sub-organisation, and
+    // active unless it is the one that participant already has
+    if (roleId !== null) {
+      for (const participant of existingParticipants) {
+        await requireParticipantRole(prisma, participant.sub_organization, roleId, participant.roleId ?? null);
       }
     }
 
     // Build the update data
     const updateData = {
-      lastUpdated: new Date()
+      lastUpdated: new Date(),
+      updatedby: orgContext.userId,
+      role: roleId === null ? { disconnect: true } : { connect: { id: roleId } }
     };
 
-    if (roleId === null) {
-      // Disconnect role
-      updateData.role = { disconnect: true };
-    } else {
-      // Connect to role
-      updateData.role = { connect: { id: parseInt(roleId) } };
-    }
-
-    // Update all participants
-    const updatePromises = participantIds.map(participantId =>
-      prisma.participants.update({
-        where: { id: participantId },
-        data: updateData,
-        include: {
-          role: {
-            select: {
-              id: true,
-              title: true,
-              description: true
+    // Update all participants together: all or nothing
+    const updatedParticipants = await prisma.$transaction(
+      participantIds.map((participantId) =>
+        prisma.participants.update({
+          where: { id: participantId },
+          data: updateData,
+          include: {
+            role: {
+              select: {
+                id: true,
+                title: true,
+                description: true
+              }
             }
           }
-        }
-      })
+        })
+      )
     );
-
-    const updatedParticipants = await Promise.all(updatePromises);
 
     return res.status(200).json({
       success: true,

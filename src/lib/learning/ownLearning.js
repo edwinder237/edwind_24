@@ -93,6 +93,22 @@ export async function requireModule(db, subOrganizationIds, moduleId) {
 }
 
 /**
+ * Every module in the list is one of the given course's, or "not found" for
+ * the whole list.
+ * @param {Object} db
+ * @param {number} courseId - Already checked to be the caller's own
+ * @param {number[]} moduleIds - Without repeats
+ */
+export async function requireCourseModules(db, courseId, moduleIds) {
+  if (moduleIds.length === 0) return;
+  const found = await db.modules.findMany({
+    where: { id: { in: moduleIds }, courseId },
+    select: { id: true },
+  });
+  if (found.length !== moduleIds.length) throw new NotFoundError('Module not found');
+}
+
+/**
  * The caller's own curriculum, or "not found".
  * @param {Object} db
  * @param {number[]} subOrganizationIds
@@ -392,3 +408,38 @@ export const TRAINING_PLAN_RESULT_INCLUDE = {
   curriculum: true,
   project: { select: { id: true, title: true } },
 };
+
+// ---------- activities ----------
+
+/**
+ * The caller's own activity (through its module's course), or "not found".
+ * @param {Object} db
+ * @param {number[]} subOrganizationIds
+ * @param {number} activityId
+ * @returns {Promise<{ id: number, moduleId: number }>}
+ */
+export async function requireActivity(db, subOrganizationIds, activityId) {
+  const ids = requireIds(subOrganizationIds, 'Activity');
+  const activity = await db.activities.findFirst({
+    where: { id: activityId, module: { course: { sub_organizationId: { in: ids } } } },
+    select: { id: true, moduleId: true },
+  });
+  if (!activity) throw new NotFoundError('Activity not found');
+  return activity;
+}
+
+/**
+ * Every activity in the list is one of the given module's, or "not found" for
+ * the whole list.
+ * @param {Object} db
+ * @param {number} moduleId - Already checked to be the caller's own
+ * @param {number[]} activityIds - Without repeats
+ */
+export async function requireModuleActivities(db, moduleId, activityIds) {
+  if (activityIds.length === 0) return;
+  const found = await db.activities.findMany({
+    where: { id: { in: activityIds }, moduleId },
+    select: { id: true },
+  });
+  if (found.length !== activityIds.length) throw new NotFoundError('Activity not found');
+}

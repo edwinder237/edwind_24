@@ -179,6 +179,13 @@ test('only the stored credentials that match the selection are sent', () => {
   // A stored type must still match
   assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'CRM', toolType: 'Tool' }]), []);
   assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'CRM' }]), []);
+  // The same tool stored once with a type and once without: each is chosen only by its own kind of selection
+  const both = [{ tool: 'CRM', toolType: 'web', accessCode: 'typed' }, { tool: 'CRM', toolType: null, accessCode: 'untyped' }];
+  assert.deepEqual(selectedToolAccesses(both, [{ tool: 'CRM', toolType: 'web' }]).map(a => a.accessCode), ['typed']);
+  assert.deepEqual(selectedToolAccesses(both, [{ tool: 'CRM', toolType: 'Tool' }]).map(a => a.accessCode), ['untyped']);
+  assert.deepEqual(selectedToolAccesses(both, [{ tool: 'CRM' }]).map(a => a.accessCode), ['untyped']);
+  assert.deepEqual(selectedToolAccesses(both, [{ tool: 'CRM', toolType: 'mobile' }]), []);
+  assert.deepEqual(selectedToolAccesses(both, [{ tool: 'CRM', toolType: 'web' }, { tool: 'CRM', toolType: 'Tool' }]).map(a => a.accessCode), ['typed', 'untyped']);
   assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'Nope', toolType: 'web' }, null, 'CRM', { tool: 5 }]), []);
   assert.deepEqual(selectedToolAccesses(stored, 'CRM'), []);
   assert.deepEqual(selectedToolAccesses(undefined, [{ tool: 'CRM' }]), []);
