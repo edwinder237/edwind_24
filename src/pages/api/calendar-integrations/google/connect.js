@@ -8,6 +8,7 @@
 import { createHandler } from '../../../../lib/api/createHandler';
 import { getAuthUrl } from '../../../../lib/calendar/googleCalendarService';
 import { encrypt } from '../../../../lib/calendar/encryption';
+import { startConnect, appendCookie } from '../../../../lib/calendar/connectState';
 import prisma from '../../../../lib/prisma';
 
 export default createHandler({
@@ -28,15 +29,11 @@ export default createHandler({
         return res.status(404).json({ error: 'User not found' });
       }
 
-      // Encode user ID and a timestamp in the state parameter for CSRF protection
-      const statePayload = JSON.stringify({
-        userId: user.id,
-        timestamp: Date.now(),
-        returnUrl: req.query.returnUrl || '/apps/profiles/user/integrations',
-      });
-      const state = encrypt(statePayload);
+      // Encrypted state for the provider, plus a cookie that ties the return to this browser
+      const { state, cookie } = startConnect({ provider: 'google', userId: user.id, returnUrl: req.query.returnUrl, encrypt });
 
       const authUrl = getAuthUrl(state);
+      appendCookie(res, cookie);
       res.redirect(authUrl);
     } catch (error) {
       console.error('[GOOGLE_CALENDAR] Connect error:', error.message);
