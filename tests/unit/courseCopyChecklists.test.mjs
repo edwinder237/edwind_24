@@ -1,0 +1,74 @@
+// Run with: node --test tests/unit/courseCopyChecklists.test.mjs
+// A copied course's checklist items point at the copy's own modules, and
+// deleting a module removes only its own course's checklist items.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { model, callRoute, transaction } from '../helpers/stubDb.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+
+const A = { subOrganizationIds: [1], userId: 'user_a', organizationId: 'org-a', isAdmin: false, permissions: [] };
+
+function buildDb() {
+  const course = { id: 10, sub_organizationId: 1, title: 'Course', version: '1.0.0', currentVersionId: null };
+  const copy = { id: 11, sub_organizationId: 1, title: 'Course (Copy)', version: '1.0.0', currentVersionId: null };
+  const m1 = { id: 101, courseId: 10, course, title: 'M1', moduleOrder: 0, activities: [] };
+  const m2 = { id: 102, courseId: 10, course, title: 'M2', moduleOrder: 1, activities: [] };
+  course.modules = [m1, m2];
+  const db = {
+    courses: model([course, copy]),
+    modules: model([m1, m2]),
+    activities: model([]),
+    module_participant_roles: model([]),
+    course_audit_logs: model([]),
+    course_checklist_items: model([
+      { id: 1, courseId: 10, moduleId: 101, title: 'For M1' },
+      { id: 2, courseId: 10, moduleId: null, title: 'General' },
+      // An item of an earlier copy, still pointing at the original's module
+      { id: 3, courseId: 11, moduleId: 101, title: 'Copied before' },
+    ]),
+  };
+  // A course read with its modules and checklist items
+  const findCourse = db.courses.findUnique;
+  db.courses.findUnique = async (args) => {
+    const row = await findCourse(args);
+    if (!row || !args.include) return row;
+    return {
+      ...row,
+      modules: db.modules.rows.filter((m) => m.courseId === row.id).map((m) => ({ ...m, activities: m.activities ?? [] })),
+      course_checklist_items: db.course_checklist_items.rows.filter((i) => i.courseId === row.id),
+    };
+  };
+  db.$transaction = transaction(db);
+  return db;
+}
+
+let db = buildDb();
+globalThis.prisma = new Proxy({}, { get: (_, name) => db[name] });
+
+const load = (path) => import(new URL(`../../src/pages/api/${path}`, import.meta.url).href).then((m) => m.default);
+const routes = {
+  duplicate: await load('courses/duplicate.js'),
+  deleteModule: await load('courses/db-delete-module.js'),
+};
+
+test.beforeEach(() => {
+  db = buildDb();
+});
+
+test('copying a course: its checklist items point at the copy\'s own modules', async () => {
+  const res = await callRoute(routes.duplicate, 'POST', { orgContext: A, body: { id: 10 } });
+  assert.equal(res.statusCode, 200);
+  const newCourse = db.courses.rows.at(-1);
+  const newModules = db.modules.rows.filter((m) => m.courseId === newCourse.id);
+  const newM1 = newModules.find((m) => m.title === 'M1');
+  const copiedItems = db.course_checklist_items.rows.filter((i) => i.courseId === newCourse.id);
+  assert.deepEqual(copiedItems.map((i) => [i.title, i.moduleId]), [['For M1', newM1.id], ['General', null]]);
+});
+
+test('deleting a module: only its own course\'s checklist items go', async () => {
+  const res = await callRoute(routes.deleteModule, 'POST', { orgContext: A, body: { moduleId: 101 } });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(db.course_checklist_items.rows.map((i) => i.id).sort(), [2, 3], 'the copy\'s item is kept');
+});

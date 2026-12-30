@@ -35,6 +35,13 @@ export function matches(row, where = {}) {
   return true;
 }
 
+// Like Prisma, a field given as undefined is left as it is
+function assignDefined(row, data = {}) {
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== undefined) row[key] = value;
+  }
+}
+
 function project(row, select) {
   if (!select) return { ...row };
   const out = {};
@@ -82,7 +89,7 @@ export function model(rows, { log } = {}) {
         error.code = 'P2025';
         throw error;
       }
-      Object.assign(row, args.data);
+      assignDefined(row, args.data);
       return project(row, args.select);
     },
     create: async (args) => {
@@ -91,10 +98,15 @@ export function model(rows, { log } = {}) {
       rows.push(row);
       return { ...row };
     },
+    createMany: async (args) => {
+      record('createMany', args);
+      for (const data of args.data) rows.push({ id: rows.length + 1000, ...data });
+      return { count: args.data.length };
+    },
     updateMany: async (args) => {
       record('updateMany', args);
       const hit = rows.filter((r) => matches(r, args.where));
-      for (const row of hit) Object.assign(row, args.data);
+      for (const row of hit) assignDefined(row, args.data);
       return { count: hit.length };
     },
     deleteMany: async (args = {}) => {

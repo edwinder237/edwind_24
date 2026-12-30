@@ -1,5 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { requireSurvey } from '../../../lib/learning/ownSurveys';
 
 export default createHandler({
   scope: 'org',
@@ -13,24 +15,15 @@ export default createHandler({
       });
     }
 
-    const survey = await prisma.curriculum_surveys.findUnique({
-      where: { id: parseInt(id) },
-      include: {
-        curriculum: {
-          select: { id: true, title: true }
-        },
-        triggerCourse: {
-          select: { id: true, title: true }
-        }
+    // The survey must be of one of the organisation's own curriculums
+    const survey = await requireSurvey(prisma, subOrgIdsOf(req.orgContext), readId(id, 'survey'), {
+      curriculum: {
+        select: { id: true, title: true }
+      },
+      triggerCourse: {
+        select: { id: true, title: true }
       }
     });
-
-    if (!survey) {
-      return res.status(404).json({
-        success: false,
-        message: 'Survey not found'
-      });
-    }
 
     res.status(200).json({
       success: true,

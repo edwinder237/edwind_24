@@ -60,6 +60,9 @@ export default createHandler({
       }
     });
 
+    // Original module id -> its copy's id, for the checklist items below
+    const copiedModuleIds = new Map();
+
     // Duplicate modules and their activities
     if (originalCourse.modules.length > 0) {
       for (const module of originalCourse.modules) {
@@ -77,6 +80,7 @@ export default createHandler({
             courseId: duplicatedCourse.id
           }
         });
+        copiedModuleIds.set(module.id, duplicatedModule.id);
 
         // Duplicate activities for this module
         if (module.activities.length > 0) {
@@ -108,7 +112,9 @@ export default createHandler({
           category: checklistItem.category,
           priority: checklistItem.priority,
           itemOrder: checklistItem.itemOrder,
-          moduleId: checklistItem.moduleId,
+          // The copy's own module; an item whose module is not one of the
+          // original course's gets none
+          moduleId: copiedModuleIds.get(checklistItem.moduleId) ?? null,
           courseId: duplicatedCourse.id,
           createdBy: checklistItem.createdBy
         }))

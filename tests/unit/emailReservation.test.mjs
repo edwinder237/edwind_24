@@ -92,8 +92,18 @@ test('over the limit: refused with the usual answer, and the reservation is take
   assert.equal(counting(db), 61);
 });
 
-test('a refused reservation that cannot be taken back stays counted, and the request is still refused', async () => {
+test('a refused reservation that cannot be removed is set to no emails instead', async () => {
   const db = fakeDb({ existing: [{ organizationId: 'org-a', inputSize: 61 }], failDelete: true });
+  const reservation = await reserveEmailSend({ db, ...request, emails: 40, ...plan(100) });
+  assert.deepEqual([reservation.allowed, reservation.status], [false, 403]);
+  assert.deepEqual([db.rows[1].inputSize, db.rows[1].success, db.rows[1].errorCode, db.rows[1].estimatedCostUsd], [0, false, 'NOT_SENT', 0]);
+  assert.equal(counting(db), 61, 'it no longer counts');
+  // and the next request that fits is not held back by it
+  assert.equal((await reserveEmailSend({ db: Object.assign(db, {}), ...request, emails: 39, ...plan(100) })).allowed, true);
+});
+
+test('a refused reservation that can neither be removed nor corrected stays counted, and the request is still refused', async () => {
+  const db = fakeDb({ existing: [{ organizationId: 'org-a', inputSize: 61 }], failDelete: true, failUpdate: true });
   const logged = [];
   const original = console.error;
   console.error = (...parts) => logged.push(parts.join(' '));
@@ -262,8 +272,8 @@ test('when the row cannot be written, or the month cannot be counted, nothing is
   assert.deepEqual(await reserveEmailSend({ db: noSubscription, ...request, emails: 3, getSubscription: async () => { throw new Error('provider down'); }, capacityFor: plan(100).capacityFor }), cannot);
   assert.equal(noSubscription.rows.length, 0);
 
-  // count fails AND the row cannot be taken back: it stays and keeps counting, and still nothing is sent
-  const stuck = fakeDb({ failCount: true, failDelete: true });
+  // count fails AND the row can neither be removed nor corrected: it stays and keeps counting, and still nothing is sent
+  const stuck = fakeDb({ failCount: true, failDelete: true, failUpdate: true });
   assert.deepEqual(await reserveEmailSend({ db: stuck, ...request, emails: 3, ...plan(100) }), cannot);
   assert.equal(counting(stuck), 3);
 });

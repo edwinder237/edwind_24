@@ -99,8 +99,9 @@ const CANNOT_SEND = Object.freeze({
 
 /**
  * Takes a reservation back: the row is removed, so a refused request leaves
- * nothing behind in any count or screen. Never throws; when the row cannot
- * be removed it stays and keeps counting.
+ * nothing behind in any count or screen. When it cannot be removed, it is set
+ * to no emails instead. Never throws; only when both fail does the row stay
+ * and keep counting.
  *
  * @param {Object} db
  * @param {number} id
@@ -111,9 +112,19 @@ async function takeBackEmailUsage(db, id) {
     await db.usage_logs.delete({ where: { id } });
     return true;
   } catch (error) {
-    // No address or name here: only the kind of failure
-    console.error('[EmailUsage] Could not take a reservation back; it stays counted:', error?.code || error?.name || 'error');
-    return false;
+    // The row could not be removed: try once to set it to no emails instead, so it does not
+    // count until the end of the month
+    try {
+      await db.usage_logs.update({
+        where: { id },
+        data: { inputSize: 0, success: false, errorCode: 'NOT_SENT', estimatedCostUsd: 0 }
+      });
+      return true;
+    } catch (secondError) {
+      // No address or name here: only the kind of failure
+      console.error('[EmailUsage] Could not take a reservation back; it stays counted:', secondError?.code || secondError?.name || 'error');
+      return false;
+    }
   }
 }
 

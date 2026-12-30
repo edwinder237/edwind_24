@@ -1,5 +1,6 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { subOrgIdsOf, readId, requireCourse } from '../../../../lib/learning/ownLearning';
 
 /**
  * GET /api/courses/versions?courseId=123
@@ -14,8 +15,12 @@ export default createHandler({
       return res.status(400).json({ error: 'courseId is required' });
     }
 
+    // The course must be the organisation's own
+    const parsedCourseId = readId(courseId, 'course');
+    await requireCourse(prisma, subOrgIdsOf(req.orgContext), parsedCourseId);
+
     const versions = await prisma.course_versions.findMany({
-      where: { courseId: parseInt(courseId) },
+      where: { courseId: parsedCourseId },
       orderBy: { createdAt: 'desc' },
       include: {
         moduleVersions: {

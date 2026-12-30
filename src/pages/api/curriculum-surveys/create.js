@@ -1,5 +1,8 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { ValidationError } from '../../../lib/errors/index.js';
+import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { readTriggerCourseId } from '../../../lib/learning/ownSurveys';
 
 export default createHandler({
   scope: 'org',
@@ -13,9 +16,8 @@ export default createHandler({
       providerConfig,
       isRequired = true,
       triggerCourseId,
-      customTriggerDays,
-      createdBy
-    } = req.body;
+      customTriggerDays
+    } = req.body || {};
 
     // Validation
     if (!curriculumId || !title || !provider || !providerConfig) {
@@ -33,26 +35,36 @@ export default createHandler({
       });
     }
 
+    if (typeof title !== 'string' || (description != null && typeof description !== 'string')) {
+      throw new ValidationError('Invalid title or description');
+    }
+
+    // The curriculum, and the trigger course if any, must be the organisation's own
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const parsedCurriculumId = readId(curriculumId, 'curriculum');
+    await requireCurriculum(prisma, ownIds, parsedCurriculumId);
+    const parsedTriggerCourseId = await readTriggerCourseId(prisma, ownIds, triggerCourseId);
+
     // Get next display order
     const maxOrderSurvey = await prisma.curriculum_surveys.findFirst({
-      where: { curriculumId: parseInt(curriculumId) },
+      where: { curriculumId: parsedCurriculumId },
       orderBy: { displayOrder: 'desc' }
     });
     const displayOrder = (maxOrderSurvey?.displayOrder || 0) + 1;
 
     const survey = await prisma.curriculum_surveys.create({
       data: {
-        curriculumId: parseInt(curriculumId),
+        curriculumId: parsedCurriculumId,
         title: title.trim(),
         description: description?.trim() || null,
         surveyType,
         provider,
         providerConfig,
         isRequired,
-        triggerCourseId: triggerCourseId ? parseInt(triggerCourseId) : null,
+        triggerCourseId: parsedTriggerCourseId,
         customTriggerDays: customTriggerDays ? parseInt(customTriggerDays) : null,
         displayOrder,
-        createdBy: createdBy || 'system'
+        createdBy: req.orgContext.userId || 'system'
       },
       include: {
         triggerCourse: {

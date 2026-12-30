@@ -4,7 +4,7 @@
  * Template for sending module/course content access links to participants
  */
 
-import { createHiddenUniqueContent } from '../helpers';
+import { createHiddenUniqueContent } from '../hiddenContent.js';
 import { escapeHtml, safeHttpUrl } from '../safeHtml.js';
 
 /**
