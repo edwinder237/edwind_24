@@ -1,28 +1,24 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import {
+  readNumericId,
+  requireEvent,
+  eventAttendeesWhere,
+  shapeEventParticipants,
+} from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { eventId } = req.body;
+    const eventId = readNumericId(req.body?.eventId, 'event');
+    const subOrganizationIds = req.orgContext.subOrganizationIds;
 
-    if (!eventId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Event ID is required'
-      });
-    }
+    // The event must be in a project of the caller's organisation
+    const event = await requireEvent(prisma, subOrganizationIds, eventId);
 
-    // Fetch event attendees with their participant data and tool accesses
+    // Attendees enrolled in this event's own project, with their tool logins
     const eventAttendees = await prisma.event_attendees.findMany({
-      where: {
-        eventsId: parseInt(eventId),
-        enrollee: {
-          status: {
-            not: 'removed'
-          }
-        }
-      },
+      where: eventAttendeesWhere(event.id, event.projectId),
       include: {
         enrollee: {
           include: {
@@ -41,7 +37,7 @@ export default createHandler({
       }
     });
 
-    if (!eventAttendees || eventAttendees.length === 0) {
+    if (eventAttendees.length === 0) {
       return res.status(200).json({
         success: true,
         participants: [],
@@ -49,24 +45,8 @@ export default createHandler({
       });
     }
 
-    // Transform the data to match EmailAccessDialog expected format
-    // The dialog expects: { id, participant: { firstName, lastName, email, toolAccesses: [...] } }
-    const participants = eventAttendees
-      .filter(attendee => attendee.enrollee?.participant)
-      .map(attendee => ({
-        id: attendee.id,
-        enrolleeId: attendee.enrolleeId,
-        attendance_status: attendee.attendance_status,
-        participant: {
-          id: attendee.enrollee.participant.id,
-          firstName: attendee.enrollee.participant.firstName,
-          lastName: attendee.enrollee.participant.lastName,
-          email: attendee.enrollee.participant.email,
-          profileImg: attendee.enrollee.participant.profileImg,
-          role: attendee.enrollee.participant.role,
-          toolAccesses: attendee.enrollee.participant.toolAccesses || []
-        }
-      }));
+    // The format EmailAccessDialog expects: { id, participant: { firstName, lastName, email, toolAccesses: [...] } }
+    const participants = shapeEventParticipants(eventAttendees, subOrganizationIds);
 
     res.status(200).json({
       success: true,
