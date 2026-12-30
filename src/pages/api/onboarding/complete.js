@@ -6,7 +6,7 @@ import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
-import { toAssignableRole } from '../../../lib/auth/assignableRoles';
+import { createStartingSubscription, sendTeamInvitationsOnce } from '../../../lib/onboarding/onboardingFinish.js';
 import {
   findOwnOnboardingOrganization,
   checkCanOnboard,
@@ -76,48 +76,13 @@ export default createHandler({
       input: { organizationName, industry, teamSize, contactEmail, selectedPlan },
       buildClaims: buildAndCacheClaims
     });
-    const workosOrg = workosOrgId ? { id: workosOrgId } : null;
 
     const planId = selectedPlan === 'professional' ? 'professional' : 'essential';
     try {
-      const plan = await prisma.subscription_plans.findUnique({
-        where: { planId }
-      });
-
-      // A retry does not make a second subscription
-      const existingSubscription = await prisma.subscriptions.findUnique({ where: { organizationId: organization.id } });
-      if (plan && !existingSubscription) {
-        const subscriptionData = {
-          organizationId: organization.id,
-          planId,
-          currentPeriodStart: new Date(),
-          currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-        };
-
-        if (planId === 'professional') {
-          subscriptionData.status = 'trialing';
-          subscriptionData.trialStart = new Date();
-          subscriptionData.trialEnd = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
-          subscriptionData.currentPeriodEnd = subscriptionData.trialEnd;
-        } else {
-          subscriptionData.status = 'active';
-        }
-
-        const createdSubscription = await prisma.subscriptions.create({ data: subscriptionData });
-
-        await prisma.subscription_history.create({
-          data: {
-            subscriptionId: createdSubscription.id,
-            eventType: planId === 'professional' ? 'trial_started' : 'created',
-            toPlanId: planId,
-            toStatus: subscriptionData.status,
-            reason: 'Onboarding',
-            changedBy: user.id
-          }
-        });
-      }
+      // One subscription per organisation, also on a retry
+      await createStartingSubscription(prisma, { organizationId: organization.id, planId, userId: user.id });
     } catch (subscriptionError) {
-      console.error('Subscription creation error:', subscriptionError);
+      console.error('Subscription creation error:', subscriptionError?.message);
     }
 
     let checkoutUrl = null;
@@ -140,43 +105,20 @@ export default createHandler({
       console.error('Stripe checkout creation error:', stripeError.message);
     }
 
-    if (teamInvites && Array.isArray(teamInvites) && teamInvites.length > 0 && workosOrg) {
-      for (const invite of teamInvites.slice(0, 5)) {
-        if (!invite.email || !invite.email.trim()) continue;
-        // Never trust the requested role: 'owner' (platform owner) falls back to member
-        const inviteRole = toAssignableRole(invite.role) || 'member';
-        try {
-          const invitation = await workosInstance.userManagement.sendInvitation({
-            email: invite.email.trim(),
-            organizationId: workosOrg.id,
-            inviterUserId: workosUserId,
-            roleSlug: inviteRole,
-            expiresInDays: 7
-          });
-
-          await prisma.user.create({
-            data: {
-              email: invite.email.trim(),
-              firstName: '',
-              lastName: '',
-              name: invite.email.split('@')[0],
-              username: invite.email.split('@')[0],
-              password: 'pending_invitation',
-              isActive: false,
-              sub_organizationId: subOrganization.id,
-              info: {
-                invitedBy: user.id,
-                invitedAt: new Date().toISOString(),
-                workos_invitation_id: invitation.id,
-                pendingRole: inviteRole,
-                invitedToOrganizationId: organization.id
-              }
-            }
-          });
-        } catch (inviteError) {
-          console.error(`Failed to invite ${invite.email}:`, inviteError.message);
-        }
-      }
+    // Team invitations, sent once per organisation
+    try {
+      await sendTeamInvitationsOnce({
+        db: prisma,
+        workos: workosInstance,
+        organization,
+        subOrganization,
+        user,
+        workosUserId,
+        workosOrgId,
+        teamInvites
+      });
+    } catch (inviteError) {
+      console.error('Team invitations error:', inviteError?.message);
     }
 
     const ORG_COOKIE_NAME = 'edwind_current_org';

@@ -66,7 +66,9 @@ export async function claimOnboarding(db, userId, { now = Date.now() } = {}) {
     const row = await readRow(db, userId);
     if (!row) throw new ConflictError('User not found');
     const previous = onboardingOf(row);
-    if (previous?.state === 'done') throw new ConflictError(ALREADY_MEMBER_MESSAGE);
+    // After a finished onboarding a new one may start, only for a person
+    // with no sub-organisation (the caller checks memberships)
+    if (previous?.state === 'done' && row.sub_organizationId) throw new ConflictError(ALREADY_MEMBER_MESSAGE);
     if (isFresh(previous, now)) throw new ConflictError(IN_PROGRESS_MESSAGE);
 
     const record = {
