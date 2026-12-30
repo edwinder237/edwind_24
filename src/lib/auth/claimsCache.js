@@ -15,6 +15,7 @@
 
 import { getClaimsFromRequest as getClaimsFromRequestOriginal } from './claimsManager';
 import * as cache from './cache';
+import { getVerifiedUserId } from './sessionIdentity.js';
 
 // L1: In-memory LRU cache
 class LRUCache {
@@ -120,7 +121,7 @@ function getClaimsCacheKey(workosUserId) {
  * @returns {Promise<UserClaims|null>} User claims or null
  */
 export async function getCachedClaims(req, workos) {
-  const workosUserId = req.cookies?.workos_user_id;
+  const workosUserId = getVerifiedUserId(req);
 
   if (!workosUserId) {
     return null;
@@ -219,7 +220,7 @@ export async function invalidateAllClaimsCache() {
  * @returns {Promise<UserClaims|null>}
  */
 export async function warmClaimsCache(req, workos) {
-  const workosUserId = req.cookies?.workos_user_id;
+  const workosUserId = getVerifiedUserId(req);
 
   if (!workosUserId) {
     return null;

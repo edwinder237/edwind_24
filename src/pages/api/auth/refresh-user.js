@@ -2,6 +2,7 @@ import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
+import { getSessionPermissions } from '../../../lib/auth/sessionIdentity.js';
 
 let workos;
 const getWorkOS = () => {
@@ -64,18 +65,8 @@ export default createHandler({
       });
     }
 
-    let jwtPermissions = [];
-    if (req.cookies.workos_access_token) {
-      try {
-        const accessToken = req.cookies.workos_access_token;
-        const tokenParts = accessToken.split('.');
-        if (tokenParts.length === 3) {
-          const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
-          jwtPermissions = payload.permissions || [];
-        }
-      } catch (jwtError) {
-      }
-    }
+    // Permissions WorkOS granted at sign-in, carried by the verified session
+    const jwtPermissions = getSessionPermissions(req);
 
     await invalidateClaims(workosUserId);
     await buildAndCacheClaims(workosUserId, memberships, jwtPermissions);
