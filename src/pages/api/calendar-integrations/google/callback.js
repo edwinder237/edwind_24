@@ -2,40 +2,44 @@ import { createHandler } from '../../../../lib/api/createHandler';
 import { exchangeCodeForTokens } from '../../../../lib/calendar/googleCalendarService';
 import { storeIntegration } from '../../../../lib/calendar/calendarSyncService';
 import { decrypt } from '../../../../lib/calendar/encryption';
+import {
+  verifyConnectReturn,
+  buildClearConnectCookie,
+  appendCookie,
+  withQuery,
+  DEFAULT_RETURN_PATH,
+} from '../../../../lib/calendar/connectState';
 
 export default createHandler({
   scope: 'public',
   GET: async (req, res) => {
     const { code, state, error: oauthError } = req.query;
 
+    // One use only: forget the started connection whatever happens next
+    appendCookie(res, buildClearConnectCookie());
+
     if (oauthError) {
-      return res.redirect('/apps/profiles/user/integrations?error=google_denied');
+      return res.redirect(`${DEFAULT_RETURN_PATH}?error=google_denied`);
     }
 
     if (!code || !state) {
-      return res.redirect('/apps/profiles/user/integrations?error=missing_params');
+      return res.redirect(`${DEFAULT_RETURN_PATH}?error=missing_params`);
     }
 
-    let stateData;
-    try {
-      stateData = JSON.parse(decrypt(state));
-    } catch {
-      return res.redirect('/apps/profiles/user/integrations?error=invalid_state');
-    }
-
-    if (Date.now() - stateData.timestamp > 15 * 60 * 1000) {
-      return res.redirect('/apps/profiles/user/integrations?error=expired_state');
+    // The state must be ours, recent, and started in this same browser
+    const checked = verifyConnectReturn({ state, cookieHeader: req.headers.cookie, decrypt });
+    if (!checked.ok) {
+      return res.redirect(`${DEFAULT_RETURN_PATH}?error=${checked.error}`);
     }
 
     try {
       const tokens = await exchangeCodeForTokens(code);
-      await storeIntegration(stateData.userId, 'google', tokens);
+      await storeIntegration(checked.userId, 'google', tokens);
 
-      const returnUrl = stateData.returnUrl || '/apps/profiles/user/integrations';
-      res.redirect(`${returnUrl}?success=google_connected`);
+      res.redirect(withQuery(checked.returnPath, 'success', 'google_connected'));
     } catch (error) {
       console.error('[GOOGLE_CALENDAR] Callback error:', error.message);
-      res.redirect('/apps/profiles/user/integrations?error=google_failed');
+      res.redirect(`${DEFAULT_RETURN_PATH}?error=google_failed`);
     }
   }
 });

@@ -11,7 +11,7 @@ process.env.MICROSOFT_CALENDAR_CLIENT_SECRET = 'test-client-secret';
 process.env.MICROSOFT_CALENDAR_REDIRECT_URI = 'https://example.test/callback';
 
 const microsoft = await import('../../src/lib/calendar/microsoftCalendarService.js');
-const { getValidAccessToken, hasAuthError } = await import('../../src/lib/calendar/tokenRefresh.js');
+const { getValidAccessToken, hasAuthError, storedSyncError, GENERIC_SYNC_ERROR } = await import('../../src/lib/calendar/tokenRefresh.js');
 
 // A fake ID token: three base64url parts, like the one stored before the fix
 const FAKE_ID_TOKEN = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2ln';
@@ -130,7 +130,11 @@ function makeDb(row) {
     db.saves += 1;
     return true;
   };
-  db.markAuthError = async (id, message) => { db.marks.push(message); db.row.lastSyncError = message; };
+  db.markAuthError = async (id, previous, message) => {
+    if (db.row.refreshToken !== previous) return;
+    db.marks.push(message);
+    db.row.lastSyncError = message;
+  };
   return db;
 }
 
@@ -231,4 +235,43 @@ test('a network error is not treated as "please reconnect"', async () => {
   );
   assert.equal(db.marks.length, 0);
   assert.equal(hasAuthError(integration), false);
+});
+
+test('a refused refresh does not mark "please reconnect" if another sync already stored a new token', async () => {
+  const integration = { ...expiredRow(), refreshToken: enc('refresh-old') };
+  const db = makeDb({ ...integration, refreshToken: enc('refresh-new') }); // another sync refreshed meanwhile
+  await assert.rejects(
+    getValidAccessToken(integration, {
+      encrypt: enc, decrypt: dec, now: () => NOW,
+      refresh: async () => { throw new Error('Microsoft token request failed: invalid_grant'); },
+      saveIfUnchanged: db.saveIfUnchanged, markAuthError: db.markAuthError,
+    }),
+    /Please reconnect/
+  );
+  assert.equal(db.marks.length, 0);
+  assert.equal(db.row.lastSyncError, null);
+});
+
+test('the stored sync error is the reconnect message or a fixed text, never a raw error', () => {
+  const reconnect = 'microsoft authorization expired (invalid_grant). Please reconnect your calendar.';
+  assert.equal(storedSyncError(new Error(reconnect)), reconnect);
+  assert.equal(storedSyncError(new Error('Invalid `prisma.calendar_event_mappings.create()` invocation: Unique constraint failed')), GENERIC_SYNC_ERROR);
+  assert.equal(storedSyncError(new Error('fetch failed')), GENERIC_SYNC_ERROR);
+  assert.equal(storedSyncError('plain string'), GENERIC_SYNC_ERROR);
+  assert.equal(hasAuthError({ lastSyncError: GENERIC_SYNC_ERROR }), false);
+});
+
+test('the token request gives up after a timeout', async () => {
+  let signal;
+  const original = globalThis.fetch;
+  globalThis.fetch = async (input, init = {}) => {
+    signal = init.signal;
+    return new Response(JSON.stringify({ access_token: 'a', refresh_token: 'r', expires_in: 3600 }), { status: 200 });
+  };
+  try {
+    await microsoft.refreshAccessToken('refresh-1');
+    assert.ok(signal instanceof AbortSignal, 'a timeout signal is passed to fetch');
+  } finally {
+    globalThis.fetch = original;
+  }
 });

@@ -11,7 +11,7 @@ import { encrypt, decrypt } from './encryption.js';
 import { mapToGoogleEvent, mapToMicrosoftEvent } from './eventMapper.js';
 import * as googleService from './googleCalendarService.js';
 import * as microsoftService from './microsoftCalendarService.js';
-import { hasAuthError, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
+import { hasAuthError, storedSyncError, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
 import { PROJECT_STATUS } from '../../constants/index.js';
 
 /**
@@ -67,10 +67,11 @@ export async function syncEventToCalendars(eventId, action, userId, preDeleteMap
         await syncToProvider(integration, event, eventId, action, preDeleteMappings);
       } catch (error) {
         console.error(`[CALENDAR_SYNC] Failed to sync event ${eventId} to ${integration.provider}:`, error.message);
-        // Log the error on the integration record
+        // Record it on the integration. Users see this text, so store the
+        // "please reconnect" message as is and anything else as a fixed message.
         await prisma.calendar_integrations.update({
           where: { id: integration.id },
-          data: { lastSyncError: error.message },
+          data: { lastSyncError: storedSyncError(error) },
         }).catch(() => {}); // Don't fail if we can't even log the error
       }
     }
@@ -222,9 +223,10 @@ const tokenDeps = {
     });
     return count === 1;
   },
-  markAuthError: (id, message) =>
+  // Only if no other sync has stored a working refresh token meanwhile
+  markAuthError: (id, previousEncryptedRefreshToken, message) =>
     prisma.calendar_integrations
-      .update({ where: { id }, data: { lastSyncError: message } })
+      .updateMany({ where: { id, refreshToken: previousEncryptedRefreshToken }, data: { lastSyncError: message } })
       .catch(() => {}),
 };
 
