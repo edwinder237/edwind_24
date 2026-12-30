@@ -29,6 +29,7 @@ function people(rows) {
     rows,
     findUnique: async ({ where, select }) => { const r = rows.find((x) => matches(x, where)); return r ? pick(r, select) : null; },
     count: async ({ where }) => rows.filter((x) => matches(x, where)).length,
+    create: async ({ data }) => { const r = { id: `u-${rows.length + 1}`, ...data, updatedAt: tick() }; rows.push(r); return { ...r }; },
     update: async ({ where, data }) => { const r = rows.find((x) => matches(x, where)); Object.assign(r, data, { updatedAt: tick() }); return { ...r }; },
     updateMany: async ({ where, data }) => {
       const { updatedAt, ...rest } = where;
@@ -65,13 +66,15 @@ function buildDb() {
 }
 
 /** A fake sign-in provider: one organisation per idempotency key. */
-function fakeProvider({ failMemberships = 0, listFails = false, existing = [] } = {}) {
+function fakeProvider({ failMemberships = 0, listFails = false, existing = [], failOrgs = 0, onMembership = null } = {}) {
   const orgs = [];
   const memberships = [...existing];
+  const invitations = [];
   const provider = {
-    orgs, memberships,
+    orgs, memberships, invitations,
     organizations: {
       createOrganization: async (payload, options) => {
+        if (failOrgs > 0) { failOrgs -= 1; throw new Error('provider down'); }
         const prior = orgs.find((o) => o.key === options?.idempotencyKey);
         if (prior) return prior;
         const org = { id: `org_p${orgs.length + 1}`, key: options?.idempotencyKey, name: payload.name };
@@ -84,7 +87,18 @@ function fakeProvider({ failMemberships = 0, listFails = false, existing = [] } 
         if (listFails) throw new Error('provider down');
         return { data: memberships.filter((m) => m.userId === userId) };
       },
+      reactivateOrganizationMembership: async (id) => {
+        const m = memberships.find((x) => x.id === id);
+        m.status = 'active';
+        return m;
+      },
+      sendInvitation: async ({ email, organizationId }) => {
+        const invitation = { id: `inv_${invitations.length + 1}`, email, organizationId };
+        invitations.push(invitation);
+        return invitation;
+      },
       createOrganizationMembership: async ({ userId, organizationId }) => {
+        if (onMembership) await onMembership();
         if (failMemberships > 0) { failMemberships -= 1; throw new Error('provider down'); }
         const m = { id: `om_${memberships.length + 1}`, userId, organizationId, status: 'active', role: { slug: 'admin' } };
         memberships.push(m);
@@ -138,9 +152,15 @@ test('a fresh claim refuses another; a stale one is taken over with the same att
   assert.equal(onboardingOf(person(db)).organizationId, undefined, 'the stopped request recorded nothing');
 });
 
-test('a finished onboarding cannot be claimed again', async () => {
-  person(db).info = { onboarding: { state: 'done', claimId: 'c', attemptId: 'a' } };
+test('a finished onboarding is not claimed again while the person is linked; without a sub-organisation a new one starts afresh', async () => {
+  person(db).info = { onboarding: { state: 'done', claimId: 'c', attemptId: 'a', organizationId: 'org-gone' } };
+  person(db).sub_organizationId = 900;
   await assert.rejects(claimOnboarding(db, 'u-new', { now: clock }), /already belong/);
+
+  person(db).sub_organizationId = null;
+  const fresh = await claimOnboarding(db, 'u-new', { now: clock });
+  assert.notEqual(fresh.attemptId, 'a', 'a new attempt');
+  assert.equal(onboardingOf(person(db)).organizationId, undefined, 'nothing carried over');
 });
 
 // ---------- creating, and finishing after stopping halfway ----------
@@ -167,8 +187,10 @@ test('two onboardings at the same moment create one organisation', async () => {
 
 test('stopped before the membership: a retry finishes the same organisation, nothing twice', async () => {
   const provider = fakeProvider({ failMemberships: 1 });
-  await run(db, provider);
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
   assert.equal(onboardingOf(person(db)).state, 'creating', 'not done without the membership');
+  assert.equal(person(db).sub_organizationId, null, 'not linked without the membership');
+  assert.equal(person(db).info.onboardingComplete, undefined, 'not marked onboarded');
   assert.equal(provider.memberships.length, 0);
 
   const own = await findOwnOnboardingOrganization(db, person(db));
@@ -201,7 +223,7 @@ test('stopped after creating at the provider, before recording it: the retry get
 
 test('the record lost to an older write: the organisation is found by its marker and finished', async () => {
   const provider = fakeProvider({ failMemberships: 1 });
-  await run(db, provider);
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
   const marked = db.organizations.rows[0];
   person(db).info = { bio: 'kept' }; // an older copy of info written back
   person(db).sub_organizationId = null;
@@ -215,7 +237,7 @@ test('the record lost to an older write: the organisation is found by its marker
 
 test('a retry refuses anything not made by this onboarding, and creates nothing', async () => {
   const provider = fakeProvider({ failMemberships: 1 });
-  await run(db, provider);
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
   // Each case looks the rows up again: the restore below replaces them
   const org = () => db.organizations.rows[0];
   const sub = () => db.sub_organizations.rows.find((s) => s.organizationId === org().id);
@@ -225,6 +247,7 @@ test('a retry refuses anything not made by this onboarding, and creates nothing'
     ['another provider id', () => { org().workos_org_id = 'org_other'; }],
     ['a sub-organisation of another organisation recorded', () => { onboardingOf(person(db)).subOrganizationId = 900; }],
     ['no marker', () => { org().info = { ...org().info, createdByOnboarding: undefined }; }],
+    ['made by someone else', () => { org().createdBy = 'u-other'; }],
     ['the recorded organisation is gone', () => { onboardingOf(person(db)).organizationId = 'org-missing'; }],
   ];
   for (const [why, change] of cases) {
@@ -278,4 +301,101 @@ test('the profile route cannot write the onboarding record and keeps it', async 
   const saved = globalThis.prisma.user.rows[0].info;
   assert.equal(saved.bio, 'new', 'the named field changes');
   assert.deepEqual(saved.onboarding, record, 'the record is neither written nor wiped');
+});
+
+// ---------- review points ----------
+
+const finish = await import('../../src/lib/onboarding/onboardingFinish.js');
+
+test('the provider down when creating the organisation: 503, nobody linked; a retry finishes with the same key', async () => {
+  const provider = fakeProvider({ failOrgs: 1 });
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
+  assert.equal(person(db).sub_organizationId, null);
+  assert.equal(person(db).info.onboardingComplete, undefined);
+  assert.equal(provider.orgs.length, 0);
+
+  clock += CLAIM_STALE_MS + 1;
+  const done = await run(db, provider);
+  assert.equal(db.organizations.rows.length, 1, 'the same organisation here');
+  assert.equal(done.organization.workos_org_id, provider.orgs[0].id, 'given its provider id on the retry');
+  assert.equal(person(db).sub_organizationId, done.subOrganization.id);
+  assert.equal(onboardingOf(person(db)).state, 'done');
+});
+
+test('the person is linked only from no sub-organisation (or this one)', async () => {
+  // Something else links the person while the onboarding runs
+  const provider = fakeProvider({ onMembership: async () => { person(db).sub_organizationId = 900; person(db).updatedAt = tick(); } });
+  await assert.rejects(run(db, provider), /cannot be continued/);
+  assert.equal(person(db).sub_organizationId, 900, 'not moved');
+  assert.notEqual(onboardingOf(person(db)).state, 'done');
+});
+
+test('after a finished onboarding whose organisation is gone or left, a person with no membership anywhere starts again', async () => {
+  person(db).info = { onboarding: { state: 'done', claimId: 'c', attemptId: 'a', organizationId: 'org-gone' }, onboardingComplete: true };
+  assert.equal(await findOwnOnboardingOrganization(db, person(db)), null, 'nothing to continue');
+  await checkCanOnboard(db, person(db), null);
+  const result = await run(db, fakeProvider());
+  assert.equal(result.organization.createdBy, 'u-new');
+  assert.equal(onboardingOf(person(db)).state, 'done');
+
+  // Still an active member somewhere: refused
+  db = buildDb();
+  person(db).info = { onboarding: { state: 'done', claimId: 'c', attemptId: 'a' } };
+  db.organization_memberships.rows.push({ userId: 'u-new', organizationId: 'org-elsewhere', status: 'active' });
+  await assert.rejects(checkCanOnboard(db, person(db), null), /already belong/);
+});
+
+test('membership status decides: only an active one elsewhere refuses; in the own organisation an inactive one is reactivated, a pending one is not ready', async () => {
+  for (const status of ['pending', 'inactive']) {
+    const provider = fakeProvider({ existing: [{ userId: 'wu-new', organizationId: 'org_x', status }] });
+    assert.equal((await checkProviderMemberships(provider, 'wu-new', null)).length, 1, `${status} elsewhere does not refuse`);
+  }
+  await assert.rejects(checkProviderMemberships(fakeProvider({ existing: [{ userId: 'wu-new', organizationId: 'org_x', status: 'active' }] }), 'wu-new', null), /already belong/);
+
+  // Own organisation: the provider already holds a membership for the new organisation
+  const own = fakeProvider();
+  const create = own.organizations.createOrganization;
+  own.organizations.createOrganization = async (payload, options) => {
+    const org = await create(payload, options);
+    own.memberships.push({ id: 'om_old', userId: 'wu-new', organizationId: org.id, status: 'inactive', role: { slug: 'admin' } });
+    return org;
+  };
+  await run(db, own);
+  assert.equal(own.memberships.length, 1, 'reactivated, not a second one');
+  assert.equal(own.memberships[0].status, 'active');
+  assert.equal(db.organization_memberships.rows[0].status, 'active');
+
+  db = buildDb();
+  const pending = fakeProvider();
+  const createP = pending.organizations.createOrganization;
+  pending.organizations.createOrganization = async (payload, options) => {
+    const org = await createP(payload, options);
+    pending.memberships.push({ id: 'om_p', userId: 'wu-new', organizationId: org.id, status: 'pending', role: { slug: 'admin' } });
+    return org;
+  };
+  await assert.rejects(run(db, pending), ProviderUnavailableError);
+  assert.equal(person(db).sub_organizationId, null, 'a pending membership does not link');
+});
+
+test('one subscription per organisation, also on a retry', async () => {
+  db.subscriptions = model([]);
+  db.subscription_history = model([]);
+  db.subscription_plans = model([{ planId: 'essential' }]);
+  await finish.createStartingSubscription(db, { organizationId: 'org-1', planId: 'essential', userId: 'u-new' });
+  await finish.createStartingSubscription(db, { organizationId: 'org-1', planId: 'essential', userId: 'u-new' });
+  assert.equal(db.subscriptions.rows.length, 1);
+  assert.equal(db.subscription_history.rows.length, 1);
+});
+
+test('team invitations are sent once per organisation', async () => {
+  const provider = fakeProvider();
+  const { organization, subOrganization } = await run(db, provider);
+  const args = {
+    db, workos: provider, organization, subOrganization, user: person(db), workosUserId: 'wu-new', workosOrgId: organization.workos_org_id,
+    teamInvites: [{ email: 'a@example.test', role: 'admin' }, { email: 'b@example.test', role: 'owner' }],
+  };
+  assert.equal(await finish.sendTeamInvitationsOnce(args), 2);
+  assert.equal(await finish.sendTeamInvitationsOnce(args), 0, 'the retry sends nothing');
+  assert.equal(provider.invitations.length, 2);
+  assert.equal(db.user.rows.filter((u) => u.info?.invitedToOrganizationId === organization.id).length, 2);
 });

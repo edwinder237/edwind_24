@@ -125,14 +125,16 @@ test('five onboarding requests at the same moment create one organisation', { sk
 test('stopped before the membership: a retry finishes the same organisation', { skip }, async () => {
   const person = await newPerson('retry');
   const provider = fakeProvider({ failMemberships: 1 });
-  const first = await run(person, provider);
+  await assert.rejects(run(person, provider), (error) => error.statusCode === 503);
   let saved = await prisma.user.findUnique({ where: { id: person.id } });
   assert.equal(saved.info.onboarding.state, 'creating');
+  assert.equal(saved.sub_organizationId, null, 'not linked without the membership');
+  const [first] = await orgsOf(person);
 
   const own = await flow.findOwnOnboardingOrganization(prisma, saved);
   await flow.checkCanOnboard(prisma, saved, own);
   const second = await run(saved, provider, Date.now() + claimLib.CLAIM_STALE_MS + 1);
-  assert.equal(second.organization.id, first.organization.id);
+  assert.equal(second.organization.id, first.id);
   assert.equal((await orgsOf(person)).length, 1);
   assert.equal(provider.orgs.length, 1);
   assert.equal(await prisma.organization_memberships.count({ where: { userId: person.id } }), 1);

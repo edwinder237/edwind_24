@@ -45,6 +45,8 @@ const markerOf = (organization) => {
  */
 export async function findOwnOnboardingOrganization(db, user) {
   const record = onboardingOf(user);
+  // A finished onboarding is never continued: a new one starts afresh
+  if (record?.state === 'done') return null;
   let organization = null;
 
   if (record?.organizationId) {
@@ -94,8 +96,8 @@ export async function findOwnOnboardingOrganization(db, user) {
  * membership: their own unfinished onboarding is the only exception.
  */
 export async function checkCanOnboard(db, user, own) {
-  const record = onboardingOf(user);
-  if (record?.state === 'done') throw new ConflictError(ALREADY_MEMBER_MESSAGE);
+  // A finished onboarding alone does not refuse: a person whose organisation
+  // is gone or who left it, with no membership anywhere, may start again
   if (user.sub_organizationId && user.sub_organizationId !== own?.subOrganization?.id) {
     throw new ConflictError(ALREADY_MEMBER_MESSAGE);
   }
@@ -121,10 +123,35 @@ export async function checkProviderMemberships(workos, workosUserId, own) {
     throw new ProviderUnavailableError();
   }
   const ownProviderId = own?.organization?.workos_org_id ?? null;
-  if (memberships.some((m) => m.status !== 'inactive' && m.organizationId !== ownProviderId)) {
+  // Only an active membership elsewhere refuses; an open invitation
+  // (pending) or a past one (inactive) does not
+  if (memberships.some((m) => m.status === 'active' && m.organizationId !== ownProviderId)) {
     throw new ConflictError(ALREADY_MEMBER_MESSAGE);
   }
   return memberships;
+}
+
+/**
+ * The person's active membership in the new provider organisation: an
+ * active one is used, an inactive one reactivated, none created. A pending
+ * one is not ready yet (the caller answers 503; a retry finishes).
+ */
+async function activeMembership(workos, workosUserId, workosOrgId, step) {
+  const listed = (await workos.userManagement.listOrganizationMemberships({ userId: workosUserId }))?.data ?? [];
+  let membership = listed.find((m) => m.organizationId === workosOrgId) ?? null;
+  if (!membership) {
+    await step();
+    membership = await workos.userManagement.createOrganizationMembership({
+      userId: workosUserId,
+      organizationId: workosOrgId,
+      roleSlug: 'admin',
+    });
+  } else if (membership.status === 'inactive') {
+    await step();
+    membership = await workos.userManagement.reactivateOrganizationMembership(membership.id);
+  }
+  if (membership?.status !== 'active') throw new Error('Membership not active yet');
+  return membership;
 }
 
 /**
@@ -146,6 +173,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
   // Read again after the claim, and check what may be continued
   const { row } = await step();
   const own = await findOwnOnboardingOrganization(db, { ...user, ...row });
+  await checkCanOnboard(db, { ...user, ...row }, own);
   const name = input.organizationName.trim();
 
   // 1. The organisation at the sign-in provider (one per attempt: the key
@@ -235,21 +263,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
     console.error('Error creating default participant role:', roleCreationError.message);
   }
 
-  // 5. Link the person (only from no sub-organisation, or this one)
-  for (let attempt = 0; ; attempt += 1) {
-    const { row: current, record: currentRecord } = await step();
-    const { count } = await db.user.updateMany({
-      where: { id: user.id, updatedAt: current.updatedAt, OR: [{ sub_organizationId: null }, { sub_organizationId: subOrganization.id }] },
-      data: {
-        sub_organizationId: subOrganization.id,
-        info: { ...(current.info || {}), onboardingComplete: true, onboardedAt: new Date(now).toISOString(), onboarding: currentRecord },
-      },
-    });
-    if (count === 1) break;
-    if (attempt >= 2) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
-  }
-
-  // 6. App role in the organisation
+  // 5. App role in the organisation
   try {
     const trainingManagerRole = await db.system_roles.findUnique({ where: { slug: 'training_manager' } });
     if (trainingManagerRole) {
@@ -269,42 +283,33 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
     console.error('Error assigning app role:', roleError.message);
   }
 
-  // 7. Membership at the provider, and its row here
-  let membership = null;
-  if (workosOrgId) {
-    try {
-      const listed = (await workos.userManagement.listOrganizationMemberships({ userId: workosUserId }))?.data ?? [];
-      membership = listed.find((m) => m.organizationId === workosOrgId) ?? null;
-      if (!membership) {
-        await step();
-        membership = await workos.userManagement.createOrganizationMembership({
-          userId: workosUserId,
-          organizationId: workosOrgId,
-          roleSlug: 'admin',
-        });
-      }
-      await step();
-      await db.organization_memberships.upsert({
-        where: { userId_organizationId: { userId: user.id, organizationId: organization.id } },
-        create: {
-          workos_membership_id: membership.id,
-          userId: user.id,
-          organizationId: organization.id,
-          workos_role: membership.role?.slug || 'admin',
-          status: membership.status || 'active',
-          cached_at: new Date(now),
-        },
-        update: { workos_membership_id: membership.id, status: membership.status || 'active', cached_at: new Date(now) },
-      });
-    } catch (membershipError) {
-      if (membershipError instanceof ConflictError) throw membershipError;
-      console.error('WorkOS membership creation error:', membershipError?.message);
-      membership = null;
-    }
+  // 6. An active membership at the provider, and its row here. Without it
+  //    the person is not linked: the answer is 503 and a retry finishes it.
+  if (!workosOrgId) throw new ProviderUnavailableError();
+  let membership;
+  try {
+    membership = await activeMembership(workos, workosUserId, workosOrgId, step);
+  } catch (membershipError) {
+    if (membershipError instanceof ConflictError) throw membershipError;
+    console.error('WorkOS membership creation error:', membershipError?.message);
+    throw new ProviderUnavailableError();
   }
+  await step();
+  await db.organization_memberships.upsert({
+    where: { userId_organizationId: { userId: user.id, organizationId: organization.id } },
+    create: {
+      workos_membership_id: membership.id,
+      userId: user.id,
+      organizationId: organization.id,
+      workos_role: membership.role?.slug || 'admin',
+      status: 'active',
+      cached_at: new Date(now),
+    },
+    update: { workos_membership_id: membership.id, status: 'active', cached_at: new Date(now) },
+  });
 
-  // 8. Claims for the new membership
-  if (membership && buildClaims) {
+  // 7. Claims for the new membership
+  if (buildClaims) {
     try {
       const memberships = await workos.userManagement.listOrganizationMemberships({ userId: workosUserId });
       await buildClaims(workosUserId, memberships.data || [], []);
@@ -313,9 +318,25 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
     }
   }
 
-  // Done only when the membership at the provider exists: otherwise a retry
-  // finishes the same organisation (the provider step uses the same key)
-  if (membership) await record({ state: 'done' });
+  // 8. Link the person, only from no sub-organisation (or this one), and
+  //    mark the onboarding done in the same write
+  for (let attempt = 0; ; attempt += 1) {
+    const { row: current, record: currentRecord } = await step();
+    const { count } = await db.user.updateMany({
+      where: { id: user.id, updatedAt: current.updatedAt, OR: [{ sub_organizationId: null }, { sub_organizationId: subOrganization.id }] },
+      data: {
+        sub_organizationId: subOrganization.id,
+        info: {
+          ...(current.info || {}),
+          onboardingComplete: true,
+          onboardedAt: new Date(now).toISOString(),
+          onboarding: { ...currentRecord, state: 'done' },
+        },
+      },
+    });
+    if (count === 1) break;
+    if (attempt >= 2) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
+  }
 
   return { organization, subOrganization, workosOrgId, membership };
 }
