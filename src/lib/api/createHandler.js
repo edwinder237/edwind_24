@@ -15,10 +15,12 @@
  *   });
  *
  * Scopes:
- *   'org'    (default) — full org scoping via withOrgScope, req.db available
- *   'admin'  — admin-only via withAdminScope, req.db available
- *   'auth'   — authenticated user, org optional via withOptionalOrgScope
- *   'public' — no auth required via withPublicScope
+ *   'org'      (default) — full org scoping via withOrgScope, req.db available
+ *   'admin'    — admin-only via withAdminScope, req.db available
+ *   'auth'     — authenticated user, org optional via withOptionalOrgScope
+ *   'public'   — no auth required via withPublicScope
+ *   'platform' — platform admins only (the owner console), via withPlatformScope;
+ *                works across organizations, so there is no req.db
  */
 
 import {
@@ -28,6 +30,7 @@ import {
   withOptionalOrgScope,
   withPublicScope,
 } from '../middleware/withOrgScope.js';
+import { withPlatformScope } from '../middleware/withPlatformScope.js';
 import { asyncHandler } from '../errors/index.js';
 import { withVerifiedIdentity } from '../auth/sessionIdentity.js';
 import { createScopedDb } from './scopedDb.js';
@@ -41,7 +44,7 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
  * @param {Function} [options.PUT]    - PUT handler
  * @param {Function} [options.DELETE] - DELETE handler
  * @param {Function} [options.PATCH]  - PATCH handler
- * @param {'org'|'admin'|'auth'|'public'} [options.scope='org'] - Security scope
+ * @param {'org'|'admin'|'auth'|'public'|'platform'} [options.scope='org'] - Security scope
  * @param {boolean} [options.skipSubscriptionCheck=false] - Skip subscription status validation
  * @returns {Function} Next.js API route handler
  */
@@ -105,6 +108,9 @@ export function createHandler(options) {
       break;
     case 'public':
       wrapped = withPublicScope(wrapped);
+      break;
+    case 'platform':
+      wrapped = withPlatformScope(wrapped);
       break;
     default:
       throw new Error(`createHandler: unknown scope "${scope}"`);

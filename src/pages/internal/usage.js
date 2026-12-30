@@ -2574,7 +2574,7 @@ const InternalUsagePage = () => {
   const [geminiLoading, setGeminiLoading] = useState(true);
 
   // Check if current user is owner
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   // Fetch organizations for filter dropdown
   useEffect(() => {

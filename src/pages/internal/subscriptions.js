@@ -171,7 +171,7 @@ const InternalSubscriptionsPage = () => {
   });
 
   // Check if current user is owner
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   // Fetch subscriptions
   const fetchSubscriptions = useCallback(async () => {

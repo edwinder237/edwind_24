@@ -7,6 +7,7 @@
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
 import { cancelSubscription as cancelStripeSubscription } from '../../../../../lib/stripe/stripeService';
@@ -41,23 +42,9 @@ async function revokeUserSessions(workosUserId) {
 }
 
 export default createHandler({
-  scope: 'public',
+  scope: 'platform',
   PUT: async (req, res) => {
-    // Auth: verify owner
-    const userId = req.cookies.workos_user_id;
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    const membership = await prisma.organization_memberships.findFirst({
-      where: { userId },
-      select: { workos_role: true, organizationId: true }
-    });
-
-    if (!membership || membership.workos_role !== 'owner') {
-      return res.status(403).json({ error: 'Owner access required' });
-    }
-
+    const { userId } = req.platformAdmin;
     const { id: orgId } = req.query;
     const { isActive } = req.body;
 
@@ -79,8 +66,8 @@ export default createHandler({
       return res.status(404).json({ error: 'Organization not found' });
     }
 
-    // Prevent owner from deactivating their own org
-    if (!isActive && membership.organizationId === orgId) {
+    // Prevent a platform admin from deactivating an organization they belong to
+    if (!isActive && await isOwnOrganization(req, orgId)) {
       return res.status(400).json({ error: 'Cannot deactivate your own organization' });
     }
 

@@ -4,6 +4,7 @@
  */
 
 import { createHandler } from '../../../../../../lib/api/createHandler';
+import { asksToDeactivate } from '../../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
 
@@ -35,32 +36,15 @@ async function revokeUserSessions(workosUserId) {
   }
 }
 
-/**
- * Verify the caller is an owner. Sends error response and returns null if auth fails.
- */
-async function verifyOwner(req, res) {
-  const userId = req.cookies.workos_user_id;
-  if (!userId) {
-    res.status(401).json({ error: 'Not authenticated' });
-    return null;
-  }
-
-  const membership = await prisma.organization_memberships.findFirst({
-    where: { userId },
-    select: { workos_role: true, organizationId: true, userId: true }
-  });
-
-  if (!membership || membership.workos_role !== 'owner') {
-    res.status(403).json({ error: 'Owner access required' });
-    return null;
-  }
-  return membership;
-}
-
 // ── PUT — Edit user fields ──
-async function handlePut(req, res, membership) {
+async function handlePut(req, res) {
   const { id: orgId, userId } = req.query;
   const { firstName, lastName, isActive, sub_organizationId } = req.body;
+
+  // Prevent a platform admin from deactivating themselves
+  if (asksToDeactivate(isActive) && userId === req.platformAdmin.accountId) {
+    return res.status(400).json({ error: 'Cannot deactivate yourself' });
+  }
 
   // Verify user belongs to this org (via membership or sub-org)
   const user = await prisma.user.findUnique({
@@ -126,11 +110,11 @@ async function handlePut(req, res, membership) {
 }
 
 // ── DELETE — Hard delete user from WorkOS + DB ──
-async function handleDelete(req, res, membership) {
+async function handleDelete(req, res) {
   const { id: orgId, userId } = req.query;
 
-  // Prevent owner from deleting themselves
-  if (userId === membership.userId) {
+  // Prevent a platform admin from deleting themselves
+  if (userId === req.platformAdmin.accountId) {
     return res.status(400).json({ error: 'Cannot delete yourself' });
   }
 
@@ -200,15 +184,7 @@ async function handleDelete(req, res, membership) {
 }
 
 export default createHandler({
-  scope: 'public',
-  PUT: async (req, res) => {
-    const membership = await verifyOwner(req, res);
-    if (!membership) return;
-    return handlePut(req, res, membership);
-  },
-  DELETE: async (req, res) => {
-    const membership = await verifyOwner(req, res);
-    if (!membership) return;
-    return handleDelete(req, res, membership);
-  }
+  scope: 'platform',
+  PUT: handlePut,
+  DELETE: handleDelete
 });

@@ -375,7 +375,7 @@ const InternalSubscriptionLimitsPage = () => {
   }, []);
 
   useEffect(() => {
-    const isOwner = user?.role?.toLowerCase() === 'owner';
+    const isOwner = user?.isPlatformAdmin === true;
     if (isOwner) {
       fetchPlans();
     }
@@ -482,7 +482,7 @@ const InternalSubscriptionLimitsPage = () => {
     return limitsChanged || featuresChanged;
   };
 
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   // Loading state
   if (userLoading) {

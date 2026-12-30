@@ -67,8 +67,8 @@ const NavItem = ({ item, level }) => {
   const isAdminRole = adminRoles.includes(userRole);
 
   // Permission check
-  // Owner-only items: require exactly 'owner' role (admin does not bypass)
-  if (item.permission === 'owner' && userRole !== 'owner') {
+  // Owner-only items: platform admins only (no role opens them, admin does not bypass)
+  if (item.permission === 'owner' && user?.isPlatformAdmin !== true) {
     return null;
   }
 

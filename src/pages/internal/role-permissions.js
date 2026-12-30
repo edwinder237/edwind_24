@@ -87,7 +87,7 @@ const RolePermissionsPage = () => {
   const [expandedCategories, setExpandedCategories] = useState([]);
   const [savingCategory, setSavingCategory] = useState(null);
 
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   // Fetch all roles
   const fetchRoles = useCallback(async () => {

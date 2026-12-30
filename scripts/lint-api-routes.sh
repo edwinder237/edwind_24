@@ -68,8 +68,8 @@ while IFS= read -r file; do
   HAS_RAW_PRISMA=$(grep -c "from.*lib/prisma" "$file" 2>/dev/null || true)
 
   if [[ "$HAS_CREATE_HANDLER" -gt 0 && "$HAS_RAW_PRISMA" -gt 0 ]]; then
-    # Allow if scope is public (no req.db available)
-    HAS_PUBLIC=$(grep -c "scope.*:.*'public'" "$file" 2>/dev/null || true)
+    # Allow if scope is public or platform (no req.db available)
+    HAS_PUBLIC=$(grep -c "scope.*:.*'\(public\|platform\)'" "$file" 2>/dev/null || true)
     if [[ "$HAS_PUBLIC" -gt 0 ]]; then
       continue
     fi

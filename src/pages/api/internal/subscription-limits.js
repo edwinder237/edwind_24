@@ -6,33 +6,11 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { WorkOS } from '@workos-inc/node';
 import { PLAN_DEFINITIONS, FEATURES, RESOURCE_DISPLAY_INFO, FEATURE_CONFIG_MARKER } from '../../../lib/features/featureAccess';
 
 const VALID_FEATURE_KEYS = [...Object.keys(FEATURES), FEATURE_CONFIG_MARKER];
 
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
-
 const VALID_LIMIT_KEYS = Object.keys(RESOURCE_DISPLAY_INFO);
-
-async function verifyOwner(req) {
-  const userId = req.cookies.workos_user_id;
-  if (!userId) return { error: 'Not authenticated', status: 401 };
-
-  const user = await workos.userManagement.getUser(userId);
-  if (!user) return { error: 'User not found', status: 401 };
-
-  const membership = await prisma.organization_memberships.findFirst({
-    where: { userId: user.id },
-    select: { workos_role: true }
-  });
-
-  if (!membership || membership.workos_role !== 'owner') {
-    return { error: 'Owner access required', status: 403 };
-  }
-
-  return { user, userId };
-}
 
 async function handleGet(req, res) {
   const plans = await prisma.subscription_plans.findMany({
@@ -173,21 +151,7 @@ async function handlePut(req, res) {
 }
 
 export default createHandler({
-  scope: 'public',
-  GET: async (req, res) => {
-    const auth = await verifyOwner(req);
-    if (auth.error) {
-      return res.status(auth.status).json({ error: auth.error });
-    }
-
-    return handleGet(req, res);
-  },
-  PUT: async (req, res) => {
-    const auth = await verifyOwner(req);
-    if (auth.error) {
-      return res.status(auth.status).json({ error: auth.error });
-    }
-
-    return handlePut(req, res);
-  }
+  scope: 'platform',
+  GET: handleGet,
+  PUT: handlePut
 });

@@ -4,6 +4,7 @@
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
 import { getStripe, cancelSubscription as cancelStripeSubscription } from '../../../../../lib/stripe/stripeService';
@@ -38,30 +39,8 @@ async function revokeUserSessions(workosUserId) {
   }
 }
 
-/**
- * Verify the caller is an owner. Sends error response and returns null if auth fails.
- */
-async function verifyOwner(req, res) {
-  const userId = req.cookies.workos_user_id;
-  if (!userId) {
-    res.status(401).json({ error: 'Not authenticated' });
-    return null;
-  }
-
-  const membership = await prisma.organization_memberships.findFirst({
-    where: { userId },
-    select: { workos_role: true, organizationId: true, userId: true }
-  });
-
-  if (!membership || membership.workos_role !== 'owner') {
-    res.status(403).json({ error: 'Owner access required' });
-    return null;
-  }
-  return membership;
-}
-
 // ── GET — Full organization details ──
-async function handleGet(req, res, membership) {
+async function handleGet(req, res) {
   const { id: orgId } = req.query;
 
   const org = await prisma.organizations.findUnique({
@@ -299,7 +278,7 @@ async function handleGet(req, res, membership) {
 }
 
 // ── DELETE — Hard delete organization ──
-async function handleDelete(req, res, membership) {
+async function handleDelete(req, res) {
   const { id: orgId } = req.query;
   const { confirmTitle } = req.body;
 
@@ -322,8 +301,8 @@ async function handleDelete(req, res, membership) {
     return res.status(404).json({ error: 'Organization not found' });
   }
 
-  // Prevent owner from deleting their own org
-  if (membership.organizationId === orgId) {
+  // Prevent a platform admin from deleting an organization they belong to
+  if (await isOwnOrganization(req, orgId)) {
     return res.status(400).json({ error: 'Cannot delete your own organization' });
   }
 
@@ -429,15 +408,7 @@ async function handleDelete(req, res, membership) {
 }
 
 export default createHandler({
-  scope: 'public',
-  GET: async (req, res) => {
-    const membership = await verifyOwner(req, res);
-    if (!membership) return;
-    return handleGet(req, res, membership);
-  },
-  DELETE: async (req, res) => {
-    const membership = await verifyOwner(req, res);
-    if (!membership) return;
-    return handleDelete(req, res, membership);
-  }
+  scope: 'platform',
+  GET: handleGet,
+  DELETE: handleDelete
 });
