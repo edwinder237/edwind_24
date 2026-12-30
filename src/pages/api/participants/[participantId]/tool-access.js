@@ -1,10 +1,11 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
-import { ConflictError, ValidationError } from '../../../../lib/errors/index.js';
+import { ConflictError } from '../../../../lib/errors/index.js';
 import {
   readParticipantId,
   requireParticipant,
   readOwnOrganizationToolId,
+  readToolAccessFields,
 } from '../../../../lib/participants/toolAccessScope';
 
 export default createHandler({
@@ -34,11 +35,8 @@ async function getToolAccesses(req, res) {
 
 async function createToolAccess(req, res) {
   const participantId = readParticipantId(req.query.participantId);
-  const { tool, toolType, toolUrl, toolDescription, username, accessCode } = req.body || {};
-
-  if (!tool || !username || !accessCode) {
-    throw new ValidationError('Tool name, username, and access code are required');
-  }
+  // Strings of limited length; a link only http(s)
+  const { tool, toolType, toolUrl, toolDescription, username, accessCode } = readToolAccessFields(req.body);
 
   // The participant and the organisation tool must be the organisation's own
   await requireParticipant(prisma, req.orgContext.subOrganizationIds, participantId);
@@ -61,9 +59,9 @@ async function createToolAccess(req, res) {
   const toolAccess = await prisma.toolAccesses.create({
     data: {
       tool,
-      toolType: toolType || tool.toLowerCase(),
-      toolUrl: toolUrl || null,
-      toolDescription: toolDescription || null,
+      toolType,
+      toolUrl,
+      toolDescription,
       username,
       accessCode,
       participantId,
