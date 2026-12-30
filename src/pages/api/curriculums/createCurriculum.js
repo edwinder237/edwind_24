@@ -21,7 +21,6 @@
 import prisma from '../../../lib/prisma';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
@@ -48,36 +47,31 @@ export default createHandler({
     const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.CURRICULUMS);
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
-    // Create curriculum with automatic org scoping
-    const curriculum = await scopedCreate(orgContext, 'curriculums', {
-      title: name,
-      description: description || null,
-    });
-
-    const curriculumCourses = await Promise.all(
-      courseIds.map(courseId =>
-        prisma.curriculum_courses.create({
-          data: {
-            curriculumId: curriculum.id,
-            courseId
-          }
-        })
-      )
-    );
-
-    // Create topic relationships if provided
-    if (topicIds.length > 0) {
-      await Promise.all(
-        topicIds.map(topicId =>
-          prisma.curriculum_topics.create({
-            data: {
-              curriculumId: curriculum.id,
-              topicId
-            }
-          })
-        )
-      );
+    // The curriculum and its links are created together: all or nothing.
+    // It goes into the caller's first sub-organisation, as before.
+    if (ownIds.length === 0) {
+      throw new ValidationError('No sub-organizations available');
     }
+    const curriculum = await prisma.$transaction(async (tx) => {
+      const created = await tx.curriculums.create({
+        data: {
+          title: name,
+          description: description || null,
+          sub_organizationId: ownIds[0]
+        }
+      });
+      for (const courseId of courseIds) {
+        await tx.curriculum_courses.create({
+          data: { curriculumId: created.id, courseId }
+        });
+      }
+      for (const topicId of topicIds) {
+        await tx.curriculum_topics.create({
+          data: { curriculumId: created.id, topicId }
+        });
+      }
+      return created;
+    });
 
     const fullCurriculum = await prisma.curriculums.findUnique({
       where: { id: curriculum.id },

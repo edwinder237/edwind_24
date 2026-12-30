@@ -153,3 +153,39 @@ test('course audit history: own course only; filters are plain values', async ()
   assert.equal((await call('auditHistory', 'GET', { query: { courseId: '20' } })).statusCode, 404);
   assert.equal((await call('auditHistory', 'GET', { query: { courseId: '10abc' } })).statusCode, 400);
 });
+
+// ---------- review follow-ups ----------
+
+test('updateCurriculum: a failing step leaves the old links; nothing half-saved', async () => {
+  db.curriculum_courses.rows.push({ id: 1, curriculumId: 50, courseId: 10 });
+  db.curriculum_topics.rows.push({ id: 1, curriculumId: 50, topicId: 7 });
+  const create = db.curriculum_courses.create;
+  let calls = 0;
+  db.curriculum_courses.create = async (args) => {
+    calls += 1;
+    if (calls === 2) throw new Error('stopped');
+    return create(args);
+  };
+  await assert.rejects(call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Renamed', selectedCourses: [11, 10], selectedTopicIds: [] } }), /stopped/);
+  assert.deepEqual(db.curriculum_courses.rows.map((l) => l.courseId), [10], 'old course links kept');
+  assert.deepEqual(db.curriculum_topics.rows.map((l) => l.topicId), [7], 'old topic links kept');
+  assert.equal(row('curriculums', 50).title, 'Own', 'name unchanged');
+});
+
+test('createCurriculum: a failing step leaves no curriculum and no links', async () => {
+  db.curriculum_topics.create = async () => { throw new Error('stopped'); };
+  await assert.rejects(call('createCurriculum', 'POST', { body: { name: 'New', selectedCourses: [10], selectedTopicIds: [7] } }), /stopped/);
+  assert.equal(db.curriculums.rows.length, 2, 'no curriculum created');
+  assert.equal(db.curriculum_courses.rows.length, 0, 'no link created');
+});
+
+test('updateCurriculum: a kept course of another organisation is answered by its id only', async () => {
+  db.curriculum_courses.rows.push({ id: 1, curriculumId: 50, courseId: 20 });
+  const res = await call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Own', selectedCourses: [20, 10] } });
+  assert.equal(res.statusCode, 200);
+  const byId = Object.fromEntries(res.body.curriculum.courses.map((c) => [c.id, c]));
+  assert.deepEqual(byId[20], { id: 20, modules: [] });
+  assert.equal(byId[10].title, 'Own');
+  assert.equal(byId[10].sub_organizationId, undefined, 'owner field not answered');
+  assert.ok(!JSON.stringify(res.body).includes('"Other"'), 'no title of the other organisation\'s course anywhere');
+});
