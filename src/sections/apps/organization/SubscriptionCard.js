@@ -100,7 +100,8 @@ const SubscriptionCard = () => {
         // Now fetch the full subscription data and payment method
         await Promise.all([fetchSubscription(), fetchPaymentMethod(), fetchInvoices()]);
         if (showAlert) {
-          alert(`Synced successfully! Current plan: ${syncResponse.data.subscription?.plan?.name || 'Unknown'}`);
+          const note = syncResponse.data.message ? `\n${syncResponse.data.message}` : '';
+          alert(`Synced successfully! Current plan: ${syncResponse.data.subscription?.plan?.name || 'Unknown'}${note}`);
         }
       } else {
         await Promise.all([fetchSubscription(), fetchPaymentMethod()]);

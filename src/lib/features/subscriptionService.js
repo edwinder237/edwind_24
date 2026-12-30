@@ -10,7 +10,7 @@
 import prisma from '../prisma.js';
 import { PLAN_IDS, RESOURCES, hasResourceCapacity } from './featureAccess';
 import { getStripe, getPlanFromPriceId } from '../stripe/stripeService.js';
-import { scheduledCancellation } from '../stripe/stripeShapes.js';
+import { periodToStore, scheduledCancellation } from '../stripe/stripeShapes.js';
 import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart as startOfMonth } from '../usage/emailCount.js';
 import { reserveEmailSend as reserveEmailSendIn } from '../usage/emailUsage.js';
 
@@ -86,12 +86,7 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
             status: stripeSub.status,
             cancelAt: scheduledCancellation(stripeSub),
             ...(plan && { planId: plan.planId }),
-            ...(stripeSub.current_period_start && {
-              currentPeriodStart: new Date(stripeSub.current_period_start * 1000)
-            }),
-            ...(stripeSub.current_period_end && {
-              currentPeriodEnd: new Date(stripeSub.current_period_end * 1000)
-            }),
+            ...periodToStore(stripeSub),
             ...(stripeSub.trial_start && { trialStart: new Date(stripeSub.trial_start * 1000) }),
             ...(stripeSub.trial_end && { trialEnd: new Date(stripeSub.trial_end * 1000) }),
             // Clear trialEnd if Stripe says no trial (trial already ended)

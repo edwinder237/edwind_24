@@ -19,6 +19,9 @@ const REACTIVATED = 'reactivated';
 /** Stripe errors after which the change may or may not have been made. */
 const UNCERTAIN_ERRORS = ['StripeConnectionError', 'StripeAPIError'];
 
+/** How often a save starts over when the row keeps changing. */
+const MAX_SAVE_ATTEMPTS = 3;
+
 const TRY_AGAIN = 'You can safely try again in a moment.';
 
 function answer(status, body) {
@@ -75,54 +78,85 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
   }
 
   /**
-   * Stores the date and the history entry together. A repeat writes no second
-   * entry: one is added when this request made the change at Stripe, or when
-   * the latest entry does not say so yet (an earlier save failed).
+   * Writes the date, and the history entry when one is given, together. Writes
+   * nothing and returns false when the row is no longer the one that was read.
    */
-  async function save(row, cancelAt, { eventType, changedAtStripe, reason, userId }) {
-    await db.$transaction(async tx => {
+  async function writeOnce(row, cancelAt, entry) {
+    return db.$transaction(async tx => {
       const written = await tx.subscriptions.updateMany({
-        where: { id: row.id, organizationId: row.organizationId, stripeSubscriptionId: row.stripeSubscriptionId },
+        where: {
+          id: row.id,
+          organizationId: row.organizationId,
+          stripeSubscriptionId: row.stripeSubscriptionId,
+          updatedAt: row.updatedAt
+        },
         data: { cancelAt }
       });
-      if (written.count !== 1) throw new Error('row_changed_meanwhile');
+      if (written.count !== 1) return false;
+      if (!entry) return true;
 
+      // A repeat writes no second entry: one is added when this request made the change at
+      // Stripe, or when the latest entry does not say so yet (an earlier save failed)
       const latest = await tx.subscription_history.findFirst({
         where: { subscriptionId: row.id, eventType: { in: [SCHEDULED, REACTIVATED] } },
         orderBy: { id: 'desc' }
       });
-      if (!changedAtStripe && latest?.eventType === eventType) return;
+      if (!entry.changedAtStripe && latest?.eventType === entry.eventType) return true;
 
       await tx.subscription_history.create({
         data: {
           subscriptionId: row.id,
-          eventType,
+          eventType: entry.eventType,
           fromPlanId: row.planId,
           toPlanId: row.planId,
           // Scheduling an end, or taking it back, does not change the status
           fromStatus: row.status,
           toStatus: row.status,
-          reason,
-          changedBy: userId,
+          reason: entry.reason,
+          changedBy: entry.userId,
           changedByRole: 'admin',
           metadata: { cancelAt: cancelAt ? cancelAt.toISOString() : null }
         }
       });
+      return true;
     });
   }
 
-  async function trySave(...args) {
+  /**
+   * Stores what Stripe holds. When the row was changed since it was read (a
+   * second request, or the webhook), the row and Stripe are read again and
+   * that is stored instead, so an older answer never replaces a newer one.
+   *
+   * The history entry is written only while Stripe still holds what this
+   * request asked for.
+   *
+   * @returns {Promise<{ saved: boolean, cancelAt?: Date|null }>} cancelAt as stored
+   */
+  async function save(firstRow, firstCancelAt, entry) {
+    let row = firstRow;
+    let cancelAt = firstCancelAt;
     try {
-      await save(...args);
-      return true;
+      for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt += 1) {
+        const asRequested = Boolean(cancelAt) === (entry.eventType === SCHEDULED);
+        if (await writeOnce(row, cancelAt, asRequested ? entry : null)) return { saved: true, cancelAt };
+
+        // The row first, then Stripe: a change after this read shows up as a changed row again
+        row = await db.subscriptions.findUnique({ where: { organizationId: firstRow.organizationId } });
+        if (row?.stripeSubscriptionId !== firstRow.stripeSubscriptionId) break;
+        const subscription = await stripeSubscriptions.retrieve(row.stripeSubscriptionId);
+        if (ENDED_SUBSCRIPTION_STATUSES.includes(subscription.status)) break;
+        cancelAt = scheduledCancellation(subscription);
+      }
+      console.error('Subscription change accepted by Stripe but not saved: row changed meanwhile');
     } catch (error) {
       console.error('Subscription change accepted by Stripe but not saved:', error?.code || error?.name || 'unknown');
-      return false;
     }
+    return { saved: false };
   }
 
   /**
-   * Ends the subscription with its current billing period.
+   * Ends the subscription with its current billing period, or leaves an end
+   * already set at Stripe as it is; the answer names the date.
    *
    * @param {{ organizationId: string, userId: string }} request
    * @returns {Promise<{ status: number, body: Object }>}
@@ -150,7 +184,7 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
       return answer(502, { message: `Stripe did not confirm the cancellation. ${TRY_AGAIN}` });
     }
 
-    const saved = await trySave(row, cancelAt, {
+    const result = await save(row, cancelAt, {
       eventType: SCHEDULED,
       changedAtStripe: !alreadyScheduled,
       reason: 'User requested cancellation',
@@ -158,14 +192,17 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
     });
     onOrganizationChanged?.(organizationId);
 
-    if (!saved) {
+    if (!result.saved) {
       return answer(500, {
         stripeUpdated: true,
         cancelAt,
         message: `Your subscription will end on ${dateText(cancelAt)}: Stripe has accepted the cancellation, but we could not save it here. ${TRY_AGAIN}`
       });
     }
-    return answer(200, { message: 'Subscription will be cancelled at the end of the billing period', cancelAt });
+    if (!result.cancelAt) {
+      return answer(409, { message: 'The subscription was reactivated at the same moment, so it will continue.' });
+    }
+    return answer(200, { message: `Subscription will be cancelled on ${dateText(result.cancelAt)}`, cancelAt: result.cancelAt });
   }
 
   /**
@@ -205,7 +242,7 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
       }
     }
 
-    const saved = await trySave(row, null, {
+    const result = await save(row, null, {
       eventType: REACTIVATED,
       changedAtStripe: scheduled,
       reason: 'User reactivated subscription',
@@ -213,10 +250,15 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
     });
     onOrganizationChanged?.(organizationId);
 
-    if (!saved) {
+    if (!result.saved) {
       return answer(500, {
         stripeUpdated: true,
         message: `Your subscription will continue: Stripe has accepted the reactivation, but we could not save it here. ${TRY_AGAIN}`
+      });
+    }
+    if (result.cancelAt) {
+      return answer(409, {
+        message: `The subscription was cancelled at the same moment, so it will end on ${dateText(result.cancelAt)}.`
       });
     }
     return answer(200, { message: 'Subscription reactivated successfully' });

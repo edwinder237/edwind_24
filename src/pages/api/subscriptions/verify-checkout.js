@@ -2,7 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { getStripe, getPlanFromPriceId } from '../../../lib/stripe/stripeService.js';
 import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
 import prisma from '../../../lib/prisma.js';
-import { scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
+import { periodToStore, scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
 
 export default createHandler({
   scope: 'public',
@@ -45,41 +45,36 @@ export default createHandler({
       const priceId = item?.price?.id;
       const plan = await getPlanFromPriceId(priceId);
 
-      const periodStart = sub.current_period_start ?? item?.current_period_start;
-      const periodEnd = sub.current_period_end ?? item?.current_period_end;
-      const currentPeriodStart = periodStart ? new Date(periodStart * 1000) : new Date();
-      const currentPeriodEnd = periodEnd ? new Date(periodEnd * 1000) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+      // The billing period as Stripe gives it; a missing date is never made up
+      const periodDates = periodToStore(sub);
+      const data = {
+        stripeCustomerId,
+        stripeSubscriptionId,
+        stripeProductId: item?.price?.product,
+        stripePriceId: priceId,
+        planId: plan?.planId || 'professional',
+        status: sub.status,
+        ...periodDates,
+        cancelAt: scheduledCancellation(sub),
+        trialStart: sub.trial_start ? new Date(sub.trial_start * 1000) : null,
+        trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null
+      };
 
-      await prisma.subscriptions.upsert({
-        where: { organizationId },
-        create: {
-          organizationId,
-          stripeCustomerId,
-          stripeSubscriptionId,
-          stripeProductId: item?.price?.product,
-          stripePriceId: priceId,
-          planId: plan?.planId || 'professional',
-          status: sub.status,
-          currentPeriodStart,
-          currentPeriodEnd,
-          cancelAt: scheduledCancellation(sub),
-          trialStart: sub.trial_start ? new Date(sub.trial_start * 1000) : null,
-          trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null
-        },
-        update: {
-          stripeCustomerId,
-          stripeSubscriptionId,
-          stripeProductId: item?.price?.product,
-          stripePriceId: priceId,
-          planId: plan?.planId || 'professional',
-          status: sub.status,
-          currentPeriodStart,
-          currentPeriodEnd,
-          cancelAt: scheduledCancellation(sub),
-          trialStart: sub.trial_start ? new Date(sub.trial_start * 1000) : null,
-          trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null
-        }
-      });
+      if (periodDates.currentPeriodStart && periodDates.currentPeriodEnd) {
+        await prisma.subscriptions.upsert({
+          where: { organizationId },
+          create: { organizationId, ...data },
+          update: data
+        });
+      } else {
+        // An organization's stored dates stay; without a stored subscription there is nothing to keep them in
+        const updated = await prisma.subscriptions.updateMany({ where: { organizationId }, data });
+        console.error(
+          updated.count > 0
+            ? '[VERIFY] Stripe gave no complete billing period: the stored dates were kept'
+            : '[VERIFY] Stripe gave no complete billing period: the subscription was not saved'
+        );
+      }
 
       invalidateSubscriptionCache(organizationId);
 

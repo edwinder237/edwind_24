@@ -255,7 +255,110 @@ test('a stored date counts as scheduled only on a live row', () => {
   assert.equal(rowIsScheduledToEnd(null), false);
 });
 
+test('cancelling when an end is already set at Stripe keeps that date and names it', async () => {
+  const { service, state, stripe } = setup({ stripe: { cancel_at: 1772323200 } }); // 2026-03-01, a month after the period
+  const { status, body } = await service.schedule(WHO);
+  assert.equal(status, 200);
+  assert.equal(body.message, 'Subscription will be cancelled on 2026-03-01');
+  assert.deepEqual(body.cancelAt, new Date(1772323200 * 1000));
+  assert.deepEqual(state.rows[0].cancelAt, body.cancelAt);
+  assert.equal(stripe.updates.length, 0);
+});
+
+test('Stripe answers without making the change: nothing is stored or claimed', async () => {
+  const cancel = setup();
+  cancel.stripe.api.update = async () => structuredClone(cancel.stripe.subscription);
+  const cancelled = await cancel.service.schedule(WHO);
+  assert.equal(cancelled.status, 502);
+  assert.match(cancelled.body.message, /did not confirm the cancellation/);
+  assert.equal(cancel.state.rows[0].cancelAt, null);
+  assert.equal(cancel.state.history.length, 0);
+
+  const undo = setup({ row: { cancelAt: END }, stripe: { cancel_at: PERIOD_END, cancel_at_period_end: true } });
+  undo.stripe.api.update = async () => structuredClone(undo.stripe.subscription);
+  const undone = await undo.service.undo(WHO);
+  assert.equal(undone.status, 502);
+  assert.match(undone.body.message, /did not confirm the reactivation/);
+  assert.deepEqual(undo.state.rows[0].cancelAt, END);
+  assert.equal(undo.state.history.length, 0);
+});
+
+// Runs `meanwhile` once, after the first request's change at Stripe and before it stores anything
+function interrupt(stripe, meanwhile) {
+  const update = stripe.api.update;
+  stripe.api.update = async (...args) => {
+    stripe.api.update = update;
+    const answer = await update(...args);
+    await meanwhile();
+    return answer;
+  };
+}
+
+test('a cancel overtaken by a reactivate stores the newer state, and the other way round', async () => {
+  const first = setup();
+  interrupt(first.stripe, async () => assert.equal((await first.service.undo({ ...WHO, userId: 'user-2' })).status, 200));
+  first.state.rows[0].cancelAt = END; // so that the second person has something to take back
+  const cancelled = await first.service.schedule(WHO);
+  assert.equal(cancelled.status, 409);
+  assert.match(cancelled.body.message, /reactivated at the same moment, so it will continue/);
+  assert.equal(first.state.rows[0].cancelAt, null);
+  assert.deepEqual(first.state.history.map(entry => [entry.eventType, entry.changedBy]), [['reactivated', 'user-2']]);
+
+  const second = setup({ row: { cancelAt: END }, stripe: { cancel_at: PERIOD_END, cancel_at_period_end: true } });
+  interrupt(second.stripe, async () => assert.equal((await second.service.schedule({ ...WHO, userId: 'user-2' })).status, 200));
+  const undone = await second.service.undo(WHO);
+  assert.equal(undone.status, 409);
+  assert.match(undone.body.message, /cancelled at the same moment, so it will end on 2026-02-01/);
+  assert.deepEqual(second.state.rows[0].cancelAt, END);
+  assert.deepEqual(second.state.history.map(entry => entry.changedBy), ['user-2']);
+});
+
+test('a row changed for another reason is read again and the request still succeeds', async () => {
+  const { service, state, stripe } = setup();
+  interrupt(stripe, async () => { Object.assign(state.rows[0], { status: 'past_due', updatedAt: new Date('2026-01-05T00:00:00Z') }); });
+  assert.equal((await service.schedule(WHO)).status, 200);
+  assert.deepEqual(state.rows[0].cancelAt, END);
+  assert.equal(state.history.length, 1);
+  assert.equal(state.history[0].fromStatus, 'past_due');
+});
+
+test('a row that now holds another subscription, or one that ended, is left alone', async () => {
+  const replaced = setup();
+  interrupt(replaced.stripe, async () => { Object.assign(replaced.state.rows[0], { stripeSubscriptionId: 'sub_new', updatedAt: new Date('2026-01-05T00:00:00Z') }); });
+  const { result } = await quiet(() => replaced.service.schedule(WHO));
+  assert.equal(result.status, 500);
+  assert.equal(replaced.state.rows[0].cancelAt, null);
+
+  const ended = setup();
+  interrupt(ended.stripe, async () => {
+    ended.stripe.subscription.status = 'canceled';
+    ended.state.rows[0].updatedAt = new Date('2026-01-05T00:00:00Z');
+  });
+  assert.equal((await quiet(() => ended.service.schedule(WHO))).result.status, 500);
+  assert.equal(ended.state.rows[0].cancelAt, null);
+  assert.equal((await ended.service.schedule(WHO)).status, 409);
+});
+
+test('a row that never stops changing ends in an honest answer, not in a loop', async () => {
+  const { service, state, stripe } = setup();
+  const retrieve = stripe.api.retrieve;
+  let reads = 0;
+  stripe.api.retrieve = async id => {
+    reads += 1;
+    state.rows[0] = { ...state.rows[0], updatedAt: new Date(Date.UTC(2026, 0, 10) + reads * 1000) };
+    return retrieve(id);
+  };
+  const { result } = await quiet(() => service.schedule(WHO));
+  assert.equal(result.status, 500);
+  assert.equal(result.body.stripeUpdated, true);
+  assert.ok(reads <= 4);
+  assert.equal(state.history.length, 0);
+});
+
 test('scheduledCancellation reads the date, then the period, else nothing', () => {
+  assert.deepEqual(scheduledCancellation(stripeSubscription({ cancel_at_period_end: true })), END);
+  assert.equal(scheduledCancellation({ cancel_at_period_end: true }), null);
+  assert.equal(scheduledCancellation(stripeSubscription({ cancel_at_period_end: 'yes' })), null);
   assert.deepEqual(scheduledCancellation(stripeSubscription({ cancel_at: 1767225600 })), new Date(1767225600 * 1000));
   assert.equal(scheduledCancellation(stripeSubscription({ cancel_at_period_end: false })), null);
   assert.equal(scheduledCancellation(null), null);

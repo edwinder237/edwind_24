@@ -17,10 +17,13 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
       return (actual ?? null) === (value ?? null);
     });
 
+  const copyOf = row => (row ? { ...row } : null);
+
   const api = {
     subscriptions: {
-      findFirst: async ({ where }) => state.rows.find(row => matches(row, where)) || null,
-      findUnique: async ({ where }) => state.rows.find(row => matches(row, where)) || null,
+      // A read gives a copy, as a database does: later changes do not show in it
+      findFirst: async ({ where }) => copyOf(state.rows.find(row => matches(row, where))),
+      findUnique: async ({ where }) => copyOf(state.rows.find(row => matches(row, where))),
       updateMany: async ({ where, data }) => {
         if (state.failNextWrite) {
           const error = state.failNextWrite;
