@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
+import { NEW_SIGNUPS_PAUSED } from '../lib/signup/signupPause';
 import Image from 'next/legacy/image';
 
 // material-ui
@@ -306,6 +307,13 @@ const OnboardingPage = () => {
         <CircularProgress />
       </Box>
     );
+  }
+
+  // While new sign-ups are paused, someone without an organisation sees a
+  // notice instead of the form. People who already have one (payment step,
+  // return from checkout, welcome) keep the page as it was.
+  if (NEW_SIGNUPS_PAUSED && !alreadyOnboarded && !showWelcome && checkout !== 'success') {
+    return <OnboardingPausedNotice />;
   }
 
   // Show payment step for users who onboarded but haven't completed payment
@@ -967,6 +975,18 @@ const OnboardingPage = () => {
     </Box>
   );
 };
+
+// While new sign-ups are paused, a short notice replaces the form
+const OnboardingPausedNotice = () => (
+  <Container maxWidth="sm" sx={{ py: { xs: 8, md: 12 } }}>
+    <Typography variant="h3" component="h1" gutterBottom>
+      New sign-ups are paused for a short while
+    </Typography>
+    <Typography variant="body1" color="text.secondary">
+      Creating a new organisation is not possible right now. Please try again later.
+    </Typography>
+  </Container>
+);
 
 OnboardingPage.getLayout = function getLayout(page) {
   return <Layout variant="landing">{page}</Layout>;

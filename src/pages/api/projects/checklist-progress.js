@@ -16,6 +16,7 @@
 import prisma from "../../../lib/prisma";
 import { Prisma } from "@prisma/client";
 import { createHandler } from '../../../lib/api/createHandler';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -40,11 +41,14 @@ async function handleGet(req, res) {
   try {
     // OPTIMIZATION 2: Use select to reduce payload size
     // Only fetch fields that are actually needed for the response
+    const ownContent = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
     const project = await prisma.projects.findUnique({
       where: { id: parseInt(projectId) },
       select: {
         id: true,
+        // Only curriculums and courses of the caller's organization
         project_curriculums: {
+          where: { curriculum: ownContent },
           select: {
             curriculum: {
               select: {
@@ -60,6 +64,7 @@ async function handleGet(req, res) {
                   }
                 },
                 curriculum_courses: {
+                  where: { course: ownContent },
                   select: {
                     course: {
                       select: {
@@ -346,6 +351,25 @@ async function handlePost(req, res) {
     throw new NotFoundError('Project not found');
   }
 
+  // The checklist item must belong to a course or a curriculum of the caller's organization
+  const subOrganizationIds = readSubOrganizationIds(orgContext);
+  const itemId = toRecordId(checklistItemId);
+  const ownItem = itemId === null || !subOrganizationIds
+    ? null
+    : itemType === 'curriculum'
+      ? await prisma.curriculum_checklist_items.findFirst({
+          where: { id: itemId, curriculum: { sub_organizationId: { in: subOrganizationIds } } },
+          select: { id: true }
+        })
+      : await prisma.course_checklist_items.findFirst({
+          where: { id: itemId, course: { sub_organizationId: { in: subOrganizationIds } } },
+          select: { id: true }
+        });
+
+  if (!ownItem) {
+    throw new NotFoundError('Checklist item not found');
+  }
+
   try {
     let progress;
 
@@ -438,9 +462,27 @@ async function handlePut(req, res) {
     return res.status(400).json({ message: 'Progress ID is required' });
   }
 
+  // The progress record must belong to a project of the caller's organization
+  const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+  const progressId = toRecordId(id);
+  const ownProgress = progressId === null || !subOrganizationIds
+    ? null
+    : await prisma.project_course_checklist_progress.findFirst({
+        where: {
+          id: progressId,
+          project: { sub_organizationId: { in: subOrganizationIds } },
+          checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
+        },
+        select: { id: true }
+      });
+
+  if (!ownProgress) {
+    return res.status(404).json({ message: 'Progress record not found' });
+  }
+
   try {
     const progress = await prisma.project_course_checklist_progress.update({
-      where: { id: parseInt(id) },
+      where: { id: ownProgress.id },
       data: {
         completed: completed || false,
         completedAt: completed ? new Date() : null,
@@ -479,9 +521,27 @@ async function handleDelete(req, res) {
     return res.status(400).json({ message: 'Progress ID is required' });
   }
 
+  // The progress record must belong to a project of the caller's organization
+  const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+  const progressId = toRecordId(id);
+  const ownProgress = progressId === null || !subOrganizationIds
+    ? null
+    : await prisma.project_course_checklist_progress.findFirst({
+        where: {
+          id: progressId,
+          project: { sub_organizationId: { in: subOrganizationIds } },
+          checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
+        },
+        select: { id: true }
+      });
+
+  if (!ownProgress) {
+    return res.status(404).json({ message: 'Progress record not found' });
+  }
+
   try {
     await prisma.project_course_checklist_progress.delete({
-      where: { id: parseInt(id) }
+      where: { id: ownProgress.id }
     });
 
     return res.status(200).json({

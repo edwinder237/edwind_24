@@ -79,8 +79,8 @@ test('every API route is reached through the session check', () => {
     // Adds CORS headers, then calls a handler made by createHandler. It reads no cookies itself (checked below).
     'src/pages/api/contact.js': /const innerHandler = createHandler\(\{[\s\S]*return innerHandler\(req, res\);/
   };
-  // Not a route: holds query text only and exports no handler.
-  const notRoutes = new Set(['src/pages/api/projects/queries.js']);
+  // Files under src/pages/api that are not routes (export no handler). None today.
+  const notRoutes = new Set();
 
   assert.ok(apiRoutes.length > 250, 'expected to find the API routes');
   assert.ok(!/cookie/i.test(read('src/pages/api/contact.js')), 'contact.js must not read cookies outside createHandler');

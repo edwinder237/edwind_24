@@ -1,29 +1,20 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { readNumericId, requireEnrolment } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
-    const { projectParticipantId } = req.query;
+    const enrolmentId = readNumericId(req.query.projectParticipantId, 'project participant ID');
 
-    if (!projectParticipantId) {
-      return res.status(400).json({ message: 'Project participant ID is required' });
-    }
-
-    const participantId = parseInt(projectParticipantId, 10);
-    if (isNaN(participantId)) {
-      return res.status(400).json({ message: 'Invalid project participant ID' });
-    }
+    // The enrolment must be in one of the organisation's own projects
+    await requireEnrolment(prisma, req.orgContext.subOrganizationIds, enrolmentId);
 
     const participant = await prisma.project_participants.findUnique({
-      where: { id: participantId },
+      where: { id: enrolmentId },
       select: { note: true }
     });
 
-    if (!participant) {
-      return res.status(404).json({ message: 'Participant not found' });
-    }
-
-    return res.status(200).json({ note: participant.note });
+    return res.status(200).json({ note: participant?.note ?? null });
   }
 });

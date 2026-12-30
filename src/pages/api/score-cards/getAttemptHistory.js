@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
+import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', GET: async (req, res) => {
   const { assessmentId, participantId } = req.query;
@@ -11,9 +13,29 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       });
     }
 
-    // Get assessment details
-    const assessment = await prisma.course_assessments.findUnique({
-      where: { id: parseInt(assessmentId) },
+    // The enrolment must be in a project of the caller's organization
+    const participant = await requireEnrollee(req, participantId, {
+      include: {
+        participant: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true
+          }
+        },
+        project: {
+          select: {
+            id: true,
+            title: true,
+            cuid: true
+          }
+        }
+      }
+    });
+
+    // The assessment must belong to a course of the caller's organization
+    const assessment = await requireAssessment(req, assessmentId, {
       include: {
         course: {
           select: {
@@ -25,26 +47,18 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       }
     });
 
-    if (!assessment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found'
-      });
-    }
-
     // Get all attempts for this participant
     const attempts = await prisma.participant_assessment_scores.findMany({
       where: {
-        courseAssessmentId: parseInt(assessmentId),
-        participantId: parseInt(participantId)
+        courseAssessmentId: assessment.id,
+        participantId: participant.id
       },
       include: {
         instructor: {
           select: {
             id: true,
             firstName: true,
-            lastName: true,
-            email: true
+            lastName: true
           }
         }
       },
@@ -83,34 +97,12 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
         : 'unlimited'
     };
 
-    // Get participant details
-    const participant = await prisma.project_participants.findUnique({
-      where: { id: parseInt(participantId) },
-      include: {
-        participant: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true
-          }
-        },
-        project: {
-          select: {
-            id: true,
-            title: true,
-            cuid: true
-          }
-        }
-      }
-    });
-
     res.status(200).json({
       success: true,
-      assessment,
-      participant,
-      attempts,
-      statistics
+      assessment: withoutRecorderIds(assessment),
+      participant: withoutRecorderIds(participant),
+      attempts: withoutRecorderIds(attempts),
+      statistics: withoutRecorderIds(statistics)
     });
 }
 });

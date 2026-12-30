@@ -22,21 +22,23 @@
 import prisma from '../../../lib/prisma';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { readOwnCourseIds, readOwnTopicIds, courseForAnswer } from '../../../lib/learning/ownLists';
 
 export default createHandler({
   scope: 'org',
   PUT: async (req, res) => {
     const { orgContext } = req;
 
-    const { id, name, description, difficulty, estimatedDuration, selectedCourses, selectedTopicIds } = req.body;
+    const { id, name, description, difficulty, estimatedDuration, selectedCourses, selectedTopicIds } = req.body || {};
 
     if (!id || !name || !selectedCourses || selectedCourses.length === 0) {
       throw new ValidationError('ID, name and at least one course are required');
     }
 
-    const curriculumId = parseInt(id);
+    const curriculumId = readId(id, 'curriculum');
 
     // Verify curriculum ownership
     const curriculumOwnership = await scopedFindUnique(orgContext, 'curriculums', {
@@ -47,52 +49,48 @@ export default createHandler({
       throw new NotFoundError('Curriculum not found');
     }
 
-    // Update curriculum basic info with org scoping
-    const updatedCurriculum = await scopedUpdate(orgContext, 'curriculums', {
-      where: { id: curriculumId },
-      data: {
-        title: name,
-        description: description || null,
-        updatedAt: new Date()
-      }
-    });
+    // Every course and topic must be the organisation's own, before anything is changed
+    const ownIds = subOrgIdsOf(orgContext);
+    const linkedCourses = await prisma.curriculum_courses.findMany({ where: { curriculumId }, select: { courseId: true } });
+    const courseIds = await readOwnCourseIds(prisma, ownIds, selectedCourses, linkedCourses.map((link) => link.courseId));
+    const topicIds = selectedTopicIds !== undefined && selectedTopicIds !== null
+      ? await readOwnTopicIds(prisma, ownIds, selectedTopicIds)
+      : undefined;
 
-    // Delete existing course relationships
-    await prisma.curriculum_courses.deleteMany({
-      where: { curriculumId }
-    });
-
-    // Create new course relationships
-    const curriculumCourses = await Promise.all(
-      selectedCourses.map(courseId =>
-        prisma.curriculum_courses.create({
-          data: {
-            curriculumId,
-            courseId: parseInt(courseId)
-          }
-        })
-      )
-    );
-
-    // Update topic relationships if provided
-    if (selectedTopicIds !== undefined) {
-      await prisma.curriculum_topics.deleteMany({
-        where: { curriculumId }
+    // Basic info, course links and topic links change together: if a step
+    // fails, the curriculum keeps its old links
+    await prisma.$transaction(async (tx) => {
+      await tx.curriculums.update({
+        where: { id: curriculumId },
+        data: {
+          title: name,
+          description: description || null,
+          updatedAt: new Date()
+        }
       });
 
-      if (selectedTopicIds.length > 0) {
-        await Promise.all(
-          selectedTopicIds.map(topicId =>
-            prisma.curriculum_topics.create({
-              data: {
-                curriculumId,
-                topicId: parseInt(topicId)
-              }
-            })
-          )
-        );
+      // Replace the course relationships
+      await tx.curriculum_courses.deleteMany({
+        where: { curriculumId }
+      });
+      // One statement per list, in the list's order, so a long list stays
+      // well inside the transaction's time limit
+      await tx.curriculum_courses.createMany({
+        data: courseIds.map((courseId) => ({ curriculumId, courseId }))
+      });
+
+      // Replace the topic relationships if provided
+      if (topicIds !== undefined) {
+        await tx.curriculum_topics.deleteMany({
+          where: { curriculumId }
+        });
+        if (topicIds.length > 0) {
+          await tx.curriculum_topics.createMany({
+            data: topicIds.map((topicId) => ({ curriculumId, topicId }))
+          });
+        }
       }
-    }
+    });
 
     // Fetch the complete updated curriculum with courses
     const fullCurriculum = await prisma.curriculums.findUnique({
@@ -107,6 +105,7 @@ export default createHandler({
                 summary: true,
                 level: true,
                 courseStatus: true,
+                sub_organizationId: true,
                 modules: {
                   include: {
                     activities: {
@@ -135,16 +134,20 @@ export default createHandler({
       }
     });
 
+    // A kept course of another organisation is answered by its id only
+    const courses = fullCurriculum.curriculum_courses.map((cc) => courseForAnswer(cc.course, ownIds));
+
     const formattedCurriculum = {
       ...fullCurriculum,
+      curriculum_courses: fullCurriculum.curriculum_courses.map((cc, i) => ({ ...cc, course: courses[i] })),
       difficulty,
       estimatedDuration: parseInt(estimatedDuration) || null,
-      courses: fullCurriculum.curriculum_courses.map(cc => cc.course),
+      courses,
       topics: fullCurriculum.curriculum_topics.map(ct => ct.topic),
       topicCount: fullCurriculum.curriculum_topics.length,
       courseCount: fullCurriculum.curriculum_courses.length,
-      totalDuration: fullCurriculum.curriculum_courses.reduce((sum, cc) => {
-        return sum + calculateCourseDurationFromModules(cc.course.modules);
+      totalDuration: courses.reduce((sum, course) => {
+        return sum + calculateCourseDurationFromModules(course.modules);
       }, 0)
     };
 

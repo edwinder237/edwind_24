@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import prisma from "../../../lib/prisma";
 
 export default createHandler({
@@ -10,9 +11,12 @@ export default createHandler({
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
+    // The project must be one of the caller's organization
+    const { id: verifiedProjectId } = await requireProject(req, projectId, { select: { id: true } });
+
     // Get the project to find the sub_organizationId
     const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+      where: { id: verifiedProjectId },
       select: { sub_organizationId: true }
     });
 

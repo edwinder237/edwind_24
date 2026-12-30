@@ -1,5 +1,6 @@
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { subOrgIdsOf, trainingPlanWhere } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -13,18 +14,17 @@ export default createHandler({
       });
     }
 
-    // Fetch training plans associated with the project or its curriculums
-    const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+    // Training plans of the project or its curriculums: the organization's own project,
+    // and only the plans it may read
+    const readablePlans = { ...trainingPlanWhere(subOrgIdsOf(req.orgContext)), status: { in: ['active', 'draft'] } };
+    const project = await requireProject(req, projectId, {
       include: {
         project_curriculums: {
           include: {
             curriculum: {
               include: {
                 training_plans: {
-                  where: {
-                    status: { in: ['active', 'draft'] }
-                  },
+                  where: readablePlans,
                   include: {
                     days: {
                       include: {
@@ -44,9 +44,7 @@ export default createHandler({
           }
         },
         training_plans: {
-          where: {
-            status: { in: ['active', 'draft'] }
-          },
+          where: readablePlans,
           include: {
             curriculum: { select: { title: true } },
             days: {
@@ -64,13 +62,6 @@ export default createHandler({
         }
       }
     });
-
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: 'Project not found'
-      });
-    }
 
     // Collect all unique training plans
     const trainingPlansMap = new Map();

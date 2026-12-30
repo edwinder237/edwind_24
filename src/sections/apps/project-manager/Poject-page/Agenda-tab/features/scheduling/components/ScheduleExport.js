@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { buildPrintDocument, buildPreviewDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
+import { invitesSentNotice, scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
 import {
   Box,
   Typography,
@@ -103,6 +105,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
   // Preview states
   const [previewHtml, setPreviewHtml] = useState('');
+  // The page shown in the preview frame, built once for each loaded preview
+  const previewDocument = useMemo(() => buildPreviewDocument(previewHtml), [previewHtml]);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
   // Preview customization options
@@ -366,8 +370,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         </style>
       `;
 
-      // Insert print styles before closing head tag
-      const htmlWithPrintStyles = htmlContent.replace('</head>', `${printStyles}</head>`);
+      // The page may show text, images and styles in the print window, and run nothing
+      const htmlWithPrintStyles = buildPrintDocument(htmlContent, printStyles);
 
       printWindow.document.write(htmlWithPrintStyles);
       printWindow.document.close();
@@ -559,17 +563,13 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       const result = await response.json();
 
       if (response.ok && result.success) {
-        const recipientSummary = toEmails.length === 1
-          ? toEmails[0]
-          : `${toEmails.length} recipients`;
-        setTrainerEmailResult({
-          type: 'success',
-          message: `Schedule sent to ${recipientSummary}`
-        });
-        // Clear success message after 3 seconds
+        // Says so when the PDF was asked for and could not be attached
+        const notice = scheduleSentNotice({ recipients: toEmails, result });
+        setTrainerEmailResult({ type: notice.type, message: notice.message });
+        // Clear the message after a moment (longer when there is something to read)
         setTimeout(() => {
           setTrainerEmailResult(null);
-        }, 3000);
+        }, notice.showForMs);
       } else {
         setTrainerEmailResult({
           type: 'error',
@@ -645,14 +645,16 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         const instructorNote = sendToInstructors && instructorEmails.length > 0
           ? ` (including ${instructorEmails.length} instructor${instructorEmails.length !== 1 ? 's' : ''})`
           : '';
-        setInviteResult({
-          type: 'success',
-          message: `Calendar invites sent successfully! ${recipientCount} recipient${recipientCount !== 1 ? 's' : ''} received invites${instructorNote}.`
+        // Says so when some of the events were left out
+        const notice = invitesSentNotice({
+          message: `Calendar invites sent successfully! ${recipientCount} recipient${recipientCount !== 1 ? 's' : ''} received invites${instructorNote}.`,
+          result
         });
-        // Auto close after 3 seconds
+        setInviteResult({ type: notice.type, message: notice.message });
+        // Auto close after a moment (longer when there is something to read)
         setTimeout(() => {
           handleCloseGroupSelection();
-        }, 3000);
+        }, notice.showForMs);
       } else {
         setInviteResult({
           type: 'error',
@@ -1150,7 +1152,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
             ) : previewHtml ? (
               <Box sx={{ backgroundColor: '#f5f5f5', borderRadius: 1, flex: 1, minHeight: 600 }}>
                 <iframe
-                  srcDoc={previewHtml}
+                  sandbox={PREVIEW_FRAME_SANDBOX}
+                  srcDoc={previewDocument}
                   style={{
                     width: '100%',
                     height: '100%',

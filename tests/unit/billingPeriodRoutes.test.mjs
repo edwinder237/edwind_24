@@ -1,0 +1,220 @@
+// Run with: node --test tests/unit/billingPeriodRoutes.test.mjs
+// Calls the subscription list and sync routes with an in-memory database that follows
+// the schema and a stand-in for Stripe: no network, no keys.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { makeRes } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+process.env.STRIPE_SECRET_KEY = 'sk_test_placeholder';
+globalThis.fetch = async () => { throw new Error('no network in tests'); };
+
+const START = 1798761600; // 2027-01-01
+const END = 1801440000; // 2027-02-01
+const iso = seconds => new Date(seconds * 1000).toISOString();
+const OLD_START = new Date('2026-11-11T00:00:00Z');
+const OLD_END = new Date('2026-12-11T00:00:00Z');
+
+let store;
+useAsSharedClient(() => store);
+const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
+const { invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
+const list = (await import('../../src/pages/api/subscriptions/index.js')).default;
+const sync = (await import('../../src/pages/api/subscriptions/sync.js')).default;
+const changePlan = (await import('../../src/pages/api/subscriptions/change-plan.js')).default;
+const verify = (await import('../../src/pages/api/subscriptions/verify-checkout.js')).default;
+
+// The billing period sits on the item in Stripe's newer versions, on the subscription in older ones
+const NEWER = { items: { data: [{ current_period_start: START, current_period_end: END, price: { id: 'price_pro', product: 'prod' } }] } };
+const OLDER = { current_period_start: START, current_period_end: END, items: { data: [{ price: { id: 'price_pro', product: 'prod' } }] } };
+const NONE = { items: { data: [{ price: { id: 'price_pro', product: 'prod' } }] } };
+
+function setup(shape, { row = true, priceFails = false, attached = true, afterChange } = {}) {
+  store = createSchemaDb({
+    organizations: [{ id: 'org-a', title: 'A' }],
+    sub_organizations: [{ id: 1, title: 'S', organizationId: 'org-a' }],
+    subscription_plans: [{ id: 1, planId: 'professional', name: 'Professional', stripePriceId: 'price_pro', stripeAnnualPriceId: 'price_pro_year', isActive: true, isPublic: true, features: [], resourceLimits: {} }],
+    subscriptions: row
+      ? [{ id: 1, organizationId: 'org-a', planId: 'professional', status: 'active', stripeCustomerId: 'cus_1', stripeSubscriptionId: attached ? 'sub_x' : null, stripePriceId: 'price_pro', currentPeriodStart: OLD_START, currentPeriodEnd: OLD_END, cancelAt: null }]
+      : [],
+    subscription_history: []
+  });
+  // The month's email count, which the list also returns; the stand-in has no aggregates
+  store.db.usage_logs.aggregate = async () => ({ _sum: { inputSize: null }, _count: { _all: 0, inputSize: 0 } });
+  invalidateSubscriptionCache('org-a');
+  const subscription = { id: 'sub_x', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, trial_start: null, trial_end: null, latest_invoice: null, ...shape };
+  const stripe = getStripe();
+  stripe.subscriptions.retrieve = async () => structuredClone(subscription);
+  stripe.subscriptions.list = async ({ status }) => ({ data: status === 'active' ? [structuredClone(subscription)] : [] });
+  stripe.subscriptions.update = async () => structuredClone({ ...subscription, ...afterChange });
+  stripe.checkout.sessions.retrieve = async () => ({ status: 'complete', metadata: { organizationId: 'org-a' }, customer: 'cus_1', subscription: structuredClone(subscription) });
+  stripe.customers.search = async () => ({ data: [{ id: 'cus_1' }] });
+  stripe.prices.retrieve = async () => {
+    if (priceFails) throw new Error('price down');
+    return { unit_amount: 4900, currency: 'cad', recurring: { interval: 'month' } };
+  };
+}
+
+async function call(route, method, { query = {}, body = {} } = {}) {
+  const res = makeRes();
+  res.redirect = target => { res.redirectedTo = target; return res; };
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await route[method]({ method, query, body, cookies: {}, orgContext: { organizationId: 'org-a', subOrganizationIds: [1], userId: 'u1' } }, res);
+  } finally {
+    console.error = original;
+  }
+  return res;
+}
+const bodyOf = res => res.body;
+const storedRow = () => store.db.subscriptions.findUnique({ where: { organizationId: 'org-a' } });
+
+for (const [name, shape] of [['on the item', NEWER], ['on the subscription', OLDER]]) {
+  test(`sync stores the billing period Stripe gives ${name}`, async () => {
+    setup(shape);
+    const body = bodyOf(await call(sync, 'POST'));
+    assert.equal(body.success, true);
+    assert.equal(body.message, undefined);
+    const row = await storedRow();
+    assert.equal(row.currentPeriodStart.toISOString(), iso(START));
+    assert.equal(row.currentPeriodEnd.toISOString(), iso(END));
+  });
+
+  test(`the list gives the period and the payment dates ${name}`, async () => {
+    setup(shape);
+    const { subscription } = bodyOf(await call(list, 'GET'));
+    assert.equal(subscription.nextPaymentDate, iso(END));
+    assert.equal(subscription.latestPaymentDate, iso(START));
+    assert.equal(new Date(subscription.currentPeriodEnd).toISOString(), iso(END));
+    assert.equal(new Date(subscription.currentPeriodStart).toISOString(), iso(START));
+  });
+}
+
+test('sync without a period from Stripe keeps the stored dates and says so', async () => {
+  setup(NONE);
+  const body = bodyOf(await call(sync, 'POST'));
+  assert.equal(body.success, true);
+  assert.match(body.message, /stored dates were kept/);
+  const row = await storedRow();
+  assert.deepEqual([row.currentPeriodStart, row.currentPeriodEnd], [OLD_START, OLD_END]);
+});
+
+test('sync without a period and without a stored subscription saves nothing and says so', async () => {
+  setup(NONE, { row: false });
+  const body = bodyOf(await call(sync, 'POST'));
+  assert.equal(body.success, false);
+  assert.match(body.message, /was not saved/);
+  assert.equal(await storedRow(), null);
+  setup(NEWER, { row: false });
+  assert.equal(bodyOf(await call(sync, 'POST')).success, true);
+  assert.equal((await storedRow()).currentPeriodEnd.toISOString(), iso(END));
+});
+
+test('without a period from Stripe the list invents no payment date', async () => {
+  setup(NONE);
+  const { subscription } = bodyOf(await call(list, 'GET'));
+  assert.equal(subscription.nextPaymentDate, null);
+  assert.equal(subscription.latestPaymentDate, null);
+  assert.equal(new Date(subscription.currentPeriodEnd).toISOString(), OLD_END.toISOString());
+});
+
+test('the latest payment is the paid invoice when there is one, and a failing price keeps the dates', async () => {
+  setup({ ...NEWER, latest_invoice: { status_transitions: { paid_at: START + 60 } } }, { priceFails: true });
+  const { subscription } = bodyOf(await call(list, 'GET'));
+  assert.equal(subscription.latestPaymentDate, iso(START + 60));
+  assert.equal(subscription.nextPaymentDate, iso(END));
+});
+
+test('the list shows a scheduled end from Stripe even when the stored row has none', async () => {
+  setup({ ...NEWER, cancel_at: END, cancel_at_period_end: true });
+  const { subscription } = bodyOf(await call(list, 'GET'));
+  assert.equal(subscription.cancelAtPeriodEnd, true);
+  assert.equal(new Date(subscription.cancelAt).toISOString(), iso(END));
+});
+
+const YEAR_END = 1830297600; // 2028-01-01
+const annual = period => ({ items: { data: [{ id: 'si_1', ...period, price: { id: 'price_pro_year', product: 'prod' } }] } });
+const monthly = { items: { data: [{ id: 'si_1', current_period_start: START, current_period_end: END, price: { id: 'price_pro', product: 'prod' } }] } };
+
+test('a change from monthly to annual stores and answers the annual period', async () => {
+  setup(monthly, { afterChange: annual({ current_period_start: START, current_period_end: YEAR_END }) });
+  const body = bodyOf(await call(changePlan, 'POST', { body: { planId: 'professional', interval: 'annual' } }));
+  assert.equal(body.success, true);
+  assert.equal(body.subscription.currentPeriodEnd, iso(YEAR_END));
+  const row = await storedRow();
+  assert.equal(row.currentPeriodEnd.toISOString(), iso(YEAR_END));
+  assert.equal(row.currentPeriodStart.toISOString(), iso(START));
+  assert.equal(row.stripePriceId, 'price_pro_year');
+});
+
+test('a plan change without a period from Stripe keeps the stored dates', async () => {
+  setup(monthly, { afterChange: annual({}) });
+  const body = bodyOf(await call(changePlan, 'POST', { body: { planId: 'professional', interval: 'annual' } }));
+  assert.equal(body.subscription.currentPeriodEnd, OLD_END.toISOString());
+  const row = await storedRow();
+  assert.deepEqual([row.currentPeriodStart, row.currentPeriodEnd], [OLD_START, OLD_END]);
+});
+
+test('the automatic sync stores the period of the subscription it attaches, or keeps the stored one', async () => {
+  setup(NEWER, { attached: false });
+  await call(list, 'GET');
+  let row = await storedRow();
+  assert.equal(row.stripeSubscriptionId, 'sub_x');
+  assert.equal(row.currentPeriodStart.toISOString(), iso(START));
+  assert.equal(row.currentPeriodEnd.toISOString(), iso(END));
+
+  setup(NONE, { attached: false });
+  await call(list, 'GET');
+  row = await storedRow();
+  assert.equal(row.stripeSubscriptionId, 'sub_x');
+  assert.deepEqual([row.currentPeriodStart, row.currentPeriodEnd], [OLD_START, OLD_END]);
+});
+
+test('after a checkout the period is stored for a new and for an existing subscription', async () => {
+  for (const row of [true, false]) {
+    setup(NEWER, { row });
+    const res = await call(verify, 'GET', { query: { session_id: 'cs_1' } });
+    assert.match(res.redirectedTo, /checkout=success/);
+    const stored = await storedRow();
+    assert.equal(stored.stripeSubscriptionId, 'sub_x');
+    assert.equal(stored.currentPeriodEnd.toISOString(), iso(END));
+  }
+});
+
+test('after a checkout without a period, stored dates stay and none is made up', async () => {
+  setup(NONE, { attached: false });
+  await call(verify, 'GET', { query: { session_id: 'cs_1' } });
+  const stored = await storedRow();
+  assert.equal(stored.stripeSubscriptionId, 'sub_x');
+  assert.deepEqual([stored.currentPeriodStart, stored.currentPeriodEnd], [OLD_START, OLD_END]);
+
+  setup(NONE, { row: false });
+  const res = await call(verify, 'GET', { query: { session_id: 'cs_1' } });
+  assert.equal(await storedRow(), null);
+  // The billing tab, which syncs by itself when it is opened this way
+  assert.equal(res.redirectedTo, '/organization-settings?tab=billing&checkout=success');
+});
+
+test('a plan Stripe has changed is answered as changed, even with no date anywhere', async () => {
+  setup(monthly, { afterChange: annual({}) });
+  store.db.subscriptions.findUnique = (find => async args => ({ ...(await find(args)), currentPeriodEnd: null }))(store.db.subscriptions.findUnique);
+  const res = await call(changePlan, 'POST', { body: { planId: 'professional', interval: 'annual' } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.subscription.currentPeriodEnd, null);
+});
+
+test('the billing tab finishes a checkout by itself, and warns against paying twice when it cannot', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const card = readFileSync(`${root}src/sections/apps/organization/SubscriptionCard.js`, 'utf8');
+  assert.match(card, /if \(checkoutStatus === 'success'\) \{[\s\S]{0,120}finishCheckout\(\);/);
+  assert.match(card, /finishCheckout = async \(\) => setSetupUnfinished\(!\(await syncSubscription\(\)\)\);/);
+  assert.match(card, /\{setupUnfinished \? \([\s\S]*?onClick=\{finishCheckout\}[\s\S]*?do not pay again/);
+  const page = readFileSync(`${root}src/pages/organization-settings.js`, 'utf8');
+  assert.match(page, /billing: 2/);
+});

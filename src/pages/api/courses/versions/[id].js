@@ -1,5 +1,6 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
 
 /**
  * GET /api/courses/versions/[id]
@@ -14,8 +15,10 @@ export default createHandler({
       return res.status(400).json({ error: 'Version ID is required' });
     }
 
-    const version = await prisma.course_versions.findUnique({
-      where: { id: parseInt(id) },
+    // A version of one of the organisation's own courses only
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const version = ownIds.length === 0 ? null : await prisma.course_versions.findFirst({
+      where: { id: readId(id, 'version'), course: { sub_organizationId: { in: ownIds } } },
       include: {
         course: {
           select: {

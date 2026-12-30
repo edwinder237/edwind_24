@@ -1,6 +1,9 @@
 import prisma from '../../../lib/prisma';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -8,9 +11,9 @@ export default createHandler({
     const {
       eventId,
       moduleId,
-      activities = [], // Array of activity IDs that were completed
-      completed = true,
-      markedByName = null // Optional: name of person marking progress
+      activityIds: tickedActivityIds, // The activities that were completed, as the agenda sends them
+      activities = tickedActivityIds, // The same list under its other name
+      completed = true
     } = req.body;
 
     // Validate required fields
@@ -21,18 +24,45 @@ export default createHandler({
       });
     }
 
+    // The event must belong to a project of the caller's organization,
+    // and the module must be one of the course that event delivers
+    const event = await requireEvent(req, eventId, {
+      select: {
+        id: true,
+        courseId: true,
+        title: true,
+        projectId: true,
+        project: {
+          select: { title: true }
+        }
+      }
+    });
+    const module = await requireModuleOfEvent(req, event, moduleId, { select: { id: true } });
+
+    // Only activities of that module are marked; anything else in the list is left out
+    const requestedActivityIds = Array.isArray(activities)
+      ? [...new Set(activities.map(toRecordId).filter((id) => id !== null))]
+      : [];
+    const moduleActivities = requestedActivityIds.length === 0
+      ? []
+      : await prisma.activities.findMany({
+          where: { id: { in: requestedActivityIds }, moduleId: module.id },
+          select: { id: true }
+        });
+    const activityIds = moduleActivities.map((activity) => activity.id);
+
     const completionTime = new Date();
     const results = [];
 
     // Save activity progress for each completed activity
-    if (activities.length > 0) {
-      for (const activityId of activities) {
+    if (activityIds.length > 0) {
+      for (const activityId of activityIds) {
         try {
           const activityProgress = await prisma.event_activity_progress.upsert({
             where: {
               eventId_activityId: {
-                eventId: parseInt(eventId),
-                activityId: parseInt(activityId)
+                eventId: event.id,
+                activityId: activityId
               }
             },
             update: {
@@ -41,8 +71,8 @@ export default createHandler({
               updatedAt: completionTime
             },
             create: {
-              eventId: parseInt(eventId),
-              activityId: parseInt(activityId),
+              eventId: event.id,
+              activityId: activityId,
               completed: true,
               completedAt: completionTime
             }
@@ -58,8 +88,8 @@ export default createHandler({
     const moduleProgress = await prisma.event_module_progress.upsert({
       where: {
         eventId_moduleId: {
-          eventId: parseInt(eventId),
-          moduleId: parseInt(moduleId)
+          eventId: event.id,
+          moduleId: module.id
         }
       },
       update: {
@@ -68,8 +98,8 @@ export default createHandler({
         updatedAt: completionTime
       },
       create: {
-        eventId: parseInt(eventId),
-        moduleId: parseInt(moduleId),
+        eventId: event.id,
+        moduleId: module.id,
         completed,
         completedAt: completed ? completionTime : null
       },
@@ -92,35 +122,17 @@ export default createHandler({
       // Check if this is the first progress entry for this event/course combination
       const existingProgressCount = await prisma.event_module_progress.count({
         where: {
-          eventId: parseInt(eventId),
+          eventId: event.id,
           module: { courseId: courseId }
         }
       });
 
       // If this is the first progress (count is 1 after we just created one)
       if (existingProgressCount === 1) {
-        // Get event and course details for the audit log
-        const event = await prisma.events.findUnique({
-          where: { id: parseInt(eventId) },
-          select: {
-            title: true,
-            projectId: true,
-            project: {
-              select: { title: true }
-            },
-            course: {
-              select: { authorName: true }
-            }
-          }
-        });
-
-        // Determine the name of who triggered this action (use course author as fallback)
-        const triggeredByName = markedByName || req.userClaims?.name || event?.course?.authorName || 'Author';
-
         await createAuditLog(prisma, {
           courseId: courseId,
           entityType: 'event',
-          entityId: parseInt(eventId),
+          entityId: event.id,
           actionType: 'delivery_started',
           metadata: {
             title: event?.title || 'Unknown Event',
@@ -129,7 +141,8 @@ export default createHandler({
             projectTitle: event?.project?.title || 'Unknown Project',
             message: 'First participant started - course version is now locked',
           },
-          changedByName: triggeredByName,
+          changedBy: req.orgContext.userId,
+          changedByName: await signedInName(req),
         });
       }
     }
@@ -137,7 +150,7 @@ export default createHandler({
     // Sync course progress for participants in this event
     if (completed && moduleProgress.module?.courseId) {
       try {
-        await syncCourseProgressForEvent(eventId, moduleProgress.module.courseId, completionTime);
+        await syncCourseProgressForEvent(event.id, moduleProgress.module.courseId, completionTime);
         results.push({ type: 'courseProgressSync', success: true });
       } catch (syncError) {
         console.error('Error syncing course progress:', syncError);
@@ -147,7 +160,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      message: `Module progress saved successfully for event ${eventId}`,
+      message: `Module progress saved successfully for event ${event.id}`,
       results
     });
   }

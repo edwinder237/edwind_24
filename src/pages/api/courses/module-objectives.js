@@ -1,5 +1,8 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { toId } from '../../../lib/calendar/eventLinks.js';
+import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { requireOwnRecord } from '../../../lib/learning/ownRecords';
 
 // GET - Fetch module objectives
 async function getModuleObjectives(req, res) {
@@ -9,10 +12,13 @@ async function getModuleObjectives(req, res) {
     return res.status(400).json({ error: 'moduleId is required' });
   }
 
-  const parsedModuleId = parseInt(moduleId);
-  if (isNaN(parsedModuleId)) {
+  const parsedModuleId = toId(moduleId);
+  if (parsedModuleId === null) {
     return res.status(400).json({ error: 'Invalid moduleId: must be a number' });
   }
+
+  // The module must be the organisation's own
+  await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
 
   const objectives = await prisma.module_objectives.findMany({
     where: { moduleId: parsedModuleId },
@@ -27,18 +33,21 @@ async function getModuleObjectives(req, res) {
 
 // POST - Create module objective
 async function createModuleObjective(req, res) {
-  const { moduleId, objective, createdBy } = req.body;
+  const { moduleId, objective } = req.body || {};
 
-  if (!moduleId || !objective) {
+  if (!moduleId || !objective || typeof objective !== 'string') {
     return res.status(400).json({
       error: 'Missing required fields: moduleId and objective'
     });
   }
 
-  const parsedModuleId = parseInt(moduleId);
-  if (isNaN(parsedModuleId)) {
+  const parsedModuleId = toId(moduleId);
+  if (parsedModuleId === null) {
     return res.status(400).json({ error: 'Invalid moduleId: must be a number' });
   }
+
+  // The module must be the organisation's own
+  await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
 
   // Get the next order number
   const lastObjective = await prisma.module_objectives.findFirst({
@@ -53,7 +62,7 @@ async function createModuleObjective(req, res) {
       moduleId: parsedModuleId,
       objective: objective.trim(),
       objectiveOrder: nextOrder,
-      createdBy: createdBy || null
+      createdBy: req.orgContext.userId
     }
   });
 
@@ -66,33 +75,27 @@ async function createModuleObjective(req, res) {
 
 // PUT - Update module objective
 async function updateModuleObjective(req, res) {
-  const { id, objective, updatedBy } = req.body;
+  const { id, objective } = req.body || {};
 
-  if (!id || !objective) {
+  if (!id || !objective || typeof objective !== 'string') {
     return res.status(400).json({
       error: 'Missing required fields: id and objective'
     });
   }
 
-  const parsedId = parseInt(id);
-  if (isNaN(parsedId)) {
+  const parsedId = toId(id);
+  if (parsedId === null) {
     return res.status(400).json({ error: 'Invalid id: must be a number' });
   }
 
-  // Check if objective exists
-  const existingObjective = await prisma.module_objectives.findUnique({
-    where: { id: parsedId }
-  });
-
-  if (!existingObjective) {
-    return res.status(404).json({ error: 'Module objective not found' });
-  }
+  // The objective must be of one of the organisation's own modules
+  const existingObjective = await requireOwnRecord(prisma, 'module_objectives', subOrgIdsOf(req.orgContext), parsedId, 'Module objective');
 
   const updatedObjective = await prisma.module_objectives.update({
     where: { id: parsedId },
     data: {
       objective: objective.trim(),
-      updatedBy: updatedBy || null
+      updatedBy: req.orgContext.userId
     }
   });
 
@@ -111,19 +114,13 @@ async function deleteModuleObjective(req, res) {
     return res.status(400).json({ error: 'id is required' });
   }
 
-  const parsedId = parseInt(id);
-  if (isNaN(parsedId)) {
+  const parsedId = toId(id);
+  if (parsedId === null) {
     return res.status(400).json({ error: 'Invalid id: must be a number' });
   }
 
-  // Check if objective exists
-  const existingObjective = await prisma.module_objectives.findUnique({
-    where: { id: parsedId }
-  });
-
-  if (!existingObjective) {
-    return res.status(404).json({ error: 'Module objective not found' });
-  }
+  // The objective must be of one of the organisation's own modules
+  const existingObjective = await requireOwnRecord(prisma, 'module_objectives', subOrgIdsOf(req.orgContext), parsedId, 'Module objective');
 
   await prisma.module_objectives.delete({
     where: { id: parsedId }

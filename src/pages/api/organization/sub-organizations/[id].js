@@ -185,7 +185,8 @@ async function handleDelete(req, res) {
 }
 
 export default createHandler({
-  scope: 'org',
+  // Managing sub-organizations is for the organization's admins
+  scope: 'admin',
   GET: handleGet,
   PUT: handleUpdate,
   DELETE: handleDelete

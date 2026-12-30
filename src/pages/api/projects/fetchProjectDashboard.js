@@ -1,34 +1,29 @@
 import prisma from "../../../lib/prisma";
 import { calculateProjectCourseCompletion } from "../../../utils/courseCompletionCalculator";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { projectId } = req.body;
-    const { orgContext } = req;
 
     if (!projectId) {
       throw new ValidationError('Project ID is required');
     }
 
+    // The project must be the caller's organization's
+    const { id } = await requireProject(req, projectId, { select: { id: true } });
+    const ids = readSubOrganizationIds(req.orgContext);
+    const own = { sub_organizationId: { in: ids } };
+
     try {
-    // First verify project exists and belongs to organization
-    const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
-    });
-
-    if (!projectOwnership) {
-      throw new NotFoundError('Project not found');
-    }
-
     // Fetch comprehensive project data with all necessary relations
     const project = await prisma.projects.findUnique({
-      where: {
-        id: parseInt(projectId),
-      },
+      where: { id },
       include: {
         training_recipient: true,
         project_settings: true,
@@ -56,10 +51,12 @@ export default createHandler({
           }
         },
         project_curriculums: {
+          where: { curriculum: own },
           include: {
             curriculum: {
               include: {
                 curriculum_courses: {
+                  where: { course: own },
                   include: {
                     course: {
                       include: {
@@ -94,7 +91,7 @@ export default createHandler({
     }
 
     // Calculate dashboard metrics
-    const dashboardData = calculateDashboardMetrics(project);
+    const dashboardData = calculateDashboardMetrics(projectAnswer(project, ids));
 
     res.status(200).json({
       success: true,

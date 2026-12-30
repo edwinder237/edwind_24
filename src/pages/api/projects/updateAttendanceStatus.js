@@ -1,4 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireEvent } from '../../../lib/api/orgGuards.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from "../../../lib/prisma";
 import { WorkOS } from '@workos-inc/node';
 
@@ -37,21 +39,19 @@ export default createHandler({
       return res.status(400).json({ error: 'Invalid attendance status' });
     }
 
-    // First, get the event details to find the project ID
-    const event = await prisma.events.findUnique({
-      where: { id: parseInt(eventId) },
-      select: { projectId: true }
-    });
+    // The event must belong to a project of the caller's organization
+    const event = await requireEvent(req, eventId, { select: { id: true, projectId: true } });
 
-    if (!event) {
-      return res.status(404).json({ error: 'Event not found' });
+    const enrolmentId = toRecordId(participantId);
+    if (enrolmentId === null) {
+      return res.status(400).json({ error: 'Participant ID is not valid' });
     }
 
     // Update attendance status
     const updatedAttendee = await prisma.event_attendees.updateMany({
       where: {
-        eventsId: parseInt(eventId),
-        enrolleeId: parseInt(participantId)
+        eventsId: event.id,
+        enrolleeId: enrolmentId
       },
       data: {
         attendance_status: attendance_status,

@@ -75,7 +75,7 @@ import {
   fetchDailyNotes,
   summarizeWithAI
 } from 'store/commands/dailyNotesCommands';
-import { useGetDailyTrainingNotesQuery } from 'store/api/projectApi';
+import { useDeleteDailyTrainingNotesMutation, useGetDailyTrainingNotesQuery } from 'store/api/projectApi';
 import { useDateUtils } from 'hooks/useDateUtils';
 import axios from 'utils/axios';
 import dynamic from 'next/dynamic';
@@ -87,7 +87,7 @@ const ReportDownloadButton = dynamic(
 
 // Function to extract session notes from events and group by date
 const transformEventsToMockDailyNotes = (events, project) => {
-  if (!events || !Array.isArray(events)) return generateMockDailyNotes();
+  if (!events || !Array.isArray(events)) return [];
 
   // Get lead instructor from project
   const projectInstructor = project?.project_instructors?.find(
@@ -240,6 +240,8 @@ const DailyNotes = ({ project }) => {
 
       return {
         id: dbNote?.id || `event-${date}`,
+        // Highlights and challenges are saved; the rest of the day comes from its sessions
+        isSaved: Boolean(dbNote),
         date: date,
         title: `Training Notes - ${dateUtils.formatDateStandard(date)}`,
         author: dbNote?.author || eventNote?.author || 'Unknown',
@@ -268,6 +270,8 @@ const DailyNotes = ({ project }) => {
   const [selectedNote, setSelectedNote] = useState(null);
   const [anchorEl, setAnchorEl] = useState(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deleteDailyNote, { isLoading: isDeleting }] = useDeleteDailyTrainingNotesMutation();
   const [newNoteDialogOpen, setNewNoteDialogOpen] = useState(false);
   const [currentNoteIndex, setCurrentNoteIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
@@ -461,6 +465,13 @@ const DailyNotes = ({ project }) => {
     }
   }, [notes, hasInitialized]);
 
+  // A deleted note can be the last one in the list
+  useEffect(() => {
+    if (notes.length > 0 && currentNoteIndex >= notes.length) {
+      setCurrentNoteIndex(notes.length - 1);
+    }
+  }, [notes.length, currentNoteIndex]);
+
   // Keyboard navigation (matches visual direction: left=older, right=newer)
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -516,14 +527,30 @@ const DailyNotes = ({ project }) => {
     handleMenuClose();
   };
 
-  const handleDelete = () => {
-    const newNotes = notes.filter(n => n.id !== selectedNote.id);
-    setNotes(newNotes);
-    // Adjust current index if needed
-    if (currentNoteIndex >= newNotes.length) {
-      setCurrentNoteIndex(Math.max(0, newNotes.length - 1));
-    }
+  const handleDeleteClick = () => {
+    setDeleteDialogOpen(true);
     handleMenuClose();
+  };
+
+  const handleDelete = async () => {
+    try {
+      await deleteDailyNote({ projectId: project.id, date: selectedNote.date }).unwrap();
+      dispatch(openSnackbar({
+        open: true,
+        message: 'Daily note deleted',
+        variant: 'alert',
+        alert: { color: 'success' }
+      }));
+    } catch (error) {
+      console.error('Error deleting daily note:', error);
+      dispatch(openSnackbar({
+        open: true,
+        message: 'Failed to delete the daily note',
+        variant: 'alert',
+        alert: { color: 'error' }
+      }));
+    }
+    setDeleteDialogOpen(false);
   };
 
   const goToNextNote = () => {
@@ -1843,7 +1870,7 @@ const DailyNotes = ({ project }) => {
           <Edit fontSize="small" sx={{ mr: 1 }} />
           Edit
         </MenuItem>
-        <MenuItem onClick={handleDelete} sx={{ color: 'error.main' }}>
+        <MenuItem onClick={handleDeleteClick} disabled={!selectedNote?.isSaved} sx={{ color: 'error.main' }}>
           <Delete fontSize="small" sx={{ mr: 1 }} />
           Delete
         </MenuItem>
@@ -1874,6 +1901,25 @@ const DailyNotes = ({ project }) => {
         <DialogActions>
           <Button onClick={() => setNewNoteDialogOpen(false)}>Cancel</Button>
           <Button variant="contained" onClick={() => setNewNoteDialogOpen(false)}>Add Note</Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Warning sx={{ color: 'warning.main' }} />
+          Delete Daily Note?
+        </DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" color="text.secondary">
+            This will delete the Key Highlights and Challenges of this day. The notes of its sessions are kept. This action cannot be undone.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteDialogOpen(false)}>Cancel</Button>
+          <Button variant="contained" color="error" onClick={handleDelete} disabled={isDeleting} startIcon={<Delete />}>
+            Delete
+          </Button>
         </DialogActions>
       </Dialog>
 

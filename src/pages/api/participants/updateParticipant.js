@@ -10,18 +10,26 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import prisma from '../../../lib/prisma';
+import { toId } from '../../../lib/calendar/eventLinks.js';
+import {
+  readParticipantId,
+  requireParticipant,
+  requireParticipantRole,
+  readParticipantText,
+} from '../../../lib/participants/toolAccessScope';
 
 async function updateHandler(req, res) {
   const { orgContext } = req;
-  const { participantId, updates } = req.body;
+  const { updates } = req.body || {};
+  const participantId = readParticipantId(req.body?.participantId);
 
-  if (!participantId) {
-    throw new ValidationError('Participant ID is required');
-  }
-
-  if (!updates || typeof updates !== 'object') {
+  if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
     throw new ValidationError('Updates object is required');
   }
+
+  // The participant must be the organisation's own, before anything else
+  const ownParticipant = await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
 
   try {
     // Verify participant ownership
@@ -36,29 +44,34 @@ async function updateHandler(req, res) {
     // Extract valid fields for updating
     const validFields = {};
 
-    if (updates.firstName !== undefined) validFields.firstName = updates.firstName;
-    if (updates.lastName !== undefined) validFields.lastName = updates.lastName;
-    if (updates.email !== undefined) validFields.email = updates.email;
-    if (updates.derpartement !== undefined) validFields.derpartement = updates.derpartement;
-    if (updates.tag !== undefined) validFields.tag = updates.tag;
-    if (updates.notes !== undefined) validFields.notes = updates.notes;
-    if (updates.participantStatus !== undefined) validFields.participantStatus = updates.participantStatus;
-    if (updates.participantType !== undefined) validFields.participantType = updates.participantType;
-    if (updates.externalId !== undefined) validFields.externalId = updates.externalId || null;
+    // Text fields: strings of a sensible length only
+    for (const field of ['firstName', 'lastName', 'email', 'derpartement', 'tag', 'notes', 'participantStatus', 'participantType']) {
+      if (updates[field] !== undefined) validFields[field] = readParticipantText(field, updates[field], existingParticipant[field]);
+    }
+    if (updates.externalId !== undefined) {
+      validFields.externalId = readParticipantText('externalId', updates.externalId, existingParticipant.externalId) || null;
+    }
 
     // Handle role relationship
     if (updates.role !== undefined) {
       if (updates.role === null) {
         // Disconnect role if null
         validFields.role = { disconnect: true };
-      } else if (updates.role.id) {
-        // Connect to role by ID
-        validFields.role = { connect: { id: parseInt(updates.role.id) } };
+      } else if (updates.role.id !== undefined && updates.role.id !== null && updates.role.id !== '') {
+        // Connect to one of the organisation's own roles
+        const roleId = toId(updates.role.id);
+        if (roleId === null) {
+          throw new ValidationError('Invalid role');
+        }
+        // The role must be one of the participant's own sub-organisation, and
+        // active unless it is the one already set
+        await requireParticipantRole(prisma, ownParticipant.sub_organization, roleId, ownParticipant.roleId ?? null);
+        validFields.role = { connect: { id: roleId } };
       }
     }
 
     // Add updatedBy and lastUpdated
-    validFields.updatedby = updates.updatedby || 'system';
+    validFields.updatedby = orgContext.userId;
     validFields.lastUpdated = new Date();
 
     // Update the participant with org scoping

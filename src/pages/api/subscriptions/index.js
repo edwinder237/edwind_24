@@ -13,6 +13,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { getStripe } from '../../../lib/stripe/stripeService';
+import { ENDED_SUBSCRIPTION_STATUSES, rowIsScheduledToEnd, scheduledCancellation, subscriptionPeriod } from '../../../lib/stripe/stripeShapes';
 
 export default createHandler({
   scope: 'admin',
@@ -44,12 +45,34 @@ export default createHandler({
   let latestPaymentDate = null;
   let nextPaymentDate = null;
 
+  // The scheduled end: as stored, or as Stripe has it when it can be read below
+  let cancelAt = rowIsScheduledToEnd(subscription) ? subscription.cancelAt : null;
+
+  // The billing period, the same way
+  let { currentPeriodStart, currentPeriodEnd } = subscription;
+
   if (subscription.stripeSubscriptionId) {
     try {
       const stripe = getStripe();
       const stripeSubscription = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId, {
         expand: ['latest_invoice']
       });
+      cancelAt = ENDED_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)
+        ? null
+        : scheduledCancellation(stripeSubscription);
+
+      const period = subscriptionPeriod(stripeSubscription);
+      currentPeriodStart = period.start ?? currentPeriodStart;
+      currentPeriodEnd = period.end ?? currentPeriodEnd;
+
+      // Payment dates: the next one ends the period, the latest is on the latest invoice
+      nextPaymentDate = period.end?.toISOString() ?? null;
+      if (stripeSubscription.latest_invoice?.status_transitions?.paid_at) {
+        latestPaymentDate = new Date(stripeSubscription.latest_invoice.status_transitions.paid_at * 1000).toISOString();
+      } else {
+        latestPaymentDate = period.start?.toISOString() ?? null;
+      }
+
       const stripePriceId = stripeSubscription.items.data[0]?.price?.id;
 
       if (stripePriceId) {
@@ -59,24 +82,14 @@ export default createHandler({
         billingInterval = stripePrice.recurring?.interval === 'year' ? 'annual' : 'monthly';
       }
 
-      // Extract payment dates from Stripe subscription
-      if (stripeSubscription.current_period_end) {
-        nextPaymentDate = new Date(stripeSubscription.current_period_end * 1000).toISOString();
-      }
-      // Get latest payment date from the latest invoice
-      if (stripeSubscription.latest_invoice?.status_transitions?.paid_at) {
-        latestPaymentDate = new Date(stripeSubscription.latest_invoice.status_transitions.paid_at * 1000).toISOString();
-      } else if (stripeSubscription.current_period_start) {
-        latestPaymentDate = new Date(stripeSubscription.current_period_start * 1000).toISOString();
-      }
     } catch (err) {
       console.error('Failed to fetch billing details from Stripe:', err.message);
       // Fall back to database values for payment dates
-      if (subscription.currentPeriodStart) {
-        latestPaymentDate = new Date(subscription.currentPeriodStart).toISOString();
+      if (!latestPaymentDate && currentPeriodStart) {
+        latestPaymentDate = new Date(currentPeriodStart).toISOString();
       }
-      if (subscription.currentPeriodEnd) {
-        nextPaymentDate = new Date(subscription.currentPeriodEnd).toISOString();
+      if (!nextPaymentDate && currentPeriodEnd) {
+        nextPaymentDate = new Date(currentPeriodEnd).toISOString();
       }
       // Fall back to plan's Stripe price if subscription fetch fails
       if (subscription.plan?.stripePriceId) {
@@ -106,9 +119,10 @@ export default createHandler({
         organizationId: subscription.organizationId,
         planId: subscription.planId,
         status: subscription.status,
-        currentPeriodStart: subscription.currentPeriodStart,
-        currentPeriodEnd: subscription.currentPeriodEnd,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+        currentPeriodStart,
+        currentPeriodEnd,
+        cancelAtPeriodEnd: Boolean(cancelAt),
+        cancelAt,
         plan: {
           name: subscription.plan.name,
           description: subscription.plan.description,

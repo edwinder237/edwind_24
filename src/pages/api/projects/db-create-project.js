@@ -1,6 +1,7 @@
-import { ConsoleSqlOutlined } from "@ant-design/icons";
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from "../../../lib/prisma";
+import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { requireResourceCapacity, checkResourceCapacity } from "../../../lib/features/featureMiddleware";
 import { RESOURCES } from "../../../lib/features/featureAccess";
 import { withVerifiedIdentity } from "../../../lib/auth/sessionIdentity.js";
@@ -9,7 +10,10 @@ const handler = createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { newProject } = req.body;
-  //delete newProject.id;
+
+  if (!newProject || typeof newProject !== 'object' || Array.isArray(newProject)) {
+    return res.status(400).json({ error: 'Project details are required' });
+  }
 
   // Check monthly project quota if subscription context is available
   if (req.subscription && req.resourceUsage) {
@@ -27,32 +31,75 @@ const handler = createHandler({
     }
   }
 
-  // First, check if the user exists, if not create a default user or use system user
-  let userExists = await prisma.user.findUnique({
-    where: { id: newProject.createdBy }
+  const { orgContext } = req;
+
+  // The creator is the signed-in user: never a value from the request, never another user.
+  const creator = await prisma.user.findUnique({
+    where: { workos_user_id: orgContext.userId },
+    select: { id: true, sub_organizationId: true }
   });
 
-  if (!userExists) {
-    // Try to find any existing user to use as default
-    const anyUser = await prisma.user.findFirst();
-    
-    if (!anyUser) {
-      // Create a default system user if no users exist
-      userExists = await prisma.user.create({
-        data: {
-          id: newProject.createdBy,
-          email: 'system@example.com',
-          password: 'system', // This should be hashed in production
-          firstName: 'System',
-          lastName: 'User',
-          sub_organizationId: 1, // Default organization
-          info: {}
-        }
-      });
-    } else {
-      // Use the first available user
-      newProject.createdBy = anyUser.id;
+  if (!creator) {
+    return res.status(403).json({ error: 'Your account is not set up to create projects' });
+  }
+
+  // The sub-organization: the one asked for when it is the caller's, otherwise the caller's own.
+  // One that belongs to another organization is refused.
+  const subOrganizationIds = orgContext.subOrganizationIds;
+  let subOrganizationId;
+  if (newProject.sub_organizationId !== undefined && newProject.sub_organizationId !== null) {
+    subOrganizationId = toRecordId(newProject.sub_organizationId);
+    if (subOrganizationId === null || !subOrganizationIds.includes(subOrganizationId)) {
+      return res.status(403).json({ error: 'Sub-organization does not belong to your organization' });
     }
+  } else {
+    subOrganizationId = subOrganizationIds.includes(creator.sub_organizationId) ? creator.sub_organizationId : subOrganizationIds[0];
+  }
+
+  if (!subOrganizationId) {
+    return res.status(400).json({ error: 'No sub-organization available for this organization' });
+  }
+
+  // Records the project links to must belong to the caller's organization too.
+  let trainingRecipientId = null;
+  if (newProject.trainingRecipientId) {
+    const recipientId = toRecordId(newProject.trainingRecipientId);
+    const recipient = recipientId === null ? null : await scopedFindFirst(orgContext, 'training_recipients', {
+      where: { id: recipientId },
+      select: { id: true }
+    });
+    if (!recipient) {
+      return res.status(400).json({ error: 'Training recipient not found' });
+    }
+    trainingRecipientId = recipient.id;
+  }
+
+  let curriculum = null;
+  if (newProject.curriculumId) {
+    const curriculumId = toRecordId(newProject.curriculumId);
+    curriculum = curriculumId === null ? null : await scopedFindFirst(orgContext, 'curriculums', {
+      where: { id: curriculumId },
+      include: {
+        curriculum_courses: true,
+        supportActivities: true
+      }
+    });
+    if (!curriculum) {
+      return res.status(400).json({ error: 'Curriculum not found' });
+    }
+  }
+
+  let instructorId = null;
+  if (newProject.instructorId) {
+    const requestedInstructorId = toRecordId(newProject.instructorId);
+    const instructor = requestedInstructorId === null ? null : await scopedFindFirst(orgContext, 'instructors', {
+      where: { id: requestedInstructorId },
+      select: { id: true }
+    });
+    if (!instructor) {
+      return res.status(400).json({ error: 'Instructor not found' });
+    }
+    instructorId = instructor.id;
   }
 
   const projectData = {
@@ -70,19 +117,17 @@ const handler = createHandler({
     location: newProject.location,
     published: newProject.published,
     lastUpdated: new Date(),
-    updatedby: newProject.createdBy,
-    CreatedBy: newProject.createdBy, // Note: using CreatedBy (capital C) as per schema
-    sub_organizationId: newProject.sub_organizationId,
-    ...(newProject.trainingRecipientId && {
-      trainingRecipientId: newProject.trainingRecipientId
+    updatedby: creator.id,
+    CreatedBy: creator.id, // Note: using CreatedBy (capital C) as per schema
+    sub_organizationId: subOrganizationId,
+    ...(trainingRecipientId && {
+      trainingRecipientId
     })
   };
 
   try {
     // Create the project first
-    const createdProject = await prisma.projects.create({
-      data: projectData,
-    });
+    const createdProject = await scopedCreate(orgContext, 'projects', projectData);
 
     // If startDate and endDate are provided, create project_settings
     if (newProject.startDate || newProject.endDate) {
@@ -96,61 +141,49 @@ const handler = createHandler({
           lunchTime: "12:00-13:00",
           timezone: newProject.timezone || "UTC",
           workingDays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
-          createdBy: newProject.createdBy
+          createdBy: creator.id
         }
       });
     }
 
-    // If curriculumId is provided, handle curriculum linking
-    if (newProject.curriculumId) {
-      let curriculumIdToLink = newProject.curriculumId;
+    // If a curriculum was chosen, link it
+    if (curriculum) {
+      let curriculumIdToLink = curriculum.id;
 
       // If the default curriculum was selected, clone it with a project-specific name
       if (newProject.isDefaultCurriculum) {
         const projectTitle = (newProject.title || 'Untitled Project').substring(0, 200);
         const curriculumTitle = `${projectTitle} - Curriculum`;
 
-        const defaultCurriculum = await prisma.curriculums.findUnique({
-          where: { id: newProject.curriculumId },
-          include: {
-            curriculum_courses: true,
-            supportActivities: true
-          }
+        const newCurriculum = await scopedCreate(orgContext, 'curriculums', {
+          title: curriculumTitle,
+          description: curriculum.description,
+          isDefault: false,
+          sub_organizationId: subOrganizationId
         });
 
-        if (defaultCurriculum) {
-          const newCurriculum = await prisma.curriculums.create({
-            data: {
-              title: curriculumTitle,
-              description: defaultCurriculum.description,
-              isDefault: false,
-              sub_organizationId: newProject.sub_organizationId
-            }
+        if (curriculum.curriculum_courses.length > 0) {
+          await prisma.curriculum_courses.createMany({
+            data: curriculum.curriculum_courses.map(cc => ({
+              curriculumId: newCurriculum.id,
+              courseId: cc.courseId
+            }))
           });
-
-          if (defaultCurriculum.curriculum_courses.length > 0) {
-            await prisma.curriculum_courses.createMany({
-              data: defaultCurriculum.curriculum_courses.map(cc => ({
-                curriculumId: newCurriculum.id,
-                courseId: cc.courseId
-              }))
-            });
-          }
-
-          if (defaultCurriculum.supportActivities.length > 0) {
-            await prisma.supportActivities.createMany({
-              data: defaultCurriculum.supportActivities.map(sa => ({
-                title: sa.title,
-                description: sa.description,
-                duration: sa.duration,
-                materials: sa.materials,
-                curriculumId: newCurriculum.id
-              }))
-            });
-          }
-
-          curriculumIdToLink = newCurriculum.id;
         }
+
+        if (curriculum.supportActivities.length > 0) {
+          await prisma.supportActivities.createMany({
+            data: curriculum.supportActivities.map(sa => ({
+              title: sa.title,
+              description: sa.description,
+              duration: sa.duration,
+              materials: sa.materials,
+              curriculumId: newCurriculum.id
+            }))
+          });
+        }
+
+        curriculumIdToLink = newCurriculum.id;
       }
 
       await prisma.project_curriculums.create({
@@ -162,11 +195,11 @@ const handler = createHandler({
     }
 
     // If instructorId is provided, create project_instructors relationship
-    if (newProject.instructorId) {
+    if (instructorId) {
       await prisma.project_instructors.create({
         data: {
           projectId: createdProject.id,
-          instructorId: parseInt(newProject.instructorId),
+          instructorId,
           instructorType: 'main'
         }
       });

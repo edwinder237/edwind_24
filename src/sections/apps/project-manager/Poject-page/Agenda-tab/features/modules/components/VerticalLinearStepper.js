@@ -10,6 +10,7 @@ import { OpenInNew, VideocamOutlined, DescriptionOutlined, SlideshowOutlined, Gr
 import MainCard from 'components/MainCard';
 import SendInviteDialog from 'components/SendInviteDialog';
 import { saveModuleProgress, resetModuleProgress } from 'store/reducers/project/agenda';
+import { httpLink } from 'lib/learning/activityLinks';
 
 const steps = [
   {
@@ -140,7 +141,7 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
 
   // Open dialog to select participants before sending module email
   const handleOpenSendDialog = async (activity, activityIndex) => {
-    if (!activity.contentUrl || !eventId) return;
+    if (!httpLink(activity.contentUrl) || !eventId) return;
 
     setLoadingParticipants(true);
     setCurrentActivity({ ...activity, activityIndex });
@@ -177,7 +178,8 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
 
   // Send module email to selected participants
   const handleSendModuleEmail = async (selectedParticipants) => {
-    if (!currentActivity?.contentUrl || !eventId) return;
+    const moduleLink = httpLink(currentActivity?.contentUrl);
+    if (!moduleLink || !eventId) return;
 
     try {
       // Extract participant IDs - the structure is { id: attendeeId, participant: { id: participantId, ... } }
@@ -194,7 +196,7 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
         body: JSON.stringify({
           eventId,
           moduleTitle: moduleTitle || 'Module',
-          moduleUrl: currentActivity.contentUrl,
+          moduleUrl: moduleLink,
           activityTitle: currentActivity.title,
           participantIds
         }),
@@ -267,14 +269,16 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
                   {getActivityIcon(activitie.activityType || activitie.type)}
                 </Box>
                 <Typography>{activitie.title}</Typography>
-                {activitie.contentUrl && activitie.contentUrl.trim() !== '' && (
+                {httpLink(activitie.contentUrl) && (
                   <>
                     <Tooltip title="Open content in new tab">
                       <IconButton
                         size="small"
                         onClick={(e) => {
                           e.stopPropagation();
-                          window.open(activitie.contentUrl, '_blank', 'noopener,noreferrer');
+                          // Only http(s) links open, in a new tab with no link back to this page
+                          const link = httpLink(activitie.contentUrl);
+                          if (link) window.open(link, '_blank', 'noopener,noreferrer');
                         }}
                         sx={{
                           color: 'primary.main',

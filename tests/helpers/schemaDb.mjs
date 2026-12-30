@@ -1,0 +1,266 @@
+// An in-memory stand-in for the Prisma client that follows the real schema, for tests
+// that call route handlers. Tables are plain lists of rows with their scalar fields;
+// links between tables, unique keys and defaults come from the generated client's own
+// description of prisma/schema.prisma, so a test cannot invent a relation.
+//
+// It understands what the routes use: where (fields, relations, some/every/none, AND/OR/NOT,
+// compound keys), select and include with their own where, _count, sums, orderBy on fields, take,
+// single-record or many-record writes of scalar fields, and new records made together with
+// their parent (a list relation's create). Anything else throws, so a test
+// never passes because a filter was silently ignored.
+import { Prisma } from '@prisma/client';
+
+const clientName = (name) => name[0].toLowerCase() + name.slice(1);
+const MODELS = new Map(Prisma.dmmf.datamodel.models.map((m) => [clientName(m.name), { ...m, byName: new Map(m.fields.map((f) => [f.name, f])) }]));
+const OPERATORS = new Set(['equals', 'in', 'notIn', 'not', 'gt', 'gte', 'lt', 'lte', 'contains', 'startsWith', 'mode']);
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date);
+const same = (a, b) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : (a ?? null) === (b ?? null));
+
+function fieldOf(model, name) {
+  const field = MODELS.get(model).byName.get(name);
+  if (!field) throw new Error(`${model} has no field "${name}"`);
+  return field;
+}
+
+function scalarMatches(stored, filter) {
+  if (!isObject(filter)) return same(stored, filter);
+  const text = (v) => (filter.mode === 'insensitive' ? String(v).toLowerCase() : v);
+  return Object.entries(filter).every(([op, wanted]) => {
+    if (!OPERATORS.has(op)) throw new Error(`unsupported filter "${op}"`);
+    if (wanted === undefined || op === 'mode') return true;
+    if (op === 'equals') return same(text(stored), text(wanted));
+    if (op === 'in') return wanted.some((v) => same(stored, v));
+    if (op === 'notIn') return stored !== null && stored !== undefined && !wanted.some((v) => same(stored, v));
+    if (op === 'not') return isObject(wanted) ? !scalarMatches(stored, wanted) : !same(stored, wanted);
+    if (stored === null || stored === undefined) return false;
+    if (op === 'contains') return text(stored).includes(text(wanted));
+    if (op === 'startsWith') return text(stored).startsWith(text(wanted));
+    return { gt: stored > wanted, gte: stored >= wanted, lt: stored < wanted, lte: stored <= wanted }[op];
+  });
+}
+
+/**
+ * @param {Object<string, Object[]>} tables - Rows per model (client name). Missing tables are empty.
+ */
+/** A table's links to other tables: [field, the table it points to, the field there] */
+export const linksOf = (table) => MODELS.get(table).fields.filter((field) => field.relationFromFields?.length === 1)
+  .map((field) => [field.relationFromFields[0], clientName(field.type), field.relationToFields[0]]);
+
+export function createSchemaDb(tables = {}) {
+  for (const name of Object.keys(tables)) {
+    if (!MODELS.has(name)) throw new Error(`the schema has no model "${name}"`);
+    for (const row of tables[name]) for (const key of Object.keys(row)) {
+      if (fieldOf(name, key).kind === 'object') throw new Error(`${name}.${key} is a relation: seed its rows in their own table`);
+    }
+  }
+  const rowsOf = (model) => (tables[model] ||= []);
+  const writes = [];
+
+  function related(model, row, field) {
+    const other = clientName(field.type);
+    const [own, their] = field.relationFromFields?.length
+      ? [field.relationFromFields, field.relationToFields]
+      : (() => {
+          const back = MODELS.get(other).fields.find((f) => f.relationName === field.relationName && f.relationFromFields?.length);
+          return [back.relationToFields, back.relationFromFields];
+        })();
+    const found = rowsOf(other).filter((r) => own.every((name, i) => row[name] !== null && row[name] !== undefined && same(row[name], r[their[i]])));
+    return field.isList ? found : found[0] || null;
+  }
+
+  function matches(model, row, where) {
+    return Object.entries(where || {}).every(([key, filter]) => {
+      if (filter === undefined) return true;
+      if (key === 'AND') return [filter].flat().every((part) => matches(model, row, part));
+      if (key === 'OR') return filter.some((part) => matches(model, row, part));
+      if (key === 'NOT') return ![filter].flat().some((part) => matches(model, row, part));
+      const field = MODELS.get(model).byName.get(key);
+      if (!field && isObject(filter)) return Object.entries(filter).every(([name, value]) => fieldOf(model, name) && same(row[name], value)); // compound key
+      if (fieldOf(model, key).kind !== 'object') return scalarMatches(row[key], filter);
+      const other = clientName(field.type);
+      const linked = related(model, row, field);
+      if (field.isList) {
+        return Object.entries(filter).every(([quantifier, part]) => {
+          if (quantifier === 'some') return linked.some((r) => matches(other, r, part));
+          if (quantifier === 'every') return linked.every((r) => matches(other, r, part));
+          if (quantifier === 'none') return !linked.some((r) => matches(other, r, part));
+          throw new Error(`unsupported list filter "${quantifier}" on ${model}.${key}`);
+        });
+      }
+      if (filter === null) return linked === null;
+      if ('is' in filter) return filter.is === null ? linked === null : linked !== null && matches(other, linked, filter.is);
+      return linked !== null && matches(other, linked, filter);
+    });
+  }
+
+  function ordered(model, rows, orderBy) {
+    const keys = [orderBy ?? []].flat().flatMap((part) => Object.entries(part)).filter(([name]) => fieldOf(model, name).kind !== 'object');
+    return [...rows].sort((a, b) => {
+      for (const [name, direction] of keys) {
+        if (same(a[name], b[name])) continue;
+        return ((a[name] ?? '') > (b[name] ?? '') ? 1 : -1) * ((direction.sort ?? direction) === 'desc' ? -1 : 1);
+      }
+      return 0;
+    });
+  }
+
+  function shaped(model, row, { select, include } = {}) {
+    if (select && include) throw new Error('select and include cannot be used together');
+    const out = {};
+    if (!select) {
+      for (const field of MODELS.get(model).fields) if (field.kind !== 'object') out[field.name] = row[field.name] ?? null;
+    }
+    for (const [key, wanted] of Object.entries(select || include || {})) {
+      if (!wanted) continue;
+      if (key === '_count') {
+        out._count = Object.fromEntries(Object.entries(wanted.select).filter(([, w]) => w).map(([name, w]) => {
+          const field = fieldOf(model, name);
+          return [name, related(model, row, field).filter((r) => matches(clientName(field.type), r, w.where)).length];
+        }));
+        continue;
+      }
+      const field = fieldOf(model, key);
+      if (field.kind !== 'object') {
+        if (include) throw new Error(`include: ${model}.${key} is not a relation`);
+        out[key] = row[key] ?? null;
+        continue;
+      }
+      const options = wanted === true ? {} : wanted;
+      const other = clientName(field.type);
+      const linked = related(model, row, field);
+      if (field.isList) {
+        const kept = ordered(other, linked.filter((r) => matches(other, r, options.where)), options.orderBy);
+        out[key] = kept.slice(0, options.take ?? kept.length).map((r) => shaped(other, r, options));
+      } else {
+        out[key] = linked ? shaped(other, linked, options) : null;
+      }
+    }
+    return out;
+  }
+
+  function defaults(model) {
+    const row = {};
+    for (const field of MODELS.get(model).fields) {
+      if (!field.hasDefaultValue) continue;
+      const value = field.default;
+      if (!isObject(value)) row[field.name] = value;
+      else if (value.name === 'autoincrement') row[field.name] = Math.max(0, ...rowsOf(model).map((r) => Number(r[field.name]) || 0)) + 1;
+      else if (value.name === 'now') row[field.name] = new Date();
+      else row[field.name] = `${model}-${rowsOf(model).length + 1}`;
+    }
+    return row;
+  }
+
+  // New records made together with their parent: a list relation's { create: one or many }
+  const isNestedCreate = (field, value) => field.kind === 'object' && field.isList && isObject(value) && Object.keys(value).join() === 'create';
+
+  function insertNested(model, row, data) {
+    for (const [key, value] of Object.entries(data)) {
+      if (value === undefined || !isNestedCreate(fieldOf(model, key), value)) continue;
+      const field = fieldOf(model, key);
+      const other = clientName(field.type);
+      const back = MODELS.get(other).fields.find((f) => f.relationName === field.relationName && f.relationFromFields?.length);
+      const link = Object.fromEntries(back.relationFromFields.map((name, i) => [name, row[back.relationToFields[i]]]));
+      for (const child of [value.create].flat()) insert(other, { ...child, ...link });
+    }
+  }
+
+  function assign(model, row, data) {
+    for (const [key, value] of Object.entries(data)) {
+      if (value === undefined) continue;
+      const field = fieldOf(model, key);
+      if (isNestedCreate(field, value)) continue; // insertNested, once the parent exists
+      if (field.kind === 'object') {
+        // the two single links routes make: connect by id, and disconnect
+        const [name] = field.relationFromFields || [];
+        if (name && isObject(value) && isObject(value.connect)) row[name] = value.connect[field.relationToFields[0]];
+        else if (name && value?.disconnect === true) row[name] = null;
+        else throw new Error(`unsupported write through the relation ${model}.${key}`);
+      } else if (isObject(value) && field.type !== 'Json') {
+        if ('increment' in value) row[key] = (row[key] ?? 0) + value.increment;
+        else if ('set' in value) row[key] = value.set;
+        else throw new Error(`unsupported value for ${model}.${key}`);
+      } else row[key] = value;
+    }
+    return row;
+  }
+
+  function insert(model, data) {
+    const row = assign(model, defaults(model), data);
+    const { uniqueFields = [], primaryKey, fields } = MODELS.get(model);
+    const keys = [...uniqueFields, ...(primaryKey ? [primaryKey.fields] : []), ...fields.filter((f) => f.isId || f.isUnique).map((f) => [f.name])];
+    if (keys.some((names) => names.every((n) => row[n] !== null && row[n] !== undefined) && rowsOf(model).some((r) => names.every((n) => same(r[n], row[n]))))) {
+      throw Object.assign(new Error(`Unique constraint failed on ${model}`), { code: 'P2002' });
+    }
+    rowsOf(model).push(row);
+    insertNested(model, row, data);
+    return row;
+  }
+
+  function table(model) {
+    const find = (where) => rowsOf(model).filter((row) => matches(model, row, where));
+    const one = (where) => {
+      const row = find(where)[0];
+      if (!row) throw Object.assign(new Error(`No ${model} record found`), { code: 'P2025' });
+      return row;
+    };
+    const remove = (rows) => { tables[model] = rowsOf(model).filter((row) => !rows.includes(row)); };
+    const wrote = (op, args) => writes.push({ model, op, args });
+    const findFirst = async (args = {}) => {
+      const row = ordered(model, find(args.where), args.orderBy)[0];
+      return row ? shaped(model, row, args) : null;
+    };
+    return {
+      findFirst,
+      findUnique: findFirst,
+      findMany: async (args = {}) => {
+        const rows = ordered(model, find(args.where), args.orderBy).slice(args.skip ?? 0);
+        return rows.slice(0, args.take ?? rows.length).map((row) => shaped(model, row, args));
+      },
+      count: async (args = {}) => find(args.where).length,
+      aggregate: async ({ where, ...totals }) => Object.fromEntries(Object.entries(totals).map(([name, fields]) => {
+        const rows = find(where);
+        if (name === '_count') return [name, fields === true ? rows.length : Object.fromEntries(Object.keys(fields).map((f) => [f, rows.filter((row) => f === '_all' || (row[f] ?? null) !== null).length]))];
+        if (name === '_sum') return [name, Object.fromEntries(Object.keys(fields).map((f) => [f, rows.reduce((sum, row) => ((row[f] ?? null) === null ? sum : (sum ?? 0) + row[f]), null)]))];
+        throw new Error(`unsupported total "${name}"`);
+      })),
+      create: async (args) => { wrote('create', args); return shaped(model, insert(model, args.data), args); },
+      createMany: async (args) => {
+        wrote('createMany', args);
+        let count = 0;
+        for (const data of [args.data].flat()) {
+          try { insert(model, data); count += 1; } catch (error) { if (!args.skipDuplicates || error.code !== 'P2002') throw error; }
+        }
+        return { count };
+      },
+      createManyAndReturn: async (args) => { wrote('createManyAndReturn', args); return [args.data].flat().map((data) => shaped(model, insert(model, data), args)); },
+      update: async (args) => { const row = one(args.where); wrote('update', args); assign(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
+      updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => assign(model, row, args.data)); return { count: rows.length }; },
+      upsert: async (args) => {
+        wrote('upsert', args);
+        const row = find(args.where)[0];
+        return shaped(model, row ? assign(model, row, args.update) : insert(model, args.create), args);
+      },
+      delete: async (args) => { const row = one(args.where); wrote('delete', args); remove([row]); return shaped(model, row, args); },
+      deleteMany: async (args = {}) => { wrote('deleteMany', args); const rows = find(args.where); remove(rows); return { count: rows.length }; }
+    };
+  }
+
+  const db = Object.fromEntries([...MODELS.keys()].map((name) => [name, table(name)]));
+  // All or nothing: when a step throws, every table goes back to what it was
+  db.$transaction = async (work) => {
+    const before = structuredClone(tables);
+    try {
+      return typeof work === 'function' ? await work(db) : await Promise.all(work);
+    } catch (error) {
+      for (const name of Object.keys(tables)) tables[name] = before[name] ?? [];
+      throw error;
+    }
+  };
+  return { db, tables, writes };
+}
+
+/** Makes `current().db` the client the app's shared module hands to the routes. Call before importing a route. */
+export function useAsSharedClient(current) {
+  globalThis.prisma = new Proxy({}, { get: (_, name) => current().db[name] });
+}

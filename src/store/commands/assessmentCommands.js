@@ -88,18 +88,16 @@ export const recordAssessmentScore = createAsyncThunk(
  * @param {number} params.scoreId - Score record ID to override
  * @param {boolean} params.passed - Override pass/fail status
  * @param {string} params.reason - Reason for override
- * @param {string} params.overriddenBy - User making the override
  */
 export const overrideAssessmentScore = createAsyncThunk(
   'assessment/overrideScore',
-  async ({ scoreId, passed, reason, overriddenBy }, { dispatch, rejectWithValue }) => {
+  async ({ scoreId, passed, reason }, { dispatch, rejectWithValue }) => {
     try {
       const command = {
         type: 'OVERRIDE_ASSESSMENT_SCORE',
         scoreId,
         passed,
         reason,
-        overriddenBy,
         timestamp: new Date().toISOString()
       };
 
@@ -107,8 +105,7 @@ export const overrideAssessmentScore = createAsyncThunk(
         projectApi.endpoints.overrideAssessmentScore.initiate({
           scoreId,
           passed,
-          overrideReason: reason,
-          overriddenBy
+          overrideReason: reason
         })
       ).unwrap();
 

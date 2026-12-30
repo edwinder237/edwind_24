@@ -1,5 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { WorkOS } from '@workos-inc/node';
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -26,10 +28,13 @@ export default createHandler({
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     // Fetch all parking lot items for a project
     const items = await prisma.parking_lot_items.findMany({
       where: {
-        projectId: parseInt(projectId)
+        projectId: project.id
       },
       orderBy: [
         { status: 'asc' }, // open first, then in_progress, then resolved
@@ -51,6 +56,9 @@ export default createHandler({
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     // Create new parking lot item(s)
     const { items: newItems, item: singleItem } = req.body;
 
@@ -58,7 +66,7 @@ export default createHandler({
     if (newItems && Array.isArray(newItems)) {
       const createdItems = await prisma.parking_lot_items.createMany({
         data: newItems.map(item => ({
-          projectId: parseInt(projectId),
+          projectId: project.id,
           type: item.type || 'issue',
           title: item.title,
           description: item.description || null,
@@ -74,7 +82,7 @@ export default createHandler({
       // Fetch the created items to return them
       const allItems = await prisma.parking_lot_items.findMany({
         where: {
-          projectId: parseInt(projectId)
+          projectId: project.id
         },
         orderBy: [
           { status: 'asc' },
@@ -98,7 +106,7 @@ export default createHandler({
 
       const createdItem = await prisma.parking_lot_items.create({
         data: {
-          projectId: parseInt(projectId),
+          projectId: project.id,
           type: itemData.type || 'issue',
           title: itemData.title,
           description: itemData.description || null,
@@ -128,6 +136,9 @@ export default createHandler({
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     // Update a parking lot item
     if (!id) {
       return res.status(400).json({ error: 'Item ID is required for update' });
@@ -155,9 +166,20 @@ export default createHandler({
 
     updateFields.updatedBy = user.id;
 
+    // The item must be one of this project's
+    const itemId = toRecordId(id);
+    const item = itemId === null ? null : await prisma.parking_lot_items.findFirst({
+      where: { id: itemId, projectId: project.id },
+      select: { id: true }
+    });
+
+    if (!item) {
+      return res.status(404).json({ error: 'Item not found' });
+    }
+
     const updatedItem = await prisma.parking_lot_items.update({
       where: {
-        id: parseInt(id)
+        id: item.id
       },
       data: updateFields
     });
@@ -176,14 +198,28 @@ export default createHandler({
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     // Delete a parking lot item
     if (!id) {
       return res.status(400).json({ error: 'Item ID is required for delete' });
     }
 
+    // The item must be one of this project's
+    const itemId = toRecordId(id);
+    const item = itemId === null ? null : await prisma.parking_lot_items.findFirst({
+      where: { id: itemId, projectId: project.id },
+      select: { id: true }
+    });
+
+    if (!item) {
+      return res.status(404).json({ error: 'Item not found' });
+    }
+
     await prisma.parking_lot_items.delete({
       where: {
-        id: parseInt(id)
+        id: item.id
       }
     });
 

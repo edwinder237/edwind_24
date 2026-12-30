@@ -11,6 +11,7 @@ import { encrypt, decrypt } from './encryption.js';
 import { mapToGoogleEvent, mapToMicrosoftEvent } from './eventMapper.js';
 import * as googleService from './googleCalendarService.js';
 import * as microsoftService from './microsoftCalendarService.js';
+import { buildFullSyncWhere } from './syncScope.js';
 import { hasAuthError, syncErrorToStore, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
 import { PROJECT_STATUS } from '../../constants/index.js';
 
@@ -251,7 +252,18 @@ function getValidAccessToken(integration) {
  * @param {Object} [options]
  * @param {boolean} [options.futureOnly=true] - Only sync events ending in the future
  */
-export async function syncAllProjectEvents(userId, projectId, { futureOnly = true } = {}) {
+export async function syncAllProjectEvents(userId, projectId, { futureOnly = true, subOrganizationIds, viewAllProjects = false } = {}) {
+  // Only events of projects the caller may see (throws without an organisation)
+  const SYNCABLE_STATUSES = [PROJECT_STATUS.PLANNING, PROJECT_STATUS.SCHEDULED, PROJECT_STATUS.IN_PROGRESS];
+  const whereClause = buildFullSyncWhere({
+    subOrganizationIds,
+    viewAllProjects,
+    createdBy: userId,
+    projectId,
+    futureOnly,
+    syncableStatuses: SYNCABLE_STATUSES,
+  });
+
   const integrations = await prisma.calendar_integrations.findMany({
     where: { userId, isActive: true },
   });
@@ -260,13 +272,7 @@ export async function syncAllProjectEvents(userId, projectId, { futureOnly = tru
     return { synced: 0, errors: 0 };
   }
 
-  // Find events to sync — only from active project statuses
-  const SYNCABLE_STATUSES = [PROJECT_STATUS.PLANNING, PROJECT_STATUS.SCHEDULED, PROJECT_STATUS.IN_PROGRESS];
-  const whereClause = {
-    ...(projectId ? { projectId: parseInt(projectId) } : {}),
-    ...(futureOnly ? { end: { gte: new Date() } } : {}),
-    project: { projectStatus: { in: SYNCABLE_STATUSES } },
-  };
+  // Events to sync: the caller's organisation, active project statuses
   const events = await prisma.events.findMany({
     where: whereClause,
     include: {

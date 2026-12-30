@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { requireOwnRecord, ownModuleSubOrganization, requireActiveRoleOf } from '../../../lib/learning/ownRecords';
 
 export default createHandler({
   scope: 'org',
@@ -11,9 +13,13 @@ export default createHandler({
       return res.status(400).json({ error: 'Module ID is required' });
     }
 
+    // The module must be the organisation's own
+    const parsedModuleId = readId(moduleId, 'module');
+    const subOrganizationId = await ownModuleSubOrganization(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
+
     const assignments = await prisma.module_participant_roles.findMany({
       where: {
-        moduleId: parseInt(moduleId)
+        moduleId: parsedModuleId
       },
       include: {
         role: true
@@ -25,19 +31,9 @@ export default createHandler({
       }
     });
 
-    // Get the course and available roles
-    const module = await prisma.modules.findUnique({
-      where: { id: parseInt(moduleId) },
-      include: {
-        course: {
-          select: { sub_organizationId: true }
-        }
-      }
-    });
-
     const availableRoles = await prisma.sub_organization_participant_role.findMany({
       where: {
-        sub_organizationId: module.course.sub_organizationId,
+        sub_organizationId: subOrganizationId,
         isActive: true
       },
       orderBy: {
@@ -53,18 +49,25 @@ export default createHandler({
 
   POST: async (req, res) => {
     // Add role assignment to a module
-    const { moduleId: postModuleId, roleId, isRequired = true } = req.body;
+    const { moduleId: postModuleId, roleId, isRequired = true } = req.body || {};
 
     if (!postModuleId || !roleId) {
       return res.status(400).json({ error: 'Module ID and Role ID are required' });
     }
 
+    // The module must be the organisation's own, and the role an active one of
+    // the same sub-organisation
+    const parsedModuleId = readId(postModuleId, 'module');
+    const parsedRoleId = readId(roleId, 'role');
+    const subOrganizationId = await ownModuleSubOrganization(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
+    await requireActiveRoleOf(prisma, subOrganizationId, parsedRoleId);
+
     // Check if assignment already exists
     const existing = await prisma.module_participant_roles.findUnique({
       where: {
         moduleId_roleId: {
-          moduleId: parseInt(postModuleId),
-          roleId: parseInt(roleId)
+          moduleId: parsedModuleId,
+          roleId: parsedRoleId
         }
       }
     });
@@ -75,10 +78,10 @@ export default createHandler({
 
     const newAssignment = await prisma.module_participant_roles.create({
       data: {
-        moduleId: parseInt(postModuleId),
-        roleId: parseInt(roleId),
-        isRequired,
-        createdBy: req.user?.id || 'system'
+        moduleId: parsedModuleId,
+        roleId: parsedRoleId,
+        isRequired: isRequired !== false,
+        createdBy: req.orgContext.userId
       },
       include: {
         role: true
@@ -90,17 +93,21 @@ export default createHandler({
 
   PUT: async (req, res) => {
     // Update role assignment
-    const { id, isRequired: updateIsRequired } = req.body;
+    const { id, isRequired: updateIsRequired } = req.body || {};
 
     if (!id) {
       return res.status(400).json({ error: 'Assignment ID is required' });
     }
 
+    // The assignment must be of one of the organisation's own modules
+    const assignmentId = readId(id, 'assignment');
+    await requireOwnRecord(prisma, 'module_participant_roles', subOrgIdsOf(req.orgContext), assignmentId, 'Role assignment');
+
     const updatedAssignment = await prisma.module_participant_roles.update({
-      where: { id: parseInt(id) },
+      where: { id: assignmentId },
       data: {
-        isRequired: updateIsRequired,
-        updatedBy: req.user?.id || 'system'
+        isRequired: typeof updateIsRequired === 'boolean' ? updateIsRequired : undefined,
+        updatedBy: req.orgContext.userId
       },
       include: {
         role: true
@@ -118,8 +125,12 @@ export default createHandler({
       return res.status(400).json({ error: 'Assignment ID is required' });
     }
 
+    // The assignment must be of one of the organisation's own modules
+    const assignmentId = readId(deleteId, 'assignment');
+    await requireOwnRecord(prisma, 'module_participant_roles', subOrgIdsOf(req.orgContext), assignmentId, 'Role assignment');
+
     await prisma.module_participant_roles.delete({
-      where: { id: parseInt(deleteId) }
+      where: { id: assignmentId }
     });
 
     return res.status(200).json({ message: 'Role assignment removed successfully' });

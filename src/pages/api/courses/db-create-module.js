@@ -2,15 +2,57 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { ValidationError } from '../../../lib/errors/index.js';
+import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
+
+// A text field: a string, or empty
+function readText(value, name, { required = false } = {}) {
+  if (value === undefined || value === null || value === '') {
+    if (required) throw new ValidationError(`Invalid ${name}`);
+    return null;
+  }
+  if (typeof value !== 'string') throw new ValidationError(`Invalid ${name}`);
+  return value;
+}
+
+// A whole number of zero or more, or empty
+function readWholeNumber(value, name) {
+  if (value === undefined || value === null || value === '' || value === 0) return null;
+  const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  if (!Number.isInteger(number) || number < 0) throw new ValidationError(`Invalid ${name}`);
+  return number;
+}
+
+// true or false, or the default when not given
+function readFlag(value, name, fallback) {
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== 'boolean') throw new ValidationError(`Invalid ${name}`);
+  return value;
+}
+
+// The editor's content: one object, or an empty one
+function readContent(value) {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) throw new ValidationError('Invalid JSONContent');
+  return value;
+}
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { module, changedByName } = req.body;
+    const { module } = req.body || {};
+    if (!module || typeof module !== 'object' || Array.isArray(module)) {
+      throw new ValidationError('Invalid module');
+    }
+
+    // The module goes into one of the organisation's own courses
+    const courseId = readId(module.courseId, 'course');
+    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
 
     // Check if the course's current version is locked before creating
     const courseForVersionCheck = await prisma.courses.findUnique({
-      where: { id: parseInt(module.courseId) },
+      where: { id: courseId },
       select: { currentVersionId: true, version: true }
     });
 
@@ -22,23 +64,24 @@ export default createHandler({
           error: 'Version locked',
           message: `This course version (${courseForVersionCheck.version}) has participants who have started. Create a new draft version to make changes.`,
           requiresNewVersion: true,
-          courseId: parseInt(module.courseId)
+          courseId
         });
       }
     }
 
-    // Create a clean module object for database insertion
+    // Create a clean module object for database insertion; wrong types
+    // answer 400 instead of failing in the database
     const moduleData = {
-      title: module.title,
-      summary: module.summary || 'Sample Summary',
-      content: module.content || 'Sample Content',
-      JSONContent: module.JSONContent || {},
-      customDuration: module.duration || null,
-      published: module.published !== undefined ? module.published : true,
-      moduleStatus: module.moduleStatus || 'active',
-      backgroundImg: module.backgroundImg || null,
-      courseId: parseInt(module.courseId),
-      moduleOrder: module.moduleOrder || 1,
+      title: readText(module.title, 'title', { required: true }),
+      summary: readText(module.summary, 'summary') || 'Sample Summary',
+      content: readText(module.content, 'content') || 'Sample Content',
+      JSONContent: readContent(module.JSONContent),
+      customDuration: readWholeNumber(module.duration, 'duration'),
+      published: readFlag(module.published, 'published', true),
+      moduleStatus: readText(module.moduleStatus, 'moduleStatus') || 'active',
+      backgroundImg: readText(module.backgroundImg, 'backgroundImg') || null,
+      courseId,
+      moduleOrder: readWholeNumber(module.moduleOrder, 'moduleOrder') || 1,
     };
 
     const newModule = await prisma.modules.create({
@@ -47,20 +90,20 @@ export default createHandler({
 
     // Get current course version and author (don't bump on creation - only bump when content changes)
     const course = await prisma.courses.findUnique({
-      where: { id: parseInt(module.courseId) },
-      select: { version: true, authorName: true },
+      where: { id: courseId },
+      select: { version: true },
     });
     const currentVersion = course?.version;
 
     // Log the audit entry (no version bump for creation)
-    const userName = changedByName || req.orgContext?.claims?.name || course?.authorName || 'Author';
     await createAuditLog(prisma, {
-      courseId: parseInt(module.courseId),
+      courseId,
       entityType: 'module',
       entityId: newModule.id,
       actionType: 'create',
       metadata: { title: newModule.title },
-      changedByName: userName,
+      changedBy: req.orgContext.userId,
+      changedByName: await signedInName(req),
     });
 
     res.status(200).json({

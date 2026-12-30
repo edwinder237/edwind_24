@@ -7,8 +7,11 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import { generateLearningSummary } from '../../../lib/ai/gemini';
 import { WorkOS } from '@workos-inc/node';
+import { ownLogoAddress, ownLogoAsData } from '../../../lib/projects/pdfImages';
+import { safeHttpUrl } from '../../../lib/email/safeHtml';
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
@@ -24,7 +27,8 @@ export default createHandler({
     const { projectId } = req.query;
     if (!projectId) return res.status(400).json({ error: 'Project ID is required' });
 
-    const id = parseInt(projectId, 10);
+    // The project must be one of the caller's organization; everything below is read by its id
+    const { id } = await requireProject(req, projectId, { select: { id: true } });
 
     // Fetch project with relations
     const project = await prisma.projects.findUnique({
@@ -131,20 +135,11 @@ export default createHandler({
 
     const organization = project.sub_organization?.organization || null;
 
-    // Fetch logo as base64 data URL so @react-pdf/renderer can embed it
-    let logoDataUrl = null;
-    if (organization?.logo_url) {
-      try {
-        const logoRes = await fetch(organization.logo_url);
-        if (logoRes.ok) {
-          const contentType = logoRes.headers.get('content-type') || 'image/png';
-          const buffer = await logoRes.arrayBuffer();
-          const base64 = Buffer.from(buffer).toString('base64');
-          logoDataUrl = `data:${contentType};base64,${base64}`;
-        }
-      } catch (e) {
-      }
-    }
+    // The organization's own logo as data, so @react-pdf/renderer can embed it
+    const logoDataUrl = await ownLogoAsData({
+      logoUrl: organization?.logo_url,
+      organizationId: req.orgContext.organizationId
+    });
 
     // Generate AI learning summary from daily notes + session notes
     let learningSummary = [];
@@ -211,7 +206,8 @@ export default createHandler({
         },
         organization: organization ? {
           title: organization.title,
-          logoUrl: logoDataUrl || organization.logo_url
+          // An own logo that cannot be embedded is given by its address; any other address is not given at all
+          logoUrl: logoDataUrl || ownLogoAddress(safeHttpUrl(organization.logo_url), req.orgContext.organizationId)
         } : null,
         leadInstructor: leadInstructor ? {
           name: `${leadInstructor.instructor.firstName} ${leadInstructor.instructor.lastName}`.trim(),

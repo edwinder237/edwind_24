@@ -3,9 +3,12 @@
  */
 
 const { PrismaClient } = require('@prisma/client');
+// One-off script that changes data: stop unless the operator named the database host
+require('./lib/scriptGuard.cjs').guardWrites();
+
 const prisma = new PrismaClient();
 
-const MY_USER_ID = 'user_01JZXNQA3JRE71HVV7YDGFSC1Q';
+const MY_USER_ID = require('./lib/scriptGuard.cjs').requireArg('user-id', 'the user record id');
 
 async function updateMyName() {
   console.log('🔧 Updating your user name...\n');

@@ -908,24 +908,24 @@ async function main() {
   const trainingRecipients = await Promise.all([
     prisma.training_recipients.create({
       data: {
-        name: 'Honda Montreal',
-        description: 'Honda dealership in Montreal, Quebec',
+        name: 'Sample Recipient A',
+        description: 'Made-up training recipient for local data',
         sub_organizationId: subOrganization.id,
         createdBy: systemUser.id
       }
     }),
     prisma.training_recipients.create({
       data: {
-        name: 'Toyota Downtown',
-        description: 'Toyota dealership in downtown area',
+        name: 'Sample Recipient B',
+        description: 'Made-up training recipient for local data',
         sub_organizationId: subOrganization.id,
         createdBy: systemUser.id
       }
     }),
     prisma.training_recipients.create({
       data: {
-        name: 'Ford West End',
-        description: 'Ford dealership in west end location',
+        name: 'Sample Recipient C',
+        description: 'Made-up training recipient for local data',
         sub_organizationId: subOrganization.id,
         createdBy: systemUser.id
       }
@@ -2496,9 +2496,9 @@ async function main() {
   console.log(`  - ${curriculum2.title} (3 courses, ${leadershipSupportActivities.length} support activities)`);
   console.log(`  - ${curriculum3.title} (4 courses, ${fullStackSupportActivities.length} support activities)`);
   console.log(`• 6 Projects:`);
-  console.log(`  - Honda Project (Training recipient: Honda Montreal)`);
-  console.log(`  - Toyota Project (Training recipient: Toyota Downtown)`);
-  console.log(`  - Ford Project (Training recipient: Ford West End)`);
+  console.log(`  - Project A (Training recipient: Sample Recipient A)`);
+  console.log(`  - Project B (Training recipient: Sample Recipient B)`);
+  console.log(`  - Project C (Training recipient: Sample Recipient C)`);
   console.log(`  - JavaScript Bootcamp (Self-paced learning)`);
   console.log(`  - Leadership Workshop (Executive development)`);
   console.log(`  - Design Thinking Course (Creative problem solving)`);
@@ -2507,7 +2507,7 @@ async function main() {
   console.log(`• ${events.length} Sample events scheduled`);
   console.log(`• Event attendee registrations created`);
   console.log(`• 2 Daily focus entries`);
-  console.log(`• 3 Training recipients: Honda Montreal, Toyota Downtown, Ford West End`);
+  console.log(`• 3 Training recipients: Sample Recipient A, Sample Recipient B, Sample Recipient C`);
   console.log(`• 6 Instructors:`);
   console.log(`  - ${instructors[0].firstName} ${instructors[0].lastName} (${instructors[0].instructorType}) - JavaScript/Full-stack`);
   console.log(`  - ${instructors[1].firstName} ${instructors[1].lastName} (${instructors[1].instructorType}) - Leadership/Executive Coaching`);

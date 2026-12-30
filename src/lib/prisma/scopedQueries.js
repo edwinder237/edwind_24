@@ -6,6 +6,9 @@
  *
  * Key Features:
  * - Auto-filters queries by accessible sub-organization IDs
+ * - Works only on models listed in TENANCY_FIELDS. A model that is not listed
+ *   has no field to check, so every helper refuses it instead of letting the
+ *   query through unchecked.
  * - Returns null instead of throwing for unauthorized access (404 semantics)
  * - Validates ownership before mutations (create/update/delete)
  * - Type-safe wrappers around Prisma client
@@ -22,6 +25,38 @@ import {
   InvalidSubOrganizationError,
   ValidationError
 } from '../errors/index.js';
+import {
+  TENANCY_FIELDS,
+  isScopedModel,
+  tenancyFieldOf,
+  readSubOrganizationIds,
+  scopeWhere,
+  ownsRecord,
+  fieldWritingElsewhere
+} from './tenancy.js';
+
+// The list of models these helpers can scope, for callers that need it (req.db).
+export { TENANCY_FIELDS, isScopedModel };
+
+/**
+ * The field that holds a model's sub-organization (see lib/prisma/tenancy.js).
+ * @param {string} model - Prisma model name
+ * @returns {string}
+ */
+export function ownerFieldOf(model) {
+  return tenancyFieldOf(model);
+}
+
+/**
+ * The sub-organization ids the caller may reach. Throws when the context does not carry them.
+ */
+function accessibleSubOrganizationIds(orgContext) {
+  const ids = readSubOrganizationIds(orgContext);
+  if (!ids) {
+    throw new ValidationError('Organization context is required');
+  }
+  return ids;
+}
 
 /**
  * Validate that a sub-organization ID belongs to the current organization
@@ -30,15 +65,13 @@ import {
  * @throws {InvalidSubOrganizationError} If sub-org doesn't belong to org
  */
 function validateSubOrganization(orgContext, subOrganizationId) {
-  if (!orgContext || !orgContext.subOrganizationIds) {
-    throw new ValidationError('Organization context is required');
-  }
+  const ids = accessibleSubOrganizationIds(orgContext);
 
   if (!subOrganizationId) {
-    throw new ValidationError('sub_organizationId is required');
+    throw new ValidationError('Sub-organization is required');
   }
 
-  if (!orgContext.subOrganizationIds.includes(subOrganizationId)) {
+  if (!ids.includes(subOrganizationId)) {
     throw new InvalidSubOrganizationError(
       'Sub-organization does not belong to current organization'
     );
@@ -46,22 +79,30 @@ function validateSubOrganization(orgContext, subOrganizationId) {
 }
 
 /**
+ * A write through these helpers changes the record itself and nothing else: its data may
+ * not reach other records, or its own organization, through a relation.
+ * @param {string} model - Prisma model name
+ * @param {Object} data - The data of the write
+ */
+function validateWriteData(model, data) {
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new ValidationError('Data to write is required');
+  }
+  const field = fieldWritingElsewhere(model, data);
+  if (field) {
+    throw new ValidationError(`The field "${field}" cannot be written this way`);
+  }
+}
+
+/**
  * Add sub-organization filter to where clause
  * @param {Object} orgContext - Organization context
+ * @param {string} model - Prisma model name
  * @param {Object} where - Original where clause
  * @returns {Object} Where clause with sub-org filter
  */
-function addSubOrgFilter(orgContext, where = {}) {
-  if (!orgContext || !orgContext.subOrganizationIds) {
-    return where;
-  }
-
-  return {
-    ...where,
-    sub_organizationId: {
-      in: orgContext.subOrganizationIds
-    }
-  };
+function addSubOrgFilter(orgContext, model, where = {}) {
+  return scopeWhere(model, accessibleSubOrganizationIds(orgContext), where);
 }
 
 /**
@@ -78,7 +119,7 @@ export async function scopedFindMany(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, model, where);
 
   return await prisma[model].findMany({
     where: scopedWhere,
@@ -100,6 +141,9 @@ export async function scopedFindUnique(orgContext, model, options = {}) {
     throw new ValidationError('Organization context is required');
   }
 
+  const field = tenancyFieldOf(model);
+  const ids = accessibleSubOrganizationIds(orgContext);
+
   const record = await prisma[model].findUnique(options);
 
   // Record doesn't exist
@@ -107,8 +151,16 @@ export async function scopedFindUnique(orgContext, model, options = {}) {
     return null;
   }
 
-  // Check if record belongs to accessible sub-organizations
-  if (record.sub_organizationId && !orgContext.subOrganizationIds.includes(record.sub_organizationId)) {
+  // Which sub-organization the record belongs to. A `select` may have left the field
+  // out of the result, so it is looked up on its own rather than assumed.
+  let owner = record[field];
+  if (owner === undefined) {
+    const row = await prisma[model].findUnique({ where: options.where, select: { [field]: true } });
+    owner = row ? row[field] : undefined;
+  }
+
+  // A record with no sub-organization, or with another organization's, is not the caller's.
+  if (!ownsRecord(owner, ids)) {
     // Return null to hide existence (404 semantics)
     return null;
   }
@@ -130,7 +182,7 @@ export async function scopedFindFirst(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, model, where);
 
   return await prisma[model].findFirst({
     where: scopedWhere,
@@ -152,7 +204,7 @@ export async function scopedCount(orgContext, model, options = {}) {
 
   const { where } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, model, where);
 
   return await prisma[model].count({
     where: scopedWhere
@@ -173,15 +225,20 @@ export async function scopedCreate(orgContext, model, data) {
     throw new ValidationError('Organization context is required');
   }
 
-  // Validate sub_organizationId if provided
-  if (data.sub_organizationId) {
-    validateSubOrganization(orgContext, data.sub_organizationId);
+  const field = tenancyFieldOf(model);
+  const ids = accessibleSubOrganizationIds(orgContext);
+
+  validateWriteData(model, data);
+
+  // Validate the sub-organization if provided
+  if (data[field]) {
+    validateSubOrganization(orgContext, data[field]);
   } else {
     // Default to first sub-org if not specified
-    if (orgContext.subOrganizationIds.length === 0) {
+    if (ids.length === 0) {
       throw new ValidationError('No sub-organizations available');
     }
-    data.sub_organizationId = orgContext.subOrganizationIds[0];
+    data[field] = ids[0];
   }
 
   return await prisma[model].create({
@@ -231,9 +288,13 @@ export async function scopedUpdate(orgContext, model, whereOrOptions, data) {
     throw new NotFoundError(`${model} not found`);
   }
 
-  // If updating sub_organizationId, validate new value
-  if (updateData.sub_organizationId && updateData.sub_organizationId !== existing.sub_organizationId) {
-    validateSubOrganization(orgContext, updateData.sub_organizationId);
+  validateWriteData(model, updateData);
+
+  // If the update names a sub-organization, it must be one of the caller's:
+  // a record cannot be moved out of the organization.
+  const field = tenancyFieldOf(model);
+  if (updateData[field] !== undefined) {
+    validateSubOrganization(orgContext, updateData[field]);
   }
 
   // Build update options
@@ -258,7 +319,15 @@ export async function scopedUpdateMany(orgContext, model, where, data) {
     throw new ValidationError('Organization context is required');
   }
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, model, where);
+
+  validateWriteData(model, data);
+
+  // Records cannot be moved out of the organization in bulk either.
+  const field = tenancyFieldOf(model);
+  if (data[field] !== undefined) {
+    validateSubOrganization(orgContext, data[field]);
+  }
 
   return await prisma[model].updateMany({
     where: scopedWhere,
@@ -306,7 +375,7 @@ export async function scopedDeleteMany(orgContext, model, where) {
     throw new ValidationError('Organization context is required');
   }
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, model, where);
 
   return await prisma[model].deleteMany({
     where: scopedWhere
@@ -327,7 +396,7 @@ export async function scopedAggregate(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, model, where);
 
   return await prisma[model].aggregate({
     where: scopedWhere,
@@ -349,7 +418,7 @@ export async function scopedGroupBy(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, model, where);
 
   return await prisma[model].groupBy({
     where: scopedWhere,

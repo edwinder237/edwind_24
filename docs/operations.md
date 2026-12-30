@@ -16,10 +16,12 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
 - **Where:** Vercel, project `edbahn`, connected to the repository.
 - **Production:** built from every push to `main`. A merge is a deploy.
 - **Pull requests and other branches:** not built. The project's "Ignored Build Step" setting skips everything except production.
-- **Documents-only merges:** not built (set by ops on 2026-12-29, M0.9). When every file a merge changes is a `.md` file or sits in `docs/`, `gomad/` or `.claude/`, the host skips the build and production keeps running the code it has. The next code merge builds everything since. When in doubt (no earlier deployment to compare with, or more than 10 commits since it) the host builds.
-- **The Ignored Build Step setting:**
+- **Documents-only merges:** not built (set by ops on 2026-12-29, M0.9). When every file a merge changes is a `.md` file or sits in `docs/`, `gomad/` or `.claude/`, the host skips the build and production keeps running the code it has. The next code merge builds everything since. When in doubt (no earlier deployment to compare with, or more than 10 commits since it) the host builds. A redeploy of the commit that is already live always builds (since 2026-12-30), so a changed environment variable reaches production by redeploying the deployment marked Current. Never redeploy a Canceled deployment: it is skipped again.
+- **The Ignored Build Step setting** (set by ops on 2026-12-30):
+  `[ "$VERCEL_ENV" != production ] && exit 0; [ "$VERCEL_GIT_PREVIOUS_SHA" = "$(git rev-parse HEAD)" ] && exit 1; git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- . ':(exclude)*.md' ':(exclude)docs/' ':(exclude)gomad/' ':(exclude).claude/'`
+  Exit 0 skips the build; anything else builds. To undo, set it back to the 2026-12-29 setting, which skipped redeploys too:
   `[ "$VERCEL_ENV" != production ] && exit 0; git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- . ':(exclude)*.md' ':(exclude)docs/' ':(exclude)gomad/' ':(exclude).claude/'`
-  Exit 0 skips the build; anything else builds. To undo, set it back to the setting from before 2026-12-29:
+  or to the setting from before 2026-12-29, which built every production deployment:
   `if [ "$VERCEL_ENV" == "production" ]; then exit 1; else exit 0; fi`
 - **Install and build:** `pnpm install`, then `pnpm build` (which runs `prisma generate && next build`).
 - **Node:** 26. `package.json` (`engines`), `.nvmrc` and the host's project setting all say 26 (the host set by ops on 2026-12-30, M0.6). When `engines` and the host disagree, `engines` wins and the build log warns; the build log is where to check what a build really used.

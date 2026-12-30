@@ -18,6 +18,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { getStripe, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
+import { periodToStore } from '../../../lib/stripe/stripeShapes.js';
 import prisma from '../../../lib/prisma.js';
 import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
 
@@ -157,14 +158,9 @@ export default createHandler({
       }
     );
 
-    // Handle period dates with fallbacks
-    const now = new Date();
-    const currentPeriodStart = updatedSubscription.current_period_start
-      ? new Date(updatedSubscription.current_period_start * 1000)
-      : currentSubscription.currentPeriodStart || now;
-    const currentPeriodEnd = updatedSubscription.current_period_end
-      ? new Date(updatedSubscription.current_period_end * 1000)
-      : currentSubscription.currentPeriodEnd || new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    // The billing period Stripe gives; without one, the stored dates stay
+    const periodDates = periodToStore(updatedSubscription);
+    const currentPeriodEnd = periodDates.currentPeriodEnd ?? currentSubscription.currentPeriodEnd;
 
     // Update our database
     await prisma.subscriptions.update({
@@ -173,9 +169,8 @@ export default createHandler({
         planId: targetPlan.planId,
         stripePriceId: newPriceId,
         status: updatedSubscription.status,
-        currentPeriodStart,
-        currentPeriodEnd,
-        updatedAt: now
+        ...periodDates,
+        updatedAt: new Date()
       }
     });
 
@@ -210,7 +205,8 @@ export default createHandler({
         planName: targetPlan.name,
         status: updatedSubscription.status,
         billingInterval,
-        currentPeriodEnd: currentPeriodEnd.toISOString()
+        // Stripe has already changed the plan: a missing date must not turn that into an error
+        currentPeriodEnd: currentPeriodEnd?.toISOString() ?? null
       }
     });
     } catch (err) {

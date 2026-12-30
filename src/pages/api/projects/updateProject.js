@@ -19,8 +19,21 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS } from '../../../lib/api/responseFields.js';
+import { scopedFindFirst, scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { fieldWritingElsewhere, ownsRecord, projectWhere, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+
+// The id of a record named in the request, when it is one of the caller's organization; null
+// when none is named. Anything else is "not found".
+async function namedRecordId(value, label, find) {
+  if (value === undefined || value === null || value === '') return null;
+  const id = toRecordId(value);
+  const record = id === null ? null : await find({ where: { id }, select: { id: true } });
+  if (!record) throw new NotFoundError(`${label} not found`);
+  return record.id;
+}
 
 export default createHandler({
   scope: 'org',
@@ -40,6 +53,7 @@ export default createHandler({
       location,
       trainingRecipientId,
       curriculumId,
+      replacedCurriculumId,
       sharing,
       backgroundImg,
       color,
@@ -59,7 +73,32 @@ export default createHandler({
       throw new NotFoundError('Project not found');
     }
 
-    // Build update data object - only include fields that were provided
+    const subOrganizationIds = readSubOrganizationIds(orgContext);
+    const ownContent = { sub_organizationId: { in: subOrganizationIds } };
+
+    // The training recipient. The one the project already has is not a change, whoever it
+    // belongs to; a new one must be the caller's organization's.
+    const recipientChanges = trainingRecipientId !== undefined
+      && (toRecordId(trainingRecipientId) ?? (trainingRecipientId || null)) !== existingProject.trainingRecipientId;
+    const recipientId = recipientChanges
+      ? await namedRecordId(trainingRecipientId, 'Training recipient', (query) => scopedFindFirst(orgContext, 'training_recipients', query))
+      : null;
+
+    // The curriculum. A project can have several. Naming one adds it when the project does not
+    // have it yet; `replacedCurriculumId` says which one it takes the place of. Every other link
+    // stays, and nothing is removed that the request does not name.
+    const wantedCurriculumId = toRecordId(curriculumId);
+    const alreadyLinked = wantedCurriculumId !== null && await prisma.project_curriculums.findFirst({
+      where: { projectId: existingProject.id, curriculumId: wantedCurriculumId },
+      select: { id: true }
+    });
+    const addedCurriculumId = alreadyLinked
+      ? null
+      : await namedRecordId(curriculumId, 'Curriculum', (query) => scopedFindFirst(orgContext, 'curriculums', query));
+    const replacedId = toRecordId(replacedCurriculumId);
+    const removedCurriculumId = curriculumId !== undefined && replacedId !== wantedCurriculumId ? replacedId : null;
+
+    // Only the fields the request names are changed
     const updateData = {};
     
     if (title !== undefined) updateData.title = title;
@@ -70,81 +109,81 @@ export default createHandler({
     if (endDate !== undefined) updateData.endDate = new Date(endDate);
     if (language !== undefined) updateData.language = language;
     if (location !== undefined) updateData.location = location;
-    if (trainingRecipientId !== undefined) updateData.trainingRecipientId = trainingRecipientId;
+    if (recipientChanges) updateData.trainingRecipientId = recipientId;
     if (sharing !== undefined) updateData.published = sharing;
     if (backgroundImg !== undefined) updateData.backgroundImg = backgroundImg;
     if (color !== undefined) updateData.color = color;
     if (projectStatus !== undefined) updateData.projectStatus = projectStatus;
 
-    // Update the project with org scoping
-    const updatedProject = await scopedUpdate(orgContext, 'projects', {
-      where: {
-        id: parseInt(id)
-      },
-      data: updateData,
-      include: {
-        user: true,
-        training_recipient: true,
-        project_settings: true,
-        sub_organization: {
-          include: {
-            organization: true
-          }
-        },
-        project_instructors: {
-          include: {
-            instructor: true
-          }
-        },
-        project_curriculums: {
-          include: {
-            curriculum: true
-          }
-        },
-        participants: true,
-        groups: true,
-        events: true
-      }
-    });
-
-    // If trainingRecipientId was updated, update all enrollments to match
-    if (trainingRecipientId !== undefined && trainingRecipientId !== null) {
-      // Update all project_participants enrollments for this project
-      const updateResult = await prisma.project_participants.updateMany({
-        where: {
-          projectId: parseInt(id)
-        },
-        data: {
-          trainingRecipientId: trainingRecipientId
-        }
-      });
-
+    const misplaced = fieldWritingElsewhere('projects', updateData);
+    if (misplaced) {
+      throw new ValidationError(`The field "${misplaced}" cannot be written this way`);
     }
 
-    // Handle curriculum update
-    if (curriculumId !== undefined) {
-      // First, remove existing curriculum associations for this project
-      await prisma.project_curriculums.deleteMany({
-        where: {
-          projectId: parseInt(id)
-        }
-      });
-
-      // If a new curriculum is provided, create the association
-      if (curriculumId) {
-        await prisma.project_curriculums.create({
-          data: {
-            projectId: parseInt(id),
-            curriculumId: parseInt(curriculumId)
-          }
+    // All of it or none of it
+    const updatedProject = await prisma.$transaction(async (tx) => {
+      // A new training recipient applies to the project's enrolments too
+      if (recipientId) {
+        await tx.project_participants.updateMany({
+          where: { projectId: existingProject.id },
+          data: { trainingRecipientId: recipientId }
         });
       }
-    }
+
+      if (removedCurriculumId) {
+        await tx.project_curriculums.deleteMany({
+          where: { projectId: existingProject.id, curriculumId: removedCurriculumId, curriculum: ownContent }
+        });
+      }
+
+      if (addedCurriculumId) {
+        await tx.project_curriculums.createMany({
+          data: [{ projectId: existingProject.id, curriculumId: addedCurriculumId }],
+          skipDuplicates: true
+        });
+      }
+
+      return tx.projects.update({
+        where: projectWhere(existingProject.id, subOrganizationIds),
+        data: updateData,
+        include: {
+          // Named fields only: the whole user or organisation row is never sent with a project
+          user: { select: PERSON_SUMMARY_FIELDS },
+          training_recipient: true,
+          project_settings: true,
+          sub_organization: {
+            include: {
+              organization: { select: ORGANIZATION_SUMMARY_FIELDS }
+            }
+          },
+          project_instructors: {
+            include: {
+              instructor: true
+            }
+          },
+          project_curriculums: {
+            where: { curriculum: ownContent },
+            include: {
+              curriculum: true
+            }
+          },
+          participants: true,
+          groups: true,
+          events: true
+        }
+      });
+    });
 
     res.status(200).json({
       success: true,
       message: 'Project updated successfully',
-      project: updatedProject
+      project: {
+        ...updatedProject,
+        training_recipient: ownsRecord(updatedProject.training_recipient?.sub_organizationId, subOrganizationIds)
+          ? updatedProject.training_recipient
+          : null,
+        project_instructors: withVisitingInstructorsReduced(updatedProject.project_instructors, subOrganizationIds)
+      }
     });
     } catch (error) {
       console.error('Error updating project:', error);

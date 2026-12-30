@@ -2,10 +2,14 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { RESOURCES } from "../../../lib/features/featureAccess";
+import { readParticipantText } from "../../../lib/participants/toolAccessScope";
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
+    // Same rule as when a participant is edited; anything but a text of a sensible length is refused
+    const notes = readParticipantText('notes', req.body?.newParticipant?.participant?.notes ?? null) || null;
+
     try {
     // Extract participant data from the request body
     const { projectId, newParticipant } = req.body;
@@ -120,6 +124,7 @@ export default createHandler({
         participantStatus: newParticipant.participant.participantStatus || "active",
         trainingRecipientId: project.trainingRecipientId,
         externalId: newParticipant.participant.externalId || null,
+        notes,
         roleId: roleId,
         sub_organization: project.sub_organizationId, // Use the project's sub-organization
         profilePrefs: newParticipant.participant.profilePrefs || {},

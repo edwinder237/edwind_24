@@ -14,15 +14,19 @@
  *   success: true,
  *   organization: {
  *     id: "uuid",
- *     workos_org_id: "org_xyz",
  *     title: "Organization Name",
+ *     description: "...",
+ *     logo_url: "...",
+ *     info: { address, phone, email, website },
  *     sub_organizations: [...]
- *   }
+ *   },
+ *   statistics: { projects, instructors, participants }
  * }
  */
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { ORGANIZATION_SETTINGS_SELECT, toOrganizationSettings } from '../../../lib/organization/organizationSettings';
 
 export default createHandler({
   scope: 'org',
@@ -40,30 +44,12 @@ export default createHandler({
     }
   }
 
-  // Fetch current organization with sub-organizations and subscription
-  const organization = await prisma.organizations.findUnique({
+  // Fetch the current organization: only the fields the settings screens read
+  const organizationRow = await prisma.organizations.findUnique({
     where: { id: orgContext.organizationId },
-    include: {
-      sub_organizations: {
-        select: {
-          id: true,
-          title: true,
-          organizationId: true
-        }
-      },
-      subscription: {
-        include: {
-          plan: {
-            select: {
-              planId: true,
-              name: true,
-              description: true
-            }
-          }
-        }
-      }
-    }
+    select: ORGANIZATION_SETTINGS_SELECT
   });
+  const organization = toOrganizationSettings(organizationRow);
 
   if (!organization) {
     return res.status(404).json({ error: 'Organization not found' });

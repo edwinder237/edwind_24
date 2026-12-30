@@ -2,120 +2,38 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
+import { enrolParticipants, listProjectEnrolments } from '../../../lib/projects/projectMembers';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    // Extract participant data from the request body
-    const { projectId, newParticipants } = req.body;
-
-    // Get the project to find its training recipient
-    const project = await prisma.projects.findUnique({
-      where: { id: projectId },
-      select: { trainingRecipientId: true }
+    // The project and the people are looked up inside the signed-in organization before anything is written
+    const outcome = await enrolParticipants({
+      db: prisma,
+      orgContext: req.orgContext,
+      projectId: req.body.projectId,
+      participants: req.body.newParticipants,
+      checkLimit: count => enforceResourceLimit(req.orgContext.organizationId, RESOURCES.PARTICIPANTS, count)
     });
 
-    if (!project || !project.trainingRecipientId) {
-      return res.status(400).json({
+    if (outcome.error) {
+      if (outcome.error.body) return res.status(outcome.error.status).json(outcome.error.body);
+      return res.status(outcome.error.status).json({
         success: false,
-        error: "Project has no training recipient",
-        message: "Cannot add participants: project must be linked to a training recipient"
+        error: outcome.error.message,
+        message: outcome.error.message
       });
     }
 
-    const participantIds = newParticipants.map(p => p.id);
+    const projectId = outcome.projectId;
+    const createdCount = outcome.created;
+    const reactivatedCount = outcome.reactivated;
 
-    // Check for existing enrollments (both active and inactive)
-    const existingEnrollments = await prisma.project_participants.findMany({
-      where: {
-        projectId: projectId,
-        participantId: { in: participantIds }
-      }
-    });
-
-    const existingParticipantIds = existingEnrollments.map(e => e.participantId);
-    const toReactivate = existingEnrollments.filter(e => e.status !== 'active');
-    const toCreate = newParticipants.filter(p => !existingParticipantIds.includes(p.id));
-
-    // Check participant limit before creating new enrollments
-    if (toCreate.length > 0) {
-      // Get organization from project's sub-organization
-      const projectWithOrg = await prisma.projects.findUnique({
-        where: { id: projectId },
-        select: {
-          sub_organization: {
-            select: {
-              organizationId: true
-            }
-          }
-        }
-      });
-
-      if (projectWithOrg?.sub_organization?.organizationId) {
-        const limitCheck = await enforceResourceLimit(
-          projectWithOrg.sub_organization.organizationId,
-          RESOURCES.PARTICIPANTS,
-          toCreate.length
-        );
-        if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-      }
-    }
-
-    let reactivatedCount = 0;
-    let createdCount = 0;
-
-    // Reactivate inactive enrollments
-    if (toReactivate.length > 0) {
-      for (const enrollment of toReactivate) {
-        await prisma.project_participants.update({
-          where: { id: enrollment.id },
-          data: {
-            status: 'active',
-            trainingRecipientId: project.trainingRecipientId // Update TR on reactivation
-          }
-        });
-      }
-      reactivatedCount = toReactivate.length;
-    }
-
-    // Create new enrollments
-    if (toCreate.length > 0) {
-      const data = toCreate.map((participant) => ({
-        projectId: projectId,
-        participantId: participant.id,
-        trainingRecipientId: project.trainingRecipientId, // Set TR on enrollment
-        status: 'active',
-      }));
-
-      const result = await prisma.project_participants.createMany({
-        data,
-        skipDuplicates: true, // Extra safety
-      });
-
-      createdCount = result.count;
-    }
-
-    // Fetch all project participants after creating new ones
-    const allProjectParticipants = await prisma.project_participants.findMany({
-      where: {
-        projectId: projectId,
-      },
-      include: {
-        participant: {
-          include: {
-            training_recipient: true
-          }
-        },
-        group: {
-          include: {
-            group: true,
-          },
-        },
-      },
-      orderBy: {
-        id: "desc", // or 'asc' for ascending order
-      },
-    });
+    // The list of this project's enrolments, without tool logins or other private fields
+    const enrolments = await listProjectEnrolments({ db: prisma, projectId });
+    const allProjectParticipants = projectAnswer(enrolments, readSubOrganizationIds(req.orgContext));
 
     // Build success message
     let message = '';

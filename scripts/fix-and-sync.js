@@ -5,10 +5,16 @@
 const { PrismaClient } = require('@prisma/client');
 const { WorkOS } = require('@workos-inc/node');
 
+// One-off script that changes data: stop unless the operator named the database host
+require('./lib/scriptGuard.cjs').guardWrites();
+
 const prisma = new PrismaClient();
+// Also changes data at WorkOS: stop unless the operator named its environment
+require('./lib/scriptGuard.cjs').guardWorkosWrites();
+
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
-const SESSION_USER_ID = 'user_01JZXNQA3JRE71HVV7YDGFSC1Q'; // From session
+const SESSION_USER_ID = require('./lib/scriptGuard.cjs').requireArg('user-id', 'the user record id');
 
 async function fixAndSync() {
   console.log('🔧 Fixing WorkOS integration...\n');

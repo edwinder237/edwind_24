@@ -1,7 +1,7 @@
-import { createId } from '@paralleldrive/cuid2';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
+import { replaceOwnOrganizationLogo } from '../../../lib/organization/organizationSettings';
 
 // Cloudflare R2 Configuration
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -14,7 +14,7 @@ export default createHandler({
   POST: async (req, res) => {
     const { userId: workosUserId } = req.orgContext;
 
-    const { imageData, contentType, organizationId } = req.body;
+    const { imageData, contentType, organizationId: requestedOrganizationId } = req.body;
 
     if (!imageData || !contentType) {
       return res.status(400).json({ error: 'No image data provided' });
@@ -33,83 +33,55 @@ export default createHandler({
     }
 
     const fileExtension = contentType.split('/')[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg');
-    const fileName = `organizations/${organizationId || createId()}_${Date.now()}.${fileExtension}`;
+    const objectUrl = (key) =>
+      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`;
 
-    const uploadResponse = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${fileName}`,
-      {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${R2_TOKEN}`,
-          'Content-Type': contentType,
+    // Acts on the signed-in organization only; see organizationSettings.js
+    const result = await replaceOwnOrganizationLogo({
+      db: prisma,
+      orgContext: req.orgContext,
+      requestedId: requestedOrganizationId,
+      fileExtension,
+      storage: {
+        publicUrlBase: PUBLIC_URL_BASE,
+        put: async (key) => {
+          const uploadResponse = await fetch(objectUrl(key), {
+            method: 'PUT',
+            headers: {
+              'Authorization': `Bearer ${R2_TOKEN}`,
+              'Content-Type': contentType,
+            },
+            body: buffer
+          });
+
+          if (!uploadResponse.ok) {
+            console.error('R2 upload error:', uploadResponse.status);
+            throw new Error(`Failed to upload to R2: ${uploadResponse.status}`);
+          }
         },
-        body: buffer
-      }
-    );
-
-    if (!uploadResponse.ok) {
-      const errorText = await uploadResponse.text();
-      console.error('R2 upload error:', errorText);
-      throw new Error(`Failed to upload to R2: ${uploadResponse.status}`);
-    }
-
-    const logoUrl = `${PUBLIC_URL_BASE}/${fileName}`;
-
-    logUsage({
-      provider: PROVIDERS.R2,
-      action: 'upload_logo',
-      organizationId,
-      userId: workosUserId,
-      inputSize: buffer.length,
-      success: true
-    });
-
-    if (organizationId) {
-      const existingOrg = await prisma.organizations.findUnique({
-        where: { id: organizationId }
-      });
-
-      if (!existingOrg) {
-        return res.status(404).json({ error: 'Organization not found' });
-      }
-
-      if (existingOrg.logo_url && existingOrg.logo_url.includes(PUBLIC_URL_BASE)) {
-        const oldKey = existingOrg.logo_url.replace(`${PUBLIC_URL_BASE}/`, '');
-        try {
-          await fetch(
-            `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${oldKey}`,
-            {
-              method: 'DELETE',
-              headers: {
-                'Authorization': `Bearer ${R2_TOKEN}`
-              }
+        remove: async (key) => {
+          await fetch(objectUrl(key), {
+            method: 'DELETE',
+            headers: {
+              'Authorization': `Bearer ${R2_TOKEN}`
             }
-          );
-        } catch (error) {
-          console.error('Failed to delete old logo:', error);
+          });
         }
       }
+    });
 
-      const updatedOrg = await prisma.organizations.update({
-        where: { id: organizationId },
-        data: {
-          logo_url: logoUrl,
-          lastUpdated: new Date(),
-          updatedby: workosUserId
-        }
-      });
-
-      return res.status(200).json({
-        success: true,
-        logoUrl,
-        organization: updatedOrg
+    if (result.status === 200) {
+      logUsage({
+        provider: PROVIDERS.R2,
+        action: 'upload_logo',
+        organizationId: result.organizationId,
+        userId: workosUserId,
+        inputSize: buffer.length,
+        success: true
       });
     }
 
-    return res.status(200).json({
-      success: true,
-      logoUrl
-    });
+    return res.status(result.status).json(result.body);
   }
 });
 

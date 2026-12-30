@@ -1,5 +1,9 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
+import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
+import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 
 // Helper function to recalculate current score based on strategy
 async function recalculateCurrentScore(courseAssessmentId, participantId, strategy) {
@@ -59,9 +63,9 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       scoreEarned,
       scoreMaximum,
       feedback,
-      assessmentDate,
-      createdBy = 'system' // Should get from session/auth
+      assessmentDate
     } = req.body;
+    const createdBy = req.orgContext.userId;
 
     // Validation
     if (!courseAssessmentId || !participantId || scoreEarned === undefined || scoreMaximum === undefined) {
@@ -85,43 +89,58 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       });
     }
 
-    // Get assessment details
-    const assessment = await prisma.course_assessments.findUnique({
-      where: { id: parseInt(courseAssessmentId) },
+    // The enrolment must be in a project of the caller's organization
+    const participant = await requireEnrollee(req, participantId);
+
+    // The assessment must belong to a course of the caller's organization
+    const assessment = await requireAssessment(req, courseAssessmentId, {
       include: {
         course: {
           select: {
             id: true,
-            title: true
+            title: true,
+            // The curriculum that brings this course into the enrolment's project
+            curriculum_courses: {
+              where: { currculum: { project_curriculums: { some: { projectId: participant.projectId } } } },
+              select: { id: true },
+              take: 1
+            }
           }
         }
       }
     });
 
-    if (!assessment) {
+    // The score card offers the assessments of the project's own curriculums, and only those
+    // can be scored
+    if (assessment.course.curriculum_courses.length === 0) {
       return res.status(404).json({
         success: false,
-        message: 'Assessment not found'
+        message: 'Assessment not found in this project'
       });
     }
 
-    // Check if participant exists
-    const participant = await prisma.project_participants.findUnique({
-      where: { id: parseInt(participantId) }
-    });
-
-    if (!participant) {
-      return res.status(404).json({
-        success: false,
-        message: 'Participant not found'
+    // An instructor, when one is named, must be the caller's organization's too
+    let instructor = null;
+    if (instructorId) {
+      const wantedInstructorId = toRecordId(instructorId);
+      instructor = wantedInstructorId === null ? null : await scopedFindFirst(req.orgContext, 'instructors', {
+        where: { id: wantedInstructorId },
+        select: { id: true }
       });
+
+      if (!instructor) {
+        return res.status(404).json({
+          success: false,
+          message: 'Instructor not found'
+        });
+      }
     }
 
     // Get previous attempts
     const previousAttempts = await prisma.participant_assessment_scores.findMany({
       where: {
-        courseAssessmentId: parseInt(courseAssessmentId),
-        participantId: parseInt(participantId)
+        courseAssessmentId: assessment.id,
+        participantId: participant.id
       },
       orderBy: { attemptNumber: 'desc' }
     });
@@ -155,9 +174,9 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     // Create the score record
     const score = await prisma.participant_assessment_scores.create({
       data: {
-        courseAssessmentId: parseInt(courseAssessmentId),
-        participantId: parseInt(participantId),
-        instructorId: instructorId ? parseInt(instructorId) : null,
+        courseAssessmentId: assessment.id,
+        participantId: participant.id,
+        instructorId: instructor ? instructor.id : null,
         attemptNumber,
         scoreEarned: parseFloat(scoreEarned),
         scoreMaximum: parseFloat(scoreMaximum),
@@ -173,8 +192,8 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
 
     // Recalculate which score should be current based on strategy
     await recalculateCurrentScore(
-      parseInt(courseAssessmentId),
-      parseInt(participantId),
+      assessment.id,
+      participant.id,
       assessment.scoreStrategy
     );
 
@@ -217,8 +236,8 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     // Get all attempts for context
     const allAttempts = await prisma.participant_assessment_scores.findMany({
       where: {
-        courseAssessmentId: parseInt(courseAssessmentId),
-        participantId: parseInt(participantId)
+        courseAssessmentId: assessment.id,
+        participantId: participant.id
       },
       orderBy: { attemptNumber: 'asc' }
     });
@@ -226,10 +245,10 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     res.status(201).json({
       success: true,
       message: `Score recorded successfully (Attempt ${attemptNumber})`,
-      score: createdScore,
+      score: withoutRecorderIds(createdScore),
       attemptNumber,
       totalAttempts: allAttempts.length,
-      allAttempts
+      allAttempts: withoutRecorderIds(allAttempts)
     });
 }
 });

@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { v4 as uuidv4 } from 'uuid';
 
 // In-memory job tracking (in production, use Redis or database)
@@ -15,12 +17,14 @@ export default createHandler({
       return res.status(400).json({ error: 'Job ID is required' });
     }
 
+    // A job is shown only to the organization that started it
     const job = jobStore.get(jobId);
-    if (!job) {
+    if (!job || job.organizationId !== req.orgContext.organizationId) {
       return res.status(404).json({ error: 'Job not found' });
     }
 
-    return res.status(200).json(job);
+    const { organizationId, ...status } = job;
+    return res.status(200).json(status);
   },
 
   POST: async (req, res) => {
@@ -42,12 +46,28 @@ export default createHandler({
       });
     }
 
+    // The project and the training plan must both belong to the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+    const planId = toRecordId(trainingPlanId);
+    const plan = planId === null ? null : await prisma.training_plans.findFirst({
+      where: { id: planId, curriculum: { sub_organizationId: { in: req.orgContext.subOrganizationIds } } },
+      select: { id: true }
+    });
+
+    if (!plan) {
+      return res.status(404).json({
+        success: false,
+        message: 'Training plan not found'
+      });
+    }
+
     // Create job ID for progress tracking
     const jobId = uuidv4();
 
     // Initialize job status
     const initialJobStatus = {
       jobId,
+      organizationId: req.orgContext.organizationId,
       processed: 0,
       total: 0,
       warnings: 0,
@@ -68,14 +88,15 @@ export default createHandler({
 
     // Start background processing
     processImportAgenda({
-      projectId,
-      trainingPlanId,
+      projectId: project.id,
+      trainingPlanId: plan.id,
       selectedGroups,
       includeAllParticipants,
       followProjectHours,
       assignByRole,
       selectedRoles,
       preserveExistingEvents,
+      subOrganizationIds: req.orgContext.subOrganizationIds,
       jobId
     }).catch(error => {
       console.error('Import agenda error:', error);
@@ -100,6 +121,7 @@ async function processImportAgenda(options) {
     assignByRole,
     selectedRoles,
     preserveExistingEvents,
+    subOrganizationIds,
     jobId
   } = options;
 
@@ -113,7 +135,7 @@ async function processImportAgenda(options) {
 
     // Fetch project with settings
     const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+      where: { id: projectId },
       include: {
         project_settings: true,
         groups: {
@@ -141,7 +163,7 @@ async function processImportAgenda(options) {
     if (!projectSettings) {
       projectSettings = await prisma.project_settings.create({
         data: {
-          projectId: parseInt(projectId),
+          projectId: projectId,
           startDate: project.startDate || new Date(),
           endDate: project.endDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
           startOfDayTime: '09:00',
@@ -155,13 +177,22 @@ async function processImportAgenda(options) {
     }
 
     // Fetch training plan with all nested data
+    const ownContent = { sub_organizationId: { in: subOrganizationIds } };
     const trainingPlan = await prisma.training_plans.findUnique({
-      where: { id: parseInt(trainingPlanId) },
+      where: { id: trainingPlanId },
       include: {
         days: {
           orderBy: { dayNumber: 'asc' },
           include: {
             modules: {
+              // A plan item that names another organization's course, module or activity is left out
+              where: {
+                AND: [
+                  { OR: [{ courseId: null }, { course: ownContent }] },
+                  { OR: [{ moduleId: null }, { module: { course: ownContent } }] },
+                  { OR: [{ supportActivityId: null }, { supportActivity: { curriculum: ownContent } }] }
+                ]
+              },
               orderBy: { moduleOrder: 'asc' },
               include: {
                 course: {
@@ -220,7 +251,7 @@ async function processImportAgenda(options) {
     let existingEvents = [];
     if (preserveExistingEvents) {
       existingEvents = await prisma.events.findMany({
-        where: { projectId: parseInt(projectId) },
+        where: { projectId: projectId },
         select: { start: true, end: true }
       });
     }
@@ -363,7 +394,6 @@ async function processImportAgenda(options) {
           const courseId = sequencedItem.courseId;
           const courseInfo = sequencedItem.data;
 
-          try {
           // Create course item info
           const itemInfo = {
             type: 'course',
@@ -374,6 +404,7 @@ async function processImportAgenda(options) {
             modules: courseInfo.modules
           };
 
+          try {
           const duration = resolveDuration(itemInfo);
 
           // Get required roles for this course
@@ -406,7 +437,7 @@ async function processImportAgenda(options) {
               const eventTitle = `${itemInfo.title} - ${assignedGroup.groupName}`;
 
               const event = await createEvent({
-                projectId: parseInt(projectId),
+                projectId: projectId,
                 title: eventTitle,
                 start,
                 end,
@@ -439,7 +470,7 @@ async function processImportAgenda(options) {
 
           } catch (itemError) {
             console.error(`Error processing course ${courseId}:`, itemError);
-            warnings.push(`Failed to process course "${itemInfo.title}": ${itemError.message}`);
+            warnings.push(`Failed to process course "${itemInfo.title}"`);
             job.processed++;
             jobStore.set(jobId, job);
           }
@@ -448,15 +479,15 @@ async function processImportAgenda(options) {
           // Process support activity
           const supportActivity = sequencedItem.data;
 
-          try {
-            const itemInfo = {
-              type: 'supportActivity',
-              id: supportActivity.supportActivityId,
-              title: supportActivity.customTitle || supportActivity.supportActivity?.title || 'Support Activity',
-              duration: supportActivity.customDuration || supportActivity.supportActivity?.duration,
-              item: supportActivity.supportActivity
-            };
+          const itemInfo = {
+            type: 'supportActivity',
+            id: supportActivity.supportActivityId,
+            title: supportActivity.customTitle || supportActivity.supportActivity?.title || 'Support Activity',
+            duration: supportActivity.customDuration || supportActivity.supportActivity?.duration,
+            item: supportActivity.supportActivity
+          };
 
+          try {
             const duration = resolveDuration(itemInfo);
 
             // Schedule the support activity
@@ -472,7 +503,7 @@ async function processImportAgenda(options) {
             // Create event(s) for support activity
             for (const { start, end } of eventDates) {
               const event = await createEvent({
-                projectId: parseInt(projectId),
+                projectId: projectId,
                 title: itemInfo.title,
                 start,
                 end,
@@ -502,7 +533,7 @@ async function processImportAgenda(options) {
 
           } catch (itemError) {
             console.error(`Error processing support activity:`, itemError);
-            warnings.push(`Failed to process support activity "${itemInfo.title}": ${itemError.message}`);
+            warnings.push(`Failed to process support activity "${itemInfo.title}"`);
             job.processed++;
             jobStore.set(jobId, job);
           }
@@ -513,7 +544,7 @@ async function processImportAgenda(options) {
       if (dayHasEvents && projectSettings.lunchTime) {
         try {
           const lunchEvent = await createLunchBreakEvent({
-            projectId: parseInt(projectId),
+            projectId: projectId,
             projectSettings,
             planDay,
             trainingPlan,

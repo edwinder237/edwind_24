@@ -8,8 +8,11 @@
  */
 
 import prisma from '../prisma.js';
-import { PLAN_IDS, hasResourceCapacity } from './featureAccess';
+import { PLAN_IDS, RESOURCES, hasResourceCapacity } from './featureAccess';
 import { getStripe, getPlanFromPriceId } from '../stripe/stripeService.js';
+import { periodToStore, scheduledCancellation } from '../stripe/stripeShapes.js';
+import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart as startOfMonth } from '../usage/emailCount.js';
+import { reserveEmailSend as reserveEmailSendIn } from '../usage/emailUsage.js';
 
 // Simple in-memory cache for subscriptions (15 minute TTL)
 const subscriptionCache = new Map();
@@ -81,13 +84,9 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
             stripeProductId: stripeSub.items.data[0]?.price?.product,
             stripePriceId: priceId,
             status: stripeSub.status,
+            cancelAt: scheduledCancellation(stripeSub),
             ...(plan && { planId: plan.planId }),
-            ...(stripeSub.current_period_start && {
-              currentPeriodStart: new Date(stripeSub.current_period_start * 1000)
-            }),
-            ...(stripeSub.current_period_end && {
-              currentPeriodEnd: new Date(stripeSub.current_period_end * 1000)
-            }),
+            ...periodToStore(stripeSub),
             ...(stripeSub.trial_start && { trialStart: new Date(stripeSub.trial_start * 1000) }),
             ...(stripeSub.trial_end && { trialEnd: new Date(stripeSub.trial_end * 1000) }),
             // Clear trialEnd if Stripe says no trial (trial already ended)
@@ -548,7 +547,7 @@ export async function getResourceUsage(organizationId) {
 
     // Start of current month for monthly usage counts
     const now = new Date();
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = startOfMonth(now);
 
     // Run queries in parallel
     const [
@@ -606,15 +605,17 @@ export async function getResourceUsage(organizationId) {
         }
       }),
 
-      // Emails sent this month (Resend provider, successful only)
-      prisma.usage_logs.count({
+      // Emails sent this month (Resend provider, successful only): each row carries
+      // the number of emails its request sent, and a row without a number counts as one
+      prisma.usage_logs.aggregate({
         where: {
           organizationId,
           provider: 'resend',
           success: true,
           createdAt: { gte: monthStart }
-        }
-      }),
+        },
+        ...EMAIL_USAGE_TOTALS
+      }).then(emailsFromUsageTotals),
 
       // Total training recipients
       prisma.training_recipients.count({
@@ -734,6 +735,29 @@ export async function enforceResourceLimit(organizationId, resource, amount = 1)
   }
 
   return { allowed: true, subscription, usage };
+}
+
+/**
+ * Reserve the emails a request is about to send and check the monthly email
+ * limit, in that order (see emailUsage.js). Use this in place of
+ * enforceResourceLimit for emails, then finishEmailUsage after sending.
+ *
+ * @param {Object} params - { action, organizationId, userId, projectId, emails }
+ * @returns {Promise<{ allowed: true, usage: Object|null }|{ allowed: false, status: number, body: Object }>}
+ *
+ * @example
+ * const reservation = await reserveEmailSend({ action: 'send_calendar_invites', organizationId: req.orgContext.organizationId, emails: 12 });
+ * if (!reservation.allowed) return res.status(reservation.status).json(reservation.body);
+ */
+export function reserveEmailSend(params) {
+  return reserveEmailSendIn({
+    db: prisma,
+    ...params,
+    getSubscription: getOrgSubscription,
+    resource: RESOURCES.EMAILS_PER_MONTH,
+    capacityFor: (subscription, currentUsage, requestedAmount) =>
+      hasResourceCapacity({ subscription, resource: RESOURCES.EMAILS_PER_MONTH, currentUsage, requestedAmount })
+  });
 }
 
 /**
