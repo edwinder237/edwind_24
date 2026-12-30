@@ -1,5 +1,50 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { ValidationError } from '../../../lib/errors/index.js';
+import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import {
+  requireOwnRecord,
+  ownCourseSubOrganization,
+  ownModuleSubOrganization,
+  requireActiveRoleOf,
+} from '../../../lib/learning/ownRecords';
+
+/** Most operations one request may send. */
+const MAX_OPERATIONS = 500;
+
+const ASSIGNMENT_TABLE = { course: 'course_participant_roles', module: 'module_participant_roles' };
+
+/**
+ * Checks every operation before any runs: known type and entity, strict ids,
+ * an own course or module, an active role of the same sub-organisation, and
+ * an own assignment. Returns the operations with their ids read.
+ */
+async function readOperations(db, subOrganizationIds, operations) {
+  if (operations.length > MAX_OPERATIONS) {
+    throw new ValidationError(`At most ${MAX_OPERATIONS} operations at a time`);
+  }
+  const checked = [];
+  for (const operation of operations) {
+    const { type, entityType, entityId, roleId, assignmentId, isRequired } = operation || {};
+    if (!ASSIGNMENT_TABLE[entityType] || !['CREATE', 'UPDATE', 'DELETE'].includes(type)) {
+      throw new ValidationError('Invalid operation');
+    }
+    if (type === 'CREATE') {
+      const id = readId(entityId, entityType);
+      const parsedRoleId = readId(roleId, 'role');
+      const subOrganizationId = entityType === 'course'
+        ? await ownCourseSubOrganization(db, subOrganizationIds, id)
+        : await ownModuleSubOrganization(db, subOrganizationIds, id);
+      await requireActiveRoleOf(db, subOrganizationId, parsedRoleId);
+      checked.push({ operation, type, entityType, entityId: id, roleId: parsedRoleId, isRequired });
+    } else {
+      const id = readId(assignmentId, 'assignment');
+      await requireOwnRecord(db, ASSIGNMENT_TABLE[entityType], subOrganizationIds, id, 'Role assignment');
+      checked.push({ operation, type, entityType, assignmentId: id, isRequired });
+    }
+  }
+  return checked;
+}
 
 export default createHandler({
   scope: 'org',
@@ -11,9 +56,11 @@ export default createHandler({
       return res.status(400).json({ error: 'Course ID is required' });
     }
 
-    // Get course info with its modules in one query
-    const courseWithModules = await prisma.courses.findUnique({
-      where: { id: parseInt(courseId) },
+    // Get course info with its modules in one query: the organisation's own course only
+    const parsedCourseId = readId(courseId, 'course');
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const courseWithModules = ownIds.length === 0 ? null : await prisma.courses.findFirst({
+      where: { id: parsedCourseId, sub_organizationId: { in: ownIds } },
       select: {
         id: true,
         sub_organizationId: true,
@@ -42,7 +89,7 @@ export default createHandler({
       // Course role assignments
       prisma.course_participant_roles.findMany({
         where: {
-          courseId: parseInt(courseId)
+          courseId: parsedCourseId
         },
         include: {
           role: true
@@ -122,18 +169,21 @@ export default createHandler({
 
   POST: async (req, res) => {
     // Bulk update multiple assignments at once
-    const { operations } = req.body;
+    const { operations } = req.body || {};
 
     if (!operations || !Array.isArray(operations)) {
       return res.status(400).json({ error: 'Operations array is required' });
     }
 
+    // All or nothing: every operation is checked before any runs
+    const checkedOperations = await readOperations(prisma, subOrgIdsOf(req.orgContext), operations);
+    const userId = req.orgContext.userId;
+
     const results = [];
 
     // Process all operations in a transaction for consistency
     await prisma.$transaction(async (tx) => {
-      for (const operation of operations) {
-        const { type, entityType, entityId, roleId, assignmentId, isRequired } = operation;
+      for (const { operation, type, entityType, entityId, roleId, assignmentId, isRequired } of checkedOperations) {
 
         try {
           switch (type) {
@@ -141,10 +191,10 @@ export default createHandler({
               if (entityType === 'course') {
                 const newAssignment = await tx.course_participant_roles.create({
                   data: {
-                    courseId: parseInt(entityId),
-                    roleId: parseInt(roleId),
+                    courseId: entityId,
+                    roleId,
                     isRequired: isRequired ?? true,
-                    createdBy: req.user?.id || 'system'
+                    createdBy: userId
                   },
                   include: { role: true }
                 });
@@ -152,10 +202,10 @@ export default createHandler({
               } else if (entityType === 'module') {
                 const newAssignment = await tx.module_participant_roles.create({
                   data: {
-                    moduleId: parseInt(entityId),
-                    roleId: parseInt(roleId),
+                    moduleId: entityId,
+                    roleId,
                     isRequired: isRequired ?? true,
-                    createdBy: req.user?.id || 'system'
+                    createdBy: userId
                   },
                   include: { role: true }
                 });
@@ -166,20 +216,20 @@ export default createHandler({
             case 'UPDATE':
               if (entityType === 'course') {
                 const updated = await tx.course_participant_roles.update({
-                  where: { id: parseInt(assignmentId) },
+                  where: { id: assignmentId },
                   data: {
-                    isRequired,
-                    updatedBy: req.user?.id || 'system'
+                    isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
+                    updatedBy: userId
                   },
                   include: { role: true }
                 });
                 results.push({ operation, result: updated });
               } else if (entityType === 'module') {
                 const updated = await tx.module_participant_roles.update({
-                  where: { id: parseInt(assignmentId) },
+                  where: { id: assignmentId },
                   data: {
-                    isRequired,
-                    updatedBy: req.user?.id || 'system'
+                    isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
+                    updatedBy: userId
                   },
                   include: { role: true }
                 });
@@ -190,12 +240,12 @@ export default createHandler({
             case 'DELETE':
               if (entityType === 'course') {
                 await tx.course_participant_roles.delete({
-                  where: { id: parseInt(assignmentId) }
+                  where: { id: assignmentId }
                 });
                 results.push({ operation, result: { deleted: true } });
               } else if (entityType === 'module') {
                 await tx.module_participant_roles.delete({
-                  where: { id: parseInt(assignmentId) }
+                  where: { id: assignmentId }
                 });
                 results.push({ operation, result: { deleted: true } });
               }
