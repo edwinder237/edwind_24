@@ -10,7 +10,7 @@ const employees = [
         status: "Active",
         email: "john.doe@example.com",
         group: "Group A",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Introduction to HR", "Employee Training"]
     },
     {
@@ -22,7 +22,7 @@ const employees = [
         status: "Inactive",
         email: "jane.smith@example.com",
         group: "Group B",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Financial Management"]
     },
     {
@@ -34,7 +34,7 @@ const employees = [
         status: "Active",
         email: "michael.johnson@example.com",
         group: "Group A",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["IT Essentials", "Troubleshooting 101"]
     },
     {
@@ -46,7 +46,7 @@ const employees = [
         status: "Active",
         email: "emily.williams@example.com",
         group: "Group C",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Operations Management", "Logistics"]
     },
     {
@@ -58,7 +58,7 @@ const employees = [
         status: "On Leave",
         email: "david.brown@example.com",
         group: "Group B",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Digital Marketing Strategies"]
     },
     {
@@ -70,7 +70,7 @@ const employees = [
         status: "Active",
         email: "sarah.johnson@example.com",
         group: "Group A",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Training and Development"]
     },
     {
@@ -82,7 +82,7 @@ const employees = [
         status: "Active",
         email: "robert.lee@example.com",
         group: "Group B",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["IT Security Fundamentals"]
     },
     {
@@ -94,7 +94,7 @@ const employees = [
         status: "Active",
         email: "laura.miller@example.com",
         group: "Group C",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Financial Analysis"]
     },
     {
@@ -106,7 +106,7 @@ const employees = [
         status: "Inactive",
         email: "james.wilson@example.com",
         group: "Group A",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Supply Chain Management"]
     },
     {
@@ -118,7 +118,7 @@ const employees = [
         status: "Active",
         email: "emma.thompson@example.com",
         group: "Group C",
-        parentGroup: "Montreal Honda",
+        parentGroup: "Sample Organisation",
         courses: ["Social Media Marketing"]
     }
 ];
