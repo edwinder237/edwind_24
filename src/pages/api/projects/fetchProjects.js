@@ -20,6 +20,8 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS } from '../../../lib/api/responseFields.js';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { canViewAll } from '../../../lib/auth/permissionService.js';
 
 export default createHandler({
@@ -49,6 +51,7 @@ export default createHandler({
       : { CreatedBy: dbUser.id }; // Can only see their own projects
 
     // Fetch projects with organization scoping
+    const ids = readSubOrganizationIds(orgContext);
     const projects = await scopedFindMany(orgContext, 'projects', {
       where: whereClause,
       orderBy: {
@@ -70,6 +73,7 @@ export default createHandler({
           }
         },
         project_curriculums: {
+          where: { curriculum: { sub_organizationId: { in: ids } } },
           include: {
             curriculum: true
           }
@@ -77,6 +81,6 @@ export default createHandler({
       }
     });
 
-    return res.status(200).json({ projects });
+    return res.status(200).json({ projects: projectAnswer(projects, ids) });
   }
 });

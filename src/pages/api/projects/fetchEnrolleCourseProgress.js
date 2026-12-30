@@ -10,6 +10,8 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -32,18 +34,15 @@ export default createHandler({
       throw new NotFoundError('Course not found');
     }
 
-    // Fetch enrolled but not completed progress
+    // Fetch enrolled but not completed progress, of the organization's own projects
+    const ids = readSubOrganizationIds(orgContext);
     const enrolledNotCompleted = await prisma.courses_enrollee_progress.findMany({
       where: {
         courseId: courseId,
-        completed: false
+        completed: false,
+        enrollee: { project: { sub_organizationId: { in: ids } } }
       },
       select: {
-        course: {
-          select: {
-            title: true
-          }
-        },
         enrollee: {
           select: {
             participant: {
@@ -53,7 +52,7 @@ export default createHandler({
                 email: true,
                 notes: true,
                 roleId: true,
-                credentials: true
+                sub_organization: true
               }
             }
           }
@@ -61,7 +60,7 @@ export default createHandler({
       }
     });
 
-    const enrollees = enrolledNotCompleted.map(i => i.enrollee).map(i => i.participant);
+    const enrollees = projectAnswer(enrolledNotCompleted, ids).map(i => i.enrollee.participant);
 
     res.status(200).json(enrollees);
     } catch (error) {

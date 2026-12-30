@@ -17,32 +17,29 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { projectId } = req.body;
-    const { orgContext } = req;
 
     if (!projectId) {
       throw new ValidationError('Project ID is required');
     }
 
-    // Verify project ownership
-    const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
-    });
-
-    if (!projectOwnership) {
-      throw new NotFoundError('Project not found');
-    }
+    // The project must be the caller's organization's
+    const { id } = await requireProject(req, projectId, { select: { id: true } });
+    const ids = readSubOrganizationIds(req.orgContext);
+    const own = { sub_organizationId: { in: ids } };
 
     try {
     const events = await prisma.events.findMany({
       where: {
-        projectId: projectId,
+        projectId: id,
       },
       
         include: {
@@ -67,7 +64,8 @@ export default createHandler({
               curriculum: {
                 select: {
                   id: true,
-                  title: true
+                  title: true,
+                  sub_organizationId: true
                 }
               }
             }
@@ -82,6 +80,7 @@ export default createHandler({
             }
           },
           event_groups:{
+            where: { groups: { project: own } },
             include:{
               groups:{
                 select:{
@@ -98,7 +97,7 @@ export default createHandler({
       
     });
 
-    res.status(200).json({ events });
+    res.status(200).json({ events: projectAnswer(events, ids) });
     } catch (error) {
       console.error('[fetchEvents] Error:', error);
       throw error;

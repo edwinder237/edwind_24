@@ -1,0 +1,81 @@
+import { ownsRecord } from '../prisma/tenancy.js';
+
+/**
+ * Prepares an answer about an organization's own projects.
+ *
+ * Older links can lead from a project to records of another organization. The rule:
+ * - a visiting participant or instructor is listed, by name and email only;
+ * - a course, curriculum, topic, role, support activity, room or training recipient of
+ *   another organization is not shown (null). Lists of links leave such links out in the
+ *   query already, with a filter on the owner;
+ * - fields of a participant that no screen reads are left out, whoever the person belongs to.
+ *
+ * It works at any depth, because the same person appears in a project's participants, groups
+ * and events. A record is shown only when its owner is known: a query that forgets to select
+ * the owner shows nothing, instead of too much.
+ */
+
+const PEOPLE = Object.freeze({
+  participant: (person) => person.sub_organization,
+  instructor: (person) => person.sub_organizationId
+});
+
+const CONTENT = Object.freeze({
+  course: (record) => record.sub_organizationId,
+  curriculum: (record) => record.sub_organizationId,
+  topic: (record) => record.sub_organizationId,
+  role: (record) => record.sub_organizationId,
+  training_recipient: (record) => record.sub_organizationId,
+  supportActivity: (record) => record.curriculum?.sub_organizationId,
+  room: (record) => record.training_recipient?.sub_organizationId
+});
+
+/** Fields of a participant that no screen reads. */
+export const PERSON_FIELDS_NEVER_SENT = Object.freeze(['credentials', 'profilePrefs']);
+
+/**
+ * The free-form (Json) fields of the database: what is inside is not a record, and is passed on
+ * as it is. A unit test holds this list to the schema.
+ */
+export const FREE_FORM_FIELDS = Object.freeze([
+  'JSONContent', 'JSONSyllabus', 'activities', 'availability', 'credentials', 'customFeatures', 'customLimits', 'extendedProps',
+  'features', 'fieldChanges', 'info', 'learningObjectives', 'location', 'metadata', 'newValue', 'previousValue', 'profilePrefs',
+  'providerConfig', 'qualifications', 'resourceLimits', 'rootCauses', 'snapshotData', 'successMetrics', 'tags'
+]);
+const FREE_FORM = new Set(FREE_FORM_FIELDS);
+
+const isRecord = (value) => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+/** An enrolment also has a relation called "participant": only a person has a name. */
+const isPerson = (value) => 'firstName' in value;
+
+function without(record, fields) {
+  return Object.fromEntries(Object.entries(record).filter(([field]) => !fields.includes(field)));
+}
+
+function person(record, owner, subOrganizationIds) {
+  const known = without(record, [...PERSON_FIELDS_NEVER_SENT, 'sub_organization', 'sub_organizationId']);
+  if (ownsRecord(owner, subOrganizationIds)) return projectAnswer(known, subOrganizationIds);
+  const { id, firstName, lastName, email } = known;
+  const nothing = Object.fromEntries(Object.entries(known).map(([field, value]) => [field, Array.isArray(value) ? [] : null]));
+  return { ...nothing, ...('id' in known && { id }), firstName, lastName, email };
+}
+
+/**
+ * @param {unknown} value - An answer, or a part of one, as the query returned it
+ * @param {number[]} subOrganizationIds - The caller's sub-organizations
+ */
+export function projectAnswer(value, subOrganizationIds) {
+  if (Array.isArray(value)) return value.map((item) => projectAnswer(item, subOrganizationIds));
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([field, inner]) => {
+    if (FREE_FORM.has(field)) return [field, inner];
+    if (!isRecord(inner)) return [field, projectAnswer(inner, subOrganizationIds)];
+    if (Object.hasOwn(PEOPLE, field) && isPerson(inner)) return [field, person(inner, PEOPLE[field](inner), subOrganizationIds)];
+    if (Object.hasOwn(CONTENT, field)) {
+      if (!ownsRecord(CONTENT[field](inner), subOrganizationIds)) return [field, null];
+      return [field, projectAnswer(without(inner, ['sub_organizationId']), subOrganizationIds)];
+    }
+    return [field, projectAnswer(inner, subOrganizationIds)];
+  }));
+}
