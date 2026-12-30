@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import prisma from '../../../lib/prisma';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 
@@ -14,9 +15,12 @@ export default createHandler({
       });
     }
 
+    // The project must be one of the caller's organization
+    const { id: verifiedProjectId } = await requireProject(req, projectId, { select: { id: true } });
+
     // Fetch project with project settings
     const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+      where: { id: verifiedProjectId },
       include: {
         project_settings: true
       }
@@ -35,7 +39,7 @@ export default createHandler({
     if (!projectSettings) {
       projectSettings = await prisma.project_settings.create({
         data: {
-          projectId: parseInt(projectId),
+          projectId: verifiedProjectId,
           startOfDayTime: '09:00',
           endOfDayTime: '17:00',
           lunchTime: '12:00-13:00',
@@ -60,7 +64,7 @@ export default createHandler({
 
     // Fetch groups first
     const groups = await prisma.groups.findMany({
-      where: { projectId: parseInt(projectId) }
+      where: { projectId: verifiedProjectId }
     });
 
     if (groups.length === 0) {
@@ -230,7 +234,7 @@ export default createHandler({
           end: eventEnd.toISOString(),
           eventType: 'course',
           courseId: course.id,
-          projectId: parseInt(projectId),
+          projectId: verifiedProjectId,
           extendedProps: {
             notes: `Auto-imported from curriculum "${courseData.curriculumTitle}" for group "${group.groupName}". Duration: ${courseDuration} minutes`,
             groupId: group.id,
@@ -268,7 +272,7 @@ export default createHandler({
             start: lunchDate.toISOString(),
             end: lunchEndDate.toISOString(),
             eventType: 'other',
-            projectId: parseInt(projectId),
+            projectId: verifiedProjectId,
             extendedProps: {
               notes: `Daily lunch break from ${projectSettings.lunchTime}`,
               lunchEvent: true

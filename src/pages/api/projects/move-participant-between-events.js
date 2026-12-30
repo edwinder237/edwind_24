@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject, requireEvent, requireEnrollee } from '../../../lib/api/orgGuards.js';
 import prisma from "../../../lib/prisma";
 
 /**
@@ -15,6 +16,15 @@ export default createHandler({
         error: 'Participant ID, target event ID, and project ID are required'
       });
     }
+
+    // The project must be one of the caller's organization, and the participant
+    // and both events must be in that very project.
+    const project = await requireProject(req, projectId, { select: { id: true } });
+    await requireEnrollee(req, participantId, { projectId: project.id, select: { id: true } });
+    await requireEvent(req, toEventId, { projectId: project.id, select: { id: true } });
+    if (fromEventId) {
+      await requireEvent(req, fromEventId, { projectId: project.id, select: { id: true } });
+    }
     const result = await prisma.$transaction(async (tx) => {
       const operations = [];
 
@@ -22,7 +32,7 @@ export default createHandler({
       const participant = await tx.project_participants.findFirst({
         where: {
           id: parseInt(participantId),
-          projectId: parseInt(projectId)
+          projectId: project.id
         }
       });
 
@@ -34,7 +44,7 @@ export default createHandler({
       const targetEvent = await tx.events.findFirst({
         where: {
           id: parseInt(toEventId),
-          projectId: parseInt(projectId)
+          projectId: project.id
         }
       });
 

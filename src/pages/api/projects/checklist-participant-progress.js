@@ -1,4 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
@@ -10,10 +12,15 @@ export default createHandler({
       return res.status(400).json({ message: 'Project ID and Checklist Item ID are required' });
     }
 
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+    const itemId = toRecordId(checklistItemId);
+
     try {
-      // First, get the checklist item to find which course it belongs to
-      const checklistItem = await prisma.course_checklist_items.findUnique({
-        where: { id: parseInt(checklistItemId) },
+      // First, get the checklist item to find which course it belongs to.
+      // Its course must be one of the caller's organization too.
+      const checklistItem = itemId === null ? null : await prisma.course_checklist_items.findFirst({
+        where: { id: itemId, course: { sub_organizationId: { in: req.orgContext.subOrganizationIds } } },
         select: { courseId: true }
       });
 
@@ -25,7 +32,7 @@ export default createHandler({
       // Include both: participants in groups assigned to events AND participants directly assigned to events
       const participantsInCourseEvents = await prisma.project_participants.findMany({
         where: {
-          projectId: parseInt(projectId),
+          projectId: project.id,
           OR: [
             // Find participants who are in groups that are assigned to events with this courseId
             {
@@ -36,7 +43,7 @@ export default createHandler({
                       some: {
                         event: {
                           courseId: checklistItem.courseId,
-                          projectId: parseInt(projectId)
+                          projectId: project.id
                         }
                       }
                     }
@@ -50,7 +57,7 @@ export default createHandler({
                 some: {
                   event: {
                     courseId: checklistItem.courseId,
-                    projectId: parseInt(projectId)
+                    projectId: project.id
                   }
                 }
               }
@@ -80,8 +87,8 @@ export default createHandler({
       // Get progress records for this checklist item
       const progressRecords = await prisma.project_participants_course_checklist_progress.findMany({
         where: {
-          projectId: parseInt(projectId),
-          checklistItemId: parseInt(checklistItemId)
+          projectId: project.id,
+          checklistItemId: itemId
         }
       });
 
