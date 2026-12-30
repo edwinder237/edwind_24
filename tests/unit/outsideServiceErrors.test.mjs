@@ -30,7 +30,7 @@ syncBuiltinESMExports();
 const { setInterval, setTimeout } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref();
 let pauseFails = false;
-globalThis.setTimeout = (work, pause, ...rest) => { if (pauseFails) refuse(); return setTimeout(work, pause / 100, ...rest); };
+globalThis.setTimeout = (work, pause, ...rest) => { if (pauseFails) throw Object.assign(new TypeError(`${SERVICE_WORDS} own-person@example.test`), { code: 'E_MADE_UP' }); return setTimeout(work, pause / 100, ...rest); };
 
 let store;
 useAsSharedClient(() => store);
@@ -59,22 +59,27 @@ const EMAILS = {
   'projects/send-calendar-invites': { projectId: 1301, groupIds: [1901], events: [{ id: 1951 }] },
   'projects/send-calendar-invites-batch': { projectId: 1301, eventId: 1951, participantIds: ['own-person'] },
 };
+const TRY_AGAIN = 'The email could not be sent. Try again in a few minutes.';
+const CHECK_FIRST = 'The email could not be sent. Check the address. If it is right, ask your administrator.';
+const answers = (statusCode, name) => () => Response.json({ statusCode, name, message: SERVICE_WORDS }, { status: statusCode });
 const FAILURES = {
-  'refuses the email': () => Response.json({ statusCode: 403, name: 'validation_error', message: SERVICE_WORDS }, { status: 403 }),
-  'cannot be reached': refuse,
+  'refuses the address': [answers(422, 'validation_error'), CHECK_FIRST],
+  'refuses our account': [answers(403, 'validation_error'), CHECK_FIRST],
+  'has a fault': [answers(500, 'internal_server_error'), TRY_AGAIN],
+  'cannot be reached': [refuse, TRY_AGAIN],
 };
-for (const [path, values] of Object.entries(EMAILS)) for (const [what, failure] of Object.entries(FAILURES)) {
+for (const [path, values] of Object.entries(EMAILS)) for (const [what, [failure, text]] of Object.entries(FAILURES)) {
   test(`${path}: the email service ${what}`, async () => {
     reset();
     reply = failure;
     const answer = await call(path, 'POST', values);
     const results = answer.body.results.flatMap((result) => result.eventResults ?? result);
-    assert.deepEqual([...new Set(results.map(({ status, error }) => `${status}: ${error}`))], ['failed: The email could not be sent. Try again in a few minutes.'], answer.text);
+    assert.deepEqual([...new Set(results.map(({ status, error }) => `${status}: ${error}`))], [`failed: ${text}`], answer.text);
     assert.match(answer.text, /Own|own-person@example\.test/, 'it says who did not get it');
     assert.doesNotMatch(answer.text, /words of|providerMessage/);
     const logged = store.tables.email_logs.filter((row) => row.status === 'failed');
     assert.ok(logged.length >= 1);
-    if (what === 'refuses the email') assert.deepEqual([...new Set(logged.map((row) => row.errorMessage))], [SERVICE_WORDS], 'the email log keeps the reason');
+    if (failure !== refuse) assert.deepEqual([...new Set(logged.map((row) => row.errorMessage))], [SERVICE_WORDS], 'the email log keeps the reason');
 
     const list = await call('communications/email-log', 'GET', {});
     assert.ok(list.body.emails.some((email) => email.status === 'failed'));
@@ -88,8 +93,10 @@ for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-mod
     reply = () => Response.json({ id: 'made-up' }); // so that only the pause fails
     pauseFails = true;
     const answer = await call(path, 'POST', EMAILS[path]).finally(() => { pauseFails = false; });
-    assert.deepEqual(answer.body.results.flatMap((result) => result.eventResults ?? result).map(({ status, error }) => [status, error]), [['failed', 'The email could not be sent. Try again in a few minutes.']], answer.text);
+    assert.deepEqual(answer.body.results.flatMap((result) => result.eventResults ?? result).map(({ status, error }) => [status, error]), [['failed', TRY_AGAIN]], answer.text);
     assert.doesNotMatch(answer.text, /words of/);
+    assert.match(answer.logged, /An email was not sent: TypeError E_MADE_UP/);
+    assert.doesNotMatch(answer.logged, /words of|own-person@/);
   });
 }
 

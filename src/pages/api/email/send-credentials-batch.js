@@ -7,7 +7,7 @@ import {
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
-import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
+import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
 import { createHandler } from '../../../lib/api/createHandler';
 import { loadBatchEmailContext, selectedToolAccesses } from '../../../lib/projects/emailRecipients';
 
@@ -151,7 +151,7 @@ export default createHandler({
           participantEmail: person.email,
           participantName,
           credentialsCount: participantCredentials.length,
-          ...sendFailure(),
+          ...sendStopped(emailError),
           status: 'failed'
         });
       }

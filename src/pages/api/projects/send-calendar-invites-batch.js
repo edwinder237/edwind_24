@@ -14,7 +14,7 @@ import {
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
-import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
+import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
 import { findOwnEvent, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
 
@@ -234,7 +234,7 @@ export default createHandler({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName,
-          ...sendFailure(),
+          ...sendStopped(emailError),
           status: 'failed'
         });
       }

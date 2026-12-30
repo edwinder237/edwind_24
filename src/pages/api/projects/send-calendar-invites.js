@@ -15,7 +15,7 @@ import {
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
-import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
+import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
 import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
 
@@ -316,11 +316,10 @@ export default createHandler({
           }
           
         } catch (error) {
-          console.error('Failed to send an event invite:', error?.name || 'error');
           participantResults.push({
             eventTitle: event.title,
             status: 'failed',
-            ...sendFailure()
+            ...sendStopped(error)
           });
         }
       }
