@@ -136,3 +136,12 @@ test('db-create-module (POST): wrong field types answer 400, nothing created', a
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.body.module.moduleOrder, 3);
 });
+
+test('db-create-module (POST): the duration is saved whether sent as customDuration (the screen) or duration', async () => {
+  const create = (fields) => callRoute(routes.create, 'POST', { orgContext: A, body: { module: { title: 'New', courseId: 10, ...fields } } });
+  assert.equal((await create({ customDuration: 60 })).body.module.customDuration, 60);
+  assert.equal((await create({ duration: '45' })).body.module.customDuration, 45);
+  assert.equal((await create({})).body.module.customDuration, null);
+  assert.equal((await create({ customDuration: 'ten' })).statusCode, 400);
+  assert.equal((await create({ customDuration: 30, duration: 'x' })).statusCode, 400, 'both names checked');
+});

@@ -68,6 +68,11 @@ export default createHandler({
       }
     }
 
+    // The screen sends customDuration; older callers send duration. Both are
+    // checked; customDuration wins when both are given.
+    const customDuration = readWholeNumber(module.customDuration, 'customDuration');
+    const duration = readWholeNumber(module.duration, 'duration');
+
     // Create a clean module object for database insertion; wrong types
     // answer 400 instead of failing in the database
     const moduleData = {
@@ -75,7 +80,7 @@ export default createHandler({
       summary: readText(module.summary, 'summary') || 'Sample Summary',
       content: readText(module.content, 'content') || 'Sample Content',
       JSONContent: readContent(module.JSONContent),
-      customDuration: readWholeNumber(module.duration, 'duration'),
+      customDuration: customDuration ?? duration,
       published: readFlag(module.published, 'published', true),
       moduleStatus: readText(module.moduleStatus, 'moduleStatus') || 'active',
       backgroundImg: readText(module.backgroundImg, 'backgroundImg') || null,
