@@ -35,7 +35,7 @@ In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, pac
 | M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | Not started |
 | M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 14 | 2 live, the owner's login confirmed. The rest waits on the owner's "go" in the Back-End session |
 | M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | Not started |
-| M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 1 | Waiting on the owner's go |
+| M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 1 | Go given 2026-12-30 |
 | M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 14 | Not started. Its Stripe webhook item can start early |
 | M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 11 | Not started |
 | M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 4 | Not started |
@@ -188,7 +188,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 6. **Name the organisations to mark billing-exempt** (M1.5), privately.
 7. **Who is on the platform-admin list** (M1.9).
 8. **Accept that every user signs in again once** after verified sessions ship (M1.6).
-9. **Go or no-go on MUI step 1** (M3).
+9. ~~Go or no-go on MUI step 1 (M3).~~ Go, 2026-12-30.
 10. **Error tracking and uptime alerts:** which provider (M0.11).
 11. **Previews:** the build cost and a separate database copy (M0.13).
 12. **Key screens to click through** after UI changes (M0.14).
