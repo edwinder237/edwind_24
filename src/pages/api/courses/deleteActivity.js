@@ -4,11 +4,12 @@ import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { subOrgIdsOf, readId, requireActivity } from '../../../lib/learning/ownLearning';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 
 export default createHandler({
   scope: 'org',
   DELETE: async (req, res) => {
-    const { id, changedByName } = req.query || {};
+    const { id } = req.query || {};
 
     if (!id) {
       return res.status(400).json({ message: 'Activity ID is required' });
@@ -69,7 +70,7 @@ export default createHandler({
     if (module) {
       const course = await prisma.courses.findUnique({
         where: { id: module.courseId },
-        select: { version: true, authorName: true },
+        select: { version: true },
       });
       previousVersion = course?.version;
       newVersion = bumpVersion(previousVersion, 'patch');
@@ -79,7 +80,6 @@ export default createHandler({
       });
 
       // Log the audit entry
-      const userName = changedByName || req.orgContext?.claims?.name || course?.authorName || 'Author';
       await createAuditLog(prisma, {
         courseId: module.courseId,
         entityType: 'activity',
@@ -89,7 +89,8 @@ export default createHandler({
         newVersion,
         versionBumpType: 'patch',
         metadata: { deletedTitle: existingActivity.title },
-        changedByName: userName,
+        changedBy: req.orgContext.userId,
+        changedByName: await signedInName(req),
       });
     }
 

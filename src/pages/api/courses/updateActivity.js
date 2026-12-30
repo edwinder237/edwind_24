@@ -5,11 +5,12 @@ import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { subOrgIdsOf, readId, requireActivity } from '../../../lib/learning/ownLearning';
 import { readContentUrl } from '../../../lib/learning/activityLinks';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 
 export default createHandler({
   scope: 'org',
   PUT: async (req, res) => {
-    const { id, title, summary, activityType, duration, content, contentUrl, changedByName } = req.body || {};
+    const { id, title, summary, activityType, duration, content, contentUrl } = req.body || {};
 
     if (!id) {
       return res.status(400).json({ message: 'Activity ID is required' });
@@ -81,7 +82,7 @@ export default createHandler({
     if (module) {
       const course = await prisma.courses.findUnique({
         where: { id: module.courseId },
-        select: { version: true, authorName: true },
+        select: { version: true },
       });
       previousVersion = course?.version;
       newVersion = bumpVersion(previousVersion, 'patch');
@@ -91,7 +92,6 @@ export default createHandler({
       });
 
       // Log the audit entry
-      const userName = changedByName || req.orgContext?.claims?.name || course?.authorName || 'Author';
       await createAuditLog(prisma, {
         courseId: module.courseId,
         entityType: 'activity',
@@ -102,7 +102,8 @@ export default createHandler({
         newVersion,
         versionBumpType: 'patch',
         metadata: { title: updatedActivity.title },
-        changedByName: userName,
+        changedBy: req.orgContext.userId,
+        changedByName: await signedInName(req),
       });
     }
 

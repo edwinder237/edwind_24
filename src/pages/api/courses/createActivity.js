@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
 import { readContentUrl } from '../../../lib/learning/activityLinks';
 
@@ -19,7 +20,6 @@ export default createHandler({
       activityStatus = 'draft',
       moduleId,
       ActivityOrder = 1,
-      changedByName,
     } = req.body || {};
 
     if (!title || !moduleId) {
@@ -87,19 +87,19 @@ export default createHandler({
     if (module) {
       const course = await prisma.courses.findUnique({
         where: { id: module.courseId },
-        select: { version: true, authorName: true },
+        select: { version: true },
       });
       currentVersion = course?.version;
 
       // Log the audit entry (no version bump for creation)
-      const userName = changedByName || req.orgContext?.claims?.name || course?.authorName || 'Author';
       await createAuditLog(prisma, {
         courseId: module.courseId,
         entityType: 'activity',
         entityId: activity.id,
         actionType: 'create',
         metadata: { title: activity.title },
-        changedByName: userName,
+        changedBy: req.orgContext.userId,
+        changedByName: await signedInName(req),
       });
     }
 

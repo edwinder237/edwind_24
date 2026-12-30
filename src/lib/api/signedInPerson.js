@@ -14,10 +14,16 @@ const PLACEHOLDER = 'WorkOS User';
  * @returns {Promise<string|null>} The name, or null when the account has none
  */
 export async function signedInName(req) {
-  const person = await prisma.user.findUnique({
-    where: { workos_user_id: req.orgContext.userId },
-    select: { firstName: true, lastName: true, name: true }
-  });
+  let person;
+  try {
+    person = await prisma.user.findUnique({
+      where: { workos_user_id: req.orgContext.userId },
+      select: { firstName: true, lastName: true, name: true }
+    });
+  } catch (error) {
+    // The change itself is saved by now: a history without a name is better than an error
+    console.error('Could not read the signed-in person\'s name:', error);
+  }
   if (!person) return null;
   const fullName = [person.firstName, person.lastName].filter(Boolean).join(' ').trim();
   return [fullName, person.name].find((name) => name && !name.includes('@') && name !== PLACEHOLDER) || null;

@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 
 export default createHandler({
   scope: 'org',
@@ -30,7 +31,6 @@ export default createHandler({
       published,
       isMandatoryToAllRole,
       backgroundImg,
-      changedByName,
       authorName,
     } = req.body;
 
@@ -100,7 +100,6 @@ export default createHandler({
 
     // Calculate field changes and log audit entry
     const fieldChanges = calculateFieldChanges(existingCourse, course, TRACKED_FIELDS.course);
-    const userName = changedByName || req.orgContext?.claims?.name || existingCourse?.authorName || 'Author';
     await createAuditLog(prisma, {
       courseId,
       entityType: 'course',
@@ -108,7 +107,8 @@ export default createHandler({
       actionType: 'update',
       fieldChanges,
       metadata: { title: course.title },
-      changedByName: userName,
+      changedBy: req.orgContext.userId,
+      changedByName: await signedInName(req),
     });
 
     res.status(200).json({

@@ -5,12 +5,13 @@ import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
 import { canAccessFeature } from '../../../lib/features/featureAccess';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
 
 export default createHandler({
   POST: async (req, res) => {
-    const { newEvent, events, projectId, createdByName } = req.body;
+    const { newEvent, events, projectId } = req.body;
 
     if (!projectId) {
       throw new ValidationError('Project ID is required');
@@ -70,8 +71,6 @@ export default createHandler({
 
     // Log audit entry if event is linked to a course
     if (links.courseId) {
-      const scheduledByName = createdByName || req.orgContext.claims?.name || 'Project Manager';
-
       await createAuditLog(prisma, {
         courseId: links.courseId,
         entityType: 'event',
@@ -86,7 +85,8 @@ export default createHandler({
           projectTitle: project.title || 'Unknown Project',
           deliveryMode: newEvent.deliveryMode || 'in_person',
         },
-        changedByName: scheduledByName,
+        changedBy: req.orgContext.userId,
+        changedByName: await signedInName(req),
       });
     }
 

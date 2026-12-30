@@ -19,7 +19,8 @@
  * @param {string} [params.versionBumpType] - "major", "minor", or "patch"
  * @param {object} [params.metadata] - Additional metadata { title, deletedTitle, etc. }
  * @param {string} [params.changedBy] - User ID who made the change
- * @param {string} [params.changedByName] - User display name
+ * @param {string|null} [params.changedByName] - The name shown: signedInName(req), never a name from
+ *   the request or the course's author. Without one the history holds a neutral word.
  */
 export async function createAuditLog(prisma, params) {
   const {

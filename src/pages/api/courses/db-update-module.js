@@ -3,14 +3,11 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
-import { attachUserClaims } from '../../../lib/auth/middleware';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { subOrgIdsOf, readId, requireModule, pickModuleUpdate } from '../../../lib/learning/ownLearning';
 
 const handler = async (req, res) => {
-  // Get user info for audit logging
-  await attachUserClaims(req, res);
-
-  const { editedModule, moduleId, changedByName } = req.body;
+  const { editedModule, moduleId } = req.body;
 
   if (!moduleId || !editedModule) {
     return res.status(400).json({ error: 'Missing required fields: moduleId and editedModule' });
@@ -30,7 +27,7 @@ const handler = async (req, res) => {
   // Check if the course's current version is locked
   const course = await prisma.courses.findUnique({
     where: { id: existingModule.courseId },
-    select: { currentVersionId: true, version: true, authorName: true }
+    select: { currentVersionId: true, version: true }
   });
 
   if (course?.currentVersionId) {
@@ -76,7 +73,6 @@ const handler = async (req, res) => {
   }
 
   // Log the audit entry (always log, even for title-only changes)
-  const userName = changedByName || req.userClaims?.name || course?.authorName || 'Author';
   await createAuditLog(prisma, {
     courseId: existingModule.courseId,
     entityType: 'module',
@@ -87,7 +83,8 @@ const handler = async (req, res) => {
     newVersion: newVersion || previousVersion,
     versionBumpType: hasContentChanges ? 'minor' : null,
     metadata: { title: updatedModule.title },
-    changedByName: userName,
+    changedBy: req.orgContext.userId,
+    changedByName: await signedInName(req),
   });
 
   res.status(200).json({

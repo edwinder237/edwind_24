@@ -28,12 +28,14 @@ export const USER_FIELDS_NEVER_SENT = Object.freeze(['password', 'workos_user_id
 export const RECORDER_ID_FIELDS = Object.freeze(['createdBy', 'updatedBy', 'assignedBy']);
 
 /**
- * An answer without the recorder ids, at any depth. Lists and plain records are copied;
- * dates and every other value are passed on as they are.
+ * An answer without the recorder ids, at any depth. Only lists and plain records are copied.
+ * Anything else (a date, a decimal, bytes) is passed on untouched: a copy would lose what it is.
  */
 export function withoutRecorderIds(value) {
   if (Array.isArray(value)) return value.map(withoutRecorderIds);
-  if (value === null || typeof value !== 'object' || value instanceof Date) return value;
+  if (value === null || typeof value !== 'object') return value;
+  const kind = Object.getPrototypeOf(value);
+  if (kind !== Object.prototype && kind !== null) return value;
   return Object.fromEntries(
     Object.entries(value)
       .filter(([field]) => !RECORDER_ID_FIELDS.includes(field))

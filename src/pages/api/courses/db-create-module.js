@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 
@@ -40,7 +41,7 @@ function readContent(value) {
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { module, changedByName } = req.body || {};
+    const { module } = req.body || {};
     if (!module || typeof module !== 'object' || Array.isArray(module)) {
       throw new ValidationError('Invalid module');
     }
@@ -90,19 +91,19 @@ export default createHandler({
     // Get current course version and author (don't bump on creation - only bump when content changes)
     const course = await prisma.courses.findUnique({
       where: { id: courseId },
-      select: { version: true, authorName: true },
+      select: { version: true },
     });
     const currentVersion = course?.version;
 
     // Log the audit entry (no version bump for creation)
-    const userName = changedByName || req.orgContext?.claims?.name || course?.authorName || 'Author';
     await createAuditLog(prisma, {
       courseId,
       entityType: 'module',
       entityId: newModule.id,
       actionType: 'create',
       metadata: { title: newModule.title },
-      changedByName: userName,
+      changedBy: req.orgContext.userId,
+      changedByName: await signedInName(req),
     });
 
     res.status(200).json({
