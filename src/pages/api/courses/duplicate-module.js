@@ -1,18 +1,18 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { moduleId } = req.body;
+    const moduleId = readId(req.body?.moduleId, 'module');
 
-    if (!moduleId) {
-      return res.status(400).json({ message: 'Module ID is required' });
-    }
+    // The module must be in one of the organisation's own courses (the copy stays in that course)
+    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
 
     // First, fetch the original module with its activities
     const originalModule = await prisma.modules.findUnique({
-      where: { id: parseInt(moduleId) },
+      where: { id: moduleId },
       include: {
         activities: {
           orderBy: { ActivityOrder: 'asc' }

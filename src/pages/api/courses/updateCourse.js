@@ -1,5 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
 
 export default createHandler({
@@ -33,14 +34,17 @@ export default createHandler({
       authorName,
     } = req.body;
 
-    if (!id || !title) {
+    if (!title) {
       return res.status(400).json({
         success: false,
         message: 'Course ID and title are required',
       });
     }
 
-    const courseId = parseInt(id);
+    const courseId = readId(id, 'course');
+
+    // The course must be the organisation's own
+    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
 
     // Check if course exists
     const existingCourse = await prisma.courses.findUnique({

@@ -4,6 +4,7 @@ import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
 import { attachUserClaims } from '../../../lib/auth/middleware';
+import { subOrgIdsOf, readId, requireModule, pickModuleUpdate } from '../../../lib/learning/ownLearning';
 
 const handler = async (req, res) => {
   // Get user info for audit logging
@@ -15,35 +16,16 @@ const handler = async (req, res) => {
     return res.status(400).json({ error: 'Missing required fields: moduleId and editedModule' });
   }
 
-  // Ensure moduleId is an integer
-  const parsedModuleId = parseInt(moduleId);
-  if (isNaN(parsedModuleId)) {
-    return res.status(400).json({ error: 'Invalid moduleId: must be a number' });
-  }
+  const parsedModuleId = readId(moduleId, 'module');
 
-  // Remove fields that shouldn't be updated directly or don't exist in the schema
-  const updateData = { ...editedModule };
-  delete updateData.activities;
-  delete updateData.id;
-  delete updateData.numActivities;
-  delete updateData.version;
-  delete updateData.importance;
-  delete updateData.rating;
-  delete updateData.learningObjectives;
-  delete updateData.isEditing;
+  // Only the fields a module may change: never its id or its course
+  const updateData = pickModuleUpdate(editedModule);
 
-  // First check if the module exists
+  // The module must be in one of the organisation's own courses
+  await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
   const existingModule = await prisma.modules.findUnique({
     where: { id: parsedModuleId },
   });
-
-  if (!existingModule) {
-    return res.status(404).json({
-      success: false,
-      error: 'Module not found',
-      moduleId: parsedModuleId,
-    });
-  }
 
   // Check if the course's current version is locked
   const course = await prisma.courses.findUnique({

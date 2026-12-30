@@ -1,5 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
@@ -7,16 +8,16 @@ import { createAuditLog } from '../../../lib/utils/auditLog';
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { moduleId, changedByName } = req.body;
+    const { changedByName } = req.body || {};
+    const moduleId = readId(req.body?.moduleId, 'module');
+
+    // The module must be in one of the organisation's own courses
+    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
 
     // Get the module info before deletion
     const moduleToDelete = await prisma.modules.findUnique({
-      where: { id: parseInt(moduleId) },
+      where: { id: moduleId },
     });
-
-    if (!moduleToDelete) {
-      return res.status(404).json({ error: 'Module not found' });
-    }
 
     // Save courseId before deletion for version bump
     const courseId = moduleToDelete.courseId;
@@ -44,22 +45,22 @@ export default createHandler({
     await prisma.$transaction(async (tx) => {
       // Delete module role assignments first
       await tx.module_participant_roles.deleteMany({
-        where: { moduleId: parseInt(moduleId) },
+        where: { moduleId: moduleId },
       });
 
       // Delete activities
       await tx.activities.deleteMany({
-        where: { moduleId: parseInt(moduleId) },
+        where: { moduleId: moduleId },
       });
 
       // Delete course checklist items related to this module
       await tx.course_checklist_items.deleteMany({
-        where: { moduleId: parseInt(moduleId) },
+        where: { moduleId: moduleId },
       });
 
       // Finally delete the module itself
       await tx.modules.delete({
-        where: { id: parseInt(moduleId) },
+        where: { id: moduleId },
       });
     });
 
@@ -80,7 +81,7 @@ export default createHandler({
     await createAuditLog(prisma, {
       courseId,
       entityType: 'module',
-      entityId: parseInt(moduleId),
+      entityId: moduleId,
       actionType: 'delete',
       previousVersion,
       newVersion,
