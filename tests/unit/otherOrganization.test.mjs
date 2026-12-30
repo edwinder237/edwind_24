@@ -5,6 +5,9 @@
 // other organization. Then every id in it is swapped, one at a time and all together, for the same
 // record of the other organization: that has to be refused and to change nothing.
 // A new route fails the last test until it has a request here, or a test file of its own.
+//
+// The same requests also show what a route answers when the database fails: every call it makes
+// fails once, and the answer may not repeat the database's own words.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -14,7 +17,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { register, syncBuiltinESMExports } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { made } from '../helpers/stubCreateHandler.mjs';
-import { createSchemaDb, linksOf, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, failingAt, linksOf, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { twoOrganizations, twinOf, OWN_CONTEXT, SHIFT, DAY } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -28,8 +31,10 @@ globalThis.fetch = async (...request) => {
   return refuse(request);
 };
 // Two caches of the app clean up on a timer, which would keep this file running after its last test
-const { setInterval } = globalThis;
+const { setInterval, setTimeout } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref();
+// The pauses between two emails and between two tries of an outside service, a hundred times shorter
+globalThis.setTimeout = (work, pause, ...rest) => setTimeout(work, pause / 100, ...rest);
 http.request = refuse; https.request = refuse;
 syncBuiltinESMExports();
 
@@ -398,11 +403,14 @@ function watched(value, path, missing) {
   });
 }
 
-async function send(name, values) {
+/** `failure`: { at, error } makes one call to the database fail */
+async function send(name, values, failure) {
   const route = await load(pathOf(name));
   const method = methodOf(name);
   const store = Object.assign(createSchemaDb(twoOrganizations()), { outside: [] });
   const before = filled(store);
+  const counted = { calls: 0 };
+  store.db = failingAt(store.db, failure?.at, failure?.error, counted);
   const res = makeRes();
   const missing = new Set();
   const orgContext = structuredClone(OWN_CONTEXT);
@@ -413,12 +421,12 @@ async function send(name, values) {
     } catch (error) {
       // As createHandler answers: an error with a status of its own, or a record the database did not find
       const status = error?.statusCode ?? (error?.code === 'P2025' ? 404 : undefined);
-      if (status === undefined && store.outside.length === 0) throw error;
+      if (status === undefined && store.outside.length === 0 && !failure) throw error;
       if (status !== undefined) Object.assign(res, { statusCode: status, body: { error: error.message } });
     }
     for (let turn = 0; turn < 5; turn += 1) await new Promise(setImmediate); // what goes on after the answer
   }));
-  return { status: res.statusCode, text: JSON.stringify(res.body ?? null), before, after: filled(store), outside: store.outside, missing: [...missing] };
+  return { status: res.statusCode, text: JSON.stringify(res.body ?? null), before, after: filled(store), outside: store.outside, missing: [...missing], calls: counted.calls };
 }
 
 /** Every id in a request, as the path that leads to it */
@@ -486,6 +494,19 @@ for (const [name, entry] of Object.entries(REQUESTS)) {
       assert.deepEqual(answer.after, answer.before, `${name} ${what}: refused, but something changed`);
       assert.deepEqual(answer.outside, [], `${name} ${what}: refused, but an outside service was asked`);
     }
+  });
+}
+
+const DATABASE_WORDS = 'words of the database';
+for (const [name, entry] of Object.entries(REQUESTS)) {
+  test(`${name}: a failing database is not quoted in the answer`, async () => {
+    const request = Array.isArray(entry) ? entry[0] : entry;
+    const { calls } = await send(name, request);
+    // An unexpected failure, and a duplicate, which some routes answer on their own
+    const failures = [{}, { code: 'P2002' }].flatMap((kind) => Array.from({ length: calls }, (_, i) => ({ at: i + 1, error: Object.assign(new Error(DATABASE_WORDS), kind) })));
+    const answers = await quietly(() => Promise.all(failures.map((failure) => send(name, request, failure))));
+    const quoted = answers.filter(({ text }) => text.includes(DATABASE_WORDS)).map(({ status, text }) => `${status} ${text.slice(0, 300)}`);
+    assert.deepEqual([...new Set(quoted)], [], `${name} sends error.message to the browser. Say in plain words what failed, and log the error`);
   });
 }
 

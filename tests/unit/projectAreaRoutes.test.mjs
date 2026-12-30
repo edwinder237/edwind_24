@@ -299,11 +299,32 @@ for (const [kind, title] of [['course', 'Course five'], ['support activity', 'We
     const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
     const job = await importResult(started.body.jobId);
     assert.equal(job.body.status, 'completed', job.text);
-    assert.deepEqual(job.body.warningMessages, [`Failed to process ${kind} "${title}"`]);
+    assert.deepEqual(job.body.warningMessages, [`The ${kind} "${title}" could not be imported. Add it to the agenda by hand.`]);
     const made = store.tables.events.slice(before).map((event) => event.title);
     assert.ok(made.length >= 1 && !made.some((name) => name.includes(title)), made.join());
   });
 }
+
+test('the agenda import: when it stops, the person reads that in plain words', async () => {
+  reset();
+  store.db.events.findMany = async () => { throw new Error('words of the database'); };
+  const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
+  const job = await importResult(started.body.jobId);
+  assert.deepEqual([job.body.status, job.body.error], ['failed', 'The import stopped because of an unexpected error. Check what is in the agenda, then import again.'], job.text);
+  assert.doesNotMatch(job.text, /words of/);
+});
+
+test('the agenda import: a lunch break that fails is a warning for that day', async () => {
+  reset();
+  const { create } = store.db.events;
+  store.db.events.create = async (args) => {
+    if (/lunch/i.test(args.data.title)) throw new Error('words of the database');
+    return create(args);
+  };
+  const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
+  const job = await importResult(started.body.jobId);
+  assert.deepEqual([job.body.status, job.body.warningMessages], ['completed', ['The lunch break of day 1 could not be created. Add it to the agenda by hand.']], job.text);
+});
 
 // ---------- updating a project
 

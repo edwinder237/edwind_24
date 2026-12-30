@@ -7,6 +7,7 @@ import {
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
 import { createHandler } from '../../../lib/api/createHandler';
 import { loadBatchEmailContext, selectedToolAccesses } from '../../../lib/projects/emailRecipients';
 
@@ -139,7 +140,7 @@ export default createHandler({
             participantEmail: person.email,
             participantName,
             credentialsCount: participantCredentials.length,
-            error: result.error?.message || 'Email service error',
+            ...sendFailure(result.error),
             status: 'failed'
           });
         }
@@ -150,7 +151,7 @@ export default createHandler({
           participantEmail: person.email,
           participantName,
           credentialsCount: participantCredentials.length,
-          error: 'Email service error',
+          ...sendFailure(),
           status: 'failed'
         });
       }
@@ -176,7 +177,7 @@ export default createHandler({
         subject: `Access Credentials - ${r.participantName}`,
         emailType: 'credentials',
         status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
-        errorMessage: r.error || null,
+        errorMessage: logText(r),
         resendEmailId: r.emailId || null,
         projectId: project?.id || null,
         projectTitle: projectName || null,
@@ -187,7 +188,7 @@ export default createHandler({
 
     res.status(200).json({
       message: `Email sending completed: ${successCount} sent, ${failureCount} failed, ${skippedCount} skipped`,
-      results: emailResults,
+      results: answerResults(emailResults),
       summary: {
         totalParticipants: context.requestedCount,
         emailsSent: successCount,

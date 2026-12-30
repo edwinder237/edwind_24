@@ -243,7 +243,7 @@ async function fetchGoogleFormsResults(config) {
     console.error('Google Forms API error:', error?.message);
     return {
       success: false,
-      error: error.message || 'Failed to fetch from Google Forms API',
+      error: 'The form could not be read from Google. Check its link and that it is shared, then try again.',
       responses: [],
       questions: []
     };
@@ -481,9 +481,10 @@ async function fetchTypeformResults(config) {
     };
 
   } catch (error) {
+    console.error('Typeform API error:', error?.message);
     return {
       success: false,
-      error: error.message,
+      error: 'The form could not be read from Typeform. Check its link and the API key, then try again.',
       responses: [],
       questions: []
     };

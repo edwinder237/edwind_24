@@ -245,16 +245,14 @@ export default createHandler({
       return res.status(409).json({
         success: false,
         error: "Email already exists",
-        message: "A participant with this email address already exists in this organization.",
-        details: error.message
+        message: "A participant with this email address already exists in this organization."
       });
     }
 
     res.status(500).json({
       success: false,
       error: "Internal Server Error",
-      message: "An unexpected error occurred while adding the participant.",
-      details: error.message
+      message: "An unexpected error occurred while adding the participant."
     });
     }
   }

@@ -1,0 +1,174 @@
+// Run with: node --test tests/unit/outsideServiceErrors.test.mjs
+// What a person reads when an outside service (email, survey tools, AI) fails: plain words, never
+// the service's own. Those can describe our account with it. They go to the logs.
+// What the routes answer when the database fails is in otherOrganization.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
+import { register, syncBuiltinESMExports } from 'node:module';
+import { makeRes } from '../helpers/stubDb.mjs';
+import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+// None is real, and nothing leaves this machine
+for (const name of ['RESEND_API_KEY', 'WORKOS_API_KEY', 'STRIPE_SECRET_KEY', 'GOOGLE_GEMINI_API_KEY']) process.env[name] = 'made-up';
+const SERVICE_WORDS = 'words of the service';
+const DATABASE_WORDS = 'words of the database';
+const refuse = () => { throw new Error(SERVICE_WORDS); };
+let reply = refuse;
+globalThis.fetch = async (request, options) => {
+  const url = String(request?.url ?? request);
+  if (url.endsWith(`/users/${OWN_CONTEXT.userId}`)) return Response.json({ object: 'user', id: OWN_CONTEXT.userId, email: 'own-user@example.test' });
+  return reply(url, options);
+};
+http.request = refuse; https.request = refuse;
+syncBuiltinESMExports();
+// The pauses between two emails, a hundred times shorter; and no cache keeps this file running
+const { setInterval, setTimeout } = globalThis;
+globalThis.setInterval = (...timer) => setInterval(...timer).unref();
+let pauseFails = false;
+globalThis.setTimeout = (work, pause, ...rest) => { if (pauseFails) refuse(); return setTimeout(work, pause / 100, ...rest); };
+
+let store;
+useAsSharedClient(() => store);
+const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+const reset = () => { store = createSchemaDb(twoOrganizations()); };
+
+async function call(path, method, values) {
+  const { default: route } = await import(`../../src/pages/api/${path}.js`);
+  const res = makeRes();
+  const { log, error, warn } = console;
+  const lines = [];
+  const note = (...words) => { lines.push(words.map((word) => word?.stack ?? String(word)).join(' ')); };
+  Object.assign(console, { log: note, error: note, warn: note });
+  try {
+    await route[method]({ method, url: '/', query: values, body: values, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: { workos_user_id: OWN_CONTEXT.userId }, db: createScopedDb(OWN_CONTEXT) }, res);
+  } finally { Object.assign(console, { log, error, warn }); }
+  return { status: res.statusCode, body: res.body, text: JSON.stringify(res.body), logged: lines.join('\n') };
+}
+
+const LINK = 'https://example.test/x';
+const PERSON = { participants: [{ participant: { id: 'own-person' } }], projectId: 1301 };
+const EMAILS = {
+  'email/send-credentials-batch': { ...PERSON, credentials: [{ tool: 'Own tool' }] },
+  'email/send-survey-batch': { ...PERSON, surveyUrl: LINK, surveyTitle: 'S' },
+  'email/send-module-link': { eventId: 1951, moduleTitle: 'M', activityTitle: 'A', moduleUrl: LINK, participantIds: ['own-person'] },
+  'projects/send-calendar-invites': { projectId: 1301, groupIds: [1901], events: [{ id: 1951 }] },
+  'projects/send-calendar-invites-batch': { projectId: 1301, eventId: 1951, participantIds: ['own-person'] },
+};
+const FAILURES = {
+  'refuses the email': () => Response.json({ statusCode: 403, name: 'validation_error', message: SERVICE_WORDS }, { status: 403 }),
+  'cannot be reached': refuse,
+};
+for (const [path, values] of Object.entries(EMAILS)) for (const [what, failure] of Object.entries(FAILURES)) {
+  test(`${path}: the email service ${what}`, async () => {
+    reset();
+    reply = failure;
+    const answer = await call(path, 'POST', values);
+    const results = answer.body.results.flatMap((result) => result.eventResults ?? result);
+    assert.deepEqual([...new Set(results.map(({ status, error }) => `${status}: ${error}`))], ['failed: The email could not be sent. Try again in a few minutes.'], answer.text);
+    assert.match(answer.text, /Own|own-person@example\.test/, 'it says who did not get it');
+    assert.doesNotMatch(answer.text, /words of|providerMessage/);
+    const logged = store.tables.email_logs.filter((row) => row.status === 'failed');
+    assert.ok(logged.length >= 1);
+    if (what === 'refuses the email') assert.deepEqual([...new Set(logged.map((row) => row.errorMessage))], [SERVICE_WORDS], 'the email log keeps the reason');
+
+    const list = await call('communications/email-log', 'GET', {});
+    assert.ok(list.body.emails.some((email) => email.status === 'failed'));
+    assert.doesNotMatch(list.text, /words of|errorMessage/);
+  });
+}
+
+for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-module-link')) { // the ones that pause between two emails
+  test(`${path}: something else goes wrong during a send`, async () => {
+    reset();
+    reply = () => Response.json({ id: 'made-up' }); // so that only the pause fails
+    pauseFails = true;
+    const answer = await call(path, 'POST', EMAILS[path]).finally(() => { pauseFails = false; });
+    assert.deepEqual(answer.body.results.flatMap((result) => result.eventResults ?? result).map(({ status, error }) => [status, error]), [['failed', 'The email could not be sent. Try again in a few minutes.']], answer.text);
+    assert.doesNotMatch(answer.text, /words of/);
+  });
+}
+
+test('the import of credentials: an access code is in neither the answer nor the log', async () => {
+  reset();
+  const counted = { calls: 0 };
+  const credentials = [{ email: 'own-person@example.test', tool: 'New tool', username: 'someone', accessCode: 'made-up-code' }];
+  store.db = failingAt(store.db, 0, null, counted);
+  const good = await call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials });
+  assert.equal(good.body.data?.summary.created, 1, good.text);
+  let named = 0;
+  for (let at = 1; at <= counted.calls; at += 1) {
+    reset();
+    store.db = failingAt(store.db, at, new Error('accessCode: "made-up-code"'));
+    const answer = await call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials }).catch(() => ({ text: '', logged: '' }));
+    if (answer.text.includes('This credential could not be saved.')) {
+      named += 1;
+      assert.doesNotMatch(answer.logged, /made-up-code/);
+    }
+    assert.doesNotMatch(answer.text, /made-up-code/);
+  }
+  assert.ok(named >= 1);
+});
+
+const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+const SURVEYS = {
+  google_forms: { formUrl: 'https://docs.google.com/forms/d/made-up/edit' },
+  typeform: { formUrl: 'https://made-up.typeform.com/to/made-up', apiKey: 'made-up' },
+};
+for (const [provider, providerConfig] of Object.entries(SURVEYS)) {
+  test(`survey results: ${provider} cannot be reached`, async () => {
+    process.env.GOOGLE_SERVICE_ACCOUNT_KEY = JSON.stringify({ type: 'service_account', client_email: 'made-up@example.test', private_key: privateKey });
+    reset();
+    reply = refuse;
+    Object.assign(store.tables.curriculum_surveys.find((row) => row.id === 1813), { provider, providerConfig });
+    const answer = await call('curriculum-surveys/results/fetch', 'GET', { surveyId: '1813' });
+    assert.equal(answer.body.success, false, answer.text);
+    assert.match(answer.body.error, /^The form could not be read from (Google|Typeform)\. Check its link and .*, then try again\.$/);
+    assert.doesNotMatch(answer.text, /words of/);
+  });
+}
+
+const SUMMARY = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ keyHighlights: ['One'], challenges: ['Two'] }) }] } }] };
+const NOTES = { sessionNotes: 'The notes of a whole day of training.' };
+test('the AI summary: a database that fails before or after the service answered', async () => {
+  reset();
+  reply = () => Response.json(SUMMARY);
+  const counted = { calls: 0 };
+  store.db = failingAt(store.db, 0, null, counted);
+  const good = await call('ai/summarize-session-notes', 'POST', NOTES);
+  assert.deepEqual([good.status, good.body.data?.keyHighlights], [200, ['One']], good.text);
+
+  const texts = [];
+  for (let at = 1; at <= counted.calls; at += 1) {
+    reset();
+    store.db = failingAt(store.db, at, new Error(DATABASE_WORDS));
+    const answer = await call('ai/summarize-session-notes', 'POST', NOTES).catch(() => ({ text: 'the wrapper answers' }));
+    texts.push(answer.text);
+  }
+  assert.ok(texts.some((text) => text.includes('Failed to generate AI summary')), texts.join('\n'));
+  assert.doesNotMatch(texts.join('\n'), /words of/);
+});
+
+const AI_ERRORS = [
+  ['API key not valid', 503, 'AI service is not configured. Please contact your administrator.'],
+  ['quota used up', 429, 'AI service quota exceeded. Please try again later.'],
+  ['model not found', 503, 'AI service is temporarily unavailable. The AI model may be updating. Please try again in a few minutes.'],
+  ['permission missing', 503, 'AI service access denied. Please contact your administrator to verify API configuration.'],
+  ['rate limit', 429, 'Too many requests. Please wait a moment and try again.'],
+  ['Internal', 503, 'AI service is experiencing issues. Please try again in a few minutes.'],
+  ['timeout', 504, 'AI request timed out. Please try again with shorter session notes.'],
+  ['network', 502, 'Unable to connect to AI service. Please check your internet connection.'],
+  ['anything else', 500, 'Unable to generate summary. Please try again or contact support if the issue persists.'],
+];
+for (const [words, status, text] of AI_ERRORS) {
+  test(`the AI summary: the service says "${words}"`, async () => {
+    reset();
+    reply = () => { throw new Error(`${words}: ${SERVICE_WORDS}`); };
+    const answer = await call('ai/summarize-session-notes', 'POST', NOTES);
+    assert.deepEqual([answer.status, answer.body.error], [status, text]);
+  });
+}

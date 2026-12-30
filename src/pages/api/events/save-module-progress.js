@@ -154,7 +154,7 @@ export default createHandler({
         results.push({ type: 'courseProgressSync', success: true });
       } catch (syncError) {
         console.error('Error syncing course progress:', syncError);
-        results.push({ type: 'courseProgressSync', success: false, error: syncError.message });
+        results.push({ type: 'courseProgressSync', success: false, error: 'The course progress could not be updated. Save the module again.' });
       }
     }
 

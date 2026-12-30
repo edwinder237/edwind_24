@@ -126,7 +126,7 @@ export default createHandler({
         }
       } catch (enrolleeError) {
         console.error(`Error updating progress for enrollee ${enrolleeId}:`, enrolleeError);
-        results.push({ enrolleeId, action: 'error', error: enrolleeError.message });
+        results.push({ enrolleeId, action: 'error', error: 'Progress could not be saved. Try again.' });
       }
     }
 

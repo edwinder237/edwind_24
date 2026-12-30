@@ -88,7 +88,8 @@ export default createHandler({
     }
 
     res.status(200).json({
-      emails,
+      // Without the email service's own words
+      emails: emails.map(({ errorMessage, ...email }) => email),
       pagination: {
         page: parseInt(page),
         pageSize: take,

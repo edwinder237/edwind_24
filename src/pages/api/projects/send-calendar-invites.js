@@ -15,6 +15,7 @@ import {
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
 import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
 
@@ -302,7 +303,7 @@ export default createHandler({
             participantResults.push({
               eventTitle: event.title,
               status: 'failed',
-              error: errorInfo.message || 'Email service error',
+              ...sendFailure(errorInfo),
               errorCode: errorInfo.code || errorInfo.statusCode || null,
               isRateLimited: errorInfo.code === 'RATE_LIMIT_EXCEEDED' || errorInfo.statusCode === 429
             });
@@ -319,7 +320,7 @@ export default createHandler({
           participantResults.push({
             eventTitle: event.title,
             status: 'failed',
-            error: 'Email service error'
+            ...sendFailure()
           });
         }
       }
@@ -383,7 +384,7 @@ export default createHandler({
             subject: oneLine(`Training Session: ${er.eventTitle} | ${projectTitle}`),
             emailType: 'calendar_invite',
             status: er.status === 'sent' ? 'sent' : 'failed',
-            errorMessage: er.error || null,
+            errorMessage: logText(er),
             resendEmailId: er.emailId || null,
             projectId: project.id,
             projectTitle: projectTitle || null,
@@ -407,7 +408,7 @@ export default createHandler({
       success: successCount > 0,
       message: responseMessage,
       eventsLeftOut: countEventsLeftOut(req.body.events, events),
-      results: inviteResults,
+      results: inviteResults.map((result) => ({ ...result, eventResults: answerResults(result.eventResults || []) })),
       summary: {
         totalParticipants: allParticipants.length,
         totalEvents: calendarEvents.length,

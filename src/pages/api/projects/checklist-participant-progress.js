@@ -142,8 +142,7 @@ export default createHandler({
     } catch (error) {
       console.error('Error fetching participant checklist progress:', error);
       return res.status(500).json({
-        message: 'Error fetching participant progress',
-        error: error.message
+        message: 'Error fetching participant progress'
       });
     }
   }

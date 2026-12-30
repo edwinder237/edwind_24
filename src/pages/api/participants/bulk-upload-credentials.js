@@ -185,9 +185,11 @@ export default createHandler({
               });
 
             } catch (err) {
+              // The code only: a database error can repeat the values, here an access code
+              console.error('Error saving a credential:', err.code || err.name);
               batchErrors.push({
                 email: cred.email || cred.externalId || 'unknown',
-                error: err.message
+                error: 'This credential could not be saved. Check the row and try again.'
               });
             }
           }
@@ -206,7 +208,7 @@ export default createHandler({
         batch.forEach(cred => {
           errors.push({
             email: cred.email || cred.externalId || 'unknown',
-            error: 'Batch processing failed: ' + batchError.message
+            error: 'This group of credentials could not be saved. Try again.'
           });
         });
       }
