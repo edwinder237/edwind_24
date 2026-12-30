@@ -31,8 +31,9 @@ function buildDb() {
   return {
     created,
     user: model(users),
-    organizations: stopAtCreate('organizations'),
-    sub_organizations: stopAtCreate('sub_organizations'),
+    organizations: { ...model([]), ...stopAtCreate('organizations') },
+    sub_organizations: { ...model([]), ...stopAtCreate('sub_organizations') },
+    organization_memberships: model([]),
   };
 }
 
@@ -60,8 +61,15 @@ async function post(route, { cookie = '', body = {} } = {}) {
   try {
     await route.POST({ method: 'POST', query: {}, body, headers: { cookie }, cookies: {} }, res);
   } catch (error) {
-    if (!(error instanceof ReachedCreate)) throw error;
-    res.reached = error.message;
+    if (error instanceof ReachedCreate) {
+      res.reached = error.message;
+    } else if (typeof error?.statusCode === 'number') {
+      // As the route wrapper answers an application error
+      res.statusCode = error.statusCode;
+      res.body = error.toJSON();
+    } else {
+      throw error;
+    }
   }
   return res;
 }

@@ -7,6 +7,12 @@ import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { toAssignableRole } from '../../../lib/auth/assignableRoles';
+import {
+  findOwnOnboardingOrganization,
+  checkCanOnboard,
+  checkProviderMemberships,
+  completeOnboarding
+} from '../../../lib/onboarding/onboardingFlow.js';
 
 let workos;
 const getWorkOS = () => {
@@ -33,9 +39,9 @@ export default createHandler({
       contactEmail,
       selectedPlan,
       teamInvites
-    } = req.body;
+    } = req.body || {};
 
-    if (!organizationName || !organizationName.trim()) {
+    if (typeof organizationName !== 'string' || !organizationName.trim()) {
       return res.status(400).json({ error: 'Organization name is required' });
     }
 
@@ -47,11 +53,10 @@ export default createHandler({
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // A person who already belongs to an organisation does not create
-    // another one here, whether or not sign-ups are open
-    if (user.sub_organizationId) {
-      return res.status(409).json({ success: false, error: 'You already belong to an organisation' });
-    }
+    // Only a person who belongs to no organisation (by real membership), or
+    // who is finishing their own unfinished onboarding, goes on
+    const own = await findOwnOnboardingOrganization(prisma, user);
+    await checkCanOnboard(prisma, user, own);
 
     // While paused, this route creates nothing, for anyone
     if (NEW_SIGNUPS_PAUSED) {
@@ -60,129 +65,18 @@ export default createHandler({
     }
 
     const workosInstance = getWorkOS();
+    await checkProviderMemberships(workosInstance, workosUserId, own);
 
-    let workosOrg;
-    try {
-      workosOrg = await workosInstance.organizations.createOrganization({
-        name: organizationName.trim(),
-        domainData: []
-      });
-    } catch (workosError) {
-      console.error('WorkOS organization creation error:', workosError);
-      workosOrg = null;
-    }
-
-    const organization = await prisma.organizations.create({
-      data: {
-        title: organizationName.trim(),
-        description: null,
-        workos_org_id: workosOrg?.id || null,
-        createdBy: user.id,
-        updatedby: user.id,
-        published: true,
-        status: 'active',
-        type: 'primary',
-        info: {
-          industry: industry || null,
-          contactEmail: contactEmail || user.email || null,
-          teamSize: teamSize || null,
-          onboardedAt: new Date().toISOString(),
-          selectedPlan: selectedPlan || 'essential'
-        }
-      }
+    // One onboarding at a time; a retry finishes the same organisation
+    const { organization, subOrganization, workosOrgId } = await completeOnboarding({
+      db: prisma,
+      workos: workosInstance,
+      user,
+      workosUserId,
+      input: { organizationName, industry, teamSize, contactEmail, selectedPlan },
+      buildClaims: buildAndCacheClaims
     });
-
-    const subOrganization = await prisma.sub_organizations.create({
-      data: {
-        title: organizationName.trim(),
-        description: `Primary sub-organization for ${organizationName}`,
-        organizationId: organization.id,
-        createdBy: user.id,
-        updatedby: user.id
-      }
-    });
-
-    try {
-      await prisma.sub_organization_participant_role.create({
-        data: {
-          title: 'Learner',
-          description: 'Default participant role',
-          sub_organizationId: subOrganization.id,
-          isActive: true,
-          isSystemDefault: true,
-          createdBy: user.id
-        }
-      });
-    } catch (roleCreationError) {
-      console.error('Error creating default participant role:', roleCreationError.message);
-    }
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        sub_organizationId: subOrganization.id,
-        info: {
-          ...user.info,
-          onboardingComplete: true,
-          onboardedAt: new Date().toISOString()
-        }
-      }
-    });
-
-    try {
-      const trainingManagerRole = await prisma.system_roles.findUnique({
-        where: { slug: 'training_manager' }
-      });
-
-      if (trainingManagerRole) {
-        await prisma.user_role_assignments.create({
-          data: {
-            userId: user.id,
-            organizationId: organization.id,
-            roleId: trainingManagerRole.id,
-            assignedBy: user.id,
-            isActive: true
-          }
-        });
-      }
-    } catch (roleError) {
-      console.error('Error assigning app role:', roleError.message);
-    }
-
-    let membership = null;
-    if (workosOrg) {
-      try {
-        membership = await workosInstance.userManagement.createOrganizationMembership({
-          userId: workosUserId,
-          organizationId: workosOrg.id,
-          roleSlug: 'admin'
-        });
-
-        await prisma.organization_memberships.create({
-          data: {
-            workos_membership_id: membership.id,
-            userId: user.id,
-            organizationId: organization.id,
-            workos_role: membership.role?.slug || 'admin',
-            status: membership.status || 'active',
-            cached_at: new Date()
-          }
-        });
-      } catch (membershipError) {
-        console.error('WorkOS membership creation error:', membershipError);
-      }
-    }
-
-    if (membership) {
-      try {
-        const memberships = await workosInstance.userManagement.listOrganizationMemberships({
-          userId: workosUserId
-        });
-        await buildAndCacheClaims(workosUserId, memberships.data || [], []);
-      } catch (claimsError) {
-        console.error('Error rebuilding claims:', claimsError);
-      }
-    }
+    const workosOrg = workosOrgId ? { id: workosOrgId } : null;
 
     const planId = selectedPlan === 'professional' ? 'professional' : 'essential';
     try {
@@ -190,7 +84,9 @@ export default createHandler({
         where: { planId }
       });
 
-      if (plan) {
+      // A retry does not make a second subscription
+      const existingSubscription = await prisma.subscriptions.findUnique({ where: { organizationId: organization.id } });
+      if (plan && !existingSubscription) {
         const subscriptionData = {
           organizationId: organization.id,
           planId,
