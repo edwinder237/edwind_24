@@ -2,20 +2,25 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
+import { subOrgIdsOf, readId, requireActivity } from '../../../lib/learning/ownLearning';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
 
 export default createHandler({
   scope: 'org',
   PUT: async (req, res) => {
-    const { id, title, summary, activityType, duration, content, contentUrl, changedByName } = req.body;
+    const { id, title, summary, activityType, duration, content, contentUrl, changedByName } = req.body || {};
 
     if (!id) {
       return res.status(400).json({ message: 'Activity ID is required' });
     }
 
+    // The activity must be in one of the organisation's own courses
+    const activityId = readId(id, 'activity');
+    await requireActivity(prisma, subOrgIdsOf(req.orgContext), activityId);
+
     // Check if activity exists
     const existingActivity = await prisma.activities.findUnique({
-      where: { id: parseInt(id) },
+      where: { id: activityId },
       include: {
         module: {
           select: {
@@ -57,7 +62,7 @@ export default createHandler({
 
     // Update the activity in the database
     const updatedActivity = await prisma.activities.update({
-      where: { id: parseInt(id) },
+      where: { id: activityId },
       data: updateData,
     });
 
@@ -88,7 +93,7 @@ export default createHandler({
       await createAuditLog(prisma, {
         courseId: module.courseId,
         entityType: 'activity',
-        entityId: parseInt(id),
+        entityId: activityId,
         actionType: 'update',
         fieldChanges,
         previousVersion,

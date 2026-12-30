@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -18,7 +19,7 @@ export default createHandler({
       moduleId,
       ActivityOrder = 1,
       changedByName,
-    } = req.body;
+    } = req.body || {};
 
     if (!title || !moduleId) {
       return res.status(400).json({
@@ -27,9 +28,13 @@ export default createHandler({
       });
     }
 
+    // The activity goes into a module of one of the organisation's own courses
+    const parsedModuleId = readId(moduleId, 'module');
+    await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
+
     // Check if the course's current version is locked before creating
     const moduleWithCourse = await prisma.modules.findUnique({
-      where: { id: parseInt(moduleId) },
+      where: { id: parsedModuleId },
       include: {
         course: {
           select: { currentVersionId: true, version: true }
@@ -61,7 +66,7 @@ export default createHandler({
         activityType,
         activityCategory,
         activityStatus,
-        moduleId: parseInt(moduleId),
+        moduleId: parsedModuleId,
         ActivityOrder: ActivityOrder ? parseInt(ActivityOrder) : 1,
         published: false,
         createdAt: new Date(),
@@ -71,7 +76,7 @@ export default createHandler({
 
     // Get course info (don't bump version on creation - only bump when content changes)
     const module = await prisma.modules.findUnique({
-      where: { id: parseInt(moduleId) },
+      where: { id: parsedModuleId },
       select: { courseId: true },
     });
     let currentVersion = null;
