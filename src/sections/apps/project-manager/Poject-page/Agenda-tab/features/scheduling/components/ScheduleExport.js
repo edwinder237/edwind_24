@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { buildPrintDocument, buildPreviewDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
 import { scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
 import {
@@ -105,6 +105,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
   // Preview states
   const [previewHtml, setPreviewHtml] = useState('');
+  // The page shown in the preview frame, built once for each loaded preview
+  const previewDocument = useMemo(() => buildPreviewDocument(previewHtml), [previewHtml]);
   const [loadingPreview, setLoadingPreview] = useState(false);
 
   // Preview customization options
@@ -1149,7 +1151,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
               <Box sx={{ backgroundColor: '#f5f5f5', borderRadius: 1, flex: 1, minHeight: 600 }}>
                 <iframe
                   sandbox={PREVIEW_FRAME_SANDBOX}
-                  srcDoc={buildPreviewDocument(previewHtml)}
+                  srcDoc={previewDocument}
                   style={{
                     width: '100%',
                     height: '100%',
