@@ -112,3 +112,22 @@ test('the store reads "error" as well as "message"; the edit dialog stays open w
   const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
   assert.match(screen, /const saved = await dispatch\(updateActivity\(editingActivity\.id, updatedData\)\);\s*\/\/[^\n]*\n\s*if \(saved !== false\) handleCloseEditActivityDialog\(\);/);
 });
+
+test('httpLink: a file name typed alone is not a website; with https:// in front it is', () => {
+  for (const name of ['slides.pdf', 'video.mov', 'archive.zip', 'report.docx', 'deck.PPTX', 'sheet.xlsx', 'data.csv', 'notes.txt',
+    'clip.mp4', 'audio.mp3', 'photo.png', 'photo.jpg', 'photo.jpeg', 'anim.gif', 'old.doc', 'old.ppt', 'old.xls', '//slides.pdf', 'slides.pdf?x=1']) {
+    assert.equal(httpLink(name), null, name);
+  }
+  assert.equal(httpLink('https://slides.pdf'), 'https://slides.pdf/');
+  assert.equal(httpLink('example.com/slides.pdf'), 'https://example.com/slides.pdf', 'with a path it is a link');
+  assert.equal(httpLink('example.com'), 'https://example.com/');
+});
+
+test('the course store\'s activity update answers false when saving fails', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const store = await readFile(new URL('../../src/store/reducers/courses.js', import.meta.url), 'utf8');
+  const start = store.indexOf('export function updateActivity(');
+  const action = store.slice(start, store.indexOf('\nexport function', start + 1));
+  assert.match(action, /\} catch \(error\) \{[\s\S]*return false;\s*\}\s*\};\s*\}\s*$/, 'the catch ends with return false');
+  assert.match(action, /return true;/);
+});

@@ -11,6 +11,10 @@ import { safeHttpUrl } from '../email/safeHtml.js';
 import { ValidationError } from '../errors/index.js';
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+// A file name typed alone ("slides.pdf") is not a website, even where the
+// ending is also a domain ending (.mov, .zip)
+const FILE_NAME_ALONE = /^[^/?#]+\.(pdf|docx?|pptx?|xlsx?|csv|txt|zip|mov|mp4|mp3|png|jpe?g|gif)(?:[?#].*)?$/i;
+
 // "example.com:8080/page": a host with a dot, then a port
 const HOST_WITH_PORT = /^[^/:]*\.[^/:]*:\d+(?:[/?#]|$)/;
 
@@ -19,7 +23,8 @@ const HOST_WITH_PORT = /^[^/:]*\.[^/:]*:\d+(?:[/?#]|$)/;
  * A link typed without a scheme is read as https, but only when it starts
  * with a host that has a dot ("example.com/page", "//example.com/page",
  * "example.com:8080/page"). A relative path ("/files/x.pdf", "./x",
- * "docs/page") or a host without a dot ("localhost:3000") is not a link.
+ * "docs/page"), a host without a dot ("localhost:3000") or a file name
+ * alone ("slides.pdf") is not a link; typed with https:// in front, it is.
  * @param {unknown} value
  * @returns {string|null}
  */
@@ -31,6 +36,7 @@ export function httpLink(value) {
 
   // Without a scheme
   if (text.startsWith('.') || (text.startsWith('/') && !text.startsWith('//'))) return null;
+  if (FILE_NAME_ALONE.test(text.replace(/^\/\//, ''))) return null;
   const link = safeHttpUrl(text.startsWith('//') ? `https:${text}` : `https://${text}`);
   if (!link) return null;
   return new URL(link).hostname.includes('.') ? link : null;

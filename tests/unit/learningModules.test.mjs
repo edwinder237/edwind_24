@@ -136,3 +136,12 @@ test('db-create-module (POST): wrong field types answer 400, nothing created', a
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.body.module.moduleOrder, 3);
 });
+
+test('a module added on the course screen carries no fixed duration', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
+  const start = source.indexOf('const handleAddModule = () => {');
+  const handler = source.slice(start, source.indexOf('dispatch(addModule(', start));
+  assert.ok(start > 0 && handler.length > 0);
+  assert.ok(!/customDuration|duration:/.test(handler), 'its duration comes from its activities');
+});
