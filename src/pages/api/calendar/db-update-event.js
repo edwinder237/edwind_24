@@ -2,7 +2,17 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
-import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
+import {
+  readEventLinks,
+  verifyEventLinks,
+  readInstructorId,
+  verifyInstructor,
+  readGroupIds,
+  verifyGroups,
+  toId,
+  groupMembersToAddWhere,
+  groupMembersToRemoveWhere,
+} from '../../../lib/calendar/eventLinks';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -12,7 +22,10 @@ export default createHandler({
       throw new ValidationError('Event ID is required');
     }
 
-    const parsedEventId = parseInt(eventId);
+    const parsedEventId = toId(eventId);
+    if (parsedEventId === null) {
+      throw new ValidationError('Invalid event ID');
+    }
 
     // Verify the event belongs to a project in the user's org
     const existingEvent = await prisma.events.findUnique({
@@ -27,6 +40,12 @@ export default createHandler({
     // The course, support activity and room must be the organisation's own
     const links = readEventLinks(event);
     await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
+
+    // The instructor must be the organisation's own; groups must be this event's project's
+    const instructorId = readInstructorId(event);
+    await verifyInstructor(prisma, req.orgContext.subOrganizationIds, instructorId);
+    const newGroupIds = readGroupIds(event?.selectedGroups);
+    await verifyGroups(prisma, existingEvent.projectId, newGroupIds);
 
     // Clean the event data to only include database fields
     const extendedProps = {
@@ -76,8 +95,7 @@ export default createHandler({
       });
 
       // Handle instructor assignment if instructor is provided
-      if (event.instructor !== undefined) {
-        const instructorId = event.instructor?.id ? parseInt(event.instructor.id) : null;
+      if (instructorId !== undefined) {
 
         await tx.event_instructors.deleteMany({
           where: { eventId: parsedEventId }
@@ -95,14 +113,13 @@ export default createHandler({
       }
 
       // Handle group assignments if selectedGroups is provided
-      if (event.selectedGroups !== undefined) {
+      if (newGroupIds !== undefined) {
         const currentGroupAssignments = await tx.event_groups.findMany({
           where: { eventsId: parsedEventId },
           select: { groupId: true }
         });
 
         const currentGroupIds = currentGroupAssignments.map(eg => eg.groupId);
-        const newGroupIds = event.selectedGroups.map(id => parseInt(id)).filter(id => !isNaN(id));
 
         const groupsToRemove = currentGroupIds.filter(currentId => !newGroupIds.includes(currentId));
         const groupsToAdd = newGroupIds.filter(newId => !currentGroupIds.includes(newId));
@@ -111,7 +128,8 @@ export default createHandler({
         if (groupsToRemove.length > 0) {
           for (const removedGroupId of groupsToRemove) {
             const groupParticipants = await tx.group_participants.findMany({
-              where: { groupId: removedGroupId },
+              // Everyone the group brought in, whatever their project
+              where: groupMembersToRemoveWhere(removedGroupId),
               select: { participantId: true }
             });
 
@@ -145,7 +163,8 @@ export default createHandler({
           // Add attendees from newly assigned groups
           for (const groupId of groupsToAdd) {
             const groupParticipants = await tx.group_participants.findMany({
-              where: { groupId: groupId },
+              // Only enrolments in this event's own project
+              where: groupMembersToAddWhere(groupId, existingEvent.projectId),
               select: { participantId: true }
             });
 
