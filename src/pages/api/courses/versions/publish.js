@@ -1,5 +1,6 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
 
 /**
  * POST /api/courses/versions/publish
@@ -13,15 +14,19 @@ import { createHandler } from '../../../../lib/api/createHandler';
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { versionId, changelog, userId } = req.body;
+    const { versionId: versionIdInput, changelog } = req.body || {};
+    // The author is the signed-in person, never a value from the request
+    const userId = req.orgContext.userId;
 
-    if (!versionId) {
+    if (!versionIdInput) {
       return res.status(400).json({ error: 'versionId is required' });
     }
+    const versionId = readId(versionIdInput, 'version');
 
-    // Get the version to publish
-    const version = await prisma.course_versions.findUnique({
-      where: { id: parseInt(versionId) },
+    // Get the version to publish: of one of the organisation's own courses only
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const version = ownIds.length === 0 ? null : await prisma.course_versions.findFirst({
+      where: { id: versionId, course: { sub_organizationId: { in: ownIds } } },
       include: {
         course: {
           select: {
@@ -56,7 +61,7 @@ export default createHandler({
 
       // Mark this version as published
       const updated = await tx.course_versions.update({
-        where: { id: parseInt(versionId) },
+        where: { id: versionId },
         data: {
           status: 'published',
           publishedAt: new Date(),
@@ -66,7 +71,7 @@ export default createHandler({
 
       // Update module and activity versions to published
       await tx.module_versions.updateMany({
-        where: { courseVersionId: parseInt(versionId) },
+        where: { courseVersionId: versionId },
         data: {
           status: 'published',
           publishedAt: new Date()
@@ -75,7 +80,7 @@ export default createHandler({
 
       // Get module version IDs to update activity versions
       const moduleVersions = await tx.module_versions.findMany({
-        where: { courseVersionId: parseInt(versionId) },
+        where: { courseVersionId: versionId },
         select: { id: true }
       });
 
@@ -95,7 +100,7 @@ export default createHandler({
       await tx.courses.update({
         where: { id: version.courseId },
         data: {
-          currentVersionId: parseInt(versionId),
+          currentVersionId: versionId,
           draftVersionId: null,
           version: version.version // Sync the simple version string
         }
@@ -104,7 +109,7 @@ export default createHandler({
       // Add changelog entry for publishing
       await tx.version_changelogs.create({
         data: {
-          courseVersionId: parseInt(versionId),
+          courseVersionId: versionId,
           changeType: 'publish',
           changeCategory: 'version_published',
           description: changelog || `Version ${version.version} published`,

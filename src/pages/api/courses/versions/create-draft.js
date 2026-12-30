@@ -1,6 +1,7 @@
 import prisma from '../../../../lib/prisma';
 import { bumpVersion } from '../../../../lib/utils/versionUtils';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
 
 /**
  * POST /api/courses/versions/create-draft
@@ -14,15 +15,19 @@ import { createHandler } from '../../../../lib/api/createHandler';
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { courseId, fromVersionId, userId } = req.body;
+    const { courseId: courseIdInput, fromVersionId } = req.body || {};
+    // The author is the signed-in person, never a value from the request
+    const userId = req.orgContext.userId;
 
-    if (!courseId) {
+    if (!courseIdInput) {
       return res.status(400).json({ error: 'courseId is required' });
     }
+    const courseId = readId(courseIdInput, 'course');
 
-    // Check if course already has a draft
-    const course = await prisma.courses.findUnique({
-      where: { id: parseInt(courseId) },
+    // Check if course already has a draft: the organisation's own course only
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const course = ownIds.length === 0 ? null : await prisma.courses.findFirst({
+      where: { id: courseId, sub_organizationId: { in: ownIds } },
       select: {
         id: true,
         title: true,
@@ -45,8 +50,9 @@ export default createHandler({
     // Get source version to clone from
     let sourceVersion = null;
     if (fromVersionId) {
-      sourceVersion = await prisma.course_versions.findUnique({
-        where: { id: parseInt(fromVersionId) },
+      // Only a version of this same course
+      sourceVersion = await prisma.course_versions.findFirst({
+        where: { id: readId(fromVersionId, 'version'), courseId },
         include: {
           moduleVersions: {
             include: {
@@ -69,6 +75,10 @@ export default createHandler({
       });
     }
 
+    if (fromVersionId && !sourceVersion) {
+      return res.status(404).json({ error: 'Version not found' });
+    }
+
     // Calculate next version number
     let nextVersion;
     if (sourceVersion) {
@@ -83,7 +93,7 @@ export default createHandler({
       // Create course version
       const courseVersion = await tx.course_versions.create({
         data: {
-          courseId: parseInt(courseId),
+          courseId: courseId,
           version: nextVersion,
           status: 'draft',
           title: sourceVersion?.title || course.title,
@@ -139,7 +149,7 @@ export default createHandler({
 
       // Update course to point to draft
       await tx.courses.update({
-        where: { id: parseInt(courseId) },
+        where: { id: courseId },
         data: { draftVersionId: courseVersion.id }
       });
 
@@ -153,7 +163,7 @@ export default createHandler({
             ? `Draft ${nextVersion} created from ${sourceVersion.version}`
             : `Initial draft ${nextVersion} created`,
           entityType: 'course',
-          entityId: parseInt(courseId),
+          entityId: courseId,
           createdBy: userId || null
         }
       });
