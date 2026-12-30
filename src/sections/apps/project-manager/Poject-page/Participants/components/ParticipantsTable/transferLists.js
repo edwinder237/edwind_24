@@ -41,8 +41,8 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
       }
 
       if (person.fromOtherTR) {
-        // For enrolled from other TRs, show TR name
-        description += ` • ${person.trainingRecipientName}`;
+        // For enrolled from other TRs, show TR name when there is one to show
+        if (person.trainingRecipientName) description += ` • ${person.trainingRecipientName}`;
       } else if (person.derpartement || person.department) {
         // For participants from this TR, show department
         description += ` • ${person.derpartement || person.department}`;

@@ -1,5 +1,8 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireGroup } from '../../../lib/api/orgGuards.js';
+import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -14,12 +17,25 @@ export default createHandler({
       });
     }
 
+    // The group must belong to a project of the caller's organization
+    const group = await requireGroup(req, groupId, { select: { id: true } });
+
+    // The curriculum must be one of the caller's organization
+    const wantedCurriculumId = toRecordId(curriculumId);
+    const curriculum = wantedCurriculumId === null
+      ? null
+      : await scopedFindFirst(req.orgContext, 'curriculums', { where: { id: wantedCurriculumId } });
+
+    if (!curriculum) {
+      return res.status(404).json({ error: 'Curriculum not found' });
+    }
+
     // Check if the assignment exists
     const existingAssignment = await prisma.group_curriculums.findUnique({
       where: {
         groupId_curriculumId: {
-          groupId: parseInt(groupId),
-          curriculumId: parseInt(curriculumId)
+          groupId: group.id,
+          curriculumId: curriculum.id
         }
       },
       include: {
@@ -50,8 +66,8 @@ export default createHandler({
     await prisma.group_curriculums.delete({
       where: {
         groupId_curriculumId: {
-          groupId: parseInt(groupId),
-          curriculumId: parseInt(curriculumId)
+          groupId: group.id,
+          curriculumId: curriculum.id
         }
       }
     });

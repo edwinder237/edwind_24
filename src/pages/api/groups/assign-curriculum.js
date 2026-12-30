@@ -1,5 +1,8 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireGroup } from '../../../lib/api/orgGuards.js';
+import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -14,20 +17,17 @@ export default createHandler({
       });
     }
 
-    // Check if group exists
-    const group = await prisma.groups.findUnique({
-      where: { id: parseInt(groupId) },
-      include: { project: true }
-    });
+    // The group must belong to a project of the caller's organization
+    const group = await requireGroup(req, groupId, { include: { project: true } });
 
-    if (!group) {
-      return res.status(404).json({ error: 'Group not found' });
-    }
-
-    // Check if curriculum exists
-    const curriculum = await prisma.curriculums.findUnique({
-      where: { id: parseInt(curriculumId) }
-    });
+    // The curriculum must be one of the caller's organization and one of the project's,
+    // which is what the screen offers
+    const wantedCurriculumId = toRecordId(curriculumId);
+    const curriculum = wantedCurriculumId === null
+      ? null
+      : await scopedFindFirst(req.orgContext, 'curriculums', {
+          where: { id: wantedCurriculumId, project_curriculums: { some: { projectId: group.projectId } } }
+        });
 
     if (!curriculum) {
       return res.status(404).json({ error: 'Curriculum not found' });
@@ -37,8 +37,8 @@ export default createHandler({
     const existingAssignment = await prisma.group_curriculums.findUnique({
       where: {
         groupId_curriculumId: {
-          groupId: parseInt(groupId),
-          curriculumId: parseInt(curriculumId)
+          groupId: group.id,
+          curriculumId: curriculum.id
         }
       }
     });
@@ -54,8 +54,8 @@ export default createHandler({
     try {
       const assignment = await prisma.group_curriculums.create({
         data: {
-          groupId: parseInt(groupId),
-          curriculumId: parseInt(curriculumId),
+          groupId: group.id,
+          curriculumId: curriculum.id,
           assignedBy: assignedBy || 'system',
           isActive: true
         },
@@ -74,6 +74,8 @@ export default createHandler({
               title: true,
               description: true,
               curriculum_courses: {
+                // Only courses of the caller's organization
+                where: { course: { sub_organizationId: { in: readSubOrganizationIds(req.orgContext) } } },
                 include: {
                   course: {
                     select: {

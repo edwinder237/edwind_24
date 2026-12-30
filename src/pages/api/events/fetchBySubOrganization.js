@@ -1,5 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { ownsRecord, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -9,12 +10,20 @@ export default createHandler({
     if (!sub_organizationId) {
       return res.status(400).json({ error: 'sub_organizationId is required' });
     }
+    // The sub-organization must be one of the caller's own
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext) || [];
+    const subOrganizationId = toRecordId(sub_organizationId);
+    if (subOrganizationId === null || !subOrganizationIds.includes(subOrganizationId)) {
+      return res.status(404).json({ error: 'Sub-organization not found' });
+    }
+
     // Fetch all events for projects belonging to the sub-organization
     const events = await prisma.events.findMany({
       where: {
         project: {
+          sub_organizationId: { in: subOrganizationIds },
           training_recipient: {
-            sub_organizationId: parseInt(sub_organizationId)
+            sub_organizationId: subOrganizationId
           }
         }
       },
@@ -35,7 +44,8 @@ export default createHandler({
           select: {
             id: true,
             title: true,
-            summary: true
+            summary: true,
+            sub_organizationId: true
           }
         },
         event_attendees: {
@@ -72,6 +82,12 @@ export default createHandler({
       }
     });
 
+    // A course of another organization, named by an older event, is not shown
+    const courseOf = ({ course }) => {
+      if (!course || !ownsRecord(course.sub_organizationId, subOrganizationIds)) return null;
+      return { id: course.id, title: course.title, summary: course.summary };
+    };
+
     // Transform events to FullCalendar format
     const transformedEvents = events.map(event => ({
       id: event.id,
@@ -89,7 +105,7 @@ export default createHandler({
       extendedProps: {
         ...event.extendedProps,
         project: event.project,
-        course: event.course,
+        course: courseOf(event),
         attendeeCount: event.event_attendees?.length || 0,
         groupCount: event.event_groups?.length || 0,
         groups: event.event_groups?.map(eg => eg.groups) || []

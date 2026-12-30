@@ -1483,10 +1483,10 @@ export const projectApi = createApi({
      * For participant-only tasks
      */
     updateParticipantChecklistProgress: builder.mutation({
-      query: ({ participantId, checklistItemId, completed, notes }) => ({
+      query: ({ participantId, checklistItemId, completed, notes, projectId }) => ({
         url: 'participants/checklist-items',
         method: 'PUT',
-        body: { participantId, checklistItemId, completed, notes }
+        body: { participantId, checklistItemId, completed, notes, projectId }
       }),
       invalidatesTags: (result, error, { projectId, checklistItemId }) => {
         const tags = [

@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireEvent } from '../../../lib/api/orgGuards.js';
+import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 /**
  * API endpoint to force-sync course progress for an event
@@ -17,9 +19,8 @@ export default createHandler({
       });
     }
 
-    // Get the event with its course
-    const event = await prisma.events.findUnique({
-      where: { id: parseInt(eventId) },
+    // The event must belong to a project of the caller's organization
+    const event = await requireEvent(req, eventId, {
       include: {
         course: {
           include: {
@@ -47,11 +48,8 @@ export default createHandler({
       }
     });
 
-    if (!event) {
-      return res.status(404).json({ error: 'Event not found' });
-    }
-
-    if (!event.course) {
+    // A course of another organization, named by an older event, counts as no course
+    if (!event.course || !ownsRecord(event.course.sub_organizationId, readSubOrganizationIds(req.orgContext))) {
       return res.status(400).json({ error: 'Event has no linked course' });
     }
 
@@ -65,7 +63,7 @@ export default createHandler({
     // Get completed modules for this event
     const completedModules = await prisma.event_module_progress.findMany({
       where: {
-        eventId: parseInt(eventId),
+        eventId: event.id,
         moduleId: { in: event.course.modules.map(m => m.id) },
         completed: true
       }
