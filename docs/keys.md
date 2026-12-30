@@ -30,6 +30,7 @@ Project `edbahn` on Vercel has 35 variables. Every one is set for production, pr
 | edbahn | `MICROSOFT_CALENDAR_CLIENT_ID`, `MICROSOFT_CALENDAR_CLIENT_SECRET`, `MICROSOFT_CALENDAR_REDIRECT_URI`, `MICROSOFT_CALENDAR_TENANT_ID` | Microsoft | Not checked | Not checked | Not recorded |
 | edbahn | `CALENDAR_TOKEN_ENCRYPTION_KEY` | Made for this project | Not checked | Not checked | Not recorded |
 | edbahn | `NEXT_PUBLIC_APP_URL` | A setting, not a secret | | | |
+| edbahn | `PLATFORM_ADMIN_USER_IDS` (Production only, since 2026-12-30) | A setting: the accounts allowed into the owner console | Not needed, not a secret | Yes | Not recorded |
 
 ## Providers with no Claude key
 
