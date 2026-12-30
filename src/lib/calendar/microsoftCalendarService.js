@@ -15,6 +15,9 @@ const REDIRECT_URI = process.env.MICROSOFT_CALENDAR_REDIRECT_URI;
 
 const SCOPES = ['Calendars.ReadWrite', 'User.Read', 'offline_access'];
 
+/** Give up on a token request after this long */
+const TOKEN_REQUEST_TIMEOUT_MS = 10 * 1000;
+
 /**
  * Get the MSAL confidential client application
  * @returns {msal.ConfidentialClientApplication}
@@ -55,6 +58,7 @@ async function requestToken(params) {
   const response = await fetch(`https://login.microsoftonline.com/${TENANT_ID}/oauth2/v2.0/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
     body: new URLSearchParams({
       client_id: CLIENT_ID,
       client_secret: CLIENT_SECRET,

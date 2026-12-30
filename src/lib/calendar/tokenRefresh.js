@@ -19,6 +19,27 @@
 /** Auth errors that mean the integration needs to be reconnected */
 export const AUTH_ERRORS = ['invalid_grant', 'invalid_client', 'unauthorized_client', 'access_denied', 'interaction_required'];
 
+/** Stored (and shown) for a failed sync that is not an auth error */
+export const GENERIC_SYNC_ERROR = 'The last sync did not complete. It will be tried again.';
+
+/**
+ * What to store as an integration's lastSyncError after a failed sync, or
+ * null to store nothing.
+ *
+ * Auth errors return null: getValidAccessToken has already recorded "please
+ * reconnect", and only if the stored refresh token was still the one refused.
+ * Writing it again here would undo that condition.
+ * Anything else (a database or network error) becomes a fixed message,
+ * because users see this text.
+ *
+ * @param {unknown} error
+ * @returns {string|null}
+ */
+export function syncErrorToStore(error) {
+  const message = error?.message || String(error);
+  return authErrorCode(message) ? null : GENERIC_SYNC_ERROR;
+}
+
 /** Refresh when the access token expires within this many milliseconds */
 const EXPIRY_BUFFER_MS = 5 * 60 * 1000;
 
@@ -53,7 +74,8 @@ export function hasAuthError(integration) {
  * @param {(provider: string, refreshToken: string) => Promise<{access_token: string, refresh_token?: string, expiry_date: number}>} deps.refresh
  * @param {(id: number, previousEncryptedRefreshToken: string, data: Object) => Promise<boolean>} deps.saveIfUnchanged
  *   Saves data only if the stored refresh token still equals previousEncryptedRefreshToken; returns whether it saved
- * @param {(id: number, message: string) => Promise<void>} deps.markAuthError
+ * @param {(id: number, previousEncryptedRefreshToken: string, message: string) => Promise<void>} deps.markAuthError
+ *   Marks "please reconnect" only if the stored refresh token is still the one that was refused
  * @param {() => number} [deps.now]
  * @returns {Promise<string>} Valid access token
  */
@@ -80,7 +102,7 @@ export async function getValidAccessToken(integration, deps) {
     if (code) {
       const message = `${integration.provider} authorization expired (${code}). Please reconnect your calendar.`;
       integration.lastSyncError = message;
-      await markAuthError(integration.id, message);
+      await markAuthError(integration.id, integration.refreshToken, message);
       throw new Error(message);
     }
     throw error;
