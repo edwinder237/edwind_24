@@ -9,6 +9,11 @@ const ORG_A = { organizationId: 'org-a', subOrganizationIds: [1] };
 
 function setup() {
   const data = {
+    // who is enrolled where: tests that name a project add to this
+    enrolments: [
+      { participantId: 'pa-1', projectId: 10, status: 'active' },
+      { participantId: 'pa-1', projectId: 11, status: 'active' }
+    ],
     participants: [
       { id: 'pa-1', email: 'ana@example.test', firstName: 'Ana', lastName: 'Diaz', sub_organization: 1, deletedAt: null,
         toolAccesses: [
@@ -46,6 +51,8 @@ function setup() {
         calls.push(['participants.findMany', where]);
         return data.participants
           .filter(p => where.id.in.includes(p.id) && where.sub_organization.in.includes(p.sub_organization) && p.deletedAt === where.deletedAt)
+          .filter(p => !where.projects || (data.enrolments || []).some(e =>
+            e.participantId === p.id && e.projectId === where.projects.some.projectId && e.status !== where.projects.some.status.not))
           .map(p => {
             const row = { id: p.id, email: p.email, firstName: p.firstName, lastName: p.lastName };
             if (select?.toolAccesses) {
@@ -70,7 +77,7 @@ function setup() {
       }
     }
   };
-  return { db, calls };
+  return { db, calls, data };
 }
 
 const rows = ids => ids.map((id, index) => ({ id: 100 + index, participant: { id, email: 'whatever@attacker.test', firstName: '<b>', toolAccesses: [{ tool: 'CRM', toolType: 'web', accessCode: 'made-up' }] } }));
@@ -138,6 +145,36 @@ test('a project of the signed-in organization gives its title and its main instr
 
   const noMain = await loadBatchEmailContext({ db, orgContext: ORG_A, body: { participants: rows(['pa-1']), projectId: 11 } });
   assert.deepEqual(noMain.instructor, { email: 'first@example.test', name: 'Fir St' });
+});
+
+test('when a project is named, only people enrolled in it and not removed are recipients', async () => {
+  const { db, data } = setup();
+  data.participants.push(
+    { id: 'pa-3', email: 'removed@example.test', firstName: 'Rem', lastName: 'Oved', sub_organization: 1, deletedAt: null, toolAccesses: [] },
+    { id: 'pa-4', email: 'elsewhere@example.test', firstName: 'Else', lastName: 'Where', sub_organization: 1, deletedAt: null, toolAccesses: [] },
+    { id: 'pa-5', email: 'nowhere@example.test', firstName: 'No', lastName: 'Where', sub_organization: 1, deletedAt: null, toolAccesses: [] }
+  );
+  data.enrolments = [
+    { participantId: 'pa-1', projectId: 10, status: 'active' },
+    { participantId: 'pa-3', projectId: 10, status: 'removed' },
+    { participantId: 'pa-4', projectId: 11, status: 'active' },
+    { participantId: 'pb-1', projectId: 10, status: 'active' } // another organization's person, enrolled here
+  ];
+  const everyone = rows(['pa-1', 'pa-3', 'pa-4', 'pa-5', 'pb-1']);
+
+  const named = await loadBatchEmailContext({ db, orgContext: ORG_A, body: { participants: everyone, projectId: 10 } });
+  assert.deepEqual(named.people.map(person => person.email), ['ana@example.test']);
+  assert.equal(named.requestedCount, 5);
+  // the organization's own people who are not in the project are named, so they can be reported as skipped;
+  // the other organization's person is not, and no address or stored detail comes with them
+  assert.deepEqual(named.notInProject.map(person => `${person.firstName} ${person.lastName}`).sort(), ['Else Where', 'No Where', 'Rem Oved']);
+  assert.ok(named.notInProject.every(person => Object.keys(person).sort().join() === 'email,firstName,id,lastName' || !('toolAccesses' in person)));
+  assert.ok(!JSON.stringify(named.notInProject).includes('Bo'));
+
+  // without a project named, the organization's own people are recipients as before
+  const unnamed = await loadBatchEmailContext({ db, orgContext: ORG_A, body: { participants: everyone } });
+  assert.deepEqual(unnamed.notInProject, []);
+  assert.deepEqual(unnamed.people.map(person => person.email).sort(), ['ana@example.test', 'elsewhere@example.test', 'nowhere@example.test', 'removed@example.test']);
 });
 
 test('a project of another organization is refused', async () => {

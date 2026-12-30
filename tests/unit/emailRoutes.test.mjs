@@ -91,6 +91,16 @@ test('a module-link send that throws is recorded as failed', () => {
   assert.ok(source.indexOf('} catch (sendError)') < source.indexOf('await finishEmailUsage('), 'the usage row is corrected after a failed send too');
 });
 
+test('people named but not in the project are reported as skipped, without an address', () => {
+  for (const name of ['send-credentials-batch.js', 'send-survey-batch.js']) {
+    const source = read(`src/pages/api/email/${name}`);
+    const block = source.slice(source.indexOf('for (const person of context.notInProject) {'), source.indexOf('for (const person of people) {'));
+    assert.match(block, /error: 'No longer in this project',\s*status: 'skipped'/, name);
+    assert.ok(!/participantEmail|person\.email/.test(block), `${name}: no address for someone who is not emailed`);
+    assert.match(block, /personIds\.push\(person\.id\);\n\s*emailResults\.push\(\{/, name);
+  }
+});
+
 test('links from the sender must be web addresses', () => {
   assert.match(read('src/pages/api/email/send-survey-batch.js'), /const surveyUrl = safeHttpUrl\(req\.body\.surveyUrl\);/);
   assert.match(read('src/pages/api/email/send-module-link.js'), /const moduleUrl = safeHttpUrl\(req\.body\.moduleUrl\);/);

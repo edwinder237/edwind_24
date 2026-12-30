@@ -73,6 +73,16 @@ function check(name, render, harmless, fields, linkFields) {
 
 const field = (name, set) => ({ name, set });
 
+// A proper web address still has to be escaped where it is written: "&" must become "&amp;"
+const AMPERSAND_LINK = 'https://ok.example.test/path?a=1&b=2';
+function checkLinkEscaping(name, render, harmless, linkFields) {
+  for (const field of linkFields) {
+    const html = render(field.set(structuredClone(harmless), AMPERSAND_LINK));
+    assert.ok(html.includes('path?a=1&amp;b=2'), `${name}.${field.name}: the link is written`);
+    assert.ok(!html.includes('path?a=1&b=2'), `${name}.${field.name}: and never without its escaping`);
+  }
+}
+
 test('the credentials email keeps its structure whatever the values', () => {
   const harmless = {
     participantName: 'Ana Diaz',
@@ -83,6 +93,10 @@ test('the credentials email keeps its structure whatever the values', () => {
       { tool: 'Mail', toolType: null, username: 'ana@example.test', accessCode: 'code-2', toolUrl: null, toolDescription: null }
     ]
   };
+  const linkFields = [
+    field('toolUrl', (v, x) => { v.credentials[0].toolUrl = x; return v; }),
+    field('organizationLogoUrl', (v, x) => ({ ...v, organizationLogoUrl: x }))
+  ];
   check('credentials', generateCredentialsTemplate, harmless, [
     field('participantName', (v, x) => ({ ...v, participantName: x })),
     field('projectName', (v, x) => ({ ...v, projectName: x })),
@@ -91,10 +105,8 @@ test('the credentials email keeps its structure whatever the values', () => {
     field('username', (v, x) => { v.credentials[0].username = x; return v; }),
     field('accessCode', (v, x) => { v.credentials[0].accessCode = x; return v; }),
     field('toolDescription', (v, x) => { v.credentials[0].toolDescription = x; return v; })
-  ], [
-    field('toolUrl', (v, x) => { v.credentials[0].toolUrl = x; return v; }),
-    field('organizationLogoUrl', (v, x) => ({ ...v, organizationLogoUrl: x }))
-  ]);
+  ], linkFields);
+  checkLinkEscaping('credentials', generateCredentialsTemplate, harmless, linkFields);
 });
 
 test('the survey email keeps its structure whatever the values', () => {
@@ -108,6 +120,7 @@ test('the survey email keeps its structure whatever the values', () => {
   };
   check('survey', generateSurveyTemplate, harmless, ['participantName', 'surveyTitle', 'projectName', 'instructorName'].map(name => field(name, (v, x) => ({ ...v, [name]: x }))),
     ['surveyUrl', 'organizationLogoUrl'].map(name => field(name, (v, x) => ({ ...v, [name]: x }))));
+  checkLinkEscaping('survey', generateSurveyTemplate, harmless, ['surveyUrl', 'organizationLogoUrl'].map(name => field(name, (v, x) => ({ ...v, [name]: x }))));
 });
 
 test('the module-link email keeps its structure whatever the values', () => {
@@ -122,4 +135,5 @@ test('the module-link email keeps its structure whatever the values', () => {
   };
   check('moduleLink', generateModuleLinkTemplate, harmless, ['participantName', 'moduleTitle', 'activityTitle', 'eventTitle'].map(name => field(name, (v, x) => ({ ...v, [name]: x }))),
     ['moduleUrl', 'organizationLogoUrl'].map(name => field(name, (v, x) => ({ ...v, [name]: x }))));
+  checkLinkEscaping('moduleLink', generateModuleLinkTemplate, harmless, ['moduleUrl', 'organizationLogoUrl'].map(name => field(name, (v, x) => ({ ...v, [name]: x }))));
 });

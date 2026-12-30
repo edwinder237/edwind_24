@@ -2,7 +2,8 @@
  * Who a batch email goes to, and what it may say about the project.
  *
  * The request names participants by id. Their addresses, names and stored
- * details are read from the database, for the signed-in organization only.
+ * details are read from the database, for the signed-in organization only,
+ * and when a project is named, only for people enrolled in it.
  * The project, when the request names one, is looked up the same way, and the
  * reply address comes from the project's own instructors.
  *
@@ -100,14 +101,30 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
     }
   }
 
+  // When the request names a project, only people enrolled in it (and not removed) get the email
   const people = await findOwnParticipants({
     db,
     orgContext,
     participantIds,
+    enrolledInProjectId: project ? project.id : undefined,
     select: withToolAccesses
       ? { ...PARTICIPANT_FIELDS, toolAccesses: { where: { isActive: true }, select: TOOL_ACCESS_FIELDS } }
       : PARTICIPANT_FIELDS
   });
+
+  // People of this organization who were named but are not, or no longer, in the named project:
+  // they get no email, and are reported by name. Ids that are not this organization's people are
+  // never looked at further, so they get neither a name nor a different answer.
+  let notInProject = [];
+  if (project && people.length < participantIds.length) {
+    const found = new Set(people.map(person => person.id));
+    notInProject = await findOwnParticipants({
+      db,
+      orgContext,
+      participantIds: participantIds.filter(id => !found.has(id)),
+      select: { id: true, firstName: true, lastName: true }
+    });
+  }
 
   const organization = await db.organizations.findUnique({
     where: { id: orgContext.organizationId },
@@ -116,6 +133,7 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
 
   return {
     people,
+    notInProject,
     requestedCount: participantIds.length,
     rowIdFor: person => (rowIds.has(String(person.id)) ? rowIds.get(String(person.id)) : person.id),
     project,
