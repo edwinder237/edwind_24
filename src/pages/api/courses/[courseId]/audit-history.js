@@ -1,5 +1,12 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { toId } from '../../../../lib/calendar/eventLinks.js';
+import { subOrgIdsOf } from '../../../../lib/learning/ownLearning';
+
+const MAX_LIMIT = 100;
+
+// A filter from the query: one plain text, or none
+const textFilter = (value) => (typeof value === 'string' && value.length > 0 && value.length <= 50 ? value : undefined);
 
 export default createHandler({
   scope: 'org',
@@ -14,20 +21,21 @@ export default createHandler({
       offset = '0',
     } = req.query;
 
-    const parsedCourseId = parseInt(courseId);
-    const parsedLimit = parseInt(limit);
-    const parsedOffset = parseInt(offset);
+    const parsedCourseId = toId(courseId);
+    const parsedLimit = Math.min(Math.max(toId(limit) ?? 20, 1), MAX_LIMIT);
+    const parsedOffset = toId(offset) ?? 0;
 
-    if (isNaN(parsedCourseId)) {
+    if (parsedCourseId === null) {
       return res.status(400).json({
         success: false,
         message: 'Invalid course ID',
       });
     }
 
-    // Get course info
-    const course = await prisma.courses.findUnique({
-      where: { id: parsedCourseId },
+    // Get course info: the organisation's own course only
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const course = ownIds.length === 0 ? null : await prisma.courses.findFirst({
+      where: { id: parsedCourseId, sub_organizationId: { in: ownIds } },
       select: {
         id: true,
         title: true,
@@ -47,22 +55,23 @@ export default createHandler({
       courseId: parsedCourseId,
     };
 
-    if (entityType) {
+    if (textFilter(entityType)) {
       whereConditions.entityType = entityType;
     }
 
-    if (actionType) {
+    if (textFilter(actionType)) {
       whereConditions.actionType = actionType;
     }
 
-    if (startDate || endDate) {
+    const start = textFilter(startDate) ? new Date(startDate) : null;
+    const end = textFilter(endDate) ? new Date(endDate) : null;
+    if ((start && !isNaN(start)) || (end && !isNaN(end))) {
       whereConditions.changedAt = {};
-      if (startDate) {
-        whereConditions.changedAt.gte = new Date(startDate);
+      if (start && !isNaN(start)) {
+        whereConditions.changedAt.gte = start;
       }
-      if (endDate) {
+      if (end && !isNaN(end)) {
         // Set to end of day
-        const end = new Date(endDate);
         end.setHours(23, 59, 59, 999);
         whereConditions.changedAt.lte = end;
       }

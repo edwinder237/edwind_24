@@ -1,5 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { requireSupportActivity } from '../../../lib/learning/ownLists';
 
 export default createHandler({
   scope: 'org',
@@ -10,9 +12,8 @@ export default createHandler({
       description,
       activityType,
       duration,
-      isActive,
-      updatedBy
-    } = req.body;
+      isActive
+    } = req.body || {};
 
     if (!id) {
       return res.status(400).json({
@@ -21,21 +22,13 @@ export default createHandler({
       });
     }
 
-    // Check if support activity exists
-    const existingActivity = await prisma.supportActivities.findUnique({
-      where: { id: parseInt(id) }
-    });
-
-    if (!existingActivity) {
-      return res.status(404).json({
-        success: false,
-        message: 'Support activity not found'
-      });
-    }
+    // The support activity must be of one of the organisation's own curriculums
+    const activityId = readId(id, 'support activity');
+    const existingActivity = await requireSupportActivity(prisma, subOrgIdsOf(req.orgContext), activityId);
 
     const updatedActivity = await prisma.supportActivities.update({
       where: {
-        id: parseInt(id)
+        id: activityId
       },
       data: {
         title: title || existingActivity.title,
@@ -43,7 +36,7 @@ export default createHandler({
         activityType: activityType || existingActivity.activityType,
         duration: duration !== undefined ? (duration ? parseInt(duration) : null) : existingActivity.duration,
         isActive: isActive !== undefined ? isActive : existingActivity.isActive,
-        updatedBy: updatedBy || existingActivity.updatedBy
+        updatedBy: req.orgContext.userId
       },
       include: {
         curriculum: {
