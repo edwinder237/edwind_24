@@ -98,7 +98,8 @@ const route = {};
 for (const path of [
   'events/[eventId]/index', 'events/get-progress', 'events/save-module-progress', 'events/reset-module-progress', 'events/sync-course-progress', 'events/fetchBySubOrganization',
   'groups/assign-curriculum', 'groups/remove-curriculum', 'groups/fetch-group-curriculums', 'groups/fetch-available-curriculums', 'groups/calculate-progress', 'groups/clear-progress-cache',
-  'participants/checklist-items', 'participants/learning-activities', 'training-recipients/fetch-participants', 'projects/updateAttendanceStatus'
+  'participants/checklist-items', 'participants/learning-activities', 'training-recipients/fetch-participants', 'projects/updateAttendanceStatus',
+  'courses/[courseId]/audit-history'
 ]) route[path] = await load(path);
 
 // Every row of every table, to tell that a request changed nothing
@@ -217,6 +218,16 @@ test('ticks arrive under the name the agenda sends, and come back with the event
   }
 });
 
+test('the course history page gets the name, not the account id', async () => {
+  reset();
+  await call(A, 'events/save-module-progress', 'POST', { eventId: 101, moduleId: 51 });
+  assert.equal(store.tables.course_audit_logs[0].changedBy, 'user_a');
+  const { statusCode, body, text } = await call(A, 'courses/[courseId]/audit-history', 'GET', { courseId: '5' });
+  assert.deepEqual([statusCode, body.history.map((entry) => [entry.actionType, entry.changedByName])], [200, [['delivery_started', 'Signed In']]]);
+  assert.doesNotMatch(text, /user_a|changedBy"/);
+  assert.equal((await call(A, 'courses/[courseId]/audit-history', 'GET', { courseId: '95' })).statusCode, 404);
+});
+
 test('the course history names the signed-in person, not a name in the request', async () => {
   const named = async (values = {}) => {
     await call(A, 'events/save-module-progress', 'POST', { eventId: 101, moduleId: 51, markedByName: 'Somebody Else', ...values });
@@ -227,9 +238,17 @@ test('the course history names the signed-in person, not a name in the request',
   reset();
   Object.assign(store.tables.user[0], { firstName: null, lastName: null });
   assert.equal(await named(), 'signed.in');
+  // An account without a name: a neutral word. Never an email address, also not one kept as
+  // the name, and never the course's author, who did not do this.
+  for (const name of [null, '', 'a@example.test', 'WorkOS User']) {
+    reset();
+    store.tables.courses[0].authorName = 'The Author';
+    Object.assign(store.tables.user[0], { firstName: null, lastName: null, name });
+    assert.equal(await named(), 'Author', `account named ${JSON.stringify(name)}`);
+  }
   reset();
-  Object.assign(store.tables.user[0], { firstName: null, lastName: null, name: null });
-  assert.equal(await named(), 'a@example.test');
+  store.tables.user = [];
+  assert.equal(await named(), 'Author');
 });
 
 test('a group\'s curriculums: another organization\'s curriculum or course is not listed', async () => {
@@ -243,7 +262,9 @@ test('a group\'s curriculums: another organization\'s curriculum or course is no
 test('what can be attached to a group: only the project\'s curriculums of the organization, and only those can be', async () => {
   reset();
   assert.deepEqual((await call(A, 'groups/fetch-available-curriculums', 'GET', { groupId: '21' })).body.availableCurriculums.map((curriculum) => curriculum.id), [41]);
-  await call(A, 'groups/assign-curriculum', 'POST', { groupId: 21, curriculumId: 41, assignedBy: 'Somebody Else' });
+  const assigned = await call(A, 'groups/assign-curriculum', 'POST', { groupId: 21, curriculumId: 41, assignedBy: 'Somebody Else' });
+  assert.doesNotMatch(assigned.text, /user_a|assignedBy|createdBy|updatedBy/);
+  assert.doesNotMatch((await call(A, 'groups/fetch-group-curriculums', 'GET', { groupId: '21' })).text, /user_a|assignedBy/);
   assert.equal(store.tables.group_curriculums.at(-1).assignedBy, 'user_a');
   assert.deepEqual(store.tables.group_curriculums.filter((row) => row.groupId === 21).map((row) => row.curriculumId), [49, 41]);
   assert.equal((await call(A, 'groups/remove-curriculum', 'DELETE', { groupId: 21, curriculumId: 41 })).statusCode, 200);

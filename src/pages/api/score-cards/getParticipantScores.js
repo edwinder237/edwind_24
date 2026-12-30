@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { readId } from '../../../lib/learning/ownLearning.js';
@@ -219,8 +220,8 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
 
     res.status(200).json({
       success: true,
-      scores,
-      groupedByAssessment: Object.values(groupedByAssessment),
+      scores: withoutRecorderIds(scores),
+      groupedByAssessment: withoutRecorderIds(Object.values(groupedByAssessment)),
       totalScores: scores.length,
       totalAssessments: allAssessments.length
     });

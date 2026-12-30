@@ -186,6 +186,26 @@ test('who recorded or changed something is the signed-in member, whatever the re
   }
 });
 
+test('no answer carries the account id of who recorded something', async () => {
+  const stamp = () => {
+    for (const table of ['participant_assessment_scores', 'course_assessments', 'project_assessment_config', 'curriculum_assessment_config', 'project_participants']) {
+      for (const row of store.tables[table]) Object.assign(row, { createdBy: 'user_recorder', updatedBy: 'user_recorder' });
+    }
+  };
+  for (const [name, method, own] of REQUESTS) {
+    reset();
+    stamp();
+    const res = await call(A, name, method, own);
+    assert.ok(res.statusCode < 300, `${name} ${res.text}`);
+    assert.doesNotMatch(res.text, /user_recorder|user_a|"(createdBy|updatedBy|assignedBy)"/, name);
+  }
+  // Everything else is still there, dates included
+  reset();
+  const { body } = await call(A, 'getAttemptHistory', 'GET', { assessmentId: '71', participantId: '501' });
+  assert.ok(body.attempts[0].assessmentDate instanceof Date);
+  assert.equal(body.attempts[0].scorePercentage, 80);
+});
+
 test('an override is stored, and shown with the scores', async () => {
   reset();
   await call(A, 'overrideScore', 'PUT', { scoreId: 1, passed: false, overrideReason: ' Checked by hand ' });

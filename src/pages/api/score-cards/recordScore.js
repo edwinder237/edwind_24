@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
@@ -244,10 +245,10 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     res.status(201).json({
       success: true,
       message: `Score recorded successfully (Attempt ${attemptNumber})`,
-      score: createdScore,
+      score: withoutRecorderIds(createdScore),
       attemptNumber,
       totalAttempts: allAttempts.length,
-      allAttempts
+      allAttempts: withoutRecorderIds(allAttempts)
     });
 }
 });

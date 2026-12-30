@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', PUT: async (req, res) => {
@@ -80,7 +81,7 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
     res.status(200).json({
       success: true,
       message: 'Assessment updated successfully',
-      assessment: updatedAssessment
+      assessment: withoutRecorderIds(updatedAssessment)
     });
 }
 });

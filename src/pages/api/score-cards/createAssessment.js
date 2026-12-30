@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireCourse, subOrgIdsOf, readId } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({ scope: 'org', POST: async (req, res) => {
@@ -80,7 +81,7 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     res.status(201).json({
       success: true,
       message: 'Assessment created successfully',
-      assessment
+      assessment: withoutRecorderIds(assessment)
     });
 }
 });
