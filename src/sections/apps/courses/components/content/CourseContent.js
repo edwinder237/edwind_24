@@ -1120,7 +1120,6 @@ const CourseContent = ({ courseId }) => {
           data: {},
         }],
       },
-      customDuration: 60,
       published: true,
       moduleStatus: "active",
       backgroundImg: null,

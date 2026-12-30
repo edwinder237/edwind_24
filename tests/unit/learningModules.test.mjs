@@ -137,11 +137,11 @@ test('db-create-module (POST): wrong field types answer 400, nothing created', a
   assert.equal(ok.body.module.moduleOrder, 3);
 });
 
-test('db-create-module (POST): the duration is saved whether sent as customDuration (the screen) or duration', async () => {
-  const create = (fields) => callRoute(routes.create, 'POST', { orgContext: A, body: { module: { title: 'New', courseId: 10, ...fields } } });
-  assert.equal((await create({ customDuration: 60 })).body.module.customDuration, 60);
-  assert.equal((await create({ duration: '45' })).body.module.customDuration, 45);
-  assert.equal((await create({})).body.module.customDuration, null);
-  assert.equal((await create({ customDuration: 'ten' })).statusCode, 400);
-  assert.equal((await create({ customDuration: 30, duration: 'x' })).statusCode, 400, 'both names checked');
+test('a module added on the course screen carries no fixed duration', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
+  const start = source.indexOf('const handleAddModule = () => {');
+  const handler = source.slice(start, source.indexOf('dispatch(addModule(', start));
+  assert.ok(start > 0 && handler.length > 0);
+  assert.ok(!/customDuration|duration:/.test(handler), 'its duration comes from its activities');
 });
