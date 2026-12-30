@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireAssessment } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', PUT: async (req, res) => {
   const {
@@ -23,17 +24,8 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
       });
     }
 
-    // Check if assessment exists
-    const existingAssessment = await prisma.course_assessments.findUnique({
-      where: { id: parseInt(id) }
-    });
-
-    if (!existingAssessment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found'
-      });
-    }
+    // The assessment must belong to a course of the caller's organization
+    const existingAssessment = await requireAssessment(req, id);
 
     // Validate passing score if provided
     const finalMaxScore = maxScore !== undefined ? parseFloat(maxScore) : existingAssessment.maxScore;
@@ -72,7 +64,7 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
 
     // Update the assessment
     const updatedAssessment = await prisma.course_assessments.update({
-      where: { id: parseInt(id) },
+      where: { id: existingAssessment.id },
       data: updateData,
       include: {
         course: {

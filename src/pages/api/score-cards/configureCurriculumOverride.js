@@ -1,5 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireAssessment } from '../../../lib/api/orgGuards.js';
+import { requireCurriculum, subOrgIdsOf, readId } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({ scope: 'org', POST: async (req, res) => {
   const {
@@ -17,21 +19,11 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       });
     }
 
-    // Check if curriculum exists
-    const curriculum = await prisma.curriculums.findUnique({
-      where: { id: parseInt(curriculumId) }
-    });
+    // The curriculum must be one of the caller's organization
+    const curriculum = await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), readId(curriculumId, 'curriculum'));
 
-    if (!curriculum) {
-      return res.status(404).json({
-        success: false,
-        message: 'Curriculum not found'
-      });
-    }
-
-    // Check if assessment exists
-    const assessment = await prisma.course_assessments.findUnique({
-      where: { id: parseInt(courseAssessmentId) },
+    // The assessment must belong to a course of the caller's organization
+    const assessment = await requireAssessment(req, courseAssessmentId, {
       include: {
         course: {
           select: {
@@ -42,19 +34,12 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       }
     });
 
-    if (!assessment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found'
-      });
-    }
-
     // Check if override already exists
     const existingOverride = await prisma.curriculum_assessment_config.findUnique({
       where: {
         unique_curriculum_assessment: {
-          curriculumId: parseInt(curriculumId),
-          courseAssessmentId: parseInt(courseAssessmentId)
+          curriculumId: curriculum.id,
+          courseAssessmentId: assessment.id
         }
       }
     });
@@ -66,8 +51,8 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       override = await prisma.curriculum_assessment_config.update({
         where: {
           unique_curriculum_assessment: {
-            curriculumId: parseInt(curriculumId),
-            courseAssessmentId: parseInt(courseAssessmentId)
+            curriculumId: curriculum.id,
+            courseAssessmentId: assessment.id
           }
         },
         data: {
@@ -97,8 +82,8 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       // Create new override
       override = await prisma.curriculum_assessment_config.create({
         data: {
-          curriculumId: parseInt(curriculumId),
-          courseAssessmentId: parseInt(courseAssessmentId),
+          curriculumId: curriculum.id,
+          courseAssessmentId: assessment.id,
           isActive,
           createdBy
         },
