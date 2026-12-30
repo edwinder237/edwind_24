@@ -80,3 +80,15 @@ export function oneLine(value, maxLength = 250) {
     .trim()
     .slice(0, maxLength);
 }
+
+/**
+ * A value placed inside an email header such as Message-ID: letters, digits,
+ * dot, dash and underscore only, capped.
+ *
+ * @param {unknown} value
+ * @param {number} [maxLength]
+ * @returns {string}
+ */
+export function headerToken(value, maxLength = 64) {
+  return String(value ?? '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, maxLength);
+}

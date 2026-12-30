@@ -1,7 +1,7 @@
 // Run with: node --test tests/unit/safeHtml.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { escapeHtml, escapeHtmlWithBreaks, oneLine, safeHttpUrl, safeTimeZone } from '../../src/lib/email/safeHtml.js';
+import { escapeHtml, escapeHtmlWithBreaks, headerToken, oneLine, safeHttpUrl, safeTimeZone } from '../../src/lib/email/safeHtml.js';
 
 test('markup characters are escaped', () => {
   assert.equal(escapeHtml('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
@@ -61,5 +61,20 @@ test('a subject is one line', () => {
   assert.equal(oneLine('a\x00b\x0bc\x1bd\x7fe\u0085f'), 'a b c d e f');
   for (let code = 0; code < 32; code++) {
     assert.ok(!oneLine(`a${String.fromCharCode(code)}b`).includes(String.fromCharCode(code)), `control character ${code}`);
+  }
+});
+
+test('a value for an email header keeps only plain characters', () => {
+  assert.equal(headerToken('credentials'), 'credentials');
+  assert.equal(headerToken('3f2a-77b1_x.9'), '3f2a-77b1_x.9');
+  assert.equal(headerToken(42), '42');
+  assert.equal(headerToken('x>\r\nBcc: evil@evil.test'), 'xBccevilevil.test');
+  assert.equal(headerToken('<a@b>'), 'ab');
+  assert.equal(headerToken(null), '');
+  assert.equal(headerToken({}), 'objectObject');
+  assert.equal(headerToken('a'.repeat(200)).length, 64);
+  for (let code = 0; code < 128; code++) {
+    const character = String.fromCharCode(code);
+    if (!/[A-Za-z0-9._-]/.test(character)) assert.equal(headerToken(`a${character}b`), 'ab', `character ${code}`);
   }
 });

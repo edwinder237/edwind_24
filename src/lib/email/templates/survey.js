@@ -5,6 +5,7 @@
  */
 
 import { createHiddenUniqueContent } from '../helpers';
+import { escapeHtml, safeHttpUrl } from '../safeHtml.js';
 
 /**
  * Generate survey email template
@@ -19,6 +20,9 @@ import { createHiddenUniqueContent } from '../helpers';
  */
 export function generateSurveyTemplate({ participantName, surveyUrl, surveyTitle, projectName, organizationLogoUrl, instructorName }) {
   const hiddenContent = createHiddenUniqueContent(`Survey-${participantName}`);
+  // Every value below is escaped; addresses are used only when they are web addresses
+  const logoUrl = safeHttpUrl(organizationLogoUrl);
+  const surveyLink = safeHttpUrl(surveyUrl);
 
   return `
     <!DOCTYPE html>
@@ -33,9 +37,9 @@ export function generateSurveyTemplate({ participantName, surveyUrl, surveyTitle
       ${hiddenContent}
 
       <div style="border-bottom: 1px solid #e0e0e0; padding-bottom: 20px; margin-bottom: 30px;">
-        ${organizationLogoUrl ? `
+        ${logoUrl ? `
           <div style="margin-bottom: 20px; text-align: center;">
-            <img src="${organizationLogoUrl}" alt="Organization Logo" style="height: 50px; width: auto; max-width: 180px; object-fit: contain;">
+            <img src="${escapeHtml(logoUrl)}" alt="Organization Logo" style="height: 50px; width: auto; max-width: 180px; object-fit: contain;">
           </div>
         ` : ''}
         <h1 style="margin: 0; font-size: 24px; font-weight: normal; text-align: center;">Satisfaction Survey</h1>
@@ -43,18 +47,18 @@ export function generateSurveyTemplate({ participantName, surveyUrl, surveyTitle
 
       <div style="padding: 0 0 30px 0;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-          Hello <strong>${participantName}</strong>,
+          Hello <strong>${escapeHtml(participantName)}</strong>,
         </p>
 
         <p style="color: #333333; margin-bottom: 25px;">
-          We would love to hear your feedback about your training experience for <strong>${projectName}</strong>${instructorName ? ` led by <strong>${instructorName}</strong>` : ''}. Please take a few minutes to complete the following survey:
+          We would love to hear your feedback about your training experience for <strong>${escapeHtml(projectName)}</strong>${instructorName ? ` led by <strong>${escapeHtml(instructorName)}</strong>` : ''}. Please take a few minutes to complete the following survey:
         </p>
 
         <div style="text-align: center; margin: 30px 0;">
           <p style="color: #666666; margin-bottom: 15px; font-size: 14px;">
-            <strong>${surveyTitle}</strong>
+            <strong>${escapeHtml(surveyTitle)}</strong>
           </p>
-          <a href="${surveyUrl}" target="_blank" style="display: inline-block; background-color: #1976d2; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-size: 16px; font-weight: 500;">
+          <a href="${escapeHtml(surveyLink || '#')}" target="_blank" style="display: inline-block; background-color: #1976d2; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 6px; font-size: 16px; font-weight: 500;">
             Complete Survey
           </a>
         </div>

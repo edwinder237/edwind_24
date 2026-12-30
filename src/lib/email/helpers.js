@@ -5,6 +5,7 @@
  */
 
 import prisma from '../prisma';
+import { headerToken } from './safeHtml.js';
 import { ADMIN_EMAIL } from './resendClient';
 
 /**
@@ -16,7 +17,8 @@ import { ADMIN_EMAIL } from './resendClient';
 export function generateUniqueMessageId(prefix = 'email', id = '') {
   const timestamp = Date.now();
   const random = Math.random().toString(36).substring(2, 15);
-  return `${prefix}-${id}-${timestamp}-${random}@${ADMIN_EMAIL.split('@')[1]}`;
+  // Nothing but plain characters from the caller's values goes into a header
+  return `${headerToken(prefix)}-${headerToken(id)}-${timestamp}-${random}@${ADMIN_EMAIL.split('@')[1]}`;
 }
 
 /**
@@ -96,6 +98,8 @@ export function formatRecipientName(firstName, lastName, fallback = 'Participant
  * @returns {string} HTML for hidden unique content
  */
 export function createHiddenUniqueContent(context = '') {
+  // The context carries names and titles: it goes into the page as text
+  context = String(context ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[character]));
   const timestamp = new Date().toISOString();
   const uniqueId = Math.random().toString(36).substring(2, 15);
 

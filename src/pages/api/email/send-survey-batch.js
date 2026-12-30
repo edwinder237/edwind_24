@@ -1,96 +1,87 @@
 import prisma from '../../../lib/prisma';
-import { logUsage, PROVIDERS, getOrgIdFromUser } from '../../../lib/usage/usageLogger';
+import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
-  sendSurvey,
   isValidEmail,
-  delay
+  delay,
+  sendSurvey
 } from '../../../lib/email';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
-import { logEmailBatch } from '../../../lib/email/emailLogger';
+import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { createHandler } from '../../../lib/api/createHandler';
+import { loadBatchEmailContext } from '../../../lib/projects/emailRecipients';
+import { shortText } from '../../../lib/projects/ownProject';
+import { safeHttpUrl } from '../../../lib/email/safeHtml';
 
-// Rate limiting configuration
 const RATE_LIMIT_DELAY = 600;
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { participants, surveyUrl, surveyTitle, projectName, projectId, instructorName } = req.body;
-
-    if (!participants || !Array.isArray(participants) || participants.length === 0) {
-      return res.status(400).json({ message: 'Participants array is required' });
-    }
-
-    if (!surveyUrl) {
+    if (!req.body.surveyUrl) {
       return res.status(400).json({ message: 'Survey URL is required' });
     }
 
+    // The survey link is the sender's own; it must be a web address
+    const surveyUrl = safeHttpUrl(req.body.surveyUrl);
+    if (!surveyUrl) {
+      return res.status(400).json({ message: 'The survey link must be a web address starting with http or https' });
+    }
+
+    const surveyTitle = shortText(req.body.surveyTitle);
     if (!surveyTitle) {
       return res.status(400).json({ message: 'Survey title is required' });
     }
 
+    // The request names the people; who they are is read from the database
+    const context = await loadBatchEmailContext({
+      db: prisma,
+      orgContext: req.orgContext,
+      body: req.body
+    });
+    if (context.error) {
+      return res.status(context.error.status).json({ message: context.error.message });
+    }
+
+    const { people, project, projectName } = context;
+    const userId = req.orgContext?.userId;
+
     // Check email limit
-    const userId = req.cookies?.workos_user_id;
-    const organizationId = await getOrgIdFromUser(userId);
-    if (organizationId) {
-      const limitCheck = await enforceResourceLimit(organizationId, RESOURCES.EMAILS_PER_MONTH, participants.length);
-      if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-    }
+    const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, people.length);
+    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
-    // Fetch organization logo and name
-    let organizationLogoUrl = null;
-    let organizationName = null;
+    // The instructor comes from the project's records; without a project, the sender's text is shown as text
+    const instructorEmail = context.instructor?.email || null;
+    const instructorName = context.instructor?.name || (project ? null : shortText(req.body.instructorName, 120));
+
+    // The usage row is written before sending, so the limit holds even if this request is cut off.
+    // If it cannot be written, nothing is sent.
+    let usage = null;
     try {
-      const organization = organizationId
-        ? await prisma.organizations.findUnique({
-            where: { id: organizationId },
-            select: { logo_url: true, title: true }
-          })
-        : null;
-      organizationLogoUrl = organization?.logo_url;
-      organizationName = organization?.title || null;
+      usage = people.length > 0 ? await startEmailUsage({
+        action: 'send_survey_batch',
+        organizationId: req.orgContext.organizationId,
+        userId: req.orgContext?.userId,
+        projectId: project?.id || null,
+        emails: people.length
+      }) : null;
     } catch (error) {
-      console.error('Error fetching organization:', error);
-    }
-
-    // Get instructor email and name
-    let instructorEmail = null;
-    let resolvedInstructorName = instructorName || null;
-    if (projectId) {
-      try {
-        const projectInstructor = await prisma.project_instructors.findFirst({
-          where: {
-            projectId: parseInt(projectId),
-            instructorType: 'main'
-          },
-          include: {
-            instructor: {
-              select: {
-                email: true,
-                firstName: true,
-                lastName: true
-              }
-            }
-          }
-        });
-        instructorEmail = projectInstructor?.instructor?.email || null;
-        if (!resolvedInstructorName && projectInstructor?.instructor) {
-          resolvedInstructorName = `${projectInstructor.instructor.firstName || ''} ${projectInstructor.instructor.lastName || ''}`.trim() || null;
-        }
-      } catch (error) {
-        console.error('Error fetching instructor:', error);
-      }
+      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
+      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
     }
 
     const emailResults = [];
+    // The person behind each result, by position: the log uses the person's own id, never an id from the request
+    const personIds = [];
 
-    for (const participant of participants) {
-      const participantName = `${participant.participant?.firstName || ''} ${participant.participant?.lastName || ''}`.trim();
+    for (const person of people) {
+      const participantName = `${person.firstName || ''} ${person.lastName || ''}`.trim();
+      const rowId = context.rowIdFor(person);
 
-      if (!participant.participant?.email) {
+      if (!person.email) {
+        personIds.push(person.id);
         emailResults.push({
-          participantId: participant.id,
+          participantId: rowId,
           participantName,
           error: 'No email address',
           status: 'skipped'
@@ -99,10 +90,11 @@ export default createHandler({
       }
 
       // Validate email
-      if (!isValidEmail(participant.participant.email)) {
+      if (!isValidEmail(person.email)) {
+        personIds.push(person.id);
         emailResults.push({
-          participantId: participant.id,
-          participantEmail: participant.participant.email,
+          participantId: rowId,
+          participantEmail: person.email,
           participantName,
           error: 'Invalid email address',
           status: 'skipped'
@@ -113,46 +105,49 @@ export default createHandler({
       try {
         const result = await sendSurvey({
           participant: {
-            id: participant.id,
-            email: participant.participant.email,
-            firstName: participant.participant.firstName,
-            lastName: participant.participant.lastName
+            id: person.id,
+            email: person.email,
+            firstName: person.firstName,
+            lastName: person.lastName
           },
           surveyUrl,
           surveyTitle,
-          projectName: projectName || 'Training Project',
-          organizationLogoUrl,
-          organizationName,
+          projectName,
+          organizationLogoUrl: context.organization.logoUrl,
+          organizationName: context.organization.name,
           instructorEmail,
-          instructorName: resolvedInstructorName
+          instructorName
         });
 
         // Rate limiting delay
         await delay(RATE_LIMIT_DELAY);
 
         if (result.success) {
+          personIds.push(person.id);
           emailResults.push({
-            participantId: participant.id,
-            participantEmail: participant.participant.email,
+            participantId: rowId,
+            participantEmail: person.email,
             participantName,
             emailId: result.emailId,
             status: 'sent'
           });
         } else {
+          personIds.push(person.id);
           emailResults.push({
-            participantId: participant.id,
-            participantEmail: participant.participant.email,
+            participantId: rowId,
+            participantEmail: person.email,
             participantName,
             error: result.error?.message || 'Email service error',
             status: 'failed'
           });
         }
       } catch (emailError) {
+        personIds.push(person.id);
         emailResults.push({
-          participantId: participant.id,
-          participantEmail: participant.participant.email,
+          participantId: rowId,
+          participantEmail: person.email,
           participantName,
-          error: emailError.message,
+          error: 'Email service error',
           status: 'failed'
         });
       }
@@ -162,24 +157,15 @@ export default createHandler({
     const failureCount = emailResults.filter(result => result.status === 'failed').length;
     const skippedCount = emailResults.filter(result => result.status === 'skipped').length;
 
-    // Log email usage (fire-and-forget)
-    if (projectId) {
-      logUsage({
-        provider: PROVIDERS.RESEND,
-        action: 'send_survey_batch',
-        organizationId: null,
-        userId,
-        projectId: parseInt(projectId),
-        inputSize: successCount,
-        success: successCount > 0,
-        errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null
-      });
+    // Correct the usage row to what was really sent (awaited)
+    if (usage) {
+      await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
     }
 
-    // Log individual emails (fire-and-forget)
-    const subOrgId = req.orgContext?.subOrganizationIds?.[0];
+    // Log individual emails (awaited; a failed log does not fail the send)
+    const subOrgId = project?.sub_organizationId || req.orgContext?.subOrganizationIds?.[0];
     if (subOrgId) {
-      logEmailBatch(emailResults.filter(r => r.participantEmail).map(r => ({
+      await logEmailsNow(emailResults.map((r, index) => ({ ...r, personId: personIds[index] })).filter(r => r.participantEmail).map(r => ({
         sub_organizationId: subOrgId,
         recipientEmail: r.participantEmail,
         recipientName: r.participantName,
@@ -189,9 +175,9 @@ export default createHandler({
         status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
         errorMessage: r.error || null,
         resendEmailId: r.emailId || null,
-        projectId: projectId ? parseInt(projectId) : null,
+        projectId: project?.id || null,
         projectTitle: projectName || null,
-        participantId: r.participantId ? String(r.participantId) : null,
+        participantId: r.personId ? String(r.personId) : null,
         sentByUserId: userId || null,
       })));
     }
@@ -200,7 +186,7 @@ export default createHandler({
       message: `Survey emails completed: ${successCount} sent, ${failureCount} failed, ${skippedCount} skipped`,
       results: emailResults,
       summary: {
-        totalParticipants: participants.length,
+        totalParticipants: context.requestedCount,
         emailsSent: successCount,
         emailsFailed: failureCount,
         emailsSkipped: skippedCount
