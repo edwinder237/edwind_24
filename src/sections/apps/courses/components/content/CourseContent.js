@@ -310,6 +310,18 @@ const EditActivityDialog = ({ open, onClose, onSave, activity }) => {
 const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
   const theme = useTheme();
   const [step, setStep] = useState(1); // Step 1: Choose type, Step 2: Fill details
+  // One save at a time: further clicks on "Add" are ignored while it runs
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const stopSaving = () => {
+    savingRef.current = false;
+    setSaving(false);
+  };
+
+  // Closed meanwhile: the next opening starts ready to save
+  useEffect(() => {
+    if (!open) stopSaving();
+  }, [open]);
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -334,15 +346,23 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
   };
 
   const handleAdd = async () => {
+    if (savingRef.current) return;
     if (formData.title.trim()) {
-      const saved = await onAddActivity({
-        title: formData.title,
-        summary: formData.description,
-        duration: parseInt(formData.duration) || 30,
-        activityType: formData.type,
-        contentUrl: formData.contentUrl,
-        moduleId: moduleId
-      });
+      savingRef.current = true;
+      setSaving(true);
+      let saved;
+      try {
+        saved = await onAddActivity({
+          title: formData.title,
+          summary: formData.description,
+          duration: parseInt(formData.duration) || 30,
+          activityType: formData.type,
+          contentUrl: formData.contentUrl,
+          moduleId: moduleId
+        });
+      } finally {
+        stopSaving();
+      }
       // Saving failed: keep the dialog as it is, with what was typed
       if (saved === false) return;
       // Reset form
@@ -358,6 +378,7 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
   };
 
   const handleClose = () => {
+    stopSaving();
     setFormData({
       title: '',
       description: '',
@@ -687,7 +708,7 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
               onClick={handleAdd} 
               variant="contained"
               startIcon={<Add />}
-              disabled={!formData.title.trim()}
+              disabled={saving || !formData.title.trim()}
               sx={{
                 textTransform: 'none',
                 fontWeight: 600,

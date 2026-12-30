@@ -142,5 +142,19 @@ test('the add-activity dialog stays open with what was typed when saving fails',
 
   const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
   assert.match(screen, /const saved = selectedModuleId \? await dispatch\(createActivity\(activityData\)\) : true;\s*\/\/[^\n]*\n\s*if \(saved !== false\) handleCloseAddActivityDialog\(\);/);
-  assert.match(screen, /const saved = await onAddActivity\(\{[\s\S]*?\}\);\s*\/\/[^\n]*\n\s*if \(saved === false\) return;\s*\/\/ Reset form/);
+  assert.match(screen, /saved = await onAddActivity\(\{[\s\S]*?\}\);[\s\S]*?\/\/ Saving failed[^\n]*\n\s*if \(saved === false\) return;\s*\/\/ Reset form/);
+});
+
+test('the add-activity dialog saves once: repeat clicks are ignored and the button is off while saving', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
+  const start = screen.indexOf('const AddActivityDialog = (');
+  const dialog = screen.slice(start, screen.indexOf('\nconst ', start + 1) > 0 ? screen.indexOf('\n};\n', start) : undefined);
+  const handleAdd = dialog.slice(dialog.indexOf('const handleAdd = async () => {'), dialog.indexOf('const handleClose = () => {'));
+  assert.match(handleAdd, /^const handleAdd = async \(\) => \{\s*if \(savingRef\.current\) return;/, 'a click during a save does nothing');
+  assert.match(handleAdd, /savingRef\.current = true;\s*setSaving\(true\);[\s\S]*await onAddActivity\(/, 'marked as saving before the save starts');
+  assert.match(handleAdd, /\} finally \{\s*stopSaving\(\);\s*\}/, 'reset on success and on failure');
+  assert.match(dialog, /const handleClose = \(\) => \{\s*stopSaving\(\);/, 'reset when closed');
+  assert.match(dialog, /useEffect\(\(\) => \{\s*if \(!open\) stopSaving\(\);\s*\}, \[open\]\);/, 'reset when closed from outside');
+  assert.match(dialog, /disabled=\{saving \|\| !formData\.title\.trim\(\)\}/, 'the button is off while saving');
 });
