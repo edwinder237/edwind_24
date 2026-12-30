@@ -54,3 +54,11 @@ test('the event card names its project when it sends credentials', () => {
   assert.match(call, /projectId: project\?\.id\b/, 'the request carries the project id');
   assert.match(call, /participants: emailParticipants,/);
 });
+
+test('the survey screen warns too when nobody was sent anything', () => {
+  const source = read('src/sections/apps/project-manager/Poject-page/Participants/components/ParticipantsTable/hooks/useSendSatisfactionSurvey.js');
+  assert.match(source, /import \{ emailSendOutcome \} from 'utils\/emailSendOutcome';/);
+  assert.match(source, /const outcome = emailSendOutcome\(summary\);/);
+  assert.match(source, /outcome\.nobodySent \? outcome\.headline : 'Survey emails completed!'/);
+  assert.match(source, /alert: \{ color: outcome\.color \},/);
+});

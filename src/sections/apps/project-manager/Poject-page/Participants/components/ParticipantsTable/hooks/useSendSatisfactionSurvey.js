@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useSelector, useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 import eventBus from 'store/events/EventBus';
+import { emailSendOutcome } from 'utils/emailSendOutcome';
 
 /**
  * Custom hook for sending satisfaction survey emails to participants
@@ -45,7 +46,9 @@ export const useSendSatisfactionSurvey = () => {
       }
 
       const { summary } = result;
-      let message = `Survey emails completed!\n\n`;
+      // A warning when nobody was sent anything, saying how many were skipped
+      const outcome = emailSendOutcome(summary);
+      let message = `${outcome.nobodySent ? outcome.headline : 'Survey emails completed!'}\n\n`;
       message += `Emails sent: ${summary.emailsSent}\n`;
       message += `Failed: ${summary.emailsFailed}\n`;
       if (summary.emailsSkipped > 0) {
@@ -65,7 +68,7 @@ export const useSendSatisfactionSurvey = () => {
         open: true,
         message: message,
         variant: 'alert',
-        alert: { color: summary.emailsFailed > 0 ? 'warning' : 'success' },
+        alert: { color: outcome.color },
         close: false
       }));
 

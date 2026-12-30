@@ -104,6 +104,30 @@ test('characters that mean something to text replacement are kept as written', (
   assert.ok(html.includes('Team $&amp;'));
 });
 
+test('text that looks like one of the template\'s markers is shown as written', () => {
+  const marker = '{{#GROUPS_SECTION}} x {{/GROUPS_SECTION}} {{#SCHEDULE_DAYS}}{{/SCHEDULE_DAYS}} {{PROJECT_TITLE}}';
+  const count = (html, text) => html.split(text).length - 1;
+  const plain = schedule();
+  for (const change of [
+    { projectTitle: marker },
+    { projectTitle: '{{#GROUPS_SECTION}}' },
+    { projectGroups: [{ groupName: marker, participants: [] }] },
+    { dailyFocusData: { '2026-01-05': marker } },
+    { events: [{ id: 1, title: marker, start: new Date('2026-01-05T15:00:00Z'), end: null, event_groups: [], event_attendees: [] }] }
+  ]) {
+    const html = schedule(change);
+    assert.ok(html.includes(change.projectTitle || marker), 'shown as written');
+    assert.equal(count(html, 'class="row row-4-0"'), count(plain, 'class="row row-4-0"'), 'the groups appear once');
+    assert.equal(count(html, 'MONDAY'), count(plain, 'MONDAY'), 'the days appear once');
+    assert.ok(html.trim().endsWith('</html>'));
+  }
+  assert.doesNotMatch(plain, /{{/);
+});
+
+test('without events no marker is left in the page', () => {
+  assert.doesNotMatch(buildTrainerScheduleHtml({ projectTitle: 'Empty', events: [], timezone: 'UTC' }), /{{/);
+});
+
 test('the day focus is text with a length cap, and other types are ignored', () => {
   const long = schedule({ dailyFocusData: { '2026-01-05': 'f'.repeat(DAILY_FOCUS_MAX_LENGTH + 50) } });
   assert.ok(long.includes('f'.repeat(DAILY_FOCUS_MAX_LENGTH)));

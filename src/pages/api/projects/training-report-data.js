@@ -10,6 +10,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { generateLearningSummary } from '../../../lib/ai/gemini';
 import { WorkOS } from '@workos-inc/node';
+import { ownLogoAsData } from '../../../lib/projects/pdfImages';
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
@@ -133,20 +134,11 @@ export default createHandler({
 
     const organization = project.sub_organization?.organization || null;
 
-    // Fetch logo as base64 data URL so @react-pdf/renderer can embed it
-    let logoDataUrl = null;
-    if (organization?.logo_url) {
-      try {
-        const logoRes = await fetch(organization.logo_url);
-        if (logoRes.ok) {
-          const contentType = logoRes.headers.get('content-type') || 'image/png';
-          const buffer = await logoRes.arrayBuffer();
-          const base64 = Buffer.from(buffer).toString('base64');
-          logoDataUrl = `data:${contentType};base64,${base64}`;
-        }
-      } catch (e) {
-      }
-    }
+    // The organization's own logo as data, so @react-pdf/renderer can embed it
+    const logoDataUrl = await ownLogoAsData({
+      logoUrl: organization?.logo_url,
+      organizationId: req.orgContext.organizationId
+    });
 
     // Generate AI learning summary from daily notes + session notes
     let learningSummary = [];

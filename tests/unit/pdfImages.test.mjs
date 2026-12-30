@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { LOGO_STORAGE_BASE, MAX_PDF_IMAGE_BYTES, embedImage, fetchImageAsData, ownLogoAddress } from '../../src/lib/projects/pdfImages.js';
+import { LOGO_STORAGE_BASE, MAX_PDF_IMAGE_BYTES, embedImage, fetchImageAsData, ownLogoAddress, ownLogoAsData, schedulePageForPdf } from '../../src/lib/projects/pdfImages.js';
+import { buildTrainerScheduleHtml } from '../../src/lib/projects/trainerScheduleHtml.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const ORG = 'org-a';
@@ -100,12 +101,55 @@ test('without usable data the image is taken out of the page', () => {
   assert.equal(embedImage(`<p><img src="https://files.example.test/aab(1).png"></p>`, odd, null), '<p><img src="https://files.example.test/aab(1).png"></p>');
 });
 
-test('the schedule route embeds only the organization\'s own logo, for the PDF only', () => {
-  const source = readFileSync(`${root}src/pages/api/projects/trainer-schedule.js`, 'utf8');
-  assert.match(source, /const pageLogo = safeHttpUrl\(schedule\.project\.sub_organization\?\.organization\?\.logo_url\);/);
-  assert.match(source, /const ownLogo = ownLogoAddress\(pageLogo, req\.orgContext\.organizationId\);/);
-  assert.match(source, /pdfHtml = embedImage\(emailHtml, escapeHtml\(pageLogo\), ownLogo \? await fetchImageAsData\(\{ url: ownLogo \}\) : null\);/);
-  assert.match(source, /const pdfBuffer = await renderPdf\(pdfHtml\);/);
-  assert.equal((source.match(/fetchImageAsData\(/g) || []).length, 1);
-  assert.ok(!/\bfetch\(/.test(source), 'the route itself fetches nothing');
+// A fetch that records what it was asked for and answers with a PNG
+function recordingFetch(options) {
+  const asked = [];
+  return { asked, fetchImpl: async url => { asked.push(url); return answer(options); } };
+}
+const OTHERS = [
+  `${LOGO_STORAGE_BASE}/organizations/../private/file.png`,
+  `${LOGO_STORAGE_BASE}/organizations/org-a_1.png/../../private/file.png`,
+  `${LOGO_STORAGE_BASE}/organizations/%2e%2e/private/file.png`,
+  `${LOGO_STORAGE_BASE}/organizations/org-b_1700000000000.png`,
+  `${LOGO_STORAGE_BASE}/../../organizations/org-a_x.png`,
+  'http://169.254.169.254/latest/meta-data/',
+  'https://elsewhere.example.test/logo.png'
+];
+
+test('a stored logo address, dot segments included, never makes the server fetch anything but an own logo', async () => {
+  for (const logoUrl of [...OTHERS, null, undefined, 5, 'not an address']) {
+    const { asked, fetchImpl } = recordingFetch();
+    assert.equal(await ownLogoAsData({ logoUrl, organizationId: ORG, fetchImpl }), null, String(logoUrl));
+    assert.deepEqual(asked, [], String(logoUrl));
+  }
+  // Segments that lead to the own logo are resolved first: that very address is fetched
+  for (const logoUrl of [OWN, OWN.replace('/organizations/', '/x/../organizations/')]) {
+    const { asked, fetchImpl } = recordingFetch();
+    assert.match(await ownLogoAsData({ logoUrl, organizationId: ORG, fetchImpl }), /^data:image\/png;base64,/);
+    assert.deepEqual(asked, [OWN]);
+  }
+});
+
+test('the PDF page gets the own logo as data, and loses any other one', async () => {
+  const page = logoUrl => buildTrainerScheduleHtml({ projectTitle: 'P', events: [], timezone: 'UTC', organizationLogoUrl: logoUrl });
+  const own = await schedulePageForPdf({ html: page(OWN), logoUrl: OWN, organizationId: ORG, fetchImpl: recordingFetch().fetchImpl });
+  assert.match(own, /<img src="data:image\/png;base64,[^"]+"[^>]*alt="Organization Logo">/);
+  assert.ok(!own.includes(LOGO_STORAGE_BASE));
+  for (const logoUrl of OTHERS) {
+    const html = page(logoUrl);
+    assert.match(html, /alt="Organization Logo"/);
+    const { asked, fetchImpl } = recordingFetch();
+    assert.doesNotMatch(await schedulePageForPdf({ html, logoUrl, organizationId: ORG, fetchImpl }), /alt="Organization Logo"/, logoUrl);
+    assert.deepEqual(asked, []);
+  }
+  assert.equal(await schedulePageForPdf({ html: '<p>x</p>', logoUrl: null, organizationId: ORG }), '<p>x</p>');
+});
+
+test('the schedule and the training report take their logo from here and fetch nothing themselves', () => {
+  const schedule = readFileSync(`${root}src/pages/api/projects/trainer-schedule.js`, 'utf8');
+  assert.match(schedule, /await schedulePageForPdf\(\{\s*html: emailHtml,\s*logoUrl: schedule\.project\.sub_organization\?\.organization\?\.logo_url,\s*organizationId: req\.orgContext\.organizationId\s*\}\)/);
+  assert.match(schedule, /const pdfBuffer = await renderPdf\(pdfHtml\);/);
+  const report = readFileSync(`${root}src/pages/api/projects/training-report-data.js`, 'utf8');
+  assert.match(report, /await ownLogoAsData\(\{\s*logoUrl: organization\?\.logo_url,\s*organizationId: req\.orgContext\.organizationId\s*\}\)/);
+  for (const source of [schedule, report]) assert.ok(!/\bfetch\(/.test(source));
 });

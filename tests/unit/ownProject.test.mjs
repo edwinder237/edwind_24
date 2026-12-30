@@ -94,15 +94,15 @@ function setup() {
 test('an id from a request must be a positive whole number', () => {
   assert.equal(toRecordId(12), 12);
   assert.equal(toRecordId('12'), 12);
-  assert.equal(toRecordId(' 12 '), 12);
-  for (const bad of [0, -1, 1.5, NaN, Infinity, '', '1e3', '12abc', '0x10', '-3', null, undefined, {}, [12], true, '1'.repeat(20)]) {
+  for (const bad of [0, -1, 1.5, NaN, Infinity, '', ' 12 ', '012', '1e3', '12abc', '0x10', '-3', null, undefined, {}, [12], true, '1'.repeat(20)]) {
     assert.equal(toRecordId(bad), null, `${JSON.stringify(bad)} must be refused`);
   }
 });
 
 test('the sub-organizations come from the verified context', () => {
   assert.deepEqual(ownSubOrganizationIds(ORG_A), [1, 2]);
-  assert.deepEqual(ownSubOrganizationIds({ subOrganizationIds: [1, '2', null, -1] }), [1]);
+  // A list with anything odd in it is not trusted at all, as in the route guards
+  assert.deepEqual(ownSubOrganizationIds({ subOrganizationIds: [1, '2', null, -1] }), []);
   assert.deepEqual(ownSubOrganizationIds({}), []);
   assert.deepEqual(ownSubOrganizationIds(undefined), []);
 });
@@ -144,13 +144,13 @@ test('when a project is named, the event must belong to it', async () => {
   assert.equal(await findOwnEvent({ db, orgContext: ORG_A, eventId: 900, projectId: 10 }), null);
 });
 
-test('event ids are read from ids or from objects, and anything else refuses the whole list', () => {
+test('event ids are read from ids or from objects, and entries without a usable id are left out', () => {
   assert.deepEqual(eventIdsFrom([100, '101', { id: 100 }, { id: '110', title: '<script>' }]), [100, 101, 110]);
   assert.equal(eventIdsFrom([]), null);
   assert.equal(eventIdsFrom(null), null);
   assert.equal(eventIdsFrom('100'), null);
-  assert.equal(eventIdsFrom([100, { title: 'no id' }]), null);
-  assert.equal(eventIdsFrom([100, 'abc']), null);
+  assert.deepEqual(eventIdsFrom([100, { title: 'no id' }, 'abc', null, { id: 'temp-1' }, 101]), [100, 101]);
+  assert.equal(eventIdsFrom(['abc', { id: 'temp-1' }]), null, 'nothing usable is refused');
   assert.equal(eventIdsFrom(Array.from({ length: MAX_EVENTS_PER_REQUEST + 1 }, (_, i) => i + 1)), null);
 });
 

@@ -162,11 +162,14 @@ test('a planted instructor is not a recipient of an invitation', async () => {
 });
 
 test('the filters are the same for every route', () => {
-  const links = projectLinks({ projectId: 10, orgContext: { subOrganizationIds: [1, 2, 'x', -3] } });
+  const links = projectLinks({ projectId: 10, orgContext: { subOrganizationIds: [1, 2] } });
   const enrolledHere = { projectId: 10, status: { not: 'removed' } };
   assert.deepEqual(links.eventAttendees.where, { enrollee: enrolledHere });
   assert.deepEqual(links.groupMembers.where, { participant: enrolledHere });
   assert.deepEqual(links.eventGroups.where, { groups: { projectId: 10 } });
   assert.deepEqual(links.eventInstructors.where, { instructor: { sub_organizationId: { in: [1, 2] } } });
   assert.deepEqual(links.projectInstructors.where, links.eventInstructors.where);
+  // Without a trusted context no instructor matches
+  const none = projectLinks({ projectId: 10, orgContext: { subOrganizationIds: [1, 'x'] } });
+  assert.deepEqual(none.eventInstructors.where, { instructor: { sub_organizationId: { in: [] } } });
 });
