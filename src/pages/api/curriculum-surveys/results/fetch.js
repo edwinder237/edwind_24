@@ -1,6 +1,8 @@
 import prisma from "../../../../lib/prisma";
 import { google } from 'googleapis';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
+import { requireSurvey } from '../../../../lib/learning/ownSurveys';
 
 export default createHandler({
   scope: 'org',
@@ -14,17 +16,8 @@ export default createHandler({
       });
     }
 
-    // Get survey details
-    const survey = await prisma.curriculum_surveys.findUnique({
-      where: { id: parseInt(surveyId) }
-    });
-
-    if (!survey) {
-      return res.status(404).json({
-        success: false,
-        message: 'Survey not found'
-      });
-    }
+    // Get survey details: of one of the organisation's own curriculums only
+    const survey = await requireSurvey(prisma, subOrgIdsOf(req.orgContext), readId(surveyId, 'survey'));
 
     // Route to appropriate provider
     let results;
