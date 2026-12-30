@@ -205,7 +205,7 @@ const AddParticipantOptionsDialog = ({
             roleId: values.roleId,
             participantStatus: 'active',
             trainingRecipientId: projectInfo?.trainingRecipientId,
-            profilePrefs: values.notes ? { notes: values.notes } : {}
+            notes: values.notes
           },
           group: values.group || ''
         };
@@ -278,7 +278,7 @@ const AddParticipantOptionsDialog = ({
           roleId: warningData.values.roleId,
           participantStatus: 'active',
           trainingRecipientId: projectInfo?.trainingRecipientId,
-          profilePrefs: warningData.values.notes ? { notes: warningData.values.notes } : {}
+          notes: warningData.values.notes
         },
         group: warningData.values.group || ''
       };

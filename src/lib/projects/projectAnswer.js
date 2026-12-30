@@ -1,3 +1,4 @@
+import { OMITTED_FIELDS } from '../prisma/omittedFields.js';
 import { ownsRecord } from '../prisma/tenancy.js';
 
 /**
@@ -31,7 +32,7 @@ const CONTENT = Object.freeze({
 });
 
 /** Fields of a participant that no screen reads. */
-export const PERSON_FIELDS_NEVER_SENT = Object.freeze(['credentials', 'profilePrefs']);
+export const PERSON_FIELDS_NEVER_SENT = Object.freeze(Object.keys(OMITTED_FIELDS.participants));
 
 /**
  * The free-form (Json) fields of the database: what is inside is not a record, and is passed on
