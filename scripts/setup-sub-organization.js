@@ -3,14 +3,23 @@
  *
  * This script creates a sub-organization under an organization and assigns a user to it.
  *
- * Usage: node scripts/setup-sub-organization.js
+ * Usage: node scripts/setup-sub-organization.js --confirm-host=<database host> \
+ *   --organization-title=<title> --sub-organization-title=<title> --user-id=<user record id>
  */
 
 import { PrismaClient } from '@prisma/client';
 import dotenv from 'dotenv';
+import scriptGuard from './lib/scriptGuard.cjs';
 
 // Load environment variables
 dotenv.config();
+
+// One-off script that changes data: stop unless the operator named the database host
+scriptGuard.guardWrites();
+
+const ORGANIZATION_TITLE = scriptGuard.requireArg('organization-title', 'the organization title');
+const SUB_ORGANIZATION_TITLE = scriptGuard.requireArg('sub-organization-title', 'the new sub-organization title');
+const USER_ID = scriptGuard.requireArg('user-id', 'the user record id');
 
 const prisma = new PrismaClient();
 
@@ -18,14 +27,14 @@ async function setupSubOrganization() {
   try {
     console.log('🔧 Setting up sub-organization...\n');
 
-    // Step 1: Find the Test Organization
-    console.log('📋 Finding Test Organization...');
+    // Step 1: Find the organization
+    console.log('📋 Finding the organization...');
     const testOrg = await prisma.organizations.findFirst({
-      where: { title: 'Test Organization' }
+      where: { title: ORGANIZATION_TITLE }
     });
 
     if (!testOrg) {
-      console.error('❌ Test Organization not found. Run sync-workos-organizations.js first.');
+      console.error('❌ Organization not found. Run sync-workos-organizations.js first.');
       process.exit(1);
     }
 
@@ -34,18 +43,18 @@ async function setupSubOrganization() {
     // Step 2: Check if sub-organization already exists
     console.log('📋 Checking for existing sub-organization...');
     let subOrg = await prisma.sub_organizations.findFirst({
-      where: { organizationId: testOrg.id }
+      where: { organizationId: testOrg.id, title: SUB_ORGANIZATION_TITLE }
     });
 
     if (subOrg) {
       console.log(`✅ Sub-organization already exists: ${subOrg.title} (ID: ${subOrg.id})\n`);
     } else {
       // Create sub-organization
-      console.log('📝 Creating sub-organization "Training Department"...');
+      console.log(`📝 Creating sub-organization "${SUB_ORGANIZATION_TITLE}"...`);
       subOrg = await prisma.sub_organizations.create({
         data: {
-          title: 'Training Department',
-          description: 'Main training department for Test Organization',
+          title: SUB_ORGANIZATION_TITLE,
+          description: `Sub-organization of ${testOrg.title}`,
           organizationId: testOrg.id,
           createdBy: 'system',
           updatedby: 'system',
@@ -58,17 +67,12 @@ async function setupSubOrganization() {
 
     // Step 3: Find user to assign
     console.log('👤 Finding user to assign...');
-    const user = await prisma.user.findFirst({
-      where: {
-        workos_user_id: { not: null }
-      },
-      orderBy: {
-        createdAt: 'desc'
-      }
+    const user = await prisma.user.findUnique({
+      where: { id: USER_ID }
     });
 
     if (!user) {
-      console.error('❌ No user found with workos_user_id.');
+      console.error('❌ User not found.');
       process.exit(1);
     }
 
