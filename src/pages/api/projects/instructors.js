@@ -1,5 +1,9 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors.js';
 
 export default createHandler({
   scope: 'org',
@@ -14,10 +18,13 @@ export default createHandler({
       });
     }
 
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     // Get project instructors
     const projectInstructors = await prisma.project_instructors.findMany({
       where: {
-        projectId: parseInt(projectId)
+        projectId: project.id
       },
       include: {
         instructor: {
@@ -34,7 +41,8 @@ export default createHandler({
             profileImage: true,
             qualifications: true,
             hourlyRate: true,
-            availability: true
+            availability: true,
+            sub_organizationId: true
           }
         }
       },
@@ -45,7 +53,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      instructors: projectInstructors
+      instructors: withVisitingInstructorsReduced(projectInstructors, readSubOrganizationIds(req.orgContext))
     });
   },
 
@@ -59,6 +67,9 @@ export default createHandler({
       });
     }
 
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     // Add instructor to project
     const { instructorId, instructorType = 'main' } = req.body;
 
@@ -69,12 +80,26 @@ export default createHandler({
       });
     }
 
+    // The instructor must be one of the caller's organization too
+    const requestedInstructorId = toRecordId(instructorId);
+    const instructor = requestedInstructorId === null ? null : await scopedFindFirst(req.orgContext, 'instructors', {
+      where: { id: requestedInstructorId },
+      select: { id: true }
+    });
+
+    if (!instructor) {
+      return res.status(404).json({
+        success: false,
+        message: 'Instructor not found'
+      });
+    }
+
     // Check if instructor already assigned to this project
     const existingAssignment = await prisma.project_instructors.findUnique({
       where: {
         projectId_instructorId: {
-          projectId: parseInt(projectId),
-          instructorId: parseInt(instructorId)
+          projectId: project.id,
+          instructorId: instructor.id
         }
       }
     });
@@ -89,8 +114,8 @@ export default createHandler({
     // Add instructor to project
     const projectInstructor = await prisma.project_instructors.create({
       data: {
-        projectId: parseInt(projectId),
-        instructorId: parseInt(instructorId),
+        projectId: project.id,
+        instructorId: instructor.id,
         instructorType: instructorType
       },
       include: {
@@ -108,7 +133,8 @@ export default createHandler({
             profileImage: true,
             qualifications: true,
             hourlyRate: true,
-            availability: true
+            availability: true,
+            sub_organizationId: true
           }
         }
       }
@@ -117,7 +143,7 @@ export default createHandler({
     res.status(201).json({
       success: true,
       message: 'Instructor added to project successfully',
-      projectInstructor
+      projectInstructor: withVisitingInstructorsReduced([projectInstructor], readSubOrganizationIds(req.orgContext))[0]
     });
   },
 
@@ -130,6 +156,9 @@ export default createHandler({
         message: 'Project ID is required'
       });
     }
+
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Update instructor type in project
     const { instructorId, instructorType } = req.body;
@@ -144,7 +173,7 @@ export default createHandler({
     const updatedInstructor = await prisma.project_instructors.update({
       where: {
         projectId_instructorId: {
-          projectId: parseInt(projectId),
+          projectId: project.id,
           instructorId: parseInt(instructorId)
         }
       },
@@ -164,7 +193,8 @@ export default createHandler({
             profileImage: true,
             qualifications: true,
             hourlyRate: true,
-            availability: true
+            availability: true,
+            sub_organizationId: true
           }
         }
       }
@@ -173,7 +203,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Instructor type updated successfully',
-      projectInstructor: updatedInstructor
+      projectInstructor: withVisitingInstructorsReduced([updatedInstructor], readSubOrganizationIds(req.orgContext))[0]
     });
   },
 
@@ -186,6 +216,9 @@ export default createHandler({
         message: 'Project ID is required'
       });
     }
+
+    // The project must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Remove instructor from project
     const { instructorId } = req.body;
@@ -200,7 +233,7 @@ export default createHandler({
     await prisma.project_instructors.delete({
       where: {
         projectId_instructorId: {
-          projectId: parseInt(projectId),
+          projectId: project.id,
           instructorId: parseInt(instructorId)
         }
       }

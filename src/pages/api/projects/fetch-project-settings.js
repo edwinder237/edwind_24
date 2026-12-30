@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import prisma from "../../../lib/prisma";
 
 export default createHandler({
@@ -13,9 +14,12 @@ export default createHandler({
       });
     }
 
+    // The project must be one of the caller's organization
+    const { id: verifiedProjectId } = await requireProject(req, projectId, { select: { id: true } });
+
     // Check if project exists
     const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+      where: { id: verifiedProjectId },
       select: { id: true, title: true }
     });
 
@@ -25,14 +29,14 @@ export default createHandler({
 
     // Fetch project settings
     let projectSettings = await prisma.project_settings.findUnique({
-      where: { projectId: parseInt(projectId) }
+      where: { projectId: verifiedProjectId }
     });
 
     // If no settings exist, create default ones
     if (!projectSettings) {
       projectSettings = await prisma.project_settings.create({
         data: {
-          projectId: parseInt(projectId),
+          projectId: verifiedProjectId,
           startOfDayTime: '09:00',
           endOfDayTime: '17:00',
           lunchTime: '12:00-13:00',

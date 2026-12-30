@@ -20,8 +20,20 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS } from '../../../lib/api/responseFields.js';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { scopedFindFirst, scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { ownsRecord, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+
+// The id of a record named in the request, when it is one of the caller's organization; null
+// when none is named. Anything else is "not found".
+async function namedRecordId(value, label, find) {
+  if (value === undefined || value === null || value === '') return null;
+  const id = toRecordId(value);
+  const record = id === null ? null : await find({ where: { id }, select: { id: true } });
+  if (!record) throw new NotFoundError(`${label} not found`);
+  return record.id;
+}
 
 export default createHandler({
   scope: 'org',
@@ -61,6 +73,17 @@ export default createHandler({
     }
 
     // Build update data object - only include fields that were provided
+    // The training recipient and the curriculum a project is given must be the caller's
+    // organization's. Both are checked before anything is written.
+    const recipientId = await namedRecordId(trainingRecipientId, 'Training recipient', (query) =>
+      scopedFindFirst(orgContext, 'training_recipients', query)
+    );
+    const newCurriculumId = await namedRecordId(curriculumId, 'Curriculum', (query) =>
+      scopedFindFirst(orgContext, 'curriculums', query)
+    );
+    const subOrganizationIds = readSubOrganizationIds(orgContext);
+    const ownContent = { sub_organizationId: { in: subOrganizationIds } };
+
     const updateData = {};
     
     if (title !== undefined) updateData.title = title;
@@ -71,7 +94,7 @@ export default createHandler({
     if (endDate !== undefined) updateData.endDate = new Date(endDate);
     if (language !== undefined) updateData.language = language;
     if (location !== undefined) updateData.location = location;
-    if (trainingRecipientId !== undefined) updateData.trainingRecipientId = trainingRecipientId;
+    if (trainingRecipientId !== undefined) updateData.trainingRecipientId = recipientId;
     if (sharing !== undefined) updateData.published = sharing;
     if (backgroundImg !== undefined) updateData.backgroundImg = backgroundImg;
     if (color !== undefined) updateData.color = color;
@@ -80,7 +103,7 @@ export default createHandler({
     // Update the project with org scoping
     const updatedProject = await scopedUpdate(orgContext, 'projects', {
       where: {
-        id: parseInt(id)
+        id: existingProject.id
       },
       data: updateData,
       include: {
@@ -99,6 +122,7 @@ export default createHandler({
           }
         },
         project_curriculums: {
+          where: { curriculum: ownContent },
           include: {
             curriculum: true
           }
@@ -110,14 +134,14 @@ export default createHandler({
     });
 
     // If trainingRecipientId was updated, update all enrollments to match
-    if (trainingRecipientId !== undefined && trainingRecipientId !== null) {
+    if (recipientId) {
       // Update all project_participants enrollments for this project
       const updateResult = await prisma.project_participants.updateMany({
         where: {
-          projectId: parseInt(id)
+          projectId: existingProject.id
         },
         data: {
-          trainingRecipientId: trainingRecipientId
+          trainingRecipientId: recipientId
         }
       });
 
@@ -125,19 +149,20 @@ export default createHandler({
 
     // Handle curriculum update
     if (curriculumId !== undefined) {
-      // First, remove existing curriculum associations for this project
+      // First, remove the project's links to the organization's own curriculums
       await prisma.project_curriculums.deleteMany({
         where: {
-          projectId: parseInt(id)
+          projectId: existingProject.id,
+          curriculum: ownContent
         }
       });
 
       // If a new curriculum is provided, create the association
-      if (curriculumId) {
+      if (newCurriculumId) {
         await prisma.project_curriculums.create({
           data: {
-            projectId: parseInt(id),
-            curriculumId: parseInt(curriculumId)
+            projectId: existingProject.id,
+            curriculumId: newCurriculumId
           }
         });
       }
@@ -146,7 +171,13 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Project updated successfully',
-      project: updatedProject
+      project: {
+        ...updatedProject,
+        training_recipient: ownsRecord(updatedProject.training_recipient?.sub_organizationId, subOrganizationIds)
+          ? updatedProject.training_recipient
+          : null,
+        project_instructors: withVisitingInstructorsReduced(updatedProject.project_instructors, subOrganizationIds)
+      }
     });
     } catch (error) {
       console.error('Error updating project:', error);

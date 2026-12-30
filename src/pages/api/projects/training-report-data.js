@@ -7,6 +7,7 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import { generateLearningSummary } from '../../../lib/ai/gemini';
 import { WorkOS } from '@workos-inc/node';
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
@@ -24,7 +25,8 @@ export default createHandler({
     const { projectId } = req.query;
     if (!projectId) return res.status(400).json({ error: 'Project ID is required' });
 
-    const id = parseInt(projectId, 10);
+    // The project must be one of the caller's organization; everything below is read by its id
+    const { id } = await requireProject(req, projectId, { select: { id: true } });
 
     // Fetch project with relations
     const project = await prisma.projects.findUnique({
