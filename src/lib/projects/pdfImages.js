@@ -58,7 +58,9 @@ export async function fetchImageAsData({ url, fetchImpl = globalThis.fetch, maxB
     const response = await fetchImpl(url, { redirect: 'error', signal: controller.signal });
     if (!response || response.status !== 200) return null;
 
-    const type = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    const declaredType = String(response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    // Some JPEGs are stored under the older name image/jpg
+    const type = declaredType === 'image/jpg' ? 'image/jpeg' : declaredType;
     const matchesType = IMAGE_SIGNATURES[type];
     if (!matchesType) return null;
 
@@ -77,7 +79,9 @@ export async function fetchImageAsData({ url, fetchImpl = globalThis.fetch, maxB
 }
 
 /**
- * Replaces an image's address in the page by its data.
+ * Replaces an image's address in the page by its data. When there is no
+ * usable data, the image is taken out of the page, so no address the page
+ * would be refused is left in it.
  *
  * @param {string} html
  * @param {string} escapedUrl - The address exactly as it is written in the page
@@ -85,6 +89,11 @@ export async function fetchImageAsData({ url, fetchImpl = globalThis.fetch, maxB
  * @returns {string}
  */
 export function embedImage(html, escapedUrl, dataUrl) {
-  if (!dataUrl || !escapedUrl || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(dataUrl)) return html;
-  return html.split(`src="${escapedUrl}"`).join(`src="${dataUrl}"`);
+  if (!escapedUrl) return html;
+  const source = `src="${escapedUrl}"`;
+  if (dataUrl && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(dataUrl)) {
+    return html.split(source).join(`src="${dataUrl}"`);
+  }
+  const literal = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return html.replace(new RegExp(`<img\\b[^>]*${literal}[^>]*>`, 'gi'), '');
 }
