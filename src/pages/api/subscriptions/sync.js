@@ -11,7 +11,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { getStripe, getPlanFromPriceId } from '../../../lib/stripe/stripeService.js';
 import prisma from '../../../lib/prisma.js';
-import { scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
+import { periodToStore, scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
 import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
 
 export default createHandler({
@@ -117,14 +117,17 @@ export default createHandler({
     });
   }
 
-  // Handle period dates - use current date as fallback if not available
-  const now = new Date();
-  const currentPeriodStart = stripeSubscription.current_period_start
-    ? new Date(stripeSubscription.current_period_start * 1000)
-    : now;
-  const currentPeriodEnd = stripeSubscription.current_period_end
-    ? new Date(stripeSubscription.current_period_end * 1000)
-    : new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // Default to 30 days from now
+  // The billing period as Stripe gives it. A date Stripe does not give is never made up:
+  // what is stored stays, and the answer says so.
+  const periodDates = periodToStore(stripeSubscription);
+  const periodComplete = Boolean(periodDates.currentPeriodStart && periodDates.currentPeriodEnd);
+
+  if (!existingSubscription && !periodComplete) {
+    return res.status(200).json({
+      success: false,
+      message: 'Stripe gave no billing period for this subscription, so it was not saved. Please try again later.'
+    });
+  }
 
   // Compute trial dates from Stripe
   const trialStart = stripeSubscription.trial_start
@@ -145,8 +148,7 @@ export default createHandler({
       stripePriceId: priceId,
       planId: plan.planId,
       status: stripeSubscription.status,
-      currentPeriodStart,
-      currentPeriodEnd,
+      ...periodDates,
       cancelAt: scheduledCancellation(stripeSubscription),
       trialStart,
       trialEnd
@@ -158,8 +160,7 @@ export default createHandler({
       stripePriceId: priceId,
       planId: plan.planId,
       status: stripeSubscription.status,
-      currentPeriodStart,
-      currentPeriodEnd,
+      ...periodDates,
       cancelAt: scheduledCancellation(stripeSubscription),
       trialStart,
       trialEnd
@@ -174,6 +175,9 @@ export default createHandler({
 
     return res.status(200).json({
       success: true,
+      ...(!periodComplete && {
+        message: 'Stripe gave no complete billing period, so the stored dates were kept.'
+      }),
       subscription: {
         planId: dbSubscription.planId,
         status: dbSubscription.status,
