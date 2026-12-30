@@ -25,9 +25,9 @@ yarn add resend
 ```
 
 ### Step 2: Environment Configuration
-The Resend API key has been added to your `.env.local` file:
+Set your own Resend API key in `.env.local` for local work, and in the host's environment variables for the live app. Never write the value in a file that is committed:
 ```env
-RESEND_API_KEY=re_FuWEsP4t_57FGZEkUyxct65xaqCYXvQGG
+RESEND_API_KEY=re_your_key_here
 ```
 
 ## 🔧 How It Works
@@ -40,16 +40,19 @@ RESEND_API_KEY=re_FuWEsP4t_57FGZEkUyxct65xaqCYXvQGG
 5. Click "Send Email" to dispatch emails
 
 ### 2. **API Endpoint**
-- **Path**: `/api/email/send-credentials`
+- **Path**: `/api/email/send-credentials-batch`
 - **Method**: `POST`
 - **Body**:
   ```json
   {
-    "participants": [/* participant objects with toolAccesses */],
-    "credentials": [/* selected credential types */],
+    "participants": [{ "id": 12, "participant": { "id": "participant id" } }],
+    "credentials": [{ "tool": "Tool name", "toolType": "Tool type" }],
+    "projectId": 34,
     "projectName": "Project Name"
   }
   ```
+- The request only names the people. Their address, name and stored credentials are read from the database, for the signed-in organisation.
+- With a `projectId`, only people enrolled in that project are emailed, and the project title and the reply address (the project's instructor) come from the project's records.
 
 ### 3. **Email Template Features**
 - **Professional Design**: Modern, responsive HTML template
@@ -92,7 +95,8 @@ Your access credentials for the training tools have been prepared:
 - Real-time credential counting
 - Loading states during email sending
 
-### **API Handler** (`src/pages/api/email/send-credentials.js`)
+### **API Handler** (`src/pages/api/email/send-credentials-batch.js`)
+- Recipients and credentials read from the records (`src/lib/projects/emailRecipients.js`)
 - Individual email sending per participant
 - Credential filtering per participant
 - Error handling and retry logic
@@ -109,11 +113,10 @@ Your access credentials for the training tools have been prepared:
 
 ### **Resend Configuration**
 - Sender email: `EDWIND System <noreply@edwind.app>`
-- API key from environment variable
-- Fallback to hardcoded key if env not available
+- API key from the `RESEND_API_KEY` environment variable (required; there is no fallback)
 
 ### **Email Customization**
-You can modify the email template in `/api/email/send-credentials.js`:
+You can modify the email template in `src/lib/email/templates/credentials.js` (every inserted value is escaped; keep it that way):
 - Change sender name/email
 - Customize HTML styling
 - Add company branding
@@ -144,7 +147,7 @@ You can modify the email template in `/api/email/send-credentials.js`:
 
 ## 🚨 Important Notes
 
-1. **Resend Account**: Ensure the API key `re_FuWEsP4t_57FGZEkUyxct65xaqCYXvQGG` is valid and has sending limits
+1. **Resend Account**: Ensure your API key is valid and has sending limits
 2. **Email Limits**: Check Resend plan limits for bulk email sending
 3. **From Address**: Verify `noreply@edwind.app` is configured in Resend dashboard
 4. **Production**: Consider adding email delivery tracking for production use
