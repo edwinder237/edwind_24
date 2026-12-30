@@ -96,6 +96,8 @@ export function formatRecipientName(firstName, lastName, fallback = 'Participant
  * @returns {string} HTML for hidden unique content
  */
 export function createHiddenUniqueContent(context = '') {
+  // The context carries names and titles: it goes into the page as text
+  context = String(context ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[character]));
   const timestamp = new Date().toISOString();
   const uniqueId = Math.random().toString(36).substring(2, 15);
 

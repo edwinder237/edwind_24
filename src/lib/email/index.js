@@ -212,7 +212,7 @@ export async function sendCredentials(options) {
 
   const result = await sendEmail({
     to: cleanEmail(participant.email),
-    subject: `Your CRM 360 Access Credentials - ${recipientName}`,
+    subject: oneLine(`Your CRM 360 Access Credentials - ${recipientName}`),
     html,
     from: EMAIL_SENDERS.credentials,
     replyTo: instructorEmail,
@@ -270,7 +270,7 @@ export async function sendSurvey(options) {
 
   const result = await sendEmail({
     to: cleanEmail(participant.email),
-    subject: `Satisfaction Survey - ${projectName}`,
+    subject: oneLine(`Satisfaction Survey - ${projectName}`),
     html,
     from: organizationName ? `${organizationName} <${ADMIN_EMAIL}>` : EMAIL_SENDERS.training,
     replyTo: instructorEmail,
@@ -338,7 +338,7 @@ export async function sendModuleLink(options) {
 
   const result = await sendEmail({
     to: cleanEmail(participant.email),
-    subject: `Module Content: ${moduleTitle} - ${projectName} - ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`,
+    subject: oneLine(`Module Content: ${moduleTitle} - ${projectName} - ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`),
     html,
     from: EMAIL_SENDERS.training,
     headers

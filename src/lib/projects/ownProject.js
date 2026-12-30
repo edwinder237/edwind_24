@@ -257,3 +257,17 @@ export async function findOwnParticipants({ db, orgContext, participantIds, sele
     ...(select ? { select } : {})
   });
 }
+
+/**
+ * Text typed by the sender that is shown in an email: text only, trimmed, capped.
+ *
+ * @param {unknown} value
+ * @param {number} maxLength
+ * @returns {string|null}
+ */
+export function shortText(value, maxLength = 200) {
+  if (typeof value !== 'string') return null;
+  // line breaks, tabs and every other control character become a space
+  const text = value.replace(/[\x00-\x1f\x7f\u0085\u2028\u2029]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+  return text ? text.slice(0, maxLength) : null;
+}

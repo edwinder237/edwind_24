@@ -5,6 +5,7 @@
  */
 
 import { createHiddenUniqueContent } from '../helpers';
+import { escapeHtml, safeHttpUrl } from '../safeHtml.js';
 
 /**
  * Generate credentials email template
@@ -17,35 +18,40 @@ import { createHiddenUniqueContent } from '../helpers';
  * @returns {string} HTML email template
  */
 export function generateCredentialsTemplate({ participantName, credentials, projectName, organizationLogoUrl }) {
-  const credentialsHtml = credentials.map(credential => `
+  // Every value below is escaped; addresses are used only when they are web addresses
+  const logoUrl = safeHttpUrl(organizationLogoUrl);
+  const credentialsHtml = credentials.map(credential => {
+    const toolUrl = safeHttpUrl(credential.toolUrl);
+    return `
     <tr style="border-bottom: 1px solid #e0e0e0;">
       <td style="padding: 12px 8px; background-color: #f8f8f8;">
-        <strong>${credential.tool}</strong>
+        <strong>${escapeHtml(credential.tool)}</strong>
         <br>
-        <span style="color: #666666; font-size: 0.875rem;">${credential.toolType || 'Tool'}</span>
+        <span style="color: #666666; font-size: 0.875rem;">${escapeHtml(credential.toolType || 'Tool')}</span>
       </td>
       <td style="padding: 12px 8px;">
         <div style="margin-bottom: 4px;">
-          <strong>Username:</strong> <code style="background-color: #f8f8f8; padding: 2px 6px; font-family: monospace;">${credential.username}</code>
+          <strong>Username:</strong> <code style="background-color: #f8f8f8; padding: 2px 6px; font-family: monospace;">${escapeHtml(credential.username)}</code>
         </div>
         <div style="margin-bottom: 4px;">
-          <strong>Password:</strong> <code style="background-color: #f8f8f8; padding: 2px 6px; font-family: monospace;">${credential.accessCode}</code>
+          <strong>Password:</strong> <code style="background-color: #f8f8f8; padding: 2px 6px; font-family: monospace;">${escapeHtml(credential.accessCode)}</code>
         </div>
-        ${credential.toolUrl ? `
+        ${toolUrl ? `
           <div style="margin-top: 8px;">
-            <a href="${credential.toolUrl}" target="_blank" style="color: #333333; text-decoration: underline;">
-              ${credential.toolUrl}
+            <a href="${escapeHtml(toolUrl)}" target="_blank" style="color: #333333; text-decoration: underline;">
+              ${escapeHtml(toolUrl)}
             </a>
           </div>
         ` : ''}
         ${credential.toolDescription ? `
           <div style="margin-top: 8px; color: #666666; font-size: 0.875rem;">
-            ${credential.toolDescription}
+            ${escapeHtml(credential.toolDescription)}
           </div>
         ` : ''}
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
 
   const hiddenContent = createHiddenUniqueContent(`Credentials-${participantName}`);
 
@@ -62,9 +68,9 @@ export function generateCredentialsTemplate({ participantName, credentials, proj
       ${hiddenContent}
 
       <div style="border-bottom: 1px solid #e0e0e0; padding-bottom: 20px; margin-bottom: 30px;">
-        ${organizationLogoUrl ? `
+        ${logoUrl ? `
           <div style="margin-bottom: 20px; text-align: center;">
-            <img src="${organizationLogoUrl}" alt="Organization Logo" style="height: 50px; width: auto; max-width: 180px; object-fit: contain;">
+            <img src="${escapeHtml(logoUrl)}" alt="Organization Logo" style="height: 50px; width: auto; max-width: 180px; object-fit: contain;">
           </div>
         ` : ''}
         <h1 style="margin: 0; font-size: 24px; font-weight: normal; text-align: center;">Access Credentials</h1>
@@ -72,7 +78,7 @@ export function generateCredentialsTemplate({ participantName, credentials, proj
 
       <div style="padding: 0 0 30px 0;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-          Hello <strong>${participantName}</strong>,
+          Hello <strong>${escapeHtml(participantName)}</strong>,
         </p>
 
         <p style="color: #333333; margin-bottom: 25px;">

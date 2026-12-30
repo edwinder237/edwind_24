@@ -5,6 +5,7 @@
  */
 
 import { createHiddenUniqueContent } from '../helpers';
+import { escapeHtml, safeHttpUrl } from '../safeHtml.js';
 
 /**
  * Generate module link email template
@@ -29,6 +30,9 @@ export function generateModuleLinkTemplate({
   organizationLogoUrl
 }) {
   const hiddenContent = createHiddenUniqueContent(`Module-${participantName}-${moduleTitle}`);
+  // Every value below is escaped; addresses are used only when they are web addresses
+  const logoUrl = safeHttpUrl(organizationLogoUrl);
+  const moduleLink = safeHttpUrl(moduleUrl);
 
   return `
     <!DOCTYPE html>
@@ -43,9 +47,9 @@ export function generateModuleLinkTemplate({
       ${hiddenContent}
 
       <div style="border-bottom: 1px solid #e0e0e0; padding-bottom: 20px; margin-bottom: 30px;">
-        ${organizationLogoUrl ? `
+        ${logoUrl ? `
           <div style="margin-bottom: 20px; text-align: center;">
-            <img src="${organizationLogoUrl}" alt="Organization Logo" style="height: 50px; width: auto; max-width: 180px; object-fit: contain;">
+            <img src="${escapeHtml(logoUrl)}" alt="Organization Logo" style="height: 50px; width: auto; max-width: 180px; object-fit: contain;">
           </div>
         ` : ''}
         <h1 style="margin: 0; font-size: 24px; font-weight: normal; text-align: center;">Module Content</h1>
@@ -53,7 +57,7 @@ export function generateModuleLinkTemplate({
 
       <div style="padding: 0 0 30px 0;">
         <p style="font-size: 16px; margin-bottom: 20px;">
-          Hello <strong>${participantName}</strong>,
+          Hello <strong>${escapeHtml(participantName)}</strong>,
         </p>
 
         <p style="color: #333333; margin-bottom: 25px;">
@@ -61,17 +65,17 @@ export function generateModuleLinkTemplate({
         </p>
 
         <div style="background: #f5f5f5; padding: 20px; margin: 20px 0; border-left: 3px solid #666666;">
-          <p style="margin: 0 0 10px 0; font-size: 16px; font-weight: bold;">${eventTitle}</p>
+          <p style="margin: 0 0 10px 0; font-size: 16px; font-weight: bold;">${escapeHtml(eventTitle)}</p>
           <p style="margin: 8px 0; color: #333333;">
-            <strong>Module:</strong> ${moduleTitle}
+            <strong>Module:</strong> ${escapeHtml(moduleTitle)}
           </p>
           <p style="margin: 8px 0; color: #333333;">
-            <strong>Activity:</strong> ${activityTitle}
+            <strong>Activity:</strong> ${escapeHtml(activityTitle)}
           </p>
         </div>
 
         <div style="text-align: center; margin: 30px 0;">
-          <a href="${moduleUrl}" target="_blank" style="display: inline-block; background: #4a4a4a; color: white; text-decoration: none; padding: 12px 30px; font-weight: normal; font-size: 16px;">
+          <a href="${escapeHtml(moduleLink || '#')}" target="_blank" style="display: inline-block; background: #4a4a4a; color: white; text-decoration: none; padding: 12px 30px; font-weight: normal; font-size: 16px;">
             Access Module Content
           </a>
         </div>
@@ -89,7 +93,7 @@ export function generateModuleLinkTemplate({
           If the button above doesn't work, you can copy and paste this link into your browser:
         </p>
         <div style="background: #f8f8f8; padding: 12px; word-break: break-all; font-family: monospace; font-size: 13px; border: 1px solid #e0e0e0;">
-          ${moduleUrl}
+          ${escapeHtml(moduleLink || '')}
         </div>
       </div>
 
