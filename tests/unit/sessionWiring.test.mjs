@@ -140,25 +140,53 @@ test('a sign-in that fails lands on a page that exists and explains it', () => {
   for (const page of ['src/pages/index.js', 'src/pages/onboarding.js', 'src/pages/projects/index.js']) {
     assert.doesNotThrow(() => statSync(join(root, page)), `${page} is missing`);
   }
+  // The home page takes its notice from the one lookup that only knows listed codes.
   const home = read('src/pages/index.js');
+  assert.match(home, /const notice = getSignInNotice\(error\);/);
+  assert.ok(!/\[error\]/.test(home), 'the home page must not index an object with the value from the address');
+  const notices = read('src/utils/signInNotice.js');
   for (const code of ['account_inactive', 'authentication_failed']) {
-    assert.match(home, new RegExp(`${code}: '`), `the home page has no notice for ${code}`);
+    assert.match(notices, new RegExp(`${code}: '`), `there is no notice for ${code}`);
   }
 });
 
-test('no API route lets a shared cache keep its answer, except public pricing', () => {
+test('no answer behind sign-in can be kept by a shared cache, however the header is written', () => {
   const allowedPublic = new Set(['src/pages/api/public/plans.js']);
+  const files = [...listFiles('src/pages'), ...listFiles('src/lib'), 'next.config.js'];
 
-  for (const path of apiRoutes) {
+  const isLiteral = (text) => /^(['"`])(?:(?!\1|\$\{)[^\\]|\\.)*\1$/.test(text);
+  const unquote = (text) => text.slice(1, -1);
+  const sharedCache = /s-maxage|\bpublic\b/i;
+  const keepsOut = /\b(private|no-store|no-cache)\b/i;
+
+  for (const path of files) {
+    if (allowedPublic.has(path)) {
+      continue;
+    }
     const source = read(path);
-    const cacheHeaders = [...source.matchAll(/['"`]Cache-Control['"`]\s*,\s*(['"`])([^'"`]*)\1/gi)].map((match) => match[2]);
 
-    for (const value of cacheHeaders) {
-      if (allowedPublic.has(path)) {
-        continue;
+    // 1. Wherever a Cache-Control header is set, its value is written out in place and keeps shared caches out.
+    //    Both forms count: setHeader('Cache-Control', value) and { 'Cache-Control': value }.
+    const values = [
+      ...[...source.matchAll(/setHeader\(\s*['"`]cache-control['"`]\s*,\s*([^)]*?)\s*\)/gi)].map((match) => match[1]),
+      ...[...source.matchAll(/['"`]cache-control['"`]\s*:\s*((['"`])(?:(?!\2)[^\\\n]|\\.)*\2|[^,}\n]+)/gi)].map((match) => match[1].trim())
+    ];
+    for (const value of values) {
+      assert.ok(isLiteral(value), `${path} sets Cache-Control from ${value}: write the value out in place so it can be checked`);
+      assert.ok(!sharedCache.test(unquote(value)), `${path} sends "${unquote(value)}": no shared caching behind sign-in`);
+      if (/max-age=(?!0\b)/i.test(unquote(value))) {
+        assert.match(unquote(value), keepsOut, `${path} sends "${unquote(value)}": a kept answer must be private`);
       }
-      assert.match(value, /\bprivate\b/, `${path} sends "${value}": answers behind sign-in must be private`);
-      assert.ok(!/s-maxage|\bpublic\b/.test(value), `${path} sends "${value}": no shared caching behind sign-in`);
+    }
+
+    // 2. No text anywhere in the file reads like a shared-cache instruction, so one cannot be held in a variable.
+    for (const [literal] of source.matchAll(/(['"`])(?:(?!\1)[^\\\n]|\\.)*\1/g)) {
+      const text = unquote(literal);
+      assert.ok(!/s-maxage/i.test(text), `${path} holds "${text}": no shared caching behind sign-in`);
+      assert.ok(!(/\bpublic\b/i.test(text) && /max-age|immutable|revalidate/i.test(text)), `${path} holds "${text}": no shared caching behind sign-in`);
     }
   }
+
+  // The allowed route really is the public pricing answer, and still says so.
+  assert.match(read('src/pages/api/public/plans.js'), /scope: 'public'/);
 });

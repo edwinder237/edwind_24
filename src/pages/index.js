@@ -8,12 +8,7 @@ import CloseIcon from '@ant-design/icons/CloseOutlined';
 // project import
 import Layout from 'layout';
 import Landing from 'sections/landing';
-
-// Notices shown when a sign-in ends here with ?error=...
-const ERROR_NOTICES = {
-  account_inactive: 'Your account has been deactivated. Please contact your administrator.',
-  authentication_failed: 'We could not sign you in. Please try again.'
-};
+import { getSignInNotice } from 'utils/signInNotice';
 
 // ==============================|| HOME PAGE - ROOT ||============================== //
 
@@ -21,7 +16,8 @@ const HomePage = () => {
   const router = useRouter();
   const { error } = router.query;
   const [showError, setShowError] = useState(true);
-  const notice = ERROR_NOTICES[error];
+  // A notice only for the codes the app knows; anything else in the address shows nothing
+  const notice = getSignInNotice(error);
 
   // Handle dismissing the error alert
   const handleDismissError = () => {
