@@ -21,7 +21,7 @@ export default createHandler({
     const subOrganizationIds = readSubOrganizationIds(req.orgContext);
     const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
 
-    // Get participant's enrolled courses in the project
+    // The person must be enrolled in the project
     const participant = await prisma.project_participants.findFirst({
       where: {
         projectId: project.id,
@@ -30,14 +30,7 @@ export default createHandler({
           not: 'removed'
         }
       },
-      include: {
-        courses_enrollee_progress: {
-          where: { course: ownCourse },
-          include: {
-            course: true
-          }
-        }
-      }
+      select: { id: true }
     });
 
     if (!participant) {

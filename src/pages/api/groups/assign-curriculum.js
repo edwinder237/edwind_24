@@ -2,7 +2,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireGroup } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -20,11 +20,14 @@ export default createHandler({
     // The group must belong to a project of the caller's organization
     const group = await requireGroup(req, groupId, { include: { project: true } });
 
-    // The curriculum must be one of the caller's organization
+    // The curriculum must be one of the caller's organization and one of the project's,
+    // which is what the screen offers
     const wantedCurriculumId = toRecordId(curriculumId);
     const curriculum = wantedCurriculumId === null
       ? null
-      : await scopedFindFirst(req.orgContext, 'curriculums', { where: { id: wantedCurriculumId } });
+      : await scopedFindFirst(req.orgContext, 'curriculums', {
+          where: { id: wantedCurriculumId, project_curriculums: { some: { projectId: group.projectId } } }
+        });
 
     if (!curriculum) {
       return res.status(404).json({ error: 'Curriculum not found' });
@@ -71,6 +74,8 @@ export default createHandler({
               title: true,
               description: true,
               curriculum_courses: {
+                // Only courses of the caller's organization
+                where: { course: { sub_organizationId: { in: readSubOrganizationIds(req.orgContext) } } },
                 include: {
                   course: {
                     select: {

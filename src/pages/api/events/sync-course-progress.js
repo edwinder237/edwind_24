@@ -1,6 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
+import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 /**
  * API endpoint to force-sync course progress for an event
@@ -47,8 +48,8 @@ export default createHandler({
       }
     });
 
-
-    if (!event.course) {
+    // A course of another organization, named by an older event, counts as no course
+    if (!event.course || !ownsRecord(event.course.sub_organizationId, readSubOrganizationIds(req.orgContext))) {
       return res.status(400).json({ error: 'Event has no linked course' });
     }
 

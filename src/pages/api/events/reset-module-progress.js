@@ -18,7 +18,7 @@ export default createHandler({
     // The event must belong to a project of the caller's organization,
     // and the module must be one of the course that event delivers
     const event = await requireEvent(req, eventId, { select: { id: true, courseId: true } });
-    const module = await requireModuleOfEvent(event, moduleId, { select: { id: true } });
+    const module = await requireModuleOfEvent(req, event, moduleId, { select: { id: true } });
 
     // Delete module progress for this event and module
     await prisma.event_module_progress.deleteMany({

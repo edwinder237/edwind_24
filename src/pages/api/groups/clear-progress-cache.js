@@ -1,4 +1,4 @@
-const { clearProgressCacheForProject } = require('../../../utils/progressCache');
+import { clearProgressCacheForProject } from '../../../utils/progressCache';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 

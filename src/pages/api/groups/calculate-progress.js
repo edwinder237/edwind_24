@@ -1,7 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireGroup } from '../../../lib/api/orgGuards.js';
-const { getProgressCache, getCacheDuration } = require('../../../utils/progressCache');
+import { getProgressCache, getCacheDuration } from '../../../utils/progressCache';
 
 // Use shared cache instance
 const progressCache = getProgressCache();

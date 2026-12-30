@@ -39,7 +39,7 @@ export default createHandler({
         }
       }
     });
-    const module = await requireModuleOfEvent(event, moduleId, { select: { id: true } });
+    const module = await requireModuleOfEvent(req, event, moduleId, { select: { id: true } });
 
     // Only activities of that module are marked; anything else in the list is left out
     const requestedActivityIds = Array.isArray(activities)

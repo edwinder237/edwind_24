@@ -12,9 +12,20 @@ export default createHandler({
   }
 });
 
-// GET - Fetch participant-only checklist items for a specific participant
+// The person's enrolments in projects of the caller's organization: the one in the project
+// named, or all of them when no project is named. Null when the project id is not an id.
+function enrolmentWhere(person, projectId, ownProject) {
+  if (projectId === undefined || projectId === null || projectId === '') {
+    return { ...person, project: ownProject };
+  }
+  const id = toRecordId(projectId);
+  return id === null ? null : { ...person, projectId: id, project: ownProject };
+}
+
+// GET - Fetch participant-only checklist items for a specific participant.
+// With projectId: what that project asks of them. Without: all their projects in the organization.
 async function getParticipantChecklistItems(req, res) {
-  const { participantId } = req.query;
+  const { participantId, projectId } = req.query;
 
   if (!participantId) {
     return res.status(400).json({ message: 'Participant ID is required' });
@@ -28,26 +39,34 @@ async function getParticipantChecklistItems(req, res) {
   const ownProject = { sub_organizationId: { in: subOrganizationIds } };
   const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
 
+  const where = enrolmentWhere({ participant: { id: String(participantId) } }, projectId, ownProject);
+  if (!where) {
+    return res.status(400).json({ message: 'Project ID is not valid' });
+  }
+
   try {
-    // The person's enrolment in a project of the caller's organization
-    const projectParticipant = await prisma.project_participants.findFirst({
-      where: { participant: { id: String(participantId) }, project: ownProject },
+    const enrolments = await prisma.project_participants.findMany({
+      where,
       select: { id: true, projectId: true }
     });
 
-    if (!projectParticipant) {
+    if (enrolments.length === 0) {
       return res.status(404).json({ message: 'Project participant not found' });
     }
 
+    const enrolmentIds = enrolments.map(enrolment => enrolment.id);
+
     const [enrolledCourses, eventCourses] = await Promise.all([
       prisma.courses_enrollee_progress.findMany({
-        where: { enrollee: { id: projectParticipant.id } },
+        where: { enrolleeId: { in: enrolmentIds } },
         select: { courseId: true }
       }),
       prisma.events.findMany({
         where: {
-          event_attendees: { some: { enrolleeId: projectParticipant.id } },
-          project: ownProject,
+          OR: enrolments.map(enrolment => ({
+            projectId: enrolment.projectId,
+            event_attendees: { some: { enrolleeId: enrolment.id } }
+          })),
           courseId: { not: null }
         },
         select: { courseId: true }
@@ -74,9 +93,13 @@ async function getParticipantChecklistItems(req, res) {
         module: { select: { id: true, title: true } },
         participant_progress: {
           where: {
-            participantId: projectParticipant.id,
-            projectId: projectParticipant.projectId
+            OR: enrolments.map(enrolment => ({
+              projectId: enrolment.projectId,
+              participantId: enrolment.id
+            }))
           },
+          // Over several projects, a mark that is set comes first
+          orderBy: { completed: 'desc' },
           select: { id: true, completed: true, completedAt: true, completedBy: true, notes: true }
         }
       },
@@ -131,7 +154,7 @@ async function getParticipantChecklistItems(req, res) {
 }
 
 async function updateParticipantChecklistProgress(req, res) {
-  const { participantId, checklistItemId, completed, notes } = req.body;
+  const { participantId, checklistItemId, completed, notes, projectId } = req.body;
 
   if (!participantId || !checklistItemId || typeof completed !== 'boolean') {
     return res.status(400).json({ message: 'participantId, checklistItemId, and completed status are required' });
@@ -145,14 +168,22 @@ async function updateParticipantChecklistProgress(req, res) {
   const ownProject = { sub_organizationId: { in: subOrganizationIds } };
   const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
 
+  // The enrolment must be in a project of the caller's organization, and in the project named
+  // if there is one. A number is the enrolment's own id; anything else is the person's id.
+  const enrolmentId = toRecordId(participantId);
+  const where = enrolmentWhere(
+    enrolmentId !== null ? { id: enrolmentId } : { participant: { id: String(participantId) } },
+    projectId,
+    ownProject
+  );
+  if (!where) {
+    return res.status(400).json({ message: 'Project ID is not valid' });
+  }
+
   try {
-    // The enrolment must be in a project of the caller's organization.
-    // A number is the enrolment's own id; anything else is the person's id.
-    const enrolmentId = toRecordId(participantId);
     const projectParticipant = await prisma.project_participants.findFirst({
-      where: enrolmentId !== null
-        ? { id: enrolmentId, project: ownProject }
-        : { participant: { id: String(participantId) }, project: ownProject },
+      where,
+      orderBy: { id: 'asc' },
       select: { id: true, projectId: true }
     });
 

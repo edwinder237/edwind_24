@@ -1,6 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { ownsRecord, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -44,7 +44,8 @@ export default createHandler({
           select: {
             id: true,
             title: true,
-            summary: true
+            summary: true,
+            sub_organizationId: true
           }
         },
         event_attendees: {
@@ -81,6 +82,12 @@ export default createHandler({
       }
     });
 
+    // A course of another organization, named by an older event, is not shown
+    const courseOf = ({ course }) => {
+      if (!course || !ownsRecord(course.sub_organizationId, subOrganizationIds)) return null;
+      return { id: course.id, title: course.title, summary: course.summary };
+    };
+
     // Transform events to FullCalendar format
     const transformedEvents = events.map(event => ({
       id: event.id,
@@ -98,7 +105,7 @@ export default createHandler({
       extendedProps: {
         ...event.extendedProps,
         project: event.project,
-        course: event.course,
+        course: courseOf(event),
         attendeeCount: event.event_attendees?.length || 0,
         groupCount: event.event_groups?.length || 0,
         groups: event.event_groups?.map(eg => eg.groups) || []

@@ -1,6 +1,7 @@
 import prisma from "../../../../lib/prisma";
 import { createHandler } from '../../../../lib/api/createHandler';
 import { requireEvent } from '../../../../lib/api/orgGuards.js';
+import { ownsRecord, readSubOrganizationIds } from '../../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -27,6 +28,7 @@ export default createHandler({
             id: true,
             title: true,
             summary: true,
+            sub_organizationId: true,
             course_participant_roles: {
               select:{
                 role:{
@@ -60,6 +62,7 @@ export default createHandler({
                     firstName: true,
                     lastName: true,
                     email: true,
+                    sub_organization: true,
                     role:{
                       select:{
                         id:true,
@@ -99,6 +102,21 @@ export default createHandler({
       },
     });
 
-    return res.status(200).json({ success: true, event });
+    // Shown only when they are the caller's organization's: the course (an older event can name
+    // another organization's) and an attendee's role (it belongs to the person's own record).
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+    const { sub_organizationId: courseOwner, ...course } = event.course || {};
+    const answer = {
+      ...event,
+      course: event.course && ownsRecord(courseOwner, subOrganizationIds) ? course : null,
+      event_attendees: event.event_attendees.map((attendee) => {
+        if (!attendee.enrollee?.participant) return attendee;
+        const { sub_organization: personOwner, ...person } = attendee.enrollee.participant;
+        const role = ownsRecord(personOwner, subOrganizationIds) ? person.role : null;
+        return { ...attendee, enrollee: { ...attendee.enrollee, participant: { ...person, role } } };
+      })
+    };
+
+    return res.status(200).json({ success: true, event: answer });
   }
 });

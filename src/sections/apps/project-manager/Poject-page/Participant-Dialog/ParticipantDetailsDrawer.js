@@ -137,12 +137,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   // CQRS: RTK Query mutation for updating participant checklist
   const [updateParticipantProgress] = useUpdateParticipantChecklistProgressMutation();
 
-  const fetchChecklistItems = async (participantId) => {
-    if (!participantId) return;
+  // The checklist of the project the drawer is open in
+  const fetchChecklistItems = async (participantId, projectId) => {
+    if (!participantId || !projectId) return;
     
     setChecklistLoading(true);
     try {
-      const response = await fetch(`/api/participants/checklist-items?participantId=${participantId}`);
+      const response = await fetch(`/api/participants/checklist-items?participantId=${participantId}&projectId=${projectId}`);
       
       if (response.ok) {
         const data = await response.json();
@@ -193,7 +194,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         participantId: participant.id,
         checklistItemId: itemId,
         completed: !currentStatus,
-        projectId: singleProject?.id // Required for tag invalidation
+        projectId: singleProject?.id // The project the mark is for, and required for tag invalidation
       }).unwrap();
 
       if (result.success) {
@@ -358,9 +359,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
 
   useEffect(() => {
     if (participant?.id && activeTab === 3) {
-      fetchChecklistItems(participant.id);
+      fetchChecklistItems(participant.id, projectId);
     }
-  }, [participant?.id, activeTab]);
+  }, [participant?.id, projectId, activeTab]);
 
   // Fetch learning activities when drawer opens and learning progress tab is active
   useEffect(() => {
