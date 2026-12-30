@@ -67,7 +67,12 @@ export function decrypt(encryptedText) {
   const authTag = Buffer.from(parts[1], 'base64');
   const ciphertext = parts[2];
 
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+  // encrypt() always writes a 16-byte tag; a shorter one would weaken the check
+  if (authTag.length !== AUTH_TAG_LENGTH) {
+    throw new Error('Invalid encrypted text format');
+  }
+
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });
   decipher.setAuthTag(authTag);
 
   let decrypted = decipher.update(ciphertext, 'base64', 'utf8');
