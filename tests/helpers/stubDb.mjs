@@ -98,6 +98,11 @@ export function model(rows, { log } = {}) {
       rows.push(row);
       return { ...row };
     },
+    createMany: async (args) => {
+      record('createMany', args);
+      for (const data of args.data) rows.push({ id: rows.length + 1000, ...data });
+      return { count: args.data.length };
+    },
     updateMany: async (args) => {
       record('updateMany', args);
       const hit = rows.filter((r) => matches(r, args.where));

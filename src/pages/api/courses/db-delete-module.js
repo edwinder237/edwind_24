@@ -53,9 +53,11 @@ export default createHandler({
         where: { moduleId: moduleId },
       });
 
-      // Delete course checklist items related to this module
+      // Delete this course's checklist items related to this module. Items of
+      // other courses (e.g. copies) pointing at it are kept; the database
+      // clears their module when the module is deleted.
       await tx.course_checklist_items.deleteMany({
-        where: { moduleId: moduleId },
+        where: { moduleId: moduleId, courseId },
       });
 
       // Finally delete the module itself
