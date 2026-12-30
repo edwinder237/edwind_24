@@ -6,6 +6,7 @@
  */
 
 import * as cache from './cache.js';
+import { getVerifiedUserId } from './sessionIdentity.js';
 import { buildUserClaims, rebuildClaimsFromWorkOS, syncMembershipsToDatabase } from './claimsBuilder.js';
 import {
   getClaimsKey,
@@ -148,7 +149,7 @@ export async function refreshClaimsIfNeeded(claims, workosClient) {
  * @returns {Promise<UserClaims|null>} User claims or null
  */
 export async function getClaimsFromRequest(req, workosClient) {
-  const workosUserId = req.cookies.workos_user_id;
+  const workosUserId = getVerifiedUserId(req);
 
   if (!workosUserId) {
     return null;

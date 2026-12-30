@@ -11,6 +11,7 @@ import { encrypt, decrypt } from './encryption.js';
 import { mapToGoogleEvent, mapToMicrosoftEvent } from './eventMapper.js';
 import * as googleService from './googleCalendarService.js';
 import * as microsoftService from './microsoftCalendarService.js';
+import { hasAuthError, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
 import { PROJECT_STATUS } from '../../constants/index.js';
 
 /**
@@ -205,70 +206,35 @@ async function handleDelete(integration, eventId, accessToken, provider, calenda
   }).catch(() => {}); // May already be deleted via cascade
 }
 
-/** Auth errors that mean the integration needs to be reconnected */
-const AUTH_ERRORS = ['invalid_grant', 'invalid_client', 'unauthorized_client', 'access_denied', 'interaction_required'];
-
-/**
- * Check if an integration has a known auth error that requires reconnection
- */
-function hasAuthError(integration) {
-  if (!integration.lastSyncError) return false;
-  return AUTH_ERRORS.some(err => integration.lastSyncError.includes(err));
-}
+/** Token refresh with the real database and providers (logic in tokenRefresh.js) */
+const tokenDeps = {
+  encrypt,
+  decrypt,
+  refresh: (provider, refreshToken) =>
+    provider === 'google'
+      ? googleService.refreshAccessToken(refreshToken)
+      : microsoftService.refreshAccessToken(refreshToken),
+  // Save only if no other sync has stored a newer refresh token meanwhile
+  saveIfUnchanged: async (id, previousEncryptedRefreshToken, data) => {
+    const { count } = await prisma.calendar_integrations.updateMany({
+      where: { id, refreshToken: previousEncryptedRefreshToken },
+      data,
+    });
+    return count === 1;
+  },
+  markAuthError: (id, message) =>
+    prisma.calendar_integrations
+      .update({ where: { id }, data: { lastSyncError: message } })
+      .catch(() => {}),
+};
 
 /**
  * Get a valid access token for an integration, refreshing if expired
  * @param {Object} integration - calendar_integrations record
  * @returns {Promise<string>} Valid access token
  */
-async function getValidAccessToken(integration) {
-  const accessToken = decrypt(integration.accessToken);
-  const refreshToken = integration.refreshToken ? decrypt(integration.refreshToken) : null;
-
-  // Check if token is expired (with 5 minute buffer)
-  const isExpired = integration.tokenExpiresAt && new Date(integration.tokenExpiresAt) < new Date(Date.now() + 5 * 60 * 1000);
-
-  if (!isExpired) {
-    return accessToken;
-  }
-
-  if (!refreshToken) {
-    throw new Error(`${integration.provider} access token expired and no refresh token available. Please reconnect.`);
-  }
-
-  // Refresh the token
-  let newTokens;
-  try {
-    if (integration.provider === 'google') {
-      newTokens = await googleService.refreshAccessToken(refreshToken);
-    } else {
-      newTokens = await microsoftService.refreshAccessToken(refreshToken);
-    }
-  } catch (error) {
-    const errorMsg = error.message || String(error);
-    const isAuthError = AUTH_ERRORS.some(err => errorMsg.includes(err));
-    if (isAuthError) {
-      // Mark integration with the auth error so future syncs skip it
-      await prisma.calendar_integrations.update({
-        where: { id: integration.id },
-        data: { lastSyncError: errorMsg },
-      }).catch(() => {});
-      throw new Error(`${integration.provider} authorization expired. Please reconnect your calendar.`);
-    }
-    throw error;
-  }
-
-  // Update stored tokens
-  await prisma.calendar_integrations.update({
-    where: { id: integration.id },
-    data: {
-      accessToken: encrypt(newTokens.access_token),
-      ...(newTokens.refresh_token && { refreshToken: encrypt(newTokens.refresh_token) }),
-      tokenExpiresAt: new Date(newTokens.expiry_date),
-    },
-  });
-
-  return newTokens.access_token;
+function getValidAccessToken(integration) {
+  return getValidAccessTokenWith(integration, tokenDeps);
 }
 
 /**
@@ -326,6 +292,8 @@ export async function syncAllProjectEvents(userId, projectId, { futureOnly = tru
 
   for (const event of events) {
     for (const integration of validIntegrations) {
+      // Stop at the first refused refresh instead of retrying for every event
+      if (hasAuthError(integration)) continue;
       try {
         const existingMapping = event.calendar_event_mappings.find(
           m => m.integrationId === integration.id

@@ -35,7 +35,7 @@ export default createHandler({
 
     // Set appropriate headers
     res.setHeader('Content-Type', contentType || 'image/jpeg');
-    res.setHeader('Cache-Control', 'public, max-age=86400'); // Cache for 24 hours
+    res.setHeader('Cache-Control', 'private, max-age=86400'); // The signed-in browser keeps it for 24 hours; shared caches do not
 
     return res.send(Buffer.from(buffer));
   }

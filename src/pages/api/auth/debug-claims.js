@@ -2,6 +2,7 @@ import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { getClaimsFromRequest } from '../../../lib/auth/claimsManager';
 import { getStatus } from '../../../lib/auth/cache';
+import { getSessionPermissions } from '../../../lib/auth/sessionIdentity.js';
 import prisma from '../../../lib/prisma';
 
 let workos;
@@ -58,20 +59,9 @@ export default createHandler({
     const organizationName = primaryMembership?.organizationName || primaryMembership?.organization?.name || 'Unknown Organization';
     const primaryRole = primaryMembership?.role?.slug || primaryMembership?.role || 'User';
 
-    let jwtPermissions = [];
-    let jwtSource = 'none';
-    if (req.cookies.workos_access_token) {
-      try {
-        const accessToken = req.cookies.workos_access_token;
-        const tokenParts = accessToken.split('.');
-        if (tokenParts.length === 3) {
-          const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
-          jwtPermissions = payload.permissions || [];
-          jwtSource = 'jwt';
-        }
-      } catch (jwtError) {
-      }
-    }
+    // Permissions WorkOS granted at sign-in, carried by the verified session
+    const jwtPermissions = getSessionPermissions(req);
+    const jwtSource = jwtPermissions.length > 0 ? 'jwt' : 'none';
 
     const response = {
       authenticated: true,

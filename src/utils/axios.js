@@ -16,6 +16,26 @@ function getCookie(name) {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
+// Only reads are retried. A create or change that timed out or got a 5xx may
+// already have been saved by the server, so sending it again could save it twice.
+const RETRYABLE_METHODS = ['GET', 'HEAD', 'OPTIONS'];
+
+export function shouldRetry(error) {
+  const config = error?.config;
+  if (!config) return false;
+  const method = (config.method || 'get').toUpperCase();
+  if (!RETRYABLE_METHODS.includes(method)) return false;
+  if ((config.retryCount || 0) >= (config.maxRetries || 0)) return false;
+  return (
+    error.code === 'ECONNABORTED' ||
+    error.code === 'ETIMEDOUT' ||
+    error.code === 'ENOTFOUND' ||
+    error.code === 'ECONNRESET' ||
+    !error.response ||
+    (error.response.status >= 500 && error.response.status < 600)
+  );
+}
+
 // Request interceptor to add retry logic, CSRF token, and AbortController support
 axiosServices.interceptors.request.use(
   (config) => {
@@ -47,17 +67,8 @@ axiosServices.interceptors.response.use(
   async (error) => {
     const config = error.config;
 
-    // Check if it's a timeout or network error and we haven't exceeded max retries
-    if (
-      config &&
-      config.retryCount < config.maxRetries &&
-      (error.code === 'ECONNABORTED' ||
-       error.code === 'ETIMEDOUT' ||
-       error.code === 'ENOTFOUND' ||
-       error.code === 'ECONNRESET' ||
-       !error.response ||
-       (error.response?.status >= 500 && error.response?.status < 600))
-    ) {
+    // Retry reads only, on a timeout, network error or 5xx, up to maxRetries
+    if (shouldRetry(error)) {
       config.retryCount += 1;
 
       // Exponential backoff: wait longer for each retry
