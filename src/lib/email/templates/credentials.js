@@ -4,7 +4,7 @@
  * Template for sending tool access credentials to participants
  */
 
-import { createHiddenUniqueContent } from '../helpers';
+import { createHiddenUniqueContent } from '../hiddenContent.js';
 import { escapeHtml, safeHttpUrl } from '../safeHtml.js';
 
 /**
