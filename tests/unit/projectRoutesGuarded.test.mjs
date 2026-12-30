@@ -19,7 +19,17 @@ const GUARDED = [
   'checklist-participant-progress.js',
   'training-report-data.js',
   'db-delete-many-project_participant.js',
-  'move-participant-between-events.js'
+  'move-participant-between-events.js',
+  'available-roles.js',
+  'db-count-enrollee.js',
+  'fetch-project-settings.js',
+  'update-project-settings.js',
+  'import-curriculum-schedule.js',
+  '[projectId]/topics.js',
+  '[projectId]/topics/[topicId].js',
+  'db-create-multiple-participants.js',
+  'import-agenda.js',
+  'checklist-progress.js'
 ];
 
 // What counts as an organization check: a route guard, a scoped helper, or the caller's
@@ -38,14 +48,24 @@ function withoutComments(source) {
     .join('\n');
 }
 
-// The handler of each HTTP method in a createHandler({...}) call.
+// The handler of each HTTP method in a createHandler({...}) call. A method is written either
+// in place (`GET: async (req, res) => { ... }`) or by name (`GET: handleGet`); for a name,
+// the body is the function of that name.
 function methodSections(source) {
   const marks = [...source.matchAll(/^  (GET|POST|PUT|DELETE|PATCH): /gm)];
   assert.ok(marks.length > 0, 'the route has method handlers');
-  return marks.map((mark, index) => ({
-    method: mark[1],
-    body: source.slice(mark.index, index + 1 < marks.length ? marks[index + 1].index : source.length)
-  }));
+  return marks.map((mark, index) => {
+    const inPlace = source.slice(mark.index, index + 1 < marks.length ? marks[index + 1].index : source.length);
+    const named = /^  (?:GET|POST|PUT|DELETE|PATCH): ([A-Za-z_]\w*),?\s*$/m.exec(inPlace.split('\n')[0]);
+    if (!named) {
+      return { method: mark[1], body: inPlace };
+    }
+    const start = source.search(new RegExp(`^(?:async )?function ${named[1]}\\(`, 'm'));
+    assert.ok(start >= 0, `the handler ${named[1]} is a function in the same file`);
+    const rest = source.slice(start + 1);
+    const end = rest.search(/^(?:async )?function |^export default /m);
+    return { method: mark[1], body: source.slice(start, end === -1 ? source.length : start + 1 + end) };
+  });
 }
 
 function check(file, source) {
@@ -74,10 +94,17 @@ test('every method of the moved project routes checks the organization before it
   assert.deepEqual(problems, []);
 });
 
-test('the moved routes no longer turn a request\'s project id into a number by themselves', () => {
+test('a route that uses the project guard takes the project id from it, not from the request again', () => {
+  let checked = 0;
   for (const file of GUARDED) {
-    assert.doesNotMatch(withoutComments(read(file)), /parseInt\(\s*(req\.(query|body)\.)?projectId\b/, `${file}: the project id comes from the guard`);
+    const source = withoutComments(read(file));
+    if (!/\brequireProject\(/.test(source)) {
+      continue; // looks its project up through a scoped helper instead
+    }
+    assert.doesNotMatch(source, /parseInt\(\s*(req\.(query|body)\.)?projectId\b/, `${file}: the project id comes from the guard`);
+    checked += 1;
   }
+  assert.ok(checked >= 10, `routes on the project guard (${checked})`);
 });
 
 test('the check itself can tell a guarded method from an unguarded one', () => {
@@ -111,6 +138,22 @@ test('the check itself can tell a guarded method from an unguarded one', () => {
   }
 });`;
   assert.deepEqual(check('sample.js', mixed), ['sample.js PUT: database call with no organization check']);
+
+  // Handlers given by name are followed to their function.
+  const byName = `async function handleGet(req, res) {
+  return res.json(await prisma.events.findMany({}));
+}
+
+async function handlePut(req, res) {
+  const event = await requireEvent(req, req.query.id);
+  return res.json(await prisma.events.update({ where: { id: event.id }, data: {} }));
+}
+
+export default createHandler({
+  GET: handleGet,
+  PUT: handlePut
+});`;
+  assert.deepEqual(check('sample.js', byName), ['sample.js GET: database call with no organization check']);
 
   // A guard written only in a comment does not count.
   const commented = withoutComments(guarded.replace('    const project = await requireProject(req, req.query.projectId);', '    // const project = await requireProject(req, req.query.projectId);\n    const project = { id: 1 };'));
