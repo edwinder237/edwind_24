@@ -13,9 +13,9 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       assessmentOrder,
       allowRetakes = true,
       maxAttempts,
-      scoreStrategy = 'latest',
-      createdBy = 'system' // Should get from session/auth
+      scoreStrategy = 'latest'
     } = req.body;
+    const createdBy = req.orgContext.userId;
 
     // Validation
     if (!courseId) {

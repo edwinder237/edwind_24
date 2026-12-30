@@ -6,9 +6,9 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
   const {
       scoreId,
       passed,
-      overrideReason,
-      updatedBy = 'system' // Should get from session/auth
+      overrideReason
     } = req.body;
+    const updatedBy = req.orgContext.userId;
 
     // Validation
     if (!scoreId || passed === undefined) {

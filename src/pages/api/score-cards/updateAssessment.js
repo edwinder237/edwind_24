@@ -13,9 +13,9 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
       assessmentOrder,
       allowRetakes,
       maxAttempts,
-      scoreStrategy,
-      updatedBy = 'system' // Should get from session/auth
+      scoreStrategy
     } = req.body;
+    const updatedBy = req.orgContext.userId;
 
     if (!id) {
       return res.status(400).json({

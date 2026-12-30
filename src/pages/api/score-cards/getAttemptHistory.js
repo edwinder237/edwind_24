@@ -57,8 +57,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
           select: {
             id: true,
             firstName: true,
-            lastName: true,
-            email: true
+            lastName: true
           }
         }
       },

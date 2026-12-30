@@ -1667,10 +1667,10 @@ export const projectApi = createApi({
      * Allows changing pass/fail status with reason
      */
     overrideAssessmentScore: builder.mutation({
-      query: ({ scoreId, passed, overrideReason, overriddenBy }) => ({
+      query: ({ scoreId, passed, overrideReason }) => ({
         url: 'score-cards/overrideScore',
-        method: 'POST',
-        body: { scoreId, passed, overrideReason, overriddenBy }
+        method: 'PUT',
+        body: { scoreId, passed, overrideReason }
       }),
       invalidatesTags: (_, __, { participantId }) => [
         { type: 'ParticipantScores', id: participantId },
@@ -1690,10 +1690,10 @@ export const projectApi = createApi({
      * Creates or updates project_assessment_config override
      */
     toggleAssessmentForProject: builder.mutation({
-      query: ({ projectId, courseAssessmentId, isActive, createdBy }) => ({
+      query: ({ projectId, courseAssessmentId, isActive }) => ({
         url: 'score-cards/toggleAssessmentForProject',
         method: 'POST',
-        body: { projectId, courseAssessmentId, isActive, createdBy }
+        body: { projectId, courseAssessmentId, isActive }
       }),
       invalidatesTags: (_, __, { projectId }) => [
         'Assessment',

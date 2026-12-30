@@ -6,9 +6,9 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
   const {
       projectId,
       courseAssessmentId,
-      isActive,
-      createdBy = 'system' // Should get from session/auth
+      isActive
     } = req.body;
+    const createdBy = req.orgContext.userId;
 
     // Validation
     if (!projectId || !courseAssessmentId || isActive === undefined) {

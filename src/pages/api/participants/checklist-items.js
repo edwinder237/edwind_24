@@ -171,6 +171,9 @@ async function updateParticipantChecklistProgress(req, res) {
   // The enrolment must be in a project of the caller's organization, and in the project named
   // if there is one. A number is the enrolment's own id; anything else is the person's id.
   const enrolmentId = toRecordId(participantId);
+  if (enrolmentId === null && !projectId) {
+    return res.status(400).json({ message: 'Project ID is required' });
+  }
   const where = enrolmentWhere(
     enrolmentId !== null ? { id: enrolmentId } : { participant: { id: String(participantId) } },
     projectId,
@@ -183,7 +186,6 @@ async function updateParticipantChecklistProgress(req, res) {
   try {
     const projectParticipant = await prisma.project_participants.findFirst({
       where,
-      orderBy: { id: 'asc' },
       select: { id: true, projectId: true }
     });
 

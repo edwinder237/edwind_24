@@ -7,7 +7,7 @@ import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { groupId, curriculumId, assignedBy } = req.body;
+    const { groupId, curriculumId } = req.body;
 
     // Validate required fields
     if (!groupId || !curriculumId) {
@@ -56,7 +56,7 @@ export default createHandler({
         data: {
           groupId: group.id,
           curriculumId: curriculum.id,
-          assignedBy: assignedBy || 'system',
+          assignedBy: req.orgContext.userId,
           isActive: true
         },
         include: {
