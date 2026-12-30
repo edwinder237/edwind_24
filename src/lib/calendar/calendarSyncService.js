@@ -11,7 +11,7 @@ import { encrypt, decrypt } from './encryption.js';
 import { mapToGoogleEvent, mapToMicrosoftEvent } from './eventMapper.js';
 import * as googleService from './googleCalendarService.js';
 import * as microsoftService from './microsoftCalendarService.js';
-import { hasAuthError, syncErrorToStore, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
+import { hasAuthError, recordSyncFailure, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
 import { PROJECT_STATUS } from '../../constants/index.js';
 
 /**
@@ -67,15 +67,14 @@ export async function syncEventToCalendars(eventId, action, userId, preDeleteMap
         await syncToProvider(integration, event, eventId, action, preDeleteMappings);
       } catch (error) {
         console.error(`[CALENDAR_SYNC] Failed to sync event ${eventId} to ${integration.provider}:`, error.message);
-        // Record it on the integration (users see this text). Auth errors are
-        // already recorded, conditionally, by the token refresh: not again here.
-        const lastSyncError = syncErrorToStore(error);
-        if (lastSyncError) {
-          await prisma.calendar_integrations.update({
-            where: { id: integration.id },
-            data: { lastSyncError },
-          }).catch(() => {}); // Don't fail if we can't even log the error
-        }
+        // Record it on the integration (users see this text)
+        await recordSyncFailure(integration, error, {
+          storeError: (id, lastSyncError) =>
+            prisma.calendar_integrations
+              .update({ where: { id }, data: { lastSyncError } })
+              .catch(() => {}), // Don't fail if we can't even log the error
+          markAuthError: tokenDeps.markAuthError,
+        });
       }
     }
   } catch (error) {
