@@ -252,10 +252,17 @@ function getValidAccessToken(integration) {
  * @param {Object} [options]
  * @param {boolean} [options.futureOnly=true] - Only sync events ending in the future
  */
-export async function syncAllProjectEvents(userId, projectId, { futureOnly = true, subOrganizationIds } = {}) {
-  // Only events of the caller's own organisation (throws without one)
+export async function syncAllProjectEvents(userId, projectId, { futureOnly = true, subOrganizationIds, viewAllProjects = false } = {}) {
+  // Only events of projects the caller may see (throws without an organisation)
   const SYNCABLE_STATUSES = [PROJECT_STATUS.PLANNING, PROJECT_STATUS.SCHEDULED, PROJECT_STATUS.IN_PROGRESS];
-  const whereClause = buildFullSyncWhere({ subOrganizationIds, projectId, futureOnly, syncableStatuses: SYNCABLE_STATUSES });
+  const whereClause = buildFullSyncWhere({
+    subOrganizationIds,
+    viewAllProjects,
+    createdBy: userId,
+    projectId,
+    futureOnly,
+    syncableStatuses: SYNCABLE_STATUSES,
+  });
 
   const integrations = await prisma.calendar_integrations.findMany({
     where: { userId, isActive: true },

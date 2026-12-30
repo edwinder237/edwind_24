@@ -6,6 +6,7 @@ import { getOrgSubscription } from '../../../lib/features/subscriptionService';
 import { canAccessFeature } from '../../../lib/features/featureAccess';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
+import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -23,6 +24,10 @@ export default createHandler({
     if (!project) {
       throw new NotFoundError('Project not found');
     }
+
+    // The course, support activity and room must be the organisation's own
+    const links = readEventLinks(newEvent);
+    await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
 
     // Check event_management feature access
     const subscription = await getOrgSubscription(req.orgContext.organizationId);
@@ -54,9 +59,9 @@ export default createHandler({
       meetingLink: newEvent.meetingLink || null,
       extendedProps: {},
       project: { connect: { id: parseInt(projectId) } },
-      ...(newEvent.courseId && { course: { connect: { id: parseInt(newEvent.courseId) } } }),
-      ...(newEvent.supportActivityId && { supportActivity: { connect: { id: parseInt(newEvent.supportActivityId) } } }),
-      ...(newEvent.roomId && { room: { connect: { id: parseInt(newEvent.roomId) } } })
+      ...(links.courseId && { course: { connect: { id: links.courseId } } }),
+      ...(links.supportActivityId && { supportActivity: { connect: { id: links.supportActivityId } } }),
+      ...(links.roomId && { room: { connect: { id: links.roomId } } })
     };
 
     const createdEvent = await prisma.events.create({
@@ -64,11 +69,11 @@ export default createHandler({
     });
 
     // Log audit entry if event is linked to a course
-    if (newEvent.courseId) {
+    if (links.courseId) {
       const scheduledByName = createdByName || req.orgContext.claims?.name || 'Project Manager';
 
       await createAuditLog(prisma, {
-        courseId: parseInt(newEvent.courseId),
+        courseId: links.courseId,
         entityType: 'event',
         entityId: createdEvent.id,
         actionType: 'create',

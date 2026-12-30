@@ -7,6 +7,7 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { syncAllProjectEvents } from '../../../lib/calendar/calendarSyncService';
+import { canViewAll } from '../../../lib/auth/permissionService.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
@@ -38,7 +39,11 @@ export default createHandler({
       }
       const futureOnly = syncScope !== 'all';
 
-      const result = await syncAllProjectEvents(user.id, projectId, { futureOnly, subOrganizationIds });
+      // Same rule as the project list: without it, only the caller's own projects
+      const permissions = Array.isArray(req.orgContext.permissions) ? req.orgContext.permissions : [];
+      const viewAllProjects = req.orgContext.isAdmin === true || canViewAll(permissions, 'projects');
+
+      const result = await syncAllProjectEvents(user.id, projectId, { futureOnly, subOrganizationIds, viewAllProjects });
 
       // If all integrations were skipped due to auth errors, return early with their message
       if (result.message) {
