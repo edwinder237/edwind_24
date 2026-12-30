@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireAssessment } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({ scope: 'org', DELETE: async (req, res) => {
   const { id } = req.query;
@@ -11,22 +12,14 @@ export default createHandler({ scope: 'org', DELETE: async (req, res) => {
       });
     }
 
-    // Check if assessment exists
-    const assessment = await prisma.course_assessments.findUnique({
-      where: { id: parseInt(id) },
+    // The assessment must belong to a course of the caller's organization
+    const assessment = await requireAssessment(req, id, {
       include: {
         participant_scores: {
           select: { id: true }
         }
       }
     });
-
-    if (!assessment) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found'
-      });
-    }
 
     // Check if there are any participant scores
     if (assessment.participant_scores.length > 0) {
@@ -40,7 +33,7 @@ export default createHandler({ scope: 'org', DELETE: async (req, res) => {
 
     // Delete the assessment (will cascade to configs)
     await prisma.course_assessments.delete({
-      where: { id: parseInt(id) }
+      where: { id: assessment.id }
     });
 
     res.status(200).json({
