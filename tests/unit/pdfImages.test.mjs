@@ -27,6 +27,12 @@ test('only a logo this organization uploaded to our storage is accepted', () => 
     `${LOGO_STORAGE_BASE}/other/org-a_1700000000000.png`,
     `${LOGO_STORAGE_BASE}.evil.test/organizations/org-a_1700000000000.png`,
     `${LOGO_STORAGE_BASE}@evil.test/organizations/org-a_1700000000000.png`,
+    // a foreign host exactly as long as our storage address
+    `${'https://' + 'x'.repeat(LOGO_STORAGE_BASE.length - 'https://'.length)}/organizations/org-a_1700000000000.png`,
+    // dot segments where the digits belong
+    `${LOGO_STORAGE_BASE}/organizations/org-a_../../other/secret.png`,
+    `${LOGO_STORAGE_BASE}/organizations/org-a_1/../2.png`,
+    `${LOGO_STORAGE_BASE}/organizations/org-a_..png`,
     'http://169.254.169.254/latest/meta-data/',
     'http://localhost:3000/organizations/org-a_1.png',
     'https://evil.test/organizations/org-a_1700000000000.png',
@@ -45,6 +51,9 @@ test('a small PNG, JPEG or WebP comes back as data', async () => {
   assert.deepEqual(calls, [[OWN, 'error', 'object']]);
   assert.match(await fetchImageAsData({ url: OWN, fetchImpl: async () => answer({ type: 'image/jpeg; charset=binary', bytes: JPEG }) }), /^data:image\/jpeg;base64,/);
   assert.match(await fetchImageAsData({ url: OWN, fetchImpl: async () => answer({ type: 'IMAGE/WEBP', bytes: WEBP }) }), /^data:image\/webp;base64,/);
+  // JPEGs stored under the older name
+  assert.match(await fetchImageAsData({ url: OWN, fetchImpl: async () => answer({ type: 'image/jpg', bytes: JPEG }) }), /^data:image\/jpeg;base64,/);
+  assert.equal(await fetchImageAsData({ url: OWN, fetchImpl: async () => answer({ type: 'image/jpg', bytes: PNG }) }), null);
 });
 
 test('anything unexpected gives nothing, and never throws', async () => {
@@ -74,16 +83,28 @@ test('the image address in the page is replaced by its data', () => {
   const data = `data:image/png;base64,${Buffer.from(PNG).toString('base64')}`;
   const html = `<img src="${OWN}" alt="Organization Logo"><img src="https://other.test/x.png">`;
   assert.equal(embedImage(html, OWN, data), `<img src="${data}" alt="Organization Logo"><img src="https://other.test/x.png">`);
-  assert.equal(embedImage(html, OWN, null), html);
-  assert.equal(embedImage(html, OWN, 'data:text/html;base64,PHNjcmlwdD4='), html);
-  assert.equal(embedImage(html, OWN, 'data:image/png;base64,AA"onerror="x'), html);
   assert.equal(embedImage(html, '', data), html);
+});
+
+test('without usable data the image is taken out of the page', () => {
+  const other = '<img src="https://other.test/x.png">';
+  const html = `<td><img class="logo" src="${OWN}" style="max-width: 225px" alt="Organization Logo"></td>${other}`;
+  for (const unusable of [null, undefined, '', 'data:text/html;base64,PHNjcmlwdD4=', 'data:image/png;base64,AA"onerror="x', 'data:image/svg+xml;base64,PHN2Zy8+']) {
+    const page = embedImage(html, OWN, unusable);
+    assert.equal(page, `<td></td>${other}`, String(unusable));
+    assert.ok(!page.includes(OWN));
+  }
+  // an address with characters that mean something in a pattern is matched as written
+  const odd = 'https://files.example.test/a+b(1).png?x=1&amp;y=[2]';
+  assert.equal(embedImage(`<p><img src="${odd}"></p>`, odd, null), '<p></p>');
+  assert.equal(embedImage(`<p><img src="https://files.example.test/aab(1).png"></p>`, odd, null), '<p><img src="https://files.example.test/aab(1).png"></p>');
 });
 
 test('the schedule route embeds only the organization\'s own logo, for the PDF only', () => {
   const source = readFileSync(`${root}src/pages/api/projects/trainer-schedule.js`, 'utf8');
-  assert.match(source, /const logoUrl = ownLogoAddress\(schedule\.project\.sub_organization\?\.organization\?\.logo_url, req\.orgContext\.organizationId\);/);
-  assert.match(source, /pdfHtml = embedImage\(emailHtml, escapeHtml\(logoUrl\), await fetchImageAsData\(\{ url: logoUrl \}\)\);/);
+  assert.match(source, /const pageLogo = safeHttpUrl\(schedule\.project\.sub_organization\?\.organization\?\.logo_url\);/);
+  assert.match(source, /const ownLogo = ownLogoAddress\(pageLogo, req\.orgContext\.organizationId\);/);
+  assert.match(source, /pdfHtml = embedImage\(emailHtml, escapeHtml\(pageLogo\), ownLogo \? await fetchImageAsData\(\{ url: ownLogo \}\) : null\);/);
   assert.match(source, /const pdfBuffer = await renderPdf\(pdfHtml\);/);
   assert.equal((source.match(/fetchImageAsData\(/g) || []).length, 1);
   assert.ok(!/\bfetch\(/.test(source), 'the route itself fetches nothing');
