@@ -44,7 +44,7 @@ export default createHandler({
       });
 
       if (deletedRelation.count === 0) {
-        throw new Error('Curriculum is not associated with this project');
+        throw new NotFoundError('Curriculum is not associated with this project');
       }
 
       // Remove the curriculum from all groups in this project (single optimized query)
