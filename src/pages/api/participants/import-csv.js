@@ -216,7 +216,7 @@ export default createHandler({
               console.error('Error processing participant:', participantData.email, error);
               batchErrors.push({
                 email: participantData.email,
-                error: error.message
+                error: 'This person could not be imported. Check the row and try again.'
               });
             }
           }
@@ -236,7 +236,7 @@ export default createHandler({
         batch.forEach(participantData => {
           errors.push({
             email: participantData.email,
-            error: 'Batch processing failed: ' + batchError.message
+            error: 'This group of people could not be saved. Try again.'
           });
         });
       }

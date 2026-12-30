@@ -327,8 +327,7 @@ async function handleGet(req, res) {
   } catch (error) {
     console.error('Error fetching project checklist progress:', error);
     return res.status(500).json({ 
-      message: 'Error fetching checklist progress',
-      error: error.message 
+      message: 'Error fetching checklist progress'
     });
   }
 }
@@ -447,8 +446,7 @@ async function handlePost(req, res) {
   } catch (error) {
     console.error('Error updating checklist progress:', error);
     return res.status(500).json({
-      message: 'Error updating checklist progress',
-      error: error.message
+      message: 'Error updating checklist progress'
     });
   }
 }
@@ -507,8 +505,7 @@ async function handlePut(req, res) {
   } catch (error) {
     console.error('Error updating checklist progress:', error);
     return res.status(500).json({ 
-      message: 'Error updating checklist progress',
-      error: error.message 
+      message: 'Error updating checklist progress'
     });
   }
 }
@@ -550,8 +547,7 @@ async function handleDelete(req, res) {
   } catch (error) {
     console.error('Error deleting checklist progress:', error);
     return res.status(500).json({
-      message: 'Error deleting checklist progress',
-      error: error.message
+      message: 'Error deleting checklist progress'
     });
   }
 }

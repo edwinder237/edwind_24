@@ -6,7 +6,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
-import { summarizeSessionNotes } from '../../../lib/ai/gemini';
+import { AiError, summarizeSessionNotes } from '../../../lib/ai/gemini';
 import { WorkOS } from '@workos-inc/node';
 import { logUsage, PROVIDERS, getOrgIdFromUser } from '../../../lib/usage/usageLogger';
 import { enforceResourceLimit, getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
@@ -125,7 +125,7 @@ export default createHandler({
 
       // Determine appropriate status code based on error type
       let statusCode = 500;
-      let userMessage = error.message || 'Failed to generate AI summary';
+      const userMessage = error instanceof AiError ? error.message : 'Failed to generate AI summary';
 
       // Map error messages to appropriate HTTP status codes
       if (userMessage.includes('not configured') || userMessage.includes('access denied')) {

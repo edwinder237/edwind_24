@@ -14,6 +14,7 @@ import {
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
 import { findOwnEvent, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
 
@@ -216,7 +217,7 @@ export default createHandler({
             participantId: participant.id,
             participantEmail: participantData.email,
             participantName,
-            error: emailResponse.error.message || 'Email service error',
+            ...sendFailure(emailResponse.error),
             status: 'failed'
           });
         } else {
@@ -233,7 +234,7 @@ export default createHandler({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName,
-          error: 'Email service error',
+          ...sendFailure(),
           status: 'failed'
         });
       }
@@ -257,7 +258,7 @@ export default createHandler({
         subject: oneLine(`Training Session: ${calendarEvent.title} | ${finalProjectTitle}`),
         emailType: 'calendar_invite',
         status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
-        errorMessage: r.error || null,
+        errorMessage: logText(r),
         resendEmailId: r.emailId || null,
         projectId: project.id,
         projectTitle: finalProjectTitle || null,
@@ -270,7 +271,7 @@ export default createHandler({
     res.status(200).json({
       success: successCount > 0,
       message: `Calendar invites sent to ${successCount} participant(s)`,
-      results: emailResults,
+      results: answerResults(emailResults),
       summary: {
         totalParticipants: attendeesToSend.length,
         emailsSent: successCount,

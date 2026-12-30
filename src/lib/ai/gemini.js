@@ -7,6 +7,9 @@
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
+/** An error whose message is written for the person who asked */
+export class AiError extends Error {}
+
 /**
  * Initialize Gemini AI client
  * Uses API key from environment variable
@@ -196,32 +199,32 @@ ${hasParkingLot ? '- Include parking lot insights when relevant (e.g., "Several 
 
     // Provide helpful user-friendly error messages
     if (error.message?.includes('API key') || error.message?.includes('API_KEY')) {
-      throw new Error('AI service is not configured. Please contact your administrator.');
+      throw new AiError('AI service is not configured. Please contact your administrator.');
     }
     if (error.message?.includes('quota') || error.message?.includes('QUOTA')) {
-      throw new Error('AI service quota exceeded. Please try again later.');
+      throw new AiError('AI service quota exceeded. Please try again later.');
     }
     if (error.message?.includes('404') || error.message?.includes('not found')) {
-      throw new Error('AI service is temporarily unavailable. The AI model may be updating. Please try again in a few minutes.');
+      throw new AiError('AI service is temporarily unavailable. The AI model may be updating. Please try again in a few minutes.');
     }
     if (error.message?.includes('403') || error.message?.includes('permission') || error.message?.includes('Permission')) {
-      throw new Error('AI service access denied. Please contact your administrator to verify API configuration.');
+      throw new AiError('AI service access denied. Please contact your administrator to verify API configuration.');
     }
     if (error.message?.includes('429') || error.message?.includes('rate limit') || error.message?.includes('Rate limit')) {
-      throw new Error('Too many requests. Please wait a moment and try again.');
+      throw new AiError('Too many requests. Please wait a moment and try again.');
     }
     if (error.message?.includes('500') || error.message?.includes('503') || error.message?.includes('Internal')) {
-      throw new Error('AI service is experiencing issues. Please try again in a few minutes.');
+      throw new AiError('AI service is experiencing issues. Please try again in a few minutes.');
     }
     if (error.message?.includes('timeout') || error.message?.includes('Timeout') || error.message?.includes('TIMEOUT')) {
-      throw new Error('AI request timed out. Please try again with shorter session notes.');
+      throw new AiError('AI request timed out. Please try again with shorter session notes.');
     }
     if (error.message?.includes('network') || error.message?.includes('Network') || error.message?.includes('ECONNREFUSED')) {
-      throw new Error('Unable to connect to AI service. Please check your internet connection.');
+      throw new AiError('Unable to connect to AI service. Please check your internet connection.');
     }
 
     // Generic fallback - don't expose technical details
-    throw new Error('Unable to generate summary. Please try again or contact support if the issue persists.');
+    throw new AiError('Unable to generate summary. Please try again or contact support if the issue persists.');
   }
 };
 

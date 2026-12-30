@@ -264,3 +264,21 @@ export function createSchemaDb(tables = {}) {
 export function useAsSharedClient(current) {
   globalThis.prisma = new Proxy({}, { get: (_, name) => current().db[name] });
 }
+
+/** The same database, but call number `at` fails with `error`. `counted.calls` tells how many calls there were. */
+export function failingAt(db, at, error, counted = { calls: 0 }) {
+  const call = (work) => {
+    counted.calls += 1;
+    return counted.calls === at ? Promise.reject(error) : work();
+  };
+  return new Proxy(db, {
+    get(client, name) {
+      if (name === '$transaction') {
+        return (work, options) => call(() => client.$transaction(typeof work === 'function' ? (tx) => work(failingAt(tx, at, error, counted)) : work, options));
+      }
+      const table = client[name];
+      if (table === null || typeof table !== 'object') return table;
+      return new Proxy(table, { get: (_, method) => (typeof table[method] === 'function' ? (...args) => call(() => table[method](...args)) : table[method]) });
+    }
+  });
+}

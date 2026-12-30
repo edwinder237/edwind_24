@@ -147,8 +147,7 @@ async function getParticipantChecklistItems(req, res) {
   } catch (error) {
     console.error('Error fetching participant checklist items:', error);
     return res.status(500).json({ 
-      message: 'Failed to fetch checklist items',
-      error: error.message 
+      message: 'Failed to fetch checklist items'
     });
   }
 }
@@ -320,8 +319,7 @@ async function updateParticipantChecklistProgress(req, res) {
   } catch (error) {
     console.error('Error updating participant checklist progress:', error);
     return res.status(500).json({ 
-      message: 'Failed to update checklist progress',
-      error: error.message 
+      message: 'Failed to update checklist progress'
     });
   }
 }

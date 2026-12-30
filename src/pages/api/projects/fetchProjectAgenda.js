@@ -609,8 +609,7 @@ export default createHandler({
     } catch (error) {
       console.error('Error fetching project agenda:', error);
       res.status(500).json({
-        error: 'Failed to fetch project agenda',
-        details: error.message
+        error: 'Failed to fetch project agenda'
       });
     }
   }

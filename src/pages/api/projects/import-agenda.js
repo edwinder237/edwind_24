@@ -103,7 +103,7 @@ export default createHandler({
       const job = jobStore.get(jobId);
       if (job) {
         job.status = 'failed';
-        job.error = error.message;
+        job.error = 'The import stopped because of an unexpected error. Check what is in the agenda, then import again.';
         job.completedAt = new Date().toISOString();
         jobStore.set(jobId, job);
       }
@@ -470,7 +470,7 @@ async function processImportAgenda(options) {
 
           } catch (itemError) {
             console.error(`Error processing course ${courseId}:`, itemError);
-            warnings.push(`Failed to process course "${itemInfo.title}"`);
+            warnings.push(`The course "${itemInfo.title}" could not be imported. Add it to the agenda by hand.`);
             job.processed++;
             jobStore.set(jobId, job);
           }
@@ -533,7 +533,7 @@ async function processImportAgenda(options) {
 
           } catch (itemError) {
             console.error(`Error processing support activity:`, itemError);
-            warnings.push(`Failed to process support activity "${itemInfo.title}"`);
+            warnings.push(`The support activity "${itemInfo.title}" could not be imported. Add it to the agenda by hand.`);
             job.processed++;
             jobStore.set(jobId, job);
           }
@@ -564,7 +564,7 @@ async function processImportAgenda(options) {
           }
         } catch (lunchError) {
           console.error(`Error creating lunch break for day ${planDay.dayNumber}:`, lunchError);
-          warnings.push(`Failed to create lunch break for day ${planDay.dayNumber}: ${lunchError.message}`);
+          warnings.push(`The lunch break of day ${planDay.dayNumber} could not be created. Add it to the agenda by hand.`);
         }
       }
 
@@ -581,7 +581,7 @@ async function processImportAgenda(options) {
   } catch (error) {
     console.error('Import agenda processing error:', error);
     job.status = 'failed';
-    job.error = error.message;
+    job.error = 'The import stopped because of an unexpected error. Check what is in the agenda, then import again.';
     job.completedAt = new Date().toISOString();
     jobStore.set(jobId, job);
     throw error;

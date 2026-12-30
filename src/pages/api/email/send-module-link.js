@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { sendModuleLink, isValidEmail } from '../../../lib/email';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { createHandler } from '../../../lib/api/createHandler';
 import { findOwnEvent, projectLinks, shortText } from '../../../lib/projects/ownProject';
@@ -138,7 +139,7 @@ export default createHandler({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName: `${participant.firstName} ${participant.lastName}`,
-          error: result.error?.message || 'Email service error',
+          ...sendFailure(result.error),
           status: 'failed'
         });
       }
@@ -163,7 +164,7 @@ export default createHandler({
         subject: `Module: ${moduleTitle} - ${activityTitle}`,
         emailType: 'module_link',
         status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
-        errorMessage: r.error || null,
+        errorMessage: logText(r),
         resendEmailId: r.emailId || null,
         projectId: event?.project?.id || null,
         projectTitle: event?.project?.title || null,
@@ -175,7 +176,7 @@ export default createHandler({
 
     res.status(200).json({
       message: `Module link sent to ${successCount} participant(s)`,
-      results: emailResults,
+      results: answerResults(emailResults),
       summary: {
         totalParticipants: attendeesToSend.length,
         emailsSent: successCount,
