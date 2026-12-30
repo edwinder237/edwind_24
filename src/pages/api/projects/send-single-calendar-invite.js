@@ -1,6 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { parseISO } from 'date-fns';
 import {
   isValidEmail,
   cleanEmail,
@@ -9,71 +8,41 @@ import {
 } from '../../../lib/email';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
-import { logEmail } from '../../../lib/email/emailLogger';
+import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { findOwnProject, findOwnEvent, findInviteRecipient, projectLinks } from '../../../lib/projects/ownProject';
+import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
+import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const {
-      projectId,
-      eventId,
-      participantEmail,
-      participantFirstName,
-      participantLastName,
-      projectTitle,
-      includeMeetingLink = true
-    } = req.body;
+    const { projectId, eventId, participantEmail, includeMeetingLink = true } = req.body;
 
-    // Validate required fields
-    if (!projectId || !eventId || !participantFirstName || !participantLastName) {
+    if (!projectId || !eventId) {
       return res.status(400).json({
         success: false,
-        message: 'Missing required fields: projectId, eventId, participantFirstName, participantLastName'
+        message: 'Missing required fields: projectId, eventId'
       });
     }
 
-    // Validate email format using centralized validator
-    const recipientName = formatRecipientName(participantFirstName, participantLastName);
     if (!participantEmail || !isValidEmail(participantEmail)) {
       return res.status(400).json({
         success: false,
-        message: `Invalid email address for ${recipientName}. Please ensure a valid email is configured.`,
-        field: 'participantEmail',
-        providedValue: participantEmail || '(empty)'
+        message: 'Invalid email address. Please ensure a valid email is configured.',
+        field: 'participantEmail'
       });
     }
 
-    const cleanedEmail = cleanEmail(participantEmail);
-
-    // Fetch the specific event with all related data
-    const event = await prisma.events.findUnique({
-      where: { id: parseInt(eventId) },
-      include: {
-        course: true,
-        event_groups: {
-          include: {
-            groups: true
-          }
-        },
-        event_instructors: {
-          include: {
-            instructor: true
-          }
-        }
-      }
-    });
-
-    if (!event) {
-      return res.status(404).json({ message: 'Event not found' });
-    }
-
-    // Fetch project for organization name and org ID
-    const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
-      include: {
-        sub_organization: {
-          select: { title: true, organizationId: true }
-        }
+    // The project and the event are looked up inside the signed-in organization only
+    const project = await findOwnProject({
+      db: prisma,
+      orgContext: req.orgContext,
+      projectId,
+      select: {
+        id: true,
+        title: true,
+        sub_organizationId: true,
+        sub_organization: { select: { title: true } }
       }
     });
 
@@ -81,15 +50,69 @@ export default createHandler({
       return res.status(404).json({ message: 'Project not found' });
     }
 
+    const event = await findOwnEvent({
+      db: prisma,
+      orgContext: req.orgContext,
+      eventId,
+      projectId: project.id,
+      // Groups of this project and instructors of this organization only
+      include: projectId => {
+        const links = projectLinks({ projectId, orgContext: req.orgContext });
+        return {
+          course: true,
+          event_groups: links.eventGroups,
+          event_instructors: links.eventInstructors
+        };
+      }
+    });
+
+    if (!event) {
+      return res.status(404).json({ message: 'Event not found' });
+    }
+
+    // The recipient comes from the project's records; the address in the request only finds the record
+    const recipient = await findInviteRecipient({
+      db: prisma,
+      orgContext: req.orgContext,
+      projectId: project.id,
+      eventId: event.id,
+      email: participantEmail
+    });
+
+    if (!recipient || !isValidEmail(recipient.email)) {
+      return res.status(400).json({
+        success: false,
+        message: 'This person is not a participant or an instructor of this project.',
+        field: 'participantEmail'
+      });
+    }
+
+    const cleanedEmail = cleanEmail(recipient.email);
+    const recipientName = formatRecipientName(recipient.firstName, recipient.lastName);
+
     // Check email limit
-    if (project.sub_organization?.organizationId) {
-      const limitCheck = await enforceResourceLimit(project.sub_organization.organizationId, RESOURCES.EMAILS_PER_MONTH, 1);
-      if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
+    const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, 1);
+    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
+
+    // The usage row is written before sending, so the limit holds even if this request is cut off.
+    // If it cannot be written, nothing is sent.
+    let usage;
+    try {
+      usage = await startEmailUsage({
+        action: 'send_single_calendar_invite',
+        organizationId: req.orgContext.organizationId,
+        userId: req.orgContext?.userId,
+        projectId: project.id,
+        emails: 1
+      });
+    } catch (error) {
+      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
+      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
     }
 
     // Prepare event data
-    const startDate = typeof event.start === 'string' ? parseISO(event.start) : new Date(event.start);
-    const endDate = event.end ? (typeof event.end === 'string' ? parseISO(event.end) : new Date(event.end)) : new Date(startDate.getTime() + 60 * 60 * 1000);
+    const startDate = new Date(event.start);
+    const endDate = event.end ? new Date(event.end) : new Date(startDate.getTime() + 60 * 60 * 1000);
 
     // Get group names for this event
     const groupNames = event.event_groups?.map(eg => eg.groups?.groupName).filter(Boolean) || [];
@@ -101,9 +124,7 @@ export default createHandler({
       : null;
 
     // Get meeting link
-    const meetingLink = includeMeetingLink
-      ? (event.meetingLink || event.zoomLink || null)
-      : null;
+    const meetingLink = includeMeetingLink ? safeHttpUrl(event.meetingLink) : null;
 
     // Create event description
     let description = '';
@@ -138,41 +159,41 @@ export default createHandler({
     };
 
     const organizerName = instructorName || project.sub_organization?.title || 'EDBAHN Training';
+    const projectTitle = project.title || 'Training Project';
 
     // Send calendar invite using centralized email service
     const result = await sendCalendarInvite({
       event: calendarEvent,
       recipient: {
         email: cleanedEmail,
-        firstName: participantFirstName,
-        lastName: participantLastName
+        firstName: recipient.firstName,
+        lastName: recipient.lastName
       },
-      projectTitle: projectTitle || project.title,
+      projectTitle,
       organizerName,
       groupName: groupNames.length > 0 ? groupNames.join(', ') : null
     });
 
-    // Log individual email (fire-and-forget)
-    const subOrgId = req.orgContext?.subOrganizationIds?.[0];
+    // Correct the usage row to what was really sent, then log the email (both awaited)
+    await finishEmailUsage({ id: usage.id, emailsSent: result.success ? 1 : 0 });
+
     const emailLogData = {
-      sub_organizationId: subOrgId,
+      sub_organizationId: project.sub_organizationId,
       recipientEmail: cleanedEmail,
       recipientName: recipientName,
-      recipientType: 'participant',
-      subject: `Training Session: ${calendarEvent.title} | ${projectTitle || project.title}`,
+      recipientType: recipient.type,
+      subject: oneLine(`Training Session: ${calendarEvent.title} | ${projectTitle}`),
       emailType: 'calendar_invite',
-      projectId: parseInt(projectId),
-      projectTitle: projectTitle || project.title || null,
-      eventId: parseInt(eventId),
+      projectId: project.id,
+      projectTitle,
+      eventId: event.id,
       sentByUserId: req.orgContext?.userId || null,
     };
 
     if (!result.success) {
-      console.error('Email send error:', result.error);
+      console.error('Email send error:', result.error?.code || 'unknown');
 
-      if (subOrgId) {
-        logEmail({ ...emailLogData, status: 'failed', errorMessage: result.error?.message || 'Email service error' });
-      }
+      await logEmailsNow([{ ...emailLogData, status: 'failed', errorMessage: result.error?.message || 'Email service error' }]);
 
       // Provide user-friendly error messages
       let userMessage = `Failed to send calendar invite to ${recipientName}.`;
@@ -181,8 +202,6 @@ export default createHandler({
         userMessage = `Invalid email address for ${recipientName}. Please verify the email is correct.`;
       } else if (result.error?.code === 'RATE_LIMIT_EXCEEDED') {
         userMessage = 'Too many emails sent. Please wait a moment and try again.';
-      } else if (result.error?.message) {
-        userMessage = `Email error: ${result.error.message}`;
       }
 
       return res.status(400).json({
@@ -192,9 +211,7 @@ export default createHandler({
       });
     }
 
-    if (subOrgId) {
-      logEmail({ ...emailLogData, status: 'sent', resendEmailId: result.emailId || null });
-    }
+    await logEmailsNow([{ ...emailLogData, status: 'sent', resendEmailId: result.emailId || null }]);
 
     res.status(200).json({
       success: true,

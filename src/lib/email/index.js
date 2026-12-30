@@ -71,6 +71,7 @@ import { isValidEmail, cleanEmail, validateEmailList } from './validators';
 import { sendWithRetry, sendBatch as sendBatchEmails, delay } from './rateLimiter';
 import { generateSingleEventICS, createICSAttachment } from './icsGenerator';
 import { createAntiCollapseHeaders, formatRecipientName } from './helpers';
+import { oneLine } from './safeHtml.js';
 import {
   generateEventInviteTemplate,
   generateCredentialsTemplate,
@@ -156,7 +157,7 @@ export async function sendCalendarInvite(options) {
   // Send email
   const result = await sendEmail({
     to: cleanedEmail,
-    subject: `Training Survey: ${event.title} | ${projectTitle}`,
+    subject: oneLine(`Training Survey: ${event.title} | ${projectTitle}`),
     html,
     from: EMAIL_SENDERS.training,
     attachments: [createICSAttachment(icsContent, event.title)]

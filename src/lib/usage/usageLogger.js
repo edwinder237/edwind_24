@@ -6,6 +6,7 @@
  */
 
 import prisma from '../prisma';
+import { COST_PER_EMAIL_USD, startEmailUsage as startEmailUsageIn, finishEmailUsage as finishEmailUsageIn } from './emailUsage.js';
 
 // Provider constants
 export const PROVIDERS = {
@@ -29,7 +30,7 @@ const COST_ESTIMATES = {
     mapLoad: 0.007 // $7 per 1000 Dynamic Map loads
   },
   resend: {
-    perEmail: 0.001 // $1 per 1000 emails
+    perEmail: COST_PER_EMAIL_USD // $1 per 1000 emails
   },
   r2: {
     perOperation: 0.0000045, // $0.0045 per 1000 Class A operations
@@ -152,6 +153,14 @@ export function logUsage({
     }
   });
 }
+
+/**
+ * Awaited usage row for a request that sends emails: written before sending,
+ * corrected afterwards. See emailUsage.js. logUsage above stays fire-and-forget
+ * for callers whose row does not guard a limit.
+ */
+export const startEmailUsage = params => startEmailUsageIn({ db: prisma, ...params });
+export const finishEmailUsage = params => finishEmailUsageIn({ db: prisma, ...params });
 
 /**
  * Get organization ID from a project

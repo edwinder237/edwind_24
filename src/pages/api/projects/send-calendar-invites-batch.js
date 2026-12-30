@@ -1,7 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { parseISO } from 'date-fns';
-import { logUsage, getOrgIdFromProject, PROVIDERS } from '../../../lib/usage/usageLogger';
+import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
   cleanEmail,
@@ -15,7 +14,9 @@ import {
 } from '../../../lib/email';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
-import { logEmailBatch } from '../../../lib/email/emailLogger';
+import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { findOwnEvent, projectLinks } from '../../../lib/projects/ownProject';
+import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
 
 // Rate limiting configuration
 const RATE_LIMIT_DELAY = 600;
@@ -26,7 +27,6 @@ export default createHandler({
     const {
       projectId,
       eventId,
-      projectTitle,
       includeMeetingLink = true,
       participantIds = [] // Optional array of participant IDs to filter who receives invites
     } = req.body;
@@ -39,37 +39,31 @@ export default createHandler({
       });
     }
 
-    // Fetch the event with all related data including attendees
-    const event = await prisma.events.findUnique({
-      where: { id: parseInt(eventId) },
-      include: {
-        course: true,
-        event_groups: {
-          include: {
-            groups: true
-          }
-        },
-        event_instructors: {
-          include: {
-            instructor: true
-          }
-        },
-        event_attendees: {
-          include: {
-            enrollee: {
-              include: {
-                participant: true
-              }
+    // The event is looked up inside the signed-in organization only, with its attendees.
+    // When the request names a project, the event must belong to it.
+    const event = await findOwnEvent({
+      db: prisma,
+      orgContext: req.orgContext,
+      eventId,
+      projectId,
+      // A link alone is not enough: attendees must be enrolled in the event's project and not removed,
+      // groups must be groups of that project, instructors must belong to this organization
+      include: eventProjectId => {
+        const links = projectLinks({ projectId: eventProjectId, orgContext: req.orgContext });
+        return {
+          project: {
+            select: {
+              id: true,
+              title: true,
+              sub_organizationId: true,
+              sub_organization: { select: { title: true } }
             }
           },
-          where: {
-            enrollee: {
-              status: {
-                not: 'removed'
-              }
-            }
-          }
-        }
+          course: true,
+          event_groups: links.eventGroups,
+          event_instructors: links.eventInstructors,
+          event_attendees: links.eventAttendees
+        };
       }
     });
 
@@ -81,19 +75,11 @@ export default createHandler({
       return res.status(400).json({ success: false, message: 'No participants assigned to this event' });
     }
 
-    // Fetch project for organization name
-    const project = projectId ? await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
-      include: {
-        sub_organization: {
-          select: { title: true }
-        }
-      }
-    }) : null;
+    const project = event.project;
 
     // Prepare event data
-    const startDate = typeof event.start === 'string' ? parseISO(event.start) : new Date(event.start);
-    const endDate = event.end ? (typeof event.end === 'string' ? parseISO(event.end) : new Date(event.end)) : new Date(startDate.getTime() + 60 * 60 * 1000);
+    const startDate = new Date(event.start);
+    const endDate = event.end ? new Date(event.end) : new Date(startDate.getTime() + 60 * 60 * 1000);
 
     // Get group names for this event
     const groupNames = event.event_groups?.map(eg => eg.groups?.groupName).filter(Boolean) || [];
@@ -105,9 +91,7 @@ export default createHandler({
       : null;
 
     // Get meeting link
-    const meetingLink = includeMeetingLink
-      ? (event.meetingLink || event.zoomLink || null)
-      : null;
+    const meetingLink = includeMeetingLink ? safeHttpUrl(event.meetingLink) : null;
 
     // Get location from event or extendedProps
     const eventLocation = event.location || event.extendedProps?.location || null;
@@ -134,7 +118,7 @@ export default createHandler({
     };
 
     const organizerName = instructorName || project?.sub_organization?.title || 'EDBAHN Training';
-    const finalProjectTitle = projectTitle || project?.title || 'Training Project';
+    const finalProjectTitle = project?.title || 'Training Project';
 
     // Filter attendees if participantIds is provided
     let attendeesToSend = event.event_attendees;
@@ -155,13 +139,24 @@ export default createHandler({
       return res.status(400).json({ success: false, message: 'No valid participants found to send invites to' });
     }
 
-    // Check email limit
-    if (projectId) {
-      const orgIdForLimit = await getOrgIdFromProject(parseInt(projectId));
-      if (orgIdForLimit) {
-        const limitCheck = await enforceResourceLimit(orgIdForLimit, RESOURCES.EMAILS_PER_MONTH, attendeesToSend.length);
-        if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-      }
+    // Check email limit, always against the signed-in organization
+    const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, attendeesToSend.length);
+    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
+
+    // The usage row is written before sending, so the limit holds even if this request is cut off.
+    // If it cannot be written, nothing is sent.
+    let usage;
+    try {
+      usage = await startEmailUsage({
+        action: 'send_calendar_invites_batch',
+        organizationId: req.orgContext.organizationId,
+        userId: req.orgContext?.userId,
+        projectId: project.id,
+        emails: attendeesToSend.length
+      });
+    } catch (error) {
+      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
+      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
     }
 
     // Send emails to selected participants
@@ -211,7 +206,7 @@ export default createHandler({
         const emailResponse = await sendWithRetry({
           from: EMAIL_SENDERS.training,
           to: [participantData.email],
-          subject: `Training Session: ${calendarEvent.title} | ${finalProjectTitle}`,
+          subject: oneLine(`Training Session: ${calendarEvent.title} | ${finalProjectTitle}`),
           html: generateEventInviteTemplate({
             participantName: `${participant.firstName} ${participant.lastName}`,
             event: calendarEvent,
@@ -246,7 +241,7 @@ export default createHandler({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName,
-          error: emailError.message,
+          error: 'Email service error',
           status: 'failed'
         });
       }
@@ -256,39 +251,25 @@ export default createHandler({
     const failureCount = emailResults.filter(r => r.status === 'failed').length;
     const skippedCount = emailResults.filter(r => r.status === 'skipped').length;
 
-    // Log email usage (fire-and-forget)
-    if (projectId) {
-      const orgId = await getOrgIdFromProject(parseInt(projectId));
-      const userId = req.cookies?.workos_user_id;
+    // Correct the usage row to what was really sent (awaited)
+    await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
-      logUsage({
-        provider: PROVIDERS.RESEND,
-        action: 'send_calendar_invites_batch',
-        organizationId: orgId,
-        userId,
-        projectId: parseInt(projectId),
-        inputSize: successCount,
-        success: successCount > 0,
-        errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null
-      });
-    }
-
-    // Log individual emails (fire-and-forget)
-    const subOrgId = req.orgContext?.subOrganizationIds?.[0];
+    // Log individual emails (awaited; a failed log does not fail the send)
+    const subOrgId = project.sub_organizationId;
     if (subOrgId) {
-      logEmailBatch(emailResults.filter(r => r.participantEmail).map(r => ({
+      await logEmailsNow(emailResults.filter(r => r.participantEmail).map(r => ({
         sub_organizationId: subOrgId,
         recipientEmail: r.participantEmail,
         recipientName: r.participantName,
         recipientType: 'participant',
-        subject: `Training Session: ${calendarEvent.title} | ${finalProjectTitle}`,
+        subject: oneLine(`Training Session: ${calendarEvent.title} | ${finalProjectTitle}`),
         emailType: 'calendar_invite',
         status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
         errorMessage: r.error || null,
         resendEmailId: r.emailId || null,
-        projectId: parseInt(projectId),
+        projectId: project.id,
         projectTitle: finalProjectTitle || null,
-        eventId: parseInt(eventId),
+        eventId: event.id,
         participantId: r.participantId ? String(r.participantId) : null,
         sentByUserId: req.orgContext?.userId || null,
       })));
