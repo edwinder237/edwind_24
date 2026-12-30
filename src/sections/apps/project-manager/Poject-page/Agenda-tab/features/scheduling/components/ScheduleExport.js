@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { buildPrintDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
 import {
   Box,
   Typography,
@@ -366,8 +367,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         </style>
       `;
 
-      // Insert print styles before closing head tag
-      const htmlWithPrintStyles = htmlContent.replace('</head>', `${printStyles}</head>`);
+      // The page may show text, images and styles in the print window, and run nothing
+      const htmlWithPrintStyles = buildPrintDocument(htmlContent, printStyles);
 
       printWindow.document.write(htmlWithPrintStyles);
       printWindow.document.close();
@@ -1150,6 +1151,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
             ) : previewHtml ? (
               <Box sx={{ backgroundColor: '#f5f5f5', borderRadius: 1, flex: 1, minHeight: 600 }}>
                 <iframe
+                  sandbox={PREVIEW_FRAME_SANDBOX}
                   srcDoc={previewHtml}
                   style={{
                     width: '100%',
