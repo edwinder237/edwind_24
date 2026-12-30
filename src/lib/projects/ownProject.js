@@ -211,3 +211,49 @@ export async function findInviteRecipient({ db, orgContext, projectId, eventId, 
 
   return null;
 }
+
+/** Most people one request may name. */
+export const MAX_PEOPLE_PER_REQUEST = 500;
+
+/**
+ * Participant ids named by a request: a list of ids, or of objects that carry
+ * one (`{ participant: { id } }` as the screens send, or `{ id }`).
+ *
+ * @param {unknown} list
+ * @returns {string[]|null} Unique ids, or null when the list is missing, empty, too long or holds something else
+ */
+export function participantIdsFrom(list) {
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_PEOPLE_PER_REQUEST) return null;
+  const ids = new Set();
+  for (const item of list) {
+    let id = item;
+    if (item && typeof item === 'object') {
+      id = item.participant && typeof item.participant === 'object' ? item.participant.id : item.id;
+    }
+    if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) id = String(id);
+    if (typeof id !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(id)) return null;
+    ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
+ * Participants of the signed-in organization among the ids a request names.
+ * People of another organization, and deleted ones, are left out.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {string[]} params.participantIds
+ * @param {Object} [params.select]
+ * @returns {Promise<Object[]>}
+ */
+export async function findOwnParticipants({ db, orgContext, participantIds, select }) {
+  const subOrganizationIds = ownSubOrganizationIds(orgContext);
+  if (!Array.isArray(participantIds) || participantIds.length === 0 || subOrganizationIds.length === 0) return [];
+
+  return db.participants.findMany({
+    where: { id: { in: participantIds }, sub_organization: { in: subOrganizationIds }, deletedAt: null },
+    ...(select ? { select } : {})
+  });
+}

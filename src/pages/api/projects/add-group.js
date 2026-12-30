@@ -3,71 +3,44 @@
  * POST /api/projects/add-group
  * ============================================
  *
- * Creates a new group in a project and syncs with curriculums.
- * FIXED: Previously accepted any projectId without validation.
+ * Creates a new group in a project and syncs with curriculums. The project
+ * must belong to the signed-in organization, and members must be enrolled in it.
  */
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { createGroupWithMembers } from '../../../lib/projects/projectMembers';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { orgContext } = req;
+    const { newGroup, index } = req.body;
 
-    try {
-    const { newGroup, index, projectId } = req.body;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
-
-    if (!newGroup || !newGroup.groupName) {
-      throw new ValidationError('Group name is required');
-    }
-
-    // Verify project ownership
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
+    // The project is looked up inside the signed-in organization, and members
+    // are added only when they are enrolled in that project
+    const outcome = await createGroupWithMembers({
+      db: prisma,
+      orgContext: req.orgContext,
+      projectId: req.body.projectId,
+      newGroup
     });
 
-    if (!project) {
-      throw new NotFoundError('Project not found');
+    if (outcome.error) {
+      throw outcome.error.status === 404 ? new NotFoundError(outcome.error.message) : new ValidationError(outcome.error.message);
     }
 
-    // Create the group in the database
-    const createdGroup = await prisma.groups.create({
-      data: {
-        groupName: newGroup.groupName,
-        chipColor: newGroup.chipColor || '#1976d2',
-        projectId: parseInt(projectId),
-      }
-    });
-
-    // Add participants to the group if any were selected
-    if (newGroup.employees && newGroup.employees.length > 0) {
-      const groupParticipants = newGroup.employees.map(employee => ({
-        groupId: createdGroup.id,
-        participantId: employee.id,
-      }));
-
-      await prisma.group_participants.createMany({
-        data: groupParticipants,
-        skipDuplicates: true, // Avoid conflicts if participant already in group
-      });
-    }
+    const projectId = outcome.projectId;
 
     // Automatically assign all project curriculums to the new group
     const projectCurriculums = await prisma.project_curriculums.findMany({
-      where: { projectId: parseInt(projectId) },
+      where: { projectId: projectId },
       select: { curriculumId: true }
     });
 
     if (projectCurriculums.length > 0) {
       const groupCurriculums = projectCurriculums.map(pc => ({
-        groupId: createdGroup.id,
+        groupId: outcome.groupId,
         curriculumId: pc.curriculumId,
         isActive: true,
         assignedAt: new Date(),
@@ -80,39 +53,22 @@ export default createHandler({
       });
     }
 
-    // Fetch the complete group with participants and curriculums
-    const groupWithParticipants = await prisma.groups.findUnique({
-      where: { id: createdGroup.id },
-      include: {
-        participants: {
-          include: {
-            participant: true,
-          },
-        },
-        group_curriculums: {
-          include: {
-            curriculum: true,
-          },
-        },
+    // Groups of this project with their members (enrolled in this project) and curriculums
+    const groupInclude = {
+      participants: {
+        where: { participant: { projectId } },
+        include: { participant: true }
       },
-    });
+      group_curriculums: {
+        include: { curriculum: true }
+      }
+    };
 
-    // Fetch all groups for this project to return complete list
     const allProjectGroups = await prisma.groups.findMany({
-      where: { projectId: parseInt(projectId) },
-      include: {
-        participants: {
-          include: {
-            participant: true,
-          },
-        },
-        group_curriculums: {
-          include: {
-            curriculum: true,
-          },
-        },
-      },
+      where: { projectId },
+      include: groupInclude
     });
+    const groupWithParticipants = allProjectGroups.find(group => group.id === outcome.groupId) || null;
 
     // Return format compatible with RTK Query mutation
     const result = {
@@ -121,13 +77,9 @@ export default createHandler({
       newGroupsArray: allProjectGroups,
       projectIndex: index,
       createdGroup: groupWithParticipants, // Legacy format for backward compatibility
-      projectId: parseInt(projectId)
+      projectId
     };
 
     res.status(201).json(result);
-    } catch (error) {
-      console.error('Error creating group:', error);
-      throw error;
-    }
   }
 });
