@@ -96,6 +96,7 @@ export default createHandler({
       assignByRole,
       selectedRoles,
       preserveExistingEvents,
+      subOrganizationIds: req.orgContext.subOrganizationIds,
       jobId
     }).catch(error => {
       console.error('Import agenda error:', error);
@@ -120,6 +121,7 @@ async function processImportAgenda(options) {
     assignByRole,
     selectedRoles,
     preserveExistingEvents,
+    subOrganizationIds,
     jobId
   } = options;
 
@@ -175,6 +177,7 @@ async function processImportAgenda(options) {
     }
 
     // Fetch training plan with all nested data
+    const ownContent = { sub_organizationId: { in: subOrganizationIds } };
     const trainingPlan = await prisma.training_plans.findUnique({
       where: { id: trainingPlanId },
       include: {
@@ -182,6 +185,14 @@ async function processImportAgenda(options) {
           orderBy: { dayNumber: 'asc' },
           include: {
             modules: {
+              // A plan item that names another organization's course, module or activity is left out
+              where: {
+                AND: [
+                  { OR: [{ courseId: null }, { course: ownContent }] },
+                  { OR: [{ moduleId: null }, { module: { course: ownContent } }] },
+                  { OR: [{ supportActivityId: null }, { supportActivity: { curriculum: ownContent } }] }
+                ]
+              },
               orderBy: { moduleOrder: 'asc' },
               include: {
                 course: {

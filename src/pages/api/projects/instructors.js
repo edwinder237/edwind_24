@@ -2,7 +2,8 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors.js';
 
 export default createHandler({
   scope: 'org',
@@ -40,7 +41,8 @@ export default createHandler({
             profileImage: true,
             qualifications: true,
             hourlyRate: true,
-            availability: true
+            availability: true,
+            sub_organizationId: true
           }
         }
       },
@@ -51,7 +53,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      instructors: projectInstructors
+      instructors: withVisitingInstructorsReduced(projectInstructors, readSubOrganizationIds(req.orgContext))
     });
   },
 
@@ -131,7 +133,8 @@ export default createHandler({
             profileImage: true,
             qualifications: true,
             hourlyRate: true,
-            availability: true
+            availability: true,
+            sub_organizationId: true
           }
         }
       }
@@ -140,7 +143,7 @@ export default createHandler({
     res.status(201).json({
       success: true,
       message: 'Instructor added to project successfully',
-      projectInstructor
+      projectInstructor: withVisitingInstructorsReduced([projectInstructor], readSubOrganizationIds(req.orgContext))[0]
     });
   },
 
@@ -190,7 +193,8 @@ export default createHandler({
             profileImage: true,
             qualifications: true,
             hourlyRate: true,
-            availability: true
+            availability: true,
+            sub_organizationId: true
           }
         }
       }
@@ -199,7 +203,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Instructor type updated successfully',
-      projectInstructor: updatedInstructor
+      projectInstructor: withVisitingInstructorsReduced([updatedInstructor], readSubOrganizationIds(req.orgContext))[0]
     });
   },
 

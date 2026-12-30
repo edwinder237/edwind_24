@@ -41,11 +41,14 @@ async function handleGet(req, res) {
   try {
     // OPTIMIZATION 2: Use select to reduce payload size
     // Only fetch fields that are actually needed for the response
+    const ownContent = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
     const project = await prisma.projects.findUnique({
       where: { id: parseInt(projectId) },
       select: {
         id: true,
+        // Only curriculums and courses of the caller's organization
         project_curriculums: {
+          where: { curriculum: ownContent },
           select: {
             curriculum: {
               select: {
@@ -61,6 +64,7 @@ async function handleGet(req, res) {
                   }
                 },
                 curriculum_courses: {
+                  where: { course: ownContent },
                   select: {
                     course: {
                       select: {
@@ -464,7 +468,11 @@ async function handlePut(req, res) {
   const ownProgress = progressId === null || !subOrganizationIds
     ? null
     : await prisma.project_course_checklist_progress.findFirst({
-        where: { id: progressId, project: { sub_organizationId: { in: subOrganizationIds } } },
+        where: {
+          id: progressId,
+          project: { sub_organizationId: { in: subOrganizationIds } },
+          checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
+        },
         select: { id: true }
       });
 
@@ -519,7 +527,11 @@ async function handleDelete(req, res) {
   const ownProgress = progressId === null || !subOrganizationIds
     ? null
     : await prisma.project_course_checklist_progress.findFirst({
-        where: { id: progressId, project: { sub_organizationId: { in: subOrganizationIds } } },
+        where: {
+          id: progressId,
+          project: { sub_organizationId: { in: subOrganizationIds } },
+          checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
+        },
         select: { id: true }
       });
 

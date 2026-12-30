@@ -1,6 +1,7 @@
 import prisma from "../../../../../lib/prisma";
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { scopedFindFirst, scopedUpdate } from '../../../../../lib/prisma/scopedQueries.js';
+import { readSubOrganizationIds } from '../../../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -162,7 +163,8 @@ export default createHandler({
       const projectTopic = await prisma.project_topics.findFirst({
         where: {
           projectId: projectIdInt,
-          topicId: topicIdInt
+          topicId: topicIdInt,
+          topic: { sub_organizationId: { in: readSubOrganizationIds(req.orgContext) } }
         }
       });
 

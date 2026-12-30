@@ -1,5 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 
@@ -76,18 +77,22 @@ export default createHandler({
 
 
     // For each group, fetch their curriculums and courses separately
+    const ownContent = { sub_organizationId: { in: readSubOrganizationIds(req.orgContext) } };
     const groupsWithCurriculums = [];
     for (const group of groups) {
       
       const groupCurriculums = await prisma.group_curriculums.findMany({
         where: { 
           groupId: group.id,
-          isActive: true 
+          isActive: true,
+          // Only curriculums of the caller's organization, and in them only its courses
+          curriculum: ownContent
         },
         include: {
           curriculum: {
             include: {
               curriculum_courses: {
+                where: { course: ownContent },
                 include: {
                   course: {
                     include: {

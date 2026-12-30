@@ -17,7 +17,8 @@ const ROUTES = [
   'projects/[projectId]/topics.js',
   'projects/[projectId]/topics/[topicId].js',
   'projects/import-agenda.js',
-  'projects/checklist-progress.js'
+  'projects/checklist-progress.js',
+  'projects/updateProject.js'
 ];
 
 test('project routes: every method checks the organization before its first database call', () => {

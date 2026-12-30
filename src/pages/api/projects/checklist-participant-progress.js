@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
+import { ownsRecord, toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
@@ -71,6 +71,7 @@ export default createHandler({
               firstName: true,
               lastName: true,
               email: true,
+              sub_organization: true,
               trainingRecipientId: true,
               roleId: true,
               role: {
@@ -101,13 +102,15 @@ export default createHandler({
       const participantProgress = participantsInCourseEvents.map(participant => {
         const progress = progressMap.get(participant.id);
         const { participant: userData } = participant;
+        // A visitor's role and training recipient are their own organization's
+        const own = ownsRecord(userData.sub_organization, req.orgContext.subOrganizationIds);
 
         return {
           participantId: participant.id,
-          trainingRecipientId: userData.trainingRecipientId,
+          trainingRecipientId: own ? userData.trainingRecipientId : null,
           name: `${userData.firstName} ${userData.lastName}`,
           email: userData.email,
-          role: userData.role?.title || 'Participant',
+          role: (own && userData.role?.title) || 'Participant',
           status: participant.status,
           isActive: participant.status === 'active',
           completed: progress?.completed || false,
