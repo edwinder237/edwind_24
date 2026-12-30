@@ -30,7 +30,7 @@ export default createHandler({
       }
 
       // Encrypted state for the provider, plus a cookie that ties the return to this browser
-      const { state, cookie } = startConnect({ userId: user.id, returnUrl: req.query.returnUrl, encrypt });
+      const { state, cookie } = startConnect({ provider: 'google', userId: user.id, returnUrl: req.query.returnUrl, encrypt });
 
       const authUrl = getAuthUrl(state);
       appendCookie(res, cookie);

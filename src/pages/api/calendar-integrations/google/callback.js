@@ -16,7 +16,7 @@ export default createHandler({
     const { code, state, error: oauthError } = req.query;
 
     // One use only: forget the started connection whatever happens next
-    appendCookie(res, buildClearConnectCookie());
+    appendCookie(res, buildClearConnectCookie('google'));
 
     if (oauthError) {
       return res.redirect(`${DEFAULT_RETURN_PATH}?error=google_denied`);
@@ -27,7 +27,7 @@ export default createHandler({
     }
 
     // The state must be ours, recent, and started in this same browser
-    const checked = verifyConnectReturn({ state, cookieHeader: req.headers.cookie, decrypt });
+    const checked = verifyConnectReturn({ provider: 'google', state, cookieHeader: req.headers.cookie, decrypt });
     if (!checked.ok) {
       return res.redirect(`${DEFAULT_RETURN_PATH}?error=${checked.error}`);
     }

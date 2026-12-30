@@ -11,7 +11,7 @@ process.env.MICROSOFT_CALENDAR_CLIENT_SECRET = 'test-client-secret';
 process.env.MICROSOFT_CALENDAR_REDIRECT_URI = 'https://example.test/callback';
 
 const microsoft = await import('../../src/lib/calendar/microsoftCalendarService.js');
-const { getValidAccessToken, hasAuthError, storedSyncError, GENERIC_SYNC_ERROR } = await import('../../src/lib/calendar/tokenRefresh.js');
+const { getValidAccessToken, hasAuthError, syncErrorToStore, GENERIC_SYNC_ERROR } = await import('../../src/lib/calendar/tokenRefresh.js');
 
 // A fake ID token: three base64url parts, like the one stored before the fix
 const FAKE_ID_TOKEN = 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2ln';
@@ -252,13 +252,23 @@ test('a refused refresh does not mark "please reconnect" if another sync already
   assert.equal(db.row.lastSyncError, null);
 });
 
-test('the stored sync error is the reconnect message or a fixed text, never a raw error', () => {
-  const reconnect = 'microsoft authorization expired (invalid_grant). Please reconnect your calendar.';
-  assert.equal(storedSyncError(new Error(reconnect)), reconnect);
-  assert.equal(storedSyncError(new Error('Invalid `prisma.calendar_event_mappings.create()` invocation: Unique constraint failed')), GENERIC_SYNC_ERROR);
-  assert.equal(storedSyncError(new Error('fetch failed')), GENERIC_SYNC_ERROR);
-  assert.equal(storedSyncError('plain string'), GENERIC_SYNC_ERROR);
+test('after a failed sync: nothing stored for an auth error, a fixed text for anything else', () => {
+  // Auth errors are already recorded, conditionally, by the token refresh
+  assert.equal(syncErrorToStore(new Error('microsoft authorization expired (invalid_grant). Please reconnect your calendar.')), null);
+  assert.equal(syncErrorToStore(new Error('Invalid `prisma.calendar_event_mappings.create()` invocation: Unique constraint failed')), GENERIC_SYNC_ERROR);
+  assert.equal(syncErrorToStore(new Error('fetch failed')), GENERIC_SYNC_ERROR);
+  assert.equal(syncErrorToStore('plain string'), GENERIC_SYNC_ERROR);
   assert.equal(hasAuthError({ lastSyncError: GENERIC_SYNC_ERROR }), false);
+});
+
+test('the sync service writes a failed sync only through syncErrorToStore, and skips null', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../src/lib/calendar/calendarSyncService.js', import.meta.url), 'utf8');
+  // A failed sync never writes the raw error, and goes through syncErrorToStore
+  assert.doesNotMatch(source, /lastSyncError:\s*error/);
+  assert.doesNotMatch(source, /lastSyncError:\s*errorMsg/);
+  assert.match(source, /const lastSyncError = syncErrorToStore\(error\);\s*if \(lastSyncError\) \{/);
+  assert.match(source, /updateMany\(\{ where: \{ id, refreshToken: previousEncryptedRefreshToken \}, data: \{ lastSyncError: message \} \}\)/);
 });
 
 test('the token request gives up after a timeout', async () => {

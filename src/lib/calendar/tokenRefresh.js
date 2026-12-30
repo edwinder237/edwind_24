@@ -23,15 +23,21 @@ export const AUTH_ERRORS = ['invalid_grant', 'invalid_client', 'unauthorized_cli
 export const GENERIC_SYNC_ERROR = 'The last sync did not complete. It will be tried again.';
 
 /**
- * The text to store as an integration's lastSyncError. Users see it, so only
- * the "please reconnect" message is kept as is; anything else (a database or
- * network error) becomes a fixed message.
+ * What to store as an integration's lastSyncError after a failed sync, or
+ * null to store nothing.
+ *
+ * Auth errors return null: getValidAccessToken has already recorded "please
+ * reconnect", and only if the stored refresh token was still the one refused.
+ * Writing it again here would undo that condition.
+ * Anything else (a database or network error) becomes a fixed message,
+ * because users see this text.
+ *
  * @param {unknown} error
- * @returns {string}
+ * @returns {string|null}
  */
-export function storedSyncError(error) {
+export function syncErrorToStore(error) {
   const message = error?.message || String(error);
-  return authErrorCode(message) ? message : GENERIC_SYNC_ERROR;
+  return authErrorCode(message) ? null : GENERIC_SYNC_ERROR;
 }
 
 /** Refresh when the access token expires within this many milliseconds */
