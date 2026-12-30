@@ -72,3 +72,29 @@ test('deleting a module: only its own course\'s checklist items go', async () =>
   assert.equal(res.statusCode, 200);
   assert.deepEqual(db.course_checklist_items.rows.map((i) => i.id).sort(), [2, 3], 'the copy\'s item is kept');
 });
+
+test('copying a course: an item linked to another course\'s module gets none in the copy', async () => {
+  db.course_checklist_items.rows.push({ id: 4, courseId: 10, moduleId: 999, title: 'Linked elsewhere' });
+  const res = await callRoute(routes.duplicate, 'POST', { orgContext: A, body: { id: 10 } });
+  assert.equal(res.statusCode, 200);
+  const newCourse = db.courses.rows.at(-1);
+  const copied = db.course_checklist_items.rows.find((i) => i.courseId === newCourse.id && i.title === 'Linked elsewhere');
+  assert.equal(copied.moduleId, null);
+});
+
+test('copying a course: activities in one statement; a failing step leaves nothing of the copy', async () => {
+  db.modules.rows[0].activities = [{ title: 'A1', ActivityOrder: 0 }];
+  db.modules.rows[1].activities = [{ title: 'A2', ActivityOrder: 0 }];
+  const activityCalls = [];
+  const createMany = db.activities.createMany;
+  db.activities.createMany = (args) => { activityCalls.push(args.data.length); return createMany(args); };
+  assert.equal((await callRoute(routes.duplicate, 'POST', { orgContext: A, body: { id: 10 } })).statusCode, 200);
+  assert.deepEqual(activityCalls, [2], 'both modules\' activities together');
+
+  db = buildDb();
+  const counts = () => [db.courses.rows.length, db.modules.rows.length, db.activities.rows.length, db.course_checklist_items.rows.length];
+  const before = counts();
+  db.course_checklist_items.createMany = async () => { throw new Error('stopped'); };
+  await assert.rejects(callRoute(routes.duplicate, 'POST', { orgContext: A, body: { id: 10 } }), /stopped/);
+  assert.deepEqual(counts(), before, 'no course, module, activity or item left');
+});
