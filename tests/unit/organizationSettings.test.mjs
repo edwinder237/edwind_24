@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  CONTACT_FIELD_MAX_LENGTH,
   ORGANIZATION_SETTINGS_SELECT,
+  contactDetailsFrom,
+  isOwnLogoKey,
   ownOrganizationId,
   replaceOwnOrganizationLogo,
   toOrganizationSettings,
@@ -121,6 +124,9 @@ test('a request that names another organization is refused', () => {
   assert.equal(ownOrganizationId(context, 'org-other'), null);
   assert.equal(ownOrganizationId(context, 123), null);
   assert.equal(ownOrganizationId(context, { id: 'org-own' }), null);
+  assert.equal(ownOrganizationId(context, ['org-own']), null);
+  assert.equal(ownOrganizationId(context, 'ORG-OWN'), null);
+  assert.equal(ownOrganizationId(context, ' org-own'), null);
   assert.equal(ownOrganizationId({}, 'org-own'), null);
   assert.equal(ownOrganizationId(undefined, 'org-own'), null);
 });
@@ -261,6 +267,85 @@ test('the previous logo of the signed-in organization is removed', async () => {
   await replaceOwnOrganizationLogo({ db, orgContext, requestedId: 'org-own', fileExtension: 'webp', storage, now: () => NOW });
 
   assert.deepEqual(state.removed, ['organizations/org-own_1.png']);
+});
+
+test('the previous logo is removed only after the row points at the new one', async () => {
+  const { db, state, storage, orgContext } = setup();
+  state.organizations[0].logo_url = `${STORAGE_BASE}/organizations/org-own_1.png`;
+  const order = [];
+  const update = db.organizations.update;
+  db.organizations.update = async args => { order.push('row updated'); return update(args); };
+  storage.remove = async key => { order.push(`removed ${key}`); };
+
+  await replaceOwnOrganizationLogo({ db, orgContext, requestedId: 'org-own', fileExtension: 'png', storage, now: () => NOW });
+
+  assert.deepEqual(order, ['row updated', 'removed organizations/org-own_1.png']);
+});
+
+test('when the row cannot be updated, the previous logo stays', async () => {
+  const { db, state, storage, orgContext } = setup();
+  state.organizations[0].logo_url = `${STORAGE_BASE}/organizations/org-own_1.png`;
+  db.organizations.update = async () => { throw new Error('database unavailable'); };
+
+  await assert.rejects(
+    replaceOwnOrganizationLogo({ db, orgContext, requestedId: 'org-own', fileExtension: 'png', storage, now: () => NOW })
+  );
+
+  assert.deepEqual(state.removed, []);
+  assert.equal(state.organizations[0].logo_url, `${STORAGE_BASE}/organizations/org-own_1.png`);
+});
+
+test('a stored logo address that is not one of its own uploads is never removed', async () => {
+  const foreign = [
+    'organizations/org-other_1.png',
+    'organizations/org-own_1.png/../../organizations/org-other_1.png',
+    'organizations/org-own_abc.png',
+    'organizations/org-own_1.exe',
+    'organizations/org-own_1',
+    'projects/org-own_1.png',
+    'organizations/org-own-2_1.png'
+  ];
+  for (const key of foreign) {
+    const { db, state, storage, orgContext } = setup();
+    state.organizations[0].logo_url = `${STORAGE_BASE}/${key}`;
+
+    const answer = await replaceOwnOrganizationLogo({ db, orgContext, requestedId: 'org-own', fileExtension: 'png', storage, now: () => NOW });
+
+    assert.equal(answer.status, 200);
+    assert.deepEqual(state.removed, [], `${key} must not be removed`);
+  }
+});
+
+test('a logo key belongs to an organization only in its own pattern', () => {
+  assert.equal(isOwnLogoKey('organizations/org-own_1767225600000.png', 'org-own'), true);
+  assert.equal(isOwnLogoKey('organizations/org-own_1.jpg', 'org-own'), true);
+  assert.equal(isOwnLogoKey('organizations/org-own_1.webp', 'org-own'), true);
+  assert.equal(isOwnLogoKey('organizations/org-own_1.svg', 'org-own'), true);
+  assert.equal(isOwnLogoKey('organizations/org-own_1.png', 'org-other'), false);
+  assert.equal(isOwnLogoKey('organizations/org-own_.png', 'org-own'), false);
+  assert.equal(isOwnLogoKey('organizations/org-own_1.PNG', 'org-own'), false);
+  assert.equal(isOwnLogoKey('organizations/_1.png', ''), false);
+  assert.equal(isOwnLogoKey(null, 'org-own'), false);
+});
+
+test('contact details are accepted only as text, within the length cap', async () => {
+  assert.deepEqual(contactDetailsFrom({ address: ' 2 New Street ', phone: '222', email: 'a@example.test', website: '' }), {
+    address: '2 New Street', phone: '222', email: 'a@example.test', website: null
+  });
+  assert.deepEqual(contactDetailsFrom({}), { address: null, phone: null, email: null, website: null });
+  assert.equal(contactDetailsFrom({ address: { $ne: null } }), null);
+  assert.equal(contactDetailsFrom({ phone: 5551234 }), null);
+  assert.equal(contactDetailsFrom({ email: ['a@example.test'] }), null);
+  assert.equal(contactDetailsFrom({ website: 'x'.repeat(CONTACT_FIELD_MAX_LENGTH + 1) }), null);
+  assert.equal(contactDetailsFrom({ website: 'x'.repeat(CONTACT_FIELD_MAX_LENGTH) }).website.length, CONTACT_FIELD_MAX_LENGTH);
+
+  for (const bad of [{ address: { nested: true } }, { phone: 5551234 }, { website: 'x'.repeat(CONTACT_FIELD_MAX_LENGTH + 1) }]) {
+    const { db, state, orgContext } = setup();
+    const answer = await updateOwnOrganizationSettings({ db, orgContext, body: settingsBody(bad), now: () => NOW });
+    assert.equal(answer.status, 400);
+    assert.deepEqual(state.writes, []);
+    assert.equal(state.organizations[0].title, 'Own organization');
+  }
 });
 
 test('a logo kept somewhere else is not removed, and a failed removal does not fail the upload', async () => {
