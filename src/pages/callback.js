@@ -8,6 +8,9 @@ import { encrypt } from '../lib/crypto/index.js';
 import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 
+// Where a sign-in that could not be completed lands: the home page, which shows a notice
+const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
+
 // Initialize WorkOS only when needed to avoid build-time errors
 let workos;
 
@@ -54,7 +57,7 @@ export async function getServerSideProps(context) {
     if (!code) {
       return {
         redirect: {
-          destination: '/workos-test?error=no_code',
+          destination: SIGN_IN_FAILED_PATH,
           permanent: false,
         },
       };
@@ -320,7 +323,7 @@ export async function getServerSideProps(context) {
     console.error('Error in callback:', error);
     return {
       redirect: {
-        destination: '/workos-test?error=authentication_failed',
+        destination: SIGN_IN_FAILED_PATH,
         permanent: false,
       },
     };

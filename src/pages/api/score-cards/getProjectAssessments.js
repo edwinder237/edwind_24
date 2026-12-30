@@ -256,8 +256,8 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       };
     });
 
-    // Set cache headers for performance (10 second cache)
-    res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=59');
+    // An organisation's data: never stored by a shared cache
+    res.setHeader('Cache-Control', 'private, no-store');
 
     res.status(200).json({
       success: true,
