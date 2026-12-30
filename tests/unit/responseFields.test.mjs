@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS, USER_FIELDS_NEVER_SENT } from '../../src/lib/api/responseFields.js';
+import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS, USER_FIELDS_NEVER_SENT, withoutRecorderIds } from '../../src/lib/api/responseFields.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
@@ -146,4 +146,26 @@ test('no API route sends a setting that holds a key, or a piece of one, to the b
   }
 
   assert.deepEqual(offenders, []);
+});
+
+test('recorder ids are left out at any depth, and nothing else changes', () => {
+  const answer = { id: 1, createdBy: 'u', list: [{ updatedBy: 'u', title: 'x', link: { assignedBy: 'u', at: null } }], count: 0, empty: '', off: false };
+  assert.deepEqual(withoutRecorderIds(answer), { id: 1, list: [{ title: 'x', link: { at: null } }], count: 0, empty: '', off: false });
+  assert.equal(answer.createdBy, 'u', 'the record itself is not changed');
+  assert.deepEqual(withoutRecorderIds(Object.assign(Object.create(null), { createdBy: 'u', id: 2 })), { id: 2 });
+  for (const value of [null, undefined, 'text', 5, true]) assert.equal(withoutRecorderIds(value), value);
+});
+
+test('a value that is not a plain record is passed on as it is', () => {
+  // Like a decimal: its number lives in its own class, and a copy would lose it
+  class Amount {
+    constructor(digits) { this.digits = digits; }
+    toJSON() { return this.digits.join('.'); }
+  }
+  const amount = new Amount([12, 50]);
+  const when = new Date(5);
+  const bytes = new Uint8Array([1, 2]);
+  const answer = withoutRecorderIds({ amount, when, bytes, rows: [{ amount }] });
+  assert.ok(answer.amount === amount && answer.when === when && answer.bytes === bytes && answer.rows[0].amount === amount);
+  assert.equal(JSON.stringify({ amount: answer.amount }), '{"amount":"12.50"}');
 });
