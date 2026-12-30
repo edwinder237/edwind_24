@@ -360,7 +360,7 @@ export function constructWebhookEvent(rawBody, signature) {
     );
     return event;
   } catch (error) {
-    console.error('💳 [STRIPE_ERROR] Webhook signature verification failed:', error.message);
+    console.error('💳 [STRIPE_ERROR] Webhook signature verification failed');
     throw error;
   }
 }
