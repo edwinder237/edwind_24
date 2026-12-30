@@ -271,6 +271,8 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
   const [selectedTrainingRecipient, setSelectedTrainingRecipient] = useState(null);
   const [selectedInstructor, setSelectedInstructor] = useState(null);
   const [selectedCurriculum, setSelectedCurriculum] = useState(null);
+  // The curriculum the form was filled in with. A project can have others the form does not show.
+  const [shownCurriculumId, setShownCurriculumId] = useState(null);
   // For new projects, use empty string to trigger browser timezone auto-detection
   const [projectTimezone, setProjectTimezone] = useState(project?.project_settings?.timezone || "");
 
@@ -360,6 +362,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
       const projectCurriculum = project.project_curriculums[0];
       if (projectCurriculum?.curriculum) {
         setSelectedCurriculum(projectCurriculum.curriculum);
+        setShownCurriculumId(projectCurriculum.curriculum.id);
         setFieldValue("curriculum", projectCurriculum.curriculum.id.toString());
       }
     } else if (project?.curriculumId) {
@@ -370,6 +373,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           const curriculum = response.data.find(c => c.id === project.curriculumId);
           if (curriculum) {
             setSelectedCurriculum(curriculum);
+            setShownCurriculumId(curriculum.id);
             setFieldValue("curriculum", curriculum.id.toString());
           }
         } catch (error) {
@@ -512,7 +516,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           timezone: projectTimezone,
         };
         if (project) {
-          // Update existing project
+          // Update existing project. The training recipient and the curriculum are sent only when
+          // the person changed them: the form shows one curriculum, and a recipient it could not
+          // load must not be cleared.
+          const chosenCurriculumId = selectedCurriculum ? selectedCurriculum.id : null;
+          const recipientChanged = trainingRecipientId !== null && trainingRecipientId !== project.trainingRecipientId;
           const updateData = {
             id: project.id,
             title: values.title,
@@ -524,9 +532,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             endDate: projectEndDate,
             language: values.language,
             location: projectLocation,
-            trainingRecipientId: trainingRecipientId,
+            ...(recipientChanged && { trainingRecipientId }),
             instructorId: selectedInstructor ? selectedInstructor.id : null,
-            curriculumId: selectedCurriculum ? selectedCurriculum.id : null,
+            ...(chosenCurriculumId !== shownCurriculumId && {
+              curriculumId: chosenCurriculumId,
+              replacedCurriculumId: shownCurriculumId
+            }),
             sharing: values.shared,
           };
           

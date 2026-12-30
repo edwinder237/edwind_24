@@ -67,7 +67,7 @@ function reset() {
     courses: [{ id: 5, title: 'Course five', sub_organizationId: 1 }, { id: 95, title: 'Foreign course', sub_organizationId: 9 }],
     modules: [{ id: 501, title: 'Module', courseId: 5 }, { id: 951, title: 'Foreign module', courseId: 95 }],
     activities: [{ id: 1, title: 'Activity', moduleId: 501, duration: 60 }, { id: 9, title: 'Foreign activity', moduleId: 951, duration: 60 }],
-    curriculums: [{ id: 41, title: 'Curriculum', sub_organizationId: 1 }, { id: 42, title: 'Second curriculum', sub_organizationId: 2 }, { id: 49, title: 'Foreign curriculum', sub_organizationId: 9 }],
+    curriculums: [{ id: 41, title: 'Curriculum', sub_organizationId: 1 }, { id: 42, title: 'Second curriculum', sub_organizationId: 2 }, { id: 43, title: 'Third curriculum', sub_organizationId: 1 }, { id: 49, title: 'Foreign curriculum', sub_organizationId: 9 }, { id: 48, title: 'Foreign, not linked', sub_organizationId: 9 }],
     curriculum_courses: [{ id: 1, curriculumId: 41, courseId: 5 }, { id: 2, curriculumId: 41, courseId: 95 }, { id: 9, curriculumId: 49, courseId: 95 }],
     project_curriculums: [{ id: 1, projectId: 10, curriculumId: 41 }, { id: 2, projectId: 10, curriculumId: 49 }, { id: 3, projectId: 11, curriculumId: 41 }, { id: 9, projectId: 90, curriculumId: 49 }],
     supportActivities: [{ id: 1, title: 'Welcome', curriculumId: 41 }, { id: 9, title: 'Foreign welcome', curriculumId: 49 }],
@@ -176,7 +176,7 @@ const REQUESTS = [
   ['import-curriculum-schedule', 'POST', [{}, { projectId: 10 }], [[{}, { projectId: 90 }]]],
   ['import-agenda', 'POST', [{}, { projectId: 10, trainingPlanId: 201 }], [[{}, { projectId: 90, trainingPlanId: 201 }], [{}, { projectId: 10, trainingPlanId: 209 }]]],
   ['updateProject', 'PUT', [{}, { id: 10, title: 'Renamed', trainingRecipientId: 32, curriculumId: 42 }], [
-    [{}, { id: 90, title: 'Renamed' }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 39 }], [{}, { id: 10, title: 'Renamed', curriculumId: 49 }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 'x' }]
+    [{}, { id: 90, title: 'Renamed' }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 39 }], [{}, { id: 10, title: 'Renamed', curriculumId: 48 }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 32, curriculumId: 48, replacedCurriculumId: 41 }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 'x' }]
   ]]
 ];
 
@@ -287,21 +287,96 @@ test('the agenda import: own plan items only, and its progress only for the orga
   assert.equal((await call(B, 'import-agenda', 'GET', { jobId: started.body.jobId })).statusCode, 404);
 });
 
-test('updating a project links it to own records, and leaves an older link to another organization\'s curriculum', async () => {
+// ---------- updating a project
+
+const curriculumsOf = (projectId) => store.tables.project_curriculums.filter((row) => row.projectId === projectId).map((row) => row.curriculumId);
+const recipientsOf = (projectId) => store.tables.project_participants.filter((row) => row.projectId === projectId).map((row) => row.trainingRecipientId ?? null);
+// Project 10 with two own curriculums (41, 43) and an older link to another organization's (49)
+function resetWithSeveralCurriculums() {
   reset();
-  await call(A, 'updateProject', 'PUT', {}, { id: 10, trainingRecipientId: '32', curriculumId: '42' });
+  store.tables.project_curriculums.push({ id: 4, projectId: 10, curriculumId: 43 });
+}
+
+test('an edit that does not name a curriculum changes no link', async () => {
+  resetWithSeveralCurriculums();
+  const { body } = await call(A, 'updateProject', 'PUT', {}, { id: 10, title: 'Renamed' });
+  assert.deepEqual(curriculumsOf(10), [41, 49, 43]);
+  assert.deepEqual([body.project.title, body.project.project_curriculums.map((link) => link.curriculumId)], ['Renamed', [41, 43]]);
+});
+
+test('a form from before, which always sends the curriculum it shows, removes no other', async () => {
+  for (const curriculumId of [41, '43', 49, null, '']) {
+    resetWithSeveralCurriculums();
+    assert.equal((await call(A, 'updateProject', 'PUT', {}, { id: 10, title: 'Renamed', curriculumId })).statusCode, 200);
+    assert.deepEqual(curriculumsOf(10), [41, 49, 43], `sent ${JSON.stringify(curriculumId)}`);
+  }
+  resetWithSeveralCurriculums();
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: 42 });
+  assert.deepEqual(curriculumsOf(10), [41, 49, 43, 42]);
+});
+
+test('changing the curriculum replaces the one that was shown, and only that one', async () => {
+  resetWithSeveralCurriculums();
+  const { body } = await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: 42, replacedCurriculumId: 41 });
+  assert.deepEqual(curriculumsOf(10), [49, 43, 42]);
+  assert.deepEqual(body.project.project_curriculums.map((link) => link.curriculumId), [43, 42]);
+  assert.deepEqual(curriculumsOf(11), [41]);
+  // To one the project already has; to none; and naming the same one twice
+  resetWithSeveralCurriculums();
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: 43, replacedCurriculumId: 41 });
+  assert.deepEqual(curriculumsOf(10), [49, 43]);
+  resetWithSeveralCurriculums();
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: null, replacedCurriculumId: 41 });
+  assert.deepEqual(curriculumsOf(10), [49, 43]);
+  resetWithSeveralCurriculums();
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: 41, replacedCurriculumId: 41 });
+  assert.deepEqual(curriculumsOf(10), [41, 49, 43]);
+  // An older link to another organization's curriculum is not removed this way, nor one no change was asked for
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: 42, replacedCurriculumId: 49 });
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, replacedCurriculumId: 41 });
+  assert.deepEqual(curriculumsOf(10), [41, 49, 43, 42]);
+});
+
+test('a training recipient that did not change is left alone, whoever it belongs to', async () => {
+  reset();
+  store.tables.project_participants.find((row) => row.id === 501).trainingRecipientId = 32;
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, title: 'Renamed', trainingRecipientId: '31' });
+  assert.deepEqual(recipientsOf(10), [32, null, null]);
+  // An older project whose recipient is another organization's can still be saved, and it is not shown
   const project = store.tables.projects.find((row) => row.id === 10);
-  assert.equal(project.trainingRecipientId, 32);
-  assert.deepEqual(store.tables.project_participants.filter((row) => row.projectId === 10).map((row) => row.trainingRecipientId), [32, 32, 32]);
-  assert.ok(store.tables.project_participants.filter((row) => row.projectId !== 10).every((row) => !row.trainingRecipientId));
-  assert.deepEqual(store.tables.project_curriculums.filter((row) => row.projectId === 11).map((row) => row.curriculumId), [41]);
-  assert.deepEqual(store.tables.project_curriculums.filter((row) => row.projectId === 10).map((row) => row.curriculumId), [49, 42]);
-  // No recipient: the link is cleared. A recipient of another organization from before is not shown.
-  await call(A, 'updateProject', 'PUT', {}, { id: 10, trainingRecipientId: null });
-  assert.equal(project.trainingRecipientId, null);
   project.trainingRecipientId = 39;
-  const res = await call(A, 'updateProject', 'PUT', {}, { id: 10, title: 'Renamed' });
-  assert.deepEqual([res.statusCode, res.body.project.title, res.body.project.training_recipient], [200, 'Renamed', null]);
+  const res = await call(A, 'updateProject', 'PUT', {}, { id: 10, title: 'Again', trainingRecipientId: 39 });
+  assert.deepEqual([res.statusCode, res.body.project.title, res.body.project.training_recipient, project.trainingRecipientId], [200, 'Again', null, 39]);
+});
+
+test('a new training recipient applies to the project and its enrolments, and can be cleared', async () => {
+  reset();
+  const project = store.tables.projects.find((row) => row.id === 10);
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, trainingRecipientId: '32' });
+  assert.deepEqual([project.trainingRecipientId, recipientsOf(10), recipientsOf(11), recipientsOf(90)], [32, [32, 32, 32], [null], [null]]);
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, trainingRecipientId: null });
+  assert.deepEqual([project.trainingRecipientId, recipientsOf(10)], [null, [32, 32, 32]]);
+});
+
+test('an update is saved whole or not at all', async () => {
+  resetWithSeveralCurriculums();
+  const before = snapshot();
+  store.db.projects.update = async () => { throw new Error('the database stopped'); };
+  await assert.rejects(call(A, 'updateProject', 'PUT', {}, { id: 10, title: 'Renamed', trainingRecipientId: 32, curriculumId: 42, replacedCurriculumId: 41 }), /the database stopped/);
+  assert.deepEqual(snapshot(), before);
+  // Nor does a field reach other records through the update
+  resetWithSeveralCurriculums();
+  assert.equal((await call(A, 'updateProject', 'PUT', {}, { id: 10, title: { set: 'x' } })).statusCode, 400);
+});
+
+test('moving a participant: off the one event, onto the other', async () => {
+  reset();
+  const { body } = await call(A, 'move-participant-between-events', 'POST', {}, { projectId: '10', participantId: '501', fromEventId: '101', toEventId: '102' });
+  assert.deepEqual(store.tables.event_attendees.filter((row) => row.enrolleeId === 501).map((row) => row.eventsId), [102]);
+  assert.deepEqual([body.data.participantId, body.data.fromEventId, body.data.toEventId, body.message], [501, 101, 102, 'Participant moved from "Event" to "Second event"']);
+  // Again onto the same event: no second attendance
+  await call(A, 'move-participant-between-events', 'POST', {}, { projectId: 10, participantId: 501, toEventId: 102 });
+  assert.equal(store.tables.event_attendees.filter((row) => row.enrolleeId === 501).length, 1);
 });
 
 test('the other organization still works with its own', async () => {
