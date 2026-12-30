@@ -5,7 +5,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { readEventLinks, verifyEventLinks } from '../../src/lib/calendar/eventLinks.js';
+import {
+  readEventLinks,
+  verifyEventLinks,
+  toId,
+  readInstructorId,
+  verifyInstructor,
+  readGroupIds,
+  verifyGroups,
+} from '../../src/lib/calendar/eventLinks.js';
 import { buildFullSyncWhere } from '../../src/lib/calendar/syncScope.js';
 
 // In-memory stand-in for the three Prisma lookups, applying their where clauses
@@ -51,7 +59,7 @@ test('unlinking and leaving out need no check; bad ids are refused', async () =>
   assert.deepEqual(readEventLinks({}), {});
   assert.deepEqual(readEventLinks({ courseId: null, roomId: '' }), { courseId: null, roomId: null });
   await verifyEventLinks(db, [], readEventLinks({ courseId: null, roomId: '' }));
-  for (const bad of ['abc', '1.5', -1, 0, '2; x']) {
+  for (const bad of ['abc', '1.5', -1, 0, '2; x', ' 3', '3 ', '1e3', '0x10', 1.5, true, [4], { id: 4 }]) {
     assert.throws(() => readEventLinks({ roomId: bad }), /Invalid room/);
   }
 });
@@ -107,4 +115,76 @@ test('the sync route decides the role the same way as the project list', async (
   assert.match(route, /syncAllProjectEvents\(user\.id, projectId, \{ futureOnly, subOrganizationIds, viewAllProjects \}\)/);
   const service = await readFile(new URL('../../src/lib/calendar/calendarSyncService.js', import.meta.url), 'utf8');
   assert.match(service, /createdBy: userId,/);
+});
+
+// ---------- instructors and groups ----------
+
+// Instructors belong to sub-organisations; groups to projects.
+// Project 10 is organisation A's (sub 1), project 20 organisation B's (sub 3).
+const people = {
+  instructors: [{ id: 31, sub_organizationId: 1 }, { id: 32, sub_organizationId: 3 }],
+  groups: [{ id: 41, projectId: 10 }, { id: 42, projectId: 10 }, { id: 43, projectId: 20 }],
+};
+const peopleDb = {
+  instructors: {
+    findFirst: async ({ where }) =>
+      people.instructors.find((i) => i.id === where.id && where.sub_organizationId.in.includes(i.sub_organizationId)) || null,
+  },
+  groups: {
+    findMany: async ({ where }) => people.groups.filter((g) => where.id.in.includes(g.id) && g.projectId === where.projectId),
+  },
+};
+
+test('ids are whole numbers or digit strings only', () => {
+  assert.equal(toId(7), 7);
+  assert.equal(toId('7'), 7);
+  for (const bad of [0, -1, 1.5, '', ' 7', '7 ', '07a', '1e2', '0x7', NaN, Infinity, null, undefined, true, [7], {}]) {
+    assert.equal(toId(bad), null, String(bad));
+  }
+});
+
+test("an event's instructor must be the organisation's own", async () => {
+  assert.equal(readInstructorId({}), undefined);
+  assert.equal(readInstructorId({ instructor: null }), null);
+  assert.equal(readInstructorId({ instructor: {} }), null);
+  assert.equal(readInstructorId({ instructor: { id: '31' } }), 31);
+  assert.throws(() => readInstructorId({ instructor: { id: 'x' } }), /Invalid instructor/);
+
+  await verifyInstructor(peopleDb, A, 31);
+  await verifyInstructor(peopleDb, A, null); // removing needs no check
+  await assert.rejects(verifyInstructor(peopleDb, A, 32), /Instructor not found/);
+  await assert.rejects(verifyInstructor(peopleDb, B, 31), /Instructor not found/);
+  await assert.rejects(verifyInstructor(peopleDb, [], 31), /Instructor not found/);
+});
+
+test("an event's groups must be its own project's", async () => {
+  assert.equal(readGroupIds(undefined), undefined);
+  assert.deepEqual(readGroupIds([]), []);
+  assert.deepEqual(readGroupIds(['41', 42, 41]), [41, 42]);
+  for (const bad of ['41', [41, 'x'], [41, null], { 0: 41 }]) {
+    assert.throws(() => readGroupIds(bad), /Invalid groups/, JSON.stringify(bad));
+  }
+
+  await verifyGroups(peopleDb, 10, [41, 42]);
+  await verifyGroups(peopleDb, 10, []);
+  // Another organisation's group, or a group of another project, is refused
+  await assert.rejects(verifyGroups(peopleDb, 10, [43]), /Group not found/);
+  await assert.rejects(verifyGroups(peopleDb, 10, [41, 43]), /Group not found/);
+  await assert.rejects(verifyGroups(peopleDb, 20, [41]), /Group not found/);
+  await assert.rejects(verifyGroups(peopleDb, 10, [999]), /Group not found/);
+});
+
+test('the update route checks instructor and groups before the transaction, and uses only checked ids', async () => {
+  const route = await readFile(new URL('../../src/pages/api/calendar/db-update-event.js', import.meta.url), 'utf8');
+  const instructorAt = route.indexOf('await verifyInstructor(prisma, req.orgContext.subOrganizationIds, instructorId);');
+  const groupsAt = route.indexOf('await verifyGroups(prisma, existingEvent.projectId, newGroupIds);');
+  const txAt = route.indexOf('prisma.$transaction(');
+  assert.ok(instructorAt !== -1 && instructorAt < txAt, 'instructor checked before saving');
+  assert.ok(groupsAt !== -1 && groupsAt < txAt, 'groups checked before saving');
+  assert.doesNotMatch(route, /event\.selectedGroups\.map|event\.instructor\?\.id|parseInt\(event\.instructor/);
+});
+
+test('the create route takes no groups, instructors or participants', async () => {
+  const route = await readFile(new URL('../../src/pages/api/calendar/db-create-event.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(route, /selectedGroups|instructor|participant|enrollee|event_groups|event_attendees/i);
 });

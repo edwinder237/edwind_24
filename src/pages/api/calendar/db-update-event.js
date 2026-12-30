@@ -2,7 +2,14 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
-import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
+import {
+  readEventLinks,
+  verifyEventLinks,
+  readInstructorId,
+  verifyInstructor,
+  readGroupIds,
+  verifyGroups,
+} from '../../../lib/calendar/eventLinks';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -27,6 +34,12 @@ export default createHandler({
     // The course, support activity and room must be the organisation's own
     const links = readEventLinks(event);
     await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
+
+    // The instructor must be the organisation's own; groups must be this event's project's
+    const instructorId = readInstructorId(event);
+    await verifyInstructor(prisma, req.orgContext.subOrganizationIds, instructorId);
+    const newGroupIds = readGroupIds(event?.selectedGroups);
+    await verifyGroups(prisma, existingEvent.projectId, newGroupIds);
 
     // Clean the event data to only include database fields
     const extendedProps = {
@@ -76,8 +89,7 @@ export default createHandler({
       });
 
       // Handle instructor assignment if instructor is provided
-      if (event.instructor !== undefined) {
-        const instructorId = event.instructor?.id ? parseInt(event.instructor.id) : null;
+      if (instructorId !== undefined) {
 
         await tx.event_instructors.deleteMany({
           where: { eventId: parsedEventId }
@@ -95,14 +107,13 @@ export default createHandler({
       }
 
       // Handle group assignments if selectedGroups is provided
-      if (event.selectedGroups !== undefined) {
+      if (newGroupIds !== undefined) {
         const currentGroupAssignments = await tx.event_groups.findMany({
           where: { eventsId: parsedEventId },
           select: { groupId: true }
         });
 
         const currentGroupIds = currentGroupAssignments.map(eg => eg.groupId);
-        const newGroupIds = event.selectedGroups.map(id => parseInt(id)).filter(id => !isNaN(id));
 
         const groupsToRemove = currentGroupIds.filter(currentId => !newGroupIds.includes(currentId));
         const groupsToAdd = newGroupIds.filter(newId => !currentGroupIds.includes(newId));
