@@ -13,6 +13,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { getStripe } from '../../../lib/stripe/stripeService';
+import { ENDED_SUBSCRIPTION_STATUSES, rowIsScheduledToEnd, scheduledCancellation } from '../../../lib/stripe/stripeShapes';
 
 export default createHandler({
   scope: 'admin',
@@ -44,12 +45,19 @@ export default createHandler({
   let latestPaymentDate = null;
   let nextPaymentDate = null;
 
+  // The scheduled end: as stored, or as Stripe has it when it can be read below
+  let cancelAt = rowIsScheduledToEnd(subscription) ? subscription.cancelAt : null;
+
   if (subscription.stripeSubscriptionId) {
     try {
       const stripe = getStripe();
       const stripeSubscription = await stripe.subscriptions.retrieve(subscription.stripeSubscriptionId, {
         expand: ['latest_invoice']
       });
+      cancelAt = ENDED_SUBSCRIPTION_STATUSES.includes(stripeSubscription.status)
+        ? null
+        : scheduledCancellation(stripeSubscription);
+
       const stripePriceId = stripeSubscription.items.data[0]?.price?.id;
 
       if (stripePriceId) {
@@ -108,7 +116,8 @@ export default createHandler({
         status: subscription.status,
         currentPeriodStart: subscription.currentPeriodStart,
         currentPeriodEnd: subscription.currentPeriodEnd,
-        cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+        cancelAtPeriodEnd: Boolean(cancelAt),
+        cancelAt,
         plan: {
           name: subscription.plan.name,
           description: subscription.plan.description,

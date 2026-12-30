@@ -11,6 +11,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { getStripe, getPlanFromPriceId } from '../../../lib/stripe/stripeService.js';
 import prisma from '../../../lib/prisma.js';
+import { scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
 import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
 
 export default createHandler({
@@ -146,6 +147,7 @@ export default createHandler({
       status: stripeSubscription.status,
       currentPeriodStart,
       currentPeriodEnd,
+      cancelAt: scheduledCancellation(stripeSubscription),
       trialStart,
       trialEnd
     },
@@ -158,6 +160,7 @@ export default createHandler({
       status: stripeSubscription.status,
       currentPeriodStart,
       currentPeriodEnd,
+      cancelAt: scheduledCancellation(stripeSubscription),
       trialStart,
       trialEnd
     },

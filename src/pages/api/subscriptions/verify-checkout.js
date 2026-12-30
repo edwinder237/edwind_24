@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { getStripe, getPlanFromPriceId } from '../../../lib/stripe/stripeService.js';
 import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
 import prisma from '../../../lib/prisma.js';
+import { scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
 
 export default createHandler({
   scope: 'public',
@@ -61,6 +62,7 @@ export default createHandler({
           status: sub.status,
           currentPeriodStart,
           currentPeriodEnd,
+          cancelAt: scheduledCancellation(sub),
           trialStart: sub.trial_start ? new Date(sub.trial_start * 1000) : null,
           trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null
         },
@@ -73,6 +75,7 @@ export default createHandler({
           status: sub.status,
           currentPeriodStart,
           currentPeriodEnd,
+          cancelAt: scheduledCancellation(sub),
           trialStart: sub.trial_start ? new Date(sub.trial_start * 1000) : null,
           trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null
         }
