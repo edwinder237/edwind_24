@@ -1,0 +1,154 @@
+// Run with: node --test tests/unit/tenancy.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import {
+  TENANCY_FIELDS,
+  isScopedModel,
+  tenancyFieldOf,
+  readSubOrganizationIds,
+  scopeWhere,
+  ownsRecord,
+  toRecordId,
+  projectWhere,
+  eventWhere,
+  groupWhere,
+  enrolleeWhere,
+  assessmentWhere,
+  scoreWhere
+} from '../../src/lib/prisma/tenancy.js';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const read = (path) => readFileSync(`${ROOT}${path}`, 'utf8');
+
+// The models of the schema with the names and types of their plain fields.
+function schemaModels() {
+  const models = {};
+  for (const block of read('prisma/schema.prisma').matchAll(/^model (\w+) \{\n([\s\S]*?)\n\}/gm)) {
+    const fields = {};
+    for (const line of block[2].split('\n')) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length >= 2 && /^[A-Za-z_]\w*$/.test(parts[0]) && !parts[0].startsWith('@@')) {
+        fields[parts[0]] = parts[1];
+      }
+    }
+    models[block[1]] = fields;
+  }
+  return models;
+}
+
+// Prisma's accessor name for a model: the model name with a lower-case first letter.
+const accessor = (model) => model.charAt(0).toLowerCase() + model.slice(1);
+
+test('every model that carries a sub-organization field is listed, with the right field', () => {
+  const carrying = {};
+  for (const [model, fields] of Object.entries(schemaModels())) {
+    for (const name of ['sub_organizationId', 'sub_organization']) {
+      if (fields[name] && /^Int\??$/.test(fields[name])) {
+        carrying[accessor(model)] = name;
+      }
+    }
+  }
+
+  assert.ok(Object.keys(carrying).length >= 13, `the schema was read (${Object.keys(carrying).length} models)`);
+  assert.deepEqual({ ...TENANCY_FIELDS }, carrying);
+  assert.equal(TENANCY_FIELDS.participants, 'sub_organization', 'participants name the field differently');
+  assert.ok(Object.isFrozen(TENANCY_FIELDS));
+});
+
+test('a model without a sub-organization field cannot be scoped: it is refused, not waved through', () => {
+  for (const model of ['events', 'groups', 'project_participants', 'event_attendees', 'parking_lot_items', 'project_settings', 'organizations']) {
+    assert.equal(isScopedModel(model), false, model);
+    assert.throws(() => tenancyFieldOf(model), /Cannot scope/, model);
+    assert.throws(() => scopeWhere(model, [1], { id: 5 }), /Cannot scope/, model);
+  }
+
+  // Names that are not models at all, including ones every object answers to.
+  for (const model of ['', 'constructor', '__proto__', 'toString', 'hasOwnProperty', undefined, null, 7, {}, ['projects']]) {
+    assert.equal(isScopedModel(model), false, String(model));
+    assert.throws(() => tenancyFieldOf(model), /Cannot scope/);
+  }
+
+  assert.equal(tenancyFieldOf('projects'), 'sub_organizationId');
+  assert.equal(tenancyFieldOf('participants'), 'sub_organization');
+});
+
+test('the caller\'s sub-organizations are read only from a well-formed list', () => {
+  assert.deepEqual(readSubOrganizationIds({ subOrganizationIds: [3, 4] }), [3, 4]);
+  assert.deepEqual(readSubOrganizationIds({ subOrganizationIds: [] }), [], 'an empty list reaches nothing, but is a list');
+
+  for (const context of [undefined, null, {}, { subOrganizationIds: null }, { subOrganizationIds: '3,4' }, { subOrganizationIds: { in: [3] } },
+    { subOrganizationIds: [3, '4'] }, { subOrganizationIds: [0] }, { subOrganizationIds: [-1] }, { subOrganizationIds: [1.5] }, { subOrganizationIds: [NaN] },
+    { subOrganizationIds: [undefined] }]) {
+    assert.equal(readSubOrganizationIds(context), null, JSON.stringify(context));
+  }
+});
+
+test('the filter is always added, and the caller\'s own clause cannot widen it', () => {
+  assert.deepEqual(scopeWhere('projects', [3, 4], { id: 9 }), { id: 9, sub_organizationId: { in: [3, 4] } });
+  assert.deepEqual(scopeWhere('participants', [3], { email: 'a@example.com' }), { email: 'a@example.com', sub_organization: { in: [3] } });
+  assert.deepEqual(scopeWhere('courses', [3]), { sub_organizationId: { in: [3] } });
+
+  // A clause that names the field itself, with someone else's value, is overwritten.
+  assert.deepEqual(scopeWhere('projects', [3], { id: 9, sub_organizationId: 77 }), { id: 9, sub_organizationId: { in: [3] } });
+  assert.deepEqual(scopeWhere('projects', [3], { sub_organizationId: { in: [77, 78] } }), { sub_organizationId: { in: [3] } });
+  assert.deepEqual(scopeWhere('participants', [3], { sub_organization: { not: 3 } }), { sub_organization: { in: [3] } });
+
+  // An OR in the clause stays inside the filter: both conditions must hold.
+  assert.deepEqual(scopeWhere('projects', [3], { OR: [{ id: 1 }, { sub_organizationId: 77 }] }), {
+    OR: [{ id: 1 }, { sub_organizationId: 77 }],
+    sub_organizationId: { in: [3] }
+  });
+
+  // With nothing reachable the filter matches nothing.
+  assert.deepEqual(scopeWhere('projects', [], { id: 9 }), { id: 9, sub_organizationId: { in: [] } });
+});
+
+test('a record is the caller\'s only when its sub-organization is one of theirs', () => {
+  assert.equal(ownsRecord(3, [3, 4]), true);
+  assert.equal(ownsRecord(4, [3, 4]), true);
+
+  for (const owner of [5, 0, -3, undefined, null, '3', 3.5, NaN, [3], { in: [3] }, true]) {
+    assert.equal(ownsRecord(owner, [3, 4]), false, `not the caller's: ${JSON.stringify(owner)}`);
+  }
+  assert.equal(ownsRecord(3, []), false);
+  assert.equal(ownsRecord(3, undefined), false);
+  assert.equal(ownsRecord(3, '3,4'), false);
+});
+
+test('an id from a request is a positive whole number, as a number or as plain digits', () => {
+  assert.equal(toRecordId(12), 12);
+  assert.equal(toRecordId('12'), 12);
+  assert.equal(toRecordId('9007199254740991'), 9007199254740991);
+
+  for (const value of [0, -1, 1.5, NaN, Infinity, '0', '-1', '1.5', '12abc', ' 12', '12 ', '1e3', '0x10', '', '９', '9007199254740993', '12345678901234567',
+    null, undefined, true, [12], { id: 12 }, { toString: () => '12' }]) {
+    assert.equal(toRecordId(value), null, `not an id: ${JSON.stringify(value)}`);
+  }
+});
+
+test('the filters for a project and its children go through the project\'s sub-organization', () => {
+  assert.deepEqual(projectWhere(9, [3, 4]), { id: 9, sub_organizationId: { in: [3, 4] } });
+  assert.deepEqual(eventWhere(21, [3]), { id: 21, project: { sub_organizationId: { in: [3] } } });
+  assert.deepEqual(groupWhere(31, [3]), { id: 31, project: { sub_organizationId: { in: [3] } } });
+  assert.deepEqual(enrolleeWhere(41, [3]), { id: 41, project: { sub_organizationId: { in: [3] } } });
+  assert.deepEqual(enrolleeWhere(41, [3], 9), { id: 41, projectId: 9, project: { sub_organizationId: { in: [3] } } });
+
+  // The relations these filters name exist in the schema, on a model that carries the field.
+  const models = schemaModels();
+  for (const child of ['events', 'groups', 'project_participants']) {
+    assert.equal(models[child].project, 'projects', `${child}.project is the project`);
+    assert.equal(models[child].projectId, 'Int', `${child}.projectId is the project's id`);
+  }
+  assert.equal(models.projects.sub_organizationId, 'Int');
+});
+
+test('an assessment is reached through its course, a recorded score through both of its ends', () => {
+  assert.deepEqual(assessmentWhere(51, [3, 4]), { id: 51, course: { sub_organizationId: { in: [3, 4] } } });
+  assert.deepEqual(scoreWhere(61, [3]), {
+    id: 61,
+    participant: { project: { sub_organizationId: { in: [3] } } },
+    courseAssessment: { course: { sub_organizationId: { in: [3] } } }
+  });
+});
