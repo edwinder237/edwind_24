@@ -23,21 +23,42 @@ export const AUTH_ERRORS = ['invalid_grant', 'invalid_client', 'unauthorized_cli
 export const GENERIC_SYNC_ERROR = 'The last sync did not complete. It will be tried again.';
 
 /**
- * What to store as an integration's lastSyncError after a failed sync, or
- * null to store nothing.
- *
- * Auth errors return null: getValidAccessToken has already recorded "please
- * reconnect", and only if the stored refresh token was still the one refused.
- * Writing it again here would undo that condition.
- * Anything else (a database or network error) becomes a fixed message,
- * because users see this text.
- *
- * @param {unknown} error
- * @returns {string|null}
+ * The "please reconnect" message stored for an integration. It keeps the
+ * error code, so hasAuthError recognises it later.
+ * @param {string} provider
+ * @param {string} code - One of AUTH_ERRORS
+ * @returns {string}
  */
-export function syncErrorToStore(error) {
+export function reconnectMessage(provider, code) {
+  return `${provider} authorization expired (${code}). Please reconnect your calendar.`;
+}
+
+/**
+ * Records a failed sync on its integration.
+ * - Not an auth error: the fixed message (users see this text).
+ * - An auth error the token refresh already recorded: nothing more.
+ * - An auth error from the calendar call itself: "please reconnect", on the
+ *   same condition as the refresh (the stored refresh token unchanged).
+ *
+ * @param {Object} integration - calendar_integrations record (updated in memory)
+ * @param {unknown} error
+ * @param {Object} deps
+ * @param {(id: number, message: string) => Promise<void>} deps.storeError
+ * @param {(id: number, previousEncryptedRefreshToken: string|null, message: string) => Promise<void>} deps.markAuthError
+ */
+export async function recordSyncFailure(integration, error, { storeError, markAuthError }) {
   const message = error?.message || String(error);
-  return authErrorCode(message) ? null : GENERIC_SYNC_ERROR;
+  const code = authErrorCode(message);
+  if (!code) {
+    await storeError(integration.id, GENERIC_SYNC_ERROR);
+    return;
+  }
+  if (hasAuthError(integration)) {
+    return;
+  }
+  const reconnect = reconnectMessage(integration.provider, code);
+  integration.lastSyncError = reconnect;
+  await markAuthError(integration.id, integration.refreshToken, reconnect);
 }
 
 /** Refresh when the access token expires within this many milliseconds */
@@ -100,7 +121,7 @@ export async function getValidAccessToken(integration, deps) {
   } catch (error) {
     const code = authErrorCode(error?.message || String(error));
     if (code) {
-      const message = `${integration.provider} authorization expired (${code}). Please reconnect your calendar.`;
+      const message = reconnectMessage(integration.provider, code);
       integration.lastSyncError = message;
       await markAuthError(integration.id, integration.refreshToken, message);
       throw new Error(message);
