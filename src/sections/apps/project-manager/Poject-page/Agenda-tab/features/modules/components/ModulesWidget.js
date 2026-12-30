@@ -134,7 +134,10 @@ const Moduleswidget = React.memo(({ eventState }) => {
           display: 'flex',
           flexDirection: 'column',
           flex: 1,
-          overflow: 'hidden',
+          overflow: 'hidden'
+        },
+        // '&&' outweighs the agenda card's own ':last-child' rule, to keep this card's bottom space.
+        '&& .MuiCardContent-root:last-child': {
           pb: 1
         }
       }}
