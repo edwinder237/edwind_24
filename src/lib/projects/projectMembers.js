@@ -4,7 +4,8 @@
  * Every id from a request is looked up before anything is written:
  *   - a project, event or group must belong to the signed-in organization;
  *   - a person enrolled in a project must be a person of the signed-in organization;
- *   - the person (an enrolment in a project) must be enrolled in that same project;
+ *   - the person (an enrolment in a project) must be enrolled in that same project
+ *     and not removed from it (taking a removed person out of a group still works);
  *   - a group put on an event must be a group of the event's project.
  * Anything else is reported as not found, and nothing is written for it.
  *
@@ -61,11 +62,15 @@ export function recordIdsFrom(list) {
   return [...ids];
 }
 
-/** Enrolments of one project among the given ids. */
-async function enrolmentsOfProject(db, projectId, enrolmentIds) {
+/**
+ * Enrolments of one project among the given ids. An enrolment marked as
+ * removed is left out, as every list does, unless the caller is only taking
+ * the person out of something.
+ */
+async function enrolmentsOfProject(db, projectId, enrolmentIds, { includeRemoved = false } = {}) {
   if (enrolmentIds.length === 0) return [];
   return db.project_participants.findMany({
-    where: { id: { in: enrolmentIds }, projectId },
+    where: { id: { in: enrolmentIds }, projectId, ...(includeRemoved ? {} : { status: { not: 'removed' } }) },
     select: { id: true }
   });
 }
@@ -309,7 +314,8 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
 
   const projectId = (fromGroup || toGroup).projectId;
   const enrolmentId = toRecordId(participantId);
-  const [enrolment] = enrolmentId ? await enrolmentsOfProject(db, projectId, [enrolmentId]) : [];
+  // Joining a group needs a live enrolment; only leaving one also works for a removed person
+  const [enrolment] = enrolmentId ? await enrolmentsOfProject(db, projectId, [enrolmentId], { includeRemoved: !toGroup }) : [];
   if (!enrolment) return notFound('Participant not found in project participants');
 
   const result = await db.$transaction(async tx => {
@@ -324,7 +330,9 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
       });
       operations.push({ type: 'remove', groupId: fromGroupId, count: removed.count });
 
-      for (const eventsId of await eventIdsOfGroup(tx, projectId, fromGroup.id)) {
+      // Events are touched only when the person really was in the group
+      const fromGroupEventIds = removed.count > 0 ? await eventIdsOfGroup(tx, projectId, fromGroup.id) : [];
+      for (const eventsId of fromGroupEventIds) {
         // The person stays on the event when another of its groups still holds them, or the target group is on it
         const stillInAnotherGroup = await tx.event_groups.findFirst({
           where: {
@@ -335,8 +343,9 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
           select: { id: true }
         });
         if (!stillInAnotherGroup && !toGroupEventIds.includes(eventsId)) {
-          await tx.event_attendees.deleteMany({ where: { eventsId, enrolleeId: enrolment.id } });
-          eventsToRemoveFrom.push(eventsId);
+          // Only attendance that came from a group; a person added on their own stays
+          const gone = await tx.event_attendees.deleteMany({ where: { eventsId, enrolleeId: enrolment.id, attendanceType: 'group' } });
+          if (gone.count > 0) eventsToRemoveFrom.push(eventsId);
         }
       }
     }

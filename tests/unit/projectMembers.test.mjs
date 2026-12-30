@@ -373,6 +373,59 @@ test('the group and enrolment routes use the shared module', () => {
   assert.ok(!/prisma\.project_participants\./.test(enrol), 'the list is read by the shared module');
 });
 
+test('a person removed from the project is not put on an event, in a group, or in a new group', async () => {
+  const { db, data } = setup();
+  const before = snapshot(data);
+  // Enrolment 3 is in project 10 with status "removed"
+  assert.deepEqual(await addParticipantToEvent({ db, orgContext: ORG_A, eventId: 101, participantId: 3 }), { error: { status: 404, message: 'Participant not found in this project' } });
+  assert.deepEqual(await addParticipantToGroup({ db, orgContext: ORG_A, groupId: 21, participantId: 3 }), { error: { status: 404, message: 'Participant not found in project participants' } });
+  assert.equal((await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 3, toGroupId: 21 })).error.status, 404);
+  assert.equal((await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 3, fromGroupId: 20, toGroupId: 21 })).error.status, 404);
+  const bulk = await addParticipantsAndGroupsToEvent({ db, orgContext: ORG_A, eventId: 101, participants: [{ id: 3 }] });
+  assert.deepEqual(bulk.results, { addedParticipants: [], addedGroups: [], errors: [{ type: 'participant', id: 3, error: 'Not found in this project' }] });
+  assert.equal(snapshot(data), before);
+
+  const created = await createGroupWithMembers({ db, orgContext: ORG_A, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 3 }, { id: 2 }] } });
+  assert.equal(created.skippedMembers, 1);
+  assert.deepEqual(membersOf(data, created.groupId), [2]);
+});
+
+test('a removed person can still be taken out of a group', async () => {
+  const { db, data } = setup();
+  // Enrolment 3 (removed) is a member of group 20
+  const { result } = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 3, fromGroupId: 20 });
+  assert.deepEqual(result.operations, [{ type: 'remove', groupId: 20, count: 1 }]);
+  assert.deepEqual(membersOf(data, 20), [1]);
+});
+
+test('taking someone out of a group they are not in leaves their attendance alone', async () => {
+  const { db, data } = setup();
+  // Enrolment 2 is not in group 20; they attend event 100 (which has group 20) and are marked present
+  data.event_attendees.push({ id: 2, eventsId: 100, enrolleeId: 2, attendance_status: 'present', attendanceType: 'group' });
+  const before = JSON.stringify(data.event_attendees);
+  const { result } = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 2, fromGroupId: 20 });
+  assert.deepEqual(result.operations, [{ type: 'remove', groupId: 20, count: 0 }]);
+  assert.deepEqual(result.eventsToRemoveFrom, []);
+  assert.equal(JSON.stringify(data.event_attendees), before);
+});
+
+test('leaving a group removes group attendance only; a person added on their own stays', async () => {
+  const { db, data } = setup();
+  // Enrolment 1 is in group 20 and attends event 100 through the group: that row goes
+  const first = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
+  assert.deepEqual(first.result.eventsToRemoveFrom, [100]);
+  assert.deepEqual(attendeesOf(data, 100), []);
+
+  // Put them back in the group, but on the event as an individual: that row stays
+  data.group_participants.push({ id: 50, groupId: 20, participantId: 1 });
+  data.event_attendees.push({ id: 51, eventsId: 100, enrolleeId: 1, attendance_status: 'present', attendanceType: 'individual' });
+  const second = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
+  assert.deepEqual(second.result.operations, [{ type: 'remove', groupId: 20, count: 1 }]);
+  assert.deepEqual(second.result.eventsToRemoveFrom, []);
+  assert.deepEqual(attendeesOf(data, 100), [1]);
+  assert.equal(data.event_attendees.find(row => row.id === 51).attendance_status, 'present');
+});
+
 test('the four routes do their work through the shared module', () => {
   const routes = {
     'addEventParticipant.js': 'addParticipantToEvent',
