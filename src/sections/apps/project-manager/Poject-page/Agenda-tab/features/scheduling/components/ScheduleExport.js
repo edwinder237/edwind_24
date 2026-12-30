@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { buildPrintDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
+import { buildPrintDocument, buildPreviewDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
+import { scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
 import {
   Box,
   Typography,
@@ -560,17 +561,13 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       const result = await response.json();
 
       if (response.ok && result.success) {
-        const recipientSummary = toEmails.length === 1
-          ? toEmails[0]
-          : `${toEmails.length} recipients`;
-        setTrainerEmailResult({
-          type: 'success',
-          message: `Schedule sent to ${recipientSummary}`
-        });
-        // Clear success message after 3 seconds
+        // Says so when the PDF was asked for and could not be attached
+        const notice = scheduleSentNotice({ recipients: toEmails, result });
+        setTrainerEmailResult({ type: notice.type, message: notice.message });
+        // Clear the message after a moment (longer when there is something to read)
         setTimeout(() => {
           setTrainerEmailResult(null);
-        }, 3000);
+        }, notice.showForMs);
       } else {
         setTrainerEmailResult({
           type: 'error',
@@ -1152,7 +1149,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
               <Box sx={{ backgroundColor: '#f5f5f5', borderRadius: 1, flex: 1, minHeight: 600 }}>
                 <iframe
                   sandbox={PREVIEW_FRAME_SANDBOX}
-                  srcDoc={previewHtml}
+                  srcDoc={buildPreviewDocument(previewHtml)}
                   style={{
                     width: '100%',
                     height: '100%',

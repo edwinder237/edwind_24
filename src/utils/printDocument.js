@@ -23,20 +23,36 @@ export const PRINT_DOCUMENT_POLICY = [
 /** The preview frame runs nothing and belongs to no site: an empty sandbox. */
 export const PREVIEW_FRAME_SANDBOX = '';
 
+/** A tag that would send the window somewhere else after a delay. */
+const REFRESH_TAG = /<meta\b[^>]*http-equiv\s*=\s*["']?\s*refresh\b[^>]*>/gi;
+
 /**
  * @param {string} html - The schedule page from the server
  * @param {string} [printStyles] - A style block added for printing
- * @returns {string} The page with the policy as the first thing in its head, and the print styles as the last
+ * @returns {string} The page with the policy written first, right after the doctype, and the print styles in its head
  */
 export function buildPrintDocument(html, printStyles = '') {
-  const page = typeof html === 'string' ? html : '';
+  const page = (typeof html === 'string' ? html : '').replace(REFRESH_TAG, '');
   const policy = `<meta http-equiv="Content-Security-Policy" content="${PRINT_DOCUMENT_POLICY}">`;
 
-  // The policy must come before anything it is meant to stop
-  const headOpen = page.match(/<head[^>]*>/i);
-  const withPolicy = headOpen
-    ? page.replace(headOpen[0], `${headOpen[0]}${policy}`)
-    : `<!DOCTYPE html><html><head>${policy}</head><body>${page}</body></html>`;
+  // The policy is written before everything else in the page, whatever the page contains: nothing
+  // in it (a comment, an attribute, another tag that looks like a head) can come before it
+  const doctype = page.match(/^\s*<!doctype[^>]*>/i);
+  const rest = doctype ? page.slice(doctype[0].length) : page;
+  const styled = printStyles
+    ? (/<\/head>/i.test(rest) ? rest.replace(/<\/head>/i, `${printStyles}</head>`) : `${printStyles}${rest}`)
+    : rest;
 
-  return printStyles && /<\/head>/i.test(withPolicy) ? withPolicy.replace(/<\/head>/i, `${printStyles}</head>`) : withPolicy;
+  return `${doctype ? doctype[0].trim() : '<!DOCTYPE html>'}${policy}${styled}`;
+}
+
+/**
+ * The page shown in the preview frame: the same page, with the same policy
+ * and without a refresh tag. The frame's empty sandbox comes on top.
+ *
+ * @param {string} html
+ * @returns {string}
+ */
+export function buildPreviewDocument(html) {
+  return buildPrintDocument(html);
 }
