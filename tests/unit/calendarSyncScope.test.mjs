@@ -38,10 +38,10 @@ function matches(event, where) {
   if (p.projectStatus?.in && !p.projectStatus.in.includes(project.projectStatus)) return false;
   // Any other key would be unchecked here: refuse it, so the test stays honest
   for (const key of Object.keys(where)) assert.ok(['projectId', 'end', 'project'].includes(key), `unexpected key ${key}`);
-  for (const key of Object.keys(p)) assert.ok(['sub_organizationId', 'projectStatus'].includes(key), `unexpected project key ${key}`);
+  for (const key of Object.keys(p)) assert.ok(['sub_organizationId', 'projectStatus', 'CreatedBy'].includes(key), `unexpected project key ${key}`);
   return true;
 }
-const sync = (input) => events.filter((e) => matches(e, buildFullSyncWhere({ syncableStatuses: STATUSES, now: NOW, ...input }))).map((e) => e.id);
+const sync = (input) => events.filter((e) => matches(e, buildFullSyncWhere({ syncableStatuses: STATUSES, now: NOW, viewAllProjects: true, ...input }))).map((e) => e.id);
 
 test('organisation A gets only its own events, organisation B only its own', () => {
   assert.deepEqual(sync({ subOrganizationIds: [1, 2] }), [1, 3]);
@@ -64,16 +64,16 @@ test('no organisation means no sync (fails closed)', () => {
 
 test('a project id must be a whole number', () => {
   for (const projectId of ['abc', '10; drop', 1.5, -3, '0']) {
-    assert.throws(() => buildFullSyncWhere({ subOrganizationIds: [1], projectId, syncableStatuses: STATUSES }), /project/);
+    assert.throws(() => buildFullSyncWhere({ subOrganizationIds: [1], viewAllProjects: true, projectId, syncableStatuses: STATUSES }), /project/);
   }
-  assert.deepEqual(buildFullSyncWhere({ subOrganizationIds: [1], projectId: '', syncableStatuses: STATUSES, now: NOW }).projectId, undefined);
+  assert.deepEqual(buildFullSyncWhere({ subOrganizationIds: [1], viewAllProjects: true, projectId: '', syncableStatuses: STATUSES, now: NOW }).projectId, undefined);
 });
 
 test('the sync route and service are wired to the organisation check', async () => {
   const route = await readFile(new URL('../../src/pages/api/calendar-integrations/sync.js', import.meta.url), 'utf8');
   assert.match(route, /const subOrganizationIds = req\.orgContext\?\.subOrganizationIds;/);
   assert.match(route, /status\(403\)/);
-  assert.match(route, /syncAllProjectEvents\(user\.id, projectId, \{ futureOnly, subOrganizationIds \}\)/);
+  assert.match(route, /syncAllProjectEvents\(user\.id, projectId, \{ futureOnly, subOrganizationIds, viewAllProjects \}\)/);
 
   const service = await readFile(new URL('../../src/lib/calendar/calendarSyncService.js', import.meta.url), 'utf8');
   const body = service.slice(service.indexOf('export async function syncAllProjectEvents'));

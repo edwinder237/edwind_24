@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
+import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -22,6 +23,10 @@ export default createHandler({
     if (!existingEvent || !req.orgContext.subOrganizationIds.includes(existingEvent.project.sub_organizationId)) {
       throw new NotFoundError('Event not found');
     }
+
+    // The course, support activity and room must be the organisation's own
+    const links = readEventLinks(event);
+    await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
 
     // Clean the event data to only include database fields
     const extendedProps = {
@@ -51,9 +56,9 @@ export default createHandler({
       timezone: event.timezone,
       deliveryMode: event.deliveryMode,
       meetingLink: event.meetingLink,
-      ...(event.courseId !== undefined && { courseId: event.courseId }),
-      ...(event.supportActivityId !== undefined && { supportActivityId: event.supportActivityId }),
-      ...(event.roomId !== undefined && { roomId: event.roomId })
+      ...('courseId' in links && { courseId: links.courseId }),
+      ...('supportActivityId' in links && { supportActivityId: links.supportActivityId }),
+      ...('roomId' in links && { roomId: links.roomId })
     };
 
     // Remove undefined values
