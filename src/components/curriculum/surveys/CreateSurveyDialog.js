@@ -138,12 +138,14 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
     }));
   };
 
-  // A key is saved for this survey's own provider only; for another one the
-  // person types a new key
+  // A key is saved for this survey's own provider and form link only; for
+  // another provider the person types a new key
   const hasSavedKey = (field) =>
     isEditing &&
     formData.provider === editingSurvey?.provider &&
     !!editingSurvey?.providerConfig?.[`has${field[0].toUpperCase()}${field.slice(1)}`];
+  // The saved key is not kept for a new form link: it must be typed again
+  const formLinkChanged = () => formData.providerConfig?.formUrl !== editingSurvey?.providerConfig?.formUrl;
 
   const handleProviderChange = (event) => {
     const newProvider = event.target.value;
@@ -379,7 +381,8 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
             {providerConfigFields.map((field) => {
               // A saved key is never shown: the field stays empty and keeps it
               const savedKey = field.type === 'password' && hasSavedKey(field.key);
-              const removing = savedKey && formData.providerConfig?.[field.key] === null;
+              const retype = savedKey && formLinkChanged();
+              const removing = savedKey && !retype && formData.providerConfig?.[field.key] === null;
               return (
                 <Box key={field.key}>
                   <TextField
@@ -390,14 +393,20 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                     error={!!errors[`providerConfig.${field.key}`]}
                     helperText={
                       errors[`providerConfig.${field.key}`] ||
-                      (removing ? 'The saved key will be removed' : savedKey ? 'Saved. Leave empty to keep it.' : field.helperText)
+                      (retype
+                        ? 'The form link changed: type the key again, or it will be removed.'
+                        : removing
+                          ? 'The saved key will be removed'
+                          : savedKey
+                            ? 'Saved. Leave empty to keep it.'
+                            : field.helperText)
                     }
                     fullWidth
                     required={field.required}
                     placeholder={field.placeholder}
                     disabled={removing}
                   />
-                  {savedKey && (
+                  {savedKey && !retype && (
                     <FormControlLabel
                       control={
                         <Checkbox

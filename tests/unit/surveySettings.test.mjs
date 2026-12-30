@@ -149,10 +149,29 @@ test('the survey screens open and send form links only through formLink', async 
   const read = (path) => readFile(new URL(`../../src/${path}`, import.meta.url), 'utf8');
   const card = await read('components/curriculum/surveys/SurveyCard.js');
   const dialog = await read('components/SatisfactionSurveyDialog.js');
-  for (const source of [card, dialog]) {
+  const results = await read('components/curriculum/surveys/SurveyResultsDialog.js');
+  for (const source of [card, dialog, results]) {
     assert.ok(!/href=\{[^}]*providerConfig\??\.formUrl\}/.test(source), 'no raw link');
     assert.ok(!/window\.open\([^)]*providerConfig/.test(source), 'no raw open');
   }
   assert.match(card, /const formUrl = formLink\(survey\.providerConfig\);/);
   assert.match(dialog, /surveyUrl: formLink\(selectedSurvey\.providerConfig\),/);
+  assert.match(results, /const formUrl = formLink\(survey\?\.providerConfig\);/);
+  assert.equal((results.match(/\{formUrl && \(/g) || []).length, 2, 'both buttons only with a link');
+});
+
+test('the edit dialog asks for the key again when the form link changes', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../src/components/curriculum/surveys/CreateSurveyDialog.js', import.meta.url), 'utf8');
+  assert.match(source, /const retype = savedKey && formLinkChanged\(\);/);
+  assert.match(source, /retype\s*\?\s*'The form link changed: type the key again, or it will be removed\.'/);
+  assert.match(source, /\{savedKey && !retype && \(/);
+});
+
+test('the results route logs only an error\'s message', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = await readFile(new URL('../../src/pages/api/curriculum-surveys/results/fetch.js', import.meta.url), 'utf8');
+  for (const line of source.split('\n').filter((l) => /console\.(error|log|warn)\(/.test(l))) {
+    assert.match(line, /error\?\.message\)/, line.trim());
+  }
 });

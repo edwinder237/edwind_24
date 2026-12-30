@@ -41,6 +41,7 @@ import {
 } from '@mui/icons-material';
 import { useLazyGetSurveyResultsQuery } from 'store/api/projectApi';
 import { SURVEY_PROVIDERS } from 'utils/surveyProviders';
+import { formLink } from 'lib/learning/surveySettings';
 
 const SurveyResultsDialog = ({ open, onClose, survey }) => {
   const [expandedQuestions, setExpandedQuestions] = useState({});
@@ -73,6 +74,8 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
   };
 
   const providerConfig = SURVEY_PROVIDERS[survey?.provider];
+  // Only an http(s) form link is shown
+  const formUrl = formLink(survey?.providerConfig);
 
   // Calculate aggregated stats for questions
   const getQuestionStats = (question, responses) => {
@@ -202,14 +205,17 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
               )}
             </Alert>
 
-            <Button
-              variant="outlined"
-              startIcon={<OpenInNewIcon />}
-              href={survey?.providerConfig?.formUrl}
-              target="_blank"
-            >
-              View Results in {providerConfig?.label || 'Survey Tool'}
-            </Button>
+            {formUrl && (
+              <Button
+                variant="outlined"
+                startIcon={<OpenInNewIcon />}
+                href={formUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View Results in {providerConfig?.label || 'Survey Tool'}
+              </Button>
+            )}
           </Stack>
         ) : data?.success ? (
           <Stack spacing={3}>
@@ -469,14 +475,17 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
       </DialogContent>
 
       <DialogActions>
-        <Button
-          variant="outlined"
-          startIcon={<OpenInNewIcon />}
-          href={survey?.providerConfig?.formUrl}
-          target="_blank"
-        >
-          Open in {providerConfig?.label || 'Survey Tool'}
-        </Button>
+        {formUrl && (
+          <Button
+            variant="outlined"
+            startIcon={<OpenInNewIcon />}
+            href={formUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open in {providerConfig?.label || 'Survey Tool'}
+          </Button>
+        )}
         <Button onClick={onClose}>Close</Button>
       </DialogActions>
     </Dialog>
