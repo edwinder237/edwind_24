@@ -234,6 +234,7 @@ export function makeRes() {
     send(body) { this.body = body; return this; },
     setHeader(name, value) { this.headers[name] = value; },
     getHeader(name) { return this.headers[name]; },
+    redirect(to) { this.statusCode = 302; this.headers.Location = to; return this; },
   };
   return res;
 }

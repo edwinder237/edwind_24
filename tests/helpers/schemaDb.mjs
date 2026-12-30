@@ -4,8 +4,9 @@
 // description of prisma/schema.prisma, so a test cannot invent a relation.
 //
 // It understands what the routes use: where (fields, relations, some/every/none, AND/OR/NOT,
-// compound keys), select and include with their own where, _count, orderBy on fields, take,
-// and single-record or many-record writes of scalar fields. Anything else throws, so a test
+// compound keys), select and include with their own where, _count, sums, orderBy on fields, take,
+// single-record or many-record writes of scalar fields, and new records made together with
+// their parent (a list relation's create). Anything else throws, so a test
 // never passes because a filter was silently ignored.
 import { Prisma } from '@prisma/client';
 
@@ -41,6 +42,10 @@ function scalarMatches(stored, filter) {
 /**
  * @param {Object<string, Object[]>} tables - Rows per model (client name). Missing tables are empty.
  */
+/** A table's links to other tables: [field, the table it points to, the field there] */
+export const linksOf = (table) => MODELS.get(table).fields.filter((field) => field.relationFromFields?.length === 1)
+  .map((field) => [field.relationFromFields[0], clientName(field.type), field.relationToFields[0]]);
+
 export function createSchemaDb(tables = {}) {
   for (const name of Object.keys(tables)) {
     if (!MODELS.has(name)) throw new Error(`the schema has no model "${name}"`);
@@ -146,10 +151,25 @@ export function createSchemaDb(tables = {}) {
     return row;
   }
 
+  // New records made together with their parent: a list relation's { create: one or many }
+  const isNestedCreate = (field, value) => field.kind === 'object' && field.isList && isObject(value) && Object.keys(value).join() === 'create';
+
+  function insertNested(model, row, data) {
+    for (const [key, value] of Object.entries(data)) {
+      if (value === undefined || !isNestedCreate(fieldOf(model, key), value)) continue;
+      const field = fieldOf(model, key);
+      const other = clientName(field.type);
+      const back = MODELS.get(other).fields.find((f) => f.relationName === field.relationName && f.relationFromFields?.length);
+      const link = Object.fromEntries(back.relationFromFields.map((name, i) => [name, row[back.relationToFields[i]]]));
+      for (const child of [value.create].flat()) insert(other, { ...child, ...link });
+    }
+  }
+
   function assign(model, row, data) {
     for (const [key, value] of Object.entries(data)) {
       if (value === undefined) continue;
       const field = fieldOf(model, key);
+      if (isNestedCreate(field, value)) continue; // insertNested, once the parent exists
       if (field.kind === 'object') {
         // the two single links routes make: connect by id, and disconnect
         const [name] = field.relationFromFields || [];
@@ -173,6 +193,7 @@ export function createSchemaDb(tables = {}) {
       throw Object.assign(new Error(`Unique constraint failed on ${model}`), { code: 'P2002' });
     }
     rowsOf(model).push(row);
+    insertNested(model, row, data);
     return row;
   }
 
@@ -197,6 +218,12 @@ export function createSchemaDb(tables = {}) {
         return rows.slice(0, args.take ?? rows.length).map((row) => shaped(model, row, args));
       },
       count: async (args = {}) => find(args.where).length,
+      aggregate: async ({ where, ...totals }) => Object.fromEntries(Object.entries(totals).map(([name, fields]) => {
+        const rows = find(where);
+        if (name === '_count') return [name, fields === true ? rows.length : Object.fromEntries(Object.keys(fields).map((f) => [f, rows.filter((row) => f === '_all' || (row[f] ?? null) !== null).length]))];
+        if (name === '_sum') return [name, Object.fromEntries(Object.keys(fields).map((f) => [f, rows.reduce((sum, row) => ((row[f] ?? null) === null ? sum : (sum ?? 0) + row[f]), null)]))];
+        throw new Error(`unsupported total "${name}"`);
+      })),
       create: async (args) => { wrote('create', args); return shaped(model, insert(model, args.data), args); },
       createMany: async (args) => {
         wrote('createMany', args);
@@ -206,7 +233,8 @@ export function createSchemaDb(tables = {}) {
         }
         return { count };
       },
-      update: async (args) => { const row = one(args.where); wrote('update', args); return shaped(model, assign(model, row, args.data), args); },
+      createManyAndReturn: async (args) => { wrote('createManyAndReturn', args); return [args.data].flat().map((data) => shaped(model, insert(model, data), args)); },
+      update: async (args) => { const row = one(args.where); wrote('update', args); assign(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
       updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => assign(model, row, args.data)); return { count: rows.length }; },
       upsert: async (args) => {
         wrote('upsert', args);

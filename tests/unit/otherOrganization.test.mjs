@@ -1,0 +1,525 @@
+// Run with: node --test tests/unit/otherOrganization.test.mjs
+// Every route behind sign-in, asked by an admin of one organization on a database of two.
+//
+// REQUESTS holds one normal request per route and method. It has to succeed and show nothing of the
+// other organization. Then every id in it is swapped, one at a time and all together, for the same
+// record of the other organization: that has to be refused and to change nothing.
+// A new route fails the last test until it has a request here, or a test file of its own.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import http from 'node:http';
+import https from 'node:https';
+import { readFileSync, readdirSync } from 'node:fs';
+import { register, syncBuiltinESMExports } from 'node:module';
+import { makeRes } from '../helpers/stubDb.mjs';
+import { made } from '../helpers/stubCreateHandler.mjs';
+import { createSchemaDb, linksOf, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { twoOrganizations, twinOf, OWN_CONTEXT, SHIFT, DAY } from '../helpers/twoOrganizations.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+// Read when a service's client is made. None is real, and nothing leaves this machine:
+for (const name of ['STRIPE_SECRET_KEY', 'WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'RESEND_API_KEY', 'GOOGLE_MAPS_API_KEY', 'GOOGLE_CALENDAR_CLIENT_ID', 'GOOGLE_CALENDAR_CLIENT_SECRET', 'GOOGLE_CALENDAR_REDIRECT_URI', 'MICROSOFT_CALENDAR_CLIENT_ID', 'MICROSOFT_CALENDAR_CLIENT_SECRET', 'MICROSOFT_CALENDAR_REDIRECT_URI']) process.env[name] = 'made_up';
+process.env.CALENDAR_TOKEN_ENCRYPTION_KEY = '0'.repeat(64);
+const refuse = (request) => { current.getStore()?.outside.push(JSON.stringify(request ?? null)); throw new Error('no test reaches the network'); };
+globalThis.fetch = async (...request) => {
+  // Some routes first ask the sign-in service who the signed-in person is
+  if (String(request[0]?.url ?? request[0]).endsWith(`/users/${OWN_CONTEXT.userId}`)) return Response.json({ object: 'user', id: OWN_CONTEXT.userId, email: 'own-user@example.test' });
+  return refuse(request);
+};
+// Two caches of the app clean up on a timer, which would keep this file running after its last test
+const { setInterval } = globalThis;
+globalThis.setInterval = (...timer) => setInterval(...timer).unref();
+http.request = refuse; https.request = refuse;
+syncBuiltinESMExports();
+
+const LINK = 'https://example.test/x';
+const NEXT_DAY = '2027-01-06';
+const NEW_EVENT = { title: 'N', allDay: false, start: DAY, end: DAY };
+
+/**
+ * 'METHOD path': the request, or [the request, options].
+ *   unused: ids that are not read, or only narrow a list. Swapped, they give a normal answer, without the other organization.
+ *   left: ids the route can read, but that are not asked about here.
+ *   outside: the request is accepted and then reaches for an outside service, which is where a test stops.
+ */
+const REQUESTS = {
+  'GET admin/permissions/index': {},
+  'GET admin/roles/[id]/permissions': { id: '1' },
+  'PUT admin/roles/[id]/permissions': { id: '1', permissionId: 1, isEnabled: true },
+  'GET admin/roles/index': {},
+  'GET admin/users/[id]/app-role': { id: 'own-user-2' },
+  'PUT admin/users/[id]/app-role': { id: 'own-user-2', roleId: 1 },
+  'GET admin/users/[id]/index': { id: 'own-user-2' },
+  'PUT admin/users/[id]/index': { id: 'own-user-2', firstName: 'X', sub_organizationId: 1002 },
+  'DELETE admin/users/[id]/index': { id: 'own-user-2' },
+  'GET admin/users/[id]/permissions': { id: 'own-user-2' },
+  'PUT admin/users/[id]/permissions': { id: 'own-user-2', permissionId: 1, overrides: [{ permissionId: 1, isEnabled: true }] },
+  'PUT admin/users/[id]/role': [{ id: 'own-user-2', role: 'admin' }, { outside: true }],
+  'GET admin/users/index': [{ subOrgId: '1001' }, { unused: ['subOrgId'] }],
+  'POST admin/users/invite': [{ email: 'n@example.test', firstName: 'N', lastName: 'N', appRoleId: 1 }, { outside: true, left: ['sub_organizationId'] }],
+  'POST calendar-integrations/[id]/disconnect': { id: 1981 },
+  'GET calendar-integrations/google/connect': {},
+  'GET calendar-integrations/index': {},
+  'GET calendar-integrations/microsoft/connect': {},
+  'POST calendar-integrations/sync': [{ projectId: 1301 }, { unused: ['projectId'] }],
+  'POST calendar/db-create-event': { projectId: 1301, newEvent: { ...NEW_EVENT, courseId: 1701, supportActivityId: 1811, roomId: 1851 } },
+  'POST calendar/db-delete-event': { eventId: 1952 },
+  'POST calendar/db-update-event': { eventId: 1951, event: { title: 'X', courseId: 1701, supportActivityId: 1811, roomId: 1851, instructor: { id: 1502 }, selectedGroups: [1902] } },
+  'GET communications/email-log': [{ projectId: '1301' }, { unused: ['projectId'] }],
+  'GET courses/[courseId]/audit-history': { courseId: '1701' },
+  'PUT courses/activateCourse': { id: 1701 },
+  'GET courses/bulk-role-assignments': { courseId: '1701' },
+  'POST courses/bulk-role-assignments': { operations: [{ type: 'CREATE', entityType: 'course', entityId: 1701, roleId: 1203 }, { type: 'UPDATE', entityType: 'course', assignmentId: 1741, isRequired: false }, { type: 'DELETE', entityType: 'module', assignmentId: 1742 }] },
+  'GET courses/checklist-items': { courseId: '1701' },
+  'POST courses/checklist-items': { courseId: 1701, title: 'N', moduleId: 1711 },
+  'PUT courses/checklist-items': { id: '1751', title: 'X', moduleId: 1711 },
+  'DELETE courses/checklist-items': { id: '1751' },
+  'POST courses/clear-duration-override': { moduleId: 1711 },
+  'GET courses/course-objectives': { courseId: '1701' },
+  'POST courses/course-objectives': { courseId: 1701, objective: 'N' },
+  'PUT courses/course-objectives': { id: 1731, objective: 'X' },
+  'DELETE courses/course-objectives': { id: '1731' },
+  'POST courses/createActivity': { title: 'N', moduleId: 1711 },
+  'POST courses/createCourse': { title: 'N' },
+  'GET courses/curriculum-assignments': { courseId: '1701' },
+  'POST courses/curriculum-assignments': { courseId: 1701, curriculumIds: [1802] },
+  'POST courses/db-create-module': { module: { title: 'N', courseId: 1701 } },
+  'POST courses/db-delete-module': { moduleId: 1711 },
+  'POST courses/db-update-activities-order': { moduleId: 1711, newActivitiesOrder: [{ id: 1721, ActivityOrder: 1 }] },
+  'POST courses/db-update-module': { moduleId: 1711, editedModule: { title: 'X' } },
+  'PUT courses/db-update-module': { moduleId: 1711, editedModule: { title: 'X' } },
+  'POST courses/db-update-module-content': { editedJSON: { a: 1 }, selectedModuleId: 1711 },
+  'PUT courses/deactivateCourse': { id: 1701 },
+  'DELETE courses/deleteActivity': { id: '1721' },
+  'DELETE courses/deleteCourse': { id: 1702 },
+  'POST courses/duplicate': { id: 1701 },
+  'POST courses/duplicate-module': { moduleId: 1711 },
+  'GET courses/fetchCourses': {},
+  'GET courses/getCourseDetails': { id: '1701' },
+  'GET courses/getModulesWithActivities': { courseId: '1701' },
+  'GET courses/instructors': { courseId: '1701' },
+  'POST courses/instructors': { courseId: '1701', instructorId: 1501 },
+  'PUT courses/instructors': { courseId: '1701', instructorId: 1503, role: 'x' },
+  'DELETE courses/instructors': { courseId: '1701', instructorId: 1503 },
+  'GET courses/manage-module-role-assignments': { moduleId: '1711' },
+  'POST courses/manage-module-role-assignments': { moduleId: 1711, roleId: 1202 },
+  'PUT courses/manage-module-role-assignments': { id: 1742, isRequired: false },
+  'DELETE courses/manage-module-role-assignments': { id: '1742' },
+  'GET courses/manage-role-assignments': { courseId: '1701' },
+  'POST courses/manage-role-assignments': { courseId: 1701, roleId: 1202 },
+  'PUT courses/manage-role-assignments': { id: 1741, isRequired: false },
+  'DELETE courses/manage-role-assignments': { id: '1741' },
+  'GET courses/module-objectives': { moduleId: '1711' },
+  'POST courses/module-objectives': { moduleId: 1711, objective: 'N' },
+  'PUT courses/module-objectives': { id: 1732, objective: 'X' },
+  'DELETE courses/module-objectives': { id: '1732' },
+  'POST courses/update-activity-order': { moduleId: 1711, activities: [{ id: 1721, ActivityOrder: 1 }] },
+  'PUT courses/update-module-level': { moduleId: 1711, level: 'Beginner' },
+  'POST courses/update-module-order': { courseId: 1701, modules: [{ id: 1711, moduleOrder: 1 }] },
+  'PUT courses/updateActivity': { id: 1721, title: 'X' },
+  'PUT courses/updateCourse': { id: 1701, title: 'X' },
+  'PUT courses/updateModuleDuration': { moduleId: 1711, customDuration: 30 },
+  'GET courses/versions/[id]': { id: '1706' },
+  'POST courses/versions/create-draft': { courseId: 1701, fromVersionId: 1706 },
+  'GET courses/versions/index': { courseId: '1701' },
+  'POST courses/versions/publish': { versionId: 1707 },
+  'POST curriculum-surveys/create': { curriculumId: 1801, title: 'N', provider: 'custom', providerConfig: { formUrl: LINK }, triggerCourseId: 1701 },
+  'DELETE curriculum-surveys/delete': { id: 1813 },
+  'GET curriculum-surveys/fetch': { id: '1813' },
+  'GET curriculum-surveys/list': { curriculumId: '1801' },
+  'GET curriculum-surveys/results/fetch': { surveyId: '1813' },
+  'PUT curriculum-surveys/update': { id: 1813, title: 'X', triggerCourseId: 1701 },
+  'POST curriculums/add-course': { curriculumId: 1802, courseId: 1701 },
+  'PUT curriculums/archive': { id: 1802, action: 'archive' },
+  'GET curriculums/checklist-items': { curriculumId: '1801' },
+  'POST curriculums/checklist-items': { curriculumId: 1801, title: 'N' },
+  'PUT curriculums/checklist-items': { id: '1812', title: 'X' },
+  'DELETE curriculums/checklist-items': { id: '1812' },
+  'POST curriculums/create': { title: 'N' },
+  'POST curriculums/createCurriculum': { name: 'N', selectedCourses: [1701], selectedTopicIds: [1601] },
+  'DELETE curriculums/delete': { id: 1802 },
+  'DELETE curriculums/deleteCurriculum': { id: 1802 },
+  'POST curriculums/duplicate': { id: 1801 },
+  'POST curriculums/ensureDefault': {},
+  'GET curriculums/fetchCurriculums': {},
+  'POST curriculums/fetchSingle': { curriculumId: 1801 },
+  'DELETE curriculums/remove-course': { curriculumId: 1801, courseId: 1701 },
+  'PUT curriculums/update': { id: 1802, title: 'X' },
+  'PUT curriculums/updateCurriculum': { id: 1801, name: 'X', selectedCourses: [1701], selectedTopicIds: [1601] },
+  'POST email/send-credentials-batch': [{ participants: [{ participant: { id: 'own-person' } }], credentials: [{ tool: 'Own tool' }], projectId: 1301 }, { outside: true, unused: ['participants.0.participant.id'] }],
+  'POST email/send-module-link': [{ eventId: 1951, moduleTitle: 'M', activityTitle: 'A', moduleUrl: LINK, participantIds: ['own-person'] }, { outside: true }],
+  'POST email/send-survey-batch': [{ participants: [{ participant: { id: 'own-person' } }], projectId: 1301, surveyUrl: LINK, surveyTitle: 'S' }, { outside: true, unused: ['participants.0.participant.id'] }],
+  'GET events/[eventId]/index': { eventId: '1951' },
+  'POST events/assignInstructor': { eventId: 1951, instructorId: 1502 },
+  'GET events/fetchBySubOrganization': { sub_organizationId: '1001' },
+  'GET events/get-progress': { eventId: '1951' },
+  'POST events/reset-module-progress': { eventId: 1951, moduleId: 1711 },
+  'POST events/save-module-progress': [{ eventId: 1951, moduleId: 1711, activityIds: [1721] }, { unused: ['activityIds.0'] }],
+  'POST events/sync-course-progress': { eventId: 1951 },
+  'POST groups/assign-curriculum': { groupId: 1902, curriculumId: 1801 },
+  'POST groups/calculate-progress': { groupId: 1901, projectId: 1301 },
+  'POST groups/clear-progress-cache': { projectId: 1301 },
+  'GET groups/fetch-available-curriculums': [{ groupId: '1901', projectId: '1301' }, { unused: ['projectId'] }],
+  'GET groups/fetch-group-curriculums': { groupId: '1901' },
+  'DELETE groups/remove-curriculum': { groupId: 1901, curriculumId: 1801 },
+  'POST instructors/createInstructor': { firstName: 'N', lastName: 'N', email: 'n2@example.test', createdBy: 'x' },
+  'DELETE instructors/deleteInstructor': { id: '1502' },
+  'GET instructors/fetchInstructors': {},
+  'PUT instructors/updateInstructor': { updatedBy: 'x', id: 1501, firstName: 'X', lastName: 'Y', email: 'z@example.test' },
+  'GET maps/autocomplete': [{ input: 'Montreal' }, { outside: true }],
+  'POST maps/load': { page: 'project' },
+  'GET maps/place-details': [{ placeId: 'made-up' }, { outside: true }],
+  'GET needs-analysis/index': { projectId: '1301' },
+  'POST needs-analysis/index': { projectId: '1301', problemStatement: 'X' },
+  'GET notifications/index': {},
+  'PATCH notifications/mark-read': { id: 1971 },
+  'POST notifications/sync': {},
+  'GET organization-tools/[id]': { id: '1861' },
+  'PUT organization-tools/[id]': { id: '1861', name: 'X' },
+  'DELETE organization-tools/[id]': { id: '1861' },
+  'GET organization-tools/index': {},
+  'POST organization-tools/index': { name: 'N', sub_organizationId: 1001 },
+  'GET organization/get-organization': { organizationId: 'own-org' },
+  'GET organization/sub-organizations/[id]': { id: '1001' },
+  'PUT organization/sub-organizations/[id]': { id: '1001', title: 'X' },
+  'DELETE organization/sub-organizations/[id]': { id: '1002' },
+  'GET organization/sub-organizations/index': {},
+  'POST organization/update-organization': { organizationId: 'own-org', title: 'X', name: 'X' },
+  'POST organization/upload-logo': { organizationId: 'own-org', imageData: 'aGk=', contentType: 'image/png' },
+  'GET organization/users': {},
+  'GET participant-roles/[id]': { id: '1201' },
+  'PUT participant-roles/[id]': { id: '1201', title: 'X' },
+  'DELETE participant-roles/[id]': { id: '1202' },
+  'POST participant-roles/ensure-default': {},
+  'GET participant-roles/for-dropdown': {},
+  'GET participant-roles/index': {},
+  'POST participant-roles/index': { title: 'N', sub_organizationId: 1001 },
+  'GET participants/[participantId]/tool-access': { participantId: 'own-person' },
+  'POST participants/[participantId]/tool-access': { participantId: 'own-person', tool: 'N', username: 'u', accessCode: 'c', organizationToolId: 1861 },
+  'PUT participants/[participantId]/tool-access/[toolAccessId]': { participantId: 'own-person', toolAccessId: '1862', tool: 'T', username: 'u', accessCode: 'c', organizationToolId: 1861 },
+  'DELETE participants/[participantId]/tool-access/[toolAccessId]': { participantId: 'own-person', toolAccessId: '1862' },
+  'POST participants/bulk-assign-group': { participantIds: [1401], groupId: 1901, projectId: 1301 },
+  'POST participants/bulk-assign-role': { participantIds: ['own-person'], roleId: 1203 },
+  'POST participants/bulk-upload-credentials': [{ projectId: 1301, credentials: [{ email: 'own-person@example.test', toolId: 1861, username: 'u', accessCode: 'c' }] }, { unused: ['credentials.0.email', 'credentials.0.toolId'] }],
+  'GET participants/check-training-recipient': [{ email: 'own-person@example.test' }, { unused: ['email'] }],
+  'GET participants/checklist-items': { participantId: 'own-person', projectId: '1301' },
+  'PUT participants/checklist-items': { participantId: 1401, checklistItemId: 1751, completed: true, projectId: 1301 },
+  'DELETE participants/delete': { participantId: 'own-person-3' },
+  'POST participants/fetch-event-participants-with-tools': { eventId: 1951 },
+  'GET participants/fetchSingle': { participantId: 'own-person' },
+  'GET participants/get-note': { projectParticipantId: '1401' },
+  'GET participants/get-status': { participantId: 'own-person' },
+  'POST participants/import-csv': [{ projectId: 1301, participants: [{ firstName: 'N', lastName: 'N', email: 'n@example.test', roleId: 1202 }] }, { unused: ['participants.0.roleId'] }],
+  'GET participants/learning-activities': { participantId: 'own-person', projectId: '1301' },
+  'POST participants/update-note': { projectParticipantId: 1401, note: 'X' },
+  'POST participants/updateParticipant': { participantId: 'own-person', updates: { firstName: 'X', role: { id: 1202 } } },
+  'PUT participants/updateParticipant': { participantId: 'own-person', updates: { firstName: 'X', role: { id: 1202 } } },
+  'GET projects/[projectId]/topics': { projectId: '1301' },
+  'POST projects/[projectId]/topics': { projectId: '1301', topicId: 1602 },
+  'PUT projects/[projectId]/topics/[topicId]': { projectId: '1301', topicId: '1601', title: 'X' },
+  'DELETE projects/[projectId]/topics/[topicId]': { projectId: '1301', topicId: '1601' },
+  'POST projects/add-curriculum': { projectId: 1301, curriculumId: 1802 },
+  'POST projects/add-group': { projectId: 1301, newGroup: { groupName: 'N', chipColor: '#111111', participants: [] } },
+  'POST projects/add-participant-to-group': { groupId: 1901, participantId: 1402 },
+  'POST projects/addEventGroup': { eventId: 1952, groupId: 1901 },
+  'POST projects/addEventParticipant': { eventId: 1952, participantId: 1401 },
+  'POST projects/addEventParticipantsAndGroups': [{ eventId: 1952, participants: [1401], groups: [1901] }, { unused: ['participants.0', 'groups.0'] }],
+  'GET projects/available-roles': { projectId: '1301' },
+  'GET projects/checklist-participant-progress': { projectId: '1301', checklistItemId: '1751' },
+  'GET projects/checklist-progress': { projectId: '1301' },
+  'POST projects/checklist-progress': { projectId: 1301, checklistItemId: 1751, completed: true, itemType: 'course' },
+  'PUT projects/checklist-progress': { id: '1821', completed: true },
+  'DELETE projects/checklist-progress': { id: '1821' },
+  'GET projects/daily-focus': { projectId: '1301', date: DAY, focus: 'X' },
+  'POST projects/daily-focus': { projectId: '1301', date: NEXT_DAY, focus: 'X' },
+  'PUT projects/daily-focus': { projectId: '1301', date: DAY, focus: 'X' },
+  'DELETE projects/daily-focus': { projectId: '1301', date: DAY, focus: 'X' },
+  'GET projects/daily-training-notes': { projectId: '1301', date: DAY, sessionNotes: 'X' },
+  'POST projects/daily-training-notes': { projectId: '1301', date: NEXT_DAY, sessionNotes: 'X' },
+  'PUT projects/daily-training-notes': { projectId: '1301', date: DAY, sessionNotes: 'X' },
+  'DELETE projects/daily-training-notes': { projectId: '1301', date: DAY, sessionNotes: 'X' },
+  'POST projects/db-count-enrollee': { projectId: 1301 },
+  'POST projects/db-create-multiple-participants': [{ projectId: 1301, newParticipants: ['own-person-3'] }, { unused: ['newParticipants.0'] }],
+  'POST projects/db-create-project': { newProject: { title: 'N', trainingRecipientId: 1101, curriculumId: 1801, instructorId: 1501, sub_organizationId: 1001 } },
+  'POST projects/db-create-project_participant': [{ projectId: 1301, newParticipant: { participant: { firstName: 'N', lastName: 'N', email: 'n@example.test', roleId: 1202 } } }, { unused: ['newParticipant.participant.roleId'] }],
+  'POST projects/db-delete-many-project_participant': { participantIds: [1401], projectId: 1301 },
+  'POST projects/db-delete-project': { projectCUID: 1302 },
+  'POST projects/db-delete-project_participant': { participantId: 1401 },
+  'GET projects/employees': {},
+  'GET projects/fetch-project-settings': { projectId: '1301' },
+  'POST projects/fetchEnrolleCourseProgress': { courseId: 1701 },
+  'POST projects/fetchEvents': { projectId: 1301 },
+  'POST projects/fetchGroupsDetails': { projectId: 1301 },
+  'POST projects/fetchParticipants': { projectId: 1301 },
+  'POST projects/fetchParticipantsDetails': { projectId: 1301 },
+  'POST projects/fetchProjectAgenda': { projectId: 1301 },
+  'POST projects/fetchProjectCurriculums': { projectId: 1301 },
+  'POST projects/fetchProjectDashboard': { projectId: 1301 },
+  'POST projects/fetchProjectSettings': { projectId: 1301 },
+  'GET projects/fetchProjects': {},
+  'POST projects/fetchSingleProject': { id: 1301 },
+  'POST projects/import-agenda': [{ projectId: 1301, trainingPlanId: 1831, selectedGroups: [1901], assignByRole: true, selectedRoles: [1201] }, { unused: ['selectedGroups.0', 'selectedRoles.0'] }],
+  'POST projects/import-curriculum-schedule': { projectId: 1301 },
+  'GET projects/instructors': { projectId: '1301' },
+  'POST projects/instructors': { projectId: '1301', instructorId: 1502 },
+  'PUT projects/instructors': { projectId: '1301', instructorId: 1501, instructorType: 'assistant' },
+  'DELETE projects/instructors': { projectId: '1301', instructorId: 1501 },
+  'POST projects/markParticipantNotNeeded': { courseId: 1701, enrolleeId: 1401, projectId: 1301 },
+  'POST projects/move-participant-between-events': { participantId: 1401, fromEventId: 1951, toEventId: 1952, projectId: 1301 },
+  'POST projects/move-participant-between-groups': { participantId: 1401, fromGroupId: 1901, toGroupId: 1901 },
+  'GET projects/parking-lot': { projectId: '1301' },
+  'POST projects/parking-lot': { projectId: '1301', item: { title: 'N', type: 'issue' } },
+  'PUT projects/parking-lot': { projectId: '1301', id: '1621', title: 'X' },
+  'DELETE projects/parking-lot': { projectId: '1301', id: '1621' },
+  'POST projects/reassign': { projectId: 1301, newUserId: 'own-user-2' },
+  'DELETE projects/remove-curriculum': { projectId: 1301, curriculumId: 1801 },
+  'POST projects/remove-group': [{ groupId: 1901, projectId: 1301, updatedGroups: [] }, { unused: ['projectId'] }],
+  'POST projects/remove-participant-from-group': { groupId: 1901, participantId: 1401 },
+  'POST projects/removeEventGroup': { eventId: 1951, groupId: 1901 },
+  'POST projects/removeEventParticipant': { eventId: 1951, participantId: 1401 },
+  'POST projects/send-calendar-invites': { projectId: 1301, groupIds: [1901], events: [{ id: 1951 }] },
+  'POST projects/send-calendar-invites-batch': { projectId: 1301, eventId: 1951, participantIds: ['own-person'] },
+  'POST projects/send-single-calendar-invite': [{ projectId: 1301, eventId: 1951, participantEmail: 'own-person@example.test' }, { outside: true }],
+  'POST projects/trainer-schedule': { projectId: 1301, events: [{ id: 1951 }] },
+  'GET projects/training-report-data': { projectId: '1301' },
+  'POST projects/update-group': { groupId: 1901, projectId: 1301, updates: { groupName: 'X' } },
+  'PUT projects/update-project-settings': { projectId: 1301, timezone: 'UTC' },
+  'PUT projects/update-status': { projectId: 1301, status: 'in_progress' },
+  'POST projects/updateAttendanceStatus': { eventId: 1951, participantId: 1401, attendance_status: 'present' },
+  'PUT projects/updateProject': [{ id: 1301, title: 'X', trainingRecipientId: 1101, curriculumId: 1802, replacedCurriculumId: 1801 }, { unused: ['replacedCurriculumId'] }],
+  'GET rooms/[id]': { id: '1851' },
+  'PUT rooms/[id]': { id: '1851', name: 'X', trainingRecipientId: 1102 },
+  'DELETE rooms/[id]': { id: '1851' },
+  'GET rooms/index': [{ trainingRecipientId: '1101' }, { unused: ['trainingRecipientId'] }],
+  'POST rooms/index': { name: 'N', trainingRecipientId: 1101 },
+  'POST score-cards/configureCurriculumOverride': { curriculumId: 1801, courseAssessmentId: 1761, isActive: false },
+  'POST score-cards/configureProjectOverride': { projectId: 1301, courseAssessmentId: 1761, isActive: false },
+  'POST score-cards/createAssessment': { courseId: 1701, title: 'N' },
+  'DELETE score-cards/deleteAssessment': { id: 1765 },
+  'GET score-cards/getAssessmentStatus': { assessmentId: '1761', projectId: '1301', curriculumId: '1801' },
+  'GET score-cards/getAttemptHistory': { assessmentId: '1761', participantId: '1401' },
+  'GET score-cards/getCourseAssessments': { courseId: '1701' },
+  'GET score-cards/getCurriculumAssessments': { curriculumId: '1801' },
+  'GET score-cards/getParticipantScores': [{ participantId: '1401', courseId: '1701', projectId: '1301' }, { unused: ['courseId', 'projectId'] }],
+  'GET score-cards/getProjectAssessments': { projectId: '1301' },
+  'PUT score-cards/overrideScore': { scoreId: 1762, passed: true, overrideReason: 'X' },
+  'POST score-cards/recordScore': { courseAssessmentId: 1761, participantId: 1401, instructorId: 1501, scoreEarned: 80, scoreMaximum: 100, assessmentDate: DAY },
+  'POST score-cards/toggleAssessmentForProject': { projectId: 1301, courseAssessmentId: 1761, isActive: false },
+  'PUT score-cards/updateAssessment': { id: 1761, title: 'X' },
+  'GET search/global': { q: 'Project' },
+  'POST subscriptions/billing-portal': [{}, { outside: true }],
+  'POST subscriptions/cancel': [{}, { outside: true }],
+  'POST subscriptions/change-plan': [{ planId: 'professional', interval: 'monthly' }, { outside: true }],
+  'POST subscriptions/checkout': [{ planId: 'professional', interval: 'monthly' }, { outside: true }],
+  'GET subscriptions/index': {},
+  'GET subscriptions/invoices': [{}, { outside: true }],
+  'GET subscriptions/payment-method': [{}, { outside: true }],
+  'GET subscriptions/plans': {},
+  'POST subscriptions/sync': [{}, { outside: true }],
+  'POST supportActivities/create': { title: 'N', activityType: 'other', duration: 30, curriculumId: 1801 },
+  'DELETE supportActivities/delete': { id: 1811 },
+  'POST supportActivities/getByCurriculum': { curriculumId: 1801 },
+  'POST supportActivities/getByProject': { projectId: 1301 },
+  'PUT supportActivities/update': { id: 1811, title: 'X' },
+  'GET topics/[id]': { id: '1602' },
+  'PUT topics/[id]': { id: '1602', title: 'X' },
+  'DELETE topics/[id]': { id: '1602' },
+  'GET topics/index': {},
+  'POST topics/index': { title: 'N', sub_organizationId: 1001 },
+  'POST training-plans/create': { title: 'N', curriculumId: 1801, projectId: 1302, days: [] },
+  'DELETE training-plans/delete': { id: 1831 },
+  'GET training-plans/fetch': [{ curriculumId: '1801', projectId: '1301', id: '1831' }, { unused: ['curriculumId', 'projectId'] }],
+  'GET training-plans/fetch-for-project': { projectId: '1301' },
+  'PUT training-plans/update': { id: 1831, title: 'X', days: [] },
+  'POST training-recipients/create': { name: 'N' },
+  'POST training-recipients/createOrFind': { name: 'N' },
+  'DELETE training-recipients/delete': { id: 1102 },
+  'GET training-recipients/fetch-participants': { trainingRecipientId: '1101', projectId: '1301' },
+  'GET training-recipients/fetchActivity': { id: '1101' },
+  'GET training-recipients/fetchAll': {},
+  'GET training-recipients/fetchSingle': { id: '1101' },
+  'GET training-recipients/fetchTrainingRecipients': {},
+  'PUT training-recipients/update': { id: 1101, name: 'X' },
+  'GET training-records/filter-options': [{ projectId: '1301' }, { unused: ['projectId'] }],
+  'GET training-records/index': [{ projectId: '1301', projects: '1301', participants: 'own-person', courses: '1701', instructors: '1501', trainingRecipients: '1101', topics: '1601' }, { unused: ['projectId', 'projects', 'participants', 'courses', 'instructors', 'trainingRecipients', 'topics'] }]
+};
+
+/** Routes that are not asked here, by the reason why */
+const NOT_ASKED = {
+  'only passes the request back, and reads no record': [
+    'POST calendar/delete', 'POST courses/delete-module', 'POST courses/edit-module', 'POST courses/update-modules-content', 'POST projects/addEmployees', 'POST projects/addManyParticipants',
+    'POST projects/addParticipant', 'POST projects/addProject', 'POST projects/groupsFromProjectEmployees', 'POST projects/removeParticipant', 'POST projects/removeProject', 'POST projects/updateParticipant'
+  ],
+  'names no record: it works for the signed-in person and their current organization': [
+    'GET ai/smartpulse-usage', 'POST ai/summarize-session-notes', 'GET auth/debug-claims', 'POST onboarding/complete', 'POST organization/sub-organizations/create', 'POST subscriptions/reactivate',
+    'GET user', 'GET user/profile', 'PUT user/profile'
+  ],
+  'chooses the current organization, from the memberships the sign-in service gives': [
+    'POST organization/initialize-session', 'GET organization/list-organizations', 'GET organization/list-parent-organizations', 'POST organization/switch-organization', 'POST organization/switch-parent-organization'
+  ],
+  'a file or a photo, not a record (imageRoutes.test.mjs)': ['POST images/save-from-url', 'POST images/upload', 'GET maps/photo'],
+  'the progress of an import, by a number the import gives out (projectAreaRoutes.test.mjs)': ['GET projects/import-agenda']
+};
+
+// Each request has a database of its own, also for what it still does after its answer
+const current = new AsyncLocalStorage();
+useAsSharedClient(() => current.getStore());
+const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+
+const pathOf = (name) => name.slice(name.indexOf(' ') + 1);
+const methodOf = (name) => name.slice(0, name.indexOf(' '));
+/** The handler of a route, also when the route's default export is a function around it */
+async function load(path) {
+  const before = made.length;
+  const { default: route } = await import(new URL(`../../src/pages/api/${path}.js`, import.meta.url));
+  if (made.length > before) handlers.set(path, typeof route === 'function' ? made.at(-1) : route);
+  return handlers.get(path);
+}
+const handlers = new Map();
+
+const filled = (store) => Object.fromEntries(Object.entries(structuredClone(store.tables)).filter(([, rows]) => rows.length > 0));
+const quietly = async (work) => {
+  const { log, warn, error } = console;
+  Object.assign(console, { log() {}, warn() {}, error() {} });
+  try { return await work(); } finally { Object.assign(console, { log, warn, error }); }
+};
+
+/** The request as the route sees it, noting every id the route looks for that is not in it */
+function watched(value, path, missing) {
+  if (value === null || typeof value !== 'object') return value;
+  return new Proxy(value, {
+    get(target, key) {
+      const inner = Reflect.get(target, key);
+      if (typeof key !== 'string' || /json/i.test(key)) return inner; // content is saved as it is
+      if (inner === undefined && /[a-z]Ids?$/.test(key) && key !== 'externalId') missing.add([...path, key].join('.'));
+      return watched(inner, [...path, key], missing);
+    }
+  });
+}
+
+async function send(name, values) {
+  const route = await load(pathOf(name));
+  const method = methodOf(name);
+  const store = Object.assign(createSchemaDb(twoOrganizations()), { outside: [] });
+  const before = filled(store);
+  const res = makeRes();
+  const missing = new Set();
+  const orgContext = structuredClone(OWN_CONTEXT);
+  const query = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value !== null && typeof value === 'object' ? value : String(value)]));
+  await quietly(() => current.run(store, async () => {
+    try {
+      await route[method]({ method, url: '/', query: watched(query, [], missing), body: watched(structuredClone(values), [], missing), orgContext, headers: {}, cookies: { workos_user_id: orgContext.userId }, db: createScopedDb(orgContext) }, res);
+    } catch (error) {
+      // As createHandler answers: an error with a status of its own, or a record the database did not find
+      const status = error?.statusCode ?? (error?.code === 'P2025' ? 404 : undefined);
+      if (status === undefined && store.outside.length === 0) throw error;
+      if (status !== undefined) Object.assign(res, { statusCode: status, body: { error: error.message } });
+    }
+    for (let turn = 0; turn < 5; turn += 1) await new Promise(setImmediate); // what goes on after the answer
+  }));
+  return { status: res.statusCode, text: JSON.stringify(res.body ?? null), before, after: filled(store), outside: store.outside, missing: [...missing] };
+}
+
+/** Every id in a request, as the path that leads to it */
+function idsIn(value, path = []) {
+  if (value !== null && typeof value === 'object') return Object.entries(value).flatMap(([key, inner]) => idsIn(inner, [...path, key]));
+  return twinOf(value) === undefined ? [] : [path];
+}
+
+function swapped(request, paths) {
+  const copy = structuredClone(request);
+  for (const path of paths) {
+    const holder = path.slice(0, -1).reduce((value, key) => value[key], copy);
+    holder[path.at(-1)] = twinOf(holder[path.at(-1)]);
+  }
+  return copy;
+}
+
+const isForeign = (value) => (typeof value === 'number' ? value > SHIFT : typeof value === 'string' && value.startsWith('foreign-'));
+const FOREIGN = Object.fromEntries(Object.entries(twoOrganizations()).map(([table, rows]) => [table, rows.filter((row) => isForeign(row.id))]));
+
+/** What an answer, or a message to an outside service, shows of the other organization, apart from what the request itself said */
+function shown(text, request) {
+  const said = JSON.stringify(request);
+  return [...new Set(text.match(/[^"\\]*foreign[^"\\]*/gi) ?? [])].filter((words) => !said.includes(words));
+}
+
+function check(name, request, answer, what) {
+  assert.deepEqual(shown(answer.text, request), [], `${name} ${what}: the answer shows the other organization`);
+  assert.deepEqual(answer.outside.flatMap((text) => shown(text, request)), [], `${name} ${what}: an outside service is told of the other organization`);
+  for (const [table, rows] of Object.entries(answer.after)) {
+    const theirs = new Set((FOREIGN[table] ?? []).map((row) => row.id));
+    assert.deepEqual(rows.filter((row) => theirs.has(row.id)), (answer.before[table] ?? []).filter((row) => theirs.has(row.id)), `${name} ${what}: changes ${table} of the other organization`);
+    for (const [field, other, key] of linksOf(table)) {
+      const linked = rows.filter((row) => !theirs.has(row.id) && (FOREIGN[other] ?? []).some((their) => their[key] === row[field]));
+      assert.deepEqual(linked, [], `${name} ${what}: links ${table}.${field} to the other organization`);
+    }
+  }
+  for (const [table, rows] of Object.entries(FOREIGN)) assert.equal((answer.after[table] ?? []).filter((row) => isForeign(row.id) && rows.some((their) => their.id === row.id)).length, rows.length, `${name} ${what}: deletes ${table} of the other organization`);
+}
+
+for (const [name, entry] of Object.entries(REQUESTS)) {
+  const [request, { unused = [], left = [], outside: reachesOutside = false } = {}] = Array.isArray(entry) ? entry : [entry];
+  test(name, async () => {
+    const own = await send(name, request);
+    if (reachesOutside) assert.ok(own.outside.length > 0, `the own request does not get as far as the outside service: ${own.status} ${own.text.slice(0, 200)}`);
+    else assert.ok(own.status >= 200 && own.status < 400, `the route refuses its own request, so the request in REQUESTS no longer fits: ${own.status} ${own.text.slice(0, 200)}`);
+    check(name, request, own, 'own request');
+    const anyItem = (id) => id.replace(/\.\d+\./g, '.*.'); // in a list, one item with the id is enough
+    const given = idsIn(request).map((path) => anyItem(path.join('.')));
+    assert.deepEqual(own.missing.filter((id) => !left.includes(id) && !given.includes(anyItem(id))), [], `${name} can read these ids too. Add them to its request in REQUESTS`);
+
+    const ids = idsIn(request);
+    const each = ids.map((path) => [path]);
+    for (const paths of ids.length > 1 ? [...each, ids] : each) {
+      const foreign = swapped(request, paths);
+      const what = paths.map((path) => path.join('.')).join(' + ');
+      const answer = await send(name, foreign);
+      check(name, foreign, answer, what);
+      const isUnused = paths.every((path) => unused.includes(path.join('.')));
+      if (isUnused) {
+        assert.ok(answer.status >= 200 && answer.status < 300, `${name} ${what}: ${answer.status} ${answer.text.slice(0, 200)}`);
+        continue;
+      }
+      assert.ok(answer.status >= 400 && answer.status < 500, `${name} takes ${what} of another organization: ${answer.status} ${answer.text.slice(0, 200)}. Look the record up together with the caller's organization (src/lib/api/orgGuards.js)`);
+      assert.deepEqual(answer.after, answer.before, `${name} ${what}: refused, but something changed`);
+      assert.deepEqual(answer.outside, [], `${name} ${what}: refused, but an outside service was asked`);
+    }
+  });
+}
+
+test('every route behind sign-in is asked for the records of another organization', async () => {
+  const folder = new URL('../../src/pages/api/', import.meta.url);
+  const paths = readdirSync(folder, { recursive: true }).filter((file) => /\.jsx?$/.test(file)).map((file) => file.replaceAll('\\', '/').replace(/\.jsx?$/, '')).sort();
+  const behindSignIn = [];
+  for (const path of paths) {
+    const route = await quietly(() => load(path));
+    if (!route || route.scope === 'public') continue; // no sign-in, so no organization of its own
+    behindSignIn.push(...Object.keys(route).filter((key) => /^[A-Z]+$/.test(key)).map((method) => `${method} ${path}`));
+  }
+  assert.ok(behindSignIn.length > 300, `only ${behindSignIn.length} found: is this still where the routes are?`);
+  const listed = [...Object.keys(REQUESTS), ...Object.values(NOT_ASKED).flat()];
+  const missing = behindSignIn.filter((name) => !listed.includes(name));
+  assert.equal(missing.length, 0, `
+No test asks these for the records of another organization:
+
+${missing.map((name) => `  ${name}`).join('\n')}
+
+What to do, in tests/unit/otherOrganization.test.mjs:
+1. Add one line for each to REQUESTS, with every id the route reads (a project is only the example here):
+
+${missing.map((name) => `  '${name}': { projectId: 1301 },`).join('\n')}
+
+   The ids are those of the first organization in tests/helpers/twoOrganizations.mjs (project 1301,
+   course 1701, person 'own-person'). A table that is not there yet gets a row in the same file.
+2. Run: node --test tests/unit/otherOrganization.test.mjs
+   It swaps each id for the other organization's, and expects a refusal and no change.
+3. When a swapped id is not refused, the route has to look the record up together with the caller's
+   organization: see src/lib/api/orgGuards.js.
+A route that names no record at all goes into NOT_ASKED instead, with the reason.
+`);
+  const gone = listed.filter((name) => !behindSignIn.includes(name));
+  assert.deepEqual(gone, [], 'These are listed in tests/unit/otherOrganization.test.mjs, but there is no such route behind sign-in any more. Take them out of REQUESTS or NOT_ASKED');
+  assert.deepEqual(listed.filter((name, i) => listed.indexOf(name) !== i), [], 'listed twice');
+});
