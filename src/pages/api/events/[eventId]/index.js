@@ -1,5 +1,6 @@
 import prisma from "../../../../lib/prisma";
 import { createHandler } from '../../../../lib/api/createHandler';
+import { requireEvent } from '../../../../lib/api/orgGuards.js';
 
 export default createHandler({
   scope: 'org',
@@ -11,8 +12,8 @@ export default createHandler({
       return res.status(400).json({ error: "Valid eventId is required" });
     }
 
-    const event = await prisma.events.findUnique({
-      where: { id: eventId },
+    // The event must belong to a project of the caller's organization
+    const event = await requireEvent(req, eventId, {
       include: {
         project: {
           select: {
@@ -97,10 +98,6 @@ export default createHandler({
         },
       },
     });
-
-    if (!event) {
-      return res.status(404).json({ error: "Event not found" });
-    }
 
     return res.status(200).json({ success: true, event });
   }

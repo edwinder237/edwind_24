@@ -9,6 +9,7 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -56,9 +57,12 @@ export default createHandler({
 
   if (projectId) {
     // Get ALL participants (including removed) to determine enrollment status
+    // The project, when one is named, must be one of the caller's organization
+    const project = await requireProject(req, projectId, { select: { id: true } });
+
     const allProjectParticipants = await prisma.project_participants.findMany({
       where: {
-        projectId: parseInt(projectId)
+        projectId: project.id
       },
       include: {
         participant: {

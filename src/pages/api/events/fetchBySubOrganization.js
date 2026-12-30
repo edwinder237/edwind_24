@@ -1,5 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -9,12 +10,20 @@ export default createHandler({
     if (!sub_organizationId) {
       return res.status(400).json({ error: 'sub_organizationId is required' });
     }
+    // The sub-organization must be one of the caller's own
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext) || [];
+    const subOrganizationId = toRecordId(sub_organizationId);
+    if (subOrganizationId === null || !subOrganizationIds.includes(subOrganizationId)) {
+      return res.status(404).json({ error: 'Sub-organization not found' });
+    }
+
     // Fetch all events for projects belonging to the sub-organization
     const events = await prisma.events.findMany({
       where: {
         project: {
+          sub_organizationId: { in: subOrganizationIds },
           training_recipient: {
-            sub_organizationId: parseInt(sub_organizationId)
+            sub_organizationId: subOrganizationId
           }
         }
       },

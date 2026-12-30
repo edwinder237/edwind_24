@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({
   scope: 'org',
@@ -14,11 +15,16 @@ export default createHandler({
       });
     }
 
+    // The event must belong to a project of the caller's organization,
+    // and the module must be one of the course that event delivers
+    const event = await requireEvent(req, eventId, { select: { id: true, courseId: true } });
+    const module = await requireModuleOfEvent(event, moduleId, { select: { id: true } });
+
     // Delete module progress for this event and module
     await prisma.event_module_progress.deleteMany({
       where: {
-        eventId: parseInt(eventId),
-        moduleId: parseInt(moduleId)
+        eventId: event.id,
+        moduleId: module.id
       }
     });
 
@@ -26,7 +32,7 @@ export default createHandler({
     // First get all activities for this module
     const activities = await prisma.activities.findMany({
       where: {
-        moduleId: parseInt(moduleId)
+        moduleId: module.id
       },
       select: {
         id: true
@@ -38,7 +44,7 @@ export default createHandler({
     if (activityIds.length > 0) {
       await prisma.event_activity_progress.deleteMany({
         where: {
-          eventId: parseInt(eventId),
+          eventId: event.id,
           activityId: {
             in: activityIds
           }
@@ -50,8 +56,8 @@ export default createHandler({
       success: true,
       message: 'Module progress reset successfully',
       data: {
-        eventId: parseInt(eventId),
-        moduleId: parseInt(moduleId),
+        eventId: event.id,
+        moduleId: module.id,
         resetActivities: activityIds.length
       }
     });

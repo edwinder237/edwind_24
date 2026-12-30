@@ -1,5 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -19,9 +20,18 @@ async function getParticipantChecklistItems(req, res) {
     return res.status(400).json({ message: 'Participant ID is required' });
   }
 
+  // Everything below is looked up through the caller's organization
+  const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+  if (!subOrganizationIds) {
+    return res.status(400).json({ message: 'Organization context is required' });
+  }
+  const ownProject = { sub_organizationId: { in: subOrganizationIds } };
+  const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
+
   try {
+    // The person's enrolment in a project of the caller's organization
     const projectParticipant = await prisma.project_participants.findFirst({
-      where: { participant: { id: String(participantId) } },
+      where: { participant: { id: String(participantId) }, project: ownProject },
       select: { id: true, projectId: true }
     });
 
@@ -31,12 +41,13 @@ async function getParticipantChecklistItems(req, res) {
 
     const [enrolledCourses, eventCourses] = await Promise.all([
       prisma.courses_enrollee_progress.findMany({
-        where: { enrollee: { participant: { id: String(participantId) } } },
+        where: { enrollee: { id: projectParticipant.id } },
         select: { courseId: true }
       }),
       prisma.events.findMany({
         where: {
-          event_attendees: { some: { enrollee: { participant: { id: String(participantId) } } } },
+          event_attendees: { some: { enrolleeId: projectParticipant.id } },
+          project: ownProject,
           courseId: { not: null }
         },
         select: { courseId: true }
@@ -55,6 +66,7 @@ async function getParticipantChecklistItems(req, res) {
     const checklistItems = await prisma.course_checklist_items.findMany({
       where: {
         courseId: { in: courseIds },
+        course: ownCourse,
         participantOnly: true
       },
       include: {
@@ -125,26 +137,38 @@ async function updateParticipantChecklistProgress(req, res) {
     return res.status(400).json({ message: 'participantId, checklistItemId, and completed status are required' });
   }
 
+  // Everything below is looked up through the caller's organization
+  const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+  if (!subOrganizationIds) {
+    return res.status(400).json({ message: 'Organization context is required' });
+  }
+  const ownProject = { sub_organizationId: { in: subOrganizationIds } };
+  const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
+
   try {
-    // Check if participantId is numeric (project_participants.id) or string (participants.id)
-    let projectParticipant;
-    
-    if (!isNaN(participantId)) {
-      // If numeric, treat as project_participants.id
-      projectParticipant = await prisma.project_participants.findUnique({
-        where: { id: parseInt(participantId) },
-        select: { id: true, projectId: true }
-      });
-    } else {
-      // If string, treat as participants.id and find the project_participants record
-      projectParticipant = await prisma.project_participants.findFirst({
-        where: { participant: { id: String(participantId) } },
-        select: { id: true, projectId: true }
-      });
-    }
+    // The enrolment must be in a project of the caller's organization.
+    // A number is the enrolment's own id; anything else is the person's id.
+    const enrolmentId = toRecordId(participantId);
+    const projectParticipant = await prisma.project_participants.findFirst({
+      where: enrolmentId !== null
+        ? { id: enrolmentId, project: ownProject }
+        : { participant: { id: String(participantId) }, project: ownProject },
+      select: { id: true, projectId: true }
+    });
 
     if (!projectParticipant) {
       return res.status(404).json({ message: 'Project participant not found' });
+    }
+
+    // The checklist item must belong to a course of the caller's organization
+    const checklistItemRecordId = toRecordId(checklistItemId);
+    const checklistItem = checklistItemRecordId === null ? null : await prisma.course_checklist_items.findFirst({
+      where: { id: checklistItemRecordId, course: ownCourse },
+      select: { id: true, participantOnly: true, courseId: true }
+    });
+
+    if (!checklistItem) {
+      return res.status(404).json({ message: 'Checklist item not found' });
     }
 
     const progressRecord = await prisma.project_participants_course_checklist_progress.upsert({
@@ -152,7 +176,7 @@ async function updateParticipantChecklistProgress(req, res) {
         unique_participant_checklist_item: {
           projectId: projectParticipant.projectId,
           participantId: projectParticipant.id,
-          checklistItemId: parseInt(checklistItemId)
+          checklistItemId: checklistItem.id
         }
       },
       update: {
@@ -165,7 +189,7 @@ async function updateParticipantChecklistProgress(req, res) {
       create: {
         projectId: projectParticipant.projectId,
         participantId: projectParticipant.id,
-        checklistItemId: parseInt(checklistItemId),
+        checklistItemId: checklistItem.id,
         completed,
         completedAt: completed ? new Date() : null,
         completedBy: completed ? String(participantId) : null,
@@ -176,11 +200,6 @@ async function updateParticipantChecklistProgress(req, res) {
 
     // Check if all participants have completed this task for auto-completion
     if (completed) {
-      const checklistItem = await prisma.course_checklist_items.findUnique({
-        where: { id: parseInt(checklistItemId) },
-        select: { participantOnly: true, courseId: true }
-      });
-
       if (checklistItem?.participantOnly) {
         // CRITICAL FIX: Count ONLY participants assigned to events for this specific course
         // This matches the logic in checklist-progress.js (lines 129-164)
@@ -226,7 +245,7 @@ async function updateParticipantChecklistProgress(req, res) {
           prisma.project_participants_course_checklist_progress.count({
             where: {
               projectId: projectParticipant.projectId,
-              checklistItemId: parseInt(checklistItemId),
+              checklistItemId: checklistItem.id,
               completed: true,
               // Only count active participants
               participant: {
@@ -242,7 +261,7 @@ async function updateParticipantChecklistProgress(req, res) {
             where: {
               projectId_checklistItemId: {
                 projectId: projectParticipant.projectId,
-                checklistItemId: parseInt(checklistItemId)
+                checklistItemId: checklistItem.id
               }
             },
             update: {
@@ -253,7 +272,7 @@ async function updateParticipantChecklistProgress(req, res) {
             },
             create: {
               projectId: projectParticipant.projectId,
-              checklistItemId: parseInt(checklistItemId),
+              checklistItemId: checklistItem.id,
               completed: true,
               completedAt: new Date(),
               completedBy: 'auto-system',

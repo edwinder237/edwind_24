@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireEvent } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({
   scope: 'org',
@@ -14,10 +15,13 @@ export default createHandler({
       });
     }
 
+    // The event must belong to a project of the caller's organization
+    const event = await requireEvent(req, eventId, { select: { id: true } });
+
     // Get module progress for this event
     const moduleProgress = await prisma.event_module_progress.findMany({
       where: {
-        eventId: parseInt(eventId)
+        eventId: event.id
       },
       include: {
         module: {
@@ -32,7 +36,7 @@ export default createHandler({
     // Get activity progress for this event
     const activityProgress = await prisma.event_activity_progress.findMany({
       where: {
-        eventId: parseInt(eventId)
+        eventId: event.id
       },
       include: {
         activity: {
