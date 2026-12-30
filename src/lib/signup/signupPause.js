@@ -5,9 +5,10 @@
  *   - the sign-up page shows a short notice instead of the form, and the
  *     sign-up API answers 503 before doing anything;
  *   - a signed-in person without an organisation sees the same notice on
- *     the onboarding page, and the onboarding API answers 503 before
- *     creating anything.
- * Sign-in, invitations and people who already have an organisation are not
+ *     the onboarding page;
+ *   - the onboarding API answers 503 before creating anything, for anyone.
+ * Sign-in, invitations, and the onboarding page's payment step and return
+ * from checkout for people who already have an organisation are not
  * affected.
  *
  * To open sign-ups again, set NEW_SIGNUPS_PAUSED to false.

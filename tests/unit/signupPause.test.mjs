@@ -1,8 +1,8 @@
 // Run with: node --test tests/unit/signupPause.test.mjs
-// The sign-up pause switch: a new sign-up, or a signed-in person without an
-// organisation creating one, is answered 503 before anything is created.
-// Invited people (their organisation comes from the invitation) and people
-// who already have an organisation are not affected.
+// The sign-up pause switch: while paused, the sign-up and onboarding routes
+// answer 503 before anything is created. Invited people (their organisation
+// comes from the invitation) and people who already have an organisation are
+// never sent to onboarding, so sign-in is not affected for them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -96,16 +96,28 @@ test('onboarding without an organisation is answered 503 and nothing is created'
   assert.equal(outbound.length, 0);
 });
 
-test('an invited person, whose organisation comes from the invitation, never meets the pause', async () => {
-  const res = await post(onboardingRoute, { cookie: 'workos_user_id=user_invited', body: { organizationName: 'Example' } });
-  assert.notEqual(res.statusCode, 503);
-  assert.equal(res.reached, 'organizations');
+test('onboarding while paused: a person who already has an organisation, or an invited person, is refused there too; nothing is created', async () => {
+  for (const cookie of ['workos_user_id=user_invited', 'workos_user_id=user_member']) {
+    const res = await post(onboardingRoute, { cookie, body: { organizationName: 'Example' } });
+    assert.equal(res.statusCode, 503, cookie);
+    assert.equal(res.reached, undefined, 'stopped before creating anything');
+  }
+  assert.equal(db.created.length, 0);
+  assert.equal(outbound.length, 0);
 });
 
-test('a person who already has an organisation is not affected', async () => {
-  const res = await post(onboardingRoute, { cookie: 'workos_user_id=user_member', body: { organizationName: 'Example' } });
-  assert.notEqual(res.statusCode, 503);
-  assert.equal(res.reached, 'organizations');
+test('invited people and people with an organisation never reach the pause: sign-in sends only people without one to onboarding', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const read = (path) => readFile(new URL(`../../src/${path}`, import.meta.url), 'utf8');
+  const guard = await read('components/AuthGuard.js');
+  const callback = await read('pages/callback.js');
+  const page = await read('pages/onboarding.js');
+  // An invited person gets their organisation with the invitation, so neither rule sends them to onboarding
+  assert.match(guard, /const needsOnboarding = !userInfo\.onboardingComplete && !user\.sub_organizationId;/);
+  assert.match(callback, /if \(!userInfo\.onboardingComplete && !existingUser\.sub_organizationId\) \{\s*\/\/[^\n]*\n\s*needsOnboarding = true;/);
+  // The page's notice is only for people without an organisation: payment step and return from checkout unchanged
+  assert.match(page, /if \(NEW_SIGNUPS_PAUSED && !alreadyOnboarded && !showWelcome && checkout !== 'success'\) \{/);
+  assert.ok(page.indexOf("NEW_SIGNUPS_PAUSED && !alreadyOnboarded") < page.indexOf('if (showPaymentStep)'), 'the notice comes before the form, the payment step keeps its place');
 });
 
 test('the checks before the pause keep their answers', async () => {

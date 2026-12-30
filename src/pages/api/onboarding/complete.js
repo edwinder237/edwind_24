@@ -47,9 +47,8 @@ export default createHandler({
       return res.status(404).json({ error: 'User not found' });
     }
 
-    // New sign-ups paused: someone without an organisation cannot create one now.
-    // A person who already has one (including an invited person) is not affected.
-    if (NEW_SIGNUPS_PAUSED && !user.sub_organizationId) {
+    // While paused, this route creates nothing, for anyone
+    if (NEW_SIGNUPS_PAUSED) {
       res.setHeader('Retry-After', '3600');
       return res.status(503).json({ success: false, paused: true, error: SIGNUPS_PAUSED_MESSAGE });
     }
