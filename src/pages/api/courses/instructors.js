@@ -1,20 +1,24 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
+import { verifyInstructor } from '../../../lib/calendar/eventLinks';
+
+// The course must be the organisation's own
+async function ownCourseId(req) {
+  const courseId = readId(req.query.courseId, 'course');
+  await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+  return courseId;
+}
 
 const getInstructors = async (req, res) => {
-  const { courseId } = req.query;
-
-  if (!courseId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Course ID is required'
-    });
-  }
+  const courseId = await ownCourseId(req);
 
   // Get course instructors
   const courseInstructors = await prisma.course_instructors.findMany({
+    // Only the organisation's own instructors
     where: {
-      courseId: parseInt(courseId)
+      courseId,
+      instructor: { sub_organizationId: { in: subOrgIdsOf(req.orgContext) } }
     },
     include: {
       instructor: {
@@ -47,30 +51,20 @@ const getInstructors = async (req, res) => {
 };
 
 const addInstructor = async (req, res) => {
-  const { courseId } = req.query;
+  const courseId = await ownCourseId(req);
 
-  if (!courseId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Course ID is required'
-    });
-  }
+  const { role = 'main' } = req.body || {};
+  const instructorId = readId(req.body?.instructorId, 'instructor');
 
-  const { instructorId, role = 'main' } = req.body;
-
-  if (!instructorId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Instructor ID is required'
-    });
-  }
+  // The instructor must be the organisation's own
+  await verifyInstructor(prisma, subOrgIdsOf(req.orgContext), instructorId);
 
   // Check if instructor already assigned to this course
   const existingAssignment = await prisma.course_instructors.findUnique({
     where: {
       courseId_instructorId: {
-        courseId: parseInt(courseId),
-        instructorId: parseInt(instructorId)
+        courseId,
+        instructorId
       }
     }
   });
@@ -85,8 +79,8 @@ const addInstructor = async (req, res) => {
   // Add instructor to course
   const courseInstructor = await prisma.course_instructors.create({
     data: {
-      courseId: parseInt(courseId),
-      instructorId: parseInt(instructorId),
+      courseId,
+      instructorId,
       role: role
     },
     include: {
@@ -118,18 +112,12 @@ const addInstructor = async (req, res) => {
 };
 
 const updateInstructorRole = async (req, res) => {
-  const { courseId } = req.query;
+  const courseId = await ownCourseId(req);
 
-  if (!courseId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Course ID is required'
-    });
-  }
+  const { role } = req.body || {};
+  const instructorId = readId(req.body?.instructorId, 'instructor');
 
-  const { instructorId, role } = req.body;
-
-  if (!instructorId || !role) {
+  if (!role || typeof role !== 'string') {
     return res.status(400).json({
       success: false,
       message: 'Instructor ID and role are required'
@@ -139,8 +127,8 @@ const updateInstructorRole = async (req, res) => {
   const updatedInstructor = await prisma.course_instructors.update({
     where: {
       courseId_instructorId: {
-        courseId: parseInt(courseId),
-        instructorId: parseInt(instructorId)
+        courseId,
+        instructorId
       }
     },
     data: { role },
@@ -173,29 +161,15 @@ const updateInstructorRole = async (req, res) => {
 };
 
 const removeInstructor = async (req, res) => {
-  const { courseId } = req.query;
+  const courseId = await ownCourseId(req);
 
-  if (!courseId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Course ID is required'
-    });
-  }
-
-  const { instructorId } = req.body;
-
-  if (!instructorId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Instructor ID is required'
-    });
-  }
+  const instructorId = readId(req.body?.instructorId, 'instructor');
 
   await prisma.course_instructors.delete({
     where: {
       courseId_instructorId: {
-        courseId: parseInt(courseId),
-        instructorId: parseInt(instructorId)
+        courseId,
+        instructorId
       }
     }
   });

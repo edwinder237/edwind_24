@@ -1,25 +1,33 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import {
+  subOrgIdsOf,
+  readId,
+  requireCurriculum,
+  requireProject,
+  readPlanDays,
+  verifyPlanReferences,
+  planDaysCreate,
+  TRAINING_PLAN_RESULT_INCLUDE,
+} from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const {
-      curriculumId,
-      projectId,
-      title,
-      description,
-      totalDays,
-      days,
-      createdBy
-    } = req.body;
+    const { title, description, totalDays, createdBy } = req.body || {};
+    const subOrganizationIds = subOrgIdsOf(req.orgContext);
+
+    // Curriculum, project and everything the days point to must be the organisation's own
+    const curriculumId = readId(req.body?.curriculumId, 'curriculum');
+    const projectId = req.body?.projectId ? readId(req.body.projectId, 'project') : null;
+    const days = readPlanDays(req.body?.days);
+    await requireCurriculum(prisma, subOrganizationIds, curriculumId);
+    if (projectId) await requireProject(prisma, subOrganizationIds, projectId);
+    await verifyPlanReferences(prisma, subOrganizationIds, days);
 
     // Check if training plan already exists for this curriculum and project
     const existingPlan = await prisma.training_plans.findFirst({
-      where: {
-        curriculumId: parseInt(curriculumId),
-        projectId: projectId ? parseInt(projectId) : null
-      }
+      where: { curriculumId, projectId }
     });
 
     if (existingPlan) {
@@ -31,53 +39,16 @@ export default createHandler({
     // Create training plan with days and modules
     const trainingPlan = await prisma.training_plans.create({
       data: {
-        curriculumId: parseInt(curriculumId),
-        projectId: projectId ? parseInt(projectId) : null,
+        curriculumId,
+        projectId,
         title,
         description,
         totalDays: totalDays || 5,
         status: 'draft',
         createdBy,
-        days: {
-          create: days?.map((day, dayIndex) => ({
-            dayNumber: dayIndex + 1,
-            dayTitle: day.dayTitle,
-            dayDescription: day.dayDescription,
-            date: day.date ? new Date(day.date) : null,
-            modules: {
-              create: day.modules?.map((module, moduleIndex) => ({
-                moduleId: module.moduleId ? parseInt(module.moduleId) : null,
-                courseId: module.courseId ? parseInt(module.courseId) : null,
-                supportActivityId: module.supportActivityId ? parseInt(module.supportActivityId) : null,
-                customTitle: module.title || module.customTitle,
-                customDuration: module.duration || module.customDuration,
-                moduleOrder: moduleIndex + 1,
-                activities: module.activities || null,
-                learningObjectives: module.learningObjectives || null,
-                notes: module.notes
-              })) || []
-            }
-          })) || []
-        }
+        days: { create: planDaysCreate(days) }
       },
-      include: {
-        days: {
-          include: {
-            modules: {
-              include: {
-                module: true,
-                course: true,
-                supportActivity: true
-              }
-            }
-          },
-          orderBy: {
-            dayNumber: 'asc'
-          }
-        },
-        curriculum: true,
-        project: true
-      }
+      include: TRAINING_PLAN_RESULT_INCLUDE
     });
 
     res.status(201).json({
