@@ -101,6 +101,7 @@ test('the three templates escape every value they insert', () => {
   for (const name of ['credentials.js', 'survey.js', 'moduleLink.js']) {
     const source = read(`src/lib/email/templates/${name}`);
     assert.match(source, /import \{ escapeHtml, safeHttpUrl \} from '\.\.\/safeHtml\.js';/);
+    assert.match(source, /import \{ createHiddenUniqueContent \} from '\.\.\/hiddenContent\.js';/);
     const plain = [...source.matchAll(/\$\{\s*([A-Za-z_$][\w$.?[\]'"]*)\s*\}/g)]
       .map(match => match[1])
       // the two interpolations inside the argument of createHiddenUniqueContent are escaped by that helper
@@ -113,7 +114,7 @@ test('the three templates escape every value they insert', () => {
 });
 
 test('the hidden block in each email is escaped too', () => {
-  const helpers = read('src/lib/email/helpers.js');
+  const helpers = read('src/lib/email/hiddenContent.js');
   const start = helpers.indexOf('export function createHiddenUniqueContent');
   const body = helpers.slice(start, helpers.indexOf('\n}\n', start));
   assert.match(body, /context = String\(context \?\? ''\)\.replace\(\/\[&<>"'\]\/g/);
