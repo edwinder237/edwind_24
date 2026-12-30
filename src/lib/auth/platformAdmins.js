@@ -1,0 +1,135 @@
+/**
+ * Platform admins: the accounts that may open the owner console
+ * (the pages under /internal and the routes under /api/internal).
+ *
+ * Who is a platform admin is a list kept in a host setting, not a role.
+ * A role inside an organisation, whatever its name, never opens the console.
+ * The list holds account ids (the identity provider's user ids), separated by
+ * commas or spaces. With no list, or an empty one, nobody is a platform admin.
+ *
+ * This module reads only the environment it is given, so unit tests import
+ * it directly.
+ */
+
+import { getVerifiedUserId } from './sessionIdentity.js';
+
+/** Name of the host setting that holds the list. */
+export const PLATFORM_ADMIN_LIST_ENV = 'PLATFORM_ADMIN_USER_IDS';
+
+// An account id as the identity provider writes it: "user_" then letters and digits.
+const ACCOUNT_ID_PATTERN = /^user_[A-Za-z0-9]{10,64}$/;
+
+/**
+ * @param {unknown} value
+ * @returns {boolean} True if the value has the shape of an account id
+ */
+export function isAccountId(value) {
+  return typeof value === 'string' && ACCOUNT_ID_PATTERN.test(value);
+}
+
+/**
+ * Reads the list from the text of the host setting.
+ * Entries that are not account ids are left out and counted.
+ *
+ * @param {unknown} value - The setting's text
+ * @returns {{ids: string[], ignored: number}}
+ */
+export function parsePlatformAdminList(value) {
+  const ids = [];
+  let ignored = 0;
+
+  if (typeof value !== 'string') {
+    return { ids, ignored };
+  }
+
+  for (const entry of value.split(/[\s,]+/)) {
+    if (entry === '') {
+      continue;
+    }
+    if (!isAccountId(entry)) {
+      ignored += 1;
+      continue;
+    }
+    if (!ids.includes(entry)) {
+      ids.push(entry);
+    }
+  }
+
+  return { ids, ignored };
+}
+
+/**
+ * @param {unknown} userId - A verified account id
+ * @param {Object} [env] - Environment variables
+ * @returns {boolean} True only if the id is on the platform admin list
+ */
+export function isPlatformAdmin(userId, env = process.env) {
+  if (!isAccountId(userId)) {
+    return false;
+  }
+  return parsePlatformAdminList(env[PLATFORM_ADMIN_LIST_ENV]).ids.includes(userId);
+}
+
+/**
+ * One line for the log saying how many accounts are on the list, never which.
+ *
+ * @param {Object} [env] - Environment variables
+ * @returns {string}
+ */
+export function describePlatformAdminList(env = process.env) {
+  const { ids, ignored } = parsePlatformAdminList(env[PLATFORM_ADMIN_LIST_ENV]);
+  const skipped = ignored > 0 ? `, ${ignored} entr${ignored === 1 ? 'y' : 'ies'} left out (not an account id)` : '';
+  return `[platform] ${ids.length} account${ids.length === 1 ? '' : 's'} on the platform admin list${skipped}`;
+}
+
+let listDescribed = false;
+
+/**
+ * Builds the wrapper that lets only platform admins through to a route.
+ *
+ * The caller must hold a verified session, be on the list, and have an active
+ * account here. Everything else is refused before the route code runs.
+ *
+ * @param {Object} deps
+ * @param {(userId: string) => Promise<{id: string, isActive: boolean}|null>} deps.findAccount - Looks the account up
+ * @param {Object} [deps.env] - Environment variables (for tests)
+ * @returns {(handler: Function) => Function}
+ */
+export function createPlatformScope({ findAccount, env = process.env }) {
+  if (typeof findAccount !== 'function') {
+    throw new Error('createPlatformScope needs a findAccount function');
+  }
+
+  return function withPlatformScope(handler) {
+    return async (req, res) => {
+      if (!listDescribed && env === process.env) {
+        listDescribed = true;
+        console.info(describePlatformAdminList(env));
+      }
+
+      const userId = getVerifiedUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: 'Not authenticated', code: 'UNAUTHORIZED' });
+      }
+
+      if (!isPlatformAdmin(userId, env)) {
+        return res.status(403).json({ error: 'Owner access required', code: 'PLATFORM_ADMIN_REQUIRED' });
+      }
+
+      let account;
+      try {
+        account = await findAccount(userId);
+      } catch (error) {
+        console.error('[platform] Account lookup failed:', error && error.message);
+        return res.status(503).json({ error: 'Service temporarily unavailable', code: 'SERVICE_UNAVAILABLE' });
+      }
+
+      if (!account || account.isActive !== true) {
+        return res.status(403).json({ error: 'Owner access required', code: 'PLATFORM_ADMIN_REQUIRED' });
+      }
+
+      req.platformAdmin = { userId, accountId: account.id };
+      return handler(req, res);
+    };
+  };
+}
