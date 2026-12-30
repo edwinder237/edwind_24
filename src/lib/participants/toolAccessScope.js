@@ -175,3 +175,56 @@ export function withOwnToolAccessOnly(projectParticipants, subOrganizationIds) {
     return { ...enrolment, participant: { ...participant, toolAccesses: [] } };
   });
 }
+
+/** Longest value accepted for each tool login field. */
+export const TOOL_ACCESS_LIMITS = {
+  tool: 100,
+  toolType: 50,
+  toolUrl: 2048,
+  toolDescription: 1000,
+  username: 255,
+  accessCode: 255,
+};
+
+/**
+ * Reads the fields of a tool login from a request body.
+ * tool, username and accessCode are required strings; the others are
+ * optional strings or empty. A link must be http or https.
+ * @param {Object} body
+ * @returns {{ tool: string, toolType: string, toolUrl: string|null, toolDescription: string|null, username: string, accessCode: string }}
+ * @throws {ValidationError}
+ */
+export function readToolAccessFields(body = {}) {
+  const text = (name, { required }) => {
+    const value = body?.[name];
+    if (value === undefined || value === null || value === '') {
+      if (required) throw new ValidationError('Tool name, username, and access code are required');
+      return null;
+    }
+    if (typeof value !== 'string' || value.length > TOOL_ACCESS_LIMITS[name]) {
+      throw new ValidationError(`Invalid ${name}`);
+    }
+    return value;
+  };
+
+  const tool = text('tool', { required: true });
+  const username = text('username', { required: true });
+  const accessCode = text('accessCode', { required: true });
+  const toolType = text('toolType', { required: false });
+  const toolDescription = text('toolDescription', { required: false });
+  const toolUrl = text('toolUrl', { required: false });
+
+  if (toolUrl !== null) {
+    let parsed;
+    try {
+      parsed = new URL(toolUrl);
+    } catch {
+      throw new ValidationError('Invalid toolUrl');
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new ValidationError('Invalid toolUrl');
+    }
+  }
+
+  return { tool, toolType: toolType || tool.toLowerCase(), toolUrl, toolDescription, username, accessCode };
+}

@@ -184,3 +184,30 @@ test('scopedFindUnique: participants checked by their own field; missing owner r
   db.projects.rows.push({ id: 30 });
   assert.equal(await scopedFindUnique(A, 'projects', { where: { id: 30 } }), null);
 });
+
+test('tool logins: strings of limited length, links only http(s), nothing saved otherwise', async () => {
+  const base = { tool: 'LMS', username: 'u2', accessCode: 'c2' };
+  const bad = [
+    { ...base, toolUrl: 'javascript:alert(1)' },
+    { ...base, toolUrl: 'ftp://files.example.test' },
+    { ...base, toolUrl: 'not a url' },
+    { ...base, username: 'x'.repeat(256) },
+    { ...base, accessCode: { nested: true } },
+    { ...base, tool: ['LMS'] },
+    { ...base, toolDescription: 'd'.repeat(1001) },
+    { tool: 'LMS', username: 'u2' },
+  ];
+  for (const body of bad) {
+    const post = await callRoute(routes.toolAccess, 'POST', { orgContext: A, query: { participantId: 'pa-1' }, body });
+    assert.equal(post.statusCode, 400, JSON.stringify(body).slice(0, 60));
+    const put = await callRoute(routes.oneToolAccess, 'PUT', { orgContext: A, query: { participantId: 'pa-1', toolAccessId: '81' }, body });
+    assert.equal(put.statusCode, 400, JSON.stringify(body).slice(0, 60));
+  }
+  assert.equal(db.toolAccesses.rows.length, 2, 'nothing created');
+  assert.equal(db.toolAccesses.rows[0].username, 'ua', 'nothing changed');
+
+  const ok = await callRoute(routes.toolAccess, 'POST', { orgContext: A, query: { participantId: 'pa-1' }, body: { ...base, toolUrl: 'https://lms.example.test/login' } });
+  assert.equal(ok.statusCode, 201);
+  assert.equal(ok.body.toolAccess.toolUrl, 'https://lms.example.test/login');
+  assert.equal(ok.body.toolAccess.toolType, 'lms');
+});

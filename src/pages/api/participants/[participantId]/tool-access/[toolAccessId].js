@@ -1,12 +1,13 @@
 import prisma from '../../../../../lib/prisma';
 import { createHandler } from '../../../../../lib/api/createHandler';
-import { ConflictError, ValidationError } from '../../../../../lib/errors/index.js';
+import { ConflictError } from '../../../../../lib/errors/index.js';
 import {
   readParticipantId,
   readNumericId,
   requireParticipant,
   requireToolAccess,
   readOwnOrganizationToolId,
+  readToolAccessFields,
 } from '../../../../../lib/participants/toolAccessScope';
 
 export default createHandler({
@@ -25,11 +26,9 @@ async function ownToolAccess(req) {
 }
 
 async function updateToolAccess(req, res) {
-  const { tool, toolType, toolUrl, toolDescription, username, accessCode, isActive } = req.body || {};
-
-  if (!tool || !username || !accessCode) {
-    throw new ValidationError('Tool name, username, and access code are required');
-  }
+  // Strings of limited length; a link only http(s)
+  const { tool, toolType, toolUrl, toolDescription, username, accessCode } = readToolAccessFields(req.body);
+  const { isActive } = req.body || {};
 
   const { participantId, toolAccessId, toolAccess: existingToolAccess } = await ownToolAccess(req);
   const organizationToolId = await readOwnOrganizationToolId(prisma, req.orgContext.subOrganizationIds, req.body.organizationToolId);
@@ -53,9 +52,9 @@ async function updateToolAccess(req, res) {
     where: { id: toolAccessId },
     data: {
       tool,
-      toolType: toolType || tool.toLowerCase(),
-      toolUrl: toolUrl || null,
-      toolDescription: toolDescription || null,
+      toolType,
+      toolUrl,
+      toolDescription,
       username,
       accessCode,
       isActive: typeof isActive === 'boolean' ? isActive : existingToolAccess.isActive,
