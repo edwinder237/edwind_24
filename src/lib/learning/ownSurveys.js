@@ -26,12 +26,15 @@ export async function requireSurvey(db, subOrganizationIds, surveyId, include = 
 
 /**
  * A trigger course from a request: empty for none, else one of the caller's
- * own courses.
+ * own courses. On an update, the saved course is accepted as it is, so an
+ * older survey can still be saved.
+ * @param {number|null} [savedCourseId]
  * @returns {Promise<number|null>}
  */
-export async function readTriggerCourseId(db, subOrganizationIds, value) {
+export async function readTriggerCourseId(db, subOrganizationIds, value, savedCourseId = null) {
   if (value === undefined || value === null || value === '' || value === 0) return null;
   const courseId = readId(value, 'course');
+  if (savedCourseId !== null && courseId === savedCourseId) return courseId;
   await requireCourse(db, subOrganizationIds, courseId);
   return courseId;
 }

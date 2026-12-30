@@ -239,7 +239,8 @@ async function fetchGoogleFormsResults(config) {
     };
 
   } catch (error) {
-    console.error('Google Forms API error:', error);
+    // The message only: the error object can carry request details
+    console.error('Google Forms API error:', error?.message);
     return {
       success: false,
       error: error.message || 'Failed to fetch from Google Forms API',

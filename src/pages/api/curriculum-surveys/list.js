@@ -1,5 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { publicSurvey } from '../../../lib/learning/surveySettings';
 import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
@@ -36,7 +37,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      surveys
+      surveys: surveys.map(publicSurvey)
     });
   }
 });

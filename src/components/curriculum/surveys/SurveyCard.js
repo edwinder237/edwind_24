@@ -27,6 +27,7 @@ import {
   getSurveyTypeLabel,
   getStatusColor
 } from 'utils/surveyProviders';
+import { formLink } from 'lib/learning/surveySettings';
 import SurveyResultsDialog from './SurveyResultsDialog';
 
 const SurveyCard = ({ survey, onEdit, onDelete }) => {
@@ -43,9 +44,12 @@ const SurveyCard = ({ survey, onEdit, onDelete }) => {
     }
   };
 
+  // Only an http(s) form link opens, in a new tab with no link back here
+  const formUrl = formLink(survey.providerConfig);
+
   const handleOpenSurvey = () => {
-    if (survey.providerConfig?.formUrl) {
-      window.open(survey.providerConfig.formUrl, '_blank', 'noopener,noreferrer');
+    if (formUrl) {
+      window.open(formUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -115,10 +119,10 @@ const SurveyCard = ({ survey, onEdit, onDelete }) => {
             </Stack>
 
             {/* Form URL */}
-            {survey.providerConfig?.formUrl && (
+            {formUrl && (
               <Box sx={{ mt: 2 }}>
                 <Link
-                  href={survey.providerConfig.formUrl}
+                  href={formUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   sx={{
@@ -159,7 +163,7 @@ const SurveyCard = ({ survey, onEdit, onDelete }) => {
               <IconButton
                 size="small"
                 onClick={handleOpenSurvey}
-                disabled={!survey.providerConfig?.formUrl}
+                disabled={!formUrl}
               >
                 <OpenInNewIcon fontSize="small" />
               </IconButton>
