@@ -22,7 +22,8 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
   Exit 0 skips the build; anything else builds. To undo, set it back to the setting from before 2026-12-29:
   `if [ "$VERCEL_ENV" == "production" ]; then exit 1; else exit 0; fi`
 - **Install and build:** `pnpm install`, then `pnpm build` (which runs `prisma generate && next build`).
-- **Node:** the project setting is 24. `package.json` allows any version from 20 up, and the version a build really used should be read from its log.
+- **Node:** 26. `package.json` (`engines`), `.nvmrc` and the host's project setting all say 26 (the host set by ops on 2026-12-30, M0.6). When `engines` and the host disagree, `engines` wins and the build log warns; the build log is where to check what a build really used.
+- **Watching a deploy:** the host's runtime-log API streams the logs of one deployment, with no history and in slices of at most 5 minutes. To watch production, follow the deployment the domain serves (`GET /v13/deployments/edbahn.app`) and switch when it changes. A fixed deployment id goes quiet as soon as the next merge goes live. These lines carry the app's own messages, not each request's status code.
 - **Rolling back:** see "Rolling back production" below.
 
 ## Rolling back production
