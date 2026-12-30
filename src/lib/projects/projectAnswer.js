@@ -86,3 +86,21 @@ export function projectAnswer(value, subOrganizationIds) {
     return [field, projectAnswer(inner, subOrganizationIds)];
   }));
 }
+
+/** What a query selects of an event's course and room, so that their owner is known. Spread it into its include. */
+export const EVENT_NAMES = Object.freeze({
+  course: { select: { id: true, title: true, sub_organizationId: true } },
+  room: { select: { name: true, location: true, capacity: true, training_recipient: { select: { sub_organizationId: true } } } }
+});
+
+/**
+ * An event as it may be shown, sent by email or written to a calendar: with the course and the
+ * room of its own organization only. An older event can name another organization's.
+ *
+ * @param {Object|null} event - As the query returned it, with EVENT_NAMES
+ * @param {number[]} subOrganizationIds - The caller's sub-organizations
+ */
+export function withOwnNames(event, subOrganizationIds) {
+  if (!event) return event;
+  return { ...event, ...projectAnswer({ course: event.course ?? null, room: event.room ?? null }, subOrganizationIds) };
+}

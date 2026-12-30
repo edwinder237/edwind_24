@@ -50,7 +50,7 @@ export default createHandler({
 
     // Calendar sync — delete from external calendars (non-blocking, fire-and-forget)
     if (calendarSyncTriggered) {
-      syncEventToCalendars(id, 'delete', dbUser.id, mappings).catch(err =>
+      syncEventToCalendars(id, 'delete', dbUser.id, { preDeleteMappings: mappings }).catch(err =>
         console.error('[CALENDAR_SYNC] Delete sync failed:', err.message)
       );
     }

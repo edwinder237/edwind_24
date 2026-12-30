@@ -13,6 +13,7 @@ import * as googleService from './googleCalendarService.js';
 import * as microsoftService from './microsoftCalendarService.js';
 import { buildFullSyncWhere } from './syncScope.js';
 import { hasAuthError, recordSyncFailure, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
+import { EVENT_NAMES, withOwnNames } from '../projects/projectAnswer.js';
 import { PROJECT_STATUS } from '../../constants/index.js';
 
 /**
@@ -22,9 +23,11 @@ import { PROJECT_STATUS } from '../../constants/index.js';
  * @param {number} eventId - EDBAHN event ID
  * @param {'create'|'update'|'delete'} action - The CRUD action that triggered sync
  * @param {string} userId - User ID who performed the action
- * @param {Object} [preDeleteMappings] - Pre-captured mappings for delete actions (since event is gone)
+ * @param {Object} options
+ * @param {number[]} [options.subOrganizationIds] - The caller's sub-organisations; needed to create and update
+ * @param {Object} [options.preDeleteMappings] - Pre-captured mappings for delete actions (since event is gone)
  */
-export async function syncEventToCalendars(eventId, action, userId, preDeleteMappings = null) {
+export async function syncEventToCalendars(eventId, action, userId, { subOrganizationIds, preDeleteMappings = null } = {}) {
   try {
     // Get user's active calendar integrations
     const integrations = await prisma.calendar_integrations.findMany({
@@ -37,14 +40,13 @@ export async function syncEventToCalendars(eventId, action, userId, preDeleteMap
     const SYNCABLE_STATUSES = [PROJECT_STATUS.PLANNING, PROJECT_STATUS.SCHEDULED, PROJECT_STATUS.IN_PROGRESS];
     let event = null;
     if (action !== 'delete') {
-      event = await prisma.events.findUnique({
-        where: { id: eventId },
+      event = withOwnNames(await prisma.events.findFirst({
+        where: { id: eventId, project: { sub_organizationId: { in: subOrganizationIds ?? [] } } },
         include: {
           project: { select: { title: true, projectStatus: true } },
-          course: { select: { title: true } },
-          room: { select: { name: true, location: true, capacity: true } },
+          ...EVENT_NAMES,
         },
-      });
+      }), subOrganizationIds);
 
       if (!event) {
         console.error(`[CALENDAR_SYNC] Event ${eventId} not found`);
@@ -272,15 +274,15 @@ export async function syncAllProjectEvents(userId, projectId, { futureOnly = tru
   }
 
   // Events to sync: the caller's organisation, active project statuses
-  const events = await prisma.events.findMany({
+  const found = await prisma.events.findMany({
     where: whereClause,
     include: {
       project: { select: { title: true } },
-      course: { select: { title: true } },
-      room: { select: { name: true, location: true, capacity: true } },
+      ...EVENT_NAMES,
       calendar_event_mappings: true,
     },
   });
+  const events = found.map((event) => withOwnNames(event, subOrganizationIds));
 
   // Check for integrations with auth errors — skip them entirely
   const validIntegrations = integrations.filter(i => !hasAuthError(i));

@@ -404,10 +404,10 @@ function watched(value, path, missing) {
 }
 
 /** `failure`: { at, error } makes one call to the database fail */
-async function send(name, values, failure) {
+async function send(name, values, failure, prepare = (rows) => rows) {
   const route = await load(pathOf(name));
   const method = methodOf(name);
-  const store = Object.assign(createSchemaDb(twoOrganizations()), { outside: [] });
+  const store = Object.assign(createSchemaDb(prepare(twoOrganizations())), { outside: [] });
   const before = filled(store);
   const counted = { calls: 0 };
   store.db = failingAt(store.db, failure?.at, failure?.error, counted);
@@ -493,6 +493,21 @@ for (const [name, entry] of Object.entries(REQUESTS)) {
       assert.ok(answer.status >= 400 && answer.status < 500, `${name} takes ${what} of another organization: ${answer.status} ${answer.text.slice(0, 200)}. Look the record up together with the caller's organization (src/lib/api/orgGuards.js)`);
       assert.deepEqual(answer.after, answer.before, `${name} ${what}: refused, but something changed`);
       assert.deepEqual(answer.outside, [], `${name} ${what}: refused, but an outside service was asked`);
+    }
+  });
+}
+
+// An event from before links were checked can name another organization's course, room or activity
+for (const [field, table] of [['courseId', 'courses'], ['roomId', 'rooms'], ['supportActivityId', 'supportActivities']]) {
+  test(`an event with an older ${field} shows nothing of the other organization`, async () => {
+    const withOlderLink = (rows) => {
+      for (const event of rows.events) if (!isForeign(event.id)) event[field] = FOREIGN[table][0].id;
+      return rows;
+    };
+    for (const [name, entry] of Object.entries(REQUESTS)) {
+      const request = Array.isArray(entry) ? entry[0] : entry;
+      const answer = await send(name, request, undefined, withOlderLink).catch((error) => assert.fail(`${name}: ${error.message}`));
+      assert.deepEqual([answer.text, ...answer.outside].flatMap((text) => shown(text, request)), [], `${name} shows it. Use withOwnNames in src/lib/projects/projectAnswer.js`);
     }
   });
 }

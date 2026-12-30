@@ -9,6 +9,7 @@ import {
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { findOwnProject, findOwnEvent, findInviteRecipient, projectLinks } from '../../../lib/projects/ownProject';
+import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 
@@ -49,7 +50,7 @@ export default createHandler({
       return res.status(404).json({ message: 'Project not found' });
     }
 
-    const event = await findOwnEvent({
+    const event = withOwnNames(await findOwnEvent({
       db: prisma,
       orgContext: req.orgContext,
       eventId,
@@ -58,12 +59,12 @@ export default createHandler({
       include: projectId => {
         const links = projectLinks({ projectId, orgContext: req.orgContext });
         return {
-          course: true,
+          course: EVENT_NAMES.course,
           event_groups: links.eventGroups,
           event_instructors: links.eventInstructors
         };
       }
-    });
+    }), req.orgContext.subOrganizationIds);
 
     if (!event) {
       return res.status(404).json({ message: 'Event not found' });

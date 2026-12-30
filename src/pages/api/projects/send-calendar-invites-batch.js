@@ -1,5 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
@@ -41,7 +42,7 @@ export default createHandler({
 
     // The event is looked up inside the signed-in organization only, with its attendees.
     // When the request names a project, the event must belong to it.
-    const event = await findOwnEvent({
+    const event = withOwnNames(await findOwnEvent({
       db: prisma,
       orgContext: req.orgContext,
       eventId,
@@ -59,13 +60,13 @@ export default createHandler({
               sub_organization: { select: { title: true } }
             }
           },
-          course: true,
+          course: EVENT_NAMES.course,
           event_groups: links.eventGroups,
           event_instructors: links.eventInstructors,
           event_attendees: links.eventAttendees
         };
       }
-    });
+    }), req.orgContext.subOrganizationIds);
 
     if (!event) {
       return res.status(404).json({ success: false, message: 'Event not found' });
