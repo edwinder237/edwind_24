@@ -17,11 +17,21 @@ function filesUnder(directory) {
     const path = join(directory, name);
     if (statSync(join(ROOT, path)).isDirectory()) {
       found.push(...filesUnder(path));
-    } else if (name.endsWith('.js')) {
+    } else if (/\.(js|jsx|mjs|cjs|ts|tsx)$/.test(name)) {
+      // Every kind of file the framework would serve as a route or a page
       found.push(relative(ROOT, join(ROOT, path)));
     }
   }
   return found.sort();
+}
+
+// The code without its comments, so a rule written in a comment does not count as the rule.
+function withoutComments(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n')
+    .map((line) => line.replace(/(^|[^:'"`\\])\/\/.*$/, '$1'))
+    .join('\n');
 }
 
 const CONSOLE_ROUTES = filesUnder('src/pages/api/internal');
@@ -34,13 +44,55 @@ test('there are console routes and pages to check', () => {
 
 test('every console route is behind the platform scope, and no other', () => {
   for (const file of CONSOLE_ROUTES) {
-    const source = read(file);
+    const source = withoutComments(read(file));
     const scopes = [...source.matchAll(/\bscope:\s*(['"`])([^'"`]*)\1/g)].map((match) => match[2]);
 
     assert.equal((source.match(/createHandler\(\{/g) || []).length, 1, `${file}: one createHandler`);
     assert.match(source, /export default createHandler\(\{/, `${file}: the route is what createHandler returns`);
     assert.deepEqual(scopes, ['platform'], `${file}: scope is 'platform'`);
   }
+});
+
+test('a scope written only in a comment does not count, and other kinds of route file are seen', () => {
+  const commentedOut = `
+    // scope: 'platform',
+    /* scope: 'platform' */
+    export default createHandler({
+      scope: 'public', // was scope: 'platform'
+      GET: async (req, res) => res.json({})
+    });`;
+  const scopes = [...withoutComments(commentedOut).matchAll(/\bscope:\s*(['"\`])([^'"\`]*)\1/g)].map((match) => match[2]);
+  assert.deepEqual(scopes, ['public']);
+
+  // A web address inside a string is not a comment.
+  assert.match(withoutComments("const url = 'https://example.com/a'; // note"), /https:\/\/example\.com\/a/);
+
+  for (const name of ['route.js', 'route.jsx', 'route.ts', 'route.tsx', 'route.mjs']) {
+    assert.match(name, /\.(js|jsx|mjs|cjs|ts|tsx)$/);
+  }
+});
+
+test('a platform admin\'s account is not switched off by mistake or from a customer\'s screen', () => {
+  // The console: a platform admin cannot deactivate their own account through the edit call...
+  const consoleRoute = withoutComments(read('src/pages/api/internal/organizations/[id]/users/[userId].js'));
+  const selfGuard = consoleRoute.indexOf('if (asksToDeactivate(isActive) && userId === req.platformAdmin.accountId) {');
+  assert.ok(selfGuard > 0, 'the edit call refuses to deactivate the caller');
+  assert.ok(selfGuard < consoleRoute.indexOf('revokeUserSessions(user.workos_user_id)'), 'before any session is revoked');
+  assert.ok(selfGuard < consoleRoute.indexOf('prisma.user.update('), 'and before anything is written');
+  // ...nor delete it.
+  assert.match(consoleRoute, /if \(userId === req\.platformAdmin\.accountId\) \{\s*return res\.status\(400\)\.json\(\{ error: 'Cannot delete yourself' \}\);/);
+
+  // An organisation's own user screen: both ways it can deactivate an account refuse a platform admin's.
+  const customerRoute = withoutComments(read('src/pages/api/admin/users/[id]/index.js'));
+  const editGuard = customerRoute.indexOf('if (asksToDeactivate(isActive) && isPlatformAdmin(existingUser.workos_user_id)) {');
+  const removeGuard = customerRoute.indexOf('if (isPlatformAdmin(existingUser.workos_user_id)) {');
+  assert.ok(editGuard > 0 && removeGuard > editGuard, 'both the edit and the remove call have the check');
+
+  const revokes = [...customerRoute.matchAll(/revokeUserSessions\(existingUser\.workos_user_id\)/g)].map((match) => match.index);
+  assert.equal(revokes.length, 2, 'the two places that end an account\'s sessions');
+  assert.ok(editGuard < revokes[0], 'edit: checked before sessions are revoked');
+  assert.ok(removeGuard < revokes[1] && removeGuard > revokes[0], 'remove: checked before sessions are revoked');
+  assert.equal((customerRoute.match(/isActive: false/g) || []).length, 1, 'no other place in this route switches an account off');
 });
 
 test('no console route decides access by itself: no cookie, no role, no check of its own', () => {

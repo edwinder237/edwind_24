@@ -4,6 +4,7 @@
  */
 
 import { createHandler } from '../../../../../../lib/api/createHandler';
+import { asksToDeactivate } from '../../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
 
@@ -39,6 +40,11 @@ async function revokeUserSessions(workosUserId) {
 async function handlePut(req, res) {
   const { id: orgId, userId } = req.query;
   const { firstName, lastName, isActive, sub_organizationId } = req.body;
+
+  // Prevent a platform admin from deactivating themselves
+  if (asksToDeactivate(isActive) && userId === req.platformAdmin.accountId) {
+    return res.status(400).json({ error: 'Cannot deactivate yourself' });
+  }
 
   // Verify user belongs to this org (via membership or sub-org)
   const user = await prisma.user.findUnique({

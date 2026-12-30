@@ -71,6 +71,19 @@ export function isPlatformAdmin(userId, env = process.env) {
 }
 
 /**
+ * True when a request asks to switch an account off: any value for its active
+ * state other than leaving it alone (undefined) or switching it on (true).
+ * Used where an account must not be switched off, so that an odd value never
+ * slips past as "not a deactivation".
+ *
+ * @param {unknown} requestedActiveState - The `isActive` value a request carries
+ * @returns {boolean}
+ */
+export function asksToDeactivate(requestedActiveState) {
+  return requestedActiveState !== undefined && requestedActiveState !== true;
+}
+
+/**
  * One line for the log saying how many accounts are on the list, never which.
  *
  * @param {Object} [env] - Environment variables

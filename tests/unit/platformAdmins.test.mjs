@@ -9,6 +9,7 @@ import {
   parsePlatformAdminList,
   isPlatformAdmin,
   describePlatformAdminList,
+  asksToDeactivate,
   createPlatformScope
 } from '../../src/lib/auth/platformAdmins.js';
 
@@ -133,6 +134,16 @@ test('the log line counts the accounts and never names them', () => {
   assert.ok(!line.includes(PLATFORM_ADMIN) && !line.includes('example.com'));
   assert.equal(describePlatformAdminList(listEnv(undefined)), '[platform] 0 accounts on the platform admin list');
   assert.equal(describePlatformAdminList(listEnv(PLATFORM_ADMIN)), '[platform] 1 account on the platform admin list');
+});
+
+test('anything but leaving the active state alone or switching it on counts as a deactivation', () => {
+  assert.equal(asksToDeactivate(undefined), false, 'left alone');
+  assert.equal(asksToDeactivate(true), false, 'switched on');
+
+  // Switched off, or an odd value that must never slip past as "not a deactivation".
+  for (const value of [false, null, 0, '', 'false', 'true', 'no', 1, {}, [], NaN]) {
+    assert.equal(asksToDeactivate(value), true, `counts as a deactivation: ${JSON.stringify(value)}`);
+  }
 });
 
 // --------------------------------------------------------------- the scope

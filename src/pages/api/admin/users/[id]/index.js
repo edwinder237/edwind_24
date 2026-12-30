@@ -1,5 +1,6 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
@@ -102,6 +103,11 @@ export default createHandler({
     const { isActive, sub_organizationId, firstName, lastName, name } = req.body;
     const updateData = {};
 
+    // A platform admin's account is never deactivated from an organization's user screen
+    if (asksToDeactivate(isActive) && isPlatformAdmin(existingUser.workos_user_id)) {
+      return res.status(403).json({ error: 'This account cannot be deactivated here' });
+    }
+
     if (isActive !== undefined) {
       updateData.isActive = isActive;
 
@@ -168,6 +174,11 @@ export default createHandler({
 
     if (!subOrganizationIds.includes(existingUser.sub_organizationId)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
+    }
+
+    // A platform admin's account is never deactivated from an organization's user screen
+    if (isPlatformAdmin(existingUser.workos_user_id)) {
+      return res.status(403).json({ error: 'This account cannot be deactivated here' });
     }
 
     await revokeUserSessions(existingUser.workos_user_id);
