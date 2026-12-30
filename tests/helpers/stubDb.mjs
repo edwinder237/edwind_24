@@ -44,10 +44,21 @@ function project(row, select) {
   return out;
 }
 
+// Like Prisma, an operation runs when it is awaited (or run by $transaction),
+// not when it is called.
+function lazy(run) {
+  let promise;
+  const start = () => (promise ||= Promise.resolve().then(run));
+  return {
+    then: (onDone, onError) => start().then(onDone, onError),
+    catch: (onError) => start().catch(onError),
+    finally: (onFinally) => start().finally(onFinally),
+  };
+}
+
 export function model(rows, { log } = {}) {
   const record = (op, args) => log?.push({ op, args });
-  return {
-    rows,
+  const ops = {
     findUnique: async (args = {}) => {
       record('findUnique', args);
       const row = rows.find((r) => matches(r, args.where));
@@ -108,14 +119,37 @@ export function model(rows, { log } = {}) {
       return rows.splice(index, 1)[0];
     },
   };
+  const lazyOps = Object.fromEntries(Object.entries(ops).map(([name, op]) => [name, (args) => lazy(() => op(args))]));
+  return { rows, ...lazyOps };
 }
 
 /**
- * $transaction for a stand-in database: a list of operations, or a function
- * given the database itself.
+ * $transaction for a stand-in database: a list of operations, run one after
+ * the other, or a function given the database itself. All or nothing, like
+ * Prisma: if a step fails, the rows of every model are put back as they were.
  */
 export function transaction(db) {
-  return async (arg) => (typeof arg === 'function' ? arg(db) : Promise.all(arg));
+  return async (arg) => {
+    const saved = Object.values(db)
+      .filter((value) => value && Array.isArray(value.rows))
+      .map(({ rows }) => ({ rows, list: [...rows], copies: rows.map((row) => ({ ...row })) }));
+    try {
+      if (typeof arg === 'function') return await arg(db);
+      const results = [];
+      for (const operation of arg) results.push(await operation);
+      return results;
+    } catch (error) {
+      for (const { rows, list, copies } of saved) {
+        rows.length = 0;
+        list.forEach((row, i) => {
+          for (const key of Object.keys(row)) delete row[key];
+          Object.assign(row, copies[i]);
+          rows.push(row);
+        });
+      }
+      throw error;
+    }
+  };
 }
 
 /** A fake response that records status and JSON body. */

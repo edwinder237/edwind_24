@@ -59,10 +59,27 @@ export async function requireParticipant(db, subOrganizationIds, participantId) 
   const ids = ownIds(subOrganizationIds, 'Participant');
   const participant = await db.participants.findFirst({
     where: { id: participantId, sub_organization: { in: ids } },
-    select: { id: true, sub_organization: true },
+    select: { id: true, sub_organization: true, roleId: true },
   });
   if (!participant) throw new NotFoundError('Participant not found');
   return participant;
+}
+
+/** Most participants one request may change. */
+export const MAX_PARTICIPANTS_PER_REQUEST = 500;
+
+/**
+ * A list of participant ids from a request: plain ids, no repeats, capped.
+ * @returns {string[]}
+ */
+export function readParticipantIds(values) {
+  if (!Array.isArray(values) || values.length === 0) {
+    throw new ValidationError('participantIds array is required and must not be empty');
+  }
+  if (values.length > MAX_PARTICIPANTS_PER_REQUEST) {
+    throw new ValidationError(`At most ${MAX_PARTICIPANTS_PER_REQUEST} participants at a time`);
+  }
+  return [...new Set(values.map(readParticipantId))];
 }
 
 /**
@@ -147,19 +164,25 @@ export function shapeEventParticipants(attendees, subOrganizationIds) {
 }
 
 /**
- * Checks a participant role belongs to the participant's own sub-organisation.
+ * Checks a participant role belongs to the participant's own sub-organisation
+ * and is active. An inactive role is accepted only when it is the one the
+ * participant already has, so saving an unchanged participant still works.
  * @param {Object} db
  * @param {number} participantSubOrganization - participants.sub_organization
  * @param {number} roleId
+ * @param {number|null} [currentRoleId] - participants.roleId
  * @returns {Promise<number>} The role id
  */
-export async function requireParticipantRole(db, participantSubOrganization, roleId) {
+export async function requireParticipantRole(db, participantSubOrganization, roleId, currentRoleId = null) {
   if (!Number.isInteger(participantSubOrganization)) throw new NotFoundError('Role not found');
   const role = await db.sub_organization_participant_role.findFirst({
     where: { id: roleId, sub_organizationId: participantSubOrganization },
-    select: { id: true },
+    select: { id: true, isActive: true },
   });
   if (!role) throw new NotFoundError('Role not found');
+  if (role.isActive === false && roleId !== currentRoleId) {
+    throw new ValidationError('This role is no longer active');
+  }
   return roleId;
 }
 
@@ -261,10 +284,16 @@ export const PARTICIPANT_TEXT_LIMITS = {
 
 /**
  * A participant text field from an update: a string of limited length, or
- * empty. Throws for anything else.
+ * empty. A value equal to the saved one is accepted as it is, so a
+ * participant saved before these rules can still be edited (the edit screen
+ * sends every field). Throws for anything else.
+ * @param {string} name
+ * @param {unknown} value
+ * @param {unknown} [saved] - The participant's saved value
  */
-export function readParticipantText(name, value) {
+export function readParticipantText(name, value, saved = undefined) {
   if (value === null || value === '') return value;
+  if (saved !== undefined && saved !== null && value === saved) return value;
   if (typeof value !== 'string' || value.length > PARTICIPANT_TEXT_LIMITS[name]) {
     throw new ValidationError(`Invalid ${name}`);
   }
