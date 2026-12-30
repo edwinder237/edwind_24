@@ -70,6 +70,36 @@ test('the cookie is read back only when exactly one well-formed value is present
   assert.equal(readStateCookie(`__Host-edbahn_signin_state=${state}`, PROD), state);
 });
 
+test('only a cookie with exactly our name counts, whatever a wider trim would make of it', () => {
+  const planted = createSignInState();
+  const real = createSignInState();
+  const name = '__Host-edbahn_signin_state';
+
+  // Characters a general-purpose trim removes but a Cookie header does not treat as padding.
+  // A name carrying one of them is a different cookie, which browsers do not hold to the __Host- rules.
+  const lookalikes = ['\u00a0', '\ufeff', '\u2003', '\u3000', '\u2028', '\u2029', '\u1680', '\u000b', '\u000c', '\r', '\n'];
+  for (const character of lookalikes) {
+    const code = character.codePointAt(0).toString(16);
+    assert.equal(readStateCookie(`${character}${name}=${planted}`, PROD), null, `before the name: U+${code}`);
+    assert.equal(readStateCookie(`${name}${character}=${planted}`, PROD), null, `after the name: U+${code}`);
+    assert.equal(readStateCookie(`a=b; ${character}${name}=${planted}; c=d`, PROD), null, `among other cookies: U+${code}`);
+    assert.equal(readStateCookie(`${name}=${character}${planted}`, PROD), null, `before the value: U+${code}`);
+    assert.equal(readStateCookie(`${name}=${planted}${character}`, PROD), null, `after the value: U+${code}`);
+
+    // Next to the real cookie the lookalike is simply ignored, in either order.
+    assert.equal(readStateCookie(`${character}${name}=${planted}; ${name}=${real}`, PROD), real, `lookalike first: U+${code}`);
+    assert.equal(readStateCookie(`${name}=${real}; ${character}${name}=${planted}`, PROD), real, `lookalike last: U+${code}`);
+  }
+
+  // Space and tab are the padding a Cookie header allows, and are still set aside.
+  assert.equal(readStateCookie(`a=b;  \t${name}=${real}\t ; c=d`, PROD), real);
+  assert.equal(readStateCookie(`\t ${name} \t=\t ${real}`, PROD), real);
+
+  // A lookalike can never complete a sign-in: with only it present, the return has no cookie to match.
+  const cookieState = readStateCookie(`\u00a0${name}=${planted}`, PROD);
+  assert.equal(checkSignInReturn({ cookieState, queryState: planted }), 'retry');
+});
+
 test('a return that matches the cookie completes the sign-in', () => {
   const state = createSignInState();
   assert.equal(checkSignInReturn({ cookieState: state, queryState: state }), 'match');
@@ -112,6 +142,35 @@ test('a second attempt that still does not match stops', () => {
   assert.equal(checkSignInReturn({ cookieState: null, queryState: 'anything.r' }), 'stop');
 });
 
+test('once the cookie carries the second-attempt mark, a return that does not match stops', () => {
+  const marked = createSignInState({ retry: true });
+  const unmarked = createSignInState();
+
+  // The mark in the cookie alone is enough, whatever the address carries.
+  const cases = [
+    { cookieState: marked, queryState: undefined }, // sent back without any state
+    { cookieState: marked, queryState: '' },
+    { cookieState: marked, queryState: null },
+    { cookieState: marked, queryState: unmarked }, // sent back with some other state
+    { cookieState: marked, queryState: [marked] }, // state given twice in the address
+    { cookieState: marked, queryState: 'not-a-state' },
+    { cookieState: marked, queryState: marked.slice(0, -2) } // the same value without its mark
+  ];
+  for (const input of cases) {
+    assert.equal(checkSignInReturn(input), 'stop', JSON.stringify(input).slice(0, 80));
+  }
+
+  // The match is still checked first: the marked state coming back as sent completes the sign-in.
+  assert.equal(checkSignInReturn({ cookieState: marked, queryState: marked }), 'match');
+
+  // Without the mark in the cookie or in the address, a first miss still gets its one fresh sign-in.
+  assert.equal(checkSignInReturn({ cookieState: unmarked, queryState: undefined }), 'retry');
+  assert.equal(checkSignInReturn({ cookieState: null, queryState: undefined }), 'retry');
+
+  // A cookie value that only ends like the mark but is not a state made here does not count as one.
+  assert.equal(checkSignInReturn({ cookieState: 'anything.r', queryState: undefined }), 'retry');
+});
+
 test('following the decisions, a sign-in takes at most one extra hop', () => {
   // The provider starts a sign-in by itself: no cookie, no state.
   let decision = checkSignInReturn({ cookieState: null, queryState: undefined });
@@ -124,6 +183,10 @@ test('following the decisions, a sign-in takes at most one extra hop', () => {
 
   // If the browser kept no cookie, the marked state arrives alone: stop, never a third attempt.
   decision = checkSignInReturn({ cookieState: null, queryState: second });
+  assert.equal(decision, 'stop');
+
+  // If instead the return comes back without any state, the cookie's mark stops it: never a third attempt.
+  decision = checkSignInReturn({ cookieState: second, queryState: undefined });
   assert.equal(decision, 'stop');
 });
 

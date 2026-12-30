@@ -9,8 +9,9 @@
  * A return that does not match is not completed. It is answered with a fresh
  * sign-in started from here (once), so a sign-in the provider started by
  * itself, such as an accepted invitation, still ends signed in. A state made
- * for that second attempt carries a marker; a second attempt that still does
- * not match stops, so there is never more than one extra hop.
+ * for that second attempt carries a marker, in the address and in the cookie.
+ * A return that does not match while either one carries the marker stops, so
+ * there is never more than one extra hop.
  *
  * This module uses Node's crypto only and reads no request, so unit tests
  * import it directly.
@@ -58,6 +59,15 @@ export function isSignInState(value) {
   return typeof value === 'string' && STATE_PATTERN.test(value);
 }
 
+// The only whitespace a Cookie header allows around a pair: space and tab.
+function stripSpaceAndTab(text) {
+  return text.replace(/^[ \t]+|[ \t]+$/g, '');
+}
+
+function hasRetryMarker(value) {
+  return typeof value === 'string' && value.endsWith(RETRY_MARKER);
+}
+
 function cookieAttributes(maxAgeSeconds, env) {
   const secure = env.NODE_ENV === 'production' ? '; Secure' : '';
   return `; HttpOnly; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax${secure}`;
@@ -92,6 +102,10 @@ export function buildClearStateCookie({ env = process.env } = {}) {
  * Reads the state cookie from a Cookie header.
  * Returns null unless exactly one well-formed value is present.
  *
+ * The name must match exactly. Only the space and tab a Cookie header allows
+ * around a pair are set aside: a name that merely looks like ours after wider
+ * trimming is another cookie, and browsers do not hold it to the `__Host-` rules.
+ *
  * @param {unknown} cookieHeader - The request's Cookie header
  * @param {Object} [options] - { env } for tests
  * @returns {string|null}
@@ -106,10 +120,10 @@ export function readStateCookie(cookieHeader, { env = process.env } = {}) {
   const values = new Set();
   for (const part of text.split(';')) {
     const separator = part.indexOf('=');
-    if (separator === -1 || part.slice(0, separator).trim() !== name) {
+    if (separator === -1 || stripSpaceAndTab(part.slice(0, separator)) !== name) {
       continue;
     }
-    values.add(part.slice(separator + 1).trim());
+    values.add(stripSpaceAndTab(part.slice(separator + 1)));
   }
 
   if (values.size !== 1) {
@@ -124,7 +138,11 @@ export function readStateCookie(cookieHeader, { env = process.env } = {}) {
  *
  *   'match' - the state in the address equals the cookie: complete the sign-in
  *   'retry' - it does not, and this is a first arrival: start a fresh sign-in from here
- *   'stop'  - it does not, and this arrival already is the extra attempt: give up
+ *   'stop'  - it does not, and the extra attempt was already made: give up
+ *
+ * The extra attempt was already made when the state in the address carries the
+ * second-attempt mark, or when the cookie this browser holds does. The second
+ * case ends the hops even if a return comes back without any state.
  *
  * @param {Object} input
  * @param {string|null} input.cookieState - From readStateCookie
@@ -140,8 +158,8 @@ export function checkSignInReturn({ cookieState, queryState } = {}) {
     }
   }
 
-  // Whatever arrived, a state carrying the second-attempt marker means we already tried again.
-  if (typeof queryState === 'string' && queryState.endsWith(RETRY_MARKER)) {
+  // Whatever arrived, the second-attempt marker in the address or in the cookie means we already tried again.
+  if (hasRetryMarker(queryState) || (isSignInState(cookieState) && hasRetryMarker(cookieState))) {
     return 'stop';
   }
 
