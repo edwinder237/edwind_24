@@ -23,3 +23,14 @@ export function emailsFromUsageTotals(totals) {
   const rowsWithNumber = Number(totals?._count?.inputSize) || 0;
   return Math.max(0, sum) + Math.max(0, rows - rowsWithNumber);
 }
+
+/**
+ * The first moment of the month, in the server's local time. The month's
+ * email count and the limit check both start from here.
+ *
+ * @param {Date} [now]
+ * @returns {Date}
+ */
+export function monthStart(now = new Date()) {
+  return new Date(now.getFullYear(), now.getMonth(), 1);
+}

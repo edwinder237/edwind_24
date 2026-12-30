@@ -6,12 +6,11 @@ import {
   sendCalendarInvite,
   formatRecipientName
 } from '../../../lib/email';
-import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
-import { RESOURCES } from '../../../lib/features/featureAccess';
+import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { findOwnProject, findOwnEvent, findInviteRecipient, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
-import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
+import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 
 export default createHandler({
   scope: 'org',
@@ -90,25 +89,17 @@ export default createHandler({
     const cleanedEmail = cleanEmail(recipient.email);
     const recipientName = formatRecipientName(recipient.firstName, recipient.lastName);
 
-    // Check email limit
-    const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, 1);
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-
-    // The usage row is written before sending, so the limit holds even if this request is cut off.
-    // If it cannot be written, nothing is sent.
-    let usage;
-    try {
-      usage = await startEmailUsage({
-        action: 'send_single_calendar_invite',
-        organizationId: req.orgContext.organizationId,
-        userId: req.orgContext?.userId,
-        projectId: project.id,
-        emails: 1
-      });
-    } catch (error) {
-      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
-      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
-    }
+    // The emails are reserved first, and the monthly limit is checked with them counted, so requests
+    // arriving at the same moment cannot pass it together. When that cannot be done, nothing is sent.
+    const reservation = await reserveEmailSend({
+      action: 'send_single_calendar_invite',
+      organizationId: req.orgContext.organizationId,
+      userId: req.orgContext?.userId,
+      projectId: project.id,
+      emails: 1
+    });
+    if (!reservation.allowed) return res.status(reservation.status).json(reservation.body);
+    const usage = reservation.usage;
 
     // Prepare event data
     const startDate = new Date(event.start);
@@ -175,7 +166,7 @@ export default createHandler({
     });
 
     // Correct the usage row to what was really sent, then log the email (both awaited)
-    await finishEmailUsage({ id: usage.id, emailsSent: result.success ? 1 : 0 });
+    if (usage) await finishEmailUsage({ id: usage.id, emailsSent: result.success ? 1 : 0 });
 
     const emailLogData = {
       sub_organizationId: project.sub_organizationId,
