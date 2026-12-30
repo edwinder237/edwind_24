@@ -47,7 +47,22 @@ const GUARDED = [
   'score-cards/overrideScore.js',
   'score-cards/getProjectAssessments.js',
   'score-cards/getParticipantScores.js',
-  'score-cards/getAttemptHistory.js'
+  'score-cards/getAttemptHistory.js',
+  'events/[eventId]/index.js',
+  'events/get-progress.js',
+  'events/save-module-progress.js',
+  'events/reset-module-progress.js',
+  'events/sync-course-progress.js',
+  'events/fetchBySubOrganization.js',
+  'groups/assign-curriculum.js',
+  'groups/remove-curriculum.js',
+  'groups/fetch-group-curriculums.js',
+  'groups/fetch-available-curriculums.js',
+  'groups/calculate-progress.js',
+  'groups/clear-progress-cache.js',
+  'participants/get-note.js',
+  'participants/update-note.js',
+  'participants/checklist-items.js'
 ];
 
 // What counts as an organization check: a route guard, a scoped helper, or the caller's
@@ -166,7 +181,7 @@ test('a route that uses the project guard takes the project id from it, not from
     checked += 1;
   }
   assert.ok(checked >= 10, `routes on the project guard (${checked})`);
-  assert.equal(GUARDED.length, 35);
+  assert.equal(GUARDED.length, 50);
 });
 
 test('the check itself can tell a guarded method from an unguarded one', () => {

@@ -15,4 +15,12 @@
 import prisma from '../prisma.js';
 import { createOrgGuards } from './orgGuardsCore.js';
 
-export const { requireProject, requireEvent, requireGroup, requireEnrollee, requireAssessment, requireScore } = createOrgGuards(prisma);
+export const {
+  requireProject,
+  requireEvent,
+  requireGroup,
+  requireEnrollee,
+  requireAssessment,
+  requireScore,
+  requireModuleOfEvent
+} = createOrgGuards(prisma);

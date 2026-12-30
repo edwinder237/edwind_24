@@ -155,5 +155,21 @@ export function createOrgGuards(client) {
     return score;
   }
 
-  return { requireProject, requireEvent, requireGroup, requireEnrollee, requireAssessment, requireScore };
+  /**
+   * The module with this id, if it is a module of the course the event delivers.
+   * `event` is the record a call to requireEvent returned, with `courseId` selected.
+   * Progress is recorded per event and module, so a module of any other course
+   * (or any module, for an event with no course) is not found.
+   */
+  async function requireModuleOfEvent(event, moduleId, options) {
+    const id = idFrom(moduleId, 'Module');
+    const courseId = event ? toRecordId(event.courseId) : null;
+    const module = courseId === null ? null : await client.modules.findFirst({ where: { id, courseId }, ...shape(options) });
+    if (!module) {
+      throw new NotFoundError('Module not found');
+    }
+    return module;
+  }
+
+  return { requireProject, requireEvent, requireGroup, requireEnrollee, requireAssessment, requireScore, requireModuleOfEvent };
 }

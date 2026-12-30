@@ -31,6 +31,10 @@ const DATA = {
     { id: 400, sub_organizationId: 2 },
     { id: 470, sub_organizationId: 7 }
   ],
+  modules: [
+    { id: 800, courseId: 400 },
+    { id: 870, courseId: 470 }
+  ],
   course_assessments: [
     { id: 500, courseId: 400 },
     { id: 570, courseId: 470 }
@@ -85,6 +89,7 @@ function standInClient(data = DATA) {
     groups: model('groups'),
     project_participants: model('project_participants'),
     course_assessments: model('course_assessments'),
+    modules: model('modules'),
     participant_assessment_scores: model('participant_assessment_scores')
   };
 }
@@ -229,4 +234,20 @@ test('the new guards take the organization from the caller\'s context too', asyn
     }
   ]);
   assert.deepEqual(client.seen[0].query.select, { id: true });
+});
+
+test('a module named with an event must be a module of the course that event delivers', async () => {
+  const client = standInClient();
+  const guards = createOrgGuards(client);
+  const eventOnCourseA = { id: 100, courseId: 400 };
+  assert.equal((await guards.requireModuleOfEvent(eventOnCourseA, '800')).id, 800);
+  // A module of another course, a module that does not exist, an event with no course: not found.
+  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 870), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 99999), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent({ id: 110, courseId: null }, 800), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent({ id: 110 }, 800), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 'abc'), badRequest);
+  // The course always comes from the event record, never from the caller's options.
+  await guards.requireModuleOfEvent(eventOnCourseA, 800, { where: { courseId: 470 }, select: { id: true } });
+  assert.deepEqual(client.seen.at(-1).query, { where: { id: 800, courseId: 400 }, select: { id: true } });
 });
