@@ -3,6 +3,7 @@ import prisma from '../../../lib/prisma';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { subOrgIdsOf, readId, requireActivity } from '../../../lib/learning/ownLearning';
+import { readContentUrl } from '../../../lib/learning/activityLinks';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
 
 export default createHandler({
@@ -58,7 +59,8 @@ export default createHandler({
     if (activityType !== undefined) updateData.activityType = activityType;
     if (duration !== undefined) updateData.duration = parseInt(duration) || 0;
     if (content !== undefined) updateData.content = content;
-    if (contentUrl !== undefined) updateData.contentUrl = contentUrl;
+    // Only empty, http or https links; an unchanged saved link is kept
+    if (contentUrl !== undefined) updateData.contentUrl = readContentUrl(contentUrl, existingActivity.contentUrl);
 
     // Update the activity in the database
     const updatedActivity = await prisma.activities.update({

@@ -1185,10 +1185,10 @@ const CourseContent = ({ courseId }) => {
   const handleSaveActivity = async (updatedData) => {
     try {
       // Update via Redux action (which handles API call, state update, and snackbar)
-      await dispatch(updateActivity(editingActivity.id, updatedData));
+      const saved = await dispatch(updateActivity(editingActivity.id, updatedData));
 
-      // Close dialog
-      handleCloseEditActivityDialog();
+      // Close dialog only when it saved; on failure it stays open with what was typed
+      if (saved !== false) handleCloseEditActivityDialog();
     } catch (error) {
       console.error('Error updating activity:', error);
       // Error handling is already done in the Redux action
