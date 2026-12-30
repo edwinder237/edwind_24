@@ -63,6 +63,17 @@ function lazy(run) {
   };
 }
 
+// The journal of the transaction an operation runs in, if any. Each write
+// records how to undo it, so a failed transaction undoes only its own writes.
+let arrayTransactionJournal = null;
+const RAW_OP = Symbol('raw operation');
+
+const keepRow = (row) => ({ row, copy: { ...row } });
+const restoreRow = ({ row, copy }) => {
+  for (const key of Object.keys(row)) delete row[key];
+  Object.assign(row, copy);
+};
+
 export function model(rows, { log } = {}) {
   const record = (op, args) => log?.push({ op, args });
   const ops = {
@@ -81,7 +92,7 @@ export function model(rows, { log } = {}) {
       return rows.filter((r) => matches(r, args.where)).map((r) => project(r, args.select));
     },
     count: async (args = {}) => rows.filter((r) => matches(r, args.where)).length,
-    update: async (args) => {
+    update: async (args, journal) => {
       record('update', args);
       const row = rows.find((r) => matches(r, args.where));
       if (!row) {
@@ -89,38 +100,47 @@ export function model(rows, { log } = {}) {
         error.code = 'P2025';
         throw error;
       }
+      const kept = keepRow(row);
+      journal?.push(() => restoreRow(kept));
       assignDefined(row, args.data);
       return project(row, args.select);
     },
-    create: async (args) => {
+    create: async (args, journal) => {
       record('create', args);
       const row = { id: rows.length + 1000, ...args.data };
       rows.push(row);
+      journal?.push(() => rows.splice(rows.indexOf(row), 1));
       return { ...row };
     },
-    createMany: async (args) => {
+    createMany: async (args, journal) => {
       record('createMany', args);
-      for (const data of args.data) rows.push({ id: rows.length + 1000, ...data });
-      return { count: args.data.length };
+      const added = [];
+      for (const data of args.data) {
+        const row = { id: rows.length + 1000, ...data };
+        rows.push(row);
+        added.push(row);
+      }
+      journal?.push(() => added.forEach((row) => rows.splice(rows.indexOf(row), 1)));
+      return { count: added.length };
     },
-    updateMany: async (args) => {
+    updateMany: async (args, journal) => {
       record('updateMany', args);
       const hit = rows.filter((r) => matches(r, args.where));
+      const kept = hit.map(keepRow);
+      journal?.push(() => kept.forEach(restoreRow));
       for (const row of hit) assignDefined(row, args.data);
       return { count: hit.length };
     },
-    deleteMany: async (args = {}) => {
+    deleteMany: async (args = {}, journal) => {
       record('deleteMany', args);
-      let count = 0;
+      const removed = [];
       for (let i = rows.length - 1; i >= 0; i -= 1) {
-        if (matches(rows[i], args.where)) {
-          rows.splice(i, 1);
-          count += 1;
-        }
+        if (matches(rows[i], args.where)) removed.push([i, rows.splice(i, 1)[0]]);
       }
-      return { count };
+      journal?.push(() => removed.reverse().forEach(([i, row]) => rows.splice(i, 0, row)));
+      return { count: removed.length };
     },
-    delete: async (args) => {
+    delete: async (args, journal) => {
       record('delete', args);
       const index = rows.findIndex((r) => matches(r, args.where));
       if (index === -1) {
@@ -128,37 +148,74 @@ export function model(rows, { log } = {}) {
         error.code = 'P2025';
         throw error;
       }
-      return rows.splice(index, 1)[0];
+      const [row] = rows.splice(index, 1);
+      journal?.push(() => rows.splice(index, 0, row));
+      return row;
     },
   };
-  const lazyOps = Object.fromEntries(Object.entries(ops).map(([name, op]) => [name, (args) => lazy(() => op(args))]));
+  const lazyOps = Object.fromEntries(Object.entries(ops).map(([name, op]) => {
+    // An operation in a transaction's list belongs to that transaction
+    const lazyOp = (args) => {
+      const journal = arrayTransactionJournal;
+      return lazy(() => op(args, journal ?? arrayTransactionJournal));
+    };
+    lazyOp[RAW_OP] = op;
+    return [name, lazyOp];
+  }));
   return { rows, ...lazyOps };
 }
 
 /**
- * $transaction for a stand-in database: a list of operations, run one after
- * the other, or a function given the database itself. All or nothing, like
- * Prisma: if a step fails, the rows of every model are put back as they were.
+ * A model as a transaction's tx sees it: its writes are recorded in the
+ * transaction's journal. An operation a test replaced is used as it is.
+ */
+function inTransaction(target, journal) {
+  return new Proxy(target, {
+    get(object, name) {
+      const value = object[name];
+      if (typeof value === 'function' && value[RAW_OP]) {
+        return (args) => lazy(() => value[RAW_OP](args, journal));
+      }
+      return value;
+    },
+  });
+}
+
+/**
+ * $transaction for a stand-in database, all or nothing like Prisma:
+ *   - a list of operations, run one after the other;
+ *   - a function given tx, a view of the database whose writes belong to
+ *     the transaction.
+ * If a step fails, the transaction's own writes are undone. Writes made
+ * through the database itself (prisma instead of tx) are not, as in a real
+ * database, so a route that writes outside its transaction fails its test.
+ * A second argument (time limits) is accepted and ignored.
  */
 export function transaction(db) {
   return async (arg) => {
-    const saved = Object.values(db)
-      .filter((value) => value && Array.isArray(value.rows))
-      .map(({ rows }) => ({ rows, list: [...rows], copies: rows.map((row) => ({ ...row })) }));
+    const journal = [];
     try {
-      if (typeof arg === 'function') return await arg(db);
+      if (typeof arg === 'function') {
+        const tx = new Proxy(db, {
+          get(object, name) {
+            const value = object[name];
+            return value && typeof value === 'object' && Array.isArray(value.rows) ? inTransaction(value, journal) : value;
+          },
+        });
+        return await arg(tx);
+      }
       const results = [];
-      for (const operation of arg) results.push(await operation);
+      for (const operation of arg) {
+        arrayTransactionJournal = journal;
+        try {
+          results.push(await operation);
+        } finally {
+          arrayTransactionJournal = null;
+        }
+      }
       return results;
     } catch (error) {
-      for (const { rows, list, copies } of saved) {
-        rows.length = 0;
-        list.forEach((row, i) => {
-          for (const key of Object.keys(row)) delete row[key];
-          Object.assign(row, copies[i]);
-          rows.push(row);
-        });
-      }
+      for (const undo of journal.reverse()) undo();
       throw error;
     }
   };
