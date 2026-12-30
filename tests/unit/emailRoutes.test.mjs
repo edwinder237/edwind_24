@@ -24,14 +24,14 @@ test('recipients and records come from the signed-in organization', () => {
     assert.ok(!/prisma\.(events|projects|participants|organizations|project_instructors)\./.test(source), `${name} must not read these tables itself`);
     assert.ok(!/req\.cookies/.test(source), `${name} must not read cookies`);
     assert.ok(!/getOrgIdFromUser|getOrgIdFromProject/.test(source), `${name} must take the organization from the request context`);
-    assert.match(source, /enforceResourceLimit\(req\.orgContext\.organizationId|const orgId = req\.orgContext\.organizationId;/, `${name} should count the send limit for the signed-in organization`);
-    const start = source.indexOf('await startEmailUsage({');
+    assert.match(source, /await reserveEmailSend\(\{\s*action: '[a-z_]+',\s*organizationId: req\.orgContext\.organizationId,/, `${name} should count the send limit for the signed-in organization`);
+    const start = source.indexOf('const reservation = await reserveEmailSend({');
     const send = source.search(/await send(Credentials|Survey|ModuleLink)\(\{/);
-    const finish = source.indexOf('await finishEmailUsage({ id: usage.id,');
-    assert.ok(start > source.indexOf('enforceResourceLimit('), `${name}: the usage row is written after the limit check`);
-    assert.ok(send > start, `${name}: the usage row is written before anything is sent`);
+    const finish = source.search(/await finishEmailUsage\(\{ id: usage\.id,/);
+    assert.ok(start > 0 && send > start, `${name}: the emails are reserved before anything is sent`);
     assert.ok(finish > send, `${name}: the usage row is corrected after sending`);
-    assert.match(source.slice(start, send), /return res\.status\(503\)\.json\(\{ success: false, message: 'Emails cannot be sent right now\. Please try again in a moment\.' \}\);/, `${name}: no send when the row cannot be written`);
+    assert.match(source.slice(start, send), /if \(!reservation\.allowed\) return res\.status\(reservation\.status\)\.json\(reservation\.body\);/, `${name}: no send when the reservation is refused`);
+    assert.ok(!/enforceResourceLimit\(|startEmailUsage\(/.test(source), `${name} must not check the limit and write the row in two steps`);
     assert.match(source, /await logEmailsNow\(/, `${name} should wait for the email log`);
     assert.ok(!/\blogUsage\(|\blogEmailBatch\(|\blogEmail\(/.test(source), `${name} must not use the fire-and-forget logs`);
     assert.ok(!/parseInt\(/.test(source), `${name} must not turn request values into ids itself`);
@@ -45,6 +45,12 @@ test('addresses and credentials are not taken from the request', () => {
     assert.ok(!/providedInstructorEmail|instructorEmail: req\.body|req\.body\.instructorEmail/.test(source), `${name} must not take a reply address from the request`);
     assert.ok(!/error: emailError\.message/.test(source), `${name} must not send internal error text`);
   }
+});
+
+test('the number reserved is the number of emails really about to go out', () => {
+  assert.match(read('src/pages/api/email/send-credentials-batch.js'), /emails: people\.filter\(person => isValidEmail\(person\.email\) && selectedToolAccesses\(person\.toolAccesses, credentials\)\.length > 0\)\.length\n/);
+  assert.match(read('src/pages/api/email/send-survey-batch.js'), /emails: people\.filter\(person => isValidEmail\(person\.email\)\)\.length\n/);
+  assert.match(read('src/pages/api/email/send-module-link.js'), /emails: attendeesToSend\.filter\(attendee => isValidEmail\(attendee\.enrollee\?\.participant\?\.email\)\)\.length\n/);
 });
 
 test('the module link goes only to attendees enrolled in the event\'s project', () => {

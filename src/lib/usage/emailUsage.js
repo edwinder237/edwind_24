@@ -6,8 +6,16 @@
  * corrected afterwards to the number really sent. If the request is cut off
  * in between, the row stays and the emails stay counted.
  *
+ * The limit is checked AFTER the row is written (reserveEmailSend): a request
+ * sends only when the month's total, its own row included, is within the
+ * limit. Requests arriving at the same moment each see the other's row, so
+ * together they can never send more than the limit allows; at worst both are
+ * refused.
+ *
  * The database is passed in, so the unit tests run without one.
  */
+
+import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart } from './emailCount.js';
 
 /** Estimated cost of one email, in USD. */
 export const COST_PER_EMAIL_USD = 0.001;
@@ -25,9 +33,10 @@ const wholeNumber = value => (Number.isSafeInteger(value) && value > 0 ? value :
  * @param {string} [params.userId]
  * @param {number} [params.projectId]
  * @param {number} params.emails - How many emails are about to be sent
+ * @param {Date} [params.now] - The request's one "now": the row is dated with it
  * @returns {Promise<{ id: number, emails: number }>}
  */
-export async function startEmailUsage({ db, action, organizationId, userId = null, projectId = null, emails }) {
+export async function startEmailUsage({ db, action, organizationId, userId = null, projectId = null, emails, now = new Date() }) {
   const count = wholeNumber(emails);
   if (!organizationId || !action || count === 0) {
     throw new Error('Email usage needs an organization, an action and a number of emails');
@@ -42,7 +51,8 @@ export async function startEmailUsage({ db, action, organizationId, userId = nul
       projectId,
       inputSize: count,
       success: true,
-      estimatedCostUsd: count * COST_PER_EMAIL_USD
+      estimatedCostUsd: count * COST_PER_EMAIL_USD,
+      createdAt: now
     },
     select: { id: true }
   });
@@ -77,5 +87,95 @@ export async function finishEmailUsage({ db, id, emailsSent, errorCode = null })
   } catch (error) {
     console.error('[EmailUsage] Could not correct the usage row:', error?.code || error?.name || 'error');
     return false;
+  }
+}
+
+/** The answer when the row cannot be written or checked: nothing is sent. */
+const CANNOT_SEND = Object.freeze({
+  allowed: false,
+  status: 503,
+  body: Object.freeze({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' })
+});
+
+/**
+ * Takes a reservation back: the row is removed, so a refused request leaves
+ * nothing behind in any count or screen. Never throws; when the row cannot
+ * be removed it stays and keeps counting.
+ *
+ * @param {Object} db
+ * @param {number} id
+ * @returns {Promise<boolean>} Whether the row was removed
+ */
+async function takeBackEmailUsage(db, id) {
+  try {
+    await db.usage_logs.delete({ where: { id } });
+    return true;
+  } catch (error) {
+    // No address or name here: only the kind of failure
+    console.error('[EmailUsage] Could not take a reservation back; it stays counted:', error?.code || error?.name || 'error');
+    return false;
+  }
+}
+
+/**
+ * Reserves the emails a request is about to send and checks the monthly
+ * limit, in that order: two separate statements, so the reservation is
+ * already written when the month is counted. Never throws.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {string} params.action
+ * @param {string} params.organizationId - The signed-in organization
+ * @param {string} [params.userId]
+ * @param {number} [params.projectId]
+ * @param {number} params.emails - How many emails are about to be sent; with none, nothing is reserved
+ * @param {Function} params.getSubscription - `organizationId => subscription|null`
+ * @param {Function} params.capacityFor - `(subscription, currentUsage, requested) => { hasCapacity, current, limit, available }`
+ * @param {string} [params.resource] - Name of the limit, for the answer
+ * @param {Date} [params.now] - The request's one "now", used to date the row and to find the month's start
+ * @returns {Promise<{ allowed: true, usage: { id: number, emails: number }|null }|{ allowed: false, status: number, body: Object }>}
+ */
+export async function reserveEmailSend({ db, action, organizationId, userId = null, projectId = null, emails, getSubscription, capacityFor, resource = 'emails_per_month', now = new Date() }) {
+  if (wholeNumber(emails) === 0) return { allowed: true, usage: null };
+
+  let usage = null;
+  try {
+    const subscription = await getSubscription(organizationId);
+
+    // Reserve first ...
+    usage = await startEmailUsage({ db, action, organizationId, userId, projectId, emails, now });
+
+    // ... an organization without a subscription row has no limit to check, as before
+    if (!subscription) return { allowed: true, usage };
+
+    // ... then count the month, this row and every other row already written included
+    const totals = await db.usage_logs.aggregate({
+      where: { organizationId, provider: 'resend', success: true, createdAt: { gte: monthStart(now) } },
+      ...EMAIL_USAGE_TOTALS
+    });
+    const usedByOthers = Math.max(0, emailsFromUsageTotals(totals) - usage.emails);
+    const check = capacityFor(subscription, usedByOthers, usage.emails);
+    if (check.hasCapacity) return { allowed: true, usage };
+
+    // Over the limit: the reservation is taken back and nothing is sent
+    await takeBackEmailUsage(db, usage.id);
+    return {
+      allowed: false,
+      status: 403,
+      body: {
+        error: 'Resource limit exceeded',
+        resource,
+        message: `You have reached your ${resource} limit`,
+        current: check.current,
+        limit: check.limit,
+        available: check.available,
+        upgradeUrl: '/upgrade'
+      }
+    };
+  } catch (error) {
+    console.error('[EmailUsage] Could not reserve the emails:', error?.code || error?.name || 'error');
+    // A row that was written but could not be checked is taken back; if that fails too it stays and keeps counting
+    if (usage) await takeBackEmailUsage(db, usage.id);
+    return CANNOT_SEND;
   }
 }

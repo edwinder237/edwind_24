@@ -1,7 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { format } from 'date-fns';
-import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
+import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
   cleanEmail,
@@ -13,8 +13,7 @@ import {
   generateEventInviteTemplate,
   EMAIL_SENDERS
 } from '../../../lib/email';
-import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
-import { RESOURCES } from '../../../lib/features/featureAccess';
+import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
@@ -198,24 +197,17 @@ export default createHandler({
 
     // Check email limit (one email per participant per event), always against the signed-in organization
     const totalEmailsToSend = allParticipants.length * events.length;
-    const limitCheck = await enforceResourceLimit(req.orgContext.organizationId, RESOURCES.EMAILS_PER_MONTH, totalEmailsToSend);
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-
-    // The usage row is written before sending, so the limit holds even if this request is cut off.
-    // If it cannot be written, nothing is sent.
-    let usage;
-    try {
-      usage = await startEmailUsage({
-        action: 'send_calendar_invites',
-        organizationId: req.orgContext.organizationId,
-        userId: req.orgContext?.userId,
-        projectId: project.id,
-        emails: totalEmailsToSend
-      });
-    } catch (error) {
-      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
-      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
-    }
+    // The emails are reserved first, and the monthly limit is checked with them counted, so requests
+    // arriving at the same moment cannot pass it together. When that cannot be done, nothing is sent.
+    const reservation = await reserveEmailSend({
+      action: 'send_calendar_invites',
+      organizationId: req.orgContext.organizationId,
+      userId: req.orgContext?.userId,
+      projectId: project.id,
+      emails: totalEmailsToSend
+    });
+    if (!reservation.allowed) return res.status(reservation.status).json(reservation.body);
+    const usage = reservation.usage;
 
     // Create calendar events data
     const calendarEvents = events.map(event => {
@@ -375,7 +367,7 @@ export default createHandler({
     const totalEmailsSent = inviteResults.reduce((sum, r) => sum + (r.successfulInvites || 0), 0);
     const userId = req.orgContext?.userId;
 
-    await finishEmailUsage({ id: usage.id, emailsSent: totalEmailsSent, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
+    if (usage) await finishEmailUsage({ id: usage.id, emailsSent: totalEmailsSent, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
     // Log individual emails (awaited; a failed log does not fail the send)
     const subOrgId = project.sub_organizationId;

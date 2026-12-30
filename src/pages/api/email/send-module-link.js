@@ -1,9 +1,8 @@
 import prisma from '../../../lib/prisma';
-import { startEmailUsage, finishEmailUsage } from '../../../lib/usage/usageLogger';
+import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { sendModuleLink, isValidEmail } from '../../../lib/email';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
-import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
-import { RESOURCES } from '../../../lib/features/featureAccess';
+import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { createHandler } from '../../../lib/api/createHandler';
 import { findOwnEvent, projectLinks, shortText } from '../../../lib/projects/ownProject';
 import { safeHttpUrl } from '../../../lib/email/safeHtml';
@@ -76,24 +75,18 @@ export default createHandler({
 
     // Check email limit, always against the signed-in organization
     const orgId = req.orgContext.organizationId;
-    const limitCheck = await enforceResourceLimit(orgId, RESOURCES.EMAILS_PER_MONTH, attendeesToSend.length);
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-
-    // The usage row is written before sending, so the limit holds even if this request is cut off.
-    // If it cannot be written, nothing is sent.
-    let usage = null;
-    try {
-      usage = await startEmailUsage({
-        action: 'send_module_link',
-        organizationId: req.orgContext.organizationId,
-        userId: req.orgContext?.userId,
-        projectId: event.project?.id || null,
-        emails: attendeesToSend.length
-      });
-    } catch (error) {
-      console.error('Email usage could not be recorded:', error?.code || error?.name || 'error');
-      return res.status(503).json({ success: false, message: 'Emails cannot be sent right now. Please try again in a moment.' });
-    }
+    // The emails are reserved first, and the monthly limit is checked with them counted, so requests
+    // arriving at the same moment cannot pass it together. When that cannot be done, nothing is sent.
+    const reservation = await reserveEmailSend({
+      action: 'send_module_link',
+      organizationId: req.orgContext.organizationId,
+      userId: req.orgContext?.userId,
+      projectId: event.project?.id || null,
+      // Only attendees with a usable address get an email
+      emails: attendeesToSend.filter(attendee => isValidEmail(attendee.enrollee?.participant?.email)).length
+    });
+    if (!reservation.allowed) return res.status(reservation.status).json(reservation.body);
+    const usage = reservation.usage;
 
     const emailResults = [];
 
@@ -157,7 +150,7 @@ export default createHandler({
 
     const userId = req.orgContext?.userId;
     // Correct the usage row to what was really sent (awaited)
-    await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
+    if (usage) await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
     // Log individual emails (awaited; a failed log does not fail the send)
     const subOrgId = req.orgContext?.subOrganizationIds?.[0];
