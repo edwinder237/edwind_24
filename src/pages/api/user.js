@@ -6,6 +6,7 @@ import { getOrgSubscription } from '../../lib/features/subscriptionService';
 import { getUserPermissions } from '../../lib/auth/permissionService';
 import { isPlatformOwnerRole } from '../../lib/auth/assignableRoles';
 import { buildClearSessionCookies, getSessionPermissions } from '../../lib/auth/sessionIdentity.js';
+import { publicUserInfo } from '../../lib/onboarding/onboardingClaim.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -208,7 +209,8 @@ export default createHandler({
       directoryAttributes: {},
       subscription: resolvedSubscription,
       dbUnavailable,
-      info: dbUser?.info || {}
+      // The onboarding record stays on the server
+      info: publicUserInfo(dbUser?.info)
     };
 
     res.status(200).json(fullUser);

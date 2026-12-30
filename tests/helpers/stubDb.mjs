@@ -1,7 +1,7 @@
 // A small in-memory stand-in for the Prisma client, for route tests.
 // Rows hold their relations as nested objects (e.g. event.project), and
 // where clauses are applied the way Prisma would for the shapes the routes use:
-// equality, null, { in }, { not }, nested relation objects, AND, OR.
+// equality, null, { in }, { not }, nested relation objects, AND, OR, NOT.
 
 function matchValue(value, condition) {
   if (condition === null) return value === null || value === undefined;
@@ -28,6 +28,8 @@ export function matches(row, where = {}) {
       if (!condition.every((part) => matches(row, part))) return false;
     } else if (key === 'OR') {
       if (!condition.some((part) => matches(row, part))) return false;
+    } else if (key === 'NOT') {
+      if ((Array.isArray(condition) ? condition : [condition]).some((part) => matches(row, part))) return false;
     } else if (!matchValue(row[key], condition)) {
       return false;
     }

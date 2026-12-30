@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
+import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -70,7 +71,8 @@ export default createHandler({
       updatedAt: user.updatedAt,
       sub_organization: user.sub_organization,
       sub_organizationId: user.sub_organizationId,
-      info: user.info,
+      // The onboarding record stays on the server
+      info: publicUserInfo(user.info),
       organizations: user.organization_memberships.map(m => ({
         id: m.organization.id,
         title: m.organization.title,
