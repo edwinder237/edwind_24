@@ -8,7 +8,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { parseArgs, databaseTarget, checkWriteTarget } = require('../../scripts/lib/scriptGuard.cjs');
+const { parseArgs, databaseTarget, checkWriteTarget, workosEnvironment, checkWorkosTarget } = require('../../scripts/lib/scriptGuard.cjs');
 
 const ENV = { DATABASE_URL: 'postgresql://someone:secret@db.example.test:5432/appdb?sslmode=require' };
 
@@ -78,5 +78,35 @@ test('the kept scripts use the shared Prisma client and never $disconnect', asyn
     assert.match(text, /getPrisma\(\)/, `${file} uses the shared client`);
     assert.doesNotMatch(text, /new PrismaClient\(/, `${file} creates no client of its own`);
     assert.doesNotMatch(text, /\$disconnect/, `${file} does not disconnect`);
+  }
+});
+
+test('a script that changes data at WorkOS needs its environment named, and never shows the key', () => {
+  const staging = { WORKOS_API_KEY: 'sk_test_' + 'x'.repeat(20) };
+  const production = { WORKOS_API_KEY: 'sk_live_' + 'y'.repeat(20) };
+  assert.equal(workosEnvironment(staging), 'staging');
+  assert.equal(workosEnvironment(production), 'production');
+  assert.equal(workosEnvironment({ WORKOS_API_KEY: 'something-else' }), null);
+  assert.equal(workosEnvironment({}), null);
+
+  assert.equal(checkWorkosTarget({ args: {}, env: production }).ok, false);
+  assert.equal(checkWorkosTarget({ args: { 'confirm-workos': 'staging' }, env: production }).ok, false);
+  assert.equal(checkWorkosTarget({ args: { 'confirm-workos': 'production' }, env: {} }).ok, false);
+  assert.deepEqual(checkWorkosTarget({ args: { 'confirm-workos': 'production' }, env: production }), { ok: true, environment: 'production' });
+  assert.deepEqual(checkWorkosTarget({ args: { 'confirm-workos': 'staging' }, env: staging }), { ok: true, environment: 'staging' });
+  for (const env of [staging, production]) {
+    assert.doesNotMatch(checkWorkosTarget({ args: {}, env }).message, /sk_(test|live)_|xxxx|yyyy/);
+  }
+});
+
+test('every script that changes data at WorkOS stops first unless its environment is confirmed', async () => {
+  const WORKOS_WRITES = /workos\.\w+\.(create|update|delete|remove|send)\w*\(/;
+  for (const file of scripts) {
+    const text = await source(file);
+    if (!WORKOS_WRITES.test(text)) continue;
+    const guardAt = text.indexOf('guardWorkosWrites()');
+    const clientAt = text.indexOf('new WorkOS(');
+    assert.ok(guardAt !== -1, `${file} changes data at WorkOS but has no guard`);
+    assert.ok(guardAt < clientAt, `${file} guards before it creates its WorkOS client`);
   }
 });

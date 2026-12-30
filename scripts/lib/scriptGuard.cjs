@@ -7,6 +7,9 @@
  *   database host it is about to change: --confirm-host=<host>. Running
  *   against the wrong database (production by accident) therefore stops
  *   before anything is read or written.
+ * - A script that changes data at the sign-in provider (WorkOS) also needs
+ *   --confirm-workos=<environment>, naming the environment its key belongs
+ *   to (staging or production). The key itself is never printed.
  * - Scripts use the app's shared Prisma client (src/lib/prisma.js), so the
  *   app's rules such as soft delete apply, and never call $disconnect: the
  *   process ends with process.exit instead.
@@ -85,6 +88,56 @@ function guardWrites() {
 }
 
 /**
+ * The WorkOS environment a key belongs to, from its prefix, without the key.
+ * @param {Object} [env]
+ * @returns {'staging'|'production'|null}
+ */
+function workosEnvironment(env = process.env) {
+  const key = env.WORKOS_API_KEY;
+  if (typeof key !== 'string') return null;
+  if (key.startsWith('sk_test_')) return 'staging';
+  if (key.startsWith('sk_live_')) return 'production';
+  return null;
+}
+
+/**
+ * Decides whether a script that changes data at WorkOS may run.
+ * @param {Object} [input]
+ * @param {Object} [input.args] - From parseArgs
+ * @param {Object} [input.env]
+ * @returns {{ ok: true, environment: string } | { ok: false, message: string }}
+ */
+function checkWorkosTarget({ args = parseArgs(), env = process.env } = {}) {
+  const environment = workosEnvironment(env);
+  if (!environment) {
+    return { ok: false, message: 'WORKOS_API_KEY is not set, or is not a WorkOS secret key.' };
+  }
+  if (args['confirm-workos'] !== environment) {
+    return {
+      ok: false,
+      message:
+        `This script changes data at WorkOS, in its ${environment} environment.\n` +
+        `Nothing was done. If that is the environment you mean, run it again with:\n` +
+        `  --confirm-workos=${environment}`,
+    };
+  }
+  return { ok: true, environment };
+}
+
+/**
+ * Stops the process unless the operator confirmed the WorkOS environment.
+ * Call it before the script calls WorkOS.
+ */
+function guardWorkosWrites() {
+  const result = checkWorkosTarget();
+  if (!result.ok) {
+    console.error(result.message);
+    process.exit(1);
+  }
+  console.log(`WorkOS: ${result.environment} environment (confirmed)`);
+}
+
+/**
  * A required --name=value input, or stop with how to give it.
  * @param {string} name
  * @param {string} description - What the value is, for the message
@@ -123,4 +176,15 @@ function run(main) {
     });
 }
 
-module.exports = { parseArgs, databaseTarget, checkWriteTarget, guardWrites, requireArg, getPrisma, run };
+module.exports = {
+  parseArgs,
+  databaseTarget,
+  checkWriteTarget,
+  guardWrites,
+  workosEnvironment,
+  checkWorkosTarget,
+  guardWorkosWrites,
+  requireArg,
+  getPrisma,
+  run,
+};

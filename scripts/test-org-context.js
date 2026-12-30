@@ -41,10 +41,9 @@ async function getOrganizationContext(organizationId) {
 }
 
 async function main() {
-  // Test with Solution Media 360
   const orgId = require('./lib/scriptGuard.cjs').requireArg('organization-id', 'the organization id');
 
-  console.log(`\nTesting getOrganizationContext for: Solution Media 360 (${orgId})`);
+  console.log(`\nTesting getOrganizationContext for organization ${orgId}`);
   const context = await getOrganizationContext(orgId);
   console.log('\nContext returned:');
   console.log(JSON.stringify(context, null, 2));

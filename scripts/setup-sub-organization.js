@@ -50,7 +50,7 @@ async function setupSubOrganization() {
       console.log(`✅ Sub-organization already exists: ${subOrg.title} (ID: ${subOrg.id})\n`);
     } else {
       // Create sub-organization
-      console.log('📝 Creating sub-organization "Training Department"...');
+      console.log(`📝 Creating sub-organization "${SUB_ORGANIZATION_TITLE}"...`);
       subOrg = await prisma.sub_organizations.create({
         data: {
           title: SUB_ORGANIZATION_TITLE,

@@ -10,6 +10,9 @@ const { WorkOS } = require('@workos-inc/node');
 require('./lib/scriptGuard.cjs').guardWrites();
 
 const prisma = new PrismaClient();
+// Also changes data at WorkOS: stop unless the operator named its environment
+require('./lib/scriptGuard.cjs').guardWorkosWrites();
+
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 const WORKOS_USER_ID = require('./lib/scriptGuard.cjs').requireArg('workos-user-id', 'the WorkOS user id');
