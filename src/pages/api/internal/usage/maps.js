@@ -7,9 +7,6 @@
 
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
-import { WorkOS } from '@workos-inc/node';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 // Google Maps pricing (USD)
 const MAPS_PRICING = {
@@ -19,33 +16,8 @@ const MAPS_PRICING = {
 };
 
 export default createHandler({
-  scope: 'public',
+  scope: 'platform',
   GET: async (req, res) => {
-    // Check authentication
-    const userId = req.cookies.workos_user_id;
-
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    // Get user from WorkOS and verify owner role
-    const user = await workos.userManagement.getUser(userId);
-
-    if (!user) {
-      return res.status(401).json({ error: 'User not found' });
-    }
-
-    // Get user's organization membership
-    const membership = await prisma.organization_memberships.findFirst({
-      where: { userId: user.id },
-      select: { workos_role: true }
-    });
-
-    // Only owners can access internal usage stats
-    if (!membership || membership.workos_role !== 'owner') {
-      return res.status(403).json({ error: 'Owner access required' });
-    }
-
     // Check for Google Maps API key (just to show configured status)
     const mapsApiKey = process.env.GOOGLE_MAPS_API_KEY;
 

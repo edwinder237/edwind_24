@@ -29,23 +29,8 @@ const WORKOS_PRICING = {
 };
 
 export default createHandler({
-  scope: 'public',
+  scope: 'platform',
   GET: async (req, res) => {
-    // Check authentication (owner only)
-    const userId = req.cookies.workos_user_id;
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    const membership = await prisma.organization_memberships.findFirst({
-      where: { userId },
-      select: { workos_role: true }
-    });
-
-    if (!membership || membership.workos_role !== 'owner') {
-      return res.status(403).json({ error: 'Owner access required' });
-    }
-
     // Get counts from local database (faster than WorkOS API pagination)
     const [
       totalUsers,

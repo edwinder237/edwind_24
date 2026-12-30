@@ -10,23 +10,9 @@ import prisma from '../../../../../lib/prisma';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 
 export default createHandler({
-  scope: 'public',
+  scope: 'platform',
   PUT: async (req, res) => {
-    // Auth: verify owner
-    const userId = req.cookies.workos_user_id;
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    const membership = await prisma.organization_memberships.findFirst({
-      where: { userId },
-      select: { workos_role: true }
-    });
-
-    if (!membership || membership.workos_role !== 'owner') {
-      return res.status(403).json({ error: 'Owner access required' });
-    }
-
+    const { userId } = req.platformAdmin;
     const { id: orgId } = req.query;
 
     // Get current subscription

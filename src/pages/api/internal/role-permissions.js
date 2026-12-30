@@ -2,36 +2,6 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 
 /**
- * Verify owner access (Level 0 only)
- */
-async function verifyOwner(req) {
-  const workosUserId = req.cookies.workos_user_id;
-
-  if (!workosUserId) {
-    return { error: 'Not authenticated', status: 401 };
-  }
-
-  const currentUser = await prisma.user.findUnique({
-    where: { workos_user_id: workosUserId },
-    include: { organization_memberships: true }
-  });
-
-  if (!currentUser) {
-    return { error: 'User not found', status: 401 };
-  }
-
-  const isOwner = currentUser.organization_memberships.some(
-    membership => membership.workos_role?.toLowerCase() === 'owner'
-  );
-
-  if (!isOwner) {
-    return { error: 'Owner access required', status: 403 };
-  }
-
-  return { user: currentUser };
-}
-
-/**
  * GET /api/internal/role-permissions
  *   ?roleId=<id>  — returns permissions for a specific role, grouped by category
  *   (no roleId)   — returns all roles with their permission counts
@@ -41,23 +11,9 @@ async function verifyOwner(req) {
  *   Body: { roleId, updates: [{ permissionId, isEnabled }] } — bulk update
  */
 export default createHandler({
-  scope: 'public',
-  GET: async (req, res) => {
-    const ownerCheck = await verifyOwner(req);
-    if (ownerCheck.error) {
-      return res.status(ownerCheck.status).json({ error: ownerCheck.error });
-    }
-
-    return handleGet(req, res);
-  },
-  PUT: async (req, res) => {
-    const ownerCheck = await verifyOwner(req);
-    if (ownerCheck.error) {
-      return res.status(ownerCheck.status).json({ error: ownerCheck.error });
-    }
-
-    return handlePut(req, res);
-  }
+  scope: 'platform',
+  GET: (req, res) => handleGet(req, res),
+  PUT: (req, res) => handlePut(req, res)
 });
 
 async function handleGet(req, res) {

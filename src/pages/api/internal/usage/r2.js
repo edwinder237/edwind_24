@@ -34,23 +34,8 @@ const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
 const R2_ENDPOINT = `https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`;
 
 export default createHandler({
-  scope: 'public',
+  scope: 'platform',
   GET: async (req, res) => {
-    // Check authentication (owner only)
-    const userId = req.cookies.workos_user_id;
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    const membership = await prisma.organization_memberships.findFirst({
-      where: { userId },
-      select: { workos_role: true }
-    });
-
-    if (!membership || membership.workos_role !== 'owner') {
-      return res.status(403).json({ error: 'Owner access required' });
-    }
-
     // Get R2 usage from usage_logs
     const now = new Date();
     const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);

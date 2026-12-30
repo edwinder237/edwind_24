@@ -201,7 +201,7 @@ const InternalOrganizationsPage = () => {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
   // Check if current user is owner
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   // Fetch organizations
   const fetchOrganizations = useCallback(async () => {

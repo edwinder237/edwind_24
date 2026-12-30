@@ -222,7 +222,7 @@ const OrganizationDetailPage = () => {
   const [plansLoading, setPlansLoading] = useState(false);
   const [changingPlan, setChangingPlan] = useState(false);
 
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   const fetchOrg = async () => {
     setLoading(true);

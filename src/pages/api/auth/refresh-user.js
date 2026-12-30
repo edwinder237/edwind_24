@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { getSessionPermissions } from '../../../lib/auth/sessionIdentity.js';
+import { isPlatformAdmin } from '../../../lib/auth/platformAdmins.js';
 
 let workos;
 const getWorkOS = () => {
@@ -85,6 +86,7 @@ export default createHandler({
       name: `${workosUser.firstName || ''} ${workosUser.lastName || ''}`.trim() || workosUser.email,
       avatar: workosUser.profilePictureUrl || '/assets/images/users/default.png',
       role: primaryRole,
+      isPlatformAdmin: isPlatformAdmin(workosUserId),
       organizationName: organizationName,
       memberships: memberships.map(m => ({
         organizationId: m.organizationId,

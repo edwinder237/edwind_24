@@ -5,6 +5,7 @@ import { getCurrentOrganization } from '../../lib/session/organizationSession';
 import { getOrgSubscription } from '../../lib/features/subscriptionService';
 import { getUserPermissions } from '../../lib/auth/permissionService';
 import { isPlatformOwnerRole } from '../../lib/auth/assignableRoles';
+import { isPlatformAdmin } from '../../lib/auth/platformAdmins.js';
 import { buildClearSessionCookies, getSessionPermissions } from '../../lib/auth/sessionIdentity.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
@@ -196,6 +197,8 @@ export default createHandler({
       thumb: workosUser.profilePictureUrl || '/assets/images/users/default.png',
       profilePictureUrl: workosUser.profilePictureUrl,
       role: primaryRole,
+      // May open the owner console: decided by the platform list, never by a role
+      isPlatformAdmin: isPlatformAdmin(userId),
       permissions: allPermissions,
       appRole: appRole,
       organizationName: currentOrgName,

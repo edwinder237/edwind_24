@@ -445,7 +445,7 @@ const InternalDashboardPage = () => {
   const { user, isLoading } = useUser();
 
   // Check if current user is owner
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   // Loading state
   if (isLoading) {

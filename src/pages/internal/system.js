@@ -156,7 +156,7 @@ const InternalSystemSettingsPage = () => {
   };
 
   // Check if current user is owner
-  const isOwner = user?.role?.toLowerCase() === 'owner';
+  const isOwner = user?.isPlatformAdmin === true;
 
   // Handle feature flag toggle
   const handleFeatureToggle = (flag) => {
