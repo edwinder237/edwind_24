@@ -46,7 +46,7 @@ test('readContentUrl: empty clears, unchanged saved values stay, anything else m
   assert.equal(readContentUrl(null), '');
   assert.equal(readContentUrl(''), '');
   assert.equal(readContentUrl('example.test/x'), 'https://example.test/x');
-  assert.equal(readContentUrl('ftp-not-a-scheme'), 'https://ftp-not-a-scheme/');
+  assert.throws(() => readContentUrl('ftp-not-a-scheme'), /http/, 'a host without a dot');
   assert.throws(() => readContentUrl('javascript:alert(1)'), /http/);
   assert.throws(() => readContentUrl({ href: 'x' }), /http/);
   // Saved before this rule, sent back unchanged by the edit form
@@ -79,4 +79,36 @@ test('the agenda steps open and send activity links only through httpLink', asyn
   assert.ok(!/window\.open\(\s*activitie\.contentUrl/.test(source), 'no raw link opened');
   assert.ok(!/moduleUrl:\s*currentActivity\.contentUrl/.test(source), 'no raw link sent');
   assert.match(source, /const link = httpLink\(activitie\.contentUrl\);\s*if \(link\) window\.open\(link, '_blank', 'noopener,noreferrer'\)/);
+});
+
+test('httpLink: each form of a link typed without a scheme', () => {
+  const cases = [
+    ['example.com/page', 'https://example.com/page'],
+    ['//host.com/x', 'https://host.com/x'],
+    ['example.com:8080/page', 'https://example.com:8080/page'],
+    ['example.com:8080', 'https://example.com:8080/'],
+    ['/files/x.pdf', null],
+    ['./x', null],
+    ['../x', null],
+    ['.hidden.com', null],
+    ['docs/page', null],
+    ['files', null],
+    ['localhost:3000', null],
+    ['a.b:12abc', null],
+  ];
+  for (const [input, expected] of cases) assert.equal(httpLink(input), expected, input);
+});
+
+test('readContentUrl: an older relative link stays as saved, and has no open button', () => {
+  assert.equal(readContentUrl('/files/x.pdf', '/files/x.pdf'), '/files/x.pdf');
+  assert.equal(httpLink('/files/x.pdf'), null, 'not opened');
+  assert.throws(() => readContentUrl('/files/y.pdf', '/files/x.pdf'), /http/, 'a changed one is held to the rule');
+});
+
+test('the store reads "error" as well as "message"; the edit dialog stays open when saving fails', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const store = await readFile(new URL('../../src/store/reducers/courses.js', import.meta.url), 'utf8');
+  assert.match(store, /return data\?\.message \|\| data\?\.error \|\| error\?\.message \|\| defaultMessage;/);
+  const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
+  assert.match(screen, /const saved = await dispatch\(updateActivity\(editingActivity\.id, updatedData\)\);\s*\/\/[^\n]*\n\s*if \(saved !== false\) handleCloseEditActivityDialog\(\);/);
 });
