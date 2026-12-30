@@ -202,3 +202,40 @@ test('bulk-role-assignments: own course only; every operation checked before any
   assert.equal(db.module_participant_roles.rows.at(-1).createdBy, 'user_a');
   assert.equal(row('course_participant_roles', 1), undefined);
 });
+
+// ---------- review follow-ups ----------
+
+test('course checklist items: a module equal to the saved one is kept (items of copied courses); not sent leaves it; null clears it', async () => {
+  // An item of a copied course still points at the original course's module
+  db.course_checklist_items.rows.push({ id: 3, courseId: 10, course: row('courses', 10), title: 'Copied', moduleId: 201 });
+  const saved = await call('courseChecklist', 'PUT', { query: { id: '3' }, body: { title: 'Edited', moduleId: 201 } });
+  assert.equal(saved.statusCode, 200, 'the form sends the saved module with every save');
+  assert.equal(row('course_checklist_items', 3).moduleId, 201);
+  // Changing it to another course's module is still refused
+  row('course_checklist_items', 1).moduleId = 101;
+  assert.equal((await call('courseChecklist', 'PUT', { query: { id: '1' }, body: { moduleId: 201 } })).statusCode, 404);
+
+  assert.equal((await call('courseChecklist', 'PUT', { query: { id: '1' }, body: { title: 'No module sent' } })).statusCode, 200);
+  assert.equal(row('course_checklist_items', 1).moduleId, 101, 'not sent: left as it is');
+  assert.equal((await call('courseChecklist', 'PUT', { query: { id: '1' }, body: { moduleId: null } })).statusCode, 200);
+  assert.equal(row('course_checklist_items', 1).moduleId, null, 'null clears it');
+});
+
+test('bulk-role-assignments: a failing operation fails the whole request and keeps nothing; repeats refused', async () => {
+  const createModuleRole = db.module_participant_roles.create;
+  db.module_participant_roles.create = async () => { throw new Error('stopped'); };
+  await assert.rejects(call('bulkRoles', 'POST', { body: { operations: [
+    { type: 'DELETE', entityType: 'course', assignmentId: 1 },
+    { type: 'CREATE', entityType: 'module', entityId: 101, roleId: 61 },
+  ] } }), /stopped/);
+  assert.ok(row('course_participant_roles', 1), 'the delete before it was undone');
+  db.module_participant_roles.create = createModuleRole;
+
+  for (const operations of [
+    [{ type: 'DELETE', entityType: 'course', assignmentId: 1 }, { type: 'UPDATE', entityType: 'course', assignmentId: 1, isRequired: false }],
+    [{ type: 'CREATE', entityType: 'module', entityId: 101, roleId: 61 }, { type: 'CREATE', entityType: 'module', entityId: '101', roleId: 61 }],
+  ]) {
+    assert.equal((await call('bulkRoles', 'POST', { body: { operations } })).statusCode, 400, JSON.stringify(operations));
+  }
+  assert.ok(row('course_participant_roles', 1), 'nothing changed');
+});

@@ -14,6 +14,11 @@ const MAX_OPERATIONS = 500;
 
 const ASSIGNMENT_TABLE = { course: 'course_participant_roles', module: 'module_participant_roles' };
 
+function refuseRepeat(seen, key) {
+  if (seen.has(key)) throw new ValidationError('Each change may appear only once');
+  seen.add(key);
+}
+
 /**
  * Checks every operation before any runs: known type and entity, strict ids,
  * an own course or module, an active role of the same sub-organisation, and
@@ -24,6 +29,7 @@ async function readOperations(db, subOrganizationIds, operations) {
     throw new ValidationError(`At most ${MAX_OPERATIONS} operations at a time`);
   }
   const checked = [];
+  const seen = new Set();
   for (const operation of operations) {
     const { type, entityType, entityId, roleId, assignmentId, isRequired } = operation || {};
     if (!ASSIGNMENT_TABLE[entityType] || !['CREATE', 'UPDATE', 'DELETE'].includes(type)) {
@@ -36,10 +42,13 @@ async function readOperations(db, subOrganizationIds, operations) {
         ? await ownCourseSubOrganization(db, subOrganizationIds, id)
         : await ownModuleSubOrganization(db, subOrganizationIds, id);
       await requireActiveRoleOf(db, subOrganizationId, parsedRoleId);
+      refuseRepeat(seen, `${type}:${entityType}:${id}:${parsedRoleId}`);
       checked.push({ operation, type, entityType, entityId: id, roleId: parsedRoleId, isRequired });
     } else {
       const id = readId(assignmentId, 'assignment');
       await requireOwnRecord(db, ASSIGNMENT_TABLE[entityType], subOrganizationIds, id, 'Role assignment');
+      // One change per assignment in a list
+      refuseRepeat(seen, `assignment:${entityType}:${id}`);
       checked.push({ operation, type, entityType, assignmentId: id, isRequired });
     }
   }
@@ -181,78 +190,75 @@ export default createHandler({
 
     const results = [];
 
-    // Process all operations in a transaction for consistency
+    // All operations in one transaction: if one fails, none is kept and the
+    // request fails
     await prisma.$transaction(async (tx) => {
       for (const { operation, type, entityType, entityId, roleId, assignmentId, isRequired } of checkedOperations) {
 
-        try {
-          switch (type) {
-            case 'CREATE':
-              if (entityType === 'course') {
-                const newAssignment = await tx.course_participant_roles.create({
-                  data: {
-                    courseId: entityId,
-                    roleId,
-                    isRequired: isRequired ?? true,
-                    createdBy: userId
-                  },
-                  include: { role: true }
-                });
-                results.push({ operation, result: newAssignment });
-              } else if (entityType === 'module') {
-                const newAssignment = await tx.module_participant_roles.create({
-                  data: {
-                    moduleId: entityId,
-                    roleId,
-                    isRequired: isRequired ?? true,
-                    createdBy: userId
-                  },
-                  include: { role: true }
-                });
-                results.push({ operation, result: newAssignment });
-              }
-              break;
+        switch (type) {
+          case 'CREATE':
+            if (entityType === 'course') {
+              const newAssignment = await tx.course_participant_roles.create({
+                data: {
+                  courseId: entityId,
+                  roleId,
+                  isRequired: isRequired ?? true,
+                  createdBy: userId
+                },
+                include: { role: true }
+              });
+              results.push({ operation, result: newAssignment });
+            } else if (entityType === 'module') {
+              const newAssignment = await tx.module_participant_roles.create({
+                data: {
+                  moduleId: entityId,
+                  roleId,
+                  isRequired: isRequired ?? true,
+                  createdBy: userId
+                },
+                include: { role: true }
+              });
+              results.push({ operation, result: newAssignment });
+            }
+            break;
 
-            case 'UPDATE':
-              if (entityType === 'course') {
-                const updated = await tx.course_participant_roles.update({
-                  where: { id: assignmentId },
-                  data: {
-                    isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
-                    updatedBy: userId
-                  },
-                  include: { role: true }
-                });
-                results.push({ operation, result: updated });
-              } else if (entityType === 'module') {
-                const updated = await tx.module_participant_roles.update({
-                  where: { id: assignmentId },
-                  data: {
-                    isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
-                    updatedBy: userId
-                  },
-                  include: { role: true }
-                });
-                results.push({ operation, result: updated });
-              }
-              break;
+          case 'UPDATE':
+            if (entityType === 'course') {
+              const updated = await tx.course_participant_roles.update({
+                where: { id: assignmentId },
+                data: {
+                  isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
+                  updatedBy: userId
+                },
+                include: { role: true }
+              });
+              results.push({ operation, result: updated });
+            } else if (entityType === 'module') {
+              const updated = await tx.module_participant_roles.update({
+                where: { id: assignmentId },
+                data: {
+                  isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
+                  updatedBy: userId
+                },
+                include: { role: true }
+              });
+              results.push({ operation, result: updated });
+            }
+            break;
 
-            case 'DELETE':
-              if (entityType === 'course') {
-                await tx.course_participant_roles.delete({
-                  where: { id: assignmentId }
-                });
-                results.push({ operation, result: { deleted: true } });
-              } else if (entityType === 'module') {
-                await tx.module_participant_roles.delete({
-                  where: { id: assignmentId }
-                });
-                results.push({ operation, result: { deleted: true } });
-              }
-              break;
-          }
-        } catch (error) {
-          results.push({ operation, error: error.message });
+          case 'DELETE':
+            if (entityType === 'course') {
+              await tx.course_participant_roles.delete({
+                where: { id: assignmentId }
+              });
+              results.push({ operation, result: { deleted: true } });
+            } else if (entityType === 'module') {
+              await tx.module_participant_roles.delete({
+                where: { id: assignmentId }
+              });
+              results.push({ operation, result: { deleted: true } });
+            }
+            break;
         }
       }
     });

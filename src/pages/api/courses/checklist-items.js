@@ -4,10 +4,13 @@ import { NotFoundError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord } from '../../../lib/learning/ownRecords';
 
-// An item's module, when given, must be one of the item's course
-async function readItemModuleId(value, courseId) {
-  if (!value) return null;
+// An item's module: empty for none, else one of the item's course. On an
+// update, a module equal to the saved one is kept as it is (an item of a
+// copied course may still point at the original course's module).
+async function readItemModuleId(value, courseId, savedModuleId = undefined) {
+  if (value === undefined || value === null || value === '' || value === 0) return null;
   const moduleId = readId(value, 'module');
+  if (savedModuleId !== undefined && moduleId === savedModuleId) return moduleId;
   const module = await prisma.modules.findFirst({ where: { id: moduleId, courseId }, select: { id: true } });
   if (!module) throw new NotFoundError('Module not found');
   return moduleId;
@@ -121,7 +124,8 @@ async function updateChecklistItem(req, res) {
       description,
       category,
       priority,
-      moduleId: await readItemModuleId(moduleId, existingItem.courseId),
+      // Not sent: the module is left as it is; null or empty clears it
+      moduleId: moduleId === undefined ? undefined : await readItemModuleId(moduleId, existingItem.courseId, existingItem.moduleId),
       itemOrder,
       participantOnly,
       updatedBy: req.orgContext.userId,
