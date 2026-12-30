@@ -633,8 +633,10 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
   }, [eventsByDay, onEventSelect]);
 
   // Set only today's events as expanded by default on first load and scroll to today
+  // Until the project and its events are here, the days are placeholders that start today: wait for the real ones
+  const hasRealDays = Boolean(project?.id) && localEvents.length > 0;
   React.useEffect(() => {
-    if (eventsByDay.length > 0 && !hasInitialized) {
+    if (hasRealDays && eventsByDay.length > 0 && !hasInitialized) {
       // Find today's day and expand only that
       const todayDay = eventsByDay.find(d => d.isToday);
       if (todayDay) {
@@ -657,7 +659,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
       }
       setHasInitialized(true);
     }
-  }, [eventsByDay, hasInitialized]);
+  }, [eventsByDay, hasInitialized, hasRealDays]);
 
   // Listen for custom event to expand a specific day (from Today button)
   React.useEffect(() => {
