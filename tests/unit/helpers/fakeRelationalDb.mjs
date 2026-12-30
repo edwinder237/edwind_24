@@ -1,6 +1,7 @@
 // A small in-memory stand-in for the database that understands the parts of a
-// query these tests need: `where` on fields and on related records, and
-// `include` with its own `where`. Tables and their links are declared by the test.
+// query these tests need: `where` on fields and on related records, `include`
+// with its own `where`, and simple writes. Tables and their links are declared
+// by the test.
 
 function matchesField(stored, filter) {
   if (filter === null || typeof filter !== 'object' || filter instanceof Date) return stored === filter;
@@ -29,7 +30,10 @@ export function createFakeDb(schema, data) {
       if (filter === undefined) return true;
       const link = schema[model]?.[key];
       if (!link) return matchesField(row[key], filter);
-      if (link.many) throw new Error(`where on the list ${model}.${key} is not supported by this stand-in`);
+      if (link.many) {
+        if (!filter || !('some' in filter)) throw new Error(`only "some" is supported on the list ${model}.${key}`);
+        return related(model, row, key).some(other => matches(link.model, other, filter.some));
+      }
       const other = related(model, row, key);
       return other !== null && matches(link.model, other, filter);
     });
@@ -64,7 +68,37 @@ export function createFakeDb(schema, data) {
       (data[model] || [])
         .filter(row => matches(model, row, where))
         .map(row => withIncludes(model, row, include || linksOf(model, select)));
+    const table = () => (data[model] = data[model] || []);
+    const create = async ({ data: values }) => {
+      const row = { id: Math.max(0, ...table().map(existing => Number(existing.id) || 0)) + 1, ...values };
+      table().push(row);
+      return { ...row };
+    };
     db[model] = {
+      create,
+      deleteMany: async ({ where } = {}) => {
+        const keep = table().filter(row => !matches(model, row, where));
+        const count = table().length - keep.length;
+        data[model] = keep;
+        return { count };
+      },
+      // where is one compound key: { keyName: { fieldA, fieldB } }
+      upsert: async ({ where, update, create: values }) => {
+        const [fields] = Object.values(where);
+        const row = table().find(existing => Object.entries(fields).every(([field, value]) => existing[field] === value));
+        if (!row) return create({ data: values });
+        Object.assign(row, update);
+        return { ...row };
+      },
+      createMany: async ({ data: rows }) => {
+        for (const values of rows) await create({ data: values });
+        return { count: rows.length };
+      },
+      updateMany: async ({ where, data: values }) => {
+        const rows = table().filter(row => matches(model, row, where));
+        rows.forEach(row => Object.assign(row, values));
+        return { count: rows.length };
+      },
       findFirst: async query => find(query)[0] || null,
       findMany: async query => {
         const rows = find(query);
@@ -73,5 +107,6 @@ export function createFakeDb(schema, data) {
       }
     };
   }
+  db.$transaction = async run => run(db);
   return db;
 }
