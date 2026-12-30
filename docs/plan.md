@@ -32,12 +32,12 @@ In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, pac
 
 | Epic | What it is | Stream | Depends on | Gates | Issues | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | Not started |
-| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 14 | 2 live, the owner's login confirmed. The rest waits on the owner's "go" in the Back-End session |
-| M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | Not started |
-| M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 1 | Go given 2026-12-30 |
-| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 14 | Not started. Its Stripe webhook item can start early |
-| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 11 | Not started |
+| M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | 8 of 14 done |
+| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 16 | 7 of 16 done |
+| M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is ready and waits for the owner's invitation test (#70) |
+| M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 2 | Done, 2 of 2 |
+| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 14 | 0 of 14 done. Work on its Stripe webhook item has started |
+| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 11 | 0 of 11 done. M5.9–M5.11 started early |
 | M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 4 | Not started |
 | M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 12 | Not started |
 | M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6 | needs-owner, needs-security | 7 | Not started |
@@ -47,7 +47,7 @@ In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, pac
 
 | Wave | Runs at the same time | Starts when |
 | --- | --- | --- |
-| 1 | M0, M1, M2, M3 (on its go), and M4's Stripe webhook items | The owner approves the plan. M1's parts that have a go already started |
+| 1 | M0, M1, M2, M3, and M4's Stripe webhook items | The owner approves the plan. M1's parts that have a go already started |
 | 2 | M4 (the rest), M5, M6 | M1 is done. M6 also needs M3, previews (M0.13) and the key-screen list (M0.14) |
 | 3 | M7, alongside the end of M5 | M6 is done |
 | 4 | M8 | M5 and M6 are done. Next.js 16 may move earlier: see Risks |
@@ -69,7 +69,7 @@ Only one open pull request at a time may change `package.json` or `pnpm-lock.yam
 | P2 | Test runner | M0.5 |
 | P3 | Pin Node | M0.6 |
 | P4 | axios 1.22 or later | M2.2 |
-| P5 | MUI 5.18, paid date-picker package removed (skipped if no go yet) | M3.1 |
+| P5 | MUI 5.18, paid date-picker package removed | M3.1 |
 | P6 | Remove unused packages | M2.4 |
 | P7 | Error tracking library (may jump ahead once the owner picks a provider) | M0.12 |
 | P8 | Microsoft calendar library and uuid | M2.5 |
@@ -140,8 +140,8 @@ The main session sets model and effort only for sessions it starts. For a sessio
 | ops | New | ops | M0 ops items, M1.3 and M1.5, M2 hosting, M8.2 | Opus 5.5, xhigh | Off | On plan approval |
 | Platform eng | New | eng | M0 eng items, M2 package items | Opus 5.5, high | Off | On plan approval; ends when M2 is done |
 | Tenancy and access (today "Subsription service") | Yes | eng | M1.1–M1.4, M4, Release | Switch from Fable 5.2 high to **Opus 5.5, xhigh** | Off | Now |
-| Back-End | Yes | eng | M1.6–M1.13, M5, M8 | Switch from Fable 5.2 xhigh to **Opus 5.5, xhigh** | On only for the M5 route move (M5.3) | On the owner's "go" in that session |
-| Front-End | Yes | eng | M3, M6, M7 | Switch from Fable 5.2 xhigh to **Opus 5.5, high**. Back to Fable 5.2, xhigh for M7.6 and M7.7 only | Off (codemods run as commands) | M3 on the owner's go |
+| Back-End | Yes | eng | M1.6–M1.13, M5, M8 | Switch from Fable 5.2 xhigh to **Opus 5.5, xhigh** | On only for the M5 route move (M5.3) | On the main session's message |
+| Front-End | Yes | eng | M3, M6, M7 | Switch from Fable 5.2 xhigh to **Opus 5.5, high**. Back to Fable 5.2, xhigh for M7.6 and M7.7 only | Off (codemods run as commands) | On the main session's message |
 | security | Called per pull request | security | Every `needs-security` pull request | Opus 5.5, xhigh | Off | Per pull request |
 
 Why:
@@ -180,14 +180,14 @@ Approving this plan approves the code deletions it lists (unused routes, package
 
 Most urgent first. Once the plan is approved, each becomes an issue labelled `needs-owner`.
 
-1. **Say "go" in the Back-End session** for its security fixes (M1.6 to M1.13). It has not started.
+1. ~~Say "go" in the Back-End session.~~ No longer needed: the main session gives the go (2026-12-30).
 2. **The repository's visibility, and the private report's first actions.** The main session briefs you privately.
 3. ~~Approve this plan.~~ Done 2026-12-28.
-4. **Switch the three existing sessions' models** as the table says, and say "go" to the new ops and Platform eng sessions.
+4. **Switch the three existing sessions' models** as the table says.
 5. ~~Log in after the platform-owner lock change merges (M1.2).~~ Done 2026-12-28.
 6. **Name the organisations to mark billing-exempt** (M1.5), privately.
 7. **Who is on the platform-admin list** (M1.9).
-8. **Accept that every user signs in again once** after verified sessions ship (M1.6).
+8. ~~Accept that every user signs in again once (M1.6).~~ Done: verified sessions have shipped.
 9. ~~Go or no-go on MUI step 1 (M3).~~ Go, 2026-12-30.
 10. **Error tracking and uptime alerts:** which provider (M0.11).
 11. **Previews:** the build cost and a separate database copy (M0.13).
@@ -255,6 +255,7 @@ The owner gave his go for these on 2026-12-28. Detail in the private report and 
 4. Billing-exempt organisations: never locked, never sent to checkout, sub-accounts included. **eng** (Tenancy and access) · `needs-security` · Done when tests show an exempt organisation gets through and a normal unpaid one is still locked.
 5. Mark the platform's own organisations exempt; the owner names them privately. The console setting comes in M4.7. **ops** · `needs-owner` · Done when the owner logs in to each without checkout.
 6. Verified sessions on every request. **eng** (Back-End) · `needs-security` · Done when tests show a request without a valid verified session is refused and a valid one accepted, and the owner has logged in after the deploy.
+   - Follow-ups: M1.6a, sign-out, failed sign-in and response headers (done). M1.6b, how a sign-in starts and returns (open: it waits for the owner's invitation test, #70).
 7. Session keys: one key per job, derived once at start. **eng** (Back-End) · `needs-security`, `needs-owner` (the owner sets any new key value in the host and 1Password) · Done when a test covers it and the key is no longer derived per request.
 8. API responses return only the fields a screen needs. **eng** (Back-End) · `needs-security` · Done when the responses listed in the private report use explicit fields, with a test for one.
 9. Platform-admin access: the owner console behind a platform list that does not depend on customer roles. **eng** (Back-End) · `needs-security`, `needs-owner` (who is on the list) · Done when tests show a customer admin refused and a listed account accepted.
@@ -281,6 +282,7 @@ The owner gave his go for these on 2026-12-28. Detail in the private report and 
 ### M3 · MUI step 1
 
 1. [P5] MUI to 5.18, and the paid date-picker package replaced by the free one in the one file that uses it. **eng** (Front-End) · Done when the build passes and the settings tab that used it works in a click-through.
+2. Agenda cards sometimes load with extra space (issue 155). **eng** (Front-End) · Done when the agenda card's own rule always wins, shown over repeated loads.
 
 ### M4 · Tenancy and access service
 
@@ -309,6 +311,8 @@ The boundary with M5: this service answers "who is calling, for which organisati
 
 Led by the Back-End session.
 
+Items 9, 10 and 11 (issues 151, 152 and 153) have first halves that started before M1 is finished: they touch no sign-in, organisation or route-wrapper code. Item 9's is being built, item 10's is in review (pull request 159), item 11's is live (pull request 156).
+
 1. [P10] The shared route wrapper checks a declared input schema. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
 2. Organisation filter and soft delete in one database-client extension, using M4's organisation context, nested reads included. It replaces the old middleware. **eng** · `needs-security` · Done when tests show both apply to nested reads.
 3. (split) Move the routes onto it, one area per pull request: the scoped client, an input schema and a declared permission, so each route is touched once. Ultracode on. **eng** · `needs-security` · Done when no route imports the raw database client and the route lint fails on one that does.
@@ -327,7 +331,7 @@ Led by the Back-End session.
 
 Led by the Front-End session. Each stage: run the codemods, fix what they miss, check the theme overrides, click through the key screens on a preview.
 
-1. [P11] MUI 6. **eng** · Done when the build passes and the key-screen list passes on a preview.
+1. [P11] MUI 6, taking the second Emotion copy along. **eng** · Done when the build passes and the key-screen list passes on a preview.
 2. [P12] MUI 7. **eng** · Same check.
 3. [P13] MUI 9: new Grid sizes, spacing props into `sx`, `slotProps`, the `@mui/lab` replacements. **eng** · Same check.
 4. [P14] MUI X to the matching version: one date-picker version, the tree view, the temporary pin dropped. **eng** · Same check, and only one date-picker version installed.
@@ -357,7 +361,7 @@ Led by the Front-End session, with the Back-End session's report as the brief.
 2. A migration baseline that replays on an empty database, without changing production data. **ops** with eng · `needs-owner` (production database) · Done when migrations replay on an empty copy and production's history matches.
 3. [P18] Prisma to the current version. **eng** · Done when the build, tests and key screens pass.
 4. Status and type columns as enums. **eng** · `needs-owner` (production database) · Done when the migration runs on a copy, then production.
-5. Emails and usernames unique per organisation, not across all. **eng** · `needs-owner`, `needs-security` · Done when a second organisation can add a person with the same email.
+5. Emails and usernames unique per organisation, not across all; instructors too. **eng** · `needs-owner`, `needs-security` · Done when a second organisation can add a person with the same email.
 6. Stored third-party credentials encrypted. **eng** · `needs-owner` (production data), `needs-security` · Done when none are stored in clear and the screens that use them still work.
 7. TypeScript in `src/lib` and the new service modules, checked by the check. **eng** · Done when the check type-checks `src/lib`.
 
