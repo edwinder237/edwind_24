@@ -60,6 +60,31 @@ test('subjects of these emails are one line', () => {
   }
 });
 
+test('headers and logs use the person\'s own id, never an id from the request', () => {
+  for (const name of ['send-credentials-batch.js', 'send-survey-batch.js']) {
+    const source = read(`src/pages/api/email/${name}`);
+    assert.match(source, /participant: \{\s*id: person\.id,/, `${name}: the id that reaches the email headers`);
+    assert.ok(!/id: rowId,/.test(source), `${name}: the row id must not reach the email`);
+    assert.match(source, /participantId: r\.personId \? String\(r\.personId\) : null,/, `${name}: the id written to the email log`);
+    const pushes = (source.match(/emailResults\.push\(\{/g) || []).length;
+    const tracked = (source.match(/personIds\.push\(person\.id\);\n\s*emailResults\.push\(\{/g) || []).length;
+    assert.ok(pushes > 0 && pushes === tracked, `${name}: every result is paired with its person`);
+  }
+  const recipients = read('src/lib/projects/emailRecipients.js');
+  assert.match(recipients, /const rowId = toRecordId\(item\.id\);\s*if \(rowId\) rowIds\.set\(/);
+});
+
+test('values placed in email headers are cleaned in the helper itself', () => {
+  const helpers = read('src/lib/email/helpers.js');
+  assert.match(helpers, /return `\$\{headerToken\(prefix\)\}-\$\{headerToken\(id\)\}-\$\{timestamp\}-\$\{random\}@/);
+});
+
+test('a module-link send that throws is recorded as failed', () => {
+  const source = read('src/pages/api/email/send-module-link.js');
+  assert.match(source, /try \{\s*result = await sendModuleLink\(\{[\s\S]*?\}\);\s*\} catch \(sendError\) \{\s*result = \{ success: false, error: \{ message: 'Email service error' \} \};\s*\}/);
+  assert.ok(source.indexOf('} catch (sendError)') < source.indexOf('await finishEmailUsage('), 'the usage row is corrected after a failed send too');
+});
+
 test('links from the sender must be web addresses', () => {
   assert.match(read('src/pages/api/email/send-survey-batch.js'), /const surveyUrl = safeHttpUrl\(req\.body\.surveyUrl\);/);
   assert.match(read('src/pages/api/email/send-module-link.js'), /const moduleUrl = safeHttpUrl\(req\.body\.moduleUrl\);/);

@@ -111,20 +111,26 @@ export default createHandler({
         continue;
       }
 
-      const result = await sendModuleLink({
-        participant: {
-          id: participant.id,
-          email: participant.email,
-          firstName: participant.firstName,
-          lastName: participant.lastName
-        },
-        moduleTitle,
-        activityTitle,
-        moduleUrl,
-        projectName: event.project?.title || 'Training Project',
-        eventTitle: event.title,
-        organizationLogoUrl
-      });
+      // A send that throws counts as failed, so the usage row and the log are still corrected below
+      let result;
+      try {
+        result = await sendModuleLink({
+          participant: {
+            id: participant.id,
+            email: participant.email,
+            firstName: participant.firstName,
+            lastName: participant.lastName
+          },
+          moduleTitle,
+          activityTitle,
+          moduleUrl,
+          projectName: event.project?.title || 'Training Project',
+          eventTitle: event.title,
+          organizationLogoUrl
+        });
+      } catch (sendError) {
+        result = { success: false, error: { message: 'Email service error' } };
+      }
 
       if (result.success) {
         emailResults.push({

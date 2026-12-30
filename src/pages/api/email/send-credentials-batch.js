@@ -56,12 +56,15 @@ export default createHandler({
     }
 
     const emailResults = [];
+    // The person behind each result, by position: the log uses the person's own id, never an id from the request
+    const personIds = [];
 
     for (const person of people) {
       const participantName = `${person.firstName || ''} ${person.lastName || ''}`.trim();
       const rowId = context.rowIdFor(person);
 
       if (!person.email) {
+        personIds.push(person.id);
         emailResults.push({
           participantId: rowId,
           participantName,
@@ -73,6 +76,7 @@ export default createHandler({
 
       // Validate email
       if (!isValidEmail(person.email)) {
+        personIds.push(person.id);
         emailResults.push({
           participantId: rowId,
           participantEmail: person.email,
@@ -86,6 +90,7 @@ export default createHandler({
       const participantCredentials = selectedToolAccesses(person.toolAccesses, credentials);
 
       if (participantCredentials.length === 0) {
+        personIds.push(person.id);
         emailResults.push({
           participantId: rowId,
           participantEmail: person.email,
@@ -100,7 +105,7 @@ export default createHandler({
         // Use centralized sendCredentials function
         const result = await sendCredentials({
           participant: {
-            id: rowId,
+            id: person.id,
             email: person.email,
             firstName: person.firstName,
             lastName: person.lastName
@@ -115,6 +120,7 @@ export default createHandler({
         await delay(RATE_LIMIT_DELAY);
 
         if (result.success) {
+          personIds.push(person.id);
           emailResults.push({
             participantId: rowId,
             participantEmail: person.email,
@@ -124,6 +130,7 @@ export default createHandler({
             status: 'sent'
           });
         } else {
+          personIds.push(person.id);
           emailResults.push({
             participantId: rowId,
             participantEmail: person.email,
@@ -134,6 +141,7 @@ export default createHandler({
           });
         }
       } catch (emailError) {
+        personIds.push(person.id);
         emailResults.push({
           participantId: rowId,
           participantEmail: person.email,
@@ -157,7 +165,7 @@ export default createHandler({
     // Log individual emails (awaited; a failed log does not fail the send)
     const subOrgId = project?.sub_organizationId || req.orgContext?.subOrganizationIds?.[0];
     if (subOrgId) {
-      await logEmailsNow(emailResults.filter(r => r.participantEmail).map(r => ({
+      await logEmailsNow(emailResults.map((r, index) => ({ ...r, personId: personIds[index] })).filter(r => r.participantEmail).map(r => ({
         sub_organizationId: subOrgId,
         recipientEmail: r.participantEmail,
         recipientName: r.participantName,
@@ -169,7 +177,7 @@ export default createHandler({
         resendEmailId: r.emailId || null,
         projectId: project?.id || null,
         projectTitle: projectName || null,
-        participantId: r.participantId ? String(r.participantId) : null,
+        participantId: r.personId ? String(r.personId) : null,
         sentByUserId: req.orgContext?.userId || null,
       })));
     }

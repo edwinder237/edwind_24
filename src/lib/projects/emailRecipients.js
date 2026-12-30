@@ -9,7 +9,7 @@
  * The database is passed in, so the unit tests run without one.
  */
 
-import { findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, shortText } from './ownProject.js';
+import { findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, shortText, toRecordId } from './ownProject.js';
 
 const PARTICIPANT_FIELDS = {
   id: true,
@@ -53,11 +53,13 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
     return { error: { status: 400, message: 'Participants array is required' } };
   }
 
-  // The id each screen row carries for the same person, echoed back in the results
+  // The id each screen row carries for the same person. It is only echoed back in the answer to
+  // the screen, and only when it is a positive whole number; headers and logs use the person's own id.
   const rowIds = new Map();
   for (const item of body.participants) {
     if (item && typeof item === 'object' && item.participant && typeof item.participant === 'object') {
-      rowIds.set(String(item.participant.id), item.id);
+      const rowId = toRecordId(item.id);
+      if (rowId) rowIds.set(String(item.participant.id), rowId);
     }
   }
 
@@ -137,7 +139,8 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
 export function selectedToolAccesses(toolAccesses, selection) {
   if (!Array.isArray(toolAccesses) || !Array.isArray(selection)) return [];
   const wanted = selection.filter(item => item && typeof item === 'object' && typeof item.tool === 'string');
+  // A stored access without a type is chosen by its name alone: the screen shows a placeholder type for it
   return toolAccesses.filter(access =>
-    wanted.some(item => item.tool === access.tool && (item.toolType ?? null) === (access.toolType ?? null))
+    wanted.some(item => item.tool === access.tool && (!access.toolType || item.toolType === access.toolType))
   );
 }

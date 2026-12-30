@@ -109,6 +109,19 @@ test('addresses, names and credentials come from the records, not from the reque
   assert.ok(!JSON.stringify(context.people).includes('secret-of-b'));
 });
 
+test('the id a screen row carries is echoed back only when it is a positive whole number', async () => {
+  const { db } = setup();
+  const idFor = async rowId => {
+    const context = await loadBatchEmailContext({ db, orgContext: ORG_A, body: { participants: [{ id: rowId, participant: { id: 'pa-1' } }] } });
+    return context.rowIdFor(context.people[0]);
+  };
+  assert.equal(await idFor(42), 42);
+  assert.equal(await idFor('42'), 42);
+  for (const hostile of ['x>\r\nBcc: evil@evil.test', '<script>', { toString: () => 'x' }, ['1'], -3, 0, 1.5, null, undefined, '4 2']) {
+    assert.equal(await idFor(hostile), 'pa-1', JSON.stringify(hostile));
+  }
+});
+
 test('the organization shown is the signed-in one', async () => {
   const { db, calls } = setup();
   const context = await loadBatchEmailContext({ db, orgContext: ORG_A, body: { participants: rows(['pa-1']) } });
@@ -160,6 +173,12 @@ test('only the stored credentials that match the selection are sent', () => {
   ];
   assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'CRM', toolType: 'web', accessCode: 'from-request' }]).map(a => a.accessCode), ['code-1']);
   assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'Mail' }]).map(a => a.accessCode), ['code-3']);
+  // The dialog sends the placeholder "Tool" for a login stored without a type
+  assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'Mail', toolType: 'Tool' }]).map(a => a.accessCode), ['code-3']);
+  assert.deepEqual(selectedToolAccesses([{ tool: 'Mail', toolType: '', accessCode: 'code-4' }], [{ tool: 'Mail', toolType: 'Tool' }]).map(a => a.accessCode), ['code-4']);
+  // A stored type must still match
+  assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'CRM', toolType: 'Tool' }]), []);
+  assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'CRM' }]), []);
   assert.deepEqual(selectedToolAccesses(stored, [{ tool: 'Nope', toolType: 'web' }, null, 'CRM', { tool: 5 }]), []);
   assert.deepEqual(selectedToolAccesses(stored, 'CRM'), []);
   assert.deepEqual(selectedToolAccesses(undefined, [{ tool: 'CRM' }]), []);
