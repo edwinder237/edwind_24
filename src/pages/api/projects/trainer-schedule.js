@@ -12,8 +12,8 @@ import { findOwnProject, findProjectEvents, eventIdsFrom, toRecordId, projectLin
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
 import { lockDownPdfPage, PDF_BROWSER_ARGS, PDF_STEP_TIMEOUT_MS } from '../../../lib/projects/pdfPage';
-import { ownLogoAddress, fetchImageAsData, embedImage } from '../../../lib/projects/pdfImages';
-import { safeTimeZone, escapeHtml, safeHttpUrl } from '../../../lib/email/safeHtml';
+import { schedulePageForPdf } from '../../../lib/projects/pdfImages';
+import { safeTimeZone } from '../../../lib/email/safeHtml';
 
 // Most addresses one schedule email may go to (To, CC and BCC together)
 const MAX_SCHEDULE_RECIPIENTS = 20;
@@ -333,12 +333,13 @@ async function handleSend(req, res) {
       try {
         // The PDF page loads nothing itself: the organization's own logo is fetched here and placed in
         // the page as data. A logo that is not ours, or cannot be fetched, is taken out of the PDF page.
-        let pdfHtml = emailHtml;
-        const pageLogo = safeHttpUrl(schedule.project.sub_organization?.organization?.logo_url);
-        if (pageLogo && req.body.showLogo !== false) {
-          const ownLogo = ownLogoAddress(pageLogo, req.orgContext.organizationId);
-          pdfHtml = embedImage(emailHtml, escapeHtml(pageLogo), ownLogo ? await fetchImageAsData({ url: ownLogo }) : null);
-        }
+        const pdfHtml = req.body.showLogo === false
+          ? emailHtml
+          : await schedulePageForPdf({
+            html: emailHtml,
+            logoUrl: schedule.project.sub_organization?.organization?.logo_url,
+            organizationId: req.orgContext.organizationId
+          });
 
         const pdfBuffer = await renderPdf(pdfHtml);
         pdfAttachment = {

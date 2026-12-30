@@ -344,14 +344,12 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
     // The container is 225px wide, so the image should fit within that while maintaining aspect ratio
     processedTemplate = processedTemplate.replace(
       /<img src="https:\/\/d15k2d11r6t6rl\.cloudfront\.net\/public\/users\/Integrators\/BeeProAgency\/818300_802231\/sm-page-compagnie-FR-bg-copie-e1512664242473\.png"[^>]*>/gi,
-      `<img src="${escapeHtml(logoUrl)}" style="display: block; height: auto; border: 0; max-width: 225px; max-height: 100px; width: auto; object-fit: contain;" alt="Organization Logo">`
+      () => `<img src="${escapeHtml(logoUrl)}" style="display: block; height: auto; border: 0; max-width: 225px; max-height: 100px; width: auto; object-fit: contain;" alt="Organization Logo">`
     );
   }
 
-  // The project title is the only placeholder the template uses outside the two sections
-  processedTemplate = processedTemplate.split('{{PROJECT_TITLE}}').join(escapeHtml(projectTitle));
-
-  // Handle schedule days for summary template
+  // Handle schedule days for summary template; without events the section stays empty
+  let scheduleDaysHtml = '';
   if (events.length > 0) {
     // Group events by date (using timezone-aware date)
     const eventsByDate = events.reduce((acc, evt) => {
@@ -363,7 +361,7 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
 
     // Sort dates and generate schedule days HTML
     const sortedDates = Object.keys(eventsByDate).sort();
-    const scheduleDaysHtml = sortedDates.map(dateKey => {
+    scheduleDaysHtml = sortedDates.map(dateKey => {
       const dayEvents = eventsByDate[dateKey];
       const date = new Date(dateKey + 'T12:00:00');
       const monthEn = formatInTimeZone(date, timezone, 'MMM').toUpperCase();
@@ -458,7 +456,6 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
                     </table>`;
     }).join('');
 
-    processedTemplate = processedTemplate.replace(/{{#SCHEDULE_DAYS}}.*?{{\/SCHEDULE_DAYS}}/gs, () => scheduleDaysHtml);
   }
 
   // Generate groups HTML with real project data - supports multiple rows (4 groups per row)
@@ -537,7 +534,9 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
 
   const fullGroupsSection = generateGroupsSection();
 
-  processedTemplate = processedTemplate.replace(/{{#GROUPS_SECTION}}.*?{{\/GROUPS_SECTION}}/gs, () => fullGroupsSection);
-
-  return processedTemplate;
+  // The template's own markers are filled in one pass, so text that looks like a marker
+  // (in a title, a group or a focus) is shown as written and never filled in itself
+  const TEMPLATE_MARKERS = /{{PROJECT_TITLE}}|{{#(SCHEDULE_DAYS|GROUPS_SECTION)}}.*?{{\/\1}}/gs;
+  const sections = { SCHEDULE_DAYS: scheduleDaysHtml, GROUPS_SECTION: fullGroupsSection };
+  return processedTemplate.replace(TEMPLATE_MARKERS, (marker, section) => (section ? sections[section] : escapeHtml(projectTitle)));
 }

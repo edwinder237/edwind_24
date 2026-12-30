@@ -10,6 +10,7 @@
  * The database is passed in, so the unit tests run without one.
  */
 
+import { scopeWhere } from '../prisma/tenancy.js';
 import { findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, shortText, toRecordId } from './ownProject.js';
 
 const PARTICIPANT_FIELDS = {
@@ -77,7 +78,7 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
         sub_organizationId: true,
         project_instructors: {
           // Instructors of the signed-in organization only
-          where: { instructor: { sub_organizationId: { in: ownSubOrganizationIds(orgContext) } } },
+          where: { instructor: scopeWhere('instructors', ownSubOrganizationIds(orgContext)) },
           orderBy: { createdAt: 'asc' },
           select: {
             instructorType: true,

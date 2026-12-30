@@ -5,51 +5,44 @@
  * the sub-organizations of the verified request context, so a record of
  * another organization is simply not found.
  *
+ * The rules (what is an id, which records are the caller's) are those of
+ * lib/prisma/tenancy.js, shared with the route guards. Unlike a guard, a
+ * lookup here answers null, and can filter linked records by the project it found.
+ *
  * The database is passed in, so the unit tests run without one.
  */
 
+import { eventWhere, projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
+
+export { toRecordId };
+
 /** Most events one request may name. */
 export const MAX_EVENTS_PER_REQUEST = 500;
-
-/**
- * @param {unknown} value - An id from a request: a positive whole number, or text holding one
- * @returns {number|null}
- */
-export function toRecordId(value) {
-  if (typeof value === 'number') {
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
-  }
-  if (typeof value === 'string' && /^\d{1,15}$/.test(value.trim())) {
-    const id = Number(value.trim());
-    return id > 0 ? id : null;
-  }
-  return null;
-}
 
 /**
  * @param {Object} orgContext - Verified request context
  * @returns {number[]} Sub-organization ids of the signed-in organization
  */
 export function ownSubOrganizationIds(orgContext) {
-  const ids = Array.isArray(orgContext?.subOrganizationIds) ? orgContext.subOrganizationIds : [];
-  return ids.filter(id => Number.isSafeInteger(id) && id > 0);
+  return readSubOrganizationIds(orgContext) ?? [];
 }
 
 /**
  * Event ids named by a request: a list of ids, or of objects that carry one.
+ * An entry without a usable id cannot name an event, so it is left out, like
+ * the id of an event that is not in the project.
  *
  * @param {unknown} list
- * @returns {number[]|null} Unique ids, or null when the list is missing, empty, too long or holds something else
+ * @returns {number[]|null} Unique ids, or null when the list is missing or too long, or no entry has a usable id
  */
 export function eventIdsFrom(list) {
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_EVENTS_PER_REQUEST) return null;
   const ids = new Set();
   for (const item of list) {
     const id = toRecordId(item && typeof item === 'object' ? item.id : item);
-    if (!id) return null;
-    ids.add(id);
+    if (id) ids.add(id);
   }
-  return [...ids];
+  return ids.size > 0 ? [...ids] : null;
 }
 
 /**
@@ -69,7 +62,7 @@ export async function findOwnProject({ db, orgContext, projectId, include, selec
   if (!id || subOrganizationIds.length === 0) return null;
 
   return db.projects.findFirst({
-    where: { id, sub_organizationId: { in: subOrganizationIds } },
+    where: projectWhere(id, subOrganizationIds),
     ...(include ? { include } : {}),
     ...(select ? { select } : {})
   });
@@ -91,7 +84,7 @@ export async function findOwnEvent({ db, orgContext, eventId, projectId, include
   const subOrganizationIds = ownSubOrganizationIds(orgContext);
   if (!id || subOrganizationIds.length === 0) return null;
 
-  const where = { id, project: { sub_organizationId: { in: subOrganizationIds } } };
+  const where = eventWhere(id, subOrganizationIds);
   if (projectId !== undefined && projectId !== null && projectId !== '') {
     const ownProjectId = toRecordId(projectId);
     if (!ownProjectId) return null;
@@ -121,7 +114,7 @@ export async function findOwnEvent({ db, orgContext, eventId, projectId, include
  */
 export function projectLinks({ projectId, orgContext }) {
   const enrolledHere = { projectId, status: { not: 'removed' } };
-  const ownInstructor = { instructor: { sub_organizationId: { in: ownSubOrganizationIds(orgContext) } } };
+  const ownInstructor = { instructor: scopeWhere('instructors', ownSubOrganizationIds(orgContext)) };
 
   return {
     // events.event_groups
@@ -195,7 +188,7 @@ export async function findInviteRecipient({ db, orgContext, projectId, eventId, 
   if (subOrganizationIds.length === 0) return null;
 
   const instructorSelect = { instructor: { select: { email: true, firstName: true, lastName: true } } };
-  const ownInstructor = { email: sameAddress, sub_organizationId: { in: subOrganizationIds } };
+  const ownInstructor = scopeWhere('instructors', subOrganizationIds, { email: sameAddress });
   const teaching =
     (await db.event_instructors.findFirst({ where: { eventId, instructor: ownInstructor }, select: instructorSelect })) ||
     (await db.project_instructors.findFirst({ where: { projectId, instructor: ownInstructor }, select: instructorSelect }));
@@ -253,7 +246,7 @@ export async function findOwnParticipants({ db, orgContext, participantIds, enro
   const subOrganizationIds = ownSubOrganizationIds(orgContext);
   if (!Array.isArray(participantIds) || participantIds.length === 0 || subOrganizationIds.length === 0) return [];
 
-  const where = { id: { in: participantIds }, sub_organization: { in: subOrganizationIds }, deletedAt: null };
+  const where = scopeWhere('participants', subOrganizationIds, { id: { in: participantIds }, deletedAt: null });
   if (enrolledInProjectId !== undefined && enrolledInProjectId !== null) {
     // The same rule as everywhere else: an enrolment in the project that is not marked as removed
     where.projects = { some: { projectId: enrolledInProjectId, status: { not: 'removed' } } };

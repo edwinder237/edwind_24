@@ -12,6 +12,7 @@
  * The database is passed in, so the unit tests run without one.
  */
 
+import { groupWhere } from '../prisma/tenancy.js';
 import { findOwnEvent, findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, toRecordId } from './ownProject.js';
 
 /** Most people or groups one request may name. */
@@ -39,7 +40,7 @@ export async function findOwnGroup({ db, orgContext, groupId }) {
   if (!id || subOrganizationIds.length === 0) return null;
 
   return db.groups.findFirst({
-    where: { id, project: { sub_organizationId: { in: subOrganizationIds } } },
+    where: groupWhere(id, subOrganizationIds),
     select: { id: true, projectId: true }
   });
 }

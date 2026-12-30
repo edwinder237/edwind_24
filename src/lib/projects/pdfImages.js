@@ -11,6 +11,7 @@
  * The fetch function is passed in, so the unit tests run without a network.
  */
 
+import { escapeHtml, safeHttpUrl } from '../email/safeHtml.js';
 import { isOwnLogoKey } from '../organization/organizationSettings.js';
 
 /** Where uploaded logos are served from. */
@@ -96,4 +97,37 @@ export function embedImage(html, escapedUrl, dataUrl) {
   }
   const literal = source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return html.replace(new RegExp(`<img\\b[^>]*${literal}[^>]*>`, 'gi'), '');
+}
+
+/**
+ * The organization's own logo as data, or null when the stored address is not
+ * one of ours or the image is not usable.
+ *
+ * @param {Object} params
+ * @param {unknown} params.logoUrl - The stored logo address
+ * @param {string} params.organizationId - The signed-in organization
+ * @param {Function} [params.fetchImpl]
+ * @returns {Promise<string|null>}
+ */
+export async function ownLogoAsData({ logoUrl, organizationId, fetchImpl }) {
+  // Written out in full first, so ".." segments are resolved before the address is checked
+  const address = ownLogoAddress(safeHttpUrl(logoUrl), organizationId);
+  return address ? fetchImageAsData({ url: address, ...(fetchImpl ? { fetchImpl } : {}) }) : null;
+}
+
+/**
+ * The schedule page for the PDF: its logo is placed in it as data, or taken
+ * out when it is not ours or cannot be fetched.
+ *
+ * @param {Object} params
+ * @param {string} params.html - The schedule page
+ * @param {unknown} params.logoUrl - The stored logo address
+ * @param {string} params.organizationId - The signed-in organization
+ * @param {Function} [params.fetchImpl]
+ * @returns {Promise<string>}
+ */
+export async function schedulePageForPdf({ html, logoUrl, organizationId, fetchImpl }) {
+  const pageLogo = safeHttpUrl(logoUrl);
+  if (!pageLogo) return html;
+  return embedImage(html, escapeHtml(pageLogo), await ownLogoAsData({ logoUrl, organizationId, fetchImpl }));
 }
