@@ -287,6 +287,24 @@ test('the agenda import: own plan items only, and its progress only for the orga
   assert.equal((await call(B, 'import-agenda', 'GET', { jobId: started.body.jobId })).statusCode, 404);
 });
 
+for (const [kind, title] of [['course', 'Course five'], ['support activity', 'Welcome']]) {
+  test(`the agenda import: a ${kind} that fails gives a warning, and the rest is still imported`, async () => {
+    reset();
+    const before = store.tables.events.length;
+    const { create } = store.db.events;
+    store.db.events.create = async (args) => {
+      if (args.data.title.includes(title)) throw new Error('the database stopped');
+      return create(args);
+    };
+    const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
+    const job = await importResult(started.body.jobId);
+    assert.equal(job.body.status, 'completed', job.text);
+    assert.deepEqual(job.body.warningMessages, [`Failed to process ${kind} "${title}"`]);
+    const made = store.tables.events.slice(before).map((event) => event.title);
+    assert.ok(made.length >= 1 && !made.some((name) => name.includes(title)), made.join());
+  });
+}
+
 // ---------- updating a project
 
 const curriculumsOf = (projectId) => store.tables.project_curriculums.filter((row) => row.projectId === projectId).map((row) => row.curriculumId);
