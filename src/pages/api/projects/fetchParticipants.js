@@ -23,7 +23,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { withOwnToolAccessOnly } from '../../../lib/participants/toolAccessScope';
+import { withForeignParticipantsReduced } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
@@ -71,7 +71,7 @@ export default createHandler({
       },
     });
 
-    res.status(200).json(withOwnToolAccessOnly(projectParticipants, orgContext.subOrganizationIds));
+    res.status(200).json(withForeignParticipantsReduced(projectParticipants, orgContext.subOrganizationIds));
     } catch (error) {
       console.error('[fetchParticipants] Error:', error);
       throw error;
