@@ -168,7 +168,7 @@ async function handlePreview(req, res) {
 }
 
 /**
- * Turn the schedule into a PDF. Returns null when no browser is available.
+ * Turn the schedule into a PDF. Throws when no browser is available; the caller then sends without it.
  */
 async function renderPdf(emailHtml) {
   // Try to find Chrome in common locations
@@ -416,7 +416,10 @@ async function handleSend(req, res) {
         ? `Schedule sent successfully to ${totalRecipients} recipient(s)`
         : 'Failed to send schedule',
       results: emailResults,
-      recipientCount: totalRecipients
+      recipientCount: totalRecipients,
+      // So the screen can say when the PDF was asked for and could not be made
+      pdfRequested: Boolean(includePdf),
+      pdfAttached: Boolean(pdfAttachment)
     });
 
   } catch (error) {
