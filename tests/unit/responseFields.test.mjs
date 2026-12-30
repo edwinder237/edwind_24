@@ -109,3 +109,41 @@ test('no API route includes a whole user row in another record', () => {
   assert.deepEqual(offenders, []);
   assert.ok(counted >= 5, `the check saw the counting uses it is meant to allow (${counted})`);
 });
+
+test('no API route sends a setting that holds a key, or a piece of one, to the browser', () => {
+  const secretName = /KEY|SECRET|TOKEN|PASSWORD/;
+  const offenders = [];
+
+  for (const file of filesUnder('src/pages/api')) {
+    const source = read(file);
+
+    // Names in this file that hold a key-like setting: `const x = process.env.SOMETHING_KEY`.
+    const holders = new Set();
+    for (const match of source.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*process\.env\.([A-Z0-9_]+)/g)) {
+      if (secretName.test(match[2]) && !match[2].startsWith('NEXT_PUBLIC_')) {
+        holders.add(match[1]);
+      }
+    }
+
+    const lines = source.split('\n');
+    lines.forEach((line, index) => {
+      const where = `${file}:${index + 1}`;
+
+      // A piece of a key: the setting, or a name that holds it, cut with substring/slice/substr.
+      if (/process\.env\.[A-Z0-9_]*(KEY|SECRET|TOKEN|PASSWORD)\w*\??\.(substring|slice|substr)\(/.test(line)) {
+        offenders.push(`${where} cuts a key-like setting`);
+      }
+      for (const name of holders) {
+        if (new RegExp(`\\b${name}\\??\\.(substring|slice|substr)\\(`).test(line)) {
+          offenders.push(`${where} cuts ${name}`);
+        }
+        // The whole key glued into text that is not a request this server makes itself.
+        if (new RegExp(`['"\`]\\s*\\+\\s*\\(?\\s*${name}\\b`).test(line) && !/fetch\(|axios\.|headers|Authorization/.test(line)) {
+          offenders.push(`${where} puts ${name} into text`);
+        }
+      }
+    });
+  }
+
+  assert.deepEqual(offenders, []);
+});
