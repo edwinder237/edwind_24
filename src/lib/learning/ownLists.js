@@ -56,3 +56,17 @@ export async function requireSupportActivity(db, subOrganizationIds, supportActi
   if (!activity) throw new NotFoundError('Support activity not found');
   return activity;
 }
+
+/**
+ * A course as a curriculum's answer shows it: in full when it is the
+ * caller's own, else by its id only (a link kept from before the checks).
+ * The organisation field itself is not answered.
+ * @param {Object} course - With sub_organizationId
+ * @param {number[]} subOrganizationIds
+ */
+export function courseForAnswer(course, subOrganizationIds) {
+  if (!course) return course;
+  const { sub_organizationId: owner, ...shown } = course;
+  if (Array.isArray(subOrganizationIds) && subOrganizationIds.includes(owner)) return shown;
+  return { id: course.id, modules: [] };
+}
