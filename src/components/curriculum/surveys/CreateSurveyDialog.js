@@ -9,6 +9,7 @@ import {
   TextField,
   FormControl,
   FormControlLabel,
+  Checkbox,
   InputLabel,
   Select,
   MenuItem,
@@ -129,6 +130,20 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
     }));
     setErrors(prev => ({ ...prev, [`providerConfig.${field}`]: null }));
   };
+
+  const setProviderConfigValue = (field, value) => {
+    setFormData(prev => ({
+      ...prev,
+      providerConfig: { ...prev.providerConfig, [field]: value }
+    }));
+  };
+
+  // A key is saved for this survey's own provider only; for another one the
+  // person types a new key
+  const hasSavedKey = (field) =>
+    isEditing &&
+    formData.provider === editingSurvey?.provider &&
+    !!editingSurvey?.providerConfig?.[`has${field[0].toUpperCase()}${field.slice(1)}`];
 
   const handleProviderChange = (event) => {
     const newProvider = event.target.value;
@@ -361,20 +376,42 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
               Provider Configuration
             </Typography>
 
-            {providerConfigFields.map((field) => (
-              <TextField
-                key={field.key}
-                label={field.label}
-                type={field.type === 'password' ? 'password' : 'text'}
-                value={formData.providerConfig?.[field.key] || ''}
-                onChange={handleProviderConfigChange(field.key)}
-                error={!!errors[`providerConfig.${field.key}`]}
-                helperText={errors[`providerConfig.${field.key}`] || field.helperText}
-                fullWidth
-                required={field.required}
-                placeholder={field.placeholder}
-              />
-            ))}
+            {providerConfigFields.map((field) => {
+              // A saved key is never shown: the field stays empty and keeps it
+              const savedKey = field.type === 'password' && hasSavedKey(field.key);
+              const removing = savedKey && formData.providerConfig?.[field.key] === null;
+              return (
+                <Box key={field.key}>
+                  <TextField
+                    label={field.label}
+                    type={field.type === 'password' ? 'password' : 'text'}
+                    value={formData.providerConfig?.[field.key] || ''}
+                    onChange={handleProviderConfigChange(field.key)}
+                    error={!!errors[`providerConfig.${field.key}`]}
+                    helperText={
+                      errors[`providerConfig.${field.key}`] ||
+                      (removing ? 'The saved key will be removed' : savedKey ? 'Saved. Leave empty to keep it.' : field.helperText)
+                    }
+                    fullWidth
+                    required={field.required}
+                    placeholder={field.placeholder}
+                    disabled={removing}
+                  />
+                  {savedKey && (
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          size="small"
+                          checked={removing}
+                          onChange={(event) => setProviderConfigValue(field.key, event.target.checked ? null : undefined)}
+                        />
+                      }
+                      label="Remove the saved key"
+                    />
+                  )}
+                </Box>
+              );
+            })}
 
             <Alert severity="info" sx={{ mt: 2 }}>
               Create your survey in {SURVEY_PROVIDERS[formData.provider]?.label || 'your survey tool'} first, then paste the share URL above.

@@ -2,6 +2,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 import { requireSurvey } from '../../../lib/learning/ownSurveys';
+import { publicSurvey } from '../../../lib/learning/surveySettings';
 
 export default createHandler({
   scope: 'org',
@@ -27,7 +28,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      survey
+      survey: publicSurvey(survey)
     });
   }
 });

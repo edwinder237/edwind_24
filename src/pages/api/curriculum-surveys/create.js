@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
 import { readTriggerCourseId } from '../../../lib/learning/ownSurveys';
+import { readSettings, publicSurvey } from '../../../lib/learning/surveySettings';
 
 export default createHandler({
   scope: 'org',
@@ -28,7 +29,7 @@ export default createHandler({
     }
 
     // Validate providerConfig has formUrl
-    if (!providerConfig.formUrl) {
+    if (!providerConfig?.formUrl) {
       return res.status(400).json({
         success: false,
         message: 'Provider configuration must include formUrl'
@@ -38,6 +39,9 @@ export default createHandler({
     if (typeof title !== 'string' || (description != null && typeof description !== 'string')) {
       throw new ValidationError('Invalid title or description');
     }
+
+    // The form link must be http(s); a provider key is kept on the server
+    const settings = readSettings(providerConfig);
 
     // The curriculum, and the trigger course if any, must be the organisation's own
     const ownIds = subOrgIdsOf(req.orgContext);
@@ -59,7 +63,7 @@ export default createHandler({
         description: description?.trim() || null,
         surveyType,
         provider,
-        providerConfig,
+        providerConfig: settings,
         isRequired,
         triggerCourseId: parsedTriggerCourseId,
         customTriggerDays: customTriggerDays ? parseInt(customTriggerDays) : null,
@@ -76,7 +80,7 @@ export default createHandler({
     res.status(201).json({
       success: true,
       message: 'Survey created successfully',
-      survey
+      survey: publicSurvey(survey)
     });
   }
 });
