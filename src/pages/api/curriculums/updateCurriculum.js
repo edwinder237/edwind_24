@@ -73,20 +73,20 @@ export default createHandler({
       await tx.curriculum_courses.deleteMany({
         where: { curriculumId }
       });
-      for (const courseId of courseIds) {
-        await tx.curriculum_courses.create({
-          data: { curriculumId, courseId }
-        });
-      }
+      // One statement per list, in the list's order, so a long list stays
+      // well inside the transaction's time limit
+      await tx.curriculum_courses.createMany({
+        data: courseIds.map((courseId) => ({ curriculumId, courseId }))
+      });
 
       // Replace the topic relationships if provided
       if (topicIds !== undefined) {
         await tx.curriculum_topics.deleteMany({
           where: { curriculumId }
         });
-        for (const topicId of topicIds) {
-          await tx.curriculum_topics.create({
-            data: { curriculumId, topicId }
+        if (topicIds.length > 0) {
+          await tx.curriculum_topics.createMany({
+            data: topicIds.map((topicId) => ({ curriculumId, topicId }))
           });
         }
       }

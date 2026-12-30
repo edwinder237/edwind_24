@@ -159,21 +159,16 @@ test('course audit history: own course only; filters are plain values', async ()
 test('updateCurriculum: a failing step leaves the old links; nothing half-saved', async () => {
   db.curriculum_courses.rows.push({ id: 1, curriculumId: 50, courseId: 10 });
   db.curriculum_topics.rows.push({ id: 1, curriculumId: 50, topicId: 7 });
-  const create = db.curriculum_courses.create;
-  let calls = 0;
-  db.curriculum_courses.create = async (args) => {
-    calls += 1;
-    if (calls === 2) throw new Error('stopped');
-    return create(args);
-  };
-  await assert.rejects(call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Renamed', selectedCourses: [11, 10], selectedTopicIds: [] } }), /stopped/);
+  // The course links are replaced, then the topic step fails
+  db.curriculum_topics.createMany = async () => { throw new Error('stopped'); };
+  await assert.rejects(call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Renamed', selectedCourses: [11, 10], selectedTopicIds: [7] } }), /stopped/);
   assert.deepEqual(db.curriculum_courses.rows.map((l) => l.courseId), [10], 'old course links kept');
   assert.deepEqual(db.curriculum_topics.rows.map((l) => l.topicId), [7], 'old topic links kept');
   assert.equal(row('curriculums', 50).title, 'Own', 'name unchanged');
 });
 
 test('createCurriculum: a failing step leaves no curriculum and no links', async () => {
-  db.curriculum_topics.create = async () => { throw new Error('stopped'); };
+  db.curriculum_topics.createMany = async () => { throw new Error('stopped'); };
   await assert.rejects(call('createCurriculum', 'POST', { body: { name: 'New', selectedCourses: [10], selectedTopicIds: [7] } }), /stopped/);
   assert.equal(db.curriculums.rows.length, 2, 'no curriculum created');
   assert.equal(db.curriculum_courses.rows.length, 0, 'no link created');
@@ -188,4 +183,36 @@ test('updateCurriculum: a kept course of another organisation is answered by its
   assert.equal(byId[10].title, 'Own');
   assert.equal(byId[10].sub_organizationId, undefined, 'owner field not answered');
   assert.ok(!JSON.stringify(res.body).includes('"Other"'), 'no title of the other organisation\'s course anywhere');
+});
+
+test('createCurriculum and updateCurriculum: links saved in one statement per list, in the list\'s order', async () => {
+  const calls = [];
+  for (const table of ['curriculum_courses', 'curriculum_topics']) {
+    const createMany = db[table].createMany;
+    db[table].createMany = (args) => { calls.push([table, args.data.map((d) => d.courseId ?? d.topicId)]); return createMany(args); };
+    db[table].create = async () => { throw new Error('one by one'); };
+  }
+  assert.equal((await call('createCurriculum', 'POST', { body: { name: 'New', selectedCourses: [11, 10], selectedTopicIds: [7] } })).statusCode, 201);
+  assert.equal((await call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Own', selectedCourses: [10, 11], selectedTopicIds: [7] } })).statusCode, 200);
+  assert.deepEqual(calls, [
+    ['curriculum_courses', [11, 10]], ['curriculum_topics', [7]],
+    ['curriculum_courses', [10, 11]], ['curriculum_topics', [7]],
+  ]);
+});
+
+test('createCurriculum: the plan\'s curriculum limit is enforced before anything is saved', async () => {
+  // A subscription whose limit allows no more curriculums
+  db.subscriptions.rows.push({ id: 1, organizationId: 'org-limited', planId: 'essential', customLimits: { maxCurriculums: 0 }, plan: {} });
+  for (const table of ['sub_organizations', 'instructors', 'project_curriculums', 'training_recipients', 'project_participants', 'usage_logs']) {
+    db[table] ||= model([]);
+  }
+  db.sub_organization_participant_role ||= model([]);
+  db.usage_logs.aggregate = async () => ({ _count: { _all: 0 }, _sum: {} });
+  const res = await callRoute(routes.createCurriculum, 'POST', {
+    orgContext: { ...A, organizationId: 'org-limited' },
+    body: { name: 'New', selectedCourses: [10] },
+  });
+  assert.equal(res.statusCode, 403);
+  assert.equal(db.curriculums.rows.length, 2, 'no curriculum created');
+  assert.equal(db.curriculum_courses.rows.length, 0, 'no link created');
 });

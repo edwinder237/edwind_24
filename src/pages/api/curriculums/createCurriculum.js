@@ -60,14 +60,14 @@ export default createHandler({
           sub_organizationId: ownIds[0]
         }
       });
-      for (const courseId of courseIds) {
-        await tx.curriculum_courses.create({
-          data: { curriculumId: created.id, courseId }
-        });
-      }
-      for (const topicId of topicIds) {
-        await tx.curriculum_topics.create({
-          data: { curriculumId: created.id, topicId }
+      // One statement per list, in the list's order, so a long list stays
+      // well inside the transaction's time limit
+      await tx.curriculum_courses.createMany({
+        data: courseIds.map((courseId) => ({ curriculumId: created.id, courseId }))
+      });
+      if (topicIds.length > 0) {
+        await tx.curriculum_topics.createMany({
+          data: topicIds.map((topicId) => ({ curriculumId: created.id, topicId }))
         });
       }
       return created;
