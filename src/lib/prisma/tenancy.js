@@ -138,3 +138,19 @@ export function enrolleeWhere(enrolleeId, subOrganizationIds, projectId = null) 
   }
   return where;
 }
+
+/** Filter: an assessment whose course is the caller's. */
+export function assessmentWhere(assessmentId, subOrganizationIds) {
+  return { id: assessmentId, course: { sub_organizationId: { in: subOrganizationIds } } };
+}
+
+/**
+ * Filter: a recorded score the caller may read or change. Both ends must be the caller's:
+ * the enrolment it was recorded for (through its project) and the assessment it was
+ * recorded against (through its course). A score that joins one organization's enrolment
+ * to another's assessment is reached by neither of them here.
+ */
+export function scoreWhere(scoreId, subOrganizationIds) {
+  const own = { sub_organizationId: { in: subOrganizationIds } };
+  return { id: scoreId, participant: { project: own }, courseAssessment: { course: own } };
+}

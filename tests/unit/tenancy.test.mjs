@@ -14,7 +14,9 @@ import {
   projectWhere,
   eventWhere,
   groupWhere,
-  enrolleeWhere
+  enrolleeWhere,
+  assessmentWhere,
+  scoreWhere
 } from '../../src/lib/prisma/tenancy.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -140,4 +142,13 @@ test('the filters for a project and its children go through the project\'s sub-o
     assert.equal(models[child].projectId, 'Int', `${child}.projectId is the project's id`);
   }
   assert.equal(models.projects.sub_organizationId, 'Int');
+});
+
+test('an assessment is reached through its course, a recorded score through both of its ends', () => {
+  assert.deepEqual(assessmentWhere(51, [3, 4]), { id: 51, course: { sub_organizationId: { in: [3, 4] } } });
+  assert.deepEqual(scoreWhere(61, [3]), {
+    id: 61,
+    participant: { project: { sub_organizationId: { in: [3] } } },
+    courseAssessment: { course: { sub_organizationId: { in: [3] } } }
+  });
 });
