@@ -20,68 +20,45 @@ export default createHandler({
     // The project must be one of the caller's organization, and the participant
     // and both events must be in that very project.
     const project = await requireProject(req, projectId, { select: { id: true } });
-    await requireEnrollee(req, participantId, { projectId: project.id, select: { id: true } });
-    await requireEvent(req, toEventId, { projectId: project.id, select: { id: true } });
-    if (fromEventId) {
-      await requireEvent(req, fromEventId, { projectId: project.id, select: { id: true } });
-    }
+    const participant = await requireEnrollee(req, participantId, { projectId: project.id });
+    const targetEvent = await requireEvent(req, toEventId, { projectId: project.id, select: { id: true, title: true } });
+    const sourceEvent = fromEventId
+      ? await requireEvent(req, fromEventId, { projectId: project.id, select: { id: true, title: true } })
+      : null;
+
     const result = await prisma.$transaction(async (tx) => {
       const operations = [];
 
-      // Step 1: Verify the participant belongs to the project
-      const participant = await tx.project_participants.findFirst({
-        where: {
-          id: parseInt(participantId),
-          projectId: project.id
-        }
-      });
-
-      if (!participant) {
-        throw new Error(`Participant ${participantId} not found in project ${projectId}`);
-      }
-
-      // Step 2: Verify the target event exists and belongs to the project
-      const targetEvent = await tx.events.findFirst({
-        where: {
-          id: parseInt(toEventId),
-          projectId: project.id
-        }
-      });
-
-      if (!targetEvent) {
-        throw new Error(`Target event ${toEventId} not found in project ${projectId}`);
-      }
-
-      // Step 3: Remove from source event (if specified)
-      if (fromEventId) {
+      // Step 1: Remove from source event (if specified)
+      if (sourceEvent) {
         const removeResult = await tx.event_attendees.deleteMany({
           where: {
-            enrolleeId: parseInt(participantId),
-            eventsId: parseInt(fromEventId)
+            enrolleeId: participant.id,
+            eventsId: sourceEvent.id
           }
         });
         
         operations.push({
           type: 'remove',
-          eventId: parseInt(fromEventId),
+          eventId: sourceEvent.id,
           count: removeResult.count
         });
       }
 
-      // Step 4: Add to target event
+      // Step 2: Add to target event
       // First check if participant is already attending the target event
       const existingAttendance = await tx.event_attendees.findFirst({
         where: {
-          enrolleeId: parseInt(participantId),
-          eventsId: parseInt(toEventId)
+          enrolleeId: participant.id,
+          eventsId: targetEvent.id
         }
       });
 
       if (!existingAttendance) {
         const addResult = await tx.event_attendees.create({
           data: {
-            enrolleeId: parseInt(participantId),
-            eventsId: parseInt(toEventId),
+            enrolleeId: participant.id,
+            eventsId: targetEvent.id,
             attendance_status: 'scheduled',
             attendanceType: 'individual',
             createdAt: new Date(),
@@ -91,35 +68,31 @@ export default createHandler({
         
         operations.push({
           type: 'add',
-          eventId: parseInt(toEventId),
+          eventId: targetEvent.id,
           result: addResult
         });
       } else {
         operations.push({
           type: 'add',
-          eventId: parseInt(toEventId),
+          eventId: targetEvent.id,
           result: 'already_attending'
         });
       }
 
-      // Step 5: Get event titles for response message
+      // Step 3: Event titles for the response message
       const eventTitles = {};
-      if (fromEventId) {
-        const fromEvent = await tx.events.findUnique({
-          where: { id: parseInt(fromEventId) },
-          select: { title: true }
-        });
-        eventTitles.from = fromEvent?.title || `Event ${fromEventId}`;
+      if (sourceEvent) {
+        eventTitles.from = sourceEvent.title || `Event ${sourceEvent.id}`;
       }
       
-      eventTitles.to = targetEvent.title || `Event ${toEventId}`;
+      eventTitles.to = targetEvent.title || `Event ${targetEvent.id}`;
       
       // Fetch updated event data with participants
       const updatedEvents = [];
       
-      if (fromEventId) {
+      if (sourceEvent) {
         const fromEventUpdated = await tx.events.findUnique({
-          where: { id: parseInt(fromEventId) },
+          where: { id: sourceEvent.id },
           include: {
             event_attendees: {
               include: {
@@ -132,7 +105,7 @@ export default createHandler({
       }
       
       const toEventUpdated = await tx.events.findUnique({
-        where: { id: parseInt(toEventId) },
+        where: { id: targetEvent.id },
         include: {
           event_attendees: {
             include: {
@@ -145,9 +118,9 @@ export default createHandler({
 
       return {
         operations,
-        participantId: parseInt(participantId),
-        fromEventId: fromEventId ? parseInt(fromEventId) : null,
-        toEventId: parseInt(toEventId),
+        participantId: participant.id,
+        fromEventId: sourceEvent ? sourceEvent.id : null,
+        toEventId: targetEvent.id,
         eventTitles,
         participant: {
           id: participant.id,
