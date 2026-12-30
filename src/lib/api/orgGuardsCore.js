@@ -1,9 +1,9 @@
 /**
  * Organization guards for routes.
  *
- * A route that takes the id of a project, an event, a group or an enrolment
- * from the request calls one of these FIRST and then works only with the
- * record it gets back. Each guard looks the record up together with the
+ * A route that takes the id of a project, an event, a group, an enrolment, an
+ * assessment or a recorded score from the request calls one of these FIRST and
+ * then works only with the record it gets back. Each guard looks the record up together with the
  * caller's organization, so a record of another organization is simply not
  * found (404), exactly like one that does not exist.
  *
@@ -16,7 +16,16 @@
  */
 
 import { NotFoundError, ValidationError } from '../errors/index.js';
-import { readSubOrganizationIds, toRecordId, projectWhere, eventWhere, groupWhere, enrolleeWhere } from '../prisma/tenancy.js';
+import {
+  readSubOrganizationIds,
+  toRecordId,
+  projectWhere,
+  eventWhere,
+  groupWhere,
+  enrolleeWhere,
+  assessmentWhere,
+  scoreWhere
+} from '../prisma/tenancy.js';
 
 /**
  * Builds the guards on a database client.
@@ -119,5 +128,48 @@ export function createOrgGuards(client) {
     return enrollee;
   }
 
-  return { requireProject, requireEvent, requireGroup, requireEnrollee };
+  /**
+   * The assessment with this id, if the course it belongs to is the caller's.
+   */
+  async function requireAssessment(req, assessmentId, options) {
+    const ids = callerSubOrganizationIds(req);
+    const id = idFrom(assessmentId, 'Assessment');
+    const assessment = await client.course_assessments.findFirst({ where: assessmentWhere(id, ids), ...shape(options) });
+    if (!assessment) {
+      throw new NotFoundError('Assessment not found');
+    }
+    return assessment;
+  }
+
+  /**
+   * The recorded score with this id, if both its enrolment's project and its assessment's
+   * course are the caller's.
+   */
+  async function requireScore(req, scoreId, options) {
+    const ids = callerSubOrganizationIds(req);
+    const id = idFrom(scoreId, 'Score');
+    const score = await client.participant_assessment_scores.findFirst({ where: scoreWhere(id, ids), ...shape(options) });
+    if (!score) {
+      throw new NotFoundError('Score record not found');
+    }
+    return score;
+  }
+
+  /**
+   * The module with this id, if it is a module of the course the event delivers.
+   * `event` is the record a call to requireEvent returned, with `courseId` selected.
+   * Progress is recorded per event and module, so a module of any other course
+   * (or any module, for an event with no course) is not found.
+   */
+  async function requireModuleOfEvent(event, moduleId, options) {
+    const id = idFrom(moduleId, 'Module');
+    const courseId = event ? toRecordId(event.courseId) : null;
+    const module = courseId === null ? null : await client.modules.findFirst({ where: { id, courseId }, ...shape(options) });
+    if (!module) {
+      throw new NotFoundError('Module not found');
+    }
+    return module;
+  }
+
+  return { requireProject, requireEvent, requireGroup, requireEnrollee, requireAssessment, requireScore, requireModuleOfEvent };
 }

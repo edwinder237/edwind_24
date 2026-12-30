@@ -26,6 +26,26 @@ const DATA = {
     { id: 300, projectId: 10 },
     { id: 311, projectId: 11 },
     { id: 370, projectId: 70 }
+  ],
+  courses: [
+    { id: 400, sub_organizationId: 2 },
+    { id: 470, sub_organizationId: 7 }
+  ],
+  modules: [
+    { id: 800, courseId: 400 },
+    { id: 870, courseId: 470 }
+  ],
+  course_assessments: [
+    { id: 500, courseId: 400 },
+    { id: 570, courseId: 470 }
+  ],
+  // 600: A's enrolment, A's course. 670: B's enrolment, B's course.
+  // 601: A's enrolment scored on an assessment of B's course. 671: the reverse.
+  participant_assessment_scores: [
+    { id: 600, participantId: 300, courseAssessmentId: 500 },
+    { id: 670, participantId: 370, courseAssessmentId: 570 },
+    { id: 601, participantId: 311, courseAssessmentId: 570 },
+    { id: 671, participantId: 370, courseAssessmentId: 500 }
   ]
 };
 
@@ -37,6 +57,18 @@ function standInClient(data = DATA) {
       if (key === 'project') {
         const project = data.projects.find((p) => p.id === row.projectId);
         return Boolean(project) && matches(project, condition);
+      }
+      if (key === 'course') {
+        const course = data.courses.find((c) => c.id === row.courseId);
+        return Boolean(course) && matches(course, condition);
+      }
+      if (key === 'participant') {
+        const enrolment = data.project_participants.find((e) => e.id === row.participantId);
+        return Boolean(enrolment) && matches(enrolment, condition);
+      }
+      if (key === 'courseAssessment') {
+        const assessment = data.course_assessments.find((a) => a.id === row.courseAssessmentId);
+        return Boolean(assessment) && matches(assessment, condition);
       }
       if (condition && typeof condition === 'object' && Array.isArray(condition.in)) {
         return condition.in.includes(row[key]);
@@ -50,7 +82,16 @@ function standInClient(data = DATA) {
       return row ? { ...row } : null;
     }
   });
-  return { seen, projects: model('projects'), events: model('events'), groups: model('groups'), project_participants: model('project_participants') };
+  return {
+    seen,
+    projects: model('projects'),
+    events: model('events'),
+    groups: model('groups'),
+    project_participants: model('project_participants'),
+    course_assessments: model('course_assessments'),
+    modules: model('modules'),
+    participant_assessment_scores: model('participant_assessment_scores')
+  };
 }
 
 const notFound = (what) => (error) => error.statusCode === 404 && error.message === `${what} not found`;
@@ -151,4 +192,62 @@ test('an organization with no sub-organizations reaches nothing', async () => {
   const empty = { orgContext: { subOrganizationIds: [] } };
   await assert.rejects(guards.requireProject(empty, 10), notFound('Project'));
   await assert.rejects(guards.requireEvent(empty, 100), notFound('Event'));
+});
+
+test('an assessment is found only through a course of the caller', async () => {
+  const guards = createOrgGuards(standInClient());
+  assert.equal((await guards.requireAssessment(ORG_A, '500')).id, 500);
+  assert.equal((await guards.requireAssessment(ORG_B, 570)).id, 570);
+  await assert.rejects(guards.requireAssessment(ORG_A, 570), notFound('Assessment'));
+  await assert.rejects(guards.requireAssessment(ORG_B, 500), notFound('Assessment'));
+  await assert.rejects(guards.requireAssessment(ORG_A, 99999), notFound('Assessment'));
+  await assert.rejects(guards.requireAssessment(ORG_A, 'abc'), badRequest);
+});
+
+test('a recorded score is found only when its enrolment and its assessment are both the caller\'s', async () => {
+  const guards = createOrgGuards(standInClient());
+  const scoreNotFound = (error) => error.statusCode === 404 && error.message === 'Score record not found';
+  assert.equal((await guards.requireScore(ORG_A, 600)).id, 600);
+  assert.equal((await guards.requireScore(ORG_B, 670)).id, 670);
+  // A's enrolment scored on an assessment of B's course, and the reverse:
+  // such a score is reached by neither organization.
+  for (const crossing of [601, 671]) {
+    await assert.rejects(guards.requireScore(ORG_A, crossing), scoreNotFound);
+    await assert.rejects(guards.requireScore(ORG_B, crossing), scoreNotFound);
+  }
+  await assert.rejects(guards.requireScore(ORG_A, 670), scoreNotFound);
+  await assert.rejects(guards.requireScore(ORG_B, 600), scoreNotFound);
+  await assert.rejects(guards.requireScore(ORG_A, 99999), scoreNotFound);
+});
+
+test('the new guards take the organization from the caller\'s context too', async () => {
+  const client = standInClient();
+  const guards = createOrgGuards(client);
+  await guards.requireAssessment(ORG_A, 500, { where: { id: 570 }, select: { id: true } });
+  await guards.requireScore(ORG_A, 600, { where: { id: 670 } });
+  assert.deepEqual(client.seen.map((call) => call.query.where), [
+    { id: 500, course: { sub_organizationId: { in: [1, 2] } } },
+    {
+      id: 600,
+      participant: { project: { sub_organizationId: { in: [1, 2] } } },
+      courseAssessment: { course: { sub_organizationId: { in: [1, 2] } } }
+    }
+  ]);
+  assert.deepEqual(client.seen[0].query.select, { id: true });
+});
+
+test('a module named with an event must be a module of the course that event delivers', async () => {
+  const client = standInClient();
+  const guards = createOrgGuards(client);
+  const eventOnCourseA = { id: 100, courseId: 400 };
+  assert.equal((await guards.requireModuleOfEvent(eventOnCourseA, '800')).id, 800);
+  // A module of another course, a module that does not exist, an event with no course: not found.
+  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 870), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 99999), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent({ id: 110, courseId: null }, 800), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent({ id: 110 }, 800), notFound('Module'));
+  await assert.rejects(guards.requireModuleOfEvent(eventOnCourseA, 'abc'), badRequest);
+  // The course always comes from the event record, never from the caller's options.
+  await guards.requireModuleOfEvent(eventOnCourseA, 800, { where: { courseId: 470 }, select: { id: true } });
+  assert.deepEqual(client.seen.at(-1).query, { where: { id: 800, courseId: 400 }, select: { id: true } });
 });
