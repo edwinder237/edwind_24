@@ -46,19 +46,36 @@ function validateSubOrganization(orgContext, subOrganizationId) {
 }
 
 /**
+ * The field that holds a model's sub-organisation. Most models use
+ * sub_organizationId; participants use sub_organization.
+ */
+const OWNER_FIELDS = {
+  participants: 'sub_organization',
+};
+
+/**
+ * @param {string} model - Prisma model name
+ * @returns {string} The model's sub-organisation field
+ */
+export function ownerFieldOf(model) {
+  return OWNER_FIELDS[model] || 'sub_organizationId';
+}
+
+/**
  * Add sub-organization filter to where clause
  * @param {Object} orgContext - Organization context
  * @param {Object} where - Original where clause
+ * @param {string} [model] - Prisma model name, for its owner field
  * @returns {Object} Where clause with sub-org filter
  */
-function addSubOrgFilter(orgContext, where = {}) {
+function addSubOrgFilter(orgContext, where = {}, model) {
   if (!orgContext || !orgContext.subOrganizationIds) {
     return where;
   }
 
   return {
     ...where,
-    sub_organizationId: {
+    [ownerFieldOf(model)]: {
       in: orgContext.subOrganizationIds
     }
   };
@@ -78,7 +95,7 @@ export async function scopedFindMany(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, where, model);
 
   return await prisma[model].findMany({
     where: scopedWhere,
@@ -100,19 +117,30 @@ export async function scopedFindUnique(orgContext, model, options = {}) {
     throw new ValidationError('Organization context is required');
   }
 
-  const record = await prisma[model].findUnique(options);
+  // Read the owner field even when the caller selects only some fields
+  const ownerField = ownerFieldOf(model);
+  const addOwner = Boolean(options.select) && !options.select[ownerField];
+  const query = addOwner ? { ...options, select: { ...options.select, [ownerField]: true } } : options;
+
+  const record = await prisma[model].findUnique(query);
 
   // Record doesn't exist
   if (!record) {
     return null;
   }
 
-  // Check if record belongs to accessible sub-organizations
-  if (record.sub_organizationId && !orgContext.subOrganizationIds.includes(record.sub_organizationId)) {
-    // Return null to hide existence (404 semantics)
+  // The record must belong to an accessible sub-organization. A record whose
+  // owner field is missing is refused too (404 semantics hide its existence).
+  const owner = record[ownerField];
+  const subOrganizationIds = Array.isArray(orgContext.subOrganizationIds) ? orgContext.subOrganizationIds : [];
+  if (!Number.isInteger(owner) || !subOrganizationIds.includes(owner)) {
     return null;
   }
 
+  if (addOwner) {
+    const { [ownerField]: _owner, ...requested } = record;
+    return requested;
+  }
   return record;
 }
 
@@ -130,7 +158,7 @@ export async function scopedFindFirst(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, where, model);
 
   return await prisma[model].findFirst({
     where: scopedWhere,
@@ -152,7 +180,7 @@ export async function scopedCount(orgContext, model, options = {}) {
 
   const { where } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, where, model);
 
   return await prisma[model].count({
     where: scopedWhere
@@ -173,15 +201,16 @@ export async function scopedCreate(orgContext, model, data) {
     throw new ValidationError('Organization context is required');
   }
 
-  // Validate sub_organizationId if provided
-  if (data.sub_organizationId) {
-    validateSubOrganization(orgContext, data.sub_organizationId);
+  // Validate the sub-organization if provided
+  const ownerField = ownerFieldOf(model);
+  if (data[ownerField]) {
+    validateSubOrganization(orgContext, data[ownerField]);
   } else {
     // Default to first sub-org if not specified
     if (orgContext.subOrganizationIds.length === 0) {
       throw new ValidationError('No sub-organizations available');
     }
-    data.sub_organizationId = orgContext.subOrganizationIds[0];
+    data[ownerField] = orgContext.subOrganizationIds[0];
   }
 
   return await prisma[model].create({
@@ -231,9 +260,10 @@ export async function scopedUpdate(orgContext, model, whereOrOptions, data) {
     throw new NotFoundError(`${model} not found`);
   }
 
-  // If updating sub_organizationId, validate new value
-  if (updateData.sub_organizationId && updateData.sub_organizationId !== existing.sub_organizationId) {
-    validateSubOrganization(orgContext, updateData.sub_organizationId);
+  // If moving the record to another sub-organization, validate the new value
+  const ownerField = ownerFieldOf(model);
+  if (updateData[ownerField] !== undefined && updateData[ownerField] !== existing[ownerField]) {
+    validateSubOrganization(orgContext, updateData[ownerField]);
   }
 
   // Build update options
@@ -258,7 +288,7 @@ export async function scopedUpdateMany(orgContext, model, where, data) {
     throw new ValidationError('Organization context is required');
   }
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, where, model);
 
   return await prisma[model].updateMany({
     where: scopedWhere,
@@ -306,7 +336,7 @@ export async function scopedDeleteMany(orgContext, model, where) {
     throw new ValidationError('Organization context is required');
   }
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, where, model);
 
   return await prisma[model].deleteMany({
     where: scopedWhere
@@ -327,7 +357,7 @@ export async function scopedAggregate(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, where, model);
 
   return await prisma[model].aggregate({
     where: scopedWhere,
@@ -349,7 +379,7 @@ export async function scopedGroupBy(orgContext, model, options = {}) {
 
   const { where, ...rest } = options;
 
-  const scopedWhere = addSubOrgFilter(orgContext, where);
+  const scopedWhere = addSubOrgFilter(orgContext, where, model);
 
   return await prisma[model].groupBy({
     where: scopedWhere,
