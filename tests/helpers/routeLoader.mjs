@@ -8,6 +8,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+const HOISTED_STORE = new URL('../../node_modules/.pnpm/node_modules/', import.meta.url).href;
 const STUB_HANDLER = new URL('./stubCreateHandler.mjs', import.meta.url).href;
 
 export async function resolve(specifier, context, nextResolve) {
@@ -24,5 +25,12 @@ export async function resolve(specifier, context, nextResolve) {
       }
     }
   }
-  return nextResolve(specifier, context);
+  try {
+    return await nextResolve(specifier, context);
+  } catch (error) {
+    // A few packages reach the app only through pnpm's hoisted store, which the
+    // bundler searches and Node does not; look there before giving up.
+    if (error?.code !== 'ERR_MODULE_NOT_FOUND' || /^[./]/.test(specifier) || specifier.startsWith('node:')) throw error;
+    return nextResolve(specifier, { ...context, parentURL: HOISTED_STORE });
+  }
 }

@@ -7,6 +7,7 @@ import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { toAssignableRole } from '../../../lib/auth/assignableRoles';
 import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
+import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
 
 let workos;
 const getWorkOS = () => {
@@ -19,6 +20,12 @@ const getWorkOS = () => {
 export default createHandler({
   scope: 'public',
   POST: async (req, res) => {
+    // New sign-ups paused: answer before reading or creating anything
+    if (NEW_SIGNUPS_PAUSED) {
+      res.setHeader('Retry-After', '3600');
+      return res.status(503).json({ success: false, paused: true, error: SIGNUPS_PAUSED_MESSAGE });
+    }
+
     const {
       firstName,
       lastName,
