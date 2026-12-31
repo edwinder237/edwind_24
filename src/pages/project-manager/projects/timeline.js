@@ -429,7 +429,7 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
   return (
     <FeatureGate featureKey="timeline" pageTitle="Projects Timeline">
     <Page title="Projects Timeline">
-      <ExampleNotice />
+      <ExampleNotice>Projects you add here are not kept.</ExampleNotice>
       <Stack spacing={3}>
         {/* Header Section */}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
