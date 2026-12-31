@@ -40,6 +40,7 @@ import { asyncHandler, setFailureLogger } from '../errors/index.js';
 import { logFailure } from '../errors/errorLog.js';
 import { withVerifiedIdentity } from '../auth/sessionIdentity.js';
 import { createScopedDb } from './scopedDb.js';
+import { withOneErrorShape } from './errorShape.js';
 
 // Failures are logged with their facts only (route pattern, kind, code), never their message
 setFailureLogger(logFailure);
@@ -135,6 +136,9 @@ export function createHandler(options) {
     default:
       throw new Error(`createHandler: unknown scope "${scope}"`);
   }
+
+  // Every no, also one from the scope checks above, goes out in the one shape of errorShape.js
+  wrapped = withOneErrorShape(wrapped);
 
   // Verify the caller's session first, for every scope, so that the scope
   // checks and the route code only ever see a verified identity.
