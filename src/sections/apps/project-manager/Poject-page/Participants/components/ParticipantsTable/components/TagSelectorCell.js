@@ -9,6 +9,7 @@ import {
   createFilterOptions,
 } from '@mui/material';
 import { useSelector, useDispatch } from 'store';
+import useProjectId from 'hooks/useProjectId';
 import { selectAllParticipants } from 'store/entities/participantsSlice';
 import { participantCommands } from 'store/commands';
 import { Add } from '@mui/icons-material';
@@ -19,7 +20,7 @@ const TagSelectorCell = ({ value, row }) => {
   const [open, setOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
   const dispatch = useDispatch();
-  const projectId = useSelector(state => state.projectSettings?.projectId);
+  const projectId = useProjectId();
   const participants = useSelector(selectAllParticipants);
   const inputRef = useRef(null);
 

@@ -26,6 +26,7 @@ import {
   eventRemoved
 } from '../entities/eventsSlice';
 import { needsAnalysisReceived } from '../entities/needsAnalysisSlice';
+import { isProjectOnScreen } from '../projectOnScreen';
 
 /**
  * RTK Query API for Project Management
@@ -95,9 +96,10 @@ export const projectApi = createApi({
         throw new Error(response.error || 'Failed to fetch project agenda');
       },
       // Normalize entities on successful query
-      async onQueryStarted(projectId, { dispatch, queryFulfilled }) {
+      async onQueryStarted(projectId, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
+          if (!isProjectOnScreen(getState(), projectId)) return;
 
           // Sync to Redux agenda store for components that still read from there
           if (data) {
@@ -179,10 +181,10 @@ export const projectApi = createApi({
         }
         throw new Error(response.error || 'Failed to fetch project settings');
       },
-      async onQueryStarted(projectId, { dispatch, queryFulfilled }) {
+      async onQueryStarted(projectId, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
-          if (data) {
+          if (data && isProjectOnScreen(getState(), projectId)) {
             // Sync to Redux store for components that still read from there
             dispatch(setSettingsData({ data }));
           }
@@ -209,7 +211,7 @@ export const projectApi = createApi({
         'Event' // Events may be affected by schedule changes
       ],
       // Optimistic update for immediate UI feedback
-      async onQueryStarted({ projectId, ...settings }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ projectId, ...settings }, { dispatch, queryFulfilled, getState }) {
         const patchResult = dispatch(
           projectApi.util.updateQueryData('getProjectSettings', projectId, (draft) => {
             // Update the settings in cache optimistically
@@ -223,7 +225,7 @@ export const projectApi = createApi({
           const { data } = await queryFulfilled;
 
           // Sync to Redux store for components that still read from there
-          if (data?.settings) {
+          if (data?.settings && isProjectOnScreen(getState(), projectId)) {
             dispatch(setSettingsData({ data: { settings: data.settings } }));
           }
 
@@ -265,9 +267,10 @@ export const projectApi = createApi({
         return Array.isArray(response) ? response : [];
       },
       // Normalize participants into entity store on successful query
-      async onQueryStarted(projectId, { dispatch, queryFulfilled }) {
+      async onQueryStarted(projectId, { dispatch, queryFulfilled, getState }) {
         try {
           const { data: participants } = await queryFulfilled;
+          if (!isProjectOnScreen(getState(), projectId)) return;
 
           // Filter out invalid entries (where participant is null/undefined)
           const validParticipants = participants?.filter(p => p && p.participant) || [];
@@ -342,9 +345,10 @@ export const projectApi = createApi({
         return Array.isArray(response) ? response : [];
       },
       // Normalize groups into entity store on successful query
-      async onQueryStarted(projectId, { dispatch, queryFulfilled }) {
+      async onQueryStarted(projectId, { dispatch, queryFulfilled, getState }) {
         try {
           const { data: groups } = await queryFulfilled;
+          if (!isProjectOnScreen(getState(), projectId)) return;
 
           // Filter out invalid entries
           const validGroups = groups?.filter(g => g && g.id) || [];
@@ -540,9 +544,10 @@ export const projectApi = createApi({
         'ProjectAgenda',
         'Event' // Cascade invalidation
       ],
-      async onQueryStarted(args, { dispatch, queryFulfilled }) {
+      async onQueryStarted(args, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
+          if (!getState().groups.entities[args.toGroupId ?? args.fromGroupId]) return; // Another project is on screen by now
 
           // Update groups in normalized store
           if (args.fromGroupId) {
@@ -586,9 +591,10 @@ export const projectApi = createApi({
         'ProjectAgenda',
         'Event' // Cascade invalidation
       ],
-      async onQueryStarted({ groupId, participantId, projectId }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
+          if (!getState().groups.entities[groupId]) return; // Another project is on screen by now
 
           // Update normalized entities
           if (data?.participant) {
@@ -630,9 +636,10 @@ export const projectApi = createApi({
         'ProjectAgenda',
         'Event' // Cascade invalidation
       ],
-      async onQueryStarted({ groupId, participantId, projectId }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
+          if (!getState().groups.entities[groupId]) return; // Another project is on screen by now
 
           // Update normalized entities
           dispatch(groupsUpserted([{
@@ -723,12 +730,12 @@ export const projectApi = createApi({
         { type: 'ProjectAgenda', id: projectId }
         // Note: Can't invalidate specific Event ID here since it's created server-side
       ],
-      onQueryStarted: async ({ eventData }, { dispatch, queryFulfilled }) => {
+      onQueryStarted: async ({ projectId }, { dispatch, queryFulfilled, getState }) => {
         try {
           const { data } = await queryFulfilled;
 
           // Add event to normalized store
-          if (data?.event) {
+          if (data?.event && isProjectOnScreen(getState(), projectId)) {
             dispatch(eventAdded(data.event));
           }
 
@@ -817,12 +824,12 @@ export const projectApi = createApi({
         'ProjectAgenda',
         'Event'
       ],
-      onQueryStarted: async (_, { dispatch, queryFulfilled }) => {
+      onQueryStarted: async ({ projectId }, { dispatch, queryFulfilled, getState }) => {
         try {
           const { data } = await queryFulfilled;
 
           // Add multiple events to normalized store
-          if (data?.events && data.events.length > 0) {
+          if (data?.events && data.events.length > 0 && isProjectOnScreen(getState(), projectId)) {
             dispatch(eventsUpserted(data.events));
           }
 
@@ -854,7 +861,7 @@ export const projectApi = createApi({
           const { data } = await queryFulfilled;
 
           // Add group to normalized store
-          if (data?.group) {
+          if (data?.group && isProjectOnScreen(getState(), projectId)) {
             dispatch(groupAdded(data.group));
           }
 
@@ -955,9 +962,10 @@ export const projectApi = createApi({
         'ProjectAgenda', // Events may need to show updated expected modules
         'Event'
       ],
-      async onQueryStarted({ groupId, curriculumId }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
+          if (!getState().groups.entities[groupId]) return; // Another project is on screen by now
 
           // Update group in normalized store with new curriculum
           if (data?.curriculum) {
@@ -990,9 +998,10 @@ export const projectApi = createApi({
         'ProjectAgenda',
         'Event'
       ],
-      async onQueryStarted({ groupId, curriculumId }, { dispatch, queryFulfilled }) {
+      async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           await queryFulfilled;
+          if (!getState().groups.entities[groupId]) return; // Another project is on screen by now
 
           // Update group in normalized store
           dispatch(groupsUpserted([{
@@ -1118,7 +1127,7 @@ export const projectApi = createApi({
             // Immediately add participant to normalized entities store for instant UI update
             // Use projectParticipant which is the enrollment record with nested participant data
             // This matches the structure returned by getProjectParticipants
-            if (data.projectParticipant) {
+            if (data.projectParticipant && isProjectOnScreen(getState(), projectId)) {
               dispatch(participantAdded(data.projectParticipant));
 
               // Update metadata count

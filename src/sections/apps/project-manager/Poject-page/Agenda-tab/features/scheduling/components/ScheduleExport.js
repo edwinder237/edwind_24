@@ -48,13 +48,13 @@ import {
 import { format, parseISO } from 'date-fns';
 import { useSelector } from 'store';
 import useUser from 'hooks/useUser';
+import useProjectId from 'hooks/useProjectId';
 import TimezoneSelect from 'components/TimezoneSelect';
 
 const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "Project Schedule" }) => {
   // Get current user for pre-filling email
   const { user } = useUser();
-  // Get projectId and projectInfo from projectSettings store (proper CQRS pattern - same as ParticipantsTable)
-  const projectId = useSelector(state => state.projectSettings?.projectId);
+  const projectId = useProjectId();
   const storeProjectTitle = useSelector(state => state.projectSettings?.projectInfo?.title);
   // Use store title if available, otherwise fall back to prop
   const projectTitle = storeProjectTitle || propProjectTitle;
