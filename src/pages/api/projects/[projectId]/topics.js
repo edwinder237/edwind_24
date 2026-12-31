@@ -2,6 +2,7 @@ import prisma from "../../../../lib/prisma";
 import { createHandler } from '../../../../lib/api/createHandler';
 import { scopedFindFirst } from '../../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../../lib/prisma/tenancy.js';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -57,7 +58,7 @@ export default createHandler({
 
       res.status(200).json(topics);
     } catch (error) {
-      console.error('Error fetching project topics:', error);
+      logFailure('Error fetching project topics:', error, req);
       res.status(500).json({
         success: false,
         error: 'Failed to fetch project topics'
@@ -151,7 +152,7 @@ export default createHandler({
         }
       });
     } catch (error) {
-      console.error('Error creating project topic:', error);
+      logFailure('Error creating project topic:', error, req);
       res.status(500).json({
         success: false,
         error: 'Failed to add topic to project'

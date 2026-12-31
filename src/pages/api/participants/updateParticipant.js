@@ -19,6 +19,7 @@ import {
   readParticipantText,
   withOwnLinks
 } from '../../../lib/participants/toolAccessScope';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 async function updateHandler(req, res) {
   const { orgContext } = req;
@@ -105,7 +106,7 @@ async function updateHandler(req, res) {
       participant: withOwnLinks(updatedParticipant, orgContext.subOrganizationIds)
     });
   } catch (error) {
-    console.error('Error updating participant:', error);
+    logFailure('Error updating participant:', error, req);
 
     if (error.code === 'P2025') {
       throw new NotFoundError('Participant not found');

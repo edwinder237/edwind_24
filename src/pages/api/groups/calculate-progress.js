@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireGroup } from '../../../lib/api/orgGuards.js';
 import { getProgressCache, getCacheDuration } from '../../../utils/progressCache';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // Use shared cache instance
 const progressCache = getProgressCache();
@@ -85,7 +86,7 @@ async function calculateIndividualParticipantProgress(participantId, projectPart
     return progress;
 
   } catch (error) {
-    console.error('Error calculating individual participant progress:', participantId, error);
+    logFailure('Error calculating individual participant progress:', error);
     return 0;
   }
 }
@@ -183,7 +184,7 @@ async function calculateGroupCurriculumProgress(groupId, projectId) {
     return progress;
 
   } catch (error) {
-    console.error('Error calculating curriculum progress for group:', groupId, error);
+    logFailure(`Error calculating curriculum progress for group ${groupId}:`, error);
     return 0;
   }
 }

@@ -24,6 +24,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { withForeignParticipantsReduced } from '../../../lib/participants/toolAccessScope';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -73,7 +74,7 @@ export default createHandler({
 
     res.status(200).json(withForeignParticipantsReduced(projectParticipants, orgContext.subOrganizationIds));
     } catch (error) {
-      console.error('[fetchParticipants] Error:', error);
+      logFailure('[fetchParticipants] Error:', error, req);
       throw error;
     }
   }

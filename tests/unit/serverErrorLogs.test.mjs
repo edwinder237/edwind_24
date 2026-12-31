@@ -28,10 +28,13 @@ const failing = () => async () => { throw failWith; };
 globalThis.prisma = {
   organization_tools: { create: failing(), findFirst: failing(), update: failing() },
   organizations: { findUnique: failing() },
+  projects: { findUnique: async () => ({ id: 31, trainingRecipientId: 3, sub_organizationId: 7 }) },
+  $transaction: async (work) => work({ participants: { findFirst: failing() } }),
 };
 
 const tools = (await import('../../src/pages/api/organization-tools/index.js')).default;
 const { fetchOrganizationLogo, fetchOrganizationDetails } = await import('../../src/lib/email/helpers.js');
+const importCsv = (await import('../../src/pages/api/participants/import-csv.js')).default;
 
 async function capture(run) {
   const lines = [];
@@ -81,4 +84,26 @@ test('a server helper with no request logs the kind and reason only', async () =
     assert.match(log, /"kind":"Error"/);
     assert.match(log, /"route":"unknown"/);
   }
+});
+
+test('importing people: a failed row logs no email and no values', async () => {
+  failWith = new FakeDatabaseError();
+  const res = answer();
+  const req = {
+    method: 'POST',
+    url: '/api/participants/import-csv',
+    query: {},
+    body: { projectId: 31, participants: [{ email: EMAIL, firstName: NAME, lastName: 'Example' }] },
+    orgContext: { userId: 'user_1', organizationId: 'org_1', subOrganizationIds: [7] },
+  };
+  const { log } = await capture(() => importCsv.POST(req, res));
+
+  for (const value of PERSONAL) assert.ok(!log.includes(value), `log must not hold ${value}`);
+  assert.match(log, /Error processing participant/);
+  assert.match(log, /"route":"\/api\/participants\/import-csv"/);
+  assert.match(log, /P2003/);
+
+  // The answer does not change: the row is reported back to the person importing
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.data.errors, [{ email: EMAIL, error: 'This person could not be imported. Check the row and try again.' }]);
 });

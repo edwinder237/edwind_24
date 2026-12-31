@@ -1,5 +1,4 @@
 {
   "src/lib/auth/platformAdmins.js": 1,
-  "src/lib/usage/usageLogger.js": 1,
-  "src/pages/api/projects/training-report-data.js": 1
+  "src/lib/usage/usageLogger.js": 1
 }

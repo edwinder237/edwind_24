@@ -29,6 +29,7 @@ import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { trainingPlanWhere } from '../../../lib/learning/ownLearning';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -412,7 +413,7 @@ export default createHandler({
     return res.status(200).json(settingsData);
 
     } catch (error) {
-      console.error('Error fetching project settings:', error);
+      logFailure('Error fetching project settings:', error, req);
       throw error;
     }
   }

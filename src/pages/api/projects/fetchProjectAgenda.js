@@ -4,6 +4,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -607,7 +608,7 @@ export default createHandler({
     });
 
     } catch (error) {
-      console.error('Error fetching project agenda:', error);
+      logFailure('Error fetching project agenda:', error, req);
       res.status(500).json({
         error: 'Failed to fetch project agenda'
       });

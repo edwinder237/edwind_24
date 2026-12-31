@@ -12,7 +12,7 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 // The handler as the browser would load it: before any logger is registered
 const fresh = await import('../../src/lib/errors/index.js?before-registration');
 const errors = await import('../../src/lib/errors/index.js');
-const { errorFacts, logFailure, routePatternOf } = await import('../../src/lib/errors/errorLog.js');
+const { errorFacts, logFailure, routePatternOf, OWN_REASONS } = await import('../../src/lib/errors/errorLog.js');
 
 const NAME = 'Jane Example-Person';
 const ADDRESS = '12 Sample Street, Testville';
@@ -256,4 +256,35 @@ test('a method made from input is left out', () => {
   assert.equal(errorFacts(new Error('failed'), { ...request(), method: `POST ${EMAIL}` }).method, undefined);
   assert.equal(errorFacts(new Error('failed'), { ...request(), method: 'post' }).method, undefined);
   assert.equal(errorFacts(new Error('failed'), request()).method, 'POST');
+});
+
+test('Stripe\'s request id and decline code are logged when they fit; nothing else of Stripe\'s', () => {
+  // Shaped like Stripe's card error: its message and raw reply can name the customer
+  const declined = Object.assign(new Error(`Your card was declined, ${NAME}`), {
+    type: 'StripeCardError', code: 'card_declined', statusCode: 402,
+    requestId: 'req_AbC123xyz', decline_code: 'insufficient_funds',
+    raw: { message: `Card of ${NAME}`, billing_details: { address: ADDRESS } },
+  });
+  const facts = errorFacts(declined, request());
+  assert.equal(facts.requestId, 'req_AbC123xyz');
+  assert.equal(facts.declineCode, 'insufficient_funds');
+  assert.equal(facts.reason, 'card_declined');
+  assert.equal(facts.status, 402);
+  for (const value of PERSONAL) assert.ok(!JSON.stringify(facts).includes(value), `facts must not hold ${value}`);
+
+  for (const requestId of [`req_${NAME}`, `req_${'a'.repeat(41)}`, 'request_123', EMAIL, 42]) {
+    assert.equal(errorFacts(Object.assign(new Error('x'), { requestId }), request()).requestId, undefined, String(requestId));
+  }
+  for (const declineCode of [NAME, 'Insufficient', 'a'.repeat(41), 'do-not-honor', 7]) {
+    assert.equal(errorFacts(Object.assign(new Error('x'), { decline_code: declineCode }), request()).declineCode, undefined, String(declineCode));
+  }
+});
+
+test('our own fixed reasons are logged; any other reason is not', () => {
+  for (const reason of OWN_REASONS) {
+    assert.equal(errorFacts(Object.assign(new Error(reason), { reason }), request()).detail, reason);
+  }
+  for (const reason of [NAME, 'row_changed', `row_changed_meanwhile ${EMAIL}`, { toString: () => 'row_changed_meanwhile' }]) {
+    assert.equal(errorFacts(Object.assign(new Error('x'), { reason }), request()).detail, undefined, String(reason));
+  }
 });

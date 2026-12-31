@@ -5,6 +5,7 @@ import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { requireResourceCapacity, checkResourceCapacity } from "../../../lib/features/featureMiddleware";
 import { RESOURCES } from "../../../lib/features/featureAccess";
 import { withVerifiedIdentity } from "../../../lib/auth/sessionIdentity.js";
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 const handler = createHandler({
   scope: 'org',
@@ -210,7 +211,7 @@ const handler = createHandler({
       projectId: createdProject.id
     });
   } catch (error) {
-    console.error(error);
+    logFailure('Error creating project:', error, req);
     res.status(500).json({ error: "Internal Server Error" });
   }
   }

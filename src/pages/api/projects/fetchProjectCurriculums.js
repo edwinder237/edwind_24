@@ -12,6 +12,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -68,7 +69,7 @@ export default createHandler({
 
     res.status(200).json(projectAnswer(projectCurriculums.project_curriculums, ids));
     } catch (error) {
-      console.error('Error fetching project curriculums:', error);
+      logFailure('Error fetching project curriculums:', error, req);
       throw error;
     }
   }

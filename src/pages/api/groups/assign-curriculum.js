@@ -4,6 +4,7 @@ import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireGroup } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -97,7 +98,7 @@ export default createHandler({
         assignment: withoutRecorderIds(assignment)
       });
     } catch (error) {
-      console.error('Error assigning curriculum to group:', error);
+      logFailure('Error assigning curriculum to group:', error, req);
 
       // Handle Prisma-specific errors
       if (error.code === 'P2002') {

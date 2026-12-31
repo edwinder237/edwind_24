@@ -12,6 +12,7 @@ import { calculateCourseDurationFromModules } from '../../../utils/durationCalcu
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -123,7 +124,7 @@ export default createHandler({
     });
 
     } catch (error) {
-      console.error('Error adding curriculum to project:', error);
+      logFailure('Error adding curriculum to project:', error, req);
       throw error;
     }
   }

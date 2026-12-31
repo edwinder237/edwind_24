@@ -1,6 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -145,7 +146,7 @@ async function getParticipantChecklistItems(req, res) {
 
     return res.status(200).json(Object.values(groupedItems));
   } catch (error) {
-    console.error('Error fetching participant checklist items:', error);
+    logFailure('Error fetching participant checklist items:', error, req);
     return res.status(500).json({ 
       message: 'Failed to fetch checklist items'
     });
@@ -317,7 +318,7 @@ async function updateParticipantChecklistProgress(req, res) {
 
     return res.status(200).json({ success: true, progress: progressRecord });
   } catch (error) {
-    console.error('Error updating participant checklist progress:', error);
+    logFailure('Error updating participant checklist progress:', error, req);
     return res.status(500).json({ 
       message: 'Failed to update checklist progress'
     });
