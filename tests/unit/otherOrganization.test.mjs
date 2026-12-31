@@ -543,7 +543,6 @@ function idsLeft(value, normal, ids, path = []) {
   const isLeftOut = Object.keys(normal).some((key) => (normal[key] ?? null) !== null && (value[key] ?? null) === null);
   return Object.entries(value).flatMap(([key, inner]) => (isLeftOut && key !== 'id' && ids.includes(inner) ? [[...path, key].join('.')] : idsLeft(inner, normal[key], ids, [...path, key])));
 }
-
 for (const link of LINKS) {
   const { table, field, target } = link;
   test(`${table}.${field} leads to the other organization: nothing of it is shown`, async () => {
@@ -563,6 +562,53 @@ for (const link of LINKS) {
     }
   });
 }
+
+/** Numbers that differ from the normal answer. A list that left something out is not compared, and neither are ids. */
+function numbersMoved(value, normal, path = []) {
+  const isNumber = (one) => typeof one === 'number' || /^\d+(\.\d+)?$/.test(one);
+  if (isNumber(value) && isNumber(normal)) return value === normal || /(^id|Ids?)$/.test(path.at(-1)) ? [] : [`${path.join('.')}: ${normal} -> ${value}`];
+  if (!value || typeof value !== 'object' || !normal || typeof normal !== 'object') return [];
+  if (Array.isArray(value) && value.length !== normal.length) return [];
+  return Object.entries(value).flatMap(([key, inner]) => numbersMoved(inner, normal[key], [...path, key]));
+}
+
+// These links lead from a record to one other record, which is not shown when it is another organization's.
+// That is all that changes: whatever is counted or calculated is the same as with an own record there
+// (one that no request asks about, because a course counts only its own events).
+const SINGLE = ['events.courseId', 'events.supportActivityId', 'events.roomId', 'projects.trainingRecipientId', 'participants.roleId', 'participants.trainingRecipientId',
+  'project_participants.trainingRecipientId', 'course_checklist_items.moduleId', 'curriculum_surveys.triggerCourseId', 'course_participant_roles.roleId', 'module_participant_roles.roleId'];
+const UNASKED = 1999;
+/** Lists of roles and clients, and of the events of a client: these count or choose by the link itself */
+const BY_THE_LINK = ['GET participant-roles/index', 'GET training-recipients/fetchAll', 'GET events/fetchBySubOrganization'];
+/** Somebody was at every event, so that the percentages are not all 0 */
+const attended = (rows) => { rows.event_attendees = ownRows('events', rows).map(({ id }, i) => ({ id: 1960 + i, eventsId: id, enrolleeId: 1401, attendance_status: 'present' })); return rows; };
+for (const name of SINGLE) {
+  const [table, field] = name.split('.');
+  test(`${name} leads to the other organization: no number changes`, async () => {
+    const [, other] = linksOf(table).find(([key]) => key === field);
+    const leadingTo = (id) => (rows) => {
+      rows[other].push({ ...ownRows(other, rows)[0], id: UNASKED });
+      for (const row of ownRows(table, rows)) row[field] = id;
+      return rows;
+    };
+    const requests = [...await readTables()].filter(([request, read]) => read.has(table) && !(BY_THE_LINK.includes(request) && !table.startsWith('event'))).map(([request]) => request);
+    assert.ok(requests.length > 0);
+    const moved = {};
+    for (const request of requests) {
+      const ask = (id) => send(request, requestOf(REQUESTS[request]), undefined, (rows) => attended(leadingTo(id)(rows)))
+        // It adds somebody to an event who is there already
+        .catch(() => send(request, requestOf(REQUESTS[request]), undefined, leadingTo(id)));
+      const [own, foreign] = (await Promise.all([UNASKED, FOREIGN[other][0].id].map(ask))).map(({ text }) => readJson(text));
+      const numbers = numbersMoved(foreign, own);
+      if (numbers.length > 0) moved[request] = numbers;
+    }
+    assert.deepEqual(moved, {}, 'calculate first, then leave out what is not shown');
+  });
+}
+test('the percentages these tests compare are not 0', async () => {
+  const { data } = readJson((await send('POST projects/fetchProjectDashboard', requestOf(REQUESTS['POST projects/fetchProjectDashboard']), undefined, attended)).text);
+  assert.ok(data.metrics.overallCompletion.breakdown.learning > 0 && data.metrics.overallCompletion.breakdown.attendance > 0);
+});
 
 // The other side of the same rule: what the own links lead to stays in the answers
 const PERSON = ['Own role', 'Own recipient'];
@@ -622,28 +668,54 @@ test('a person who comes back to a project: a group of another organization is n
 });
 
 // A form sends a link back as it was shown: empty, when it leads to another organization. The stored
-// link then stays. An own one can be emptied, and another kind of event empties both.
-for (const [name, table, id, links, values] of [
-  ['POST calendar/db-update-event', 'events', 1951, { courseId: 1701, supportActivityId: 1811, roomId: 1851 }, (empty) => ({ eventId: 1951, event: { title: 'X', eventType: 'course', ...empty } })],
-  ['PUT courses/checklist-items', 'course_checklist_items', 1751, { moduleId: 1711 }, (empty) => ({ id: '1751', title: 'X', ...empty })],
-  ['PUT projects/updateProject', 'projects', 1301, { trainingRecipientId: 1101 }, (empty) => ({ id: 1301, title: 'X', ...empty })],
-]) {
+// link then stays. An own one can be emptied.
+const COURSE = { courseId: 1701, supportActivityId: 1811 };
+const ROOM = { roomId: 1851 };
+const FORMS = {
+  'POST calendar/db-update-event': ['events', 1951, { ...COURSE, ...ROOM }, (sent) => ({ eventId: 1951, event: { title: 'X', ...sent } })],
+  'PUT courses/checklist-items': ['course_checklist_items', 1751, { moduleId: 1711 }, (sent) => ({ id: '1751', title: 'X', ...sent })],
+  'PUT projects/updateProject': ['projects', 1301, { trainingRecipientId: 1101 }, (sent) => ({ id: 1301, title: 'X', ...sent })],
+};
+/** Sends the form with its links empty; returns the links that are stored afterwards */
+async function saveEmpty(name, { value = null, isForeignLink, saved = {}, sent = {} }) {
+  const [table, id, links, request] = FORMS[name];
+  const stored = Object.fromEntries(Object.entries(links).map(([field, own]) => [field, isForeignLink ? twinOf(own) : own]));
+  const empty = Object.fromEntries(Object.keys(links).map((field) => [field, value]));
+  const { status, text, after } = await send(name, request({ ...empty, ...sent }), undefined, (rows) => { Object.assign(rows[table].find((row) => row.id === id), stored, saved); return rows; });
+  assert.equal(status, 200, text);
+  assert.deepEqual(shown(text, {}), []);
+  const row = after[table].find((one) => one.id === id);
+  return { stored, now: Object.fromEntries(Object.keys(links).map((field) => [field, row[field] ?? null])) };
+}
+const emptied = (links) => Object.fromEntries(Object.keys(links).map((field) => [field, null]));
+for (const name of Object.keys(FORMS)) {
   test(`${name}: an empty link clears an own one, never one that was not shown`, async () => {
-    for (const value of [null, '']) for (const [isForeignLink, kind] of [[true, 'course'], [false, 'course'], ...(table === 'events' ? [[true, 'other']] : [])]) {
-      const stored = Object.fromEntries(Object.entries(links).map(([field, own]) => [field, isForeignLink ? twinOf(own) : own]));
-      const empty = Object.fromEntries(Object.keys(links).map((field) => [field, value]));
-      const { status, text, after } = await send(name, values(empty), undefined, (rows) => {
-        Object.assign(rows[table].find((row) => row.id === id), stored, table === 'events' && { eventType: kind });
-        return rows;
-      });
-      assert.equal(status, 200, text);
-      const row = after[table].find((one) => one.id === id);
-      const isKept = isForeignLink && kind === 'course';
-      for (const field of Object.keys(links)) assert.equal(row[field] ?? null, isKept ? stored[field] : null, `${field} sent as ${JSON.stringify(value)}, stored ${stored[field]}, ${kind}`);
-      assert.deepEqual(shown(text, {}), []);
+    for (const value of [null, '']) {
+      const hidden = await saveEmpty(name, { value, isForeignLink: true });
+      assert.deepEqual(hidden.now, hidden.stored, `sent as ${JSON.stringify(value)}`);
+      const own = await saveEmpty(name, { value, isForeignLink: false });
+      assert.deepEqual(own.now, emptied(own.stored), `an own one, sent as ${JSON.stringify(value)}`);
     }
   });
 }
+
+test('an event: a link that is not shown is cleared only by a change that is about it', async () => {
+  const COURSE_EVENT = { eventType: 'course', deliveryMode: 'in_person' };
+  for (const [what, saved, sent, cleared] of [
+    ['nothing else changes', COURSE_EVENT, COURSE_EVENT, {}],
+    ['another kind of event', COURSE_EVENT, { eventType: 'other', deliveryMode: 'in_person' }, COURSE],
+    ['it becomes remote', COURSE_EVENT, { eventType: 'course', deliveryMode: 'remote' }, ROOM],
+    ['both', COURSE_EVENT, { eventType: 'other', deliveryMode: 'remote' }, { ...COURSE, ...ROOM }],
+    ['it is no longer remote', { eventType: 'course', deliveryMode: 'remote' }, COURSE_EVENT, {}],
+    ['it was remote already', { eventType: 'course', deliveryMode: 'remote' }, { deliveryMode: 'remote' }, {}],
+    ['no kind is stored, which a form shows as other', { eventType: null, deliveryMode: null }, { eventType: 'other', deliveryMode: 'in_person' }, {}],
+    ['no kind is stored, and it gets one', { eventType: null }, { eventType: 'supportActivity' }, COURSE],
+    ['the kind is not sent', COURSE_EVENT, { eventType: undefined, start: '2030-01-01T09:00:00Z' }, {}],
+  ]) {
+    const { stored, now } = await saveEmpty('POST calendar/db-update-event', { isForeignLink: true, saved, sent });
+    assert.deepEqual(now, { ...stored, ...emptied(cleared) }, what);
+  }
+});
 
 test('the counts of a version are of the own organization; any progress locks it', async () => {
   for (const [enrolments, expected] of [[[], [0, false]], [[1401], [1, true]], [[twinOf(1401)], [0, true]], [[1401, twinOf(1401)], [1, true]]]) {

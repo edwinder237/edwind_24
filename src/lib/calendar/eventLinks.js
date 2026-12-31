@@ -106,12 +106,18 @@ export async function verifyEventLinks(db, subOrganizationIds, links) {
  * @param {number[]} subOrganizationIds - From the org context
  * @param {Object} links - From readEventLinks
  * @param {Object} saved - The event as it is stored
+ * @param {Object} [event] - The other fields sent. Another kind of event clears its course and support
+ *   activity on purpose, and an event that becomes remote its room, as the form does; also hidden ones.
  * @returns {Promise<Object>}
  */
-export async function withoutHiddenLinks(db, subOrganizationIds, links, saved) {
+export async function withoutHiddenLinks(db, subOrganizationIds, links, saved, event = {}) {
+  // An event without a stored kind is shown, and sent back, as "other"
+  const isOtherKind = (event.eventType ?? saved.eventType ?? 'other') !== (saved.eventType ?? 'other');
+  const becomesRemote = event.deliveryMode === 'remote' && saved.deliveryMode !== 'remote';
+  const cleared = { courseId: isOtherKind, supportActivityId: isOtherKind, roomId: becomesRemote };
   const changed = { ...links };
   for (const [key, id] of Object.entries(links)) {
-    if (id === null && saved[key] && !(await LINKS[key].find(db, saved[key], subOrganizationIds))) delete changed[key];
+    if (id === null && !cleared[key] && saved[key] && !(await LINKS[key].find(db, saved[key], subOrganizationIds))) delete changed[key];
   }
   return changed;
 }

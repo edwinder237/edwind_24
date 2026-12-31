@@ -39,10 +39,7 @@ export default createHandler({
     }
 
     // The course, support activity and room must be the organisation's own
-    // Another kind of event, or another place, clears its links; otherwise a link that isn't shown stays
-    const isSameKind = ['eventType', 'deliveryMode'].every((field) => (event[field] ?? existingEvent[field]) === existingEvent[field]);
-    const sentLinks = readEventLinks(event);
-    const links = isSameKind ? await withoutHiddenLinks(prisma, req.orgContext.subOrganizationIds, sentLinks, existingEvent) : sentLinks;
+    const links = await withoutHiddenLinks(prisma, req.orgContext.subOrganizationIds, readEventLinks(event), existingEvent, event);
     await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
 
     // The instructor must be the organisation's own; groups must be this event's project's
