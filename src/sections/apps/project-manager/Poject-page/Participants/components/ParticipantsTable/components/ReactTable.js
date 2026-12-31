@@ -410,7 +410,9 @@ const ReactTable = ({
           }
         };
 
-        const handleDelete = () => {
+        const handleDelete = (event) => {
+          // The click must not tick or untick the row as well
+          event.stopPropagation();
           const participantId = row.original?.id;
           if (participantId && onRemove) {
             onRemove(participantId);

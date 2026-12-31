@@ -8,7 +8,6 @@ import { syncProjectInfoToStores } from "../../services";
 const dataRoutes = {
   fetchSingleProject: "/api/projects/fetchSingleProject",
   fetchProjects: "/api/projects/fetchProjects",
-  addProject: "/api/projects/addProject",
   updateProject: "/api/projects/updateProject",
   removeProject: "/api/projects/removeProject",
   fetchProjectCurriculums: "/api/projects/fetchProjectCurriculums",
@@ -65,9 +64,6 @@ const slice = createSlice({
         state.error = 'Invalid projects data received';
         state.projects = [];
       }
-    },
-    addProjectSuccess(state, action) {
-      state.projects = action.payload.Projects;
     },
     updateProjectSuccess(state, action) {
       const updatedProject = action.payload;
@@ -211,14 +207,9 @@ export function getSingleProject(id) {
   };
 }
 
-export function addProject(newProject, Projects, isAdding) {
+export function addProject(newProject, isAdding) {
   return async () => {
     try {
-      const response = await axios.post(dataRoutes.addProject, {
-        newProject,
-        Projects,
-      });
-      await dispatch(slice.actions.addProjectSuccess(response.data));
       const serverResponse = await axios.post(
         "/api/projects/db-create-project",
         {
