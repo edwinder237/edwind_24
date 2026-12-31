@@ -1,5 +1,6 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
+import { onDatabaseClock } from '../../../../../lib/prisma/databaseClock.js';
 import { CHANGED_MEANWHILE, LAST_ADMIN, isOneOf, lowerRoleOf } from '../../../../../lib/organization/organizationPeople.js';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole, isPlatformOwnerRole } from '../../../../../lib/auth/assignableRoles';
 import { findMembershipForOrganization, anyMembershipIsPlatformOwner } from '../../../../../lib/auth/workosMemberships';
@@ -95,9 +96,8 @@ export default createHandler({
     }
 
     // A role that may do less counts here first, as somebody who is switched off. More comes from the service first
-    const lowered = isAdmin(newRole) ? { putBack: async () => true } : await lowerRoleOf(prisma, targetUser.id, organizationId, newRole);
+    const lowered = isAdmin(newRole) ? { putBack: async () => true, confirm: async () => {} } : await lowerRoleOf(prisma, targetUser.id, organizationId, newRole);
     if (!lowered) return res.status(409).json({ error: LAST_ADMIN });
-    const askedAt = new Date();
     let isLowered = false;
     try {
       await workosInstance.userManagement.updateOrganizationMembership(membershipToUpdate.id, { roleSlug: newRole });
@@ -110,6 +110,7 @@ export default createHandler({
           roleThere = await currentRole(workosInstance, membershipToUpdate.id);
         } catch (error) {
           logFailure('The role could not be looked up after a change that failed:', error, req);
+          await lowered.confirm();
           return res.status(500).json({ error: UNCLEAR });
         }
         isLowered = roleThere === null || lowerRole(roleThere, newRole) === roleThere;
@@ -120,11 +121,14 @@ export default createHandler({
         });
       }
     }
-    if (isAdmin(newRole)) {
-      // Unless somebody gave them another role meanwhile
+    await lowered.confirm();
+    const before = targetUser.organization_memberships.find((one) => one.organizationId === organizationId);
+    if (isAdmin(newRole) && before) {
+      // Unless somebody gave them another role meanwhile: that moves the time, once before the service is asked and once after
+      const now = await onDatabaseClock(prisma);
       await prisma.organization_memberships.updateMany({
-        where: { userId: targetUser.id, organizationId, cached_at: { lte: askedAt } },
-        data: { workos_role: newRole, cached_at: new Date() }
+        where: { id: before.id, cached_at: before.cached_at },
+        data: { workos_role: newRole, cached_at: now, updatedAt: now }
       });
     }
 

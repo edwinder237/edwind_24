@@ -28,6 +28,7 @@ import {
   recordProgress,
   releaseClaim,
 } from './onboardingClaim.js';
+import { onDatabaseClock } from '../prisma/databaseClock.js';
 import { changeOrganization } from '../organization/changeOrganization.js';
 import { createStartingSubscription } from './onboardingFinish.js';
 
@@ -321,6 +322,7 @@ async function runSteps({ db, workos, user, workosUserId, input, reason, buildCl
     throw new ProviderUnavailableError();
   }
   await step();
+  const [cached_at, updatedAt] = [await onDatabaseClock(db, now), await onDatabaseClock(db)];
   await db.organization_memberships.upsert({
     where: { userId_organizationId: { userId: user.id, organizationId: organization.id } },
     create: {
@@ -329,9 +331,10 @@ async function runSteps({ db, workos, user, workosUserId, input, reason, buildCl
       organizationId: organization.id,
       workos_role: membership.role?.slug || 'admin',
       status: 'active',
-      cached_at: new Date(now),
+      cached_at,
+      updatedAt,
     },
-    update: { workos_membership_id: membership.id, workos_role: membership.role?.slug || 'admin', status: 'active', cached_at: new Date(now) },
+    update: { workos_membership_id: membership.id, workos_role: membership.role?.slug || 'admin', status: 'active', cached_at, updatedAt },
   });
 
   // 8. Claims for the new membership

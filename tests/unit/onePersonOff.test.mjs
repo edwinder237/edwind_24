@@ -134,21 +134,24 @@ test('there is a way back in the same place, with the role they had', async () =
 });
 
 test('who is switched on has the role that the sign-in service gives at that moment', async (t) => {
+  let hours = 0;
   const rowHere = () => store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`);
   const isAdminHere = async () => (await call(createHandler({ scope: 'admin', GET: (req, res) => res.status(200).json({}) }), 'sam')).status === 200;
   for (const [was, there, meanwhile, expected] of [
     ['admin', 'member', null, 'member'], ['member', 'admin', null, 'admin'], ['admin', 'admin', null, 'admin'],
     ['admin', 'admin', 'member', 'member'], // given here while the service was switching them on: that one stays
   ]) {
-    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + (hours += 1) * 60 * 60 * 1000 }); // so the database is asked for its time again
     await people({ sam: { [HERE]: was, [THERE]: 'member' } });
+    store.clock.ahead = 90 * 1000; // the time that is written is the database's
     await change('sam', { isActive: false });
     service.find(({ id }) => id === `m-sam-${HERE}`).role = { slug: there };
     assert.equal(await worksIn('sam', THERE), true, 'what is remembered from now on is without this organization');
     t.mock.timers.tick(5000);
-    if (meanwhile) whileAsked = () => { t.mock.timers.tick(10); Object.assign(rowHere(), { workos_role: meanwhile, cached_at: new Date() }); };
+    if (meanwhile) whileAsked = () => { t.mock.timers.tick(10); Object.assign(rowHere(), { workos_role: meanwhile, cached_at: new Date(Date.now() + store.clock.ahead) }); };
     assert.equal((await change('sam', { isActive: true })).status, 200);
     assert.deepEqual([rowHere().workos_role, rowHere().status, await worksIn('sam', HERE), await isAdminHere()], [expected, 'active', true, expected === 'admin']);
+    assert.equal(rowHere().cached_at - Date.now(), store.clock.ahead);
     t.mock.timers.reset();
   }
 });

@@ -12,8 +12,8 @@
  * @property {string} workos_user_id - WorkOS user ID
  * @property {string} email - User email
  * @property {OrganizationClaim[]} organizations - Organizations user belongs to
- * @property {number} issued_at - When the sign-in service was asked for them (ms), before its answer
- * @property {number} expires_at - Timestamp when claims expire (ms)
+ * @property {number} issued_at - When the sign-in service was asked for them (ms), before its answer, by the database's clock
+ * @property {number} expires_at - Timestamp when claims expire (ms), by this server's clock
  */
 
 /**

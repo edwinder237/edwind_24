@@ -51,6 +51,7 @@ function withUpsert(m) {
   return m;
 }
 
+let databaseAhead = 0; // of this server's clock
 function buildDb() {
   return {
     user: people([
@@ -66,8 +67,8 @@ function buildDb() {
     subscriptions: model([]),
     subscription_history: model([]),
     subscription_plans: model([{ planId: 'essential' }, { planId: 'professional' }]),
-    // A person who is held, and one who is really deleted
-    $queryRaw: async () => [],
+    // The database's clock, a person who is held, and one who is really deleted
+    $queryRaw: async (parts) => (parts[0].startsWith('SELECT clock_timestamp()') ? [{ now: new Date(Date.now() + databaseAhead) }] : []),
     $executeRaw: async (parts, id) => { db.user.rows.splice(db.user.rows.findIndex((row) => row.id === id), 1); },
     // As a real one: when it fails, the person it made is gone
     async $transaction(work) {
@@ -488,15 +489,20 @@ test('whichever step fails: not marked as onboarded, and the next try finishes t
   }
 });
 
-test('the claims are built from the memberships that were asked for once, with the new one', async () => {
+test('the claims are built from the memberships that were asked for once, with the new one', async (t) => {
   const provider = fakeProvider({ existing: [{ id: 'om_p', userId: 'wu-new', organizationId: 'org_x', status: 'pending' }] });
   const { listOrganizationMemberships } = provider.userManagement;
   let asked = 0;
   provider.userManagement.listOrganizationMemberships = (args) => { asked += 1; return listOrganizationMemberships(args); };
   const built = [];
   const now = Date.now() - 1000;
+  databaseAhead = 90 * 1000;
+  t.after(() => { databaseAhead = 0; });
+  t.mock.timers.enable({ apis: ['Date'], now: now + 3 * 60 * 60 * 1000 }); // the difference is asked for again
   await run(db, provider, { now, buildClaims: async (id, memberships, askedAt) => { built.push([id, memberships.map((m) => m.id), askedAt]); throw new Error('no cache'); } });
   assert.deepEqual([asked, built], [1, [['wu-new', ['om_p', 'om_2'], now]]], 'and with the time from before they were asked for');
+  const [{ cached_at, updatedAt }] = db.organization_memberships.rows;
+  assert.deepEqual([cached_at.getTime(), updatedAt.getTime()], [now, Date.now()].map((time) => time + databaseAhead), 'our row has the times by the database\'s clock');
   assert.equal(onboardingOf(person(db)).state, 'done', 'claims are made again at the next request');
 });
 

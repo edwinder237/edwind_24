@@ -6,6 +6,7 @@
  */
 
 import prisma from '../prisma.js';
+import { CLOCKS_DIFFER_MS, onDatabaseClock } from '../prisma/databaseClock.js';
 import { isDeleted, isOff } from '../organization/organizationState.js';
 import { isPlatformOwnerRole } from './assignableRoles.js';
 import { FULL_PERMISSION_ROLES } from './roleNormalization.js';
@@ -41,6 +42,7 @@ export async function buildUserClaims(workosUserId, workOSMemberships, askedAt =
 
     // 2. Create base claims structure
     const claims = createEmptyClaims(dbUser.id, workosUserId, dbUser.email, askedAt);
+    claims.issued_at = (await onDatabaseClock(prisma, askedAt)).getTime();
 
     // 3. Process each WorkOS organization membership that counts
     const organizationClaims = await Promise.all(
@@ -122,12 +124,10 @@ export async function withSubOrganizations(claims) {
   };
 }
 
-/** So much the clocks of two servers can differ. A row counts as newer only when it is newer by more than this */
-const CLOCKS_DIFFER_MS = 2000;
-
 /**
  * Whether a row was confirmed after the sign-in service was asked for these claims: by a change made here, or by
- * another server that asked later. `cached_at` moves only when the role is written, never with anything else.
+ * another server that asked later. `cached_at` moves only when the role is written, never with anything else. Both
+ * times are by the database's clock.
  */
 const isNewer = (row, claims) => row.cached_at > new Date(claims.issued_at + CLOCKS_DIFFER_MS);
 
@@ -205,12 +205,12 @@ export async function rebuildClaimsFromWorkOS(workosUserId, workosClient) {
  * A row for a membership that has none here, unless it was ended here after the service was asked. One in an
  * organization that is being deleted counts as ended: it gives nothing, and says that they belonged somewhere.
  */
-function addMembership(membership) {
+function addMembership(membership, now) {
   return prisma.$transaction(async (tx) => {
     // The person is held, so that this and ending a membership take turns
     await tx.user.updateMany({ where: { id: membership.userId }, data: { id: membership.userId } });
     const person = await tx.user.findUnique({ where: { id: membership.userId }, select: { info: true } });
-    if (!person || wasEnded(person.info, membership.workos_membership_id)) return;
+    if (!person || wasEnded(person.info, membership.workos_membership_id, now)) return;
     const organization = await tx.organizations.findUnique({ where: { id: membership.organizationId }, select: { deletedAt: true, info: true } });
     const data = !organization || isDeleted(organization) ? { ...membership, status: 'inactive' } : membership;
     // Another request of theirs can have written it just now
@@ -224,7 +224,7 @@ function addMembership(membership) {
  *
  * @param {string} workosUserId - WorkOS user ID
  * @param {Array} workOSMemberships - As the service lists them, with or without the ones that are switched off
- * @param {number} [askedAt] - When the service was asked for them: a row says so, and not when it was written
+ * @param {number} [askedAt] - When the service was asked for them, by this server's clock: a row says so, and not when it was written
  * @returns {Promise<void>}
  */
 export async function syncMembershipsToDatabase(workosUserId, workOSMemberships, askedAt = Date.now()) {
@@ -237,7 +237,8 @@ export async function syncMembershipsToDatabase(workosUserId, workOSMemberships,
       return;
     }
 
-    const settled = { updatedAt: { lte: new Date(Date.now() - SETTLED_MS) } };
+    const [now, cached_at] = [await onDatabaseClock(prisma), await onDatabaseClock(prisma, askedAt)];
+    const settled = { updatedAt: { lte: new Date(now - SETTLED_MS) } };
 
     // Process each membership. One that isn't accepted yet is none
     for (const membership of workOSMemberships) {
@@ -274,14 +275,14 @@ export async function syncMembershipsToDatabase(workosUserId, workOSMemberships,
       };
 
       if (!existingMembership) {
-        await addMembership({ ...current, userId: dbUser.id, organizationId: organization.id, cached_at: new Date(askedAt) });
+        await addMembership({ ...current, userId: dbUser.id, organizationId: organization.id, cached_at, updatedAt: now }, now);
       } else if (Object.keys(current).some((name) => existingMembership[name] !== current[name])) {
         const { id, workos_membership_id, status } = existingMembership;
         // One that ended and then another one: somebody who was invited again, and that counts at once
         const cameBack = !isActiveMembership(existingMembership) && workos_membership_id !== membership.id;
         await prisma.organization_memberships.updateMany({
           where: { id, ...(cameBack ? { workos_membership_id, status } : settled) },
-          data: { ...current, cached_at: new Date(askedAt) }
+          data: { ...current, cached_at, updatedAt: now }
         });
       }
     }
@@ -298,7 +299,8 @@ export async function syncMembershipsToDatabase(workosUserId, workOSMemberships,
         ...settled
       },
       data: {
-        status: 'inactive'
+        status: 'inactive',
+        updatedAt: now
       }
     });
 

@@ -1,6 +1,7 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
+import { onDatabaseClock } from '../../../../../lib/prisma/databaseClock.js';
 import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
 import { CHANGED_MEANWHILE, LAST_ADMIN, MEMBERSHIPS, belongsElsewhere, changePerson, isLastAdmin, isMembershipOff, isOneOf, isOnIn } from '../../../../../lib/organization/organizationPeople.js';
 import { invalidateClaimsCache } from '../../../../../lib/auth/claimsCache.js';
@@ -33,7 +34,7 @@ class Refused extends Error {
 async function switchOnAtService(req, person) {
   if (!person.workos_user_id) return;
   const { organizationId, workosOrgId } = req.orgContext;
-  const at = new Date();
+  const at = await onDatabaseClock(prisma);
   let membership;
   try {
     membership = await switchMembershipOn(invitationService(), person.workos_user_id, workosOrgId);
