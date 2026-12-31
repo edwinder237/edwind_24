@@ -47,6 +47,8 @@ export function createSessionWatch({ loadAgain = loadThisTabAgain } = {}) {
     let now;
     // Without its database the server answers who, but not where: that says nothing about a change
     if (action?.type === SIGNED_IN && isHalfAnswer(action.payload)) return result;
+    // No answer is not a sign-out: whoever is shown stays
+    if (action?.type === 'user/fetchUser/rejected' && action.payload?.unanswered) return result;
     if (action?.type === SIGNED_IN) now = whoAndWhere(action.payload);
     else if (NOBODY.has(action?.type)) now = null;
     else return result;
