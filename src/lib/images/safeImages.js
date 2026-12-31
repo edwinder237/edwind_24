@@ -1,5 +1,5 @@
 /**
- * Image saving rules for the two image routes.
+ * Image saving rules for the two image routes and the organization's logo.
  *
  * - Folders come from a fixed list; the stored name is made here, with the
  *   organisation and a new id in it.
@@ -79,18 +79,25 @@ export function imageKey(folder, organizationId, contentType) {
 /** A stored name made by imageKey: nothing else may be written. */
 export const IMAGE_KEY_PATTERN = /^(places|training-recipients)\/[A-Za-z0-9_-]+\/[a-z0-9]+\.(jpg|png|gif|webp)$/;
 
+/** What an uploaded picture may be. */
+const PICTURE = { maxBytes: MAX_UPLOAD_BYTES, maxLabel: MAX_UPLOAD_LABEL, types: Object.keys(EXTENSIONS), typesLabel: 'JPEG, PNG, GIF or WebP' };
+
+/** What an organization's logo may be: smaller, and nothing that moves. */
+export const LOGO = { maxBytes: 2 * 1024 * 1024, maxLabel: '2 MB', types: ['image/jpeg', 'image/png', 'image/webp'], typesLabel: 'JPEG, PNG or WebP' };
+
 /**
  * Reads an uploaded image (a data URL or plain base64) and checks it.
  * @param {unknown} data
- * @returns {{ bytes: Buffer, contentType: string }}
+ * @param {typeof PICTURE} [rules]
+ * @returns {{ bytes: Buffer, contentType: string, extension: string }}
  */
-export function readUploadedImage(data) {
+export function readUploadedImage(data, { maxBytes, maxLabel, types, typesLabel } = PICTURE) {
   if (typeof data !== 'string' || data.length === 0) {
     throw new ValidationError('No image data provided');
   }
   // Base64 grows data by a third: refuse early what cannot fit
-  if (data.length > Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 200) {
-    throw new ValidationError(`Image too large: at most ${MAX_UPLOAD_LABEL}`);
+  if (data.length > Math.ceil((maxBytes * 4) / 3) + 200) {
+    throw new ValidationError(`Image too large: at most ${maxLabel}`);
   }
   const match = /^data:[^,]{0,100};base64,(.*)$/s.exec(data);
   const base64 = match ? match[1] : data;
@@ -101,14 +108,14 @@ export function readUploadedImage(data) {
   if (bytes.length === 0) {
     throw new ValidationError('Invalid image size');
   }
-  if (bytes.length > MAX_UPLOAD_BYTES) {
-    throw new ValidationError(`Image too large: at most ${MAX_UPLOAD_LABEL}`);
+  if (bytes.length > maxBytes) {
+    throw new ValidationError(`Image too large: at most ${maxLabel}`);
   }
   const contentType = sniffImageType(bytes);
-  if (!contentType) {
-    throw new ValidationError('Only JPEG, PNG, GIF or WebP images');
+  if (!types.includes(contentType)) {
+    throw new ValidationError(`Only ${typesLabel} images`);
   }
-  return { bytes, contentType };
+  return { bytes, contentType, extension: EXTENSIONS[contentType] };
 }
 
 /**

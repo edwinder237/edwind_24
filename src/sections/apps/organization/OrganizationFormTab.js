@@ -51,12 +51,12 @@ const OrganizationFormTab = ({ inputRef }) => {
     if (!file) return;
 
     // Validate file type
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/svg+xml'];
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Please upload a valid image file (JPEG, PNG, WebP, or SVG)',
+          message: 'Please upload a valid image file (JPEG, PNG or WebP)',
           variant: 'alert',
           alert: { color: 'error' },
           close: false
@@ -293,7 +293,7 @@ const OrganizationFormTab = ({ inputRef }) => {
                       ref={fileInputRef}
                       type="file"
                       style={{ display: 'none' }}
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) {
