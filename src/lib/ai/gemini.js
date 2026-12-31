@@ -5,12 +5,15 @@
  * Used for AI-powered summarization and content generation
  */
 
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, GoogleGenerativeAIAbortError } from '@google/generative-ai';
 import { AI_MODEL } from '../constants.js';
 import { logFailure } from '../errors/errorLog.js';
 
-/** The report waits so long for its summary, in ms: the host stops the whole report after 15 seconds */
+/** How long the AI service may take for a summary, in ms: the host stops the whole request after 15 seconds */
 const LONGEST_SUMMARY = 10000;
+
+/** Its time was over: before the service answered, or in the middle of its answer */
+const isTooLate = (error) => error instanceof GoogleGenerativeAIAbortError || error.name === 'AbortError';
 
 /** An error whose message is written for the person who asked */
 export class AiError extends Error {}
@@ -145,7 +148,7 @@ Guidelines:
 ${hasAttendance ? '- Include attendance insights when relevant (e.g., "Excellent attendance with all participants present" or "3 participants were absent: John, Jane, Bob - follow-up required")' : ''}
 ${hasParkingLot ? '- Include parking lot insights when relevant (e.g., "Several open questions need to be addressed" or "High priority issue: [issue title] requires immediate attention")' : ''}`;
 
-    const result = await model.generateContent(prompt);
+    const result = await model.generateContent(prompt, { timeout: LONGEST_SUMMARY });
     const response = await result.response;
     const text = response.text();
 
@@ -203,6 +206,9 @@ ${hasParkingLot ? '- Include parking lot insights when relevant (e.g., "Several 
     logFailure('[Gemini AI] Summarization error:', error);
 
     // Provide helpful user-friendly error messages
+    if (isTooLate(error)) {
+      throw new AiError('AI request timed out. Please try again with shorter session notes.');
+    }
     if (error.message?.includes('API key') || error.message?.includes('API_KEY')) {
       throw new AiError('AI service is not configured. Please contact your administrator.');
     }
