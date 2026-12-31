@@ -759,6 +759,7 @@ const TrainingRecipients = () => {
                       }}
                     >
                       <AccordionSummary
+                        component="div"
                         expandIcon={<DownOutlined />}
                         sx={{ 
                           backgroundColor: 'action.hover',

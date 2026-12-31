@@ -6,6 +6,7 @@ import { IntlProvider } from 'react-intl';
 
 // project import
 import useConfig from 'hooks/useConfig';
+import { loadLanguage } from 'utils/loadLanguage';
 
 // load locales files dynamically
 const loadLocaleData = (locale) => {
@@ -25,11 +26,7 @@ const Locales = ({ children }) => {
 
   const [messages, setMessages] = useState();
 
-  useEffect(() => {
-    loadLocaleData(i18n).then((d) => {
-      setMessages(d.default);
-    });
-  }, [i18n]);
+  useEffect(() => loadLanguage(() => loadLocaleData(i18n), setMessages), [i18n]);
 
   return (
     <>
