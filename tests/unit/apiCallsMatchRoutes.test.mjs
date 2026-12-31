@@ -38,17 +38,20 @@ function routeFile(url) {
 const methodsOf = (file) => [...readFileSync(file, 'utf8').matchAll(/(?:^  |createHandler\(\{[^\n]*?)(GET|POST|PUT|DELETE|PATCH):/gm)].map((match) => match[1]);
 
 const source = readdirSync(`${SRC}store/api`).sort().map((file) => readFileSync(`${SRC}store/api/${file}`, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+// The owner console asks each provider's usage at its own address, one per provider it names
+const usageServices = JSON.parse((/USAGE_SERVICES = (\[[^\]]*\])/.exec(source)?.[1] ?? '[]').replaceAll("'", '"'));
 const calls = [...source.matchAll(/(\w+): builder\.(?:query|mutation)\(\{([\s\S]*?)(?=\n    \w+: builder\.|\n  \}\),?\n)/g)].map(([, name, body]) => ({
   name,
   custom: /queryFn/.test(body),
-  url: (/url: [`'"]([^`'"]+)[`'"]/.exec(body) || /=>\s+[`'"]([^`'"]+)[`'"]/.exec(body) || [])[1],
+  // An address with its question: asked(the address, the question), in the owner console
+  url: (/url: (?:asked\()?[`'"]([^`'"]+)[`'"]/.exec(body) || /=>\s+(?:asked\()?[`'"]([^`'"]+)[`'"]/.exec(body) || [])[1],
   method: (/method: '(\w+)'/.exec(body) || [, 'GET'])[1]
 })).concat(
   // The course content's and objectives' changes, each written as change(builder, its address under courses/, its method)
   [...source.matchAll(/(\w+): change\(builder, '([^']+)'(?:, '(\w+)')?(?:, \w+)?\)/g)].map(([, name, url, method = 'POST']) => ({ name, url: `courses/${url}`, method })),
   // The organisation's changes: change(builder, their address, what they name, …), all sent as a POST
   [...readFileSync(`${SRC}store/api/organizationApi.js`, 'utf8').matchAll(/(\w+): change\(builder, '([^']+)', \[/g)].map(([, name, url]) => ({ name, url, method: 'POST' }))
-);
+).flatMap((call) => (call.url?.includes('${service}') ? usageServices.map((service) => ({ ...call, name: `${call.name} ${service}`, url: call.url.replace('${service}', service) })) : [call]));
 
 test('every call has a route that accepts its method', () => {
   const checked = calls.filter((call) => call.url);

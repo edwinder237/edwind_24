@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 
 // material-ui
@@ -65,6 +65,8 @@ import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
+import { useGetOwnerOrganizationsQuery, useGetUsageStatsQuery, useServiceUsage, EACH_TIME } from 'store/api/ownerConsoleApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // Dynamic import for ApexCharts (no SSR)
 const ReactApexChart = dynamic(() => import('react-apexcharts'), { ssr: false });
@@ -2550,177 +2552,45 @@ const InternalUsagePage = () => {
   const { user, isLoading: userLoading } = useUser();
 
   // State
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [data, setData] = useState(null);
   const [startDate, setStartDate] = useState(dayjs().startOf('month'));
   const [endDate, setEndDate] = useState(dayjs());
   const [providerFilter, setProviderFilter] = useState('');
   const [organizationFilter, setOrganizationFilter] = useState('');
-  const [organizations, setOrganizations] = useState([]);
-  const [neonData, setNeonData] = useState(null);
-  const [neonLoading, setNeonLoading] = useState(true);
-  const [resendData, setResendData] = useState(null);
-  const [resendLoading, setResendLoading] = useState(true);
-  const [mapsData, setMapsData] = useState(null);
-  const [mapsLoading, setMapsLoading] = useState(true);
-  const [workosData, setWorkosData] = useState(null);
-  const [workosLoading, setWorkosLoading] = useState(true);
-  const [stripeData, setStripeData] = useState(null);
-  const [stripeLoading, setStripeLoading] = useState(true);
-  const [r2Data, setR2Data] = useState(null);
-  const [r2Loading, setR2Loading] = useState(true);
-  const [geminiData, setGeminiData] = useState(null);
-  const [geminiLoading, setGeminiLoading] = useState(true);
 
   // Check if current user is owner
   const isOwner = user?.isPlatformAdmin === true;
+  const onOpen = { ...EACH_TIME, skip: !isOwner };
 
-  // Fetch organizations for filter dropdown
-  useEffect(() => {
-    if (isOwner) {
-      fetch('/api/internal/organizations?limit=100')
-        .then((res) => res.json())
-        .then((result) => {
-          if (result.organizations) {
-            setOrganizations(result.organizations);
-          }
-        })
-        .catch((err) => console.error('Failed to fetch organizations:', err));
-    }
-  }, [isOwner]);
+  // Organizations for the filter: the first 100, as before
+  const organizations = useGetOwnerOrganizationsQuery({ limit: 100 }, onOpen).data?.organizations ?? [];
 
-  // Fetch Neon database usage
-  useEffect(() => {
-    if (isOwner) {
-      setNeonLoading(true);
-      fetch('/api/internal/usage/neon')
-        .then((res) => res.json())
-        .then((result) => {
-          setNeonData(result);
-        })
-        .catch((err) => console.error('Failed to fetch Neon usage:', err))
-        .finally(() => setNeonLoading(false));
-    }
-  }, [isOwner]);
+  // Each provider's usage, asked each time the page opens. A card shows its provider's answer, whatever
+  // it says, as before; only no answer at all leaves it empty.
+  const [neonData, neonLoading] = useServiceUsage('neon', onOpen);
+  const [resendData, resendLoading] = useServiceUsage('resend', onOpen);
+  const [mapsData, mapsLoading] = useServiceUsage('maps', onOpen);
+  const [workosData, workosLoading] = useServiceUsage('workos', onOpen);
+  const [stripeData, stripeLoading] = useServiceUsage('stripe', onOpen);
+  const [r2Data, r2Loading] = useServiceUsage('r2', onOpen);
+  const [geminiData, geminiLoading] = useServiceUsage('gemini', onOpen);
 
-  // Fetch Resend email service usage
-  useEffect(() => {
-    if (isOwner) {
-      setResendLoading(true);
-      fetch('/api/internal/usage/resend')
-        .then((res) => res.json())
-        .then((result) => {
-          setResendData(result);
-        })
-        .catch((err) => console.error('Failed to fetch Resend usage:', err))
-        .finally(() => setResendLoading(false));
-    }
-  }, [isOwner]);
-
-  // Fetch Google Maps API usage
-  useEffect(() => {
-    if (isOwner) {
-      setMapsLoading(true);
-      fetch('/api/internal/usage/maps')
-        .then((res) => res.json())
-        .then((result) => {
-          setMapsData(result);
-        })
-        .catch((err) => console.error('Failed to fetch Maps usage:', err))
-        .finally(() => setMapsLoading(false));
-    }
-  }, [isOwner]);
-
-  // Fetch WorkOS Auth usage
-  useEffect(() => {
-    if (isOwner) {
-      setWorkosLoading(true);
-      fetch('/api/internal/usage/workos')
-        .then((res) => res.json())
-        .then((result) => {
-          setWorkosData(result);
-        })
-        .catch((err) => console.error('Failed to fetch WorkOS usage:', err))
-        .finally(() => setWorkosLoading(false));
-    }
-  }, [isOwner]);
-
-  // Fetch Stripe subscription analytics
-  useEffect(() => {
-    if (isOwner) {
-      setStripeLoading(true);
-      fetch('/api/internal/usage/stripe')
-        .then((res) => res.json())
-        .then((result) => {
-          setStripeData(result);
-        })
-        .catch((err) => console.error('Failed to fetch Stripe usage:', err))
-        .finally(() => setStripeLoading(false));
-    }
-  }, [isOwner]);
-
-  // Fetch R2 storage usage
-  useEffect(() => {
-    if (isOwner) {
-      setR2Loading(true);
-      fetch('/api/internal/usage/r2')
-        .then((res) => res.json())
-        .then((result) => {
-          setR2Data(result);
-        })
-        .catch((err) => console.error('Failed to fetch R2 usage:', err))
-        .finally(() => setR2Loading(false));
-    }
-  }, [isOwner]);
-
-  // Fetch Gemini AI usage
-  useEffect(() => {
-    if (isOwner) {
-      setGeminiLoading(true);
-      fetch('/api/internal/usage/gemini')
-        .then((res) => res.json())
-        .then((result) => {
-          setGeminiData(result);
-        })
-        .catch((err) => console.error('Failed to fetch Gemini usage:', err))
-        .finally(() => setGeminiLoading(false));
-    }
-  }, [isOwner]);
-
-  // Fetch usage data
-  const fetchData = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const params = new URLSearchParams();
-      if (startDate) params.append('startDate', startDate.toISOString());
-      if (endDate) params.append('endDate', endDate.toISOString());
-      if (providerFilter) params.append('provider', providerFilter);
-      if (organizationFilter) params.append('organizationId', organizationFilter);
-
-      const response = await fetch(`/api/internal/usage/stats?${params.toString()}`);
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch usage data');
-      }
-
-      const result = await response.json();
-      setData(result);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Fetch data on mount and when filters change
-  useEffect(() => {
-    if (isOwner) {
-      fetchData();
-    }
-  }, [isOwner, startDate, endDate, providerFilter, organizationFilter]);
+  // The counted records, asked when the page opens and each time the dates or filters change. A date that is
+  // half typed is not one yet: the last whole question stays, with its answer on screen, until it is.
+  const halfTyped = [startDate, endDate].some((date) => date && !date.isValid());
+  const lastWhole = useRef(null);
+  if (!halfTyped || !lastWhole.current) {
+    lastWhole.current = {
+      startDate: startDate?.isValid() ? startDate.toISOString() : undefined,
+      endDate: endDate?.isValid() ? endDate.toISOString() : undefined,
+      provider: providerFilter || undefined,
+      organizationId: organizationFilter || undefined
+    };
+  }
+  const statsAnswer = useGetUsageStatsQuery(lastWhole.current, onOpen);
+  // The last answer stays while the next is asked for, as before
+  const data = statsAnswer.data ?? null;
+  const loading = statsAnswer.isFetching || statsAnswer.isUninitialized;
+  const error = statsAnswer.error && !statsAnswer.isFetching ? refusalOf(statsAnswer.error, 'Failed to fetch usage data') : null;
 
   // Loading state
   if (userLoading) {

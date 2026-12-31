@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 
 // material-ui
 import {
@@ -44,7 +44,8 @@ import {
 import Layout from 'layout';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
-import axios from 'utils/axios';
+import { useGetDefaultRolesQuery, useGetDefaultRolePermissionsQuery, useSaveDefaultRolePermissionsMutation, EACH_TIME } from 'store/api/ownerConsoleApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // Category labels
 const CATEGORY_CONFIG = {
@@ -73,53 +74,36 @@ const RolePermissionsPage = () => {
   const theme = useTheme();
   const { user, isLoading: userLoading } = useUser();
 
-  const [roles, setRoles] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   // Permission dialog
   const [selectedRole, setSelectedRole] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [rolePermissions, setRolePermissions] = useState(null);
-  const [permissionsLoading, setPermissionsLoading] = useState(false);
   const [savingPermission, setSavingPermission] = useState(null);
   const [expandedCategories, setExpandedCategories] = useState([]);
   const [savingCategory, setSavingCategory] = useState(null);
 
   const isOwner = user?.isPlatformAdmin === true;
 
-  // Fetch all roles
-  const fetchRoles = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const response = await axios.get('/api/internal/role-permissions');
-      setRoles(response.data.roles || []);
-    } catch (err) {
-      console.error('Error fetching roles:', err);
-      setError(err.response?.data?.error || 'Failed to fetch roles');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // All roles, asked each time the page opens and after each change
+  const rolesAnswer = useGetDefaultRolesQuery(undefined, { ...EACH_TIME, skip: !isOwner });
+  const roles = rolesAnswer.data ?? [];
+  const loading = rolesAnswer.isFetching;
+  const fetchRoles = () => { setError(''); rolesAnswer.refetch(); };
 
-  // Fetch permissions for a specific role
-  const fetchRolePermissions = async (roleId, keepExpanded = false) => {
-    setPermissionsLoading(true);
-    try {
-      const response = await axios.get(`/api/internal/role-permissions?roleId=${roleId}`);
-      setRolePermissions(response.data);
-      if (!keepExpanded) {
-        setExpandedCategories([]);
-      }
-    } catch (err) {
-      console.error('Error fetching role permissions:', err);
-      setError(err.response?.data?.error || 'Failed to fetch permissions');
-    } finally {
-      setPermissionsLoading(false);
-    }
-  };
+  // The open role's permissions, asked each time its window opens and after each change there
+  const permissionsAnswer = useGetDefaultRolePermissionsQuery(selectedRole?.id, { ...EACH_TIME, skip: !dialogOpen || !selectedRole });
+  const rolePermissions = dialogOpen ? permissionsAnswer.currentData ?? null : null;
+  const permissionsLoading = permissionsAnswer.isFetching;
+  const [savePermissions] = useSaveDefaultRolePermissionsMutation();
+
+  useEffect(() => {
+    if (rolesAnswer.error) setError(refusalOf(rolesAnswer.error, 'Failed to fetch roles'));
+  }, [rolesAnswer.error]);
+  useEffect(() => {
+    if (permissionsAnswer.error) setError(refusalOf(permissionsAnswer.error, 'Failed to fetch permissions'));
+  }, [permissionsAnswer.error]);
 
   // Toggle all permissions in a category
   const handleToggleCategoryPermissions = async (category, permissions, currentlyEnabled) => {
@@ -132,16 +116,12 @@ const RolePermissionsPage = () => {
         isEnabled: newState
       }));
 
-      await axios.put('/api/internal/role-permissions', {
-        roleId: selectedRole.id,
-        updates
-      });
+      // The role's permissions and the role list are asked again after it
+      await savePermissions({ roleId: selectedRole.id, updates }).unwrap();
       setSuccess(`All ${CATEGORY_CONFIG[category]?.label || category} permissions ${newState ? 'enabled' : 'disabled'}`);
-      await fetchRolePermissions(selectedRole.id, true);
-      fetchRoles();
     } catch (err) {
       console.error('Error toggling category permissions:', err);
-      setError(err.response?.data?.error || 'Failed to update permissions');
+      setError(refusalOf(err, 'Failed to update permissions'));
     } finally {
       setSavingCategory(null);
     }
@@ -152,18 +132,11 @@ const RolePermissionsPage = () => {
     setSavingPermission(permissionId);
     setSuccess('');
     try {
-      const response = await axios.put('/api/internal/role-permissions', {
-        roleId: selectedRole.id,
-        permissionId,
-        isEnabled: !currentEnabled
-      });
-      setSuccess(`${response.data.permissionKey} ${!currentEnabled ? 'enabled' : 'disabled'}`);
-      await fetchRolePermissions(selectedRole.id, true);
-      // Refresh role list to update counts
-      fetchRoles();
+      const saved = await savePermissions({ roleId: selectedRole.id, permissionId, isEnabled: !currentEnabled }).unwrap();
+      setSuccess(`${saved.permissionKey} ${!currentEnabled ? 'enabled' : 'disabled'}`);
     } catch (err) {
       console.error('Error toggling permission:', err);
-      setError(err.response?.data?.error || 'Failed to update permission');
+      setError(refusalOf(err, 'Failed to update permission'));
     } finally {
       setSavingPermission(null);
     }
@@ -173,13 +146,12 @@ const RolePermissionsPage = () => {
     setSelectedRole(role);
     setDialogOpen(true);
     setSuccess('');
-    fetchRolePermissions(role.id);
+    setExpandedCategories([]);
   };
 
   const handleClosePermissions = () => {
     setDialogOpen(false);
     setSelectedRole(null);
-    setRolePermissions(null);
     setExpandedCategories([]);
     setSuccess('');
   };
@@ -192,11 +164,6 @@ const RolePermissionsPage = () => {
     );
   };
 
-  useEffect(() => {
-    if (isOwner) {
-      fetchRoles();
-    }
-  }, [isOwner, fetchRoles]);
 
   if (userLoading) {
     return (
