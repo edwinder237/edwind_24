@@ -32,7 +32,7 @@ import {
 } from '@mui/icons-material';
 import MainCard from 'components/MainCard';
 import { useDispatch, useSelector } from 'store';
-import { useGetProjectAgendaQuery } from 'store/api/projectApi';
+import { TAB_ASKS_AFTER, useGetProjectAgendaQuery } from 'store/api/projectApi';
 import { eventCommands } from 'store/commands';
 import { openSnackbar } from 'store/reducers/snackbar';
 import EventModalCards from '../components/EventModalCards';
@@ -82,7 +82,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
     project?.id,
     {
       skip: !project?.id || !open,
-      refetchOnMountOrArgChange: true
+      refetchOnMountOrArgChange: TAB_ASKS_AFTER
     }
   );
 

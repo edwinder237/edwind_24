@@ -23,8 +23,8 @@ import { setSettingsData } from "store/reducers/project/settings";
 
 // RTK Query hooks for CQRS pattern
 import {
+  projectApi,
   useGetProjectSettingsQuery,
-  // useGetProjectDashboardQuery removed - using derived selectors
   useGetProjectAgendaQuery,
   useGetProjectParticipantsQuery,
   useGetNeedsAnalysisQuery
@@ -142,6 +142,12 @@ function ProjectDefault() {
     };
   }, [projectId, dispatch]);
 
+  // The assessments themselves are changed on the course pages: what their tab saved on an earlier visit
+  // is not used again
+  useEffect(() => {
+    if (projectId) dispatch(projectApi.util.invalidateTags([{ type: 'ProjectAssessments', id: projectId }]));
+  }, [projectId, dispatch]);
+
   // Use RTK Query for all project data (CQRS pattern)
   // `currentData`, not `data`: when the address changes from one project to another, `data` is still
   // the first project's until the second one's answer is there.
@@ -153,7 +159,7 @@ function ProjectDefault() {
     currentData: participantsData,
     isLoading: participantsLoading,
     error: participantsError
-  } = useGetProjectParticipantsQuery(projectId, { skip: !projectId });
+  } = useGetProjectParticipantsQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: true });
 
   const {
     currentData: settingsData,

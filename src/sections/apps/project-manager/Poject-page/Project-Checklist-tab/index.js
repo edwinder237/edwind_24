@@ -15,7 +15,7 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import ParticipantChecklistDialog from './ParticipantChecklistDialog';
-import { useGetProjectChecklistQuery } from 'store/api/projectApi';
+import { TAB_ASKS_AFTER, useGetProjectChecklistQuery } from 'store/api/projectApi';
 import { checklistCommands } from 'store/commands';
 import ToDoList from 'sections/widget/data/ToDoList';
 
@@ -34,7 +34,8 @@ const ProjectChecklist = ({
     isLoading: checklistLoading,
     refetch: onRefreshChecklist
   } = useGetProjectChecklistQuery(projectId, {
-    skip: !projectId
+    skip: !projectId,
+    refetchOnMountOrArgChange: TAB_ASKS_AFTER
   });
 
   // Local UI state

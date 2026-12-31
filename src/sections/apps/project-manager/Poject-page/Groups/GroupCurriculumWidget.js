@@ -26,7 +26,7 @@ import {
   CheckCircleOutlined
 } from '@ant-design/icons';
 import { useDispatch } from 'store';
-import { refreshAnswers, useGetGroupCurriculumsQuery } from 'store/api/projectApi';
+import { refreshAnswers, TAB_ASKS_AFTER, useGetGroupCurriculumsQuery } from 'store/api/projectApi';
 import DeleteCard from 'components/cards/DeleteCard';
 
 const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refreshTrigger }) => {
@@ -39,7 +39,7 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
     refetch: refetchCurriculums
   } = useGetGroupCurriculumsQuery(
     { groupId },
-    { skip: !groupId }
+    { skip: !groupId, refetchOnMountOrArgChange: TAB_ASKS_AFTER }
   );
 
   // Extract curriculums from RTK Query response

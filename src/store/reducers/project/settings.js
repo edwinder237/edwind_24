@@ -4,6 +4,7 @@ import { dispatch } from "../../index";
 import { getErrorMessage } from "./utils";
 import { syncSettingsResponseToStores, syncSettingsToStores, syncInstructorsToStores } from "../../services";
 import { isProjectOnScreen } from "../../projectOnScreen";
+import { refreshCurriculums, refreshInstructors } from "../../api/projectApi";
 
 // ----------------------------------------------------------------------
 
@@ -423,6 +424,7 @@ export function addProjectInstructor(projectId, instructorId, instructorType) {
       });
       
       if (response.data.success) {
+        dispatch(refreshInstructors(projectId));
         // Refresh settings store to get updated instructor data
         const settingsResponse = await dispatch(fetchProjectSettings(projectId, true));
         
@@ -457,6 +459,7 @@ export function updateProjectInstructorType(projectId, instructorId, newType) {
       });
       
       if (response.data.success) {
+        dispatch(refreshInstructors(projectId));
         // Refresh settings store to get updated instructor data
         const settingsResponse = await dispatch(fetchProjectSettings(projectId, true));
         
@@ -489,6 +492,7 @@ export function removeProjectInstructor(projectId, instructorId) {
       });
       
       if (response.data.success) {
+        dispatch(refreshInstructors(projectId));
         // Refresh settings store to get updated instructor data
         const settingsResponse = await dispatch(fetchProjectSettings(projectId, true));
         
@@ -604,6 +608,7 @@ export function addCurriculumToProject(projectId, curriculumId) {
       });
 
       if (response.data.success && response.data.data) {
+        dispatch(refreshCurriculums(projectId));
         // Format the data to match store structure
         const formattedData = {
           id: response.data.data.id,
@@ -651,6 +656,7 @@ export function removeCurriculumFromProject(projectId, curriculumId, projectCurr
       });
 
       if (response.data.success) {
+        dispatch(refreshCurriculums(projectId));
         // Remove from store without refetching (use junction table ID)
         dispatch(slice.actions.removeProjectCurriculum(projectCurriculumId));
         return { success: true };

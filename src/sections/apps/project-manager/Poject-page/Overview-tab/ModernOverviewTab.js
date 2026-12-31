@@ -42,7 +42,9 @@ import useProjectId from 'hooks/useProjectId';
 import DailyNotes from './DailyNotes';
 import LearningObjectives from './LearningObjectives';
 import { derivedSelectors } from 'store/selectors';
-import { useGetNeedsAnalysisQuery, useUpdateNeedsAnalysisMutation } from 'store/api/projectApi';
+import {
+  TAB_ASKS_AFTER, useGetNeedsAnalysisQuery, useGetProjectAgendaQuery, useGetProjectParticipantsQuery, useUpdateNeedsAnalysisMutation
+} from 'store/api/projectApi';
 
 const getStatusColor = (status) => {
   switch (status) {
@@ -91,7 +93,10 @@ const ModernOverviewTab = () => {
 
   // Needs Analysis data
   const projectId = useProjectId();
-  const { data: needsAnalysis, isLoading: naLoading } = useGetNeedsAnalysisQuery(projectId, { skip: !projectId });
+  const { data: needsAnalysis, isLoading: naLoading } = useGetNeedsAnalysisQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
+  // The attendance and the sessions below are counted from these two answers
+  useGetProjectAgendaQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
+  useGetProjectParticipantsQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
   const [updateNeedsAnalysis] = useUpdateNeedsAnalysisMutation();
 
   // Needs Analysis editing state
