@@ -15,8 +15,8 @@ const read = (file) => readFileSync(`${ROOT}${file}`, 'utf8');
 const LIST = 'src/lib/environment.js';
 
 // Read by the code, not listed in docs/keys.md. A name can leave this list once it is there.
-const NOT_IN_KEYS_FILE = ['CLOUDFLARE_ACCOUNT_ID', 'ENCRYPTION_SECRET', 'NEON_ORG_ID', 'R2_REGION', 'REACT_APP_VERSION',
-  'RESEND_FREE_LIMIT', 'WORKOS_AUDIT_LOGS', 'WORKOS_CUSTOM_DOMAIN'];
+const NOT_IN_KEYS_FILE = ['CLOUDFLARE_ACCOUNT_ID', 'NEON_ORG_ID', 'R2_REGION', 'REACT_APP_VERSION',
+  'RESEND_FREE_LIMIT', 'SESSION_SECRET', 'WORKOS_AUDIT_LOGS', 'WORKOS_CUSTOM_DOMAIN'];
 
 /** The settings a piece of code reads, and the places where the name can't be told */
 function settingsIn(source) {
@@ -35,7 +35,7 @@ function settingsIn(source) {
   return { names, unclear };
 }
 
-const files = globSync(['src/**/*.{js,jsx,mjs,cjs,ts,tsx}', 'scripts/**/*.{js,mjs,cjs}', 'prisma/**/*.{js,prisma}', '*.{js,mjs,cjs}'], { cwd: ROOT })
+const files = globSync(['src/**/*.{js,jsx,mjs,cjs,ts,tsx}', 'scripts/**/*.{js,mjs,cjs}', 'prisma/**/*.{js,prisma}', 'build-checks/**/*.cjs', '*.{js,mjs,cjs}'], { cwd: ROOT })
   .filter((file) => file !== LIST && file !== 'bundle_analyser.js'); // a tool to look at the build by hand
 const readBy = new Map();
 const unclear = [];

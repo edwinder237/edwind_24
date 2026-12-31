@@ -1,3 +1,7 @@
+// On the host's production build, stop here if a setting the app cannot run without is missing.
+// Does nothing anywhere else. See build-checks/production-settings.cjs.
+require('./build-checks/production-settings.cjs').enforceProductionSettings();
+
 /**
  * @type {import('next').NextConfig}
  */

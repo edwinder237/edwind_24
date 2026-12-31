@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createSessionToken, SESSION_MAX_AGE_SECONDS } from '../../src/lib/auth/sessionToken.js';
 import {
   SESSION_COOKIE_NAME,
+  sessionCookieName,
+  buildClearStaleSessionCookies,
   LEGACY_IDENTITY_COOKIES,
   attachVerifiedIdentity,
   withVerifiedIdentity,
@@ -15,7 +17,10 @@ import {
 } from '../../src/lib/auth/sessionIdentity.js';
 
 // Made-up secret, used by these tests only.
-const ENV = { WORKOS_COOKIE_PASSWORD: 'unit-test-cookie-password-0123456789', NODE_ENV: 'test' };
+const ENV = { SESSION_SECRET: 'made up for this test, '.repeat(2), NODE_ENV: 'test' };
+const PROD = { ...ENV, NODE_ENV: 'production' };
+const PROD_OPTIONS = { now: Date.UTC(2027, 0, 15, 12, 0, 0), env: PROD };
+const PROD_NAME = '__Host-edbahn_session';
 const NOW = Date.UTC(2027, 0, 15, 12, 0, 0);
 const OPTIONS = { now: NOW, env: ENV };
 
@@ -151,7 +156,7 @@ test('a session that does not verify leaves the request signed out, older cookie
   const good = sessionFor(ALICE);
   const [version, payload, signature] = good.split('.');
   const tampered = `${version}.${payload}.${signature.slice(0, -2)}AA`;
-  const fromAnotherKey = createSessionToken({ userId: ALICE }, { now: NOW, env: { WORKOS_COOKIE_PASSWORD: 'a-different-secret-that-is-long-enough-00' } });
+  const fromAnotherKey = createSessionToken({ userId: ALICE }, { now: NOW, env: { SESSION_SECRET: 'another one, also made up, '.repeat(2) } });
 
   for (const value of [tampered, fromAnotherKey, 'not-a-token', '', ALICE]) {
     const req = request(`${SESSION_COOKIE_NAME}=${value}; workos_user_id=${ALICE}`);
@@ -163,17 +168,90 @@ test('a session that does not verify leaves the request signed out, older cookie
   }
 });
 
-test('when the session cookie appears twice, a verifying one is used', () => {
-  const valid = sessionFor(ALICE);
+test('two different session cookies identify no one', () => {
+  const alice = sessionFor(ALICE);
+  const bob = sessionFor(BOB);
 
+  // This server only ever sets one. Faced with two different ones it does not choose.
   for (const header of [
-    `${SESSION_COOKIE_NAME}=bogus; ${SESSION_COOKIE_NAME}=${valid}`,
-    `${SESSION_COOKIE_NAME}=${valid}; ${SESSION_COOKIE_NAME}=bogus`
+    `${SESSION_COOKIE_NAME}=${alice}; ${SESSION_COOKIE_NAME}=${bob}`,
+    `${SESSION_COOKIE_NAME}=${bob}; ${SESSION_COOKIE_NAME}=${alice}`,
+    `${SESSION_COOKIE_NAME}=bogus; ${SESSION_COOKIE_NAME}=${alice}`,
+    `${SESSION_COOKIE_NAME}=${alice}; ${SESSION_COOKIE_NAME}=bogus`,
+    `${SESSION_COOKIE_NAME}=${alice}; other=1; ${SESSION_COOKIE_NAME}=${sessionFor(ALICE, { permissions: ['other:perm'] })}`,
+    `${SESSION_COOKIE_NAME}=${alice}; ${SESSION_COOKIE_NAME}=`
   ]) {
     const req = request(header);
     attachVerifiedIdentity(req, response(), OPTIONS);
-    assert.equal(req.auth.userId, ALICE, header.slice(0, 40));
+    assert.equal(req.auth, null, header.slice(0, 60));
+    assert.equal(req.cookies.workos_user_id, undefined);
   }
+
+  // The same cookie sent twice is still one session.
+  const twice = request(`${SESSION_COOKIE_NAME}=${alice}; ${SESSION_COOKIE_NAME}=${alice}`);
+  attachVerifiedIdentity(twice, response(), OPTIONS);
+  assert.equal(twice.auth.userId, ALICE);
+});
+
+test('in production the session cookie has a host-bound name, and only that exact name counts', () => {
+  assert.equal(sessionCookieName(PROD), PROD_NAME);
+  assert.equal(sessionCookieName(ENV), SESSION_COOKIE_NAME);
+  assert.equal(sessionCookieName({ NODE_ENV: 'development' }), SESSION_COOKIE_NAME);
+
+  const token = createSessionToken({ userId: ALICE, sessionId: ALICE_SESSION }, PROD_OPTIONS);
+
+  const accepted = request(`${PROD_NAME}=${token}`);
+  attachVerifiedIdentity(accepted, response(), PROD_OPTIONS);
+  assert.equal(accepted.auth.userId, ALICE);
+
+  // The name without the prefix identifies no one in production.
+  const withoutPrefix = request(`${SESSION_COOKIE_NAME}=${token}`);
+  const itsResponse = response();
+  attachVerifiedIdentity(withoutPrefix, itsResponse, PROD_OPTIONS);
+  assert.equal(withoutPrefix.auth, null);
+  assert.ok(!(withoutPrefix.headers.cookie || '').includes(token), 'not passed on to route code');
+  assert.ok(
+    (itsResponse.getHeader('Set-Cookie') || []).some((cookie) => cookie.startsWith(`${SESSION_COOKIE_NAME}=; `) && cookie.includes('Max-Age=0')),
+    'and removed from the browser'
+  );
+
+  // Outside production the host-bound name is not the name, and is not read either.
+  const wrongPlace = request(`${PROD_NAME}=${sessionFor(ALICE)}`);
+  attachVerifiedIdentity(wrongPlace, response(), OPTIONS);
+  assert.equal(wrongPlace.auth, null);
+});
+
+test('only the exact name is the session cookie, with a space or a tab around it at most', () => {
+  const token = createSessionToken({ userId: BOB }, PROD_OPTIONS);
+  const real = createSessionToken({ userId: ALICE }, PROD_OPTIONS);
+
+  // Characters a general-purpose trim removes but a Cookie header does not treat as padding.
+  const lookalikes = ['\u00a0', '\ufeff', '\u2003', '\u3000', '\u2028', '\u2029', '\u1680', '\u000b', '\u000c'];
+  for (const character of lookalikes) {
+    const code = character.codePointAt(0).toString(16);
+
+    for (const name of [`${character}${PROD_NAME}`, `${PROD_NAME}${character}`]) {
+      // Alone, it identifies no one.
+      const alone = request(`${name}=${token}`);
+      attachVerifiedIdentity(alone, response(), PROD_OPTIONS);
+      assert.equal(alone.auth, null, `alone: U+${code}`);
+      assert.ok(!(alone.headers.cookie || '').includes(token), `not passed on: U+${code}`);
+      assert.equal(Object.values(alone.cookies).includes(token), false);
+
+      // Next to the real cookie it changes nothing, in either order: it is not a second session cookie.
+      for (const header of [`${name}=${token}; ${PROD_NAME}=${real}`, `${PROD_NAME}=${real}; ${name}=${token}`]) {
+        const req = request(header);
+        attachVerifiedIdentity(req, response(), PROD_OPTIONS);
+        assert.equal(req.auth.userId, ALICE, `beside the real one: U+${code}`);
+        assert.ok(!req.headers.cookie.includes(token));
+      }
+    }
+  }
+
+  // Space and tab are the padding a Cookie header allows.
+  const padded = request(`a=b;  \t${PROD_NAME}=${real}\t ; c=d`);
+  attachVerifiedIdentity(padded, response(), PROD_OPTIONS);
+  assert.equal(padded.auth.userId, ALICE);
 });
 
 test('cookie names are matched exactly, so look-alikes identify no one', () => {
@@ -329,8 +407,13 @@ test('the session cookie is HttpOnly, same-site, seven days, and Secure in produ
   const cookie = buildSessionCookie({ userId: ALICE, sessionId: ALICE_SESSION }, OPTIONS);
   assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+; HttpOnly; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}; SameSite=Strict$`));
 
-  const production = buildSessionCookie({ userId: ALICE }, { now: NOW, env: { ...ENV, NODE_ENV: 'production' } });
-  assert.ok(production.endsWith('; SameSite=Strict; Secure'));
+  // In production: the host-bound name, which needs Secure, Path=/ and no Domain.
+  const production = buildSessionCookie({ userId: ALICE }, PROD_OPTIONS);
+  assert.match(production, /^__Host-edbahn_session=v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+; HttpOnly; Path=\/; Max-Age=\d+; SameSite=Strict; Secure$/);
+  assert.ok(!/domain=/i.test(production));
+  const productionRequest = request(production.split(';')[0]);
+  attachVerifiedIdentity(productionRequest, response(), PROD_OPTIONS);
+  assert.equal(productionRequest.auth.userId, ALICE);
 
   // What is set is what is later accepted.
   const value = cookie.split(';')[0];
@@ -347,6 +430,16 @@ test('signing out clears the session cookie and the older ones', () => {
   for (const cookie of cleared) {
     assert.match(cookie, /^[a-z_]+=; HttpOnly; Path=\/; Max-Age=0; SameSite=Strict$/);
   }
+
+  // In production: the host-bound cookie, the one left under the earlier name, and the older ones.
+  const production = buildClearSessionCookies(PROD_OPTIONS);
+  assert.deepEqual(production.map((cookie) => cookie.split('=')[0]), [PROD_NAME, SESSION_COOKIE_NAME, ...LEGACY_IDENTITY_COOKIES]);
+  for (const cookie of production) {
+    assert.match(cookie, /^[A-Za-z_-]+=; HttpOnly; Path=\/; Max-Age=0; SameSite=Strict; Secure$/);
+  }
+  assert.deepEqual(buildClearStaleSessionCookies(PROD_OPTIONS).map((cookie) => cookie.split('=')[0]), [SESSION_COOKIE_NAME]);
+  // Outside production there is nothing earlier to remove: a browser would not accept the host-bound name over plain HTTP.
+  assert.deepEqual(buildClearStaleSessionCookies(OPTIONS), []);
 });
 
 test('sign-in permissions are read from the verified session only', () => {

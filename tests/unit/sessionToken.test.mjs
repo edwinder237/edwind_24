@@ -6,14 +6,13 @@ import {
   SESSION_MAX_AGE_SECONDS,
   createSessionToken,
   verifySessionToken,
-  resolveSessionSecret,
   normalizePermissions
 } from '../../src/lib/auth/sessionToken.js';
 
 // Made-up secrets, used by these tests only.
-const DEDICATED = 'unit-test-cookie-password-0123456789';
-const FALLBACK = 'unit-test-provider-key-abcdefghijklmnop';
-const ENV = { WORKOS_COOKIE_PASSWORD: DEDICATED, WORKOS_API_KEY: FALLBACK };
+const DEDICATED = 'made up for this test, '.repeat(2);
+const OTHER_SECRET = 'another one, also made up, '.repeat(2);
+const ENV = { SESSION_SECRET: DEDICATED };
 
 const NOW = Date.UTC(2027, 0, 15, 12, 0, 0);
 const NOW_SECONDS = Math.floor(NOW / 1000);
@@ -168,28 +167,17 @@ test('a session cannot be issued without a valid user id', () => {
   }
 });
 
-test('the dedicated secret is used when it is long enough, the fallback otherwise', () => {
-  assert.deepEqual(resolveSessionSecret(ENV), { secret: DEDICATED, source: 'WORKOS_COOKIE_PASSWORD' });
-  assert.deepEqual(resolveSessionSecret({ WORKOS_COOKIE_PASSWORD: 'too-short', WORKOS_API_KEY: FALLBACK }), {
-    secret: FALLBACK,
-    source: 'WORKOS_API_KEY'
-  });
-  assert.deepEqual(resolveSessionSecret({ WORKOS_API_KEY: FALLBACK }), { secret: FALLBACK, source: 'WORKOS_API_KEY' });
-  assert.equal(resolveSessionSecret({}), null);
-  assert.equal(resolveSessionSecret({ WORKOS_COOKIE_PASSWORD: 'short', WORKOS_API_KEY: 'short' }), null);
-});
-
 test('a token made under one secret does not verify under another', () => {
-  const fallbackEnv = { WORKOS_API_KEY: FALLBACK };
-  const token = createSessionToken({ userId: USER }, { now: NOW, env: fallbackEnv });
+  const otherEnv = { SESSION_SECRET: OTHER_SECRET };
+  const token = createSessionToken({ userId: USER }, { now: NOW, env: otherEnv });
 
-  assert.ok(verifySessionToken(token, { now: NOW, env: fallbackEnv }));
+  assert.ok(verifySessionToken(token, { now: NOW, env: otherEnv }));
   assert.equal(verifySessionToken(token, at(NOW)), null);
 
   // The key is derived for this one job: the secret itself is not the key.
   const payloadPart = token.split('.')[1];
-  const naive = crypto.createHmac('sha256', FALLBACK).update(`v1.${payloadPart}`).digest('base64url');
-  assert.equal(verifySessionToken(`v1.${payloadPart}.${naive}`, { now: NOW, env: fallbackEnv }), null);
+  const naive = crypto.createHmac('sha256', OTHER_SECRET).update(`v1.${payloadPart}`).digest('base64url');
+  assert.equal(verifySessionToken(`v1.${payloadPart}.${naive}`, { now: NOW, env: otherEnv }), null);
 });
 
 test('with no secret configured nothing is issued and nothing verifies', () => {

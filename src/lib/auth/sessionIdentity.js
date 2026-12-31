@@ -4,7 +4,9 @@
  * The only thing that identifies a caller is the signed session cookie
  * (see sessionToken.js). `attachVerifiedIdentity` runs before any route code:
  *
- *   1. It reads the session cookie and verifies it.
+ *   1. It reads the session cookie and verifies it. The cookie counts only
+ *      under its exact name, and only when the request carries one value for
+ *      it: two different session cookies identify no one.
  *   2. It sets `req.auth` to the verified identity, or to null.
  *   3. It removes the older identity cookies from the request, whatever the
  *      browser sent, then sets them again from the verified session. Route
@@ -20,7 +22,25 @@
 
 import { createSessionToken, verifySessionToken, SESSION_MAX_AGE_SECONDS } from './sessionToken.js';
 
+/** The session cookie's name outside production. In production it carries the `__Host-` prefix: see sessionCookieName. */
 export const SESSION_COOKIE_NAME = 'edbahn_session';
+
+const HOST_BOUND_SESSION_COOKIE_NAME = `__Host-${SESSION_COOKIE_NAME}`;
+
+/**
+ * Name of the session cookie. In production it carries the `__Host-` prefix, which
+ * browsers accept only from this exact host, over HTTPS.
+ *
+ * @param {Object} [env] - Environment variables
+ * @returns {string}
+ */
+export function sessionCookieName(env = process.env) {
+  return env.NODE_ENV === 'production' ? HOST_BOUND_SESSION_COOKIE_NAME : SESSION_COOKIE_NAME;
+}
+
+// Every name a session cookie has had, or has in another environment. Under any of them
+// except the current one, a cookie is never read and is not passed on to route code.
+const SESSION_NAMES = new Set([SESSION_COOKIE_NAME, HOST_BOUND_SESSION_COOKIE_NAME]);
 
 /** Older identity cookie names. Route code still reads them; their values are always set here, from the verified session. */
 export const LEGACY_IDENTITY_COOKIES = Object.freeze(['workos_user_id', 'workos_access_token', 'workos_session_id']);
@@ -32,8 +52,19 @@ const LEGACY_NAMES = new Set(LEGACY_IDENTITY_COOKIES);
 // Marks a request that has already been through attachVerifiedIdentity. A Symbol cannot be set from outside the process.
 const IDENTITY_ATTACHED = Symbol('identityAttached');
 
+// The only whitespace a Cookie header allows around a pair: space and tab.
+function stripSpaceAndTab(text) {
+  return text.replace(/^[ \t]+|[ \t]+$/g, '');
+}
+
 /**
  * Splits a Cookie header into its name/value pairs, values left exactly as sent.
+ *
+ * Each pair carries two readings of its name:
+ *   name      - trimmed widely, the way general-purpose cookie parsers do. Used to DROP
+ *               cookies: anything such a parser could read as one of our names goes.
+ *   exactName - with only the space and tab a Cookie header allows set aside. Used to
+ *               ACCEPT the session cookie: any other name is another cookie.
  */
 function readCookiePairs(header) {
   const text = Array.isArray(header) ? header.join('; ') : header;
@@ -51,7 +82,12 @@ function readCookiePairs(header) {
     if (!name) {
       continue;
     }
-    pairs.push({ name, value: part.slice(separator + 1).trim() });
+    pairs.push({
+      name,
+      value: part.slice(separator + 1).trim(),
+      exactName: stripSpaceAndTab(part.slice(0, separator)),
+      exactValue: stripSpaceAndTab(part.slice(separator + 1))
+    });
   }
   return pairs;
 }
@@ -102,7 +138,7 @@ function cookieAttributes(maxAgeSeconds, env) {
 export function buildSessionCookie(identity, options = {}) {
   const env = options.env || process.env;
   const token = createSessionToken(identity, options);
-  return `${SESSION_COOKIE_NAME}=${token}${cookieAttributes(SESSION_MAX_AGE_SECONDS, env)}`;
+  return `${sessionCookieName(env)}=${token}${cookieAttributes(SESSION_MAX_AGE_SECONDS, env)}`;
 }
 
 /**
@@ -117,14 +153,34 @@ export function buildClearLegacyCookies(options = {}) {
 }
 
 /**
- * Set-Cookie values that sign a user out: the session cookie and the older identity cookies.
+ * Set-Cookie values that remove a session cookie left under a name no longer in use here.
+ * Only names a browser will let this response remove: the `__Host-` name needs HTTPS.
+ *
+ * @param {Object} [options] - { env } for tests
+ * @returns {string[]}
+ */
+export function buildClearStaleSessionCookies(options = {}) {
+  const env = options.env || process.env;
+  const current = sessionCookieName(env);
+  return [...SESSION_NAMES]
+    .filter((name) => name !== current && (name !== HOST_BOUND_SESSION_COOKIE_NAME || env.NODE_ENV === 'production'))
+    .map((name) => `${name}=${cookieAttributes(0, env)}`);
+}
+
+/**
+ * Set-Cookie values that sign a user out: the session cookie, any left under an
+ * earlier name, and the older identity cookies.
  *
  * @param {Object} [options] - { env } for tests
  * @returns {string[]}
  */
 export function buildClearSessionCookies(options = {}) {
   const env = options.env || process.env;
-  return [`${SESSION_COOKIE_NAME}=${cookieAttributes(0, env)}`, ...buildClearLegacyCookies(options)];
+  return [
+    `${sessionCookieName(env)}=${cookieAttributes(0, env)}`,
+    ...buildClearStaleSessionCookies(options),
+    ...buildClearLegacyCookies(options)
+  ];
 }
 
 /**
@@ -157,9 +213,11 @@ export function attachVerifiedIdentity(req, res, options = {}) {
   }
 
   const pairs = readCookiePairs(req.headers ? req.headers.cookie : undefined);
+  const sessionName = sessionCookieName(options.env || process.env);
 
-  let identity = null;
+  const tokens = new Set(); // the different values sent under the session cookie's exact name
   let sawLegacyCookie = false;
+  let sawStaleSessionCookie = false;
   const kept = [];
 
   for (const pair of pairs) {
@@ -169,15 +227,31 @@ export function attachVerifiedIdentity(req, res, options = {}) {
       continue;
     }
 
-    if (pair.name === SESSION_COOKIE_NAME && !identity) {
-      try {
-        identity = verifySessionToken(unquote(pair.value), options);
-      } catch (error) {
-        identity = null;
-      }
+    if (pair.exactName === sessionName) {
+      tokens.add(unquote(pair.exactValue));
+      kept.push({ name: pair.exactName, value: pair.exactValue });
+      continue;
     }
 
-    kept.push(pair);
+    if (SESSION_NAMES.has(pair.name)) {
+      // A session cookie under another name: the one used before, or one that only
+      // looks like ours. Never read, and not passed on.
+      sawStaleSessionCookie = sawStaleSessionCookie || pair.name !== sessionName;
+      continue;
+    }
+
+    kept.push({ name: pair.name, value: pair.value });
+  }
+
+  // One session cookie identifies its user. Two different ones identify no one:
+  // this server only ever sets one, so it does not choose between them.
+  let identity = null;
+  if (tokens.size === 1) {
+    try {
+      identity = verifySessionToken([...tokens][0], options);
+    } catch (error) {
+      identity = null;
+    }
   }
 
   if (identity) {
@@ -211,6 +285,9 @@ export function attachVerifiedIdentity(req, res, options = {}) {
 
   if (sawLegacyCookie) {
     appendSetCookie(res, buildClearLegacyCookies(options));
+  }
+  if (sawStaleSessionCookie) {
+    appendSetCookie(res, buildClearStaleSessionCookies(options));
   }
 
   return req.auth;

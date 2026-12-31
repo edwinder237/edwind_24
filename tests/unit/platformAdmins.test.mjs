@@ -19,7 +19,7 @@ const SECOND_ADMIN = 'user_01SECONDADMIN000000000002';
 const CUSTOMER_ADMIN = 'user_01CUSTOMERADMIN00000000003';
 const OWNER_ROLE_NOT_LISTED = 'user_01OWNERROLEONLY00000000004';
 
-const SESSION_ENV = { WORKOS_COOKIE_PASSWORD: 'unit-test-cookie-password-0123456789', NODE_ENV: 'test' };
+const SESSION_ENV = { SESSION_SECRET: 'made up for this test, '.repeat(2), NODE_ENV: 'test' };
 const NOW = Date.UTC(2027, 0, 15, 12, 0, 0);
 
 const listEnv = (value) => (value === undefined ? {} : { [PLATFORM_ADMIN_LIST_ENV]: value });

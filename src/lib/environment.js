@@ -16,8 +16,8 @@ export const SETTINGS = {
   // The app itself
   DATABASE_URL: { use: 'The database', needed: 'always', secret: true },
   NEXT_PUBLIC_APP_URL: { use: "The app's own address, in links, emails and the return from a payment. Default: this computer", needed: 'always', browser: true },
-  ENCRYPTION_SECRET: { use: 'Encrypts the cookie with the chosen organization. A change makes the app forget the choice', needed: 'optional', secret: true },
-  PLATFORM_ADMIN_USER_IDS: { use: 'The accounts allowed into the owner console', needed: 'part', unread: true },
+  SESSION_SECRET: { use: 'Signs the session and encrypts the cookie with the chosen organization. At least 32 characters. A change asks people to sign in again', needed: 'always', secret: true },
+  PLATFORM_ADMIN_USER_IDS: { use: 'The accounts allowed into the owner console', needed: 'part' },
   REACT_APP_VERSION: { use: 'A version number for screens. No screen shows it', needed: 'optional', browser: true },
   NODE_ENV: { use: 'Production, or on a developer\'s computer', needed: 'optional', setBy: 'host' },
   VERCEL_ENV: { use: 'Which environment this is: written on what the app makes at Stripe. Missing in production: counts as production', needed: 'optional', setBy: 'host' },
@@ -27,7 +27,7 @@ export const SETTINGS = {
   WORKOS_API_KEY: { use: 'Sign-in, people and organizations', needed: 'always', secret: true },
   WORKOS_CLIENT_ID: { use: 'Sign-in', needed: 'always' },
   NEXT_PUBLIC_WORKOS_REDIRECT_URI: { use: 'Where a person returns after signing in', needed: 'always', browser: true },
-  WORKOS_COOKIE_PASSWORD: { use: 'Signs the session. A change asks people to sign in again', needed: 'optional', secret: true },
+  WORKOS_COOKIE_PASSWORD: { use: 'On a developer\'s computer: in place of SESSION_SECRET when that is not set', needed: 'optional', secret: true },
   WORKOS_CUSTOM_DOMAIN: { use: 'Usage page: whether we pay for a custom domain', needed: 'optional' },
   WORKOS_AUDIT_LOGS: { use: 'Usage page: whether we pay for audit logs', needed: 'optional' },
 
