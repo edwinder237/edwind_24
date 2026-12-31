@@ -692,6 +692,9 @@ const OrganizationDetailPage = () => {
                             <strong>Reactivated:</strong> {new Date(org.info.reactivatedAt).toLocaleString()}
                           </Typography>
                         )}
+                        <Typography variant="body2" sx={{ mt: 0.5 }}>
+                          Reactivating an organization does not switch its people back on. Switch them on one by one on the Users tab.
+                        </Typography>
                       </Alert>
                     )}
 
