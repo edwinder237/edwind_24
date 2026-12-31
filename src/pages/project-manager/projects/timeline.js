@@ -64,6 +64,7 @@ import GanttChart from 'components/GanttChart/GanttChart';
 import ProjectDetailsDialog from './ProjectDetailsDialog';
 import CreateProjectDialog from './CreateProjectDialog';
 import ProjectsMap from 'components/ProjectsMap';
+import { signedInProps } from 'lib/auth/signedInProps';
 
 // ==============================|| PROJECTS TIMELINE ||============================== //
 
@@ -847,12 +848,8 @@ ProjectsTimeline.getLayout = function getLayout(page) {
   return <Layout>{page}</Layout>;
 };
 
-export async function getServerSideProps() {
-  return {
-    props: {
-      googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || null
-    }
-  };
-}
+export const getServerSideProps = signedInProps(() => ({
+  googleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY || null
+}));
 
 export default ProjectsTimeline;

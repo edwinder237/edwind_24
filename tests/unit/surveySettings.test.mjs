@@ -168,10 +168,10 @@ test('the edit dialog asks for the key again when the form link changes', async 
   assert.match(source, /\{savedKey && !retype && \(/);
 });
 
-test('the results route logs only an error\'s message', async () => {
+test('the results route logs only an error\'s message or a fixed text', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../../src/pages/api/curriculum-surveys/results/fetch.js', import.meta.url), 'utf8');
   for (const line of source.split('\n').filter((l) => /console\.(error|log|warn)\(/.test(l))) {
-    assert.match(line, /error\?\.message\)/, line.trim());
+    assert.match(line, /error\?\.message\)|^\s*console\.error\('[^']*'\);$/, line.trim());
   }
 });

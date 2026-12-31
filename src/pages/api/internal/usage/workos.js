@@ -107,7 +107,8 @@ export default createHandler({
         }
       };
     } catch (workosError) {
-      workosData.error = workosError.message;
+      console.error('WorkOS usage could not be read:', workosError);
+      workosData.error = 'WorkOS could not be reached. The figures come from our own database.';
     }
 
     // Calculate estimated costs
