@@ -1,13 +1,16 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import prisma from '../../../lib/prisma';
 import { ownContent } from '../../../lib/prisma/tenancy.js';
-import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
+
+/** The report's people filter: a person's name, and the department shown under it (issue #209) */
+export const PERSON_SHOWN = Object.freeze({ id: true, firstName: true, lastName: true, derpartement: true });
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
     const { orgContext } = req;
-    const { projectId } = req.query;
+    const projectId = req.query.projectId ? requireId(req.query.projectId, 'The project\'s number') : null;
 
     // Use organization context for multi-tenant scoping
     const subOrgIds = orgContext.subOrganizationIds;
@@ -47,7 +50,7 @@ export default createHandler({
           ...(projectId ? {
             projects: {
               some: {
-                projectId: parseInt(projectId)
+                projectId
               }
             }
           } : {}),
@@ -55,10 +58,8 @@ export default createHandler({
             in: subOrgIds
           }
         },
-        include: {
-          role: true,
-          training_recipient: true
-        },
+        // Only what the filter shows of a person: the name, and the department under it
+        select: PERSON_SHOWN,
         orderBy: [
           { firstName: 'asc' },
           { lastName: 'asc' }
@@ -177,15 +178,11 @@ export default createHandler({
         topics: course.course_topics.map(ct => ct.topic.title)
       })),
 
-      participants: participants.map(participant => withOwnLinks(participant, subOrgIds)).map(participant => ({
+      participants: participants.map(participant => ({
         id: participant.id,
         firstName: participant.firstName,
         lastName: participant.lastName,
-        email: participant.email,
-        department: participant.derpartement,
-        company: participant.training_recipient?.name || 'Unknown',
-        role: participant.role?.title || 'No Role',
-        trainingRecipient: participant.training_recipient?.name || 'Unknown'
+        department: participant.derpartement
       })),
 
       instructors: instructors.map(instructor => ({

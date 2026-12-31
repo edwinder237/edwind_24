@@ -9,10 +9,11 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
@@ -20,13 +21,8 @@ export default createHandler({
   GET: async (req, res) => {
 
   const { orgContext } = req;
-  const { trainingRecipientId, projectId } = req.query;
-
-  if (!trainingRecipientId) {
-    throw new ValidationError('Training recipient ID is required');
-  }
-
-  const trId = parseInt(trainingRecipientId);
+  const { projectId } = req.query;
+  const trId = requireId(req.query.trainingRecipientId, 'The training recipient\'s number');
 
   // Verify training recipient belongs to org
   const trainingRecipient = await scopedFindUnique(orgContext, 'training_recipients', {

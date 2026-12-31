@@ -118,10 +118,11 @@ test('a change to a course refreshes what shows it', async (t) => {
     await assert.rejects(store.dispatch(courseApi.activateCourse(1)), { message: 'Course code is required' });
     // Over the plan's limit: the plan dialog opens, as for the app's other requests, and the form says why
     const shown = [];
-    t.mock.method(courseApi.planLimits, 'show', async (refusal) => { shown.push(refusal); });
+    const { planDialog } = await load('utils/planLimits.js');
+    t.mock.method(planDialog, 'open', async (refusal) => { shown.push(refusal); });
     refuse = { status: 403, body: { error: 'Resource limit exceeded', message: 'Your plan allows 10 courses' } };
     assert.deepEqual(await store.dispatch(courseApi.createCourse({})), { success: false, error: 'Your plan allows 10 courses' });
-    assert.deepEqual(shown, [refuse.body]);
+    assert.deepEqual(shown, [{ ...refuse.body, _limitHandled: true }]);
     refuse = { status: 403, body: { error: 'Version locked', message: 'This version is locked' } };
     await store.dispatch(courseApi.updateCourse({ id: 1 })); // shows its own message, doesn't throw
     assert.equal(message(), 'This version is locked');

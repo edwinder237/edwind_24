@@ -7,8 +7,9 @@ import { globSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { register, syncBuiltinESMExports } from 'node:module';
+import { Prisma } from '@prisma/client';
 import { makeRes } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -52,7 +53,7 @@ globalThis.fetch = async (request, options = {}) => {
   const method = options.method ?? 'GET';
   const body = options.body ? JSON.parse(options.body) : undefined;
   sent.push([method, pathname, body, searchParams]);
-  const { status = 200, ...given } = answer?.(method, pathname, body) ?? usual(method, pathname, body, searchParams);
+  const { status = 200, ...given } = await answer?.(method, pathname, body) ?? usual(method, pathname, body, searchParams);
   return Response.json(given, { status });
 };
 useAsSharedClient(() => store);
@@ -126,8 +127,8 @@ test('an invitation that is not sent leaves no record; a record that is refused 
   const reason = new Error('no');
   await assert.rejects(invitePerson(invitation({ workos: service(async () => { throw reason; }), appRoleId: 1 })), (error) => error instanceof InvitationNotSent && error.cause === reason);
   assert.deepEqual([users().length, store.tables.user_role_assignments.length], count);
-  // The shared client keeps a deleted person, marked as deleted, and the address with it
-  assert.ok(!store.writes.some(({ op }) => op.startsWith('delete')), 'nothing is kept, so there is nothing to delete');
+  // The shared client keeps a person deleted the usual way, marked as deleted, and the address with it
+  assert.deepEqual(store.writes.filter(({ op }) => /delete/.test(op)).map(({ op }) => op), ['really delete']);
   let mails = 0;
   refuseRecords('P1001');
   await assert.rejects(invitePerson(invitation({ workos: service(async () => { mails += 1; }) })), /refused/);
@@ -166,24 +167,93 @@ test('a send without an answer is cut off, and the invitation it made is revoked
   }
 });
 
-test('what was sent is looked up while the address is still held', async () => {
-  // Another attempt for this address waits until this one ends, and only then sends its own
-  let isHeld;
-  let time;
+test('nothing is held while the service is asked, and the address stays theirs until all is looked up', async () => {
+  let isOpen = false;
   const { $transaction } = store.db;
-  store.db.$transaction = (work, options) => { time = options.timeout; return $transaction(work, options); };
+  store.db.$transaction = async (work) => { isOpen = true; try { return await $transaction(work); } finally { isOpen = false; } };
+  const seen = [];
+  let isSent = false;
   answer = (method, path) => {
+    seen.push([isOpen, Boolean(named('sam@two.test'))]);
     if (path !== INVITATIONS) return open();
-    if (method === 'POST') return { status: 502, message: 'x' };
-    isHeld = Boolean(named('sam@two.test'));
-    return list([open()]);
+    return method === 'POST' && !isSent ? { status: 502, message: 'x' } : method === 'POST' ? open() : list([open()]);
   };
   await assert.rejects(invitePerson(invitation({ workos: invitationService() })), InvitationNotSent);
-  assert.deepEqual([isHeld, revoked().length, named('sam@two.test')], [true, 1, undefined]);
-  const { send, other, pause, wait, transaction } = LIMITS;
-  assert.equal(time, transaction);
-  assert.ok(wait + send + other + pause + other + other < transaction, 'the slowest one ends before the database gives up');
-  assert.ok(transaction + other < 15000, 'and before a request is cut off');
+  assert.deepEqual([seen, revoked().length, named('sam@two.test')], [Array(3).fill([false, true]), 1, undefined]);
+  isSent = true;
+  await invitePerson(invitation({ workos: invitationService() }));
+  assert.deepEqual(seen.at(-1), [false, true]);
+  const { send, other, pause } = LIMITS;
+  assert.ok(send + other + pause + other + other < 12000, 'the slowest one ends well before a request is cut off');
+});
+
+test('changed while the email goes out: removed or switched off, it is revoked; signed in, it counts', async () => {
+  const during = (change) => { answer = (method, path) => { if (method === 'POST' && path === INVITATIONS) { change(named('sam@two.test')); return open({ id: 'i-7' }); } return open(); }; };
+  const later = new Date(Date.now() + 5000);
+  for (const change of [(sam) => { sam.deletedAt = sam.updatedAt = later; }, (sam) => { sam.updatedAt = later; sam.info.switchedOffAt = 'now'; }]) {
+    store = createSchemaDb(twoOrganizations()); sent = [];
+    during(change);
+    await assert.rejects(invitePerson(invitation({ workos: invitationService() })), { code: 'P2025' });
+    assert.deepEqual([revoked(), Boolean(named('sam@two.test')), named('sam@two.test').info.workos_invitation_id], [[`${INVITATIONS}/i-7/revoke`], true, undefined]);
+  }
+  store = createSchemaDb(twoOrganizations()); sent = [];
+  during((sam) => { Object.assign(sam, { workos_user_id: 'w-1', updatedAt: later, info: { theirs: 1 } }); });
+  await invitePerson(invitation({ workos: invitationService() }));
+  assert.deepEqual([revoked(), named('sam@two.test').info], [[], { theirs: 1 }], 'and what they wrote stays');
+});
+
+test('a new record is taken back only by its id, while it is held, and when nothing else is on it', async () => {
+  const idOf = () => named('sam@two.test').id;
+  const link = (table, values) => () => { (store.tables[table] ??= []).push({ id: 9901, userId: idOf(), organizationId: 'own-org', ...values }); };
+  // Every list the schema gives a person: a new one has to be looked at too
+  const lists = Prisma.dmmf.datamodel.models.find(({ name }) => name === 'User').fields.filter(({ kind, isList }) => kind === 'object' && isList).map(({ name }) => name).sort();
+  const cases = [
+    ['nothing happened', () => {}, false],
+    ['changed', () => { named('sam@two.test').updatedAt = new Date(5); }, true],
+    ['signed in, in the same moment', () => { named('sam@two.test').workos_user_id = 'w-1'; }, true],
+    ['organization_memberships', link('organization_memberships', { workos_membership_id: 'm-new', workos_role: 'member', status: 'active' }), true],
+    ['projects', () => { store.tables.projects.push({ ...store.tables.projects[0], id: 9901, CreatedBy: idOf() }); }, true],
+    ['permission_overrides', link('user_permission_overrides', { permissionId: 1 }), true],
+    ['calendar_integrations', link('calendar_integrations', { provider: 'google' }), true],
+    ['role_assignments', link('user_role_assignments', { organizationId: 'foreign-org', roleId: 1, assignedBy: 'someone', isActive: true }), true],
+    ['another role in place of the given one', () => { store.tables.user_role_assignments.at(-1).assignedBy = 'someone'; }, true],
+    ['the role was given anew', () => { store.tables.user_role_assignments.at(-1).assignedAt = new Date(5); }, true],
+  ];
+  assert.deepEqual(cases.map(([what]) => what).filter((what) => lists.includes(what)).sort(), lists);
+  for (const appRoleId of [1, undefined]) for (const [what, happens, stays] of cases) {
+    if (!appRoleId && / role in place|the role was/.test(what)) continue;
+    store = createSchemaDb(twoOrganizations());
+    const others = users().length;
+    let id;
+    answer = () => { id = idOf(); happens(); return { status: 422, message: 'x' }; };
+    await assert.rejects(invitePerson(invitation({ workos: invitationService(), appRoleId })), InvitationNotSent);
+    assert.equal(Boolean(named('sam@two.test')), stays, what);
+    assert.equal(users().length, others + (stays ? 1 : 0), `${what}: nobody else is touched`);
+    const steps = store.writes.filter(({ op }) => ['hold', 'really delete'].includes(op));
+    assert.deepEqual(steps, [{ model: 'user', op: 'hold', args: { where: { id } } }, ...(stays ? [] : [{ model: 'user', op: 'really delete', args: { where: { id } } }])], what);
+    if (stays) assert.equal(named('sam@two.test').info.invitedToOrganizationId, 'own-org', `${what}: still invited`);
+    else assert.ok(!store.tables.user_role_assignments.some(({ userId }) => userId === id));
+  }
+  // One that was there before is never deleted
+  store = createSchemaDb(twoOrganizations());
+  await createUser(store.db, { ...bare('sam@two.test'), sub_organizationId: 1001 });
+  answer = (method, path) => (method === 'POST' && path === INVITATIONS ? { status: 422, message: 'x' } : undefined);
+  await assert.rejects(invitePerson(invitation({ workos: invitationService(), record: { ...named('sam@two.test') } })), InvitationNotSent);
+  assert.deepEqual([Boolean(named('sam@two.test')), store.writes.some(({ op }) => op === 'really delete')], [true, false]);
+});
+
+test('not sent, and changed meanwhile or not to be undone: the record stays, and they can be invited again', async () => {
+  const { $transaction } = store.db;
+  for (const happens of [() => { named('sam@two.test').updatedAt = new Date(5); }, () => { named('sam@two.test').workos_user_id = 'w-1'; }, () => { store.db.$transaction = async () => { throw new Error('down'); }; }]) {
+    store.tables.user = users().filter(({ email }) => email !== 'sam@two.test');
+    answer = () => { happens(); return { status: 422, message: 'x' }; };
+    await assert.rejects(invitePerson(invitation({ workos: invitationService() })), InvitationNotSent);
+    store.db.$transaction = $transaction;
+    assert.ok(named('sam@two.test'));
+  }
+  named('sam@two.test').info.invitedAt = new Date(Date.now() - 61000).toISOString();
+  answer = undefined;
+  assert.equal((await post('admin/users/invite', { ...INVITE, email: 'sam@two.test' })).status, 200);
 });
 
 test('each request has its own time limit', async (t) => {
@@ -196,41 +266,12 @@ test('each request has its own time limit', async (t) => {
   assert.deepEqual(limits, [LIMITS.send, LIMITS.other, LIMITS.other]);
 });
 
-test('an attempt that waited long for an earlier one sends nothing', async (t) => {
-  const { create } = store.db.user;
-  let now = Date.now();
-  t.mock.method(Date, 'now', () => now);
-  store.db.user.create = async (args) => { now += LIMITS.wait + 1; return create(args); };
-  await assert.rejects(invitePerson(invitation({ workos: invitationService() })), InvitationNotSent);
-  assert.deepEqual([sent.length, named('sam@two.test')], [0, undefined]);
-});
-
-test('the wait counts for the whole invitation, also when it ends with a taken username', async (t) => {
-  const { create } = store.db.user;
-  let now = Date.now();
-  let tries = 0;
-  t.mock.method(Date, 'now', () => now);
-  store.db.user.create = async (args) => {
-    tries += 1;
-    if (tries > 1) return create(args);
-    now += LIMITS.wait + 1; // another person with the same username was being invited
-    throw Object.assign(new Error('taken'), { code: 'P2002', meta: { target: ['username'] } });
-  };
-  await assert.rejects(invitePerson(invitation({ workos: invitationService() })), InvitationNotSent);
-  assert.deepEqual([tries, sent.length, named('sam@two.test')], [2, 0, undefined]);
-});
-
 test('a failure of the service: one send, and only the own invitation of this moment is revoked', async () => {
   const failure = { status: 502, message: 'x' };
   assert.deepEqual(await failing(failure, [open()]), { sends: 1, looks: 1, revoked: [`${INVITATIONS}/i-9/revoke`] });
   const others = [open({ inviter_user_id: 'own-workos-user-2' }), open({ created_at: new Date(Date.now() - 600000).toISOString() }), open({ state: 'accepted' })];
   assert.deepEqual(await failing(failure, others), { sends: 1, looks: 2, revoked: [] });
   assert.deepEqual(await failing({ status: 422, code: 'x', message: 'x' }, [open()]), { sends: 1, looks: 0, revoked: [] }, 'a refusal made nothing');
-});
-
-test('when the database fails after the send, the invitation is revoked', async () => {
-  store.db.user.update = async () => { throw new Error('refused'); };
-  assert.deepEqual(await failing(open({ id: 'i-7' }), []), { sends: 1, looks: 0, revoked: [`${INVITATIONS}/i-7/revoke`] });
 });
 
 // The routes
@@ -748,18 +789,25 @@ test('no new invitation: just sent, switched off, signed in before, of another c
 
 test('a new invitation that fails leaves the record as it was', async () => {
   const LATER = 'The invitation could not be sent. Try again in a few minutes.';
-  for (const [what, fails, expected, sends] of [
+  for (const [what, fails, expected, sends, roleId] of [
     ['the open ones cannot be read', (method, path) => method === 'GET' && path === INVITATIONS, [500, LATER], 0],
     ['an open one cannot be revoked', (_, path) => path.endsWith('/revoke'), [500, LATER], 0],
     ['it is not sent', (method, path) => method === 'POST' && path === INVITATIONS, [500, LATER], 1],
+    ['it is not sent, and they had a role', (method, path) => method === 'POST' && path === INVITATIONS, [500, LATER], 1, 2],
   ]) {
     await earlier();
+    store.tables.system_roles = [{ id: 1, slug: 'viewer', isActive: true }, { id: 2, slug: 'editor', isActive: true }];
+    const roles = () => store.tables.user_role_assignments.filter(({ userId }) => userId === named('sam@two.test').id).map(({ roleId, assignedBy, isActive }) => [roleId, assignedBy, isActive]);
+    if (roleId) store.tables.user_role_assignments.push({ id: 78, userId: named('sam@two.test').id, organizationId: 'own-org', roleId, assignedBy: 'someone', isActive: false });
+    const had = roles();
     const before = structuredClone(named('sam@two.test'));
     const usualAnswer = answer;
     answer = (method, path) => (fails(method, path) ? { status: 503, message: 'x' } : usualAnswer(method, path));
-    const { status, body } = await post('admin/users/invite', AGAIN);
+    const { status, body } = await post('admin/users/invite', { ...AGAIN, firstName: 'New', lastName: 'Name', sub_organizationId: 1002, appRoleId: 1 });
     assert.deepEqual([status, body.error], expected, what);
-    assert.deepEqual([mails().length, named('sam@two.test')], [sends, before], what);
+    assert.deepEqual([mails().length, { ...named('sam@two.test'), updatedAt: 0 }], [sends, { ...before, updatedAt: 0 }], what);
+    assert.deepEqual(roles(), had, what);
+    assert.equal(sent.filter(([method, path]) => method === 'GET' && path === INVITATIONS).length, sends ? 2 : 1, `${what}: only what may have been sent is looked for`);
   }
   for (const meanwhile of [{ workos_user_id: 'w-1' }, { updatedAt: new Date(5) }]) {
     await earlier();
@@ -767,6 +815,64 @@ test('a new invitation that fails leaves the record as it was', async () => {
     store.db.user.update = async (args) => { Object.assign(named('sam@two.test'), meanwhile); return update(args); };
     const { status, body } = await post('admin/users/invite', AGAIN);
     assert.deepEqual([status, body.error, sent.length], [409, 'This person was changed at the same moment. Try again.', 0], 'signed in, invited or switched off meanwhile: the invitation of that moment stays');
+  }
+});
+
+test('a new invitation that fails, and somebody changed the person or their app role meanwhile: that stays', async () => {
+  const { default: appRole } = await import('../../src/pages/api/admin/users/[id]/app-role.js');
+  const give = (roleId, by = OWN_CONTEXT.userId) => async () => {
+    const res = makeRes();
+    await appRole.PUT({ method: 'PUT', query: { id: named('sam@two.test').id }, body: { roleId }, orgContext: { ...OWN_CONTEXT, userId: by } }, res);
+    assert.equal(res.statusCode, 200);
+  };
+  const long = new Date(0);
+  const change = (values) => () => { Object.assign(named('sam@two.test'), { updatedAt: new Date(Date.now() + 5000), ...values }); };
+  const theirs = () => store.tables.user_role_assignments.filter(({ userId }) => userId === named('sam@two.test').id);
+  for (const had of [2, undefined]) {
+    const before = had ? [[had, 'someone', long]] : [];
+    for (const [what, happens, roles, name] of [
+      ['nothing happened', () => {}, before, 'Sam Two'],
+      ['another role', give(3), [[3, OWN_CONTEXT.userId, 'now']], 'Sam Two'],
+      ['the same role, given by somebody else', give(1, 'other-admin'), [[1, 'other-admin', 'now']], 'Sam Two'],
+      ['the same role, given anew by who invites', give(1), [[1, OWN_CONTEXT.userId, 'now']], 'Sam Two'],
+      ['no role any more', give(null), [], 'Sam Two'],
+      ['the same role, switched off', () => { theirs().find(({ organizationId }) => organizationId === 'own-org').isActive = false; }, [[1, OWN_CONTEXT.userId, 'now']], 'Sam Two'],
+      ['the person was changed', change({ name: 'Their Own' }), [[1, OWN_CONTEXT.userId, 'now']], 'Their Own'],
+      ['the person signed in', () => { Object.assign(named('sam@two.test'), { workos_user_id: 'w-1', name: 'Their Own' }); }, [[1, OWN_CONTEXT.userId, 'now']], 'Their Own'],
+    ]) {
+      await earlier();
+      store.tables.system_roles = [1, 2, 3].map((id) => ({ id, slug: `role-${id}`, name: `Role ${id}`, isActive: true }));
+      if (had) store.tables.user_role_assignments.push({ id: 78, userId: named('sam@two.test').id, organizationId: 'own-org', roleId: had, assignedBy: 'someone', isActive: true, assignedAt: long });
+      const elsewhere = { id: 79, userId: named('sam@two.test').id, organizationId: 'foreign-org', roleId: 1, assignedBy: OWN_CONTEXT.userId, isActive: true, assignedAt: long };
+      store.tables.user_role_assignments.push({ ...elsewhere });
+      const usualAnswer = answer;
+      answer = async (method, path) => {
+        if (method !== 'POST' || path !== INVITATIONS) return usualAnswer?.(method, path);
+        assert.equal(theirs().find(({ organizationId }) => organizationId === 'own-org').roleId, 1, 'given before the email goes out');
+        await new Promise((resolve) => { setTimeout(resolve, 5); });
+        await happens();
+        return { status: 422, message: 'x' };
+      };
+      await post('admin/users/invite', { ...AGAIN, firstName: 'New', lastName: 'Name', appRoleId: 1 });
+      assert.equal(mails().length, 1);
+      assert.deepEqual(theirs().filter(({ organizationId }) => organizationId === 'own-org').map(({ roleId, assignedBy, assignedAt }) => [roleId, assignedBy, +assignedAt ? 'now' : assignedAt]), roles, `${what}, and they had ${had}`);
+      assert.deepEqual(theirs().find(({ organizationId }) => organizationId === 'foreign-org'), elsewhere);
+      assert.equal(named('sam@two.test').name, name, what);
+    }
+  }
+});
+
+test('a new invitation and a change of the app role take turns: the person is held before anything is read', async () => {
+  const { default: appRole } = await import('../../src/pages/api/admin/users/[id]/app-role.js');
+  await earlier();
+  const { id } = named('sam@two.test');
+  const transactions = stepsOfTransactions(store.db);
+  for (const roleId of [1, null]) await appRole.PUT({ method: 'PUT', query: { id }, body: { roleId }, orgContext: OWN_CONTEXT }, makeRes());
+  assert.equal((await post('admin/users/invite', { ...AGAIN, appRoleId: 1 })).status, 200);
+  assert.equal(transactions.length, 3);
+  for (const [first, ...rest] of transactions) {
+    assert.deepEqual(first, ['SELECT "id" FROM "users" WHERE "id" = ? FOR UPDATE', [id]]);
+    assert.ok(rest.some(([what]) => /^user_role_assignments\.(upsert|deleteMany)$/.test(what)));
   }
 });
 

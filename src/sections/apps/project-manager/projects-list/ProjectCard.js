@@ -194,12 +194,14 @@ const useStatusEditor = (project, dispatch) => {
           variant: 'alert',
           alert: { color: 'success' }
         }));
+      } else {
+        throw new Error(result.message);
       }
     } catch (error) {
       setStatusValue(project?.projectStatus || PROJECT_STATUS.IN_PROGRESS);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update project status',
+        message: error.message || 'Failed to update project status',
         variant: 'alert',
         alert: { color: 'error' }
       }));

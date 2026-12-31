@@ -12,6 +12,7 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -22,11 +23,10 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
-    const { courseId, enrolleeId, projectId, action = 'mark' } = req.body;
-
-    if (!courseId || !enrolleeId || !projectId) {
-      throw new ValidationError('Course ID, enrollee ID, and project ID are required');
-    }
+    const courseId = requireId(req.body.courseId, 'The course\'s number');
+    const enrolleeId = requireId(req.body.enrolleeId, 'The participant\'s number');
+    const projectId = requireId(req.body.projectId, 'The project\'s number');
+    const { action = 'mark' } = req.body;
 
     if (!['mark', 'unmark'].includes(action)) {
       throw new ValidationError('Action must be "mark" or "unmark"');
@@ -34,7 +34,7 @@ export default createHandler({
 
     // Verify project ownership
     const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
+      where: { id: projectId }
     });
 
     if (!project) {
@@ -45,8 +45,8 @@ export default createHandler({
     // enrolleeId is actually project_participants.id
     const participant = await prisma.project_participants.findFirst({
       where: {
-        id: parseInt(enrolleeId),
-        projectId: parseInt(projectId)
+        id: enrolleeId,
+        projectId
       }
     });
 
@@ -57,8 +57,8 @@ export default createHandler({
     // Find all events for this course in the project
     const courseEvents = await prisma.events.findMany({
       where: {
-        projectId: parseInt(projectId),
-        courseId: parseInt(courseId)
+        projectId,
+        courseId
       },
       select: { id: true }
     });
@@ -77,7 +77,7 @@ export default createHandler({
           const existing = await prisma.event_attendees.findFirst({
             where: {
               eventsId: eventId,
-              enrolleeId: parseInt(enrolleeId)
+              enrolleeId: enrolleeId
             }
           });
 
@@ -99,7 +99,7 @@ export default createHandler({
           return prisma.event_attendees.create({
             data: {
               eventsId: eventId,
-              enrolleeId: parseInt(enrolleeId),
+              enrolleeId: enrolleeId,
               attendanceType: 'individual',
               attendance_status: 'not_needed',
               createdBy: orgContext.userId,
@@ -119,7 +119,7 @@ export default createHandler({
       const deleteResult = await prisma.event_attendees.deleteMany({
         where: {
           eventsId: { in: eventIds },
-          enrolleeId: parseInt(enrolleeId),
+          enrolleeId: enrolleeId,
           attendance_status: 'not_needed'
         }
       });

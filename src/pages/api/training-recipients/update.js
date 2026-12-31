@@ -9,6 +9,7 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -17,8 +18,8 @@ export default createHandler({
   PUT: async (req, res) => {
 
   const { orgContext } = req;
+  const recipientId = requireId(req.body.id, 'The training recipient\'s number');
   const {
-    id,
     name,
     description,
     contactPerson,
@@ -33,18 +34,12 @@ export default createHandler({
     status
   } = req.body;
 
-  if (!id) {
-    throw new ValidationError('ID is required');
-  }
-
   // If only updating status (for archive/activate), allow without name
   const isStatusOnlyUpdate = status && !name;
 
-  if (!isStatusOnlyUpdate && !name) {
-    throw new ValidationError('ID and name are required');
+  if (!isStatusOnlyUpdate && (typeof name !== 'string' || !name)) {
+    throw new ValidationError('The name is missing');
   }
-
-  const recipientId = parseInt(id);
 
   // Check if recipient exists and belongs to org
   const existingRecipient = await scopedFindUnique(orgContext, 'training_recipients', {

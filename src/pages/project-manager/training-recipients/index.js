@@ -31,8 +31,6 @@ import {
   FormControlLabel
 } from '@mui/material';
 
-// constants
-import { PARTICIPANT_ROLE_CHOICES } from 'constants';
 import { 
   UserOutlined, 
   EditTwoTone, 
@@ -71,6 +69,18 @@ import {
 } from 'store/reducers/trainingRecipients';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { getProjects } from 'store/reducers/project';
+import {
+  useAddParticipantMutation,
+  useGetAvailableRolesQuery,
+  useRemoveParticipantMutation,
+  useUpdateParticipantMutation
+} from 'store/api/projectApi';
+
+const emptyParticipantForm = { firstName: '', lastName: '', email: '', roleId: '' };
+
+/** The server's own reason when it refused, otherwise the general text */
+const refusalText = (error, generalText) =>
+  (error?.status >= 400 && error.status < 500 && (error.data?.message || error.data?.error)) || generalText;
 
 // ==============================|| PROJECT MANAGER TRAINING RECIPIENTS ||============================== //
 
@@ -84,14 +94,7 @@ const TrainingRecipients = () => {
   const [loadingParticipants, setLoadingParticipants] = useState(false);
   const [expandedProjects, setExpandedProjects] = useState({});
   const [tabValue, setTabValue] = useState(0);
-  const [participantFormData, setParticipantFormData] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    role: 'Participant',
-    trainingRecipientId: ''
-  });
+  const [participantFormData, setParticipantFormData] = useState(emptyParticipantForm);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -108,6 +111,12 @@ const TrainingRecipients = () => {
   const [currentRecipient, setCurrentRecipient] = useState(null);
   const [currentParticipant, setCurrentParticipant] = useState(null);
   const [editParticipantOpen, setEditParticipantOpen] = useState(false);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
+  const [participantToRemove, setParticipantToRemove] = useState(null);
+  const [addParticipant, { isLoading: isAddingParticipant }] = useAddParticipantMutation();
+  const [updateParticipant, { isLoading: isUpdatingParticipant }] = useUpdateParticipantMutation();
+  const [removeParticipant] = useRemoveParticipantMutation();
+  const { data: projectRoles = [] } = useGetAvailableRolesQuery(selectedProject?.id, { skip: !selectedProject });
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [recipientToDelete, setRecipientToDelete] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
@@ -141,9 +150,21 @@ const TrainingRecipients = () => {
     dispatch(getProjects());
   }, [dispatch]);
 
-  // Fetch participants for a specific project
-  const fetchProjectParticipants = async (projectId) => {
-    if (projectParticipants[projectId]) return;
+  // The person's own role stays in the list when it is no longer active
+  const currentRole = currentParticipant?.participant?.role;
+  const editRoles = !currentRole || projectRoles.some((role) => role.id === currentRole.id) ? projectRoles : [currentRole, ...projectRoles];
+
+  const showMessage = (message, color) => dispatch(openSnackbar({
+    open: true,
+    message,
+    variant: 'alert',
+    alert: { color },
+    close: false,
+  }));
+
+  // Fetch participants for a specific project; again after a change
+  const fetchProjectParticipants = async (projectId, { again = false } = {}) => {
+    if (projectParticipants[projectId] && !again) return;
     
     setLoadingParticipants(true);
     try {
@@ -184,146 +205,84 @@ const TrainingRecipients = () => {
   // Open participant dialog for a specific project
   const handleAddParticipantToProject = (project) => {
     setSelectedProject(project);
-    setParticipantFormData(prev => ({ ...prev, trainingRecipientId: '' }));
     setParticipantDialogOpen(true);
     fetchProjectParticipants(project.id);
   };
 
+  // The form's text fields, without the spaces around them; null when one is empty
+  const readParticipantForm = () => {
+    const [firstName, lastName, email] = [participantFormData.firstName, participantFormData.lastName, participantFormData.email].map((text) => text.trim());
+    if (firstName && lastName && email) return { firstName, lastName, email };
+    showMessage('Please fill in all required fields', 'warning');
+    return null;
+  };
+
   // Handle adding participant to project
   const handleAddParticipant = async () => {
-    if (!participantFormData.firstName || !participantFormData.lastName || !participantFormData.email) {
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Please fill in all required fields',
-        variant: 'alert',
-        alert: { color: 'warning' },
-        close: false,
-      }));
-      return;
-    }
+    const details = readParticipantForm();
+    if (!details) return;
 
     try {
-      const response = await axios.post('/api/projects/addParticipant', {
+      const added = await addParticipant({
         projectId: selectedProject.id,
-        participantData: {
-          ...participantFormData,
-          name: `${participantFormData.firstName} ${participantFormData.lastName}`,
-        }
-      });
-
-      if (response.data.success) {
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Participant added successfully',
-          variant: 'alert',
-          alert: { color: 'success' },
-          close: false,
-        }));
-        setProjectParticipants(prev => {
-          const updated = { ...prev };
-          delete updated[selectedProject.id];
-          return updated;
-        });
-        await fetchProjectParticipants(selectedProject.id);
-        handleCloseParticipantDialog();
-      }
+        participantData: { participant: { ...details, roleId: participantFormData.roleId || null } }
+      }).unwrap();
+      showMessage(added.message || 'Participant added successfully', 'success');
+      handleCloseParticipantDialog();
+      await fetchProjectParticipants(selectedProject.id, { again: true });
     } catch (error) {
-      dispatch(openSnackbar({
-        open: true,
-        message: error.response?.data?.message || 'Failed to add participant',
-        variant: 'alert',
-        alert: { color: 'error' },
-        close: false,
-      }));
+      showMessage(refusalText(error, 'Failed to add participant'), 'error');
     }
   };
 
   // Handle updating participant
   const handleUpdateParticipant = async () => {
     if (!currentParticipant) return;
+    const details = readParticipantForm();
+    if (!details) return;
+
+    const roleId = participantFormData.roleId;
+    const roleChanged = roleId !== (currentParticipant.participant.role?.id ?? '');
 
     try {
-      const response = await axios.post('/api/projects/updateParticipant', {
+      await updateParticipant({
         participantId: currentParticipant.participant.id,
-        updates: participantFormData
-      });
-
-      if (response.data.success) {
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Participant updated successfully',
-          variant: 'alert',
-          alert: { color: 'success' },
-          close: false,
-        }));
-        setProjectParticipants(prev => {
-          const updated = { ...prev };
-          delete updated[selectedProject.id];
-          return updated;
-        });
-        await fetchProjectParticipants(selectedProject.id);
-        handleCloseEditParticipant();
-      }
+        updates: { ...details, ...(roleChanged && { role: roleId ? { id: roleId } : null }) },
+        projectId: selectedProject.id
+      }).unwrap();
+      showMessage('Participant updated successfully', 'success');
+      handleCloseEditParticipant();
+      // The same person can be in several projects
+      await Promise.all(Object.keys(projectParticipants).map((projectId) => fetchProjectParticipants(projectId, { again: true })));
     } catch (error) {
-      dispatch(openSnackbar({
-        open: true,
-        message: error.response?.data?.message || 'Failed to update participant',
-        variant: 'alert',
-        alert: { color: 'error' },
-        close: false,
-      }));
+      showMessage(refusalText(error, 'Failed to update participant'), 'error');
     }
   };
 
-  // Handle removing participant from project
-  const handleRemoveParticipant = async (participantId, projectId) => {
-    if (!window.confirm('Are you sure you want to remove this participant from the project?')) {
-      return;
-    }
+  // Removing asks first
+  const handleAskToRemove = (participant, project) => {
+    setParticipantToRemove({ id: participant.id, name: `${participant.participant?.firstName ?? ''} ${participant.participant?.lastName ?? ''}`.trim(), project });
+    setRemoveDialogOpen(true);
+  };
+
+  const handleRemoveParticipant = async () => {
+    if (!removeDialogOpen) return; // A second click while the question closes
+    const { id, project } = participantToRemove;
+    setRemoveDialogOpen(false);
 
     try {
-      const response = await axios.post('/api/projects/removeParticipant', {
-        participantId,
-        projectId
-      });
-
-      if (response.data.success) {
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Participant removed successfully',
-          variant: 'alert',
-          alert: { color: 'success' },
-          close: false,
-        }));
-        setProjectParticipants(prev => {
-          const updated = { ...prev };
-          delete updated[projectId];
-          return updated;
-        });
-        await fetchProjectParticipants(projectId);
-      }
+      await removeParticipant({ projectId: project.id, participantId: id }).unwrap();
+      showMessage('Participant removed successfully', 'success');
+      await fetchProjectParticipants(project.id, { again: true });
     } catch (error) {
-      dispatch(openSnackbar({
-        open: true,
-        message: error.response?.data?.message || 'Failed to remove participant',
-        variant: 'alert',
-        alert: { color: 'error' },
-        close: false,
-      }));
+      showMessage(refusalText(error, 'Failed to remove participant'), 'error');
     }
   };
 
   const handleCloseParticipantDialog = () => {
+    if (isAddingParticipant) return; // Prevent closing while saving
     setParticipantDialogOpen(false);
-    setSelectedProject(null);
-    setParticipantFormData({
-      firstName: '',
-      lastName: '',
-      email: '',
-      phone: '',
-      role: 'Participant',
-      trainingRecipientId: ''
-    });
+    setParticipantFormData(emptyParticipantForm);
   };
 
   const handleEditParticipant = (participant, project) => {
@@ -333,24 +292,15 @@ const TrainingRecipients = () => {
       firstName: participant.participant?.firstName || '',
       lastName: participant.participant?.lastName || '',
       email: participant.participant?.email || '',
-      phone: participant.participant?.phone || '',
-      role: participant.participant?.role?.name || 'Participant',
-      trainingRecipientId: participant.participant?.trainingRecipientId || ''
+      roleId: participant.participant?.role?.id ?? ''
     });
     setEditParticipantOpen(true);
   };
 
   const handleCloseEditParticipant = () => {
+    if (isUpdatingParticipant) return; // Prevent closing while saving
     setEditParticipantOpen(false);
-    setCurrentParticipant(null);
-    setParticipantFormData({
-      firstName: '',
-      lastName: '',
-      email: '',
-      phone: '',
-      role: 'Participant',
-      trainingRecipientId: ''
-    });
+    setParticipantFormData(emptyParticipantForm);
   };
 
   const handleTabChange = useCallback((event, newValue) => {
@@ -839,14 +789,8 @@ const TrainingRecipients = () => {
                                           {participant.participant.email}
                                         </Typography>
                                       )}
-                                      {participant.participant?.phone && (
-                                        <Typography variant="caption" color="text.secondary">
-                                          <PhoneOutlined style={{ fontSize: 12, marginRight: 4 }} />
-                                          {participant.participant.phone}
-                                        </Typography>
-                                      )}
                                       <Typography variant="caption" color="text.secondary">
-                                        Role: {participant.participant?.role?.name || 'Participant'}
+                                        Role: {participant.participant?.role?.title || 'No role'}
                                       </Typography>
                                     </Stack>
                                   }
@@ -867,7 +811,7 @@ const TrainingRecipients = () => {
                                         edge="end" 
                                         size="small" 
                                         color="error"
-                                        onClick={() => handleRemoveParticipant(participant.participant.id, project.id)}
+                                        onClick={() => handleAskToRemove(participant, project)}
                                       >
                                         <DeleteTwoTone />
                                       </IconButton>
@@ -1113,40 +1057,20 @@ const TrainingRecipients = () => {
                   value={participantFormData.email}
                   onChange={(e) => setParticipantFormData(prev => ({ ...prev, email: e.target.value }))}
                 />
-                <TextField
-                  name="phone"
-                  label="Phone Number"
-                  fullWidth
-                  value={participantFormData.phone}
-                  onChange={(e) => setParticipantFormData(prev => ({ ...prev, phone: e.target.value }))}
-                />
               </Stack>
               <Stack direction="row" spacing={2}>
                 <FormControl fullWidth>
-                  <InputLabel>Role</InputLabel>
+                  <InputLabel id="add-participant-role">Role</InputLabel>
                   <Select
-                    value={participantFormData.role}
+                    labelId="add-participant-role"
+                    value={participantFormData.roleId}
                     label="Role"
-                    onChange={(e) => setParticipantFormData(prev => ({ ...prev, role: e.target.value }))}
+                    onChange={(e) => setParticipantFormData(prev => ({ ...prev, roleId: e.target.value }))}
                   >
-                    {PARTICIPANT_ROLE_CHOICES.map((choice) => (
-                      <MenuItem key={choice.value} value={choice.value}>
-                        {choice.text}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-                <FormControl fullWidth>
-                  <InputLabel>Training Recipient</InputLabel>
-                  <Select
-                    value={participantFormData.trainingRecipientId}
-                    label="Training Recipient"
-                    onChange={(e) => setParticipantFormData(prev => ({ ...prev, trainingRecipientId: e.target.value }))}
-                  >
-                    <MenuItem value="">None</MenuItem>
-                    {trainingRecipients.map((recipient) => (
-                      <MenuItem key={recipient.id} value={recipient.id}>
-                        {recipient.name}
+                    <MenuItem value="">No role</MenuItem>
+                    {projectRoles.map((role) => (
+                      <MenuItem key={role.id} value={role.id}>
+                        {role.title}
                       </MenuItem>
                     ))}
                   </Select>
@@ -1167,8 +1091,9 @@ const TrainingRecipients = () => {
               <Button 
                 onClick={handleAddParticipant} 
                 variant="contained"
+                disabled={isAddingParticipant}
               >
-                Add Participant
+                {isAddingParticipant ? 'Adding...' : 'Add Participant'}
               </Button>
             </Stack>
           </Box>
@@ -1236,44 +1161,31 @@ const TrainingRecipients = () => {
                   value={participantFormData.email}
                   onChange={(e) => setParticipantFormData(prev => ({ ...prev, email: e.target.value }))}
                 />
-                <TextField
-                  name="phone"
-                  label="Phone Number"
-                  fullWidth
-                  value={participantFormData.phone}
-                  onChange={(e) => setParticipantFormData(prev => ({ ...prev, phone: e.target.value }))}
-                />
               </Stack>
               <Stack direction="row" spacing={2}>
                 <FormControl fullWidth>
-                  <InputLabel>Role</InputLabel>
+                  <InputLabel id="edit-participant-role">Role</InputLabel>
                   <Select
-                    value={participantFormData.role}
+                    labelId="edit-participant-role"
+                    value={participantFormData.roleId}
                     label="Role"
-                    onChange={(e) => setParticipantFormData(prev => ({ ...prev, role: e.target.value }))}
+                    onChange={(e) => setParticipantFormData(prev => ({ ...prev, roleId: e.target.value }))}
                   >
-                    {PARTICIPANT_ROLE_CHOICES.map((choice) => (
-                      <MenuItem key={choice.value} value={choice.value}>
-                        {choice.text}
+                    <MenuItem value="">No role</MenuItem>
+                    {editRoles.map((role) => (
+                      <MenuItem key={role.id} value={role.id}>
+                        {role.title}
                       </MenuItem>
                     ))}
                   </Select>
                 </FormControl>
-                <FormControl fullWidth>
-                  <InputLabel>Training Recipient</InputLabel>
-                  <Select
-                    value={participantFormData.trainingRecipientId}
-                    label="Training Recipient"
-                    onChange={(e) => setParticipantFormData(prev => ({ ...prev, trainingRecipientId: e.target.value }))}
-                  >
-                    <MenuItem value="">None</MenuItem>
-                    {trainingRecipients.map((recipient) => (
-                      <MenuItem key={recipient.id} value={recipient.id}>
-                        {recipient.name}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
+                <TextField
+                  label="Training Recipient"
+                  fullWidth
+                  value={currentParticipant?.participant?.training_recipient?.name || 'None'}
+                  InputProps={{ readOnly: true }}
+                  helperText="Can't be changed here"
+                />
               </Stack>
             </Stack>
           </MainCard>
@@ -1290,8 +1202,9 @@ const TrainingRecipients = () => {
               <Button 
                 onClick={handleUpdateParticipant} 
                 variant="contained"
+                disabled={isUpdatingParticipant}
               >
-                Update Participant
+                {isUpdatingParticipant ? 'Updating...' : 'Update Participant'}
               </Button>
             </Stack>
           </Box>
@@ -1310,6 +1223,16 @@ const TrainingRecipients = () => {
         message={`What would you like to do with "${recipientToDelete?.name}"? Archive will hide it from the list but keep all data. Delete will permanently remove it.`}
         archiveLabel="Archive"
         deleteLabel="Delete Permanently"
+      />
+
+      {/* Removing a person from a project asks first */}
+      <DeleteCard
+        open={removeDialogOpen}
+        onClose={() => setRemoveDialogOpen(false)}
+        onDelete={handleRemoveParticipant}
+        title="Remove Participant"
+        message={`Are you sure you want to remove "${participantToRemove?.name}" from "${participantToRemove?.project.title}"? This also takes them out of its groups and sessions, with their attendance.`}
+        deleteLabel="Remove"
       />
     </Page>
   );

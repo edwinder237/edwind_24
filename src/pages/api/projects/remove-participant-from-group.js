@@ -9,8 +9,9 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -19,15 +20,12 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
-    const { groupId, participantId } = req.body;
-
-    if (!groupId || !participantId) {
-      throw new ValidationError('Group ID and Participant ID are required');
-    }
+    const groupId = requireId(req.body.groupId, 'The group\'s number');
+    const participantId = requireId(req.body.participantId, 'The participant\'s number');
 
     // Get group and verify it belongs to a project in user's org
     const group = await prisma.groups.findUnique({
-      where: { id: parseInt(groupId) },
+      where: { id: groupId },
       select: { id: true, projectId: true }
     });
 
@@ -47,8 +45,8 @@ export default createHandler({
     // Remove participant from group
     const deletedRelation = await prisma.group_participants.deleteMany({
       where: {
-        groupId: parseInt(groupId),
-        participantId: parseInt(participantId),
+        groupId,
+        participantId,
       },
     });
 
@@ -58,7 +56,7 @@ export default createHandler({
 
     // CASCADE: Remove participant from events where they were added via this group
     const eventGroups = await prisma.event_groups.findMany({
-      where: { groupId: parseInt(groupId) },
+      where: { groupId },
       select: { eventsId: true }
     });
 
@@ -68,10 +66,10 @@ export default createHandler({
       const otherGroupMembership = await prisma.event_groups.findFirst({
         where: {
           eventsId: eg.eventsId,
-          groupId: { not: parseInt(groupId) },
+          groupId: { not: groupId },
           groups: {
             participants: {
-              some: { participantId: parseInt(participantId) }
+              some: { participantId }
             }
           }
         }
@@ -82,7 +80,7 @@ export default createHandler({
         await prisma.event_attendees.deleteMany({
           where: {
             eventsId: eg.eventsId,
-            enrolleeId: parseInt(participantId)
+            enrolleeId: participantId
           }
         });
         affectedEventIds.push(eg.eventsId);
@@ -91,7 +89,7 @@ export default createHandler({
 
     // Fetch the updated group with all participants
     const updatedGroup = await prisma.groups.findUnique({
-      where: { id: parseInt(groupId) },
+      where: { id: groupId },
       include: {
         participants: {
           include: {
