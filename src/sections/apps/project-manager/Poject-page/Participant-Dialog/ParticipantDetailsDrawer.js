@@ -31,11 +31,38 @@ import AttendanceSummary from './AttendanceSummary';
 import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
 
-// The panel's own background is dark in light mode too, so an outlined label on it stays white
-const onDarkPanel = { color: 'common.white' };
+// The panel's colours besides the theme's page and card backgrounds.
+// The dark theme has no names for these greys, so their values are written here.
+const panelColors = (mode) =>
+  mode === 'dark'
+    ? {
+        bar: '#1a1a1a',
+        raised: '#2a2a2a',
+        thumb: '#3a3a3a',
+        thumbHover: '#4a4a4a',
+        item: '#3a3a3a',
+        itemHover: '#444444',
+        itemBorder: '#4a4a4a',
+        greyLabelText: 'common.white',
+        good: 'success.main',
+        fair: 'warning.main'
+      }
+    : {
+        bar: 'background.paper',
+        raised: 'grey.50',
+        thumb: 'grey.300',
+        thumbHover: 'grey.400',
+        item: 'grey.50',
+        itemHover: 'grey.100',
+        itemBorder: 'grey.300',
+        greyLabelText: 'text.primary',
+        good: 'success.darker',
+        fair: 'warning.darker'
+      };
 
 const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   const theme = useTheme();
+  const colors = panelColors(theme.palette.mode);
   const [activeTab, setActiveTab] = useState(0);
   const [courseChecklists, setCourseChecklists] = useState([]);
   const [checklistLoading, setChecklistLoading] = useState(false);
@@ -813,13 +840,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             height: '8px',
           },
           '& *::-webkit-scrollbar-track': {
-            bgcolor: '#1a1a1a',
+            bgcolor: colors.bar,
           },
           '& *::-webkit-scrollbar-thumb': {
-            bgcolor: '#3a3a3a',
+            bgcolor: colors.thumb,
             borderRadius: '4px',
             '&:hover': {
-              bgcolor: '#4a4a4a',
+              bgcolor: colors.thumbHover,
             },
           },
         }
@@ -831,7 +858,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           justifyContent: 'center',
           alignItems: 'center',
           minHeight: 400,
-          bgcolor: '#121212'
+          bgcolor: 'background.default'
         }}>
           <Stack alignItems="center" spacing={2}>
             <CircularProgress size={60} />
@@ -981,7 +1008,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         </Stack>
       </Box>
 
-      <Box sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: '#1a1a1a' }}>
+      <Box sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: colors.bar }}>
         <Tabs value={activeTab} onChange={handleTabChange} centered>
           <Tab label="Learning Progress" icon={<School />} iconPosition="start" />
           <Tab label="Assessments" icon={<Quiz />} iconPosition="start" />
@@ -994,29 +1021,31 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         flex: 1,
         overflow: 'auto',
         p: 3,
-        bgcolor: '#121212',
+        bgcolor: 'background.default',
+        // The theme writes every filled label in white, which can't be read on a grey one in light mode
+        '& .MuiChip-filled.MuiChip-colorDefault': { color: colors.greyLabelText },
         '&::-webkit-scrollbar': {
           width: '8px',
         },
         '&::-webkit-scrollbar-track': {
-          bgcolor: '#1a1a1a',
+          bgcolor: colors.bar,
         },
         '&::-webkit-scrollbar-thumb': {
-          bgcolor: '#3a3a3a',
+          bgcolor: colors.thumb,
           borderRadius: '4px',
           '&:hover': {
-            bgcolor: '#4a4a4a',
+            bgcolor: colors.thumbHover,
           },
         },
       }}>
         {activeTab === 0 && (
-          <Card sx={{ bgcolor: '#1e1e1e' }}>
+          <Card>
             <CardContent>
               <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
                 <Typography variant="h6">Learning Progress & Schedule</Typography>
                 <Stack direction="row" spacing={1}>
                   <Chip label={`${completedCourses}/${totalCourses} completed`} size="small" color="primary" />
-                  <Chip label={`${participantEvents.length} events`} size="small" variant="outlined" sx={onDarkPanel} />
+                  <Chip label={`${participantEvents.length} events`} size="small" variant="outlined" />
                 </Stack>
               </Stack>
 
@@ -1251,10 +1280,10 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         )}
 
         {activeTab === 1 && (
-          <TableContainer component={Paper} sx={{ bgcolor: '#1e1e1e', borderRadius: 0 }}>
+          <TableContainer component={Paper} sx={{ borderRadius: 0 }}>
             <Table size="small" sx={{ minWidth: 650 }}>
               <TableHead>
-                <TableRow sx={{ bgcolor: '#2a2a2a' }}>
+                <TableRow sx={{ bgcolor: colors.raised }}>
                   <TableCell sx={{ color: 'text.primary', fontWeight: 600 }}>Assessment</TableCell>
                   <TableCell sx={{ color: 'text.primary', fontWeight: 600 }}>Type</TableCell>
                   <TableCell sx={{ color: 'text.primary', fontWeight: 600 }}>Status</TableCell>
@@ -1290,7 +1319,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   <TableRow
                     key={assessment.id}
                     sx={{
-                      '&:hover': { bgcolor: '#2a2a2a' },
+                      '&:hover': { bgcolor: colors.raised },
                       borderBottom: '1px solid',
                       borderColor: 'divider',
                       opacity: isDisabled ? 0.5 : 1,
@@ -1309,7 +1338,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                             size="small"
                             color="error"
                             variant="outlined"
-                            sx={{ ...onDarkPanel, height: 18, fontSize: '0.65rem' }}
+                            sx={{ height: 18, fontSize: '0.65rem' }}
                           />
                         )}
                       </Stack>
@@ -1320,7 +1349,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                         label={assessment.type}
                         color={isDisabled ? 'default' : 'primary'}
                         variant="outlined"
-                        sx={{ ...onDarkPanel, height: 20, fontSize: '0.7rem' }}
+                        sx={{ height: 20, fontSize: '0.7rem' }}
                       />
                     </TableCell>
                     <TableCell>
@@ -1347,8 +1376,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                         sx={{
                           fontWeight: 600,
                           color: isDisabled ? 'text.disabled' :
-                            assessment.score >= 80 ? 'success.main' :
-                            assessment.score >= 60 ? 'warning.main' : 'text.primary'
+                            assessment.score >= 80 ? colors.good :
+                            assessment.score >= 60 ? colors.fair : 'text.primary'
                         }}
                       >
                         {assessment.score}/{assessment.maxScore}
@@ -1437,7 +1466,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             ) : (
               <Stack spacing={3}>
                 {courseChecklists.map((checklist) => (
-                  <Card key={checklist.courseId} sx={{ bgcolor: '#1e1e1e', border: 1, borderColor: 'divider' }}>
+                  <Card key={checklist.courseId} sx={{ border: 1, borderColor: 'divider' }}>
                     <CardContent sx={{ pb: 2 }}>
                       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
                         <Stack direction="row" alignItems="center" spacing={1}>
@@ -1464,11 +1493,11 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               justifyContent: 'space-between',
                               p: 1.5,
                               borderRadius: 1,
-                              bgcolor: item.completed ? alpha(theme.palette.success.main, 0.08) : '#3a3a3a',
+                              bgcolor: item.completed ? alpha(theme.palette.success.main, 0.08) : colors.item,
                               border: 1,
-                              borderColor: item.completed ? alpha(theme.palette.success.main, 0.4) : '#4a4a4a',
+                              borderColor: item.completed ? alpha(theme.palette.success.main, 0.4) : colors.itemBorder,
                               '&:hover': {
-                                bgcolor: item.completed ? alpha(theme.palette.success.main, 0.12) : '#444444'
+                                bgcolor: item.completed ? alpha(theme.palette.success.main, 0.12) : colors.itemHover
                               }
                             }}
                           >
@@ -1557,7 +1586,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                     Created: {new Date(item.createdAt).toLocaleDateString()}
                                   </Typography>
                                   {item.completed && item.completedAt && (
-                                    <Typography variant="caption" color="success.main">
+                                    <Typography variant="caption" color={colors.good}>
                                       Completed: {new Date(item.completedAt).toLocaleDateString()}
                                     </Typography>
                                   )}
@@ -1588,7 +1617,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               helperText={`${note.length}/2000 characters`}
               sx={{
                 '& .MuiOutlinedInput-root': {
-                  bgcolor: '#1e1e1e'
+                  bgcolor: 'background.paper'
                 }
               }}
             />
@@ -1607,7 +1636,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
 
       </Box>
 
-          <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider', bgcolor: '#1a1a1a' }}>
+          <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider', bgcolor: colors.bar }}>
             <Stack direction="row" spacing={2} justifyContent="flex-end">
               <Button variant="outlined" onClick={onClose}>
                 Close
@@ -1625,7 +1654,6 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         fullWidth
         PaperProps={{
           sx: {
-            bgcolor: '#1e1e1e',
             borderRadius: 2
           }
         }}
@@ -1667,7 +1695,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   }}
                   sx={{
                     '& .MuiOutlinedInput-root': {
-                      bgcolor: '#2a2a2a'
+                      bgcolor: colors.raised
                     }
                   }}
                 />
@@ -1694,7 +1722,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                 onChange={(e) => setScoreForm({ ...scoreForm, assessmentDate: e.target.value })}
                 sx={{
                   '& .MuiOutlinedInput-root': {
-                    bgcolor: '#2a2a2a'
+                    bgcolor: colors.raised
                   }
                 }}
               />
@@ -1714,7 +1742,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                 onChange={(e) => setScoreForm({ ...scoreForm, feedback: e.target.value })}
                 sx={{
                   '& .MuiOutlinedInput-root': {
-                    bgcolor: '#2a2a2a'
+                    bgcolor: colors.raised
                   }
                 }}
               />
