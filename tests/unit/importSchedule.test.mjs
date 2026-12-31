@@ -174,14 +174,9 @@ const save = (body) => callRoute(saveSettings, 'PUT', { body: { projectId: 10, .
 
 const agenda = () => store.tables.events.map(({ title, start, end }) => `${title}: ${show({ start: new Date(start), end: new Date(end) })}`);
 async function runImport() {
-  const started = await callRoute(importAgenda, 'POST', { body: { projectId: 10, trainingPlanId: 201 }, orgContext: CONTEXT });
-  assert.equal(started.statusCode, 202, JSON.stringify(started.body));
-  for (let i = 0; i < 400; i += 1) {
-    const job = await callRoute(importAgenda, 'GET', { query: { jobId: started.body.jobId }, orgContext: CONTEXT });
-    if (['completed', 'failed'].includes(job.body.status)) return job.body;
-    await new Promise((done) => setTimeout(done, 5));
-  }
-  throw new Error('the import did not finish');
+  const res = await callRoute(importAgenda, 'POST', { body: { projectId: 10, trainingPlanId: 201 }, orgContext: CONTEXT });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+  return res.body;
 }
 
 for (const [name, route, body] of [['import-agenda', importAgenda, { projectId: 10, trainingPlanId: 201 }], ['import-curriculum-schedule', importCurriculum, { projectId: 10 }]]) {
@@ -191,7 +186,8 @@ for (const [name, route, body] of [['import-agenda', importAgenda, { projectId: 
       const before = structuredClone(store.tables);
       const res = await callRoute(route, 'POST', { body, orgContext: CONTEXT });
       assert.deepEqual([res.statusCode, res.body.error], [400, message], JSON.stringify(settings));
-      assert.deepEqual(store.tables, before);
+      // The database here also lists the tables that were only looked at
+      assert.deepEqual(Object.fromEntries(Object.entries(store.tables).filter(([name, rows]) => name in before || rows.length > 0)), before);
     }
   });
 }
@@ -257,11 +253,11 @@ test('import-curriculum-schedule: imports in the usual hours, without a lunch wh
 
 test('import-curriculum-schedule: a full day goes on with the next working day', async () => {
   // Days of one hour, and a project that starts on Saturday the 2nd
-  reset({ groups: 3, settings: { startDate: at(2, '00:00'), endOfDayTime: '10:00', lunchTime: null, workingDays: ['monday', 'thursday'] } });
-  store.tables.group_curriculums = [21, 22, 23].map((groupId, i) => ({ id: i + 1, groupId, curriculumId: 41, isActive: true }));
+  reset({ groups: 4, settings: { startDate: at(2, '00:00'), endOfDayTime: '10:00', lunchTime: null, workingDays: ['monday', 'tuesday', 'thursday'] } });
+  store.tables.group_curriculums = [21, 22, 23, 24].map((groupId, i) => ({ id: i + 1, groupId, curriculumId: 41, isActive: true }));
   const res = await callRoute(importCurriculum, 'POST', { body: { projectId: 10 }, orgContext: CONTEXT });
   assert.equal(res.statusCode, 201, JSON.stringify(res.body));
-  assert.deepEqual(agenda(), ['Course five - Group 1: 4 09:00-10:00', 'Course five - Group 2: 7 09:00-10:00', 'Course five - Group 3: 11 09:00-10:00']);
+  assert.deepEqual(agenda(), [4, 5, 7, 11].map((day, i) => `Course five - Group ${i + 1}: ${day} 09:00-10:00`));
 });
 
 test('the settings: hours in which nothing can be planned are not saved', async () => {

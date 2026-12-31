@@ -1,0 +1,216 @@
+/**
+ * The import of a training plan into a project's agenda. It plans every session first, without the
+ * database, and then writes them all in a few questions: an import with hundreds of sessions takes no
+ * more of them than a small one.
+ */
+
+import { createPlaces, readWorkingHours, toWorkingDay } from './importSchedule.js';
+
+const GREY = '#9E9E9E';
+const ORANGE = '#FFA726';
+const BLUE = '#2196F3';
+
+/** What readTrainingPlan needs from each plan item. */
+const ROLES = { course_participant_roles: { select: { roleId: true } } };
+const COURSE = { select: { id: true, title: true, duration: true, ...ROLES } };
+
+/** The training plan with its days and items, or null when it isn't one of the organization. */
+export function readTrainingPlan(db, id, subOrganizationIds) {
+  const ownContent = { sub_organizationId: { in: subOrganizationIds } };
+  return db.training_plans.findFirst({
+    where: { id, curriculum: ownContent },
+    select: {
+      id: true,
+      title: true,
+      days: {
+        orderBy: { dayNumber: 'asc' },
+        select: {
+          dayNumber: true,
+          modules: {
+            // A plan item that names another organization's course, module or activity is left out
+            where: {
+              AND: [
+                { OR: [{ courseId: null }, { course: ownContent }] },
+                { OR: [{ moduleId: null }, { module: { course: ownContent } }] },
+                { OR: [{ supportActivityId: null }, { supportActivity: { curriculum: ownContent } }] }
+              ]
+            },
+            orderBy: { moduleOrder: 'asc' },
+            select: {
+              supportActivityId: true,
+              customTitle: true,
+              customDuration: true,
+              course: COURSE,
+              module: { select: { course: COURSE } },
+              supportActivity: { select: { title: true, duration: true } }
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+/** The groups of a project, each with the people in it: their enrolment in the project, and their role. */
+export async function readGroups(db, projectId) {
+  const groups = await db.groups.findMany({
+    where: { projectId },
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      groupName: true,
+      chipColor: true,
+      participants: { select: { participant: { select: { id: true, participant: { select: { roleId: true } } } } } }
+    }
+  });
+  return groups.map(({ participants, ...group }) => ({
+    ...group,
+    people: participants.map(({ participant }) => ({ enrolleeId: participant.id, roleId: participant.participant.roleId }))
+  }));
+}
+
+/** The courses and support activities of a plan day, in their order. A course is in it once, however many of its modules are. */
+function itemsOf(planDay) {
+  const items = [];
+  for (const { supportActivityId, supportActivity, customTitle, customDuration, ...item } of planDay.modules) {
+    const course = item.course ?? item.module?.course;
+    if (supportActivityId) {
+      items.push({ activityId: supportActivityId, title: customTitle || supportActivity?.title || 'Support Activity', duration: customDuration || supportActivity?.duration });
+    } else if (course && !items.some(({ courseId }) => courseId === course.id)) {
+      items.push({
+        courseId: course.id,
+        title: course.title || customTitle || 'Course',
+        duration: customDuration || course.duration,
+        roleIds: course.course_participant_roles.map(({ roleId }) => roleId)
+      });
+    }
+  }
+  return items;
+}
+
+const isSameDay = (one, other) => new Date(one).setHours(0, 0, 0, 0) === new Date(other).setHours(0, 0, 0, 0);
+
+/**
+ * Every session of an import, and in a sentence each what is left for the person to do.
+ * @param {object} plan - From readTrainingPlan
+ * @param {object} project
+ * @param {object} project.settings - With a start date, and hours that requireImportHours accepts
+ * @param {object[]} project.groups - From readGroups, only those to import for
+ * @param {{start: Date, end: Date}[]|null} project.agenda - The sessions to plan around. With null, not even around its own
+ * @param {number[]} roleIds - With roles in it, a course that asks for some of them is only for the people who have one
+ * @returns {{ sessions: { start: Date, end: Date, enrolleeIds: number[] }[], warnings: string[] }}
+ */
+export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
+  const hours = readWorkingHours(settings);
+  const firstDay = new Date(settings.startDate);
+  const places = createPlaces(hours, firstDay);
+  const busy = agenda ? [...agenda] : [];
+  const sessions = [];
+  const warnings = [];
+
+  const add = (session) => {
+    sessions.push(session);
+    if (agenda) busy.push(session);
+  };
+
+  for (const planDay of plan.days) {
+    // Day 1 is the project's first day, day 2 the one after it, each of them or the first working day after it
+    const day = new Date(firstDay);
+    day.setDate(day.getDate() + planDay.dayNumber - 1);
+    let from = toWorkingDay(day, hours.workingDays);
+    from.setHours(0, hours.start, 0, 0);
+    const [lunchStart, lunchEnd] = [hours.lunch?.start, hours.lunch?.end].map((minute) => new Date(new Date(from).setHours(0, minute, 0, 0)));
+    const before = sessions.length;
+
+    /** The next free time for an item. Without one it is named in the warnings. */
+    const place = (item, what, group) => {
+      const found = places.find(from, item.duration, busy);
+      if (!found) {
+        warnings.push(`${what} doesn't fit into the project's working hours${group ? ` for the group "${group.groupName}"` : ''}. Add it to the agenda by hand.`);
+        return;
+      }
+      for (const time of found) add({ ...time, item, group, enrolleeIds: group?.enrolleeIds ?? [] });
+      from = found.at(-1).end;
+    };
+
+    for (const item of itemsOf(planDay)) {
+      const what = `The ${item.courseId ? 'course' : 'support activity'} "${item.title}"`;
+      if (!(item.duration > 0)) {
+        warnings.push(`${what} has no duration, so it is not in the agenda. Add it by hand.`);
+      } else if (!item.courseId) {
+        place(item, what);
+      } else {
+        // One group after the other
+        const needed = item.roleIds.filter((roleId) => roleIds.includes(roleId));
+        for (const group of groups) {
+          const people = group.people.filter(({ roleId }) => needed.length === 0 || needed.includes(roleId));
+          if (people.length === 0 && needed.length > 0) {
+            warnings.push(`No participants in group "${group.groupName}" match required roles for "${item.title}" - skipping group`);
+          } else {
+            place(item, what, { ...group, enrolleeIds: people.map(({ enrolleeId }) => enrolleeId) });
+          }
+        }
+      }
+    }
+
+    // A lunch break on a day with sessions, unless something else is in the agenda at that time
+    const isTaken = busy.some(({ start, end }) => isSameDay(start, lunchStart) && lunchStart < end && lunchEnd > start);
+    if (hours.lunch && sessions.length > before && !isTaken) {
+      add({ start: lunchStart, end: lunchEnd, lunchOfDay: planDay.dayNumber, enrolleeIds: [] });
+    }
+  }
+  return { sessions, warnings };
+}
+
+/** A planned session as the agenda keeps it. */
+function toEvent({ start, end, item, group, lunchOfDay }, projectId, plan) {
+  const color = lunchOfDay ? GREY : (group ? group.chipColor || BLUE : ORANGE);
+  const kind = item?.courseId ? 'course' : 'supportActivity';
+  const audit = (source) => [{ action: 'created', timestamp: new Date().toISOString(), source, trainingPlanId: plan.id }];
+  return {
+    title: lunchOfDay ? 'Lunch Break' : [item.title, group?.groupName].filter((part) => part !== undefined).join(' - '),
+    start,
+    end,
+    eventType: item?.courseId ? 'course' : 'other',
+    courseId: item?.courseId ?? null,
+    projectId,
+    extendedProps: lunchOfDay ? {
+      notes: `Auto-created lunch break for training day ${lunchOfDay}`,
+      trainingPlanId: plan.id,
+      itemType: 'lunchBreak',
+      dayNumber: lunchOfDay,
+      isLunchBreak: true,
+      audit: audit('training_plan_import_lunch')
+    } : {
+      notes: `Auto-imported from training plan "${plan.title}"`,
+      trainingPlanId: plan.id,
+      itemType: kind,
+      itemId: item.courseId ?? item.activityId,
+      groupId: group?.id ?? null,
+      groupName: group?.groupName ?? null,
+      isSupportActivity: !item.courseId,
+      audit: audit('training_plan_import')
+    },
+    eventStatus: 'scheduled',
+    allDay: false,
+    color,
+    backgroundColor: color,
+    editable: true
+  };
+}
+
+/** Write the planned sessions, each with its group and the people in it. Call it in a transaction. */
+export async function saveSessions(tx, sessions, projectId, plan) {
+  const peopleOf = new Map(sessions.filter(({ group }) => group).map(({ item, group, enrolleeIds }) => [`${item.courseId} ${group.id}`, enrolleeIds]));
+  const saved = await tx.events.createManyAndReturn({
+    data: sessions.map((session) => toEvent(session, projectId, plan)),
+    select: { id: true, courseId: true, extendedProps: true }
+  });
+  // The rows can come back in any order: each says itself which course and group it is for
+  const ofGroups = saved.filter(({ extendedProps }) => extendedProps.groupId);
+  await tx.event_groups.createMany({ data: ofGroups.map(({ id, extendedProps }) => ({ eventsId: id, groupId: extendedProps.groupId })) });
+  await tx.event_attendees.createMany({
+    data: ofGroups.flatMap(({ id, courseId, extendedProps }) => peopleOf.get(`${courseId} ${extendedProps.groupId}`)
+      .map((enrolleeId) => ({ eventsId: id, enrolleeId, attendance_status: 'scheduled', createdBy: 'system' })))
+  });
+}
