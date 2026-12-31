@@ -49,6 +49,11 @@ export const LIMITS = {
  */
 export const SIGN_UP = { name: 'sign-up', email: { provider: 'resend', action: 'signup_code' }, most: { hour: 20, day: 50 } };
 export const SIGN_IN = { name: 'sign-in', email: { provider: 'resend', action: 'signin_code' }, most: { hour: 20, day: 30 }, isQuiet: true };
+/**
+ * What visitors write in the contact form goes to the team by email, and is counted with the same rows:
+ * how many in a day from everybody together, and nothing about who wrote.
+ */
+export const CONTACT_FORM = { name: 'contact form', email: { provider: 'resend', action: 'contact_form' }, most: { hour: 10, day: 10 } };
 
 const IGNORES_DOTS = ['gmail.com', 'googlemail.com'];
 
@@ -145,6 +150,19 @@ export async function reserveEmail(db, use, now = new Date()) {
   if (!await isAllSent(db, use, now, 1)) return id;
   await finishEmailUsage({ db, id, emailsSent: 0, errorCode: 'NO_ROOM' });
   return null;
+}
+
+/**
+ * The same for a use where whoever asks is told that there is no room. It is looked at before the record
+ * is written too, and remembered for a minute: many requests then don't leave as many records and lines.
+ * @returns {Promise<number|null>} The record of the email that may be sent now
+ */
+export async function reserveOpenEmail(db, use, now = new Date()) {
+  const everybody = `send:everybody:${use.name}`;
+  if (over.get(everybody) > now.getTime()) return null;
+  const id = await isAllSent(db, use, now) ? null : await reserveEmail(db, use, now);
+  if (id === null) remember(everybody, now);
+  return id;
 }
 
 /**

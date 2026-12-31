@@ -19,11 +19,8 @@ export { generateModuleLinkTemplate } from './moduleLink';
 // Feedback template
 export { generateFeedbackTemplate } from './feedback';
 
-// Contact form templates
-export {
-  generateContactAdminTemplate,
-  generateContactAutoReplyTemplate
-} from './contact';
+// Contact form template
+export { generateContactAdminTemplate } from './contact';
 
 // Survey template
 export { generateSurveyTemplate } from './survey';

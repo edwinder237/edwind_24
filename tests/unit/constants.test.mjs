@@ -56,12 +56,12 @@ test('one address for help, everywhere: no old one, and no setting that shows an
     for (const old of OLD_SUPPORT) assert.ok(!text.includes(old), `${file} still has ${old}`);
     if (/\bSUPPORT_EMAIL\b/.test(text) && file !== MODULE) {
       shows.push(file);
-      assert.match(text, /import \{ SUPPORT_EMAIL \} from '(lib|\.\.\/\.\.)\/constants(\.js)?';/, file);
+      assert.match(text, /import \{ SUPPORT_EMAIL \} from '(lib|\.\.\/\.\.(\/lib)?)\/constants(\.js)?';/, file);
     }
     if (/\bsupport@/i.test(text)) assert.equal(file, MODULE, 'import SUPPORT_EMAIL from src/lib/constants.js');
     if (text.includes('RESEND_SUPPORT_EMAIL')) assert.equal(file, 'src/lib/environment.js', 'the address is not a setting');
   }
-  assert.deepEqual(shows.sort(), ['src/lib/email/templates/eventInvite.js', 'src/pages/onboarding.js', 'src/pages/signup.js', 'src/pages/subscription-inactive.js']);
+  assert.deepEqual(shows.sort(), ['src/lib/email/templates/eventInvite.js', 'src/pages/api/contact.js', 'src/pages/onboarding.js', 'src/pages/signup.js', 'src/pages/subscription-inactive.js']);
 });
 
 test('both invitation emails show that address, whatever the host has set', async (t) => {

@@ -22,7 +22,7 @@ export {
   cleanEmail,
   validateEmailList,
   validateRecipients,
-  validateContactForm
+  readContactForm
 } from './validators';
 
 // Rate limiting
@@ -77,7 +77,6 @@ import {
   generateModuleLinkTemplate,
   generateFeedbackTemplate,
   generateContactAdminTemplate,
-  generateContactAutoReplyTemplate,
   generateSurveyTemplate
 } from './templates';
 
@@ -374,7 +373,7 @@ export async function sendFeedback(feedbackData) {
 
   const result = await sendEmail({
     to: process.env.RESEND_TO_EMAIL || ADMIN_EMAIL,
-    subject: `[Feedback] ${feedbackData.type}: From ${feedbackData.userName}`,
+    subject: oneLine(`[Feedback] ${feedbackData.type}: From ${feedbackData.userName}`),
     html,
     from: process.env.RESEND_FROM_EMAIL || EMAIL_SENDERS.default
   });
@@ -383,44 +382,19 @@ export async function sendFeedback(feedbackData) {
 }
 
 /**
- * Send contact form emails (admin notification + auto-reply)
+ * Send what somebody wrote in the contact form to the team. Nothing is sent to who wrote it: the page
+ * tells them that their message arrived.
  *
- * @param {Object} formData
- * @param {string} formData.name - Contact name
- * @param {string} formData.email - Contact email
- * @param {string} formData.subject - Subject
- * @param {string} formData.message - Message
- * @param {string} [formData.company] - Company name
- * @returns {Promise<Object>} Send results
+ * @param {Object} formData - As readContactForm gives it
+ * @returns {Promise<Object>} Send result
  */
 export async function sendContactForm(formData) {
-  const results = {
-    adminNotification: null,
-    autoReply: null,
-    success: false
-  };
-
-  // Send admin notification
-  const adminHtml = generateContactAdminTemplate(formData);
-  results.adminNotification = await sendEmail({
+  return sendEmail({
     to: process.env.RESEND_TO_EMAIL || ADMIN_EMAIL,
-    subject: `EDBAHN Contact Form: ${formData.subject}`,
-    html: adminHtml,
+    subject: oneLine(`EDBAHN Contact Form: ${formData.subject}`),
+    html: generateContactAdminTemplate(formData),
     from: process.env.RESEND_FROM_EMAIL || EMAIL_SENDERS.default
   });
-
-  // Send auto-reply to user
-  const autoReplyHtml = generateContactAutoReplyTemplate(formData);
-  results.autoReply = await sendEmail({
-    to: formData.email,
-    subject: "Thank you for contacting EDBAHN - We'll be in touch soon!",
-    html: autoReplyHtml,
-    from: process.env.RESEND_FROM_EMAIL || EMAIL_SENDERS.default
-  });
-
-  results.success = !results.adminNotification.error && !results.autoReply.error;
-
-  return results;
 }
 
 /**

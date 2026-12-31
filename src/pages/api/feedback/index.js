@@ -12,6 +12,7 @@ import {
   checkRateLimit,
   sendFeedback
 } from '../../../lib/email';
+import { oneLine } from '../../../lib/email/safeHtml.js';
 import { createHandler } from '../../../lib/api/createHandler';
 
 export default createHandler({
@@ -34,11 +35,15 @@ export default createHandler({
       return; // Response already sent by checkRateLimit
     }
 
-    const { type, message, userName, userEmail, organizationName } = req.body;
+    const { type, message, userName, userEmail, organizationName } = req.body ?? {};
 
     // Validate required fields
-    if (!type || !message) {
+    if (!type || !message || typeof type !== 'string' || typeof message !== 'string') {
       return res.status(400).json({ error: 'Type and message are required' });
+    }
+
+    if (type.length > 50) {
+      return res.status(400).json({ error: 'Type must be at most 50 characters' });
     }
 
     if (message.trim().length < 10) {
@@ -53,9 +58,9 @@ export default createHandler({
     const result = await sendFeedback({
       type,
       message: message.trim(),
-      userName: userName || 'Unknown User',
-      userEmail: userEmail || 'unknown@unknown.com',
-      organizationName: organizationName || 'N/A'
+      userName: oneLine(userName, 100) || 'Unknown User',
+      userEmail: oneLine(userEmail, 254) || 'unknown@unknown.com',
+      organizationName: oneLine(organizationName, 150) || 'N/A'
     });
 
     if (result.error) {
