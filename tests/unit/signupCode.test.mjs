@@ -150,7 +150,10 @@ test('nothing is made before the address is proven; then the record and the orga
   assert.equal(asked('POST /user_management/invitations').length, 0);
   const team = { teamInvites: [{ email: 'pat@two.test', role: 'member' }, { email: 'foreign-user@example.test' }] };
   const own = { organizationId: body.organization.id, workosOrgId: body.organization.workos_org_id, userId: account };
-  for (const left of [1, 0]) assert.deepEqual((await one.post('onboarding/invitations', team, own)).body, { sent: left, left: 0 });
+  const begun = performance.now();
+  assert.deepEqual((await one.post('onboarding/invitations', team, own)).body, { left: 0 }, 'no word about who has an account');
+  assert.ok(performance.now() - begun > 1990, 'nor in the time: a second for each');
+  assert.deepEqual((await one.post('onboarding/invitations', team, own)).body, { left: 0 }, 'again');
   assert.deepEqual(asked('POST /user_management/invitations').map(([, sent]) => [sent.email, sent.organization_id, sent.inviter_user_id]), [['pat@two.test', 'new-workos-org', account]], 'once, and not to somebody with an account');
   assert.equal((await import('../../src/pages/api/onboarding/invitations.js')).default.scope, 'admin');
   assert.deepEqual([one.jar.has('edbahn_session'), one.jar.has('edbahn_signup')], [true, false], 'signed in, and the pass is gone');

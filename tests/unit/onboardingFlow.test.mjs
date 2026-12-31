@@ -102,6 +102,10 @@ function fakeProvider({ failMemberships = 0, listFails = false, existing = [], f
         invitations.push(invitation);
         return invitation;
       },
+      listInvitations: async ({ email }) => {
+        if (refuseInvitation?.(email)) throw refuseInvitation(email);
+        return { data: invitations.filter((one) => one.email === email) };
+      },
       createOrganizationMembership: async ({ userId, organizationId }) => {
         if (onMembership) await onMembership();
         if (failMemberships > 0) { failMemberships -= 1; throw new Error('provider down'); }
@@ -525,7 +529,7 @@ test('another plan at the next try: the subscription follows, unless it is paid'
 const { inviteFirstTeam, FIRST_TEAM_LIMIT } = await import('../../src/lib/onboarding/firstTeam.js');
 const to = (...names) => names.map((name) => ({ email: `${name}@example.test`, role: 'member' }));
 const invite = (provider, organization, teamInvites, extra = {}) => inviteFirstTeam({
-  db, workos: provider, workosUserId: 'wu-new', organization: { organizationId: organization.id, workosOrgId: organization.workos_org_id }, teamInvites, now: clock, ...extra,
+  db, workos: provider, workosUserId: 'wu-new', organization: { organizationId: organization.id, workosOrgId: organization.workos_org_id }, teamInvites, now: clock, turn: 0, ...extra,
 });
 async function finished(options) {
   person(db).workos_user_id = 'wu-new';
@@ -536,30 +540,54 @@ async function finished(options) {
 
 test('the first team: each address once, however often it is asked for, and five in all', async () => {
   const { provider, organization, sentTo } = await finished();
-  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'a')), { sent: 2, left: 0 });
-  assert.deepEqual(await invite(provider, organization, to('A', 'b')), { sent: 0, left: 0 });
-  assert.deepEqual(await invite(provider, organization, to('c', 'd', 'e', 'f')), { sent: 3, left: 0 });
-  assert.deepEqual(await invite(provider, organization, to('g')), { sent: 0, left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'a')), { left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('A', 'b')), { left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('c', 'd', 'e', 'f')), { left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('g')), { left: 0 });
   assert.deepEqual([sentTo(), FIRST_TEAM_LIMIT], [['a', 'b', 'c', 'd', 'e'], 5]);
   assert.equal(db.user.rows.filter((u) => u.info?.invitedToOrganizationId === organization.id).length, 5);
   const noted = onboardingOf(person(db)).invited;
   assert.deepEqual(new Set(Object.values(noted)), new Set(['settled']));
   assert.doesNotMatch(JSON.stringify(noted), /@|example/, 'no address in the record');
-  for (const nothing of [undefined, null, 'a@example.test', [], [null, {}, { email: ' ' }, { email: ['x@example.test'] }]]) assert.deepEqual(await invite(provider, organization, nothing), { sent: 0, left: 0 });
+  for (const nothing of [undefined, null, 'a@example.test', [], [null, {}, { email: ' ' }, { email: ['x@example.test'] }]]) assert.deepEqual(await invite(provider, organization, nothing), { left: 0 });
 });
 
 test('the first team: what failed or was not begun can be asked for again, what was sent is not sent again', async () => {
   const failing = new Set(['b@example.test']);
   const { provider, organization, sentTo } = await finished({ refuseInvitation: (email) => failing.has(email) && Object.assign(new Error('key refused'), { status: 401 }) });
-  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c')), { sent: 1, left: 2 });
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c')), { left: 2 });
   failing.clear();
-  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c'), { until: Date.now() - 1 }), { sent: 0, left: 2 });
-  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c')), { sent: 2, left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c'), { until: Date.now() - 1 }), { left: 2 });
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c')), { left: 0 });
   assert.deepEqual(sentTo(), ['a', 'b', 'c']);
   // One refused person is not asked for for ever
   failing.add('d@example.test');
   provider.userManagement.sendInvitation = async () => { throw Object.assign(new Error('refused'), { status: 422 }); };
-  assert.deepEqual(await invite(provider, organization, to('d')), { sent: 0, left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('d')), { left: 0 });
+});
+
+test('the first team: who asks doesn\'t learn whether an address has an account here already', async () => {
+  const turn = 200; // more than an invitation takes here
+  const ask = async (isKnown, { status, until } = {}) => {
+    db = buildDb();
+    const { provider, organization, sentTo } = await finished({ refuseInvitation: () => status && Object.assign(new Error('refused'), { status }) });
+    const { sendInvitation } = provider.userManagement;
+    provider.userManagement.sendInvitation = async (invitation) => { await new Promise((resolve) => { setTimeout(resolve, turn / 2); }); return sendInvitation(invitation); };
+    if (isKnown) for (const { email } of to('a', 'b', 'c')) db.user.rows.push({ id: `known-${email}`, email, username: email, isActive: true, info: {} });
+    const begun = performance.now();
+    const answer = await invite(provider, organization, to('a', 'b', 'c'), { turn, ...(until && { until: Date.now() + until }) });
+    const { onboardedAt, ...info } = person(db).info;
+    return { seen: [answer, Math.floor((performance.now() - begun + 5) / turn), Object.values(onboardingOf({ info }).invited)], sent: sentTo().length };
+  };
+  for (const [what, options, expected, sent] of [
+    ['as always', {}, [{ left: 0 }, 3, ['settled', 'settled', 'settled']], 3],
+    ['too little time', { until: 1.5 * turn }, [{ left: 1 }, 2, ['settled', 'settled', 'asked']], 2],
+    ['the service refuses', { status: 401 }, [{ left: 3 }, 1, ['asked', 'asked', 'asked']], 0],
+  ]) {
+    const [unknown, known] = [await ask(false, options), await ask(true, options)];
+    assert.deepEqual(unknown, { seen: expected, sent }, what);
+    assert.deepEqual(known, { seen: expected, sent: 0 }, `${what}, with an account`);
+  }
 });
 
 test('the first team: only by the person who made this organisation, on the first day', async () => {

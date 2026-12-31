@@ -6,6 +6,9 @@
  * all. Their onboarding record notes each address (a fingerprint of it): 'asked' before anything is
  * sent, 'settled' when there is nothing more to do. So nobody is invited a second time, and what
  * failed can be tried again. Everybody else is invited on the page for that.
+ *
+ * The answer, the time it takes and the notes are the same whether an address has an account here
+ * already or not: see inviteTeam.
  */
 import { ConflictError, ForbiddenError } from '../errors/index.js';
 import { hash } from '../crypto/index.js';
@@ -16,6 +19,8 @@ import { onboardingOf } from './onboardingClaim.js';
 export const FIRST_TEAM_LIMIT = 5;
 const FIRST_DAY = 24 * 60 * 60 * 1000;
 const TRIES = 3;
+/** The time for one address, in milliseconds: longer than an invitation usually takes */
+export const TURN = 1000;
 
 const keyOf = (email) => hash(toAddress(email));
 
@@ -46,14 +51,15 @@ async function note(db, workosUserId, organizationId, change, now) {
  * @param {Object} args.organization - { organizationId, workosOrgId }, as the session check found it
  * @param {Array} args.teamInvites - [{ email, role }]
  * @param {number} [args.until] - No invitation starts after this moment
- * @returns {Promise<{ sent: number, left: number }>} `left`: failed, or not begun in time
+ * @param {number} [args.turn] - The least time for one address, in milliseconds
+ * @returns {Promise<{ left: number }>} How many failed, or were not begun in time
  */
-export async function inviteFirstTeam({ db, workos, workosUserId, organization: { organizationId, workosOrgId }, teamInvites, until, now = Date.now() }) {
+export async function inviteFirstTeam({ db, workos, workosUserId, organization: { organizationId, workosOrgId }, teamInvites, until, turn = TURN, now = Date.now() }) {
   const wanted = new Map();
   for (const invite of Array.isArray(teamInvites) ? teamInvites.slice(0, FIRST_TEAM_LIMIT) : []) {
     if (typeof invite?.email === 'string' && invite.email.trim()) wanted.set(keyOf(invite.email), { email: invite.email.trim(), role: invite.role });
   }
-  if (wanted.size === 0) return { sent: 0, left: 0 };
+  if (wanted.size === 0) return { left: 0 };
 
   const { row, record, invited } = await note(db, workosUserId, organizationId, (known) => {
     const added = [...wanted.keys()].filter((key) => !Object.hasOwn(known, key)).slice(0, Math.max(0, FIRST_TEAM_LIMIT - Object.keys(known).length));
@@ -61,13 +67,13 @@ export async function inviteFirstTeam({ db, workos, workosUserId, organization: 
   }, now);
 
   const open = [...wanted].filter(([key]) => invited[key] === 'asked');
-  if (open.length === 0) return { sent: 0, left: 0 };
+  if (open.length === 0) return { left: 0 };
   const settled = {};
-  const sent = await inviteTeam({
+  await inviteTeam({
     db, workos, teamInvites: open.map(([, invite]) => invite), organizationId, workosOrgId,
-    subOrganizationId: record.subOrganizationId, invitedBy: row.id, workosUserId, until,
+    subOrganizationId: record.subOrganizationId, invitedBy: row.id, workosUserId, until, turn,
     onSettled: (email) => { settled[keyOf(email)] = 'settled'; },
   });
   await note(db, workosUserId, organizationId, (known) => ({ ...known, ...settled }), now);
-  return { sent, left: open.length - Object.keys(settled).length };
+  return { left: open.length - Object.keys(settled).length };
 }
