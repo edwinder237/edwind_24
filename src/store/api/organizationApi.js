@@ -138,8 +138,18 @@ export const refusalOf = (error, general) => {
   return error.data?.message || error.data?.error || general;
 };
 
-/** The route answered that there is no subscription to show: not an admin (401, 403) or none yet (404) */
-export const isNoSubscription = (error) => [401, 403, 404].includes(error?.status);
+/**
+ * What the billing card can offer, from the subscription answer. Only an answer that says there is none
+ * offers the plans to subscribe to: while the subscription is unknown, because it is still asked for or
+ * because the answer failed (refused or not reached), no plan is offered, so a click can never start a
+ * checkout for an organisation that has a subscription.
+ */
+export const subscriptionShown = (answer) => {
+  if (answer.isFetching || answer.isUninitialized) return { state: 'asking' };
+  if (answer.isError) return { state: 'unknown', refusal: refusalOf(answer.error, 'Failed to load subscription') };
+  const subscription = answer.currentData?.subscription ?? null;
+  return subscription ? { state: 'subscribed', subscription } : { state: 'none' };
+};
 
 /**
  * Whether the screen still waits for the answers it asked for when it opened, as before: a saved answer

@@ -22,6 +22,7 @@ const reset = () => {
 };
 reset();
 let refuse = null; // { name, status, body }: the next request of that name is refused
+const held = new Map(); // name → a promise its answers wait for
 let sent = [];
 globalThis.Request = class extends Request { constructor(url, init) { super(new URL(url, 'http://made-up.test'), init); } };
 globalThis.fetch = async (request) => {
@@ -30,6 +31,7 @@ globalThis.fetch = async (request) => {
   const method = request.method ?? 'GET';
   const body = method === 'GET' ? undefined : await request.clone().json().catch(() => undefined);
   sent.push(`${method} ${name}`);
+  if (held.has(name)) await held.get(name).promise;
   if (refuse?.name === name) { const { status, body: refusal } = refuse; refuse = null; return Response.json(refusal, { status }); }
   const saved = {
     'organization/get-organization': () => ({ organization: server.organization, statistics: { projects: 2, instructors: 1, participants: 3 } }),
@@ -152,9 +154,53 @@ test('the organisation and its subscription', async (t) => {
     for (const [, question] of questions) question.unsubscribe();
   });
 
-  await t.test('no subscription to show (not an admin, or none yet) is not an error', () => {
-    for (const status of [401, 403, 404]) assert.equal(org.isNoSubscription({ status }), true);
-    assert.equal(org.isNoSubscription({ status: 500 }), false);
-    assert.equal(org.refusalOf({ status: 'FETCH_ERROR' }, 'Failed to load subscription'), 'Failed to load subscription');
+  await t.test('a saved organisation or logo shows at once, before the page has asked again', async () => {
+    reset();
+    const questions = await open();
+    const shown = () => api.getOrganization.select()(store.getState()).data.organization;
+    held.set('organization/get-organization', Promise.withResolvers());
+    try {
+      await store.dispatch(api.updateOrganization.initiate({ organizationName: 'Renamed' })).unwrap(); await rest();
+      assert.equal(shown().title, 'Renamed', 'the saved answer shows while the page asks again');
+      await store.dispatch(api.uploadLogo.initiate({ imageData: 'eA==', contentType: 'image/png' })).unwrap(); await rest();
+      assert.equal(shown().logo_url, 'https://example.test/made-up-logo.png');
+      refuse = { name: 'organization/update-organization', status: 400, body: { error: 'Made-up refusal' } };
+      await store.dispatch(api.updateOrganization.initiate({ organizationName: 'Refused' })); await rest();
+      assert.equal(shown().title, 'Renamed', 'a refused one changes nothing');
+    } finally {
+      held.get('organization/get-organization').resolve(); held.clear(); await rest();
+    }
+    for (const [, question] of questions) question.unsubscribe();
   });
+
+  await t.test('plans are offered only when the answer says there is no subscription', () => {
+    const answer = (state) => ({ isFetching: false, isUninitialized: false, isError: false, ...state });
+    assert.deepEqual(org.subscriptionShown(answer({ currentData: { subscription: null } })), { state: 'none' });
+    assert.deepEqual(org.subscriptionShown(answer({ currentData: { subscription: { planId: 'essential' } } })), { state: 'subscribed', subscription: { planId: 'essential' } });
+    assert.equal(org.subscriptionShown(answer({ isUninitialized: true })).state, 'asking');
+    assert.equal(org.subscriptionShown(answer({ isFetching: true, currentData: { subscription: null } })).state, 'asking');
+    for (const [status, words] of [[401, 'Made-up: sign in'], [403, 'Made-up: admins only'], [404, 'Made-up: no organisation'], [500, undefined], ['FETCH_ERROR', undefined]]) {
+      const shown = org.subscriptionShown(answer({ isError: true, error: { status, data: words && { error: words } }, currentData: { subscription: null } }));
+      assert.equal(shown.state, 'unknown', `${status}: no plan offered`);
+      assert.equal(shown.refusal, words ?? 'Failed to load subscription');
+    }
+  });
+
+  await t.test('the page waits for the answers asked when it opened, not one from an earlier visit', async () => {
+    const React = require('react');
+    const { renderToString } = require('react-dom/server');
+    const waiting = (...answers) => {
+      let result;
+      const Page = () => { result = org.useWaitingSinceOpen(...answers); return null; };
+      renderToString(React.createElement(Page));
+      return result;
+    };
+    const now = Date.now();
+    assert.equal(waiting({ fulfilledTimeStamp: now - 60000 }), true, 'an earlier visit\'s answer: still waiting');
+    assert.equal(waiting({ fulfilledTimeStamp: now + 60000 }), false, 'answered since it opened');
+    assert.equal(waiting({ fulfilledTimeStamp: now + 60000 }, {}), true, 'until every answer is there');
+    assert.equal(waiting({ isError: true, isFetching: false }), false, 'a failed answer ends the wait');
+    assert.equal(waiting({ isError: true, isFetching: true }), true, 'not while it is asked again');
+  });
+
 });

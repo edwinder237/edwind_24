@@ -62,7 +62,7 @@ import {
   useStartCheckoutMutation,
   useOpenBillingPortalMutation,
   refusalOf,
-  isNoSubscription
+  subscriptionShown
 } from 'store/api/organizationApi';
 import { UNCHECKED, UNFINISHED, checkoutNoticeText, rememberCheckoutNotice } from 'utils/checkoutNotice';
 
@@ -96,11 +96,11 @@ const SubscriptionCard = () => {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [invoicesOpen, setInvoicesOpen] = useState(false);
 
-  // No subscription to show (not an admin, or none yet) is not an error, as before
-  const noSubscription = isNoSubscription(subscriptionAnswer.error);
-  const subscription = noSubscription ? null : subscriptionAnswer.currentData?.subscription ?? null;
-  const loading = syncing || subscriptionAnswer.isFetching;
-  const error = subscriptionAnswer.isError && !noSubscription ? refusalOf(subscriptionAnswer.error, 'Failed to load subscription') : null;
+  // Plans are offered only when the answer says there is no subscription: never while it is unknown
+  const shown = subscriptionShown(subscriptionAnswer);
+  const subscription = shown.subscription ?? null;
+  const loading = syncing || shown.state === 'asking';
+  const error = shown.refusal ?? null;
 
   useEffect(() => {
     // Check if returning from Stripe checkout
