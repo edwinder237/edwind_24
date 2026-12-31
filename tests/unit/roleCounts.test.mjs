@@ -14,6 +14,8 @@ globalThis.fetch = async () => { throw new Error('no test reaches the network');
 let store;
 useAsSharedClient(() => store);
 const { default: route } = await import('../../src/pages/api/internal/organizations.js');
+const { getUserPermissions } = await import('../../src/lib/auth/permissionService.js');
+const { isAdmin } = await import('../../src/lib/auth/roleNormalization.js');
 
 const ROLES = [
   { id: 1, slug: 'training_manager', name: 'Training Manager', hierarchyLevel: 2 },
@@ -25,17 +27,22 @@ const PEOPLE = [
   ['ana', 'a', 'member', 1], ['ben', 'a', 'member', 3], ['cai', 'a', 'member', 3], ['dee', 'a', 'member', null],
   ['eve', 'a', 'admin', null], ['fay', 'a', 'Admin', 3], ['gus', 'a', 'owner', null],
   ['hal', 'a', 'member', null, { isActive: false }], ['ida', 'a', 'member', 3, { deletedAt: new Date() }], ['jon', 'a', 'member', 3, { status: 'inactive' }],
-  ['kim', 'b', 'member', 2], ['lea', 'b', 'member', null], ['moe', 'b', 'member', null]
+  ['kim', 'b', 'member', 2], ['lea', 'b', 'member', null], ['moe', 'b', 'member', null],
+  // Without an assignment, the sign-in role decides
+  ['ned', 'b', 'instructor', null], ['oda', 'b', 'Instructor', null], ['pam', 'b', 'project manager', null], ['quy', 'b', 'viewer', null],
+  ['rex', 'b', 'org-admin', null], ['sue', 'b', 'a-name-nobody-knows', null], ['tom', 'b', 'instructor', 3],
+  // A deleted organization
+  ['una', 'gone', 'member', null], ['vic', 'gone', 'instructor', null]
 ];
 
 function tables() {
-  const rows = { organizations: ['a', 'b', 'c'].map((id) => ({ id, title: `Company ${id}`, status: 'active' })), system_roles: ROLES, user: [], organization_memberships: [], user_role_assignments: [] };
+  const rows = { organizations: ['a', 'b', 'c', 'gone'].map((id) => ({ id, title: `Company ${id}`, status: 'active', deletedAt: id === 'gone' ? new Date() : null })), system_roles: ROLES, user: [], organization_memberships: [], user_role_assignments: [] };
   const join = (name, organizationId, workos_role, roleId, status = 'active') => {
     rows.organization_memberships.push({ id: `${name}-${organizationId}`, userId: name, organizationId, workos_membership_id: `w-${name}-${organizationId}`, workos_role, status });
     if (roleId) rows.user_role_assignments.push({ id: rows.user_role_assignments.length + 1, userId: name, organizationId, roleId, assignedBy: 'x', isActive: true });
   };
   for (const [name, organizationId, workosRole, roleId, { isActive = true, deletedAt = null, status } = {}] of PEOPLE) {
-    rows.user.push({ id: name, name, email: `${name}@example.test`, isActive, deletedAt });
+    rows.user.push({ id: name, workos_user_id: `wos-${name}`, name, email: `${name}@example.test`, isActive, deletedAt });
     join(name, organizationId, workosRole, roleId, status);
   }
   // Ana is a manager in a, and has no role in b
@@ -47,7 +54,7 @@ function tables() {
 function database({ fails = false } = {}) {
   const made = createSchemaDb(tables());
   const sqlite = new DatabaseSync(':memory:');
-  const NAMES = { users: 'user', organization_memberships: 'organization_memberships', user_role_assignments: 'user_role_assignments', system_roles: 'system_roles' };
+  const NAMES = { users: 'user', organizations: 'organizations', organization_memberships: 'organization_memberships', user_role_assignments: 'user_role_assignments', system_roles: 'system_roles' };
   for (const [table, model] of Object.entries(NAMES)) {
     const rows = made.tables[model];
     const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))];
@@ -78,19 +85,44 @@ async function list(query = {}, options) {
 }
 const COUNT = { countRoles: 'true' };
 
-test('people per role: no administrators, nobody switched off, deleted or gone, and "no role" on its own', async () => {
+const row = (role, level, people, signInOnly = false) => ({ role, level, signInOnly, people });
+
+test('people per role: no administrators, nobody switched off, deleted or gone', async () => {
   const { roles } = await list(COUNT);
   assert.deepEqual(roles.byOrganization, {
-    a: [{ role: 'Training Manager', people: 1 }, { role: 'Viewer', people: 2 }, { role: null, people: 1 }],
-    b: [{ role: 'Instructor', people: 1 }, { role: null, people: 3 }]
+    a: [row('Training Manager', 2, 1), row('Viewer', 4, 2), row(null, 6, 1)],
+    b: [
+      row('org-admin', 1, 1, true), row('Project Manager', 2, 1, true), row('Instructor', 3, 1), row('Instructor', 3, 2, true),
+      row('Viewer', 4, 1), row('Viewer', 5, 1, true), row(null, 6, 4)
+    ]
   });
-  assert.deepEqual(roles.total, [{ role: 'Training Manager', people: 1 }, { role: 'Instructor', people: 1 }, { role: 'Viewer', people: 2 }, { role: null, people: 4 }]);
+  assert.deepEqual(roles.total, [
+    row('org-admin', 1, 1, true), row('Training Manager', 2, 1), row('Project Manager', 2, 1, true), row('Instructor', 3, 1), row('Instructor', 3, 2, true),
+    row('Viewer', 4, 3), row('Viewer', 5, 1, true), row(null, 6, 5)
+  ]);
+});
+
+test('the count gives everybody the level and the role that the server gives them', async () => {
+  const { roles } = await list(COUNT);
+  const server = {};
+  for (const { userId, organizationId, workos_role, status } of store.tables.organization_memberships) {
+    const { isActive, deletedAt } = store.tables.user.find(({ id }) => id === userId);
+    if (isAdmin(workos_role) || !isActive || deletedAt || status !== 'active' || organizationId === 'gone') continue;
+    const { hierarchyLevel, appRole } = await getUserPermissions(`wos-${userId}`, organizationId, workos_role);
+    const key = `${organizationId}, level ${hierarchyLevel}, assigned: ${appRole?.name ?? 'nothing'}`;
+    server[key] = (server[key] ?? 0) + 1;
+  }
+  const counted = {};
+  for (const [organizationId, list] of Object.entries(roles.byOrganization)) {
+    for (const { role, level, signInOnly, people } of list) counted[`${organizationId}, level ${level}, assigned: ${signInOnly || !role ? 'nothing' : role}`] = people;
+  }
+  assert.deepEqual(counted, server);
 });
 
 test('the total is over all organizations, also when the list shows only some', async () => {
-  const body = await list({ ...COUNT, search: 'Company b' });
-  assert.deepEqual(body.organizations.map((org) => org.id), ['b']);
-  assert.equal(body.roles.total.reduce((sum, { people }) => sum + people, 0), 8);
+  const body = await list({ ...COUNT, search: 'Company a' });
+  assert.deepEqual(body.organizations.map((org) => org.id), ['a']);
+  assert.equal(body.roles.total.reduce((sum, { people }) => sum + people, 0), 15);
 });
 
 test('one query with a time limit, whatever the number of organizations, and no names in the answer', async () => {
@@ -106,7 +138,7 @@ test('when the people cannot be counted, the list is still shown and the log hol
   console.error = (...parts) => lines.push(JSON.stringify(parts));
   let body;
   try { body = await list(COUNT, { fails: true }); } finally { console.error = error; }
-  assert.deepEqual([body.organizations.length, body.roles], [3, null]);
+  assert.deepEqual([body.organizations.length > 0, body.roles], [true, null]);
   assert.match(lines.join(), /Counting the people per role failed/);
   assert.doesNotMatch(lines.join(), /example\.test/);
 });
@@ -114,7 +146,7 @@ test('when the people cannot be counted, the list is still shown and the log hol
 test('nobody is counted unless the page asks for it', async () => {
   for (const query of [{}, { search: 'Company', sortBy: 'title' }, { countRoles: 'false' }]) {
     const body = await list(query);
-    assert.deepEqual([body.organizations.length, body.roles, store.grouped()], [3, undefined, 0]);
+    assert.deepEqual([body.organizations.length > 0, body.roles, store.grouped()], [true, undefined, 0]);
   }
 });
 

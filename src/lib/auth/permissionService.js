@@ -11,9 +11,37 @@
 
 import prisma from '../prisma.js';
 import { mapRoleToPermissions, getRoleHierarchyLevel } from './policyMap.js';
+import { FULL_PERMISSION_ROLES } from './roleNormalization.js';
 
-// Admin roles from WorkOS (Level 0-1)
-export const ADMIN_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
+/**
+ * What a WorkOS role gives by itself: to an administrator, and to somebody without an app role.
+ * The owner console counts people by the same rule (lib/users/roleCounts.js).
+ *
+ * @param {string} workosRole - User's WorkOS role in the organization
+ * @returns {Object} The same as getUserPermissions
+ */
+export function getSignInStanding(workosRole) {
+  const normalizedWorkosRole = workosRole?.toLowerCase() || '';
+
+  if (FULL_PERMISSION_ROLES.includes(normalizedWorkosRole)) {
+    const isOwner = normalizedWorkosRole === 'owner';
+    return {
+      permissions: ['*:*'], // Wildcard = all permissions
+      appRole: null,
+      isAppAdmin: isOwner,
+      isClientAdmin: true,
+      hierarchyLevel: isOwner ? 0 : 1
+    };
+  }
+
+  return {
+    permissions: mapRoleToPermissions(workosRole),
+    appRole: null,
+    isAppAdmin: false,
+    isClientAdmin: false,
+    hierarchyLevel: getRoleHierarchyLevel(workosRole)
+  };
+}
 
 /**
  * Get user's effective permissions for an organization
@@ -24,21 +52,9 @@ export const ADMIN_ROLES = ['owner', 'admin', 'organization admin', 'org admin',
  * @returns {Object} { permissions: string[], appRole: object|null, isAppAdmin: boolean, isClientAdmin: boolean }
  */
 export async function getUserPermissions(workosUserId, organizationId, workosRole) {
-  const normalizedWorkosRole = workosRole?.toLowerCase() || '';
-
-  // Check if user is Level 0-1 (Admin tier)
-  const isClientAdmin = ADMIN_ROLES.includes(normalizedWorkosRole);
-
-  if (isClientAdmin) {
-    // Admin/Client Admin gets full permissions
-    return {
-      permissions: ['*:*'], // Wildcard = all permissions
-      appRole: null,
-      isAppAdmin: normalizedWorkosRole === 'owner',
-      isClientAdmin: true,
-      hierarchyLevel: normalizedWorkosRole === 'owner' ? 0 : 1
-    };
-  }
+  // Level 0-1 (Admin tier) needs no app role
+  const signInStanding = getSignInStanding(workosRole);
+  if (signInStanding.isClientAdmin) return signInStanding;
 
   // Get user's database record
   const dbUser = await prisma.user.findUnique({
@@ -48,15 +64,7 @@ export async function getUserPermissions(workosUserId, organizationId, workosRol
 
   if (!dbUser) {
     // User not in database — fall back to policyMap based on WorkOS role
-    const policyPermissions = mapRoleToPermissions(workosRole);
-    const hierarchyLevel = getRoleHierarchyLevel(workosRole);
-    return {
-      permissions: policyPermissions,
-      appRole: null,
-      isAppAdmin: false,
-      isClientAdmin: false,
-      hierarchyLevel
-    };
+    return signInStanding;
   }
 
   // Get user's app role assignment for this organization
@@ -82,15 +90,7 @@ export async function getUserPermissions(workosUserId, organizationId, workosRol
 
   if (!roleAssignment || !roleAssignment.role) {
     // No DB role assignment — fall back to policyMap (matches backend claimsBuilder behavior)
-    const policyPermissions = mapRoleToPermissions(workosRole);
-    const hierarchyLevel = getRoleHierarchyLevel(workosRole);
-    return {
-      permissions: policyPermissions,
-      appRole: null,
-      isAppAdmin: false,
-      isClientAdmin: false,
-      hierarchyLevel
-    };
+    return signInStanding;
   }
 
   // Get organization-specific overrides for this role

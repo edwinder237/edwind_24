@@ -168,6 +168,11 @@ const StatusBadge = ({ status }) => {
 
 // ==============================|| PEOPLE PER ROLE ||============================== //
 
+const roleLabel = ({ role, signInOnly, people }) => {
+  if (signInOnly) return `By sign-in only: ${role} ${people}`;
+  return `${role ?? 'No role'}: ${people}`;
+};
+
 const RoleCounts = ({ roles }) => {
   if (!roles?.length) {
     return (
@@ -178,8 +183,8 @@ const RoleCounts = ({ roles }) => {
   }
   return (
     <Stack direction="row" flexWrap="wrap" gap={0.5}>
-      {roles.map(({ role, people }) => (
-        <Chip key={role ?? ''} size="small" label={`${role ?? 'No role'}: ${people}`} color={role ? 'default' : 'warning'} variant="outlined" />
+      {roles.map((row) => (
+        <Chip key={roleLabel(row)} size="small" label={roleLabel(row)} color={row.role ? 'default' : 'warning'} variant="outlined" />
       ))}
     </Stack>
   );

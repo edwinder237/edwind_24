@@ -212,27 +212,22 @@ export const ROLE_HIERARCHY = {
 };
 
 /**
+ * The role in this file that a WorkOS role stands for, whatever its capitals
+ * @param {string} workosRole - Role from WorkOS (e.g., "Admin", "Member")
+ * @returns {string} A name from ROLE_PERMISSIONS; 'Member' for a role this file doesn't know
+ */
+export function policyRoleOf(workosRole) {
+  const lowerRole = (workosRole || '').toLowerCase().trim();
+  return Object.keys(ROLE_PERMISSIONS).find((name) => name.toLowerCase() === lowerRole) ?? 'Member';
+}
+
+/**
  * Maps a WorkOS role to application permissions
  * @param {string} workosRole - Role from WorkOS (e.g., "Admin", "Member")
  * @returns {string[]} Array of permission strings
  */
 export function mapRoleToPermissions(workosRole) {
-  // Try exact match first
-  if (ROLE_PERMISSIONS[workosRole]) {
-    return ROLE_PERMISSIONS[workosRole];
-  }
-
-  // Case-insensitive fallback
-  const lowerRole = (workosRole || '').toLowerCase().trim();
-  const matchKey = Object.keys(ROLE_PERMISSIONS).find(
-    key => key.toLowerCase() === lowerRole
-  );
-
-  if (matchKey) {
-    return ROLE_PERMISSIONS[matchKey];
-  }
-
-  return ROLE_PERMISSIONS['Member'] || [];
+  return ROLE_PERMISSIONS[policyRoleOf(workosRole)];
 }
 
 /**
@@ -272,14 +267,7 @@ export function hasPermission(permissions, requiredPermission) {
  * @returns {number} Hierarchy level (lower = higher privilege), defaults to 6
  */
 export function getRoleHierarchyLevel(role) {
-  if (ROLE_HIERARCHY[role] !== undefined) {
-    return ROLE_HIERARCHY[role];
-  }
-  const lowerRole = (role || '').toLowerCase().trim();
-  const matchKey = Object.keys(ROLE_HIERARCHY).find(
-    key => key.toLowerCase() === lowerRole
-  );
-  return matchKey ? ROLE_HIERARCHY[matchKey] : 6;
+  return ROLE_HIERARCHY[policyRoleOf(role)];
 }
 
 /**
