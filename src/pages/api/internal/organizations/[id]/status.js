@@ -11,6 +11,7 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
+import { changeOrganization } from '../../../../../lib/organization/changeOrganization.js';
 import { organizationSyncWithin } from '../../../../../lib/stripe/webhookHandlers.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
@@ -18,21 +19,6 @@ import { logFailure } from '../../../../../lib/errors/errorLog.js';
 // All calls to Stripe together. It leaves time for the rest of the route; what is not done by then is
 // left to "Finish the deactivation"
 const STRIPE_BUDGET_MS = 8000;
-
-/**
- * Changes an organization as it is at that very moment: the row is held first, then read, then written.
- *
- * @param {Object} where - The organization, and what it must still be
- * @param {(organization: { status: string|null, info: Object }) => Object} change - What to store
- * @returns {Promise<boolean>} False when it is no longer like that; nothing is stored then
- */
-const changeOrganization = (where, change) => prisma.$transaction(async (tx) => {
-  const { count } = await tx.organizations.updateMany({ where, data: { id: where.id } });
-  if (count === 0) return false;
-  const { status, info } = await tx.organizations.findUnique({ where: { id: where.id }, select: { status: true, info: true } });
-  await tx.organizations.update({ where: { id: where.id }, data: change({ status, info: info || {} }) });
-  return true;
-});
 
 export default createHandler({
   scope: 'platform',
@@ -65,7 +51,7 @@ export default createHandler({
     if (!isActive) {
       // 1. Close the organization. From here on no subscription is attached to it.
       //    A second call keeps the first one's date and author
-      const isClosed = await changeOrganization({ id: orgId, ...(finish === true && { status: 'inactive' }) }, ({ status, info }) => ({
+      const isClosed = await changeOrganization(prisma, { id: orgId, ...(finish === true && { status: 'inactive' }) }, ({ status, info }) => ({
         status: 'inactive',
         ...(!(status === 'inactive' && info.deactivatedAt) && {
           info: { ...info, deactivatedAt: new Date().toISOString(), deactivatedBy: userId, deactivatedUserCount: 0, deactivationFinishedAt: null }
@@ -110,7 +96,7 @@ export default createHandler({
       }
 
       // 5. Note that nothing is left to do. Until then the owner console offers to finish it
-      const isStillClosed = await changeOrganization({ id: orgId, status: 'inactive' }, ({ info }) => ({
+      const isStillClosed = await changeOrganization(prisma, { id: orgId, status: 'inactive' }, ({ info }) => ({
         info: {
           ...info,
           deactivatedUserCount: (info.deactivatedUserCount ?? 0) + affectedUsers,
@@ -129,7 +115,7 @@ export default createHandler({
     }
 
     // ── REACTIVATE ──
-    await changeOrganization({ id: orgId }, ({ info }) => ({
+    await changeOrganization(prisma, { id: orgId }, ({ info }) => ({
       status: 'active',
       info: { ...info, reactivatedAt: new Date().toISOString(), reactivatedBy: userId }
     }));
