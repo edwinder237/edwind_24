@@ -27,6 +27,7 @@ import {
 } from '../entities/eventsSlice';
 import { needsAnalysisReceived } from '../entities/needsAnalysisSlice';
 import { isProjectOnScreen } from '../projectOnScreen';
+import { withFreshAnswers } from './freshAnswers';
 
 /**
  * RTK Query API for Project Management
@@ -34,14 +35,14 @@ import { isProjectOnScreen } from '../projectOnScreen';
  */
 export const projectApi = createApi({
   reducerPath: 'projectApi',
-  baseQuery: fetchBaseQuery({ 
+  baseQuery: withFreshAnswers(fetchBaseQuery({ 
     baseUrl: '/api/',
     prepareHeaders: (headers) => {
       // Add any auth headers here if needed
       headers.set('content-type', 'application/json');
       return headers;
     },
-  }),
+  })),
   
   // Define entity types for cache invalidation
   tagTypes: [
