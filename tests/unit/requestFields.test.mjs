@@ -183,6 +183,25 @@ test('the same number written in digits: the same answer, and the same is kept',
   }
 });
 
+test('somebody else\'s record gets the same answer as one that doesn\'t exist', async () => {
+  for (const [name, method, asked, fields] of NUMBERS) {
+    for (const field of Object.keys(fields)) {
+      const own = asked.body?.[field] ?? asked.query?.[field];
+      const answers = [];
+      for (const value of [own + 80, 999]) {
+        twoProjects();
+        const rows = () => Object.values(store.tables).flat().length;
+        const before = [rows(), JSON.stringify(store.tables.groups), JSON.stringify(store.tables.projects)];
+        const { status, says, body } = await ask(name, { method, ...withValue(asked, field, value) });
+        answers.push([status, says ?? body.error]);
+        assert.deepEqual([rows(), JSON.stringify(store.tables.groups), JSON.stringify(store.tables.projects)], before, `${method} ${name} ${field} ${value}`);
+      }
+      assert.deepEqual(answers[0], answers[1], `${method} ${name} ${field}`);
+      assert.equal(answers[0][0], 404, `${method} ${name} ${field}`);
+    }
+  }
+});
+
 test('somebody out of an event: by their number in the project or by who they are, and only in the own organization', async () => {
   const at = (eventId, participantId) => ask('projects/removeEventParticipant', { body: { eventId, participantId } });
   const who = (id) => `5b3a4c1e-0000-4000-8000-0000000000${id}`;
@@ -210,7 +229,7 @@ test('a day that is missing or can\'t be read: 400, and nothing is kept', async 
   const says = 'The day is missing, or can\'t be read';
   for (const name of ['projects/daily-focus', 'projects/daily-training-notes']) {
     for (const method of ['POST', 'PUT', 'DELETE']) {
-      for (const date of [undefined, '', 'made-up', '2026-13-45']) assert.deepEqual(await ask(name, { method, query: { projectId: '10', date }, body: { focus: 'Safety' } }), { status: 400, says }, `${method} ${name} ${date}`);
+      for (const date of [undefined, '', '0', 'made-up', '2026-13-45', '2025-02-30', '99999-01-01']) assert.deepEqual(await ask(name, { method, query: { projectId: '10', date }, body: { focus: 'Safety' } }), { status: 400, says }, `${method} ${name} ${date}`);
     }
     assert.deepEqual(await ask(name, { method: 'GET', query: { projectId: '10', date: 'made-up' } }), { status: 400, says }, name);
     assert.deepEqual(await ask(name, { method: 'GET', query: { projectId: '10' } }), { status: 200, body: [] }, `${name}: without a day it is all of them`);
@@ -266,5 +285,6 @@ test('the helpers', () => {
   assert.deepEqual([kind(requireRecords, [{}]), kind(requireRecords, [{}, null]), kind(requireRecords, 'x')], [[{}], 'It can\'t be read', 'It is missing']);
   assert.deepEqual([kind(requireId, 7), kind(requireId, '7'), kind(requireId, 'abc')], [7, 7, 'It is missing, or isn\'t a number']);
   assert.deepEqual([kind(requireId, 2 ** 31 - 1), kind(requireId, 2 ** 31)], [2147483647, 'It is missing, or isn\'t a number']);
-  assert.deepEqual([kind(requireDate, '2026-12-31'), kind(requireDate, null), kind(requireDate, 'x')], [new Date('2026-12-31'), 'It is missing, or can\'t be read', 'It is missing, or can\'t be read']);
+  for (const [given, kept] of [['2026-12-31', '2026-12-31T00:00:00.000Z'], ['2028-02-29', '2028-02-29T00:00:00.000Z'], ['2026-12-31T10:00:00.000Z', '2026-12-31T10:00:00.000Z'], ['2026-12-31T10:00:00-05:00', '2026-12-31T15:00:00.000Z'], ['2026-12-31T23:30-05:00', '2027-01-01T04:30:00.000Z']]) assert.deepEqual(kind(requireDate, given), new Date(kept), given);
+  for (const value of [undefined, null, '', 'x', '0', 0, 5, true, {}, ['2026-12-31'], new Date(), '2026', '2026-1-1', '2025-02-30', '2027-02-29', '2025-02-30T10:00:00Z', '2026-13-01', '2026-12-31T25:00:00Z', '2026-12-31T10:00:00', '2026-12-31 10:00', '99999-01-01', '0001-01-01', '1999-12-31', '2100-01-01', ' 2026-12-31', '2026-12-31x']) assert.equal(kind(requireDate, value), 'It is missing, or can\'t be read', String(value));
 });

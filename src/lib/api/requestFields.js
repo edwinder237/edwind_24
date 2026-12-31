@@ -37,9 +37,19 @@ export function requireId(value, what) {
   return id;
 }
 
-/** A day or a moment, as a text that says one. */
+const DAY = /^(20\d\d-\d\d-\d\d)(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d))?$/;
+
+/**
+ * A day (2026-12-31) or a moment with its time zone (2026-12-31T10:00:00.000Z), of a day that exists.
+ * @param {unknown} value
+ * @param {string} what - For example 'The day'
+ */
 export function requireDate(value, what) {
-  const date = new Date(value || NaN);
-  if (Number.isNaN(date.getTime())) throw new ValidationError(`${what} is missing, or can't be read`);
-  return date;
+  const [text, day] = DAY.exec(typeof value === 'string' ? value : '') ?? [];
+  const midnight = new Date(day);
+  // 30 February would become 2 March
+  if (Number.isNaN(new Date(text).getTime()) || midnight.toISOString().slice(0, 10) !== day) {
+    throw new ValidationError(`${what} is missing, or can't be read`);
+  }
+  return new Date(text);
 }
