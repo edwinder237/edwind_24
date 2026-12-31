@@ -1461,10 +1461,10 @@ export const projectApi = createApi({
      * Handles both course and curriculum checklist items
      */
     toggleChecklistItem: builder.mutation({
-      query: ({ projectId, checklistItemId, completed, notes, completedBy, itemType }) => ({
+      query: ({ projectId, checklistItemId, completed, notes, itemType }) => ({
         url: 'projects/checklist-progress',
         method: 'POST',
-        body: { projectId, checklistItemId, completed, notes, completedBy, itemType }
+        body: { projectId, checklistItemId, completed, notes, itemType }
       }),
       invalidatesTags: (_, __, { projectId, checklistItemId }) => [
         { type: 'Checklist', id: projectId },

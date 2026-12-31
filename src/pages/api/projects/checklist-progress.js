@@ -328,9 +328,15 @@ async function handleGet(req, res) {
   }
 }
 
+// Who completed an item: the signed-in person, unless it was completed before (saving a note keeps the name)
+function whoCompleted(completed, before, orgContext) {
+  if (!completed) return null;
+  return before?.completed ? before.completedBy : orgContext.userId;
+}
+
 // POST - Create or update checklist progress
 async function handlePost(req, res) {
-  const { projectId, checklistItemId, completed, notes, completedBy, itemType } = req.body;
+  const { projectId, checklistItemId, completed, notes, itemType } = req.body;
   const { orgContext } = req;
 
   if (!projectId || !checklistItemId) {
@@ -368,6 +374,15 @@ async function handlePost(req, res) {
   try {
     let progress;
 
+    const progressTable = itemType === 'curriculum'
+      ? prisma.project_curriculum_checklist_progress
+      : prisma.project_course_checklist_progress;
+    const before = await progressTable.findUnique({
+      where: { projectId_checklistItemId: { projectId: parseInt(projectId), checklistItemId: itemId } },
+      select: { completed: true, completedBy: true }
+    });
+    const completedBy = whoCompleted(completed, before, orgContext);
+
     // Determine which table to update based on itemType
     if (itemType === 'curriculum') {
       // Update curriculum checklist progress
@@ -382,8 +397,8 @@ async function handlePost(req, res) {
           completed: completed || false,
           completedAt: completed ? new Date() : null,
           notes: notes || null,
-          completedBy: completedBy || null,
-          updatedBy: completedBy || null,
+          completedBy,
+          updatedBy: orgContext.userId,
           updatedAt: new Date()
         },
         create: {
@@ -392,8 +407,8 @@ async function handlePost(req, res) {
           completed: completed || false,
           completedAt: completed ? new Date() : null,
           notes: notes || null,
-          completedBy: completedBy || null,
-          createdBy: completedBy || null
+          completedBy,
+          createdBy: orgContext.userId
         },
         include: {
           checklistItem: true
@@ -412,7 +427,7 @@ async function handlePost(req, res) {
           completed: completed || false,
           completedAt: completed ? new Date() : null,
           notes: notes || null,
-          completedBy: completedBy || null,
+          completedBy,
           updatedAt: new Date()
         },
         create: {
@@ -421,8 +436,8 @@ async function handlePost(req, res) {
           completed: completed || false,
           completedAt: completed ? new Date() : null,
           notes: notes || null,
-          completedBy: completedBy || null,
-          createdBy: completedBy || null
+          completedBy,
+          createdBy: orgContext.userId
         },
         include: {
           checklistItem: {
@@ -450,7 +465,7 @@ async function handlePost(req, res) {
 // PUT - Update existing progress
 async function handlePut(req, res) {
   const { id } = req.query;
-  const { completed, notes, completedBy } = req.body;
+  const { completed, notes } = req.body;
 
   if (!id) {
     return res.status(400).json({ message: 'Progress ID is required' });
@@ -467,7 +482,7 @@ async function handlePut(req, res) {
           project: { sub_organizationId: { in: subOrganizationIds } },
           checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
         },
-        select: { id: true }
+        select: { id: true, completed: true, completedBy: true }
       });
 
   if (!ownProgress) {
@@ -481,7 +496,7 @@ async function handlePut(req, res) {
         completed: completed || false,
         completedAt: completed ? new Date() : null,
         notes: notes || null,
-        completedBy: completedBy || null,
+        completedBy: whoCompleted(completed, ownProgress, req.orgContext),
         updatedAt: new Date()
       },
       include: {

@@ -412,8 +412,7 @@ const CurriculumEditPage = () => {
         body: JSON.stringify({
           curriculumId: parseInt(id),
           courseAssessmentId: assessmentId,
-          isActive: !currentEffectiveStatus,
-          createdBy: 'user' // TODO: Get from session/auth
+          isActive: !currentEffectiveStatus
         })
       });
 
@@ -1285,14 +1284,12 @@ const CurriculumEditPage = () => {
                                   learningObjectives: module.learningObjectives,
                                   notes: module.notes
                                 }))
-                              })),
-                              createdBy: 'current_user' // You should get this from auth context
+                              }))
                             };
                             
                             if (existingTrainingPlanId) {
                               // Update existing plan
                               trainingPlanData.id = existingTrainingPlanId;
-                              trainingPlanData.updatedBy = 'current_user'; // You should get this from auth context
                               await dispatch(updateTrainingPlan(trainingPlanData));
                               setHasUnsavedChanges(false); // Reset unsaved changes flag
                             } else {

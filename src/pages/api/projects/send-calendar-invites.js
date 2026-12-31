@@ -19,6 +19,7 @@ import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/e
 import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
+import { knownEmail } from '../../../utils/placeholderEmail';
 
 // Longest text kept for one day's focus
 const DAILY_FOCUS_MAX_LENGTH = 2000;
@@ -163,7 +164,7 @@ export default createHandler({
           if (!isValidEmail(instructor.email)) {
             invalidEmailRecipients.push({
               name: recipientName,
-              email: instructor.email || '(no email)',
+              email: knownEmail(instructor.email) || '(no email)',
               groupName: null,
               type: 'instructor'
             });

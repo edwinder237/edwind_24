@@ -29,12 +29,11 @@ export default createHandler({
       profileImage,
       qualifications,
       hourlyRate,
-      availability,
-      updatedBy
+      availability
     } = req.body;
 
-    if (!id || !updatedBy) {
-      throw new ValidationError('Instructor ID and updated by are required');
+    if (!id) {
+      throw new ValidationError('Instructor ID is required');
     }
 
     // Verify instructor ownership
@@ -62,7 +61,7 @@ export default createHandler({
     }
 
     const updateData = {
-      updatedBy,
+      updatedBy: orgContext.userId,
       updatedAt: new Date()
     };
 

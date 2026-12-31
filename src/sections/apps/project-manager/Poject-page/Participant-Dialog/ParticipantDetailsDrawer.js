@@ -332,8 +332,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       const result = await toggleAssessmentForProject({
         projectId: projectId,
         courseAssessmentId: assessmentId,
-        isActive: !currentStatus, // Toggle the status
-        createdBy: 'system' // TODO: Get from auth context
+        isActive: !currentStatus // Toggle the status
       }).unwrap();
 
       dispatch(openSnackbar({

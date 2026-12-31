@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { buildPrintDocument, buildPreviewDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
+import { knownEmail } from '../../../../../../../../utils/placeholderEmail';
 import { invitesSentNotice, scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
 import {
   Box,
@@ -593,6 +594,10 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       setInviteResult({ type: 'error', message: 'Please select at least one group or enable "Send to all instructors".' });
       return;
     }
+    if (selectedGroups.length === 0 && !projectInstructors.some(pi => knownEmail(pi.instructor?.email || pi.email))) {
+      setInviteResult({ type: 'error', message: 'None of the project instructors has an email address yet.' });
+      return;
+    }
 
     // Validate meeting link if provided
     if (includeMeetingLink && customMeetingLink.trim() && !validateMeetingLink(customMeetingLink)) {
@@ -615,7 +620,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       // Get instructor emails if sendToInstructors is enabled
       const instructorEmails = sendToInstructors
         ? projectInstructors
-            .map(pi => pi.instructor?.email || pi.email)
+            .map(pi => knownEmail(pi.instructor?.email || pi.email))
             .filter(Boolean)
         : [];
 
@@ -1259,7 +1264,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   {projectInstructors.length > 0 && (
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
                       {projectInstructors
-                        .map(pi => pi.instructor?.email || pi.email)
+                        .map(pi => knownEmail(pi.instructor?.email || pi.email))
                         .filter(Boolean)
                         .join(', ')}
                     </Typography>

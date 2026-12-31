@@ -73,8 +73,7 @@ export const prepareSettingsForSubmission = (state) => {
     endOfDayTime: state.endOfDayTime,
     lunchTime: state.lunchTime,
     timezone: state.timezone,
-    workingDays: state.workingDays,
-    updatedBy: 'user'
+    workingDays: state.workingDays
   };
 };
 

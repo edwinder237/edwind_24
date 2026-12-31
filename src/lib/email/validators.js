@@ -4,20 +4,23 @@
  * Provides consistent email validation across all email operations
  */
 
+import { isPlaceholderEmail } from '../../utils/placeholderEmail.js';
+
 /**
  * Basic email regex pattern for validation
  */
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Validate a single email address
+ * Validate a single email address. A made-up address, for a person without one, is not valid:
+ * nothing is ever sent to it.
  * @param {string} email - The email address to validate
  * @returns {boolean} True if valid, false otherwise
  */
 export function isValidEmail(email) {
   if (!email || typeof email !== 'string') return false;
   const trimmed = email.trim();
-  return EMAIL_REGEX.test(trimmed);
+  return EMAIL_REGEX.test(trimmed) && !isPlaceholderEmail(trimmed);
 }
 
 /**

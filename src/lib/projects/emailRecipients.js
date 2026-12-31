@@ -10,6 +10,7 @@
  * The database is passed in, so the unit tests run without one.
  */
 
+import { cleanEmail } from '../email/validators.js';
 import { scopeWhere } from '../prisma/tenancy.js';
 import { findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, shortText, toRecordId } from './ownProject.js';
 
@@ -96,7 +97,7 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
     const chosen = assigned.find(entry => entry.instructorType === 'main') || assigned[0] || null;
     if (chosen) {
       instructor = {
-        email: chosen.instructor.email,
+        email: cleanEmail(chosen.instructor.email),
         name: `${chosen.instructor.firstName || ''} ${chosen.instructor.lastName || ''}`.trim() || null
       };
     }

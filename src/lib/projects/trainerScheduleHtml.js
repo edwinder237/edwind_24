@@ -229,7 +229,7 @@ function getDefaultProfessionalTemplate() {
                                                     <table class="image_block block-1" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
                                                         <tr>
                                                             <td class="pad" style="width:100%;padding-right:20px;padding-left:20px;padding-top:15px;padding-bottom:10px;">
-                                                                <div class="alignment" align="left" style="line-height:10px"><img src="https://d15k2d11r6t6rl.cloudfront.net/public/users/Integrators/BeeProAgency/818300_802231/sm-page-compagnie-FR-bg-copie-e1512664242473.png" style="display: block; height: auto; border: 0; width: 225px; max-width: 100%;" width="225"></div>
+                                                                <div class="alignment" align="left" style="line-height:10px">{{organizationLogo}}</div>
                                                             </td>
                                                         </tr>
                                                     </table>
@@ -332,18 +332,16 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
   const focusByDay = dailyFocusData && typeof dailyFocusData === 'object' ? dailyFocusData : {};
   const focusFor = dateKey => (typeof focusByDay[dateKey] === 'string' ? focusByDay[dateKey].slice(0, DAILY_FOCUS_MAX_LENGTH) : '');
 
-  // Remove logo section if showLogo is false
-  if (!showLogo) {
-    // Remove the logo row (row-2) which contains the organization logo
+  if (!showLogo || !logoUrl) {
+    // Without a logo of the organization itself, the row that holds it (row-2) goes
     processedTemplate = processedTemplate.replace(
       /<table class="row row-2"[^>]*>[\s\S]*?<\/table>\s*(?=<table class="row row-3")/gi,
       ''
     );
-  } else if (logoUrl) {
-    // Replace the hardcoded logo with the organization's logo
+  } else {
     // The container is 225px wide, so the image should fit within that while maintaining aspect ratio
     processedTemplate = processedTemplate.replace(
-      /<img src="https:\/\/d15k2d11r6t6rl\.cloudfront\.net\/public\/users\/Integrators\/BeeProAgency\/818300_802231\/sm-page-compagnie-FR-bg-copie-e1512664242473\.png"[^>]*>/gi,
+      '{{organizationLogo}}',
       () => `<img src="${escapeHtml(logoUrl)}" style="display: block; height: auto; border: 0; max-width: 225px; max-height: 100px; width: auto; object-fit: contain;" alt="Organization Logo">`
     );
   }
