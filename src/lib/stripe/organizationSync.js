@@ -32,20 +32,23 @@ async function retryWhenOvertaken(run) {
  * @param {Object} deps.db - Prisma client (or a stand-in with the same calls)
  * @param {Object} deps.processor - From createWebhookProcessor
  * @param {(customerId: string) => Promise<Object[]>} deps.listSubscriptions - A customer's subscriptions, not the ended ones
- * @param {(organizationId: string) => Promise<string|null>} deps.findCustomerId - The Stripe customer that names the organization
+ * @param {(organizationId: string) => Promise<string[]>} deps.findCustomerIds - Every Stripe customer that names the organization
  */
-export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerId }) {
+export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds }) {
   const rowOf = organizationId => db.subscriptions.findUnique({ where: { organizationId } });
 
-  async function liveSubscription(customerId) {
-    let subscriptions;
+  async function subscriptionsOf(customerId) {
     try {
-      subscriptions = await listSubscriptions(customerId);
+      return await listSubscriptions(customerId);
     } catch (error) {
       // Stripe does not know this customer
-      if (error?.code === 'resource_missing') return null;
+      if (error?.code === 'resource_missing') return [];
       throw error;
     }
+  }
+
+  async function liveSubscription(customerIds, wanted = () => true) {
+    const subscriptions = (await Promise.all(customerIds.map(subscriptionsOf))).flat().filter(wanted);
     for (const status of LIVE_SUBSCRIPTION_STATUSES) {
       const found = subscriptions.find(subscription => subscription.status === status);
       if (found) return found;
@@ -76,10 +79,13 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
     const nothing = reason => (ended ? { outcome: 'ended' } : { outcome: 'nothing_found', reason });
     if (!row && !createMissing) return nothing('no_row');
 
-    const customerId = row ? row.stripeCustomerId : await findCustomerId(organizationId);
-    if (!customerId) return nothing('no_customer');
+    // Without a row, any customer made for the organization can be the one that paid
+    const customerIds = row ? [row.stripeCustomerId].filter(Boolean) : await findCustomerIds(organizationId);
+    if (customerIds.length === 0) return nothing('no_customer');
 
-    const subscription = await liveSubscription(customerId);
+    const subscription = row
+      ? await liveSubscription(customerIds)
+      : await liveSubscription(customerIds, ({ metadata }) => metadata?.organizationId === organizationId);
     if (!subscription) return nothing('no_live_subscription');
 
     const result = row

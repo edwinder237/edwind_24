@@ -1,7 +1,8 @@
 import { useRouter } from 'next/router';
 import { useEffect, useState, useRef } from 'react';
 import useUser from 'hooks/useUser';
-import { keepsBillingTabOpen } from 'utils/checkoutNotice';
+import { checkoutRedirect, endedSubscriptionRedirect } from 'utils/billingGates';
+import { rememberCheckoutNotice } from 'utils/checkoutNotice';
 
 // material-ui
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
@@ -52,19 +53,8 @@ const AuthGuard = ({ children }) => {
     // Skip if DB was unavailable
     if (user.dbUnavailable) return;
 
-    const subscription = user.subscription;
-    if (!subscription) return;
-
-    // Platform owner is never locked out by billing state (decided server-side in /api/user)
-    if (subscription.ownerBypass) return;
-
-    // Back from paying, and the payment could not be checked or set up yet: the billing tab says so
-    if (keepsBillingTabOpen(router.query.checkout, subscription.status)) return;
-
-    const blockedStatuses = ['canceled', 'suspended'];
-    if (blockedStatuses.includes(subscription.status)) {
-      window.location.href = '/subscription-inactive';
-    }
+    const target = endedSubscriptionRedirect(user.subscription, router);
+    if (target) window.location.href = target;
   }, [isAuthenticated, user, router, router.isReady, redirecting]);
 
   // Gate: Users must complete Stripe checkout before accessing the app
@@ -86,6 +76,7 @@ const AuthGuard = ({ children }) => {
     // Mark checkout as completed when returning from Stripe (persists across navigation)
     if (router.query.checkout === 'success') {
       try { sessionStorage.setItem('checkout_completed', '1'); } catch (e) { /* ignore */ }
+      rememberCheckoutNotice(null);
       // Refetch user data to get updated subscription (with Stripe data)
       if (!hasRefetchedAfterCheckout.current) {
         hasRefetchedAfterCheckout.current = true;
@@ -94,22 +85,14 @@ const AuthGuard = ({ children }) => {
       return;
     }
 
-    // Back from paying, and the payment could not be checked or set up yet: do not send the person to pay again
-    if (keepsBillingTabOpen(router.query.checkout, user.subscription?.status)) {
-      try { sessionStorage.setItem('checkout_completed', '1'); } catch (e) { /* ignore */ }
-      return;
-    }
-
     // Skip gate if checkout was already completed in this session
+    let checkoutCompleted = false;
     try {
-      if (sessionStorage.getItem('checkout_completed')) return;
+      checkoutCompleted = Boolean(sessionStorage.getItem('checkout_completed'));
     } catch (e) { /* ignore */ }
 
-    const subscription = user.subscription;
-    // Skip checkout redirect for canceled/suspended — the subscription-inactive gate handles those
-    if (subscription?.requiresCheckout && !['canceled', 'suspended'].includes(subscription?.status)) {
-      window.location.href = '/checkout-required';
-    }
+    const target = checkoutRedirect(user.subscription, router, { checkoutCompleted });
+    if (target) window.location.href = target;
   }, [isAuthenticated, user, router, router.isReady, redirecting, refetchUser]);
 
   // Initialize organization session when user is authenticated

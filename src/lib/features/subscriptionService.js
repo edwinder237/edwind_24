@@ -9,7 +9,7 @@
 
 import prisma from '../prisma.js';
 import { PLAN_IDS, RESOURCES, hasResourceCapacity } from './featureAccess';
-import { getStripe, getPlanFromPriceId } from '../stripe/stripeService.js';
+import { getPlanFromPriceId } from '../stripe/stripeService.js';
 import { organizationSync } from '../stripe/webhookHandlers.js';
 import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart as startOfMonth } from '../usage/emailCount.js';
 import { reserveEmailSend as reserveEmailSendIn } from '../usage/emailUsage.js';
@@ -74,7 +74,7 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
     }
 
     // Verify active subscriptions against Stripe: if we have a stripeSubscriptionId
-    // but the subscription was hard-canceled in Stripe (webhook missed), update locally.
+    // but the webhook was missed, bring the row in line by the webhook's rules.
     // Only runs on cache miss (~every 15 min) to avoid excessive Stripe API calls.
     // Uses a 5-second timeout to never block the critical path.
     if (
@@ -84,39 +84,15 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
     ) {
       const subInclude = { plan: true, organization: { select: { id: true, title: true, workos_org_id: true } } };
       try {
-        const stripe = getStripe();
         // Timeout: don't let Stripe verification block page load
-        const stripeSub = await Promise.race([
-          stripe.subscriptions.retrieve(subscription.stripeSubscriptionId),
+        const result = await Promise.race([
+          organizationSync.syncOrganization(organizationId, { type: 'page_load_check', changedBy: 'auto_sync' }),
           new Promise((_, reject) => setTimeout(() => reject(new Error('STRIPE_TIMEOUT')), 5000))
         ]);
 
-        if (stripeSub.status === 'canceled' || stripeSub.status === 'incomplete_expired') {
-          const updated = await prisma.subscriptions.update({
-            where: { id: subscription.id },
-            data: { status: 'canceled', canceledAt: new Date(), stripeSubscriptionId: null, stripePriceId: null },
-            include: subInclude
-          });
-          await prisma.subscription_history.create({
-            data: {
-              subscriptionId: subscription.id, eventType: 'canceled',
-              fromPlanId: subscription.planId, fromStatus: subscription.status, toStatus: 'canceled',
-              reason: `Stripe subscription ${stripeSub.status} — auto-synced (missed webhook recovery)`
-            }
-          });
-          subscriptionCache.delete(organizationId);
-          subscription = updated;
-        } else if (stripeSub.status !== subscription.status) {
-          const updated = await prisma.subscriptions.update({
-            where: { id: subscription.id },
-            data: { status: stripeSub.status },
-            include: subInclude
-          });
-          subscriptionCache.delete(organizationId);
-          subscription = updated;
-        }
-      } catch (verifyError) {
-        if (verifyError.code === 'resource_missing') {
+        if (result.outcome === 'updated' || result.outcome === 'ended') {
+          subscription = await prisma.subscriptions.findUnique({ where: { organizationId }, include: subInclude });
+        } else if (result.reason === 'subscription_not_found_in_stripe') {
           // "Not found" is NOT "canceled". Stripe never deletes live subscriptions, so a
           // missing ID means the data was purged (test-mode retention) or the API key points
           // at a different account/mode. Canceling here locks the whole org out with no way
@@ -143,10 +119,10 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
           });
           subscriptionCache.delete(organizationId);
           subscription = updated;
-        } else {
-          // Timeout or network error — continue with local data, don't block
-          console.error(`⚠️ [VERIFY] Stripe verification failed (${verifyError.message}) — using local data`);
         }
+      } catch (verifyError) {
+        // Timeout or network error — continue with local data, don't block
+        console.error(`⚠️ [VERIFY] Stripe verification failed (${verifyError.message}) — using local data`);
       }
     }
 
