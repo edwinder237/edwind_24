@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 import { useDispatch } from 'react-redux';
-import { createCourse, updateCourse, getCourses } from 'store/reducers/courses';
+import { createCourse, updateCourse } from 'store/api/courseApi';
 import { COURSE_STATUS } from 'constants/index';
 
 // material-ui
@@ -183,9 +183,6 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
             })
           );
 
-          // Refresh the courses list
-          dispatch(getCourses());
-
           setSubmitting(false);
           onCancel();
         } else {
@@ -207,9 +204,6 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 close: false
               })
             );
-
-            // Refresh the courses list
-            dispatch(getCourses());
 
             setSubmitting(false);
             onCancel();
