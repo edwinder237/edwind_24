@@ -5,11 +5,21 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { countBillingStates } from '../../../lib/billing/billingCounts.js';
 import { countRoles } from '../../../lib/users/roleCounts.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { WorkOS } from '@workos-inc/node';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
+
+/** A count is made only when asked. The list is still shown when it fails: the count is then null */
+const countIf = (wanted, count, what, req) =>
+  wanted === 'true'
+    ? count(prisma).catch((error) => {
+      logFailure(`Counting ${what} failed:`, error, req);
+      return null;
+    })
+    : undefined;
 
 export default createHandler({
   scope: 'platform',
@@ -21,7 +31,8 @@ export default createHandler({
       limit = '25',
       sortBy = 'createdAt',
       sortOrder = 'desc',
-      countRoles: rolesWanted
+      countRoles: rolesWanted,
+      countBilling: billingWanted
     } = req.query;
 
     const pageNum = parseInt(page, 10);
@@ -202,17 +213,12 @@ export default createHandler({
     }
 
     // Calculate aggregate stats
-    const [totalOrgs, activeSubscriptions, deactivatedOrgs, roles] = await Promise.all([
+    const [totalOrgs, activeSubscriptions, deactivatedOrgs, roles, billing] = await Promise.all([
       prisma.organizations.count(),
       prisma.subscriptions.count({ where: { status: 'active' } }),
       prisma.organizations.count({ where: { status: 'inactive' } }),
-      // Only when asked, and the list is still shown when the people can't be counted
-      rolesWanted === 'true'
-        ? countRoles(prisma).catch((error) => {
-          logFailure('Counting the people per role failed:', error, req);
-          return null;
-        })
-        : undefined
+      countIf(rolesWanted, countRoles, 'the people per role', req),
+      countIf(billingWanted, countBillingStates, 'the organizations per billing state', req)
     ]);
 
     return res.status(200).json({
@@ -228,8 +234,9 @@ export default createHandler({
         activeSubscriptions,
         deactivatedOrganizations: deactivatedOrgs
       },
-      // People per role in every organization, null when they could not be counted, absent when not asked
-      roles
+      // Over every organization, whatever the list shows. Null when it could not be counted, absent when not asked
+      roles,
+      billing
     });
 
   }

@@ -65,7 +65,7 @@ function database({ fails = false } = {}) {
   const limits = [];
   let grouped = 0;
   made.db = Object.assign(Object.create(made.db), {
-    $executeRaw: async (query) => { limits.push([query.sql, ...query.values]); return 1; },
+    $executeRaw: async (parts, ...values) => { limits.push([parts.join('?'), ...values]); return 1; },
     $queryRaw: async (query) => {
       grouped += 1;
       if (fails) throw Object.assign(new Error('ana@example.test'), { code: 'P2010' });

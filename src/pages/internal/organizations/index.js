@@ -174,22 +174,48 @@ const roleLabel = ({ role, signInOnly, signedInAs, people }) => {
   return `${role ?? 'No role'}: ${people}`;
 };
 
-const RoleCounts = ({ roles }) => {
-  if (!roles?.length) {
+// ==============================|| ORGANIZATIONS PER BILLING STATE ||============================== //
+
+const BILLING_LABELS = {
+  active: 'Active',
+  trialing: 'Trial',
+  past_due: 'Past due',
+  unpaid: 'Unpaid',
+  paused: 'Paused',
+  incomplete: 'Incomplete',
+  canceled: 'Canceled',
+  suspended: 'Suspended'
+};
+
+const billingLabel = ({ status, atStripe, organizations }) => {
+  if (status === null) return `No subscription: ${organizations}`;
+  if (atStripe !== false) return `${BILLING_LABELS[status] ?? status}: ${organizations}`;
+  return `${status === 'active' ? 'Active without a payment at Stripe' : 'Trial without a card'}: ${organizations}`;
+};
+
+/** A list of counts as chips. The ones that need a look are orange */
+const CountChips = ({ rows, labelOf, needsLook }) => {
+  if (!rows?.length) {
     return (
       <Typography variant="body2" color="text.secondary">
-        {roles ? '—' : 'Not available'}
+        {rows ? '—' : 'Not available'}
       </Typography>
     );
   }
   return (
     <Stack direction="row" flexWrap="wrap" gap={0.5}>
-      {roles.map((row) => (
-        <Chip key={roleLabel(row)} size="small" label={roleLabel(row)} color={row.role ? 'default' : 'warning'} variant="outlined" />
+      {rows.map((row) => (
+        <Chip key={labelOf(row)} size="small" label={labelOf(row)} color={needsLook(row) ? 'warning' : 'default'} variant="outlined" />
       ))}
     </Stack>
   );
 };
+
+const RoleCounts = ({ roles }) => <CountChips rows={roles} labelOf={roleLabel} needsLook={({ role }) => !role} />;
+
+const BillingCounts = ({ billing }) => (
+  <CountChips rows={billing} labelOf={billingLabel} needsLook={({ status, atStripe }) => status === null || atStripe === false} />
+);
 
 // ==============================|| INTERNAL - ORGANIZATIONS PAGE ||============================== //
 
@@ -213,9 +239,10 @@ const InternalOrganizationsPage = () => {
     activeSubscriptions: 0,
     deactivatedOrganizations: 0
   });
-  // People per role: counted when the page opens or is refreshed, and kept while searching or sorting
+  // Counted when the page opens or is refreshed, and kept while searching or sorting
   const [roles, setRoles] = useState(null);
-  const rolesAsked = useRef(false);
+  const [billing, setBilling] = useState(null);
+  const counted = useRef(false);
 
   // Action state
   const [actionLoading, setActionLoading] = useState(null);
@@ -232,7 +259,7 @@ const InternalOrganizationsPage = () => {
   const isOwner = user?.isPlatformAdmin === true;
 
   // Fetch organizations
-  const fetchOrganizations = useCallback(async ({ countRoles = false } = {}) => {
+  const fetchOrganizations = useCallback(async ({ count = false } = {}) => {
     setLoading(true);
     setError('');
 
@@ -247,17 +274,19 @@ const InternalOrganizationsPage = () => {
       if (search) {
         params.append('search', search);
       }
-      if (countRoles) {
+      if (count) {
         params.append('countRoles', 'true');
+        params.append('countBilling', 'true');
       }
 
       const response = await axios.get(`/api/internal/organizations?${params.toString()}`);
       setOrganizations(response.data.organizations);
       setTotalCount(response.data.pagination.total);
       setStats(response.data.stats);
-      if (countRoles) {
+      if (count) {
         setRoles(response.data.roles);
-        rolesAsked.current = true;
+        setBilling(response.data.billing);
+        counted.current = true;
       }
     } catch (err) {
       console.error('Error fetching organizations:', err);
@@ -273,7 +302,7 @@ const InternalOrganizationsPage = () => {
 
   useEffect(() => {
     if (isAuthenticated && isOwner) {
-      fetchOrganizations({ countRoles: !rolesAsked.current });
+      fetchOrganizations({ count: !counted.current });
     }
   }, [isAuthenticated, isOwner, fetchOrganizations]);
 
@@ -332,7 +361,7 @@ const InternalOrganizationsPage = () => {
         severity: response.data.warning && action === 'deactivate' ? 'warning' : 'success'
       });
 
-      fetchOrganizations({ countRoles: true });
+      fetchOrganizations({ count: true });
     } catch (err) {
       setSnackbar({
         open: true,
@@ -367,7 +396,7 @@ const InternalOrganizationsPage = () => {
         severity: 'success'
       });
 
-      fetchOrganizations({ countRoles: true });
+      fetchOrganizations({ count: true });
     } catch (err) {
       setSnackbar({
         open: true,
@@ -457,7 +486,7 @@ const InternalOrganizationsPage = () => {
             <Button
               variant="outlined"
               startIcon={<ReloadOutlined />}
-              onClick={() => fetchOrganizations({ countRoles: true })}
+              onClick={() => fetchOrganizations({ count: true })}
               disabled={loading}
             >
               Refresh
@@ -747,6 +776,16 @@ const InternalOrganizationsPage = () => {
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
             People who were invited and haven&apos;t signed in yet are not counted
           </Typography>
+
+          {!loading && !error && (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="subtitle2" sx={{ mb: 1 }}>Billing in all organizations</Typography>
+              <BillingCounts billing={billing} />
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+                Deactivated organizations are not counted
+              </Typography>
+            </Box>
+          )}
 
           {/* Pagination */}
           <TablePagination
