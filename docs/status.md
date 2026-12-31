@@ -1,6 +1,6 @@
 # Status
 
-Kept by pm. Last updated 2026-12-30 by pm.
+Kept by pm. Last updated 2026-12-31.
 
 ## Done
 
@@ -16,15 +16,20 @@ Kept by pm. Last updated 2026-12-30 by pm.
 - 2026-12-28 · pm wrote one plan for the three streams in `docs/plan.md`, and the owner approved it.
 - 2026-12-28 · The platform owner gets through the subscription lock (pull request 7, M1.2). Checked, security-reviewed, merged with the owner's approval and live: production runs `main` at `32d3d9f`. The owner logged in and confirmed it works.
 - 2026-12-30 · The main session now gives the "go" (`docs/decisions/2026-12-30-the-main-session-gives-the-go.md`).
-- 2026-12-30 · M0: 8 of 14 done. M1: 7 of 16 (M1.1, M1.2, M1.6a, M1.6, M1.8, M1.10, M1.13). M2: 4 of 9.
+- 2026-12-30 · M0: 8 of 14 done. M1: 10 of 16 (M1.1, M1.2, M1.6a, M1.6, M1.6b, M1.8, M1.9, M1.10, M1.11, M1.13). M2: 4 of 9.
 - 2026-12-30 · M3 is done, 2 of 2: MUI 5.18 with the free date picker (pull request 150), and the agenda spacing fix (pull request 158).
 - 2026-12-30 · The first half of M5.11, a check for names that nothing defines, is live (pull request 156).
+- 2026-12-30 · The first halves of M5.9 (one checked list of settings) and M5.10 (plain error texts) are live (pull requests 162 and 159).
+- 2026-12-30 · Live: the package updates (81), the calendar change (82) and the owner console's own list (83). The owner tested the invitation, the sign-in and the console: all work.
+- 2026-12-30 · Live: billing dates, cancel and reactivate, and the Stripe sync follow one set of rules (147, 154, 157, 164, 168).
+- 2026-12-30 · Live: the agenda opens on today and the daily notes save on their own day (161, 163, 167).
+- 2026-12-30 · Live: calendar entries and invitations use only the organisation's own records (166), and one permanent test asks every route for another organisation's records (148).
 
 ## In progress
 
-- M5.9, one checked list of environment variables: the first half is being built.
-- M5.10, one error shape: the first half is in review (pull request 159).
-- Ready and waiting for the owner's invitation test (#70): pull requests 81 (M2.5, part B), 82 (calendar) and 83 (M1.9).
+- M1.12: one unused route is left. Deleting it is the owner's decision.
+- M1.7, one key per job, is built. It waits for the owner: everyone signs in once more.
+- Billing screens and the payment page: one small pull request.
 
 ## Next
 
@@ -38,6 +43,6 @@ Nothing.
 
 Questions for the owner are the open issues labelled `needs-owner`. New sign-ups are paused, by the owner's choice.
 
-1. The invitation test (#70).
+1. Whether new customers confirm their email with a code before sign-ups open again.
 2. The rest is in "Waiting on the owner" in `docs/plan.md`.
 3. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
