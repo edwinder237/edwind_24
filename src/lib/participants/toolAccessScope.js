@@ -15,7 +15,7 @@
  */
 
 import { NotFoundError, ValidationError } from '../errors/index.js';
-import { ownOrNull } from '../prisma/tenancy.js';
+import { ownOrNull, withOwn } from '../prisma/tenancy.js';
 import { toId } from '../calendar/eventLinks.js';
 
 // Participant ids are generated strings (uuid); accept only plain id characters
@@ -192,8 +192,7 @@ export async function requireParticipantRole(db, participantSubOrganization, rol
  * they are the organisation's too. Fields the query did not ask for are not added.
  */
 export function withOwnLinks(participant, subOrganizationIds) {
-  const links = ['role', 'training_recipient'].filter((field) => field in participant);
-  return { ...participant, ...Object.fromEntries(links.map((field) => [field, ownOrNull(participant[field], subOrganizationIds)])) };
+  return withOwn(participant, ['role', 'training_recipient'], subOrganizationIds);
 }
 
 /**
@@ -209,7 +208,7 @@ export function withForeignParticipantsReduced(projectParticipants, subOrganizat
   const ids = Array.isArray(subOrganizationIds) ? subOrganizationIds : [];
   return projectParticipants.map((enrolment) => {
     const participant = enrolment.participant;
-    const shown = 'training_recipient' in enrolment ? { ...enrolment, training_recipient: ownOrNull(enrolment.training_recipient, ids) } : enrolment;
+    const shown = withOwn(enrolment, ['training_recipient'], ids);
     if (!participant) return shown;
     if (ids.includes(participant.sub_organization)) return { ...shown, participant: withOwnLinks(participant, ids) };
     return {

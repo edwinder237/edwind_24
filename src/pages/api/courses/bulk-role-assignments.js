@@ -1,6 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { ownContent, ownOrNull } from '../../../lib/prisma/tenancy.js';
+import { ownContent, withOwn } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 import {
@@ -236,7 +236,7 @@ export default createHandler({
                 },
                 include: { role: true }
               });
-              results.push({ operation, result: { ...updated, role: ownOrNull(updated.role, ownIds) } });
+              results.push({ operation, result: withOwn(updated, ['role'], ownIds) });
             } else if (entityType === 'module') {
               const updated = await tx.module_participant_roles.update({
                 where: { id: assignmentId },
@@ -246,7 +246,7 @@ export default createHandler({
                 },
                 include: { role: true }
               });
-              results.push({ operation, result: { ...updated, role: ownOrNull(updated.role, ownIds) } });
+              results.push({ operation, result: withOwn(updated, ['role'], ownIds) });
             }
             break;
 

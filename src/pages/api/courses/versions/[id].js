@@ -54,8 +54,8 @@ export default createHandler({
         },
         _count: {
           select: {
-            enrollee_progress: true,
-            events: true
+            enrollee_progress: { where: { enrollee: { project: ownContent(ownIds) } } },
+            events: { where: { project: ownContent(ownIds) } }
           }
         }
       }
@@ -68,8 +68,8 @@ export default createHandler({
       });
     }
 
-    // Calculate if version is locked (has participant progress)
-    const isLocked = version._count.enrollee_progress > 0;
+    // Locked by any progress, also when it is not counted above
+    const isLocked = Boolean(await prisma.courses_enrollee_progress.findFirst({ where: { courseVersionId: version.id }, select: { id: true } }));
     const isCurrent = version.course.currentVersionId === version.id;
     const isDraft = version.course.draftVersionId === version.id;
 

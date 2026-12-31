@@ -33,6 +33,7 @@ function buildDb() {
     module_versions: model([]),
     activity_versions: model([]),
     version_changelogs: model([]),
+    courses_enrollee_progress: model([]),
   };
   db.$transaction = transaction(db);
   return db;

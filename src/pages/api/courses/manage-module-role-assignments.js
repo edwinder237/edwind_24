@@ -1,6 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { ownContent, ownOrNull } from '../../../lib/prisma/tenancy.js';
+import { ownContent, withOwn } from '../../../lib/prisma/tenancy.js';
 import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord, ownModuleSubOrganization, requireActiveRoleOf } from '../../../lib/learning/ownRecords';
 
@@ -116,7 +116,7 @@ export default createHandler({
       }
     });
 
-    return res.status(200).json({ ...updatedAssignment, role: ownOrNull(updatedAssignment.role, subOrgIdsOf(req.orgContext)) });
+    return res.status(200).json(withOwn(updatedAssignment, ['role'], subOrgIdsOf(req.orgContext)));
   },
 
   DELETE: async (req, res) => {

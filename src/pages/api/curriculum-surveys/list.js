@@ -1,6 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { ownOrNull } from '../../../lib/prisma/tenancy.js';
+import { withOwn } from '../../../lib/prisma/tenancy.js';
 import { publicSurvey } from '../../../lib/learning/surveySettings';
 import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
 
@@ -38,7 +38,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      surveys: surveys.map((survey) => publicSurvey({ ...survey, triggerCourse: ownOrNull(survey.triggerCourse, subOrgIdsOf(req.orgContext)) }))
+      surveys: surveys.map((survey) => publicSurvey(withOwn(survey, ['triggerCourse'], subOrgIdsOf(req.orgContext))))
     });
   }
 });

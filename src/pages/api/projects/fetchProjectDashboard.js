@@ -91,7 +91,7 @@ export default createHandler({
     }
 
     // Calculate dashboard metrics
-    const dashboardData = calculateDashboardMetrics(projectAnswer(project, ids));
+    const dashboardData = calculateDashboardMetrics(project, projectAnswer(project, ids));
 
     res.status(200).json({
       success: true,
@@ -107,7 +107,11 @@ export default createHandler({
   }
 });
 
-function calculateDashboardMetrics(project) {
+/**
+ * @param {Object} project - As it is stored, for whatever is counted or calculated
+ * @param {Object} shown - The same project as an answer may show it, for every record in the answer
+ */
+function calculateDashboardMetrics(project, shown) {
   // Basic project info
   const projectInfo = {
     id: project.id,
@@ -118,8 +122,8 @@ function calculateDashboardMetrics(project) {
     projectCategory: project.projectCategory,
     language: project.language,
     location: project.location,
-    trainingRecipientId: project.trainingRecipientId,
-    training_recipient: project.training_recipient,
+    trainingRecipientId: shown.trainingRecipientId,
+    training_recipient: shown.training_recipient,
     createdAt: project.createdAt,
     lastUpdated: project.lastUpdated
   };
@@ -155,17 +159,17 @@ function calculateDashboardMetrics(project) {
   }
 
   // 5. Training Recipient
-  const trainingRecipient = project.training_recipient ? {
-    id: project.training_recipient.id,
-    name: project.training_recipient.name,
-    description: project.training_recipient.description,
-    contactPerson: project.training_recipient.contactPerson,
-    email: project.training_recipient.email,
-    phone: project.training_recipient.phone
+  const trainingRecipient = shown.training_recipient ? {
+    id: shown.training_recipient.id,
+    name: shown.training_recipient.name,
+    description: shown.training_recipient.description,
+    contactPerson: shown.training_recipient.contactPerson,
+    email: shown.training_recipient.email,
+    phone: shown.training_recipient.phone
   } : null;
 
   // 6. Project Lead Instructor
-  const leadInstructor = project.project_instructors?.find(pi => pi.instructorType === 'lead') || project.project_instructors?.find(pi => pi.instructorType === 'main') || project.project_instructors?.[0];
+  const leadInstructor = shown.project_instructors?.find(pi => pi.instructorType === 'lead') || shown.project_instructors?.find(pi => pi.instructorType === 'main') || shown.project_instructors?.[0];
   const projectLeadInstructor = leadInstructor ? {
     id: leadInstructor.instructor.id,
     firstName: leadInstructor.instructor.firstName,
@@ -318,7 +322,7 @@ function calculateDashboardMetrics(project) {
         courseSum + (cc.course?.modules?.reduce((moduleSum, module) =>
           moduleSum + (module.activities?.length || 0), 0) || 0), 0) || 0), 0) || 0,
     // Include curriculum details for "Add Courses" button
-    curriculums: project.project_curriculums?.map(pc => ({
+    curriculums: shown.project_curriculums?.map(pc => ({
       id: pc.curriculum?.id,
       title: pc.curriculum?.title,
       courseCount: pc.curriculum?.curriculum_courses?.length || 0

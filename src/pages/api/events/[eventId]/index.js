@@ -1,7 +1,7 @@
 import prisma from "../../../../lib/prisma";
 import { createHandler } from '../../../../lib/api/createHandler';
 import { requireEvent } from '../../../../lib/api/orgGuards.js';
-import { ownContent, ownOrNull, ownsRecord, readSubOrganizationIds } from '../../../../lib/prisma/tenancy.js';
+import { ownContent, ownOrNull, ownsRecord, readSubOrganizationIds, withOwn } from '../../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -111,9 +111,8 @@ export default createHandler({
     // Shown only when they are the caller's organization's: the client, the course (an older event
     // can name another organization's) and an attendee's role (it belongs to the person's own record).
     const answer = {
-      ...event,
-      project: { ...event.project, training_recipient: ownOrNull(event.project.training_recipient, subOrganizationIds) },
-      course: ownOrNull(event.course, subOrganizationIds),
+      ...withOwn(event, ['course'], subOrganizationIds),
+      project: withOwn(event.project, ['training_recipient'], subOrganizationIds),
       event_attendees: event.event_attendees.map((attendee) => {
         if (!attendee.enrollee?.participant) return attendee;
         const { sub_organization: personOwner, ...person } = attendee.enrollee.participant;

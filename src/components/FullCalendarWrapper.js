@@ -171,7 +171,7 @@ const FullCalendarWrapper = React.memo(({
       // Ensure all required fields are present for database update
       title: originalEvent.title || dropInfo.event.title,
       description: originalEvent.description || dropInfo.event.extendedProps?.description,
-      eventType: originalEvent.eventType || 'other',
+      eventType: originalEvent.eventType,
       color: originalEvent.color,
       textColor: originalEvent.textColor,
       backgroundColor: originalEvent.backgroundColor,
@@ -225,7 +225,7 @@ const FullCalendarWrapper = React.memo(({
       // Ensure all required fields are present for database update
       title: originalEvent.title || resizeInfo.event.title,
       description: originalEvent.description || resizeInfo.event.extendedProps?.description,
-      eventType: originalEvent.eventType || 'other',
+      eventType: originalEvent.eventType,
       color: originalEvent.color,
       textColor: originalEvent.textColor,
       backgroundColor: originalEvent.backgroundColor,

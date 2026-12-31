@@ -101,5 +101,5 @@ export const ITEM_MODULE = Object.freeze({ select: { id: true, title: true, cour
  */
 export function withOwnModule(item, subOrganizationIds) {
   const { course, ...module } = item.module ?? {};
-  return { ...item, module: ownsRecord(course?.sub_organizationId, subOrganizationIds) ? module : null };
+  return ownsRecord(course?.sub_organizationId, subOrganizationIds) ? { ...item, module } : { ...item, moduleId: null, module: null };
 }

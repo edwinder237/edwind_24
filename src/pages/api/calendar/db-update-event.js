@@ -5,6 +5,7 @@ import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService'
 import {
   readEventLinks,
   verifyEventLinks,
+  withoutHiddenLinks,
   readInstructorId,
   verifyInstructor,
   readGroupIds,
@@ -38,7 +39,7 @@ export default createHandler({
     }
 
     // The course, support activity and room must be the organisation's own
-    const links = readEventLinks(event);
+    const links = await withoutHiddenLinks(prisma, req.orgContext.subOrganizationIds, readEventLinks(event), existingEvent, event);
     await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
 
     // The instructor must be the organisation's own; groups must be this event's project's
