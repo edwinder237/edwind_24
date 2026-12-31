@@ -20,11 +20,14 @@ import { MailOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 
 // project imports
 import MainCard from 'components/MainCard';
-import axios from 'utils/axios';
+import { useInviteUserMutation } from 'store/api/adminApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // ==============================|| INVITE USER PANEL ||============================== //
 
 const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId, systemRoles }) => {
+  // A sent invitation asks the users list again
+  const [inviteUser] = useInviteUserMutation();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -64,13 +67,13 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
     setSuccess('');
 
     try {
-      const response = await axios.post('/api/admin/users/invite', {
+      const sent = await inviteUser({
         ...formData,
         sub_organizationId: formData.sub_organizationId || null,
         appRoleId: formData.appRoleId || null
-      });
+      }).unwrap();
 
-      if (response.data.success) {
+      if (sent.success) {
         setSuccess(`Invitation sent to ${formData.email}`);
         // Reset form after short delay
         setTimeout(() => {
@@ -87,9 +90,8 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
       }
     } catch (err) {
       console.error('Invite error:', err);
-      // axios interceptor unwraps error.response.data, so err may be the data object directly
-      const message = err.error || err.response?.data?.error || err.message || 'Failed to send invitation';
-      const details = err.details || err.response?.data?.details;
+      const message = refusalOf(err, 'Failed to send invitation');
+      const details = message !== 'Failed to send invitation' ? err.data?.details : undefined;
       setError(details ? `${message}: ${details}` : message);
     } finally {
       setLoading(false);

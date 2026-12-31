@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 
 // material-ui
@@ -43,7 +43,8 @@ import {
 import Layout from 'layout';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
-import axios from 'utils/axios';
+import { useGetAdminRolesQuery, useGetAdminRolePermissionsQuery, useSaveRolePermissionsMutation, EACH_TIME } from 'store/api/adminApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // Admin role check
 const ADMIN_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
@@ -78,68 +79,46 @@ const AdminRolesPage = () => {
   const { user, isLoading: userLoading, isAuthenticated } = useUser();
 
   // State
-  const [roles, setRoles] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   // Selected role for permission management
   const [selectedRole, setSelectedRole] = useState(null);
-  const [rolePermissions, setRolePermissions] = useState(null);
-  const [permissionsLoading, setPermissionsLoading] = useState(false);
   const [savingPermission, setSavingPermission] = useState(null);
   const [expandedCategories, setExpandedCategories] = useState([]);
   const [savingCategory, setSavingCategory] = useState(null);
+  const [resetting, setResetting] = useState(false);
 
   // Check if current user is admin
   const isAdmin = user?.organizations?.some(
     org => ADMIN_ROLES.includes(org.role?.toLowerCase())
   ) || user?.role && ADMIN_ROLES.includes(user.role.toLowerCase());
 
-  // Fetch roles
-  const fetchRoles = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  // The roles, asked each time the page opens and after a change to one
+  const rolesAnswer = useGetAdminRolesQuery(undefined, { ...EACH_TIME, skip: !isAuthenticated || !isAdmin });
+  const roles = rolesAnswer.data ?? [];
+  const loading = rolesAnswer.isFetching || rolesAnswer.isUninitialized;
 
-    try {
-      const response = await axios.get('/api/admin/roles');
-      setRoles(response.data.roles || []);
-    } catch (err) {
-      console.error('Error fetching roles:', err);
-      setError(err.response?.data?.error || 'Failed to fetch roles');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // The open role's permissions, asked each time it opens and after each change to it
+  const permissionsAnswer = useGetAdminRolePermissionsQuery(selectedRole?.id, { ...EACH_TIME, skip: !selectedRole });
+  const rolePermissions = selectedRole ? permissionsAnswer.currentData ?? null : null;
+  const permissionsLoading = resetting || permissionsAnswer.isFetching;
+  const [saveRolePermissions] = useSaveRolePermissionsMutation();
 
-  // Fetch role permissions
-  const fetchRolePermissions = async (roleId, keepExpanded = false) => {
-    setPermissionsLoading(true);
-    try {
-      const response = await axios.get(`/api/admin/roles/${roleId}/permissions`);
-      setRolePermissions(response.data);
-      if (!keepExpanded) {
-        setExpandedCategories([]);
-      }
-    } catch (err) {
-      console.error('Error fetching role permissions:', err);
-      setError(err.response?.data?.error || 'Failed to fetch permissions');
-    } finally {
-      setPermissionsLoading(false);
-    }
-  };
+  useEffect(() => {
+    if (rolesAnswer.error) setError(refusalOf(rolesAnswer.error, 'Failed to fetch roles'));
+  }, [rolesAnswer.error]);
+  useEffect(() => {
+    if (permissionsAnswer.error) setError(refusalOf(permissionsAnswer.error, 'Failed to fetch permissions'));
+  }, [permissionsAnswer.error]);
 
-  // Toggle permission
+  // Toggle permission: the role is asked again after it
   const handleTogglePermission = async (permissionId, currentEnabled) => {
     setSavingPermission(permissionId);
     try {
-      await axios.put(`/api/admin/roles/${selectedRole.id}/permissions`, {
-        permissionId,
-        isEnabled: !currentEnabled
-      });
-      await fetchRolePermissions(selectedRole.id, true);
+      await saveRolePermissions({ roleId: selectedRole.id, permissionId, isEnabled: !currentEnabled }).unwrap();
     } catch (err) {
       console.error('Error toggling permission:', err);
-      setError(err.response?.data?.error || 'Failed to update permission');
+      setError(refusalOf(err, 'Failed to update permission'));
     } finally {
       setSavingPermission(null);
     }
@@ -155,11 +134,10 @@ const AdminRolesPage = () => {
         isEnabled: newState
       }));
 
-      await axios.put(`/api/admin/roles/${selectedRole.id}/permissions`, { overrides });
-      await fetchRolePermissions(selectedRole.id, true);
+      await saveRolePermissions({ roleId: selectedRole.id, overrides }).unwrap();
     } catch (err) {
       console.error('Error toggling category permissions:', err);
-      setError(err.response?.data?.error || 'Failed to update permissions');
+      setError(refusalOf(err, 'Failed to update permissions'));
     } finally {
       setSavingCategory(null);
     }
@@ -171,7 +149,7 @@ const AdminRolesPage = () => {
       return;
     }
 
-    setPermissionsLoading(true);
+    setResetting(true);
     try {
       const overrides = [];
       for (const category of Object.values(rolePermissions.permissionsByCategory)) {
@@ -186,30 +164,26 @@ const AdminRolesPage = () => {
       }
 
       if (overrides.length > 0) {
-        await axios.put(`/api/admin/roles/${selectedRole.id}/permissions`, {
-          overrides
-        });
+        await saveRolePermissions({ roleId: selectedRole.id, overrides }).unwrap();
       }
-
-      await fetchRolePermissions(selectedRole.id);
+      setExpandedCategories([]);
     } catch (err) {
       console.error('Error resetting overrides:', err);
-      setError(err.response?.data?.error || 'Failed to reset overrides');
+      setError(refusalOf(err, 'Failed to reset overrides'));
     } finally {
-      setPermissionsLoading(false);
+      setResetting(false);
     }
   };
 
   // Open permissions view
   const handleOpenPermissions = (role) => {
     setSelectedRole(role);
-    fetchRolePermissions(role.id);
+    setExpandedCategories([]);
   };
 
   // Back to roles list
   const handleBackToRoles = () => {
     setSelectedRole(null);
-    setRolePermissions(null);
     setExpandedCategories([]);
   };
 
@@ -222,11 +196,6 @@ const AdminRolesPage = () => {
     );
   };
 
-  useEffect(() => {
-    if (isAuthenticated && isAdmin) {
-      fetchRoles();
-    }
-  }, [isAuthenticated, isAdmin, fetchRoles]);
 
   // Loading state
   if (userLoading) {
@@ -475,7 +444,7 @@ const AdminRolesPage = () => {
             <Button
               variant="outlined"
               startIcon={<ReloadOutlined />}
-              onClick={fetchRoles}
+              onClick={() => { setError(''); rolesAnswer.refetch(); }}
               disabled={loading}
             >
               Refresh

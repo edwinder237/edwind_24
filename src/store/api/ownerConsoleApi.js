@@ -19,11 +19,11 @@ const asked = (url, params) => {
   return query ? `${url}?${query}` : url;
 };
 
-// A change to one organisation is asked again on its own page. The lists ask again each time they open, and
-// the organisations list asks again itself after its own changes, counting its roles and billing again.
 /** The providers whose usage the usage page shows, each from its own route */
 const USAGE_SERVICES = ['neon', 'resend', 'maps', 'workos', 'stripe', 'r2', 'gemini'];
 
+// A change to one organisation is asked again on its own page. The lists ask again each time they open, and
+// the organisations list asks again itself after its own changes, counting its roles and billing again.
 const organizationChanged = (id) => [{ type: ORGANIZATION, id }];
 
 export const ownerConsoleApi = projectApi.enhanceEndpoints({ addTagTypes: [ORGANIZATIONS, ORGANIZATION, SUBSCRIPTIONS, LIMITS, ROLES] }).injectEndpoints({
