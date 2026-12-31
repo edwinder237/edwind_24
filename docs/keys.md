@@ -25,7 +25,7 @@ Project `edbahn` on Vercel has 35 variables. Every one is set for production, pr
 | edbahn | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe | Not checked | Not checked | Not recorded |
 | edbahn | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_TOKEN` | Cloudflare | Not checked | Not checked | Not recorded |
 | edbahn | `RESEND_API_KEY` | Resend, key `app-edwind-2026-12`, created 2026-12-30 | Not checked | Not checked | Not recorded |
-| edbahn | `RESEND_WEBHOOK_SECRET`, `RESEND_FROM_EMAIL`, `RESEND_SECURITY_EMAIL`, `RESEND_SUPPORT_EMAIL`, `RESEND_TO_EMAIL` | Resend (the four addresses are settings, not secrets) | Not checked | Not checked | Not recorded |
+| edbahn | `RESEND_WEBHOOK_SECRET`, `RESEND_FROM_EMAIL`, `RESEND_SECURITY_EMAIL`, `RESEND_SUPPORT_EMAIL`, `RESEND_TO_EMAIL` | Resend (the four addresses are settings, not secrets; `RESEND_SUPPORT_EMAIL` is no longer read by the code, since 2026-12-31) | Not checked | Not checked | Not recorded |
 | edbahn | `GOOGLE_GEMINI_API_KEY`, `GOOGLE_MAPS_API_KEY`, `GOOGLE_SERVICE_ACCOUNT_KEY`, `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `GOOGLE_CALENDAR_REDIRECT_URI` | Google | Not checked | Not checked | Not recorded |
 | edbahn | `MICROSOFT_CALENDAR_CLIENT_ID`, `MICROSOFT_CALENDAR_CLIENT_SECRET`, `MICROSOFT_CALENDAR_REDIRECT_URI`, `MICROSOFT_CALENDAR_TENANT_ID` | Microsoft | Not checked | Not checked | Not recorded |
 | edbahn | `CALENDAR_TOKEN_ENCRYPTION_KEY` | Made for this project | Not checked | Not checked | Not recorded |

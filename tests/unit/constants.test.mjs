@@ -13,7 +13,9 @@ const root = new URL('../../', import.meta.url);
 
 const MODULE = 'src/lib/constants.js';
 // The written-out values that only the constants module may hold
-const VALUES = ['edwindblobs', 'pub-34f9e757e51b451ea7060249e757957c.r2.dev', 'r2.cloudflarestorage.com', "'America/Edmonton'", '"America/Edmonton"', 'support@edbahn.app', 'support@edwind.com'];
+const VALUES = ['edwindblobs', 'pub-34f9e757e51b451ea7060249e757957c.r2.dev', 'r2.cloudflarestorage.com', "'America/Edmonton'", '"America/Edmonton"', 'support@edbahn.app'];
+// Addresses for help that the app showed before. Nobody is told to write there any more
+const OLD_SUPPORT = ['support@edwind.com', 'support@email.edbahn.app'];
 // Files that still write a value, and why. Only gets shorter.
 const EXCEPTIONS = {
   // Lists of every time zone a person can pick, not a default
@@ -32,8 +34,7 @@ test('the values are today\'s', () => {
   assert.equal(constants.storageEndpoint('made-up-account'), 'https://made-up-account.r2.cloudflarestorage.com');
   assert.equal(constants.storageBucketAddress('made-up-account'), 'https://made-up-account.r2.cloudflarestorage.com/edwindblobs');
   assert.equal(constants.DEFAULT_TIME_ZONE, 'America/Edmonton');
-  assert.equal(constants.SUPPORT_EMAIL_EDBAHN, 'support@edbahn.app');
-  assert.equal(constants.SUPPORT_EMAIL_EDWIND, 'support@edwind.com');
+  assert.equal(constants.SUPPORT_EMAIL, 'support@edbahn.app');
 });
 
 test('no other file writes these values, apart from the listed exceptions', async () => {
@@ -46,6 +47,32 @@ test('no other file writes these values, apart from the listed exceptions', asyn
     }
   }
   assert.deepEqual(found, [], 'import it from src/lib/constants.js');
+});
+
+test('one address for help, everywhere: no old one, and no setting that shows another', async () => {
+  const shows = [];
+  for (const file of await sourceFiles()) {
+    const text = await readFile(new URL(file, root), 'utf8');
+    for (const old of OLD_SUPPORT) assert.ok(!text.includes(old), `${file} still has ${old}`);
+    if (/\bSUPPORT_EMAIL\b/.test(text) && file !== MODULE) {
+      shows.push(file);
+      assert.match(text, /import \{ SUPPORT_EMAIL \} from '(lib|\.\.\/\.\.)\/constants(\.js)?';/, file);
+    }
+    if (/\bsupport@/i.test(text)) assert.equal(file, MODULE, 'import SUPPORT_EMAIL from src/lib/constants.js');
+    if (text.includes('RESEND_SUPPORT_EMAIL')) assert.equal(file, 'src/lib/environment.js', 'the address is not a setting');
+  }
+  assert.deepEqual(shows.sort(), ['src/lib/email/templates/eventInvite.js', 'src/pages/onboarding.js', 'src/pages/signup.js', 'src/pages/subscription-inactive.js']);
+});
+
+test('both invitation emails show that address, whatever the host has set', async (t) => {
+  process.env.RESEND_SUPPORT_EMAIL = 'other@host.test';
+  t.after(() => { delete process.env.RESEND_SUPPORT_EMAIL; });
+  const { generateEventInviteTemplate, generateScheduleSummaryTemplate } = await import('../../src/lib/email/templates/eventInvite.js');
+  const event = { title: 'Sample event', startTime: new Date('2027-02-01T16:00:00Z'), endTime: new Date('2027-02-01T17:00:00Z'), timezone: 'UTC' };
+  const about = { participantName: 'Sam Sample', projectTitle: 'Sample project' };
+  for (const html of [generateEventInviteTemplate({ ...about, event }), generateScheduleSummaryTemplate({ ...about, events: [event] })]) {
+    assert.deepEqual(html.match(/[\w.]+@[\w.]+/g), ['support@edbahn.app', 'support@edbahn.app'], 'the link and its text');
+  }
 });
 
 test('every exception is still needed: the list only gets shorter', async () => {
@@ -62,10 +89,10 @@ test('each place shows what it showed before', async () => {
 
   const read = (file) => readFile(new URL(file, root), 'utf8');
   const inactive = await read('src/pages/subscription-inactive.js');
-  assert.match(inactive, /href=\{`mailto:\$\{SUPPORT_EMAIL_EDBAHN\}`\}/);
-  assert.match(inactive, /\{SUPPORT_EMAIL_EDBAHN\}\n/);
+  assert.match(inactive, /href=\{`mailto:\$\{SUPPORT_EMAIL\}`\}/);
+  assert.match(inactive, /\{SUPPORT_EMAIL\}\n/);
   for (const file of ['src/pages/signup.js', 'src/pages/onboarding.js']) {
-    assert.match(await read(file), /Need help\? Contact us at \{SUPPORT_EMAIL_EDWIND\}/, file);
+    assert.match(await read(file), /Need help\? Contact us at \{SUPPORT_EMAIL\}/, file);
   }
   const schedule = await read('src/pages/api/projects/trainer-schedule.js');
   assert.match(schedule, /safeTimeZone\(req\.body\.timezone, DEFAULT_TIME_ZONE\)/);
