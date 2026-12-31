@@ -7,7 +7,7 @@ import { createHandler } from '../../../../../../lib/api/createHandler';
 import { asksToDeactivate } from '../../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../../lib/prisma';
 import { invitationService } from '../../../../../../lib/users/newUsers.js';
-import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../../lib/users/signInRecord.js';
+import { isInvited, isOffByPlatform, revokeInvitationOf, switchedOff, switchedOn } from '../../../../../../lib/users/signInRecord.js';
 import { WorkOS } from '@workos-inc/node';
 import { logFailure } from '../../../../../../lib/errors/errorLog.js';
 import { invalidateClaimsCache } from '../../../../../../lib/auth/claimsCache.js';
@@ -64,8 +64,9 @@ async function handlePut(req, res) {
     updateData.name = `${firstName ?? ''} ${lastName ?? ''}`.trim();
   }
   if (isActive !== undefined) updateData.isActive = isActive;
-  // The form sends this with every save, so only a change from on to off switches somebody off
-  const isSwitchedOff = isActive === false && user.isActive === true;
+  // "Off" counts, also when an organization had switched them off. The form sends it with every save too:
+  // who is only invited stays invited, and an earlier note stays as it is
+  const isSwitchedOff = isActive === false && !isInvited(user) && !isOffByPlatform(user);
   if (isActive === true) Object.assign(updateData, switchedOn(user));
   if (isSwitchedOff) Object.assign(updateData, switchedOff(user, { byPlatform: true }));
   if (sub_organizationId !== undefined) {

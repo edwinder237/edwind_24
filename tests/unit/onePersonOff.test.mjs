@@ -302,10 +302,22 @@ test('switched off without the note, by an organization or before there was one:
   Object.assign(row('sam'), { isActive: false, sub_organizationId: null, info: { switchedOffAt: 'then' } });
   store.tables.organization_memberships.find(({ userId }) => userId === 'sam').status = service.find(({ user_id: id }) => id === WORKOS.sam).status = 'inactive';
   assert.deepEqual([(await change('sam', { isActive: true })).status, row('sam').info], [200, { onboardingComplete: true }]);
+});
+
+test('"off" in the owner console counts, also for somebody whose organization had switched them off', async () => {
+  await people({ sam: { [HERE]: 'member' }, boss: { [HERE]: 'member' } });
   await change('sam', { isActive: false });
-  // The console's form sends this with every save, and that is no switching off
+  assert.deepEqual([row('sam').isActive, row('sam').info.switchedOffBy], [false, undefined]);
   await inConsole('sam', false);
-  assert.deepEqual([(await change('sam', { isActive: true })).status, row('sam').isActive], [200, true]);
+  const { switchedOffAt, ...info } = row('sam').info;
+  assert.deepEqual([Boolean(switchedOffAt), info], [true, { kept: 'sam', switchedOffBy: 'platform' }]);
+  assert.deepEqual([(await change('sam', { isActive: true })).status, row('sam').isActive], [403, false]);
+  // Saved once more, as with a new name: the first note stays
+  row('sam').info.switchedOffAt = 'then';
+  await inConsole('sam', false);
+  assert.equal(row('sam').info.switchedOffAt, 'then');
+  await inConsole('sam', true);
+  assert.deepEqual([row('sam').isActive, row('sam').info], [true, { kept: 'sam' }]);
 });
 
 test('switched off by the owner console at the very same moment: that counts', async () => {
