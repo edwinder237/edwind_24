@@ -21,7 +21,7 @@ import {
 } from 'store/entities/eventsSlice';
 import { selectAllParticipants } from 'store/entities/participantsSlice';
 import { selectAllGroups } from 'store/entities/groupsSlice';
-import { useGetProjectAgendaQuery } from 'store/api/projectApi';
+import { TAB_ASKS_AFTER, useGetProjectAgendaQuery, useGetProjectParticipantsQuery } from 'store/api/projectApi';
 
 export const useNormalizedEvents = (projectId) => {
   // Trigger data fetching and normalization via RTK Query
@@ -33,11 +33,12 @@ export const useNormalizedEvents = (projectId) => {
     refetch: refreshData
   } = useGetProjectAgendaQuery(projectId, {
     skip: !projectId,
-    // Disable automatic refetching for manual control
-    refetchOnMountOrArgChange: false,
+    refetchOnMountOrArgChange: TAB_ASKS_AFTER,
     refetchOnFocus: false,
     refetchOnReconnect: false
   });
+  // The names in the sessions come from the people's own answer
+  useGetProjectParticipantsQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
 
   // Get normalized events from entity store
   const events = useSelector(selectAllEvents);

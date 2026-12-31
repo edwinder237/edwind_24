@@ -29,7 +29,7 @@ import DeleteCard from 'components/cards/DeleteCard';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 // CQRS imports - RTK Query
-import { refreshSessions, useGetProjectAgendaQuery } from 'store/api/projectApi';
+import { refreshSessions, TAB_ASKS_AFTER, useGetProjectAgendaQuery } from 'store/api/projectApi';
 // CQRS imports - Commands
 import { calendarCommands, eventCommands } from 'store/commands';
 // CQRS imports - Entity Store Selectors
@@ -53,7 +53,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
     project?.id,
     {
       skip: !project?.id,
-      refetchOnMountOrArgChange: true
+      refetchOnMountOrArgChange: TAB_ASKS_AFTER
     }
   );
 

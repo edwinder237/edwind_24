@@ -41,10 +41,15 @@ const PEOPLE = [...MEMBERS, 'assessments'];
 const DETAILS = ['agenda', 'people', 'people to add', 'who did an item', 'assessments']; // a person can be in several projects
 const ATTENDANCE = ['agenda', 'group courses'];
 const GROUP = ['agenda', 'people', 'people to add'];
+const TAUGHT = [...SESSIONS, 'assessments'];
 
 test('a change refreshes what shows it, in its own project', async (t) => {
   t.mock.method(console, 'error', () => {});
   t.mock.method(console, 'warn', () => {});
+  // Some saves of the Settings tab use the other way to the server; what they are answered does not matter here
+  const saves = async () => ({ data: { success: true, data: { curriculum: {} } } });
+  const axios = new URL('../../src/utils/axios.js', import.meta.url).pathname;
+  require.cache[axios] = { id: axios, filename: axios, loaded: true, exports: { __esModule: true, default: { post: saves, put: saves, delete: saves } } };
   const { store } = await load('store/index.js');
   const { projectApi, refreshSessions, refreshAnswers } = await load('store/api/projectApi.js');
   // Saved answers are kept for ten minutes; without this the test would wait for that
@@ -54,12 +59,13 @@ test('a change refreshes what shows it, in its own project', async (t) => {
   const group = await load('store/commands/groupCommands.js');
   const person = await load('store/commands/participantCommands.js');
   const settings = await load('store/commands/settingsCommands.js');
+  const tab = await load('store/reducers/project/settings.js');
   globalThis.window = globalThis; // Only now: with a window, the store would look for a browser's storage
   const api = projectApi.endpoints;
 
   const questions = (id) => ({
     agenda: api.getProjectAgenda.initiate(id), people: api.getProjectParticipants.initiate(id), settings: api.getProjectSettings.initiate(id),
-    dashboard: api.getProjectDashboard.initiate(id), roles: api.getAvailableRoles.initiate(id), checklist: api.getProjectChecklist.initiate(id),
+    roles: api.getAvailableRoles.initiate(id), checklist: api.getProjectChecklist.initiate(id),
     'who did an item': api.getParticipantChecklistProgress.initiate({ projectId: id, checklistItemId: 9 }), assessments: api.getProjectAssessments.initiate(id),
     needs: api.getNeedsAnalysis.initiate(id), notes: api.getDailyTrainingNotes.initiate({ projectId: id }),
     'people to add': api.getTrainingRecipientParticipants.initiate({ trainingRecipientId: 5, projectId: id }), 'group courses': api.getGroupCurriculums.initiate({ groupId: id * 10 })
@@ -104,6 +110,11 @@ test('a change refreshes what shows it, in its own project', async (t) => {
     'assessment switched off': [() => api.toggleAssessmentForProject.initiate({ ...project, courseAssessmentId: 1 }), ['assessments'], ['assessments']],
     'daily note deleted': [() => api.deleteDailyTrainingNotes.initiate({ ...project, date: '2026-01-01' }), ['notes']],
     'needs analysis': [() => api.updateNeedsAnalysis.initiate(project), ['needs']],
+    'instructor added': [() => tab.addProjectInstructor(7, 1, 'main'), ['agenda']],
+    'instructor, main or assistant': [() => tab.updateProjectInstructorType(7, 1, 'assistant'), ['agenda']],
+    'instructor removed': [() => tab.removeProjectInstructor(7, 1), ['agenda']],
+    'curriculum added': [() => tab.addCurriculumToProject(7, 1), TAUGHT],
+    'curriculum removed': [() => tab.removeCurriculumFromProject(7, 1, 70), TAUGHT],
     'dates and hours': [() => settings.updateSchedule({ ...project, startDate: '2026-01-01' }), ['agenda', 'settings']],
     'title or client': [() => settings.updateProjectInfo({ ...project, title: 'New' }), everything],
     // Without its project a change refreshes every project

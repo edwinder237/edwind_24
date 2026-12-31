@@ -17,7 +17,7 @@ import {
   selectGroupStatistics
 } from 'store/entities/groupsSlice';
 import { selectAllParticipants } from 'store/entities/participantsSlice';
-import { useGetProjectAgendaQuery, useGetProjectParticipantsQuery } from 'store/api/projectApi';
+import { TAB_ASKS_AFTER, useGetProjectAgendaQuery, useGetProjectParticipantsQuery } from 'store/api/projectApi';
 
 export const useNormalizedGroups = (projectId) => {
   // Trigger data fetching and normalization via RTK Query
@@ -29,8 +29,7 @@ export const useNormalizedGroups = (projectId) => {
     refetch: refreshData
   } = useGetProjectAgendaQuery(projectId, {
     skip: !projectId,
-    // Disable automatic refetching for manual control
-    refetchOnMountOrArgChange: false,
+    refetchOnMountOrArgChange: TAB_ASKS_AFTER,
     refetchOnFocus: false,
     refetchOnReconnect: false
   });
@@ -43,7 +42,7 @@ export const useNormalizedGroups = (projectId) => {
     refetch: refreshParticipants
   } = useGetProjectParticipantsQuery(projectId, {
     skip: !projectId,
-    refetchOnMountOrArgChange: true, // Always fetch fresh participant data
+    refetchOnMountOrArgChange: TAB_ASKS_AFTER,
     refetchOnFocus: false,
     refetchOnReconnect: false
   });

@@ -143,10 +143,19 @@ test('the project page keeps to its own project', async (t) => {
     await leave(); drawn.length = 0;
   });
 
-  await t.test('saved answers are shown at once, and the settings and the agenda are checked', async () => {
+  await t.test('saved answers are shown at once, and then checked', async () => {
     asked.length = 0;
     await open(2); check(2); await leave(); drawn.length = 0;
-    assert.deepEqual(asked.sort(), ['fetchProjectAgenda 2', 'fetchProjectSettings 2']);
+    assert.deepEqual(asked.sort(), ['fetchParticipantsDetails 2', 'fetchProjectAgenda 2', 'fetchProjectSettings 2']);
+  });
+
+  await t.test('what the Assessments tab saved on an earlier visit is not used again', async () => {
+    const assessments = projectApi.endpoints.getProjectAssessments;
+    const isSaved = (id) => assessments.select(id)(store.getState()).isSuccess;
+    for (const id of [2, 7]) await act(async () => { const tab = store.dispatch(assessments.initiate(id)); await tab; tab.unsubscribe(); });
+    assert.deepEqual([isSaved(2), isSaved(7)], [true, true]);
+    await open(2); await leave(); drawn.length = 0;
+    assert.deepEqual([isSaved(2), isSaved(7)], [false, true]);
   });
 
   await t.test('a check that fails leaves the page with its saved answer, unless the server refuses it', async () => {
