@@ -41,7 +41,7 @@ import { isPlatformOwnerRole } from '../auth/assignableRoles.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { isNewcomer } from '../onboarding/newcomers.js';
 import { getUserPermissions } from '../auth/permissionService.js';
-import { buildClearSessionCookies, getVerifiedUserId } from '../auth/sessionIdentity.js';
+import { buildClearSessionCookies, forgetIdentity, getVerifiedUserId } from '../auth/sessionIdentity.js';
 import prisma from '../prisma.js';
 import {
   NoOrganizationError,
@@ -98,23 +98,25 @@ export function withOrgScope(handler, options = {}) {
       }
 
       // ============================================
-      // 1.5 Check if User is Active
+      // 1.5 Check the Person's Record
       // ============================================
+      // Nobody gets a session without a record, also not a newcomer. So who has none was deleted since
       const dbUser = await prisma.user.findUnique({
         where: { workos_user_id: workosUserId },
         select: { isActive: true }
       });
 
-      if (dbUser && dbUser.isActive === false) {
+      if (allowPublic && !dbUser) {
+        // A public route goes on as for a visitor
+        res.setHeader('Set-Cookie', buildClearSessionCookies());
+        forgetIdentity(req);
+        return await handler(req, res);
+      }
+
+      if (!dbUser || dbUser.isActive === false) {
         // Clear auth cookies
         res.setHeader('Set-Cookie', buildClearSessionCookies());
         throw new AccountInactiveError('Your account has been deactivated');
-      }
-
-      // For public routes, if user was deleted (stale cookie), clear cookies and proceed
-      if (allowPublic && !dbUser) {
-        res.setHeader('Set-Cookie', buildClearSessionCookies());
-        return await handler(req, res);
       }
 
       // ============================================

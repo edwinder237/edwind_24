@@ -67,7 +67,7 @@ const ORGANIZATION = { id: true, workos_org_id: true, title: true, status: true,
 
 /**
  * The organization somebody works in after signing in: the one they picked at the sign-in service, else
- * the one on their record, else their first membership. One that is off is only for a platform admin.
+ * the one on their record, else their first membership. One that is switched off is only for a platform admin.
  *
  * @param {Object} db - Prisma client (or a stand-in with the same calls)
  * @param {string} accountId
@@ -77,12 +77,14 @@ const ORGANIZATION = { id: true, workos_org_id: true, title: true, status: true,
  */
 export async function organizationAtSignIn(db, accountId, memberships, pickedId) {
   const ids = [pickedId, ...memberships.map((one) => one.organizationId)];
-  const found = await db.organizations.findMany({ where: { workos_org_id: { in: ids.filter(Boolean) } }, select: ORGANIZATION });
+  // Deleted ones too: the shared client leaves them out unless a question names `deletedAt`
+  const found = await db.organizations.findMany({ where: { workos_org_id: { in: ids.filter(Boolean) }, deletedAt: {} }, select: ORGANIZATION });
   const [picked, ...others] = ids.map((id) => found.find((one) => one.workos_org_id === id));
   const record = await db.user.findUnique({ where: { workos_user_id: accountId }, select: { sub_organization: { select: { organization: { select: ORGANIZATION } } } } });
   const known = [picked, record?.sub_organization?.organization, ...others].filter(Boolean);
-  const organization = known.find((one) => !isOff(one) || isPlatformAdmin(accountId)) ?? null;
-  return { organization, areAllOff: known.length > 0 && !organization };
+  const isAdmin = isPlatformAdmin(accountId);
+  const organization = known.find((one) => !isOff(one) || (isAdmin && !one.deletedAt)) ?? null;
+  return { organization, areAllOff: known.length > 0 && !organization && !isAdmin };
 }
 
 /** What to store when somebody is switched off. Before their first sign-in that is noted, see isInvited. */
