@@ -3,6 +3,7 @@ import { projectApi } from '../api/projectApi';
 import { openSnackbar } from '../reducers/snackbar';
 import eventBus from '../events/EventBus';
 import { DomainEvents } from '../events/domainEvents';
+import { refusalText } from '../../utils/refusalText';
 
 /**
  * Semantic Commands for Settings Management
@@ -65,15 +66,16 @@ export const updateSchedule = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to update schedule:', error);
 
+      const reason = refusalText(error, 'Failed to update project schedule');
       dispatch(openSnackbar({
         open: true,
-        message: error.data?.message || 'Failed to update project schedule',
+        message: reason,
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
 
-      return rejectWithValue({ error: error.data?.message || error.message });
+      return rejectWithValue({ error: reason });
     }
   }
 );
@@ -126,15 +128,16 @@ export const updateProjectInfo = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to update project info:', error);
 
+      const reason = refusalText(error, 'Failed to update project information');
       dispatch(openSnackbar({
         open: true,
-        message: error.data?.message || 'Failed to update project information',
+        message: reason,
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
 
-      return rejectWithValue({ error: error.data?.message || error.message });
+      return rejectWithValue({ error: reason });
     }
   }
 );

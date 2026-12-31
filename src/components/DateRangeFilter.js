@@ -132,6 +132,13 @@ const DateRangeFilter = ({ dateRange, onDateRangeChange, onClose }) => {
 
   // Detect current preset based on dateRange
   useEffect(() => {
+    // Own dates stay own dates: the two fields don't go when one is emptied or the days match a preset
+    if (selectedPreset === 'custom') {
+      setCustomStartDate(dateRange.start ? dayjs(dateRange.start) : null);
+      setCustomEndDate(dateRange.end ? dayjs(dateRange.end) : null);
+      return;
+    }
+
     if (!dateRange.start && !dateRange.end) {
       setSelectedPreset('');
       return;

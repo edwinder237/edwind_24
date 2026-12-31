@@ -173,7 +173,7 @@ export const useProjectSettings = (projectId) => {
         setLocalError(null);
         return true;
       } else {
-        throw new Error('Update failed');
+        throw new Error(result.payload?.error || 'Update failed');
       }
     } catch (error) {
       console.error('Error updating settings:', error);
@@ -207,7 +207,7 @@ export const useProjectSettings = (projectId) => {
         setLocalError(null);
         return true;
       } else {
-        throw new Error('Update failed');
+        throw new Error(result.payload?.error || 'Update failed');
       }
     } catch (error) {
       console.error('Error updating project info:', error);
