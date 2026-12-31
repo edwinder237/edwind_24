@@ -1,5 +1,4 @@
-// A request may take 15 seconds, and a person takes up to 8 questions to the database. 50 people stay far below that
-export const PEOPLE_PER_REQUEST = 50;
+import { PEOPLE_PER_REQUEST } from '../../lib/participants/peoplePerRequest.js';
 
 /**
  * Import people in as many requests as it takes, one after the other. When a request fails, the rest is not sent:
