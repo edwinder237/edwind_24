@@ -12,6 +12,7 @@ import { startSignIn } from '../lib/auth/signInStart.js';
 import { isNewcomer } from '../lib/onboarding/newcomers.js';
 import { addressToKeep } from '../lib/users/addresses.js';
 import { arrivalCookie } from '../lib/signup/arrivalPass.js';
+import { clearBeforeLinking } from '../lib/signup/provenAddress.js';
 import { createUserAtSignIn, invitationService, LIMITS, reasonOf } from '../lib/users/newUsers.js';
 import { acceptInvitations, isInvited, isLinked, isShutOut, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
 
@@ -168,8 +169,8 @@ export async function getServerSideProps(context) {
     try {
       const service = invitationService({ ...LIMITS, other: 3000 });
       const { record: existingUser, isUnproven, isOfAnother } = await recordAtSignIn(prisma, service, user);
+      const isByPassword = authenticationMethod === 'Password';
       if (isUnproven) {
-        const isByPassword = authenticationMethod === 'Password';
         return await refuseUnproven(context.res, service, sessionId, { userId: user.id, email: user.email, isByPassword });
       }
       if (isOfAnother) {
@@ -183,6 +184,9 @@ export async function getServerSideProps(context) {
 
       // Block inactive and deleted users from logging in, and new people of an organization that is switched off
       if (await isShutOut(prisma, existingUser, user)) return refuseInactive(context.res);
+
+      // The first time for this account: nothing of it stays with anybody else
+      if (existingUser?.workos_user_id !== user.id) await clearBeforeLinking(service, user, { isByPassword, sessionId });
 
       // The first time, without the link in their invitation: that is accepted now
       if (!existingUser?.workos_user_id && await acceptInvitations(prisma, service, user.email)) {
