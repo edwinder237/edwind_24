@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { RESOURCES } from "../../../lib/features/featureAccess";
 import { readParticipantText, withOwnLinks } from "../../../lib/participants/toolAccessScope";
+import { countNewPlaces } from "../../../lib/participants/newPlaces.js";
 import { ownContent } from "../../../lib/prisma/tenancy.js";
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -93,8 +94,8 @@ export default createHandler({
       }
     }
 
-    // Check participant limit before creating a new participant
-    if (!participant) {
+    // The plan's limit, for who is in no project yet
+    if (!participant || await countNewPlaces(prisma, 1, { id: participant.id }) > 0) {
       const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.PARTICIPANTS);
       if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
     }

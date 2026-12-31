@@ -170,6 +170,25 @@ test('an import: only who takes a new place counts for the plan', async () => {
   assert.deepEqual([twice.statusCode, saved('ann') !== undefined], [200, true], 'the same person twice in the file');
 });
 
+test('one person: who is in no project yet takes a place, on record or not', async () => {
+  const route = (await import('../../src/pages/api/projects/db-create-project_participant.js')).default;
+  for (const [name, isElsewhere, room, expected] of [['new', false, 0, 403], ['new', false, 1, 200], ['known', false, 0, 403], ['known', false, 1, 200], ['known', true, 0, 200]]) {
+    start();
+    withRoomFor(room + (isElsewhere ? 1 : 0));
+    if (isElsewhere) { store.tables.projects.push({ ...store.tables.projects[0], id: 11 }); enrol('known', 'active', 11); }
+    const before = store.tables.project_participants.length;
+    const { statusCode } = await callRoute(route, 'POST', { body: { projectId: 10, newParticipant: { participant: person(name), group: '' } }, orgContext });
+    assert.deepEqual([statusCode, store.tables.project_participants.length - before], [expected, expected === 200 ? 1 : 0], `${name}, room for ${room}`);
+  }
+});
+
+test('an import with an empty row is refused before anybody is saved', async () => {
+  for (const empty of [null, 0, 'text']) {
+    const { statusCode, body } = await answerFor([person('ann'), empty], () => {}).catch((error) => ({ statusCode: error.statusCode, body: { error: error.message } }));
+    assert.deepEqual([statusCode, body.error, saved('ann')], [400, 'Row 2 of the list is empty. Nobody was imported.', undefined]);
+  }
+});
+
 test('an import: more people than one request may hold are refused, and nobody is saved', async () => {
   const { statusCode, body } = await answerFor(people(PEOPLE_PER_REQUEST + 1), () => {}).catch((error) => ({ statusCode: error.statusCode, body: { error: error.message } }));
   assert.deepEqual([statusCode, body.error], [400, 'At most 50 people can be imported at once. Split the list and import the parts one by one.']);

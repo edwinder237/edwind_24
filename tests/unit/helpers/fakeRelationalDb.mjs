@@ -111,6 +111,7 @@ export function createFakeDb(schema, data) {
         rows.forEach(row => Object.assign(row, values));
         return { count: rows.length };
       },
+      count: async query => find(query).length,
       findFirst: async query => find(query)[0] || null,
       findMany: async query => {
         const rows = find(query);

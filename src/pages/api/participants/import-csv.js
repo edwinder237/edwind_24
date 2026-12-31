@@ -12,6 +12,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
+import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -20,18 +21,6 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
 const NO_ROLE_GIVEN = 'participant';
 
 const addressOf = (person) => person.email.toLowerCase().trim();
-
-/**
- * How many of these people the plan doesn't count yet. It counts people who are in a project, each of them once: so
- * whoever is in one already, or twice in the file, takes no new place.
- */
-async function countNewPlaces(people, subOrganizationId) {
-  const addresses = new Set(people.filter((person) => typeof person?.email === 'string').map(addressOf));
-  const counted = await prisma.participants.count({
-    where: { email: { in: [...addresses] }, sub_organization: subOrganizationId, projects: { some: {} } }
-  });
-  return addresses.size - counted;
-}
 
 export default createHandler({
   scope: 'org',
@@ -45,6 +34,11 @@ export default createHandler({
 
     if (participants.length > PEOPLE_PER_REQUEST) {
       throw new ValidationError(`At most ${PEOPLE_PER_REQUEST} people can be imported at once. Split the list and import the parts one by one.`);
+    }
+
+    const emptyRow = participants.findIndex((person) => !person || typeof person !== 'object');
+    if (emptyRow !== -1) {
+      throw new ValidationError(`Row ${emptyRow + 1} of the list is empty. Nobody was imported.`);
     }
 
     if (!projectId) {
@@ -69,7 +63,8 @@ export default createHandler({
     }
 
     // Before anything is saved: either there is a place for all of these people, or none of them is imported
-    const newPlaces = await countNewPlaces(participants, project.sub_organizationId);
+    const addresses = [...new Set(participants.filter(({ email }) => typeof email === 'string').map(addressOf))];
+    const newPlaces = await countNewPlaces(prisma, addresses.length, { email: { in: addresses }, sub_organization: project.sub_organizationId });
     if (newPlaces > 0) {
       const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.PARTICIPANTS, newPlaces);
       if (!limitCheck.allowed) {
