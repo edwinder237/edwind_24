@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { getCachedClaims, invalidateClaimsCache, warmClaimsCache } from '../../../lib/auth/claimsCache.js';
+import { withSubOrganizations } from '../../../lib/auth/claimsBuilder.js';
 import { normalizeRole } from '../../../lib/auth/roleNormalization.js';
 import {
   UnauthorizedError,
@@ -34,7 +35,7 @@ export default createHandler({
       throw new ValidationError('Invalid subOrganizationId');
     }
 
-    const claims = await getCachedClaims(req, workos);
+    const claims = await withSubOrganizations(await getCachedClaims(req, workos));
 
     if (!claims || !claims.organizations || claims.organizations.length === 0) {
       throw new OrganizationAccessDeniedError('No organization memberships found');

@@ -187,16 +187,17 @@ export async function getKeptClaims(req, workosClient) {
  *
  * @param {string} workosUserId - WorkOS user ID
  * @param {Array} workOSMemberships - WorkOS memberships array
+ * @param {number} [askedAt] - When the service was asked for them, before its answer
  * @returns {Promise<UserClaims|null>} Built and cached claims
  */
-export async function buildAndCacheClaims(workosUserId, workOSMemberships) {
+export async function buildAndCacheClaims(workosUserId, workOSMemberships, askedAt = Date.now()) {
 
   try {
     // Sync memberships to database first
-    await syncMembershipsToDatabase(workosUserId, workOSMemberships);
+    await syncMembershipsToDatabase(workosUserId, workOSMemberships, askedAt);
 
     // Build claims
-    const claims = await buildUserClaims(workosUserId, workOSMemberships);
+    const claims = await buildUserClaims(workosUserId, workOSMemberships, askedAt);
 
     if (!claims) {
       return null;

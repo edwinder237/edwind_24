@@ -1,9 +1,11 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
+import { onDatabaseClock } from '../../../../../lib/prisma/databaseClock.js';
 import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
 import { CHANGED_MEANWHILE, LAST_ADMIN, MEMBERSHIPS, belongsElsewhere, changePerson, isLastAdmin, isMembershipOff, isOneOf, isOnIn } from '../../../../../lib/organization/organizationPeople.js';
 import { invalidateClaimsCache } from '../../../../../lib/auth/claimsCache.js';
+import { membershipRoleSlug } from '../../../../../lib/auth/workosMemberships.js';
 import { switchMembershipOff, switchMembershipOn } from '../../../../../lib/users/signInAccount.js';
 import { invitationService } from '../../../../../lib/users/newUsers.js';
 import { OFF_BY_PLATFORM, isOffByPlatform, revokeInvitationOf, switchedOff, switchedOn } from '../../../../../lib/users/signInRecord.js';
@@ -25,18 +27,23 @@ class Refused extends Error {
   }
 }
 
-/** Switches a membership on at the sign-in service, which comes before our records. Somebody who never signed in has none there */
+/**
+ * Switches a membership on at the sign-in service, which comes before our records. Somebody who never signed in has none there.
+ * @returns {Promise<{role: string, at: Date}|undefined>} Their role there at this moment
+ */
 async function switchOnAtService(req, person) {
   if (!person.workos_user_id) return;
   const { organizationId, workosOrgId } = req.orgContext;
-  let isOn;
+  const at = await onDatabaseClock(prisma);
+  let membership;
   try {
-    isOn = await switchMembershipOn(invitationService(), person.workos_user_id, workosOrgId);
+    membership = await switchMembershipOn(invitationService(), person.workos_user_id, workosOrgId);
   } catch (error) {
     logFailure('A membership could not be switched on at the sign-in service:', error, req);
     throw new Refused(502, UNREACHABLE);
   }
-  if (!isOn && isMembershipOff(person, organizationId)) throw new Refused(409, ENDED);
+  if (!membership && isMembershipOff(person, organizationId)) throw new Refused(409, ENDED);
+  if (membership) return { role: membershipRoleSlug(membership), at };
 }
 
 /**
@@ -211,9 +218,10 @@ export default createHandler({
     if (isSwitchedOff) {
       updatedUser = await switchOffHere(req, existingUser, { data: updateData, include });
     } else {
-      if (isSwitchedOn) await switchOnAtService(req, existingUser);
+      const confirmed = isSwitchedOn ? await switchOnAtService(req, existingUser) : undefined;
       const changed = await changePerson(prisma, id, organizationId, {
         isOn: isSwitchedOn ? true : undefined,
+        confirmed,
         change: (person) => {
           if (isActive !== true) return updateData;
           return isOffByPlatform(person) ? null : { ...updateData, ...switchedOn(person) };

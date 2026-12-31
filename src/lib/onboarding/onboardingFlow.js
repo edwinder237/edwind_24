@@ -28,6 +28,7 @@ import {
   recordProgress,
   releaseClaim,
 } from './onboardingClaim.js';
+import { onDatabaseClock } from '../prisma/databaseClock.js';
 import { changeOrganization } from '../organization/changeOrganization.js';
 import { createStartingSubscription } from './onboardingFinish.js';
 
@@ -167,7 +168,7 @@ async function activeMembership({ workos, workosUserId, workosOrgId, listed, kno
  * @param {string} args.workosUserId
  * @param {Object} args.input - { organizationName, isIndividual, industry, teamSize, contactEmail, planId }
  * @param {string} args.reason - What the subscription's history says
- * @param {Function} [args.buildClaims] - (workosUserId, memberships) => Promise
+ * @param {Function} [args.buildClaims] - (workosUserId, memberships, askedAt) => Promise
  * @param {number} [args.until] - No step starts after this moment: the person can try again, and it goes on from there
  * @returns {Promise<{ organization: Object, subOrganization: Object, workosOrgId: string|null, membership: Object|null }>}
  */
@@ -321,6 +322,7 @@ async function runSteps({ db, workos, user, workosUserId, input, reason, buildCl
     throw new ProviderUnavailableError();
   }
   await step();
+  const [cached_at, updatedAt] = [await onDatabaseClock(db, now), await onDatabaseClock(db)];
   await db.organization_memberships.upsert({
     where: { userId_organizationId: { userId: user.id, organizationId: organization.id } },
     create: {
@@ -329,15 +331,16 @@ async function runSteps({ db, workos, user, workosUserId, input, reason, buildCl
       organizationId: organization.id,
       workos_role: membership.role?.slug || 'admin',
       status: 'active',
-      cached_at: new Date(now),
+      cached_at,
+      updatedAt,
     },
-    update: { workos_membership_id: membership.id, status: 'active', cached_at: new Date(now) },
+    update: { workos_membership_id: membership.id, workos_role: membership.role?.slug || 'admin', status: 'active', cached_at, updatedAt },
   });
 
   // 8. Claims for the new membership
   if (buildClaims) {
     try {
-      await buildClaims(workosUserId, [...listed.filter((m) => m.id !== membership.id), membership]);
+      await buildClaims(workosUserId, [...listed.filter((m) => m.id !== membership.id), membership], now);
     } catch (claimsError) {
       console.error('Error rebuilding claims:', reasonOf(claimsError));
     }

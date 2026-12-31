@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { getCachedClaims } from '../../../lib/auth/claimsCache.js';
+import { withSubOrganizations } from '../../../lib/auth/claimsBuilder.js';
 import { normalizeRole } from '../../../lib/auth/roleNormalization.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession.js';
 import { UnauthorizedError } from '../../../lib/errors/index.js';
@@ -19,7 +20,7 @@ export default createHandler({
       throw new UnauthorizedError('Authentication required');
     }
 
-    const claims = await getCachedClaims(req, workos);
+    const claims = await withSubOrganizations(await getCachedClaims(req, workos));
 
     if (!claims || !claims.organizations || claims.organizations.length === 0) {
       return res.status(200).json({

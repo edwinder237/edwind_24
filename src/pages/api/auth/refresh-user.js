@@ -38,6 +38,7 @@ export default createHandler({
       });
     }
 
+    const askedAt = Date.now();
     const { data: listed } = await workosClient.userManagement.listOrganizationMemberships({
       userId: workosUserId,
       limit: 100
@@ -69,7 +70,7 @@ export default createHandler({
     }
 
     await invalidateClaims(workosUserId);
-    await buildAndCacheClaims(workosUserId, listed);
+    await buildAndCacheClaims(workosUserId, listed, askedAt);
 
     const memberships = listed.filter(isActiveMembership);
     // The one they work in, and the first one only when none is selected

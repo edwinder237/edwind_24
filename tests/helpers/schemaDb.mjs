@@ -295,6 +295,12 @@ export function createSchemaDb(tables = {}) {
   }
 
   const db = Object.fromEntries([...MODELS.keys()].map((name) => [name, table(name)]));
+  // The database's clock. A test can let it differ from the server's: `clock.ahead`, in milliseconds
+  const clock = { ahead: 0 };
+  db.$queryRaw = async (parts) => {
+    if (parts.join('?') !== 'SELECT clock_timestamp() AS "now"') throw new Error(`unsupported query "${parts.join('?')}"`);
+    return [{ now: new Date(Date.now() + clock.ahead) }];
+  };
   // All or nothing: when a step throws, every table goes back to what it was
   const locks = new Set();
   db.$transaction = async (work) => {
@@ -335,7 +341,7 @@ export function createSchemaDb(tables = {}) {
       for (const name of held) locks.delete(name);
     }
   };
-  return { db, tables, writes, read };
+  return { db, tables, writes, read, clock };
 }
 
 /** Makes `current().db` the client the app's shared module hands to the routes. Call before importing a route. */

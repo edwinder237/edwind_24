@@ -90,6 +90,21 @@ test('a subscription that another server changed counts at the next request, in 
   }
 });
 
+test('two organizations that are asked for in one request get each their own subscription', async () => {
+  await start();
+  store.tables.subscriptions.push({ ...row(), id: 'foreign-subscription', organizationId: 'foreign-org', planId: 'essential' });
+  const both = () => Promise.all(['own-org', 'foreign-org'].map(async (id) => (await getOrgSubscription(id)).organizationId));
+  await both(); // each is compared with Stripe now, and not again below
+  reads = 0;
+  await withRequestMemory(async () => {
+    for (let again = 0; again < 2; again += 1) assert.deepEqual(await both(), ['own-org', 'foreign-org']);
+    assert.equal(reads, 2, 'and each is read once');
+    invalidateSubscriptionCache('foreign-org');
+    await both();
+    assert.equal(reads, 3, 'only the one that changed is read again');
+  })();
+});
+
 test('a plan that another server changed gives its own limits at the next request, and is shown', async () => {
   await start();
   const add = async (name) => (await call('POST', 'instructors/createInstructor', { body: { firstName: name, lastName: 'N', email: `${name}@example.test` } })).status;

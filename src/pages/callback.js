@@ -153,7 +153,9 @@ export async function getServerSideProps(context) {
     }
 
     // Fetch user's organization memberships from WorkOS
+    let askedAt;
     const fetchMemberships = async () => {
+      askedAt = Date.now();
       try {
         const membershipResponse = await workosInstance.userManagement.listOrganizationMemberships({
           userId: user.id,
@@ -260,7 +262,7 @@ export async function getServerSideProps(context) {
 
     // Build and cache permission claims. No answer doesn't mean that they have none
     try {
-      if (memberships) await buildAndCacheClaims(user.id, memberships);
+      if (memberships) await buildAndCacheClaims(user.id, memberships, askedAt);
     } catch (claimsError) {
       console.error('Error building claims:', claimsError);
       // Continue with authentication even if claims building fails

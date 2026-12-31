@@ -9,7 +9,9 @@
  */
 
 import { withEnded } from '../auth/endedMemberships.js';
+import { CLOCKS_DIFFER_MS, onDatabaseClock } from '../prisma/databaseClock.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
+import { lowerRole } from '../auth/policyMap.js';
 import { isAdmin } from '../auth/roleNormalization.js';
 import { isDeleted, isOff } from './organizationState.js';
 
@@ -119,7 +121,8 @@ const PLACED = { info: true, sub_organizationId: true, sub_organization: { selec
  *   they belong nowhere else by now. `endedIds`: what was ended at the sign-in service
  * @returns {Promise<boolean>} Whether they left
  */
-export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere = false, endedIds = [] } = {}) {
+export async function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere = false, endedIds = [] } = {}) {
+  const now = await onDatabaseClock(db);
   return db.$transaction(async (tx) => {
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
     const person = await tx.user.findUnique({ where: { id: userId }, select: PLACED });
@@ -130,7 +133,7 @@ export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere 
     await tx.user_role_assignments.deleteMany({ where: there });
     await tx.user_permission_overrides.deleteMany({ where: there });
     if (!person) return true;
-    const info = withEnded(person.info, [...endedIds, ...recorded.map((one) => one.workos_membership_id)]);
+    const info = withEnded(person.info, [...endedIds, ...recorded.map((one) => one.workos_membership_id)], now);
     const worksThere = person.sub_organization?.organizationId === organizationId;
     const data = worksThere ? { info, ...at(await newPlace(tx, person, organizationId), info) } : { info };
     await tx.user.update({ where: { id: userId }, data, select: { id: true } });
@@ -168,11 +171,11 @@ export const holdPerson = (tx, id) => tx.$queryRaw`SELECT "id" FROM "users" WHER
 const holdOrganization = (tx, id) => tx.organizations.updateMany({ where: { id }, data: { id } });
 
 const fieldsOf = (record, fields) => Object.fromEntries(Object.keys(fields).map((name) => [name, record[name]]));
-const SINCE = 'updatedAt'; // moves with every write
+const SINCE = 'updatedAt'; // moves with every write, by the database's clock where the role or the status is written
 
 /**
  * Changes one of the organization's people, and switches their membership there on or off, both or
- * neither. Their role stays. Who is switched off works in another organization of theirs from now on,
+ * neither. Who is switched off works in another organization of theirs from now on,
  * and who is switched on and can work nowhere works in this one.
  *
  * Nothing outside is asked in here, because others wait for these rows meanwhile. Switching off comes
@@ -181,13 +184,16 @@ const SINCE = 'updatedAt'; // moves with every write
  *
  * @param {Object} options
  * @param {boolean} [options.isOn] - Without it the membership stays as it is
+ * @param {{role: string, at: Date}|null} [options.confirmed] - For who is switched on: their role at the sign-in service,
+ *   and when it was asked, by the database's clock. It can have changed there while they were off. A role that was given here since stays
  * @param {(person: Object, tx: Object) => Promise<Object|null>|Object|null} [options.change] - Gets the person as they
  *   are now, and says what else changes, or null for nothing at all. What it throws undoes everything
  * @returns {Promise<{user: Object, putBack: () => Promise<boolean>}|null>} Null when nothing was changed. `putBack` does
  *   nothing, and says false, when the person, their membership or their organization was changed since
  */
-export function changePerson(db, userId, organizationId, { isOn, change = () => ({}), include }) {
+export async function changePerson(db, userId, organizationId, { isOn, confirmed, change = () => ({}), include }) {
   const there = { userId, organizationId };
+  const now = isOn === undefined ? undefined : await onDatabaseClock(db);
   return db.$transaction(async (tx) => {
     if (isOn === false) await holdOrganization(tx, organizationId);
     const isMember = { where: there, select: { id: true, status: true, [SINCE]: true } };
@@ -196,7 +202,8 @@ export function changePerson(db, userId, organizationId, { isOn, change = () => 
     const membership = await tx.organization_memberships.findFirst(isMember);
     const data = await change(person, tx);
     if (!data) return null;
-    if (isOn !== undefined) await tx.organization_memberships.updateMany({ where: there, data: { status: isOn ? 'active' : 'inactive' } });
+    if (isOn !== undefined) await tx.organization_memberships.updateMany({ where: there, data: { status: isOn ? 'active' : 'inactive', [SINCE]: now } });
+    if (isOn && confirmed?.role) await tx.organization_memberships.updateMany({ where: { ...there, cached_at: { lte: new Date(confirmed.at - CLOCKS_DIFFER_MS) } }, data: { workos_role: confirmed.role, cached_at: confirmed.at, [SINCE]: now } });
     let moved = {};
     // Also when it is only the account that comes on: it can have gone off a moment ago
     if (isOn || (data.isActive && !person.isActive)) {
@@ -209,17 +216,20 @@ export function changePerson(db, userId, organizationId, { isOn, change = () => 
     const user = await tx.user.update({ where: { id: userId }, data: written, include });
     const after = await tx.organization_memberships.findFirst(isMember);
 
-    const putBack = () => db.$transaction(async (later) => {
-      await holdOrganization(later, organizationId);
-      const organization = await later.organizations.findUnique({ where: { id: organizationId }, select: { status: true, deletedAt: true } });
-      if (!organization || isOff(organization)) return false;
-      const { count } = await later.user.updateMany({ where: { id: userId, [SINCE]: user[SINCE] }, data: fieldsOf(person, written) });
-      if (!count) return false;
-      if (!membership) return true;
-      const back = await later.organization_memberships.updateMany({ where: { id: membership.id, [SINCE]: after[SINCE] }, data: { status: membership.status } });
-      if (!back.count) throw new ChangedSince();
-      return true;
-    }).catch((error) => { if (error instanceof ChangedSince) return false; throw error; });
+    const putBack = async () => {
+      const backAt = await onDatabaseClock(db);
+      return db.$transaction(async (later) => {
+        await holdOrganization(later, organizationId);
+        const organization = await later.organizations.findUnique({ where: { id: organizationId }, select: { status: true, deletedAt: true } });
+        if (!organization || isOff(organization)) return false;
+        const { count } = await later.user.updateMany({ where: { id: userId, [SINCE]: user[SINCE] }, data: fieldsOf(person, written) });
+        if (!count) return false;
+        if (!membership) return true;
+        const back = await later.organization_memberships.updateMany({ where: { id: membership.id, [SINCE]: after[SINCE] }, data: { status: membership.status, [SINCE]: backAt } });
+        if (!back.count) throw new ChangedSince();
+        return true;
+      }).catch((error) => { if (error instanceof ChangedSince) return false; throw error; });
+    };
     return { user, putBack };
   });
 }
@@ -230,23 +240,38 @@ class ChangedSince extends Error {}
 /**
  * Gives one of the organization's people a role that may do less. As in changePerson it counts at once, before the
  * sign-in service is asked, and `putBack` undoes it.
- * @returns {Promise<{putBack: () => Promise<boolean>}|null>} Null when it would leave the organization without an admin
+ *
+ * Call `confirm` after the service was asked: somebody can have given them another role meanwhile, and the service can
+ * have carried out this one last. The lower of the two counts then, so our row never says more than the service.
+ * @returns {Promise<{putBack: () => Promise<boolean>, confirm: () => Promise<void>}|null>} Null when it would leave the organization without an admin
  *   who is on. `putBack` does nothing, and says false, when the membership was changed since
  */
-export function lowerRoleOf(db, userId, organizationId, role) {
-  const isMember = { where: { userId, organizationId }, select: { id: true, workos_role: true, [SINCE]: true } };
+export async function lowerRoleOf(db, userId, organizationId, role) {
+  const isMember = { where: { userId, organizationId }, select: { id: true, workos_role: true, cached_at: true, [SINCE]: true } };
+  const now = await onDatabaseClock(db);
   return db.$transaction(async (tx) => {
     await holdOrganization(tx, organizationId);
     const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true, organization_memberships: MEMBERSHIPS } });
     if (await isLastAdmin(tx, person, organizationId)) return null;
     const before = await tx.organization_memberships.findFirst(isMember);
-    if (!before) return { putBack: async () => true };
-    await tx.organization_memberships.updateMany({ where: { id: before.id }, data: { workos_role: role, cached_at: new Date() } });
+    if (!before) return { putBack: async () => true, confirm: async () => {} };
+    await tx.organization_memberships.updateMany({ where: { id: before.id }, data: { workos_role: role, cached_at: now, [SINCE]: now } });
     const after = await tx.organization_memberships.findFirst(isMember);
     const putBack = async () => (await db.organization_memberships.updateMany({
       where: { id: before.id, [SINCE]: after?.[SINCE] },
-      data: { workos_role: before.workos_role }
+      data: { workos_role: before.workos_role, cached_at: before.cached_at, [SINCE]: await onDatabaseClock(db) } // as old as it was, so it gives no more than before
     })).count > 0;
-    return { putBack };
+    const confirm = async () => {
+      const later = await onDatabaseClock(db);
+      await db.$transaction(async (tx) => {
+        // Written first, so that the row is held, and also when the role stays: who read it before writes nothing then
+        await tx.organization_memberships.updateMany({ where: { id: before.id }, data: { cached_at: later, [SINCE]: later } });
+        const current = await tx.organization_memberships.findFirst(isMember);
+        if (current && lowerRole(current.workos_role, role) !== current.workos_role) {
+          await tx.organization_memberships.updateMany({ where: { id: current.id }, data: { workos_role: role, [SINCE]: later } });
+        }
+      });
+    };
+    return { putBack, confirm };
   });
 }

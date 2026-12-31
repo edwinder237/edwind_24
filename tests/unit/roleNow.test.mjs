@@ -21,6 +21,7 @@ register(`data:text/javascript,${encodeURIComponent(`export const resolve = (spe
 for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'WORKOS_COOKIE_PASSWORD', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up-for-this-test-'.repeat(3);
 let service; // the memberships that the sign-in service knows
 let putAnswer; // instead of the next change of a role
+let lookAnswer; // instead of the next look at one membership
 let meanwhile; // what happens while its next answer about somebody's memberships is under way
 globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
   const { pathname, searchParams } = new URL(String(request?.url ?? request));
@@ -34,6 +35,11 @@ globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
     const one = service.find((membership) => membership.id === id);
     one.role = { slug: JSON.parse(body).role_slug };
     return Response.json(one);
+  }
+  if (id && method === 'GET') {
+    if (lookAnswer) return lookAnswer();
+    const one = service.find((membership) => membership.id === id);
+    return one ? Response.json(one) : Response.json({ message: 'gone' }, { status: 404 });
   }
   if (/\/users\/[^/]+$/.test(pathname)) return Response.json({ object: 'user', id: pathname.split('/').at(-1), email: 'sam@two.test', email_verified: true });
   if (!pathname.endsWith('/organization_memberships')) throw new Error(`no test reaches the network: ${pathname}`);
@@ -61,7 +67,7 @@ const { default: changeRole } = await import('../../src/pages/api/admin/users/[i
 const SAM = 'user_SAMSINTHETESTS';
 const LONG_AGO = new Date(0);
 const membership = (userId, workosId, organizationId, slug) => ({ object: 'organization_membership', id: `m-${userId}-${organizationId}`, user_id: workosId, organization_id: store.tables.organizations.find(({ id }) => id === organizationId).workos_org_id, status: 'active', role: { slug } });
-const row = (userId, organizationId, role) => ({ id: `row-${userId}-${organizationId}`, userId, organizationId, workos_membership_id: `m-${userId}-${organizationId}`, workos_role: role, status: 'active', updatedAt: LONG_AGO });
+const row = (userId, organizationId, role) => ({ id: `row-${userId}-${organizationId}`, userId, organizationId, workos_membership_id: `m-${userId}-${organizationId}`, workos_role: role, status: 'active', cached_at: LONG_AGO, updatedAt: LONG_AGO });
 const rowOf = (userId, organizationId = 'own-org') => store.tables.organization_memberships.find((one) => one.userId === userId && one.organizationId === organizationId);
 
 /** Sam with this role at the service, and Ada, who is an admin. `ours`: the role in Sam's row, if there is one */
@@ -76,9 +82,11 @@ async function people(role, ours) {
 }
 const nothingKept = () => { invalidateSubscriptionCache('own-org'); return Promise.all([SAM, 'user_ADA'].map((id) => invalidateClaimsCache(id))); };
 
+const selections = new Map(); // making one takes a while
+const selecting = (organizationId) => selections.get(organizationId) ?? selections.set(organizationId, encodeURIComponent(encrypt({ organizationId }))).get(organizationId);
 async function call(handler, id, { method = 'GET', body = {}, query = {}, selected = 'own-org', session = {} } = {}) {
   const res = makeRes();
-  const cookie = [`${SESSION_COOKIE_NAME}=${createSessionToken({ userId: id, sessionId: 'made-up', ...session })}`, 'csrf-token=made-up', `edwind_current_org=${encodeURIComponent(encrypt({ organizationId: selected }))}`].join('; ');
+  const cookie = [`${SESSION_COOKIE_NAME}=${createSessionToken({ userId: id, sessionId: 'made-up', ...session })}`, 'csrf-token=made-up', `edwind_current_org=${selecting(selected)}`].join('; ');
   await handler({ method, url: '/', query, body, headers: { cookie, 'x-csrf-token': 'made-up' } }, res);
   const set = [res.getHeader?.('Set-Cookie') ?? []].flat();
   return { status: res.statusCode, code: res.body?.code, body: res.body, isSignedOut: set.some((one) => one.startsWith(`${SESSION_COOKIE_NAME}=;`)) };
@@ -142,9 +150,10 @@ test('a role that may do less: the organization is held before anything is read,
   await people('admin', 'admin');
   const transactions = stepsOfTransactions(store.db);
   assert.equal((await call(changeRole, 'user_ADA', { method: 'PUT', query: { id: 'sam' }, body: { role: 'member' } })).status, 200);
-  const [[first, ...rest], ...others] = transactions.filter((steps) => steps.some(([what]) => what === 'organization_memberships.updateMany'));
+  const [[first, ...rest], [held, ...after], ...others] = transactions.filter((steps) => steps.some(([what]) => what === 'organization_memberships.updateMany'));
   assert.deepEqual(first, ['organizations.updateMany', { where: { id: 'own-org' }, data: { id: 'own-org' } }]);
   assert.ok(rest.length > 2);
+  assert.deepEqual([held[0], after[0][0]], ['organization_memberships.updateMany', 'organization_memberships.findFirst'], 'afterwards the row is held before it is read');
   assert.deepEqual([others, rowOf('sam').workos_role], [[], 'member']);
 });
 
@@ -637,15 +646,16 @@ test('whoever is invited again right after that gets in at once', async () => {
 
 test('a membership that ended is noted for a minute', async () => {
   const { wasEnded, withEnded } = await import('../../src/lib/auth/endedMemberships.js');
-  const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+  const now = new Date();
+  const ago = (seconds) => new Date(now - seconds * 1000).toISOString();
   const info = { bio: 'b', endedMemberships: { old: ago(61), recent: ago(50) } };
-  assert.deepEqual(['old', 'recent', 'other'].map((id) => wasEnded(info, id)), [false, true, false]);
-  for (const none of [null, undefined, {}, { endedMemberships: null }]) assert.equal(wasEnded(none, 'old'), false);
-  const next = withEnded(info, ['new']);
+  assert.deepEqual(['old', 'recent', 'other'].map((id) => wasEnded(info, id, now)), [false, true, false]);
+  for (const none of [null, undefined, {}, { endedMemberships: null }]) assert.equal(wasEnded(none, 'old', now), false);
+  const next = withEnded(info, ['new'], now);
   assert.deepEqual([next.bio, Object.keys(next.endedMemberships)], ['b', ['recent', 'new']]);
   assert.equal(next.endedMemberships.recent, info.endedMemberships.recent);
-  assert.equal(wasEnded(next, 'new'), true);
-  assert.deepEqual(Object.keys(withEnded(null, ['new']).endedMemberships), ['new']);
+  assert.equal(wasEnded(next, 'new', now), true);
+  assert.deepEqual(Object.keys(withEnded(null, ['new'], now).endedMemberships), ['new']);
 });
 
 test('what a session was started with counts for that role only, and never for a request', async () => {
@@ -690,4 +700,370 @@ test('nobody\'s memberships are asked for in pages of 10', async () => {
     }
   }
   assert.ok(calls >= 5, `${calls} calls`);
+});
+
+// Our own row says more than what this server remembers. Time stands still here, unless a test moves it
+
+const { rebuildClaimsFromWorkOS, syncMembershipsToDatabase } = await import('../../src/lib/auth/claimsBuilder.js');
+const { WorkOS } = await import('@workos-inc/node');
+const { default: listSubOrganizations } = await import('../../src/pages/api/organization/list-organizations.js');
+const SECONDS = 1000;
+const MINUTES = 60 * SECONDS;
+const NEXT_LOOK_UP = 16 * MINUTES;
+const atService = () => service.find((one) => one.id === 'm-sam-own-org');
+const give = (role, id = 'sam') => call(changeRole, 'user_ADA', { method: 'PUT', query: { id }, body: { role } });
+/** Another server asks the sign-in service. What this one remembers stays */
+const onAnotherServer = () => rebuildClaimsFromWorkOS(SAM, new WorkOS());
+
+/** Sam was here a moment ago with this role, so it is remembered. @returns {(ms: number) => void} Lets time go by */
+async function remembered(t, role, ours = role) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  await people(role, ours);
+  assert.equal(await opensAdmin(), role === 'admin' ? 200 : 403);
+  return (ms) => t.mock.timers.tick(ms);
+}
+
+test('a role that is given on the page for it counts at the next request, with all that comes with it', async (t) => {
+  const wait = await remembered(t, 'member');
+  const places = async () => (await call(listSubOrganizations, SAM)).body.subOrganizations.map(({ id }) => id).sort();
+  assert.deepEqual(await places(), [1001]);
+  wait(5 * SECONDS);
+  assert.equal((await give('admin')).status, 200);
+  assert.equal(await opensAdmin(), 200);
+  const { role, isAdmin, permissions } = (await call(whoAmI, SAM)).body;
+  assert.deepEqual([role, isAdmin, permissions], ['admin', true, ['*:*']]);
+  assert.deepEqual(await places(), [1001, 1002]);
+  assert.equal((await give('member')).status, 200);
+  assert.equal(await opensAdmin(), 403, 'and taken away again');
+  assert.deepEqual(await places(), [1001]);
+});
+
+test('the list of sub-organizations is read when it is asked for', async (t) => {
+  await remembered(t, 'admin');
+  store.tables.sub_organizations.push({ ...store.tables.sub_organizations.find(({ id }) => id === 1001), id: 1003, title: 'New' });
+  const { body } = await call(listSubOrganizations, SAM);
+  assert.deepEqual(body.subOrganizations.map(({ id }) => id).sort(), [1001, 1002, 1003]);
+});
+
+test('two servers that asked at different times: the later answer counts, up and down', async (t) => {
+  const wait = await remembered(t, 'member');
+  wait(1 * MINUTES);
+  atService().role = { slug: 'admin' };
+  assert.equal(await opensAdmin(), 403, 'nobody has asked since');
+  await onAnotherServer();
+  assert.equal(await opensAdmin(), 200);
+  wait(2 * MINUTES);
+  atService().role = { slug: 'member' };
+  await onAnotherServer();
+  assert.equal(await opensAdmin(), 403);
+
+  // This one asked last. An answer that another server got before that gives nothing more
+  wait(2 * MINUTES);
+  const [askedAt, answer] = [Date.now(), [{ id: 'm-sam-own-org', organizationId: atService().organization_id, status: 'active', role: { slug: 'admin' } }]];
+  wait(10 * SECONDS);
+  await nothingKept();
+  assert.equal(await opensAdmin(), 403);
+  await syncMembershipsToDatabase(SAM, answer, askedAt);
+  assert.deepEqual([rowOf('sam').workos_role, rowOf('sam').cached_at.getTime()], ['admin', askedAt], 'a row says when the service was asked');
+  assert.equal(await opensAdmin(), 403);
+  withoutRow();
+  await syncMembershipsToDatabase(SAM, answer, askedAt);
+  assert.equal(rowOf('sam').cached_at.getTime(), askedAt, 'a new row too');
+});
+
+test('the clocks of two servers can differ a little: then the lower role counts, until the next look-up', async (t) => {
+  for (const [seconds, answer] of [[1, 403], [3, 200]]) {
+    const wait = await remembered(t, 'member');
+    wait(seconds * SECONDS);
+    await give('admin');
+    assert.equal(await opensAdmin(), answer, `${seconds} seconds`);
+    wait(NEXT_LOOK_UP);
+    assert.equal(await opensAdmin(), 200);
+    t.mock.timers.reset();
+  }
+});
+
+test('a role that is changed while the service is being asked counts too', async (t) => {
+  const { default: refreshUser } = await import('../../src/pages/api/auth/refresh-user.js');
+  for (const [route, method] of [[forAdmins, 'GET'], [refreshUser, 'POST']]) {
+    const wait = await remembered(t, 'member');
+    if (route === forAdmins) await nothingKept(); // the other one always asks, itself
+    let answered;
+    meanwhile = async () => { wait(3 * SECONDS); answered = await give('admin'); atService().role = { slug: 'admin' }; };
+    await call(route, SAM, { method });
+    assert.deepEqual([meanwhile, answered.status], [null, 200]);
+    if (route === refreshUser) wait(1 * MINUTES + SECONDS); // until then the older answer is remembered
+    assert.equal(await opensAdmin(), 200);
+    t.mock.timers.reset();
+  }
+});
+
+test('signing in passes on when the service was asked', () => {
+  const source = readFileSync(new URL('../../src/pages/callback.js', import.meta.url), 'utf8');
+  assert.match(source, /const fetchMemberships = async \(\) => \{\s+askedAt = Date\.now\(\);/);
+  assert.match(source, /buildAndCacheClaims\(user\.id, memberships, askedAt\)/);
+});
+
+test('a row that is newer counts for no longer than the next look-up', async (t) => {
+  const wait = await remembered(t, 'member');
+  wait(5 * SECONDS);
+  await give('admin');
+  assert.equal(await opensAdmin(), 200);
+  atService().role = { slug: 'member' }; // at the sign-in service itself
+  wait(NEXT_LOOK_UP);
+  assert.deepEqual([await opensAdmin(), rowOf('sam').workos_role], [403, 'member']);
+});
+
+test('the role of the platform\'s owner is never taken from a row, however new it is', async (t) => {
+  for (const role of ['member', 'admin']) {
+    const wait = await remembered(t, role);
+    store.tables.subscriptions = [{ id: 'unpaid', organizationId: 'own-org', planId: 'essential', status: 'suspended' }];
+    wait(5 * SECONDS);
+    for (const owner of ['owner', ' Owner ']) {
+      Object.assign(rowOf('sam'), { workos_role: owner, cached_at: new Date() });
+      assert.equal((await call(forAdmins, SAM)).code, 'SUBSCRIPTION_INACTIVE');
+      store.tables.organization_memberships.push({ ...row('sam', 'foreign-org', owner), cached_at: new Date() });
+      assert.equal(await opensAdmin({ selected: 'foreign-org' }), 403);
+      store.tables.organization_memberships.pop();
+    }
+    t.mock.timers.reset();
+  }
+});
+
+test('a membership that came since the last look-up counts, but not every row does', async (t) => {
+  const wait = await remembered(t, 'admin');
+  wait(5 * SECONDS);
+  const there = store.tables.organizations.find(({ id }) => id === 'foreign-org');
+  const add = (more) => store.tables.organization_memberships.push({ ...row('sam', 'foreign-org', 'admin'), cached_at: new Date(), updatedAt: new Date(), ...more });
+  for (const [name, change, answer] of [
+    ['a new one', () => add(), 200],
+    ['one with a role that may do less', () => add({ workos_role: 'member' }), 403],
+    ['an old one', () => add({ cached_at: LONG_AGO }), 403],
+    ['one that is off', () => add({ status: 'inactive' }), 403],
+    ['of somebody else', () => add({ userId: 'ada' }), 403],
+    ['in an organization that is off', () => { add(); there.status = 'inactive'; }, 403],
+    ['in one that is deleted', () => { add(); there.deletedAt = new Date(); }, 403],
+    ['in one that is being deleted', () => { add(); there.info = { deletionStartedAt: new Date().toISOString() }; }, 403],
+  ]) {
+    const [rows, before] = [store.tables.organization_memberships.length, { ...there }];
+    change();
+    assert.equal(await opensAdmin({ selected: 'foreign-org' }), answer, name);
+    assert.equal(await opensAdmin(), 200, `${name}: the first organization goes on`);
+    store.tables.organization_memberships.length = rows;
+    for (const name of Object.keys(there)) delete there[name];
+    Object.assign(there, before);
+  }
+  add();
+  assert.equal(await opensAdmin({ selected: 'foreign-org' }), 200);
+  store.tables.organization_memberships.pop();
+  assert.equal(await opensAdmin({ selected: 'foreign-org' }), 403, 'and a row that is gone gives nothing');
+});
+
+test('somebody whose role was given a moment ago and who is taken out: that counts at once', async (t) => {
+  const wait = await remembered(t, 'member');
+  wait(5 * SECONDS);
+  await give('admin');
+  assert.equal(await opensAdmin(), 200);
+  service = service.filter((one) => one !== atService());
+  withoutRow();
+  assert.deepEqual(await answerOf(forAdmins, SAM), [403, 'ORGANIZATION_ACCESS_DENIED', false]);
+});
+
+test('a row that changes in another way gives no older role', async (t) => {
+  const wait = await remembered(t, 'member', 'member');
+  wait(5 * SECONDS);
+  Object.assign(rowOf('sam'), { workos_role: 'admin', status: 'active', updatedAt: new Date() }); // its role is from long ago
+  assert.equal(await opensAdmin(), 403);
+});
+
+test('a role that is taken away, and the service answers with an error: it is asked what is true', async (t) => {
+  const down = () => Response.json({ message: 'down' }, { status: 400 });
+  for (const [name, there, look, status, text, ours, opens] of [
+    ['it was changed', () => { atService().role = { slug: 'member' }; }, null, 200, null, 'member', 403],
+    ['it was not', () => {}, null, 500, /^The role could not be changed/, 'admin', 200],
+    ['the membership has ended there', () => { service = service.filter((one) => one !== atService()); }, null, 200, null, 'member', 403],
+    ['it has a role that may do more', () => { atService().role = { slug: 'instructor' }; }, null, 500, /^The role could not be changed/, 'admin', 200],
+    ['no answer', () => {}, down, 500, /didn't say whether/, 'member', 403],
+  ]) {
+    const wait = await remembered(t, 'admin');
+    const before = rowOf('sam').cached_at;
+    wait(5 * SECONDS);
+    putAnswer = () => { there(); return down(); };
+    lookAnswer = look;
+    const { status: answered, body } = await give('member').finally(() => { putAnswer = null; lookAnswer = null; });
+    assert.deepEqual([answered, rowOf('sam').workos_role], [status, ours], name);
+    if (text) assert.match(body.error, text);
+    if (ours === 'admin') assert.deepEqual(rowOf('sam').cached_at, before, 'as old as it was');
+    assert.equal(await opensAdmin(), opens, name);
+    t.mock.timers.reset();
+  }
+});
+
+test('a role that is given while somebody takes it away: the one that takes away counts', async (t) => {
+  const wait = await remembered(t, 'member');
+  wait(5 * SECONDS);
+  putAnswer = () => { wait(1 * SECONDS); Object.assign(rowOf('sam'), { workos_role: 'member', cached_at: new Date() }); return Response.json(atService()); };
+  assert.equal((await give('admin').finally(() => { putAnswer = null; })).status, 200);
+  assert.deepEqual([rowOf('sam').workos_role, await opensAdmin()], ['member', 403]);
+});
+
+/** Every order in which the steps of these two can happen; each one's own stay in order */
+const orders = (one, other) => (!one.length || !other.length ? [[...one, ...other]] : [
+  ...orders(one.slice(1), other).map((rest) => [one[0], ...rest]),
+  ...orders(one, other.slice(1)).map((rest) => [other[0], ...rest]),
+]);
+
+test('two people who change the same role at the same moment: our row never says more than the service, in any order', async (t) => {
+  const steps = (role) => ['asks', 'is carried out', 'gets the answer'].map((step) => [role, step]);
+  let tried = 0;
+  const reactions = ['answers', 'fails, and has done it', 'fails, and has not', 'fails, has done it, and says nothing'];
+  for (const [before, admin, member] of [['member', 0, 0], ['admin', 0, 0], ['admin', 0, 1], ['admin', 0, 2], ['admin', 0, 3], ['admin', 1, 0], ['admin', 2, 0]]) {
+    const reactionTo = { admin: reactions[admin], member: reactions[member] };
+    for (const order of orders(steps('admin'), steps('member'))) {
+      const wait = await remembered(t, before);
+      const under = {}; // the two changes, while the service is being asked
+      let arrived;
+      putAnswer = () => new Promise((answer) => { arrived(answer); });
+      if (reactionTo.member.endsWith('says nothing')) lookAnswer = () => Response.json({ message: 'down' }, { status: 400 });
+      for (const [role, step] of order) {
+        wait(3 * SECONDS);
+        if (step === 'asks') {
+          const isAsked = new Promise((resolve) => { arrived = resolve; });
+          const isDone = give(role);
+          under[role] = { answer: await isAsked, isDone };
+        } else if (step === 'is carried out') atService().role = { slug: reactionTo[role] === 'fails, and has not' ? atService().role.slug : role };
+        else {
+          under[role].answer(reactionTo[role] === 'answers' ? Response.json(atService()) : Response.json({ message: 'down' }, { status: 400 }));
+          await under[role].isDone;
+        }
+      }
+      putAnswer = lookAnswer = null;
+      const [ours, theirs] = [rowOf('sam').workos_role, atService().role.slug];
+      const text = `${before}; ${JSON.stringify(reactionTo)}; ${order.map((one) => one.join(' ')).join(', ')}: ${ours} here, ${theirs} there`;
+      assert.equal(lowerRole(theirs, ours), ours, text);
+      assert.equal(await opensAdmin(), ours === 'admin' && theirs === 'admin' ? 200 : 403, text);
+      tried += 1;
+      t.mock.timers.reset();
+    }
+  }
+  assert.equal(tried, 7 * 20);
+});
+
+test('two roles that may do less are given at the same moment: the lower one stays, whoever is the last to finish', async (t) => {
+  const { lowerRoleOf } = await import('../../src/lib/organization/organizationPeople.js');
+  for (const roles of [['instructor', 'member'], ['member', 'instructor']]) {
+    for (const finish of [[0, 1], [1, 0]]) {
+      await remembered(t, 'admin');
+      const both = [];
+      for (const role of roles) both.push(await lowerRoleOf(store.db, 'sam', 'own-org', role));
+      for (const which of finish) await both[which].confirm();
+      assert.equal(rowOf('sam').workos_role, 'member', `${roles}, ${finish}`);
+      t.mock.timers.reset();
+    }
+  }
+});
+
+test('a server whose clock is minutes away from the others: nothing old counts as new by it', async (t) => {
+  for (const [here, there] of [[0, 2 * MINUTES], [0, -2 * MINUTES], [2 * MINUTES, 0], [-2 * MINUTES, 0]]) {
+    let time; // the database's
+    const start = async (role) => { await remembered(t, role); time = Date.now(); };
+    /** From now on it is this server's clock that counts here */
+    const on = (server) => { t.mock.timers.setTime(time + server); store.clock.ahead = -server; };
+    const later = (ms, server) => { time += ms; on(server); };
+    const listed = (role) => [{ id: 'm-sam-own-org', organizationId: atService().organization_id, status: 'active', role: { slug: role } }];
+    const times = () => ['cached_at', 'updatedAt'].map((name) => rowOf('sam')[name].getTime());
+    const text = `${here / MINUTES} and ${there / MINUTES} minutes`;
+
+    // An answer from before a role was taken away, on the other server
+    await start('admin');
+    later(5 * SECONDS, there);
+    const askedAt = Date.now();
+    later(1 * SECONDS, here);
+    let first; // before the service is asked
+    putAnswer = () => { first = times(); atService().role = { slug: 'member' }; return Response.json(atService()); };
+    assert.equal((await give('member').finally(() => { putAnswer = null; })).status, 200);
+    assert.deepEqual([first, times()], [[time, time], [time, time]], text);
+    later(1 * SECONDS, there);
+    await syncMembershipsToDatabase(SAM, listed('admin'), askedAt);
+    later(0, here);
+    assert.deepEqual([rowOf('sam').workos_role, await opensAdmin()], ['member', 403], `${text}: taken away`);
+
+    // The same for a membership that is switched off, or was taken out
+    const { changePerson, leaveOrganization } = await import('../../src/lib/organization/organizationPeople.js');
+    for (const [end, left] of [[() => changePerson(store.db, 'sam', 'own-org', { isOn: false }), 'inactive'], [() => leaveOrganization(store.db, 'sam', 'own-org'), undefined]]) {
+      t.mock.timers.reset();
+      await start('member');
+      later(5 * SECONDS, there);
+      const before = Date.now();
+      later(1 * SECONDS, here);
+      await end();
+      later(1 * SECONDS, there);
+      await syncMembershipsToDatabase(SAM, listed('member'), before);
+      assert.equal(rowOf('sam')?.status, left, text);
+    }
+
+    // A role that was given on the other server, and then this one asked and heard that it is a lower one
+    t.mock.timers.reset();
+    await start('member');
+    later(5 * SECONDS, there);
+    assert.equal((await give('admin')).status, 200);
+    assert.deepEqual(times(), [time, time], text);
+    later(5 * SECONDS, here);
+    assert.equal(await opensAdmin(), 200, `${text}: given`);
+    atService().role = { slug: 'member' };
+    await invalidateClaimsCache(SAM);
+    for (const more of [0, 1, 3, 10]) {
+      later(more * MINUTES, here);
+      assert.equal(await opensAdmin(), 403, `${text}: ${more} minutes later`);
+    }
+
+    // What a look-up writes, and a role that is taken from the service when somebody is switched on
+    for (const isNew of [false, true]) {
+      if (isNew) withoutRow();
+      else Object.assign(rowOf('sam'), { workos_role: 'admin', updatedAt: LONG_AGO });
+      later(0, there);
+      const asked = Date.now();
+      later(4 * SECONDS, there);
+      await syncMembershipsToDatabase(SAM, listed('member'), asked);
+      assert.deepEqual(times(), [time - 4 * SECONDS, time], text);
+    }
+    const at = new Date(time + 1 * SECONDS); // so soon after the look-up that it isn't sure which came first
+    later(2 * SECONDS, there);
+    for (const [confirmed, role] of [[new Date(at - 4 * SECONDS), 'member'], [at, 'admin']]) {
+      await changePerson(store.db, 'sam', 'own-org', { isOn: true, confirmed: { role: 'admin', at: confirmed } });
+      assert.deepEqual([rowOf('sam').workos_role, times()[1]], [role, time], text);
+    }
+    t.mock.timers.reset();
+  }
+});
+
+test('the database is asked for its time at most once a minute, and again after a failure', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60 * MINUTES });
+  const { onDatabaseClock } = await import('../../src/lib/prisma/databaseClock.js');
+  let asked = 0;
+  const answering = (ahead) => ({ $queryRaw: async () => { asked += 1; if (ahead === null) throw new Error('down'); return [{ now: new Date(Date.now() + ahead) }]; } });
+  await assert.rejects(onDatabaseClock(answering(null)), /down/);
+  const db = answering(90 * SECONDS);
+  const times = await Promise.all([onDatabaseClock(db), onDatabaseClock(db), onDatabaseClock(db, Date.now() - SECONDS)]);
+  assert.deepEqual(times.map((time) => time - Date.now()), [90 * SECONDS, 90 * SECONDS, 89 * SECONDS]);
+  assert.equal(asked, 2);
+  t.mock.timers.tick(59 * SECONDS);
+  await onDatabaseClock(db);
+  assert.equal(asked, 2);
+  t.mock.timers.tick(2 * SECONDS);
+  assert.equal(await onDatabaseClock(answering(0)) - Date.now(), 0);
+  assert.equal(asked, 3);
+  t.mock.timers.tick(61 * SECONDS); // the next test starts anew
+});
+
+test('the refresh is for who is signed in, whatever a cookie says', async () => {
+  const { default: refreshUser } = await import('../../src/pages/api/auth/refresh-user.js');
+  await people('member', 'member');
+  const refresh = async (session) => {
+    const res = makeRes();
+    await refreshUser({ method: 'POST', url: '/', query: {}, body: {}, cookies: { workos_user_id: 'user_ADA' }, headers: { cookie: `workos_user_id=user_ADA; csrf-token=made-up${session}`, 'x-csrf-token': 'made-up' } }, res);
+    return [res.statusCode, res.body?.user?.id];
+  };
+  assert.deepEqual(await refresh(`; ${SESSION_COOKIE_NAME}=${createSessionToken({ userId: SAM, sessionId: 'made-up' })}`), [200, SAM]);
+  assert.deepEqual(await refresh(''), [401, undefined]);
 });
