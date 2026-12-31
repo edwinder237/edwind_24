@@ -96,9 +96,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
       }}>
         <Box sx={{ width: '100%', px: 0 }}>
           <Toolbar sx={{ px: 0, py: 0, minHeight: HEADER_HEIGHT, width: '100%' }}>
-            {/* Logo - Always visible */}
-            <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: 0, pl: { xs: 1, md: 2 } }}>
-              <Logo sx={{ width: 'auto', height: 35 }} />
+            {/* Logo - Always visible. On a narrow phone it gives way, so that the buttons and the menu fit */}
+            <Box sx={{ display: 'flex', alignItems: 'center', flexShrink: { xs: 1, md: 0 }, minWidth: 0, '& a': { minWidth: 0 }, pl: { xs: 1, md: 2 } }}>
+              <Logo sx={{ width: 'auto', maxWidth: '100%', height: 35 }} />
             </Box>
 
             {/* Desktop Navigation */}
@@ -257,7 +257,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
             </Box>
 
             {/* Mobile Navigation */}
-            <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', ml: 'auto', gap: 0.5, pr: 1 }}>
+            <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', ml: 'auto', gap: 0.5, pr: 1, flexShrink: 0, '& .MuiButton-root': { whiteSpace: 'nowrap' } }}>
               {/* Language Selector for Mobile */}
               <LanguageSelector variant="landing" />
 
