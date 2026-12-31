@@ -56,7 +56,7 @@ const panelColors = (mode) =>
         itemHover: 'grey.100',
         itemBorder: 'grey.300',
         greyLabelText: 'text.primary',
-        good: 'success.dark',
+        good: 'success.darker',
         fair: 'warning.darker'
       };
 
