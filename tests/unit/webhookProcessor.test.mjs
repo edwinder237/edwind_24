@@ -387,6 +387,22 @@ test('an event type that is not handled is ignored', async () => {
   assert.deepEqual(result, { outcome: 'ignored', reason: 'unhandled_event_type' });
 });
 
+// Another request changes the row while Stripe is asked, the first `changes` times
+function changingRow(changes) {
+  const { db, state } = createFakeDb({ rows: [subscriptionRow()] });
+  let asked = 0;
+  const processor = createWebhookProcessor({
+    db,
+    fetchSubscription: async () => {
+      asked += 1;
+      if (asked <= changes) state.rows[0].updatedAt = new Date(Date.UTC(2026, 2, asked));
+      return stripeSubscription({ status: 'past_due' });
+    },
+    getPlanFromPriceId: async priceId => PLANS[priceId] || null
+  });
+  return { state, asked: () => asked, run: () => processor.processEvent(event('customer.subscription.updated', { id: 'sub_x' })) };
+}
+
 test('a failing Stripe request asks for a retry', async () => {
   const outage = new Error('connection reset');
   outage.type = 'StripeConnectionError';
@@ -418,29 +434,107 @@ test('a failing database write leaves nothing half-written', async () => {
   assert.equal(state.history.length, 1);
 });
 
-test('a row that changed between read and write asks for a retry and writes nothing', async () => {
-  const { db, state } = createFakeDb({ rows: [subscriptionRow()] });
+test('a row that changed between read and write is looked at again', async () => {
+  for (const [changes, looks] of [[1, 2], [2, 3]]) {
+    const { state, asked, run } = changingRow(changes);
+    assert.equal((await run()).outcome, 'updated');
+    assert.deepEqual([asked(), state.rows[0].status, state.history.length], [looks, 'past_due', 1]);
+  }
+});
+
+test('a row that keeps changing asks for a retry after three looks and writes nothing', async () => {
+  const { state, asked, run } = changingRow(Infinity);
+  await assert.rejects(run(), error => error instanceof RetryableWebhookError && error.reason === 'row_changed_meanwhile');
+  assert.deepEqual([asked(), state.rows[0].status, state.history.length], [3, 'active', 0]);
+});
+
+// Two events at once: the first asks Stripe, its answer is held back until the second is done
+async function overlapping(rows, older, newer, types = ['customer.subscription.updated', 'customer.subscription.updated']) {
+  const { db, state } = createFakeDb({ rows });
+  let answerFirst;
+  const held = new Promise(resolve => { answerFirst = resolve; });
+  let asked = 0;
   const processor = createWebhookProcessor({
     db,
     fetchSubscription: async () => {
-      // Another request changes the row after it was read
-      state.rows[0].updatedAt = new Date('2026-03-03T00:00:00Z');
+      asked += 1;
+      if (asked > 1) return stripeSubscription(newer);
+      await held;
+      return stripeSubscription(older);
+    },
+    getPlanFromPriceId: async priceId => PLANS[priceId] || null
+  });
+  const [firstType, secondType] = types;
+  const first = processor.processEvent(event(firstType, { id: 'sub_x' }));
+  await processor.processEvent(event(secondType, { id: 'sub_x' }));
+  answerFirst();
+  await first;
+  return state;
+}
+
+test('an older answer from Stripe that arrives late does not replace a newer one', async () => {
+  const state = await overlapping([subscriptionRow()], { status: 'past_due' }, { status: 'active', cancel_at: 1769904000 });
+
+  assert.equal(state.rows[0].status, 'active');
+  assert.equal(state.rows[0].cancelAt.getTime(), 1769904000 * 1000);
+  assert.equal(state.history.length, 0);
+});
+
+test('a subscription that ended is not attached again by an older answer', async () => {
+  const holding = await overlapping([subscriptionRow()], { status: 'past_due' }, { status: 'canceled' });
+  assert.deepEqual([holding.rows[0].status, holding.rows[0].stripeSubscriptionId], ['canceled', null]);
+  assert.equal(holding.history.length, 1);
+
+  // Nor when the row held none yet: Stripe is asked again once the row is known
+  const { db, state } = createFakeDb({ rows: [subscriptionRow({ status: 'canceled', stripeSubscriptionId: null })] });
+  const answers = [stripeSubscription(), stripeSubscription({ status: 'canceled' })];
+  const processor = createWebhookProcessor({ db, fetchSubscription: async () => answers.shift(), getPlanFromPriceId: async () => PLANS.price_pro });
+  assert.deepEqual(await processor.processEvent(event('customer.subscription.updated', { id: 'sub_x' })), { outcome: 'ignored', reason: 'subscription_not_live' });
+  assert.deepEqual([state.rows[0].status, state.rows[0].stripeSubscriptionId, state.history.length], ['canceled', null, 0]);
+});
+
+test('the events of one checkout, all at once, attach the subscription once', async () => {
+  const { processor, state } = setup({
+    rows: [subscriptionRow({ status: 'canceled', stripeSubscriptionId: null })],
+    stripe: { sub_x: stripeSubscription() }
+  });
+
+  const results = await Promise.all([
+    processor.processEvent(event('checkout.session.completed', { id: 'cs_1', subscription: 'sub_x' })),
+    processor.processEvent(event('customer.subscription.created', { id: 'sub_x' })),
+    processor.processEvent(event('customer.subscription.updated', { id: 'sub_x' }))
+  ]);
+
+  assert.deepEqual(results.map(({ outcome }) => outcome).sort(), ['unchanged', 'unchanged', 'updated']);
+  assert.deepEqual([state.rows[0].status, state.rows[0].stripeSubscriptionId], ['active', 'sub_x']);
+  assert.equal(state.history.length, 1);
+});
+
+test('the same trial reminder twice at once writes one entry', async () => {
+  const { processor, state } = setup({
+    rows: [subscriptionRow({ status: 'trialing', trialStart: new Date(1767225600 * 1000), trialEnd: new Date(1768435200 * 1000) })],
+    stripe: { sub_x: stripeSubscription({ status: 'trialing', trial_start: 1767225600, trial_end: 1768435200 }) }
+  });
+  const reminder = event('customer.subscription.trial_will_end', { id: 'sub_x' });
+
+  await Promise.all([processor.processEvent(reminder), processor.processEvent(reminder)]);
+
+  assert.deepEqual(state.history.map(({ eventType }) => eventType), ['trial_ending']);
+});
+
+test('a subscription that another event attached while Stripe was asked is still brought in line', async () => {
+  const { db, state } = createFakeDb({ rows: [subscriptionRow({ status: 'canceled', stripeSubscriptionId: null })] });
+  let asked = 0;
+  const processor = createWebhookProcessor({
+    db,
+    fetchSubscription: async () => {
+      asked += 1;
+      if (asked === 1) await db.subscriptions.updateMany({ where: { id: 1 }, data: { status: 'active', stripeSubscriptionId: 'sub_x' } });
       return stripeSubscription({ status: 'past_due' });
     },
     getPlanFromPriceId: async priceId => PLANS[priceId] || null
   });
 
-  // The row is read before Stripe is asked only on the next call, so prime the order explicitly
-  const original = db.subscriptions.findFirst;
-  db.subscriptions.findFirst = async args => {
-    const row = await original(args);
-    return row ? { ...row, updatedAt: new Date('2026-01-01T00:00:00Z') } : row;
-  };
-
-  await assert.rejects(
-    processor.processEvent(event('customer.subscription.updated', { id: 'sub_x' })),
-    error => error instanceof RetryableWebhookError && error.reason === 'row_changed_meanwhile'
-  );
-  assert.equal(state.rows[0].status, 'active');
-  assert.equal(state.history.length, 0);
+  assert.equal((await processor.processEvent(event('customer.subscription.updated', { id: 'sub_x' }))).outcome, 'updated');
+  assert.deepEqual([state.rows[0].status, state.rows[0].stripeSubscriptionId], ['past_due', 'sub_x']);
 });

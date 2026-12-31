@@ -376,3 +376,17 @@ test('the takeover itself refuses a suspended organization, also on its own cust
   await button(s);
   assert.deepEqual(holds(s), ['cus_1', 'sub_x', 'suspended']);
 });
+
+test('the takeover looks at the subscription again: what changed since the list was read stops it', async () => {
+  for (const [now, reason] of [
+    [paidElsewhere({ status: 'canceled' }), 'subscription_not_live'],
+    [paidElsewhere({ status: 'unpaid' }), 'subscription_not_live'],
+    [paidElsewhere({ metadata: { organizationId: 'org-2' } }), 'names_another_organization'],
+    [undefined, 'subscription_not_found_in_stripe']
+  ]) {
+    const s = setup({ rows: [subscriptionRow({ ...DETACHED, status: 'canceled' })], stripe: { sub_paid: now } });
+    const before = structuredClone(s.state);
+    assert.deepEqual(await s.processor.takeOver(CALLER, 'sub_paid', s.row()), { outcome: 'ignored', reason });
+    assert.deepEqual(s.state, before);
+  }
+});

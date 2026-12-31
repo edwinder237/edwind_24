@@ -8,6 +8,7 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
     failNextWrite: null
   };
   let tick = 0;
+  let lastTransaction = Promise.resolve();
 
   const matches = (record, where) =>
     Object.entries(where).every(([key, value]) => {
@@ -38,11 +39,14 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
           state.failNextWrite = null;
           throw error;
         }
+        // As Prisma does: a write without a value touches no row and answers 0, and updatedAt moves
+        // by itself only when the write doesn't set it
+        const values = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+        if (Object.keys(values).length === 0) return { count: 0 };
         const targets = state.rows.filter(row => matches(row, where));
         for (const row of targets) {
-          Object.assign(row, data);
           tick += 1;
-          row.updatedAt = new Date(Date.UTC(2026, 0, 2) + tick * 1000);
+          Object.assign(row, { updatedAt: new Date(Date.UTC(2026, 0, 2) + tick * 1000) }, values);
         }
         return { count: targets.length };
       }
@@ -59,21 +63,27 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
         return data;
       }
     },
-    // Runs the callback against a copy and keeps the result only if it succeeds
-    $transaction: async callback => {
-      const snapshot = {
-        rows: state.rows.map(row => ({ ...row })),
-        history: state.history.map(entry => ({ ...entry }))
-      };
-      try {
-        return await callback(api);
-      } catch (error) {
-        state.rows = snapshot.rows;
-        state.history = snapshot.history;
-        throw error;
-      }
+    // Keeps the result only if the callback succeeds. One at a time, as two that write the same row are
+    $transaction: callback => {
+      const run = lastTransaction.then(() => transaction(callback));
+      lastTransaction = run.catch(() => {});
+      return run;
     }
   };
+
+  async function transaction(callback) {
+    const snapshot = {
+      rows: state.rows.map(row => ({ ...row })),
+      history: state.history.map(entry => ({ ...entry }))
+    };
+    try {
+      return await callback(api);
+    } catch (error) {
+      state.rows = snapshot.rows;
+      state.history = snapshot.history;
+      throw error;
+    }
+  }
 
   return { db: api, state };
 }

@@ -4,7 +4,9 @@
  * Every handled event leads to the same step: read the subscription from
  * Stripe as it is now and bring the organization's row in line with it. The
  * copy inside the event is never written, so a repeated, retried or late
- * event ends in the same state as a single on-time one.
+ * event ends in the same state as a single on-time one. The row is read before
+ * Stripe is asked, and written only while it is still that row, so of events
+ * that arrive together an older answer never replaces a newer one.
  *
  * "Sync from Stripe", the return from a checkout and the check on page load use
  * the same step (see organizationSync.js), so they follow the same rules.
@@ -32,6 +34,22 @@ export class RetryableWebhookError extends Error {
     this.name = 'RetryableWebhookError';
     this.reason = reason;
     this.code = code || null;
+  }
+}
+
+const ATTEMPTS = 3;
+
+/** Another event, the return from a checkout or a click wrote the row between our read and our write. */
+const wasOvertaken = error => error?.reason === 'row_changed_meanwhile' || error?.code === 'P2002';
+
+/** Looks again when overtaken: events, and the return from a checkout, often arrive together. */
+export async function retryWhenOvertaken(run) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt === ATTEMPTS || !wasOvertaken(error)) throw error;
+    }
   }
 }
 
@@ -176,30 +194,18 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
   }
 
   /**
-   * The row this subscription may change, or the reason there is none.
+   * Why a row that does not hold this subscription may not take it, or null.
    * A subscription only ever changes the row that holds it. An organization
    * named in metadata is used only to attach a live subscription to a row
-   * that holds none and belongs to the same Stripe customer. The organization
-   * is read from the subscription Stripe returned; the checkout session's own
-   * metadata is only a fallback.
+   * that holds none and belongs to the same Stripe customer.
    */
-  async function findRow(subscription, organizationIdFallback) {
-    const held = await db.subscriptions.findFirst({ where: { stripeSubscriptionId: subscription.id } });
-    if (held) return { row: held };
-
-    const organizationId = subscription.metadata?.organizationId || organizationIdFallback;
-    if (!organizationId) return { reason: 'no_matching_row' };
-
-    const candidate = await db.subscriptions.findUnique({ where: { organizationId } });
-    if (!candidate) return { reason: 'no_matching_row' };
-    if (candidate.stripeSubscriptionId) return { reason: 'row_holds_another_subscription' };
-    if (!candidate.stripeCustomerId || candidate.stripeCustomerId !== stripeId(subscription.customer)) {
-      return { reason: 'customer_mismatch' };
-    }
-    if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
-      return { reason: 'subscription_not_live' };
-    }
-    return { row: candidate };
+  function attachRefusal(row, subscription) {
+    if (!row) return 'no_matching_row';
+    if (row.stripeSubscriptionId === subscription.id) return null; // attached since we looked
+    if (row.stripeSubscriptionId) return 'row_holds_another_subscription';
+    if (!row.stripeCustomerId || row.stripeCustomerId !== stripeId(subscription.customer)) return 'customer_mismatch';
+    if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) return 'subscription_not_live';
+    return null;
   }
 
   // Who and what a history entry names: the webhook's event, or the person or step that asked
@@ -216,16 +222,17 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     const data = {};
     for (const key of changedFields) data[key] = next[key];
 
+    // An entry that comes without a change still marks the row, so that two at once don't both write it
+    if (changedFields.length === 0) data.updatedAt = clock();
+
     await db.$transaction(async tx => {
-      if (changedFields.length > 0) {
-        // Only write if the row is still the one that was read
-        const result = await tx.subscriptions.updateMany({
-          where: { id: row.id, updatedAt: row.updatedAt },
-          data
-        });
-        if (result.count !== 1) {
-          throw new RetryableWebhookError('row_changed_meanwhile');
-        }
+      // Only write if the row is still the one that was read
+      const result = await tx.subscriptions.updateMany({
+        where: { id: row.id, updatedAt: row.updatedAt },
+        data
+      });
+      if (result.count !== 1) {
+        throw new RetryableWebhookError('row_changed_meanwhile');
       }
       if (history) {
         await tx.subscription_history.create({
@@ -244,20 +251,32 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
   }
 
   /**
-   * Brings the row of one subscription in line with Stripe.
+   * Brings the row of one subscription in line with Stripe. The row first, then
+   * Stripe: a change after our read shows up as a changed row when we write.
    *
    * @param {Object} event - A Stripe event, or `{ type, changedBy, changedByRole }` for another caller
    * @param {string} subscriptionId
-   * @param {string|null} [organizationIdFallback] - See findRow
+   * @param {string|null} [organizationIdFallback] - From the checkout session, used only when the
+   *   subscription at Stripe names no organization
    * @returns {Promise<{ outcome: string, reason?: string, note?: string, periodMissing?: boolean }>}
    */
   async function syncSubscription(event, subscriptionId, organizationIdFallback) {
+    const held = await db.subscriptions.findFirst({ where: { stripeSubscriptionId: subscriptionId } });
     const subscription = await currentSubscription(subscriptionId);
     if (!subscription) return ignored('subscription_not_found_in_stripe');
+    if (held) return bringInLine(event, held, subscription);
 
-    const found = await findRow(subscription, organizationIdFallback);
-    if (!found.row) return ignored(found.reason);
-    return bringInLine(event, found.row, subscription);
+    const organizationId = subscription.metadata?.organizationId || organizationIdFallback;
+    const row = organizationId ? await db.subscriptions.findUnique({ where: { organizationId } }) : null;
+    const refusal = attachRefusal(row, subscription);
+    if (refusal) return ignored(refusal);
+
+    // Only Stripe's answer told us which row, so that answer is older than the row: ask again
+    const latest = await currentSubscription(subscriptionId);
+    if (!latest) return ignored('subscription_not_found_in_stripe');
+    const refusalNow = attachRefusal(row, latest);
+    if (refusalNow) return ignored(refusalNow);
+    return bringInLine(event, row, latest);
   }
 
   /** Writes the row as the subscription is now; `takenOver` holds what else changes with it. */
@@ -366,7 +385,7 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     return bringInLine(event, row, subscription, { stripeCustomerId });
   }
 
-  async function processEvent(event) {
+  async function processOnce(event) {
     const object = event?.data?.object;
     const type = event?.type;
 
@@ -390,6 +409,9 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
 
     return ignored('unhandled_event_type');
   }
+
+  /** Overtaken more than twice, it fails, and Stripe sends the event again. */
+  const processEvent = event => retryWhenOvertaken(() => processOnce(event));
 
   return { processEvent, syncSubscription, createRow, takeOver };
 }
