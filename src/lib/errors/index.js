@@ -166,6 +166,18 @@ export class AccountInactiveError extends UnauthorizedError {
 }
 
 /**
+ * How a failure is logged. This file is also loaded in the browser, so it
+ * holds no server code: the route wrapper (createHandler) registers the
+ * server's logger, which logs only the facts of an error (errorLog.js).
+ * Until then, only the kind of error is logged, never its message.
+ */
+let logFailure = (label, error) => console.error(label, { kind: error?.constructor?.name || typeof error });
+
+export function setFailureLogger(logger) {
+  if (typeof logger === 'function') logFailure = logger;
+}
+
+/**
  * Error Handler Middleware
  * Converts errors to consistent API responses
  */
@@ -176,7 +188,7 @@ export function errorHandler(error, req, res) {
   }
 
   // Handle Prisma errors
-  if (error.code === 'P2025') {
+  if (error?.code === 'P2025') {
     // Record not found
     return res.status(404).json({
       error: 'Resource not found',
@@ -184,9 +196,9 @@ export function errorHandler(error, req, res) {
     });
   }
 
-  if (error.code?.startsWith('P')) {
-    // Other Prisma errors
-    console.error('Prisma error:', error);
+  if (typeof error?.code === 'string' && error.code.startsWith('P')) {
+    // Other Prisma errors: names and codes only, never the values in the message
+    logFailure('Database error', error, req);
     return res.status(500).json({
       error: 'Database error',
       code: 'DATABASE_ERROR'
@@ -194,7 +206,7 @@ export function errorHandler(error, req, res) {
   }
 
   // Handle unexpected errors
-  console.error('Unexpected error:', error);
+  logFailure('Unexpected error', error, req);
   return res.status(500).json({
     error: 'Internal server error',
     code: 'INTERNAL_ERROR'
@@ -274,6 +286,7 @@ export default {
   AdminRequiredError,
   AccountInactiveError,
   errorHandler,
+  setFailureLogger,
   asyncHandler,
   assertOrganizationSelected,
   assertAdmin,
