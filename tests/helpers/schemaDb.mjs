@@ -22,13 +22,21 @@ function fieldOf(model, name) {
   return field;
 }
 
+// What PostgreSQL makes of "equal, whatever the capitals": a pattern, in which "_" and "%" are
+// wildcards unless a "\" comes first
+const ilike = (stored, pattern) => {
+  const plain = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const source = pattern.replace(/\\([^])|[^]/g, (found, escaped) => (escaped ? plain(escaped) : { '%': '[^]*', _: '[^]' }[found] ?? plain(found)));
+  return new RegExp(`^${source}$`, 'iu').test(stored);
+};
+
 function scalarMatches(stored, filter) {
   if (!isObject(filter)) return same(stored, filter);
   const text = (v) => (filter.mode === 'insensitive' ? String(v).toLowerCase() : v);
   return Object.entries(filter).every(([op, wanted]) => {
     if (!OPERATORS.has(op)) throw new Error(`unsupported filter "${op}"`);
     if (wanted === undefined || op === 'mode') return true;
-    if (op === 'equals') return same(text(stored), text(wanted));
+    if (op === 'equals') return filter.mode === 'insensitive' ? ilike(String(stored ?? ''), wanted) : same(stored, wanted);
     if (op === 'in') return wanted.some((v) => same(stored, v));
     if (op === 'notIn') return stored !== null && stored !== undefined && !wanted.some((v) => same(stored, v));
     if (op === 'not') return isObject(wanted) ? !scalarMatches(stored, wanted) : !same(stored, wanted);

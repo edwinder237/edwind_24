@@ -2,6 +2,7 @@ import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/auth/assignableRoles';
 import { toRecordId } from '../../../../lib/prisma/tenancy.js';
+import { findByAddress, toAddress } from '../../../../lib/users/addresses.js';
 import { InvitationNotSent, invitationService, invitePerson, isTaken } from '../../../../lib/users/newUsers.js';
 
 // The one answer for an invitation that can't be made. It says no more, because the reason can be
@@ -19,7 +20,8 @@ export default createHandler({
     });
 
     const { firstName, lastName, role: requestedRole = 'member', sub_organizationId, appRoleId } = req.body;
-    const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+    const givenEmail = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+    const email = toAddress(givenEmail);
 
     if (!email) {
       return res.status(400).json({ error: 'Email is required' });
@@ -67,8 +69,7 @@ export default createHandler({
     }
 
     // Last, so that no other refusal tells a known address from an unknown one
-    const existingUser = await prisma.user.findUnique({
-      where: { email },
+    const existingUser = await findByAddress(prisma, givenEmail, {
       select: { sub_organizationId: true, organization_memberships: { where: { organizationId }, select: { id: true } } }
     });
     if (existingUser) {

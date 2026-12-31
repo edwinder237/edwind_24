@@ -9,6 +9,7 @@ import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
+import { findByAddress, isSameAddress, toAddress } from '../lib/users/addresses.js';
 import { createUserAtSignIn, wasDeleted } from '../lib/users/newUsers.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
@@ -149,9 +150,7 @@ export async function getServerSideProps(context) {
 
       // If not found by workos_user_id, try to find by email (for invited users)
       if (!existingUser) {
-        existingUser = await prisma.user.findUnique({
-          where: { email: user.email }
-        });
+        existingUser = await findByAddress(prisma, user.email);
       }
 
       // Check if this is a pending invited user accepting their invitation
@@ -210,7 +209,8 @@ export async function getServerSideProps(context) {
           where: { id: existingUser.id },
           data: {
             workos_user_id: user.id, // Link WorkOS user ID (important for invited users!)
-            email: user.email, // Sync email in case it changed
+            // Sync email in case it changed; other capitals are no change
+            email: isSameAddress(existingUser.email, user.email) ? existingUser.email : toAddress(user.email),
             name: updatedName, // Sync full name from WorkOS
             firstName: user.firstName || existingUser.firstName,
             lastName: user.lastName || existingUser.lastName,
@@ -259,12 +259,7 @@ export async function getServerSideProps(context) {
       // 2. If no org from WorkOS, try to get from user's sub_organization
       if (!selectedOrg) {
         const dbUser = await prisma.user.findFirst({
-          where: {
-            OR: [
-              { workos_user_id: user.id },
-              { email: user.email }
-            ]
-          },
+          where: { workos_user_id: user.id },
           select: {
             sub_organization: {
               select: {

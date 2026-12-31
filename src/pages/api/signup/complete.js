@@ -5,9 +5,9 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
-import { toAssignableRole } from '../../../lib/auth/assignableRoles';
 import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
-import { createUser, invitationService, invitePerson } from '../../../lib/users/newUsers.js';
+import { findByAddress } from '../../../lib/users/addresses.js';
+import { createUser, invitationService, inviteTeam } from '../../../lib/users/newUsers.js';
 import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
 
 let workos;
@@ -65,9 +65,7 @@ export default createHandler({
       return res.status(400).json({ error: 'Organization name is required' });
     }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { email: email.trim().toLowerCase() }
-    });
+    const existingUser = await findByAddress(prisma, email.trim(), { select: { id: true } });
 
     if (existingUser) {
       return res.status(409).json({
@@ -331,20 +329,11 @@ export default createHandler({
     }
 
     // 12. Send team invitations
-    if (teamInvites && Array.isArray(teamInvites) && teamInvites.length > 0 && workosOrg) {
-      for (const invite of teamInvites.slice(0, 5)) {
-        if (!invite.email || !invite.email.trim()) continue;
-        // Never trust the requested role: 'owner' (platform owner) falls back to member
-        const inviteRole = toAssignableRole(invite.role) || 'member';
-        try {
-          await invitePerson({
-            db: prisma, workos: invitationService(), email: invite.email.trim(), role: inviteRole, organizationId: organization.id,
-            workosOrgId: workosOrg.id, subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId: workosUser.id
-          });
-        } catch (inviteError) {
-          console.error('Failed to send a team invitation:', inviteError.cause?.message ?? inviteError.message);
-        }
-      }
+    if (workosOrg) {
+      await inviteTeam({
+        db: prisma, workos: invitationService(), teamInvites, organizationId: organization.id, workosOrgId: workosOrg.id,
+        subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId: workosUser.id
+      });
     }
 
     // 13. Set all session cookies
