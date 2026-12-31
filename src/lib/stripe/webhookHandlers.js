@@ -32,6 +32,7 @@ function connect(limits) {
     listSubscriptions: async customer => (await getStripe().subscriptions.list({ customer, limit: 100 }, limits())).data,
     findCustomerIds: async organizationId => (await findOrganizationCustomers(organizationId, limits())).map(({ id }) => id),
     cancelSubscription: async stripeSubscriptionId => getStripe().subscriptions.cancel(stripeSubscriptionId, {}, limits()),
+    deleteCustomer: async customer => getStripe().customers.del(customer, {}, limits()),
     paymentPages: {
       listOpen: async customer => (await getStripe().checkout.sessions.list({ customer, status: 'open', limit: 100 }, limits())).data,
       close: async sessionId => getStripe().checkout.sessions.expire(sessionId, {}, limits())

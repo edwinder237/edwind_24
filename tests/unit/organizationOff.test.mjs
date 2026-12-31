@@ -25,6 +25,7 @@ globalThis.fetch = async (request) => {
   if (pathname.endsWith('/organization_memberships')) return Response.json({ object: 'list', data: memberships, list_metadata: {} });
   const id = pathname.match(/^\/user_management\/users\/(.+)$/)?.[1];
   if (id) return Response.json({ object: 'user', id, email: 'sam@two.test', email_verified: true, first_name: 'Sam', last_name: 'S' });
+  if (pathname.startsWith('/organizations/')) return new Response(null, { status: 204 });
   throw new Error(`no test reaches the network: ${pathname}`);
 };
 const { setInterval } = globalThis;
@@ -233,8 +234,11 @@ test('a public route goes on for a deleted person as for a visitor, and signing 
 });
 
 test('deleted in the console: the open session ends, also when it was their organization', async () => {
+  const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
+  getStripe().customers.search = async () => ({ data: [] }); // nothing to end there
   for (const [route, query] of [['internal/organizations/[id]/users/[userId]', { id: 'own-org', userId: 'sam' }], ['internal/organizations/[id]/index', { id: 'own-org' }]]) {
     const person = await somebody();
+    store.tables.subscriptions = [];
     store.tables.user.push({ ...sam(), id: 'boss', workos_user_id: ADMIN, email: 'boss@two.test', username: 'boss' });
     store.tables.organization_memberships = [{ id: 'm-sam', userId: 'sam', organizationId: 'own-org', workos_membership_id: 'm-own-org', workos_role: 'admin', status: 'active' }];
     assert.equal((await call(SCOPES.admin, person)).status, 200);
