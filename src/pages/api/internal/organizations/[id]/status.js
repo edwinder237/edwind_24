@@ -81,8 +81,12 @@ export default createHandler({
       // 3. End its subscription at Stripe
       let subscriptionCanceled = false;
       const warnings = [];
+      // What was left on purpose: trying again would not change it
+      const notes = [];
       try {
-        subscriptionCanceled = (await stripe.endForDeactivation(orgId, { changedBy: userId, changedByRole: 'owner' })).canceled;
+        const { canceled, isOfAnother } = await stripe.endForDeactivation(orgId, { changedBy: userId, changedByRole: 'owner' });
+        subscriptionCanceled = canceled;
+        if (isOfAnother) notes.push('The subscription stored for it was left running: at Stripe it is marked as another organization\'s or another environment\'s.');
       } catch (error) {
         logFailure('⚠️ Ending the subscription of a deactivated organization failed:', error, req);
         warnings.push('Its subscription could not be ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.');
@@ -115,7 +119,7 @@ export default createHandler({
         affectedUsers,
         stayed: elsewhere + platformAdmins,
         subscriptionCanceled,
-        ...(warnings.length > 0 && { warning: warnings.join(' ') })
+        ...(warnings.length + notes.length > 0 && { warning: [...warnings, ...notes].join(' ') })
       });
     }
 

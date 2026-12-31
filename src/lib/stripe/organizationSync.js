@@ -9,7 +9,7 @@
  * Everything is passed in, which lets the tests run without a network.
  */
 
-import { belongsToOrganization, namesOrganization } from './stripeEnvironment.js';
+import { belongsToOrganization, namesOrganization, namesSomebodyElse } from './stripeEnvironment.js';
 import { ENDED_SUBSCRIPTION_STATUSES, LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
 import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
 
@@ -19,13 +19,14 @@ import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
  * @param {Object} deps.processor - From createWebhookProcessor
  * @param {(customerId: string) => Promise<Object[]>} deps.listSubscriptions - A customer's subscriptions, not the ended ones
  * @param {(organizationId: string) => Promise<string[]>} deps.findCustomerIds - Every Stripe customer that names the organization
+ * @param {(subscriptionId: string) => Promise<Object>} deps.fetchSubscription - A subscription as Stripe has it
  * @param {(subscriptionId: string) => Promise<Object>} deps.cancelSubscription - Ends a subscription at Stripe at once
  * @param {(customerId: string) => Promise<Object>} deps.fetchCustomer - A customer as Stripe has it
  * @param {(customerId: string) => Promise<Object>} deps.deleteCustomer - Deletes a customer, and with it all of its subscriptions
  * @param {{ list: Function, cancel: Function }} deps.schedulesToStart - A customer's subscriptions that start later, and canceling one
  * @param {{ listOpen: Function, close: Function }} deps.paymentPages - A customer's open checkout sessions, and closing one
  */
-export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds, cancelSubscription, fetchCustomer, deleteCustomer, schedulesToStart, paymentPages }) {
+export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds, fetchSubscription, cancelSubscription, fetchCustomer, deleteCustomer, schedulesToStart, paymentPages }) {
   const rowOf = organizationId => db.subscriptions.findUnique({ where: { organizationId } });
 
   /** What a call to Stripe answers, or `otherwise` when Stripe does not know what it is about */
@@ -174,20 +175,25 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
    * Stripe and clears it here. From then on nothing is attached any more, and
    * what was attached just before is in the row, so it is ended too.
    *
+   * One that is marked as somebody else's is left alone, at Stripe and in the row: a copied
+   * database holds the subscriptions of the environment it was copied from.
+   *
    * @param {string} organizationId - Already marked as deactivated
    * @param {{ changedBy: string, changedByRole: string }} author
-   * @returns {Promise<{ canceled: boolean }>} Throws when a subscription may still be running
+   * @returns {Promise<{ canceled: boolean, isOfAnother: boolean }>} Throws when a subscription may still be running
    */
   async function endForDeactivation(organizationId, author) {
     const subscriptionId = (await rowOf(organizationId))?.stripeSubscriptionId;
-    if (!subscriptionId) return { canceled: false };
+    if (!subscriptionId) return { canceled: false, isOfAnother: false };
+    const { metadata } = await fetchSubscription(subscriptionId);
+    if (namesSomebodyElse(metadata, organizationId)) return { canceled: false, isOfAnother: true };
 
     // Stripe also refuses to end one that has ended already: what the row holds afterwards decides
     let refused = null;
     await cancelSubscription(subscriptionId).catch(error => { refused = error; });
     await retryWhenOvertaken(() => processor.syncSubscription({ ...author, type: DEACTIVATION }, subscriptionId, null));
     if ((await rowOf(organizationId))?.stripeSubscriptionId) throw refused ?? new Error('The subscription is still running at Stripe');
-    return { canceled: true };
+    return { canceled: true, isOfAnother: false };
   }
 
   /**
@@ -201,13 +207,15 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
    *
    * @param {string} organizationId - Already closed, so that nothing new is attached
    * @param {{ changedBy: string, changedByRole: string }} author
-   * @returns {Promise<{ isCustomerKept: boolean }>} Throws when something may still charge
+   * @returns {Promise<{ isSubscriptionKept: boolean, isCustomerKept: boolean, otherCustomers: number }>} What stays
+   *   at Stripe: the stored subscription, the stored customer, and how many other customers made for it.
+   *   Throws when something may still charge
    */
   async function endForDeletion(organizationId, author) {
     const { failed } = await closePaymentPages(organizationId);
     if (failed > 0) throw new Error('A payment page is still open at Stripe');
 
-    await unlessUnknown(endForDeactivation(organizationId, author));
+    const isSubscriptionKept = Boolean((await unlessUnknown(endForDeactivation(organizationId, author)))?.isOfAnother);
 
     const storedId = (await rowOf(organizationId))?.stripeCustomerId;
     const stored = storedId ? await unlessUnknown(fetchCustomer(storedId), null) : null;
@@ -235,10 +243,10 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
       if (left.some(({ isOwn }) => isOwn)) throw new Error('A subscription is still running at Stripe');
     }
 
-    if (!stored || stored.deleted) return { isCustomerKept: false };
-    if (!isMarked || left.some(({ customer }) => customer === storedId)) return { isCustomerKept: true };
-    await unlessUnknown(deleteCustomer(storedId));
-    return { isCustomerKept: false };
+    const isThere = Boolean(stored && !stored.deleted);
+    const isCustomerKept = isThere && (!isMarked || left.some(({ customer }) => customer === storedId));
+    if (isThere && !isCustomerKept) await unlessUnknown(deleteCustomer(storedId));
+    return { isSubscriptionKept, isCustomerKept, otherCustomers: customers.filter(id => id !== storedId).length };
   }
 
   return {

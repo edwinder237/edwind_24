@@ -219,12 +219,21 @@ test('deleting: it stops when the billing or the organization at the sign-in ser
 
   atWorkos = { gone: true };
   store.tables.subscriptions.push({ id: 1, organizationId: 'a', planId: 'essential', status: 'canceled', stripeCustomerId: 'cus_1' });
-  Object.assign(getStripe().customers, { retrieve: async (id) => ({ id, metadata: {} }), del: async () => assert.fail('not marked, so kept') });
+  Object.assign(getStripe().customers, { retrieve: async (id) => ({ id, metadata: {} }), del: async () => assert.fail('not marked, so kept'), search: async () => ({ data: [{ id: 'cus_2', metadata: { organizationId: 'a', environment: 'local' } }] }) });
   Object.assign(getStripe().subscriptions, { list: async () => ({ data: [] }) });
   Object.assign(getStripe().subscriptionSchedules, { list: async () => ({ data: [] }) });
   const done = await remove('a');
+  customers.search = search;
   assert.deepEqual([done.status, isThere()], [200, undefined], 'gone there already');
-  assert.match(done.body.warning, /customer at Stripe was kept/);
+  assert.equal(done.body.warning, 'Its own subscriptions have ended. Kept at Stripe: its customer, because it is not marked as this organization\'s or somebody else has a subscription on it; 1 other customer made for it.');
+
+  // A stored subscription of another environment is left running, and that is said
+  setup();
+  store.tables.subscriptions.push({ id: 1, organizationId: 'a', planId: 'essential', status: 'active', stripeCustomerId: null, stripeSubscriptionId: 'sub_x' });
+  Object.assign(getStripe().subscriptions, { retrieve: async (id) => ({ id, metadata: { organizationId: 'a', environment: 'preview' } }), cancel: async () => assert.fail('not its own') });
+  const copied = await remove('a');
+  assert.deepEqual([copied.status, isThere()], [200, undefined]);
+  assert.match(copied.body.warning, /Kept at Stripe: the subscription stored for it, marked as another organization's or another environment's\.$/);
 });
 
 test('deleting: a platform admin without an account in the record is found by address and stays', async () => {

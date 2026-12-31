@@ -47,6 +47,11 @@ export function namesOrganization(metadata, organizationId) {
   return Boolean(organizationId) && metadata?.organizationId === organizationId && madeHere(metadata);
 }
 
+/** Whether metadata says somebody else: another organization, or another environment. No mark at all does not. */
+export function namesSomebodyElse(metadata, organizationId) {
+  return !madeHere(metadata) || (Boolean(metadata?.organizationId) && metadata.organizationId !== organizationId);
+}
+
 /**
  * Whether a subscription is this organization's. On the customer stored for the
  * organization, one that names nobody counts too. The check before a checkout

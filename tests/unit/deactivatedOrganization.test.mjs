@@ -49,8 +49,9 @@ function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptio
   const sync = createOrganizationSync({
     db,
     processor,
-    listSubscriptions: async customer => Object.values(stripe).filter(s => s.customer === customer && s.status !== 'canceled'),
+    listSubscriptions: async customer => deleted.includes(customer) ? assert.fail('a deleted customer is not asked') : Object.values(stripe).filter(s => s.customer === customer && s.status !== 'canceled'),
     findCustomerIds: async () => customers.filter(id => !deleted.includes(id)),
+    fetchSubscription: async id => read(id),
     cancelSubscription: async id => {
       if (cancelFails) throw cancelFails;
       if (read(id).status === 'canceled') throw new Error('already ended');
@@ -185,19 +186,44 @@ test('a deactivation at the very moment of attaching wins', async () => {
 
 test('a deactivation ends the subscription at Stripe and clears it here, with who did it', async () => {
   const s = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription() }, organizations: { 'org-1': 'inactive' } });
-  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: true });
+  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: true, isOfAnother: false });
   assert.deepEqual([s.canceled, s.row().status, s.row().stripeSubscriptionId], [['sub_x'], 'canceled', null]);
   const [entry] = s.state.history;
   assert.deepEqual([entry.eventType, entry.reason, entry.changedBy, entry.changedByRole, entry.metadata.previousSubscriptionId],
     ['canceled', 'Organization deactivated by platform owner', 'owner-1', 'owner', 'sub_x']);
   // Nothing left to end
-  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: false });
-  assert.deepEqual(await setup({ rows: [] }).endForDeactivation('org-1', OWNER), { canceled: false });
+  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: false, isOfAnother: false });
+  assert.deepEqual(await setup({ rows: [] }).endForDeactivation('org-1', OWNER), { canceled: false, isOfAnother: false });
+});
+
+test('a stored subscription that is marked as somebody else\'s is left alone, at Stripe and in the row', async () => {
+  for (const [what, metadata, isOurs] of [
+    ['another organization', { organizationId: 'org-2' }, false],
+    ['this organization in another environment', { organizationId: 'org-1', environment: 'preview' }, false],
+    ['another environment, without an organization', { environment: 'preview' }, false],
+    ['this organization, of before environments were written down', { organizationId: 'org-1' }, true],
+    ['no mark at all', {}, true]
+  ]) {
+    const one = () => ({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription({ metadata }) } });
+    const s = setup(one());
+    assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: isOurs, isOfAnother: !isOurs }, what);
+    assert.deepEqual([s.canceled, s.row().stripeSubscriptionId, s.state.history.length], isOurs ? [['sub_x'], null, 1] : [[], 'sub_x', 0], what);
+    // A deletion leaves it too, with the customer it is on
+    const gone = setup(one());
+    assert.deepEqual(await gone.endForDeletion('org-1', OWNER), { isSubscriptionKept: !isOurs, isCustomerKept: !isOurs, otherCustomers: 0 }, what);
+    assert.deepEqual([gone.canceled, gone.deleted], isOurs ? [['sub_x'], ['cus_1']] : [[], []], what);
+  }
+});
+
+test('a stored subscription that cannot be looked at is not ended, and that is an error', async () => {
+  const s = setup({ rows: [subscriptionRow()], stripe: { sub_x: down() } });
+  await assert.rejects(s.endForDeactivation('org-1', OWNER), { type: 'StripeConnectionError' });
+  assert.deepEqual([s.canceled, s.row().stripeSubscriptionId], [[], 'sub_x']);
 });
 
 test('one that had already ended is cleared; one that may still run is an error and stays visible', async () => {
   const over = setup({ stripe: { sub_old: ended('sub_old') } });
-  assert.deepEqual(await over.endForDeactivation('org-1', OWNER), { canceled: true });
+  assert.deepEqual(await over.endForDeactivation('org-1', OWNER), { canceled: true, isOfAnother: false });
   assert.equal(over.row().stripeSubscriptionId, null);
 
   const refused = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
@@ -229,11 +255,11 @@ const several = more => setup({
 
 test('a deletion ends everything that could still charge, then the customer', async () => {
   const s = several();
-  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isSubscriptionKept: false, isCustomerKept: false, otherCustomers: 1 });
   assert.deepEqual([s.closed, s.canceled, s.unscheduled, s.deleted], [['cs_1', 'cs_2'], ['sub_x', 'sub_second', 'sub_other'], ['sched_1', 'sched_2'], ['cus_1']]);
   assert.deepEqual([s.row().status, s.row().stripeSubscriptionId, s.stripe.sub_foreign.status], ['canceled', null, 'active']);
   // Again, with a customer that is gone
-  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isSubscriptionKept: false, isCustomerKept: false, otherCustomers: 1 });
   assert.deepEqual([s.canceled.length, s.deleted], [3, ['cus_1']]);
 });
 
@@ -245,7 +271,7 @@ test('a customer is deleted only when it is marked as this organization\'s', asy
     ['another environment', { organizationId: 'org-1', environment: 'preview' }, ['sub_mine']]
   ]) {
     const s = setup({ rows: [subscriptionRow({ stripeSubscriptionId: null })], stripe: unnamed(), mark });
-    assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: true }, what);
+    assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isSubscriptionKept: false, isCustomerKept: true, otherCustomers: 0 }, what);
     assert.deepEqual([s.canceled, s.deleted], [ended, []], what);
   }
 });
@@ -254,14 +280,14 @@ test('a customer with something of somebody else on it is kept', async () => {
   const foreign = { customer: 'cus_1', metadata: { organizationId: 'org-2' } };
   for (const more of [{ stripe: { sub_foreign: stripeSubscription({ id: 'sub_foreign', ...foreign }) } }, { schedules: [{ id: 'sched_foreign', ...foreign }] }]) {
     const s = setup({ rows: [subscriptionRow({ stripeSubscriptionId: null })], ...more });
-    assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: true });
+    assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isSubscriptionKept: false, isCustomerKept: true, otherCustomers: 0 });
     assert.deepEqual([s.canceled, s.unscheduled, s.deleted], [[], [], []]);
   }
 });
 
 test('a subscription that is over but still listed does not stop a deletion', async () => {
   const s = setup({ rows: [subscriptionRow({ stripeSubscriptionId: null })], stripe: { sub_over: stripeSubscription({ id: 'sub_over', status: 'incomplete_expired', ...MINE }) }, cancelFails: down() });
-  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isSubscriptionKept: false, isCustomerKept: false, otherCustomers: 0 });
   assert.deepEqual(s.deleted, ['cus_1']);
   const stored = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription({ status: 'incomplete_expired' }) }, cancelFails: down() });
   await stored.endForDeletion('org-1', OWNER);
@@ -296,7 +322,7 @@ test('a deletion has nothing to end without a subscription, or with one Stripe d
   await unknown.endForDeletion('org-1', OWNER);
   assert.deepEqual(unknown.deleted, ['cus_1']);
   const gone = setup({ stripe: {}, customers: [] });
-  assert.deepEqual(await gone.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+  assert.deepEqual(await gone.endForDeletion('org-1', OWNER), { isSubscriptionKept: false, isCustomerKept: false, otherCustomers: 0 });
 });
 
 test('a deletion does not go on while something may still charge', async () => {
@@ -421,6 +447,15 @@ test('when Stripe does not end it, the organization is closed all the same and t
   assert.equal(store.tables.organizations[0].info.deactivationFinishedAt, null);
   assert.deepEqual([store.tables.organizations[0].status, store.tables.subscriptions[0].stripeSubscriptionId], ['inactive', 'sub_x']);
   assert.doesNotMatch(log + JSON.stringify(body), /secret detail/);
+});
+
+test('a subscription of somebody else is left running, said once, and leaves nothing to finish', async () => {
+  routes({ stripe: { sub_x: stripeSubscription({ metadata: { organizationId: 'org-1', environment: 'preview' } }) }, cancelFails: new Error('must not be ended') });
+  const { status, body } = await setActive(false);
+  assert.deepEqual([status, body.subscriptionCanceled, body.affectedUsers], [200, false, 1]);
+  assert.match(body.warning, /^The subscription stored for it was left running: at Stripe it is marked as/);
+  assert.ok(store.tables.organizations[0].info.deactivationFinishedAt);
+  assert.equal(store.tables.subscriptions[0].stripeSubscriptionId, 'sub_x');
 });
 
 test('a second call goes on where the first one stopped, and keeps its date', async () => {
