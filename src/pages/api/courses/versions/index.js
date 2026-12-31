@@ -1,5 +1,6 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { ownContent } from '../../../../lib/prisma/tenancy.js';
 import { subOrgIdsOf, readId, requireCourse } from '../../../../lib/learning/ownLearning';
 
 /**
@@ -17,7 +18,8 @@ export default createHandler({
 
     // The course must be the organisation's own
     const parsedCourseId = readId(courseId, 'course');
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), parsedCourseId);
+    const ownIds = subOrgIdsOf(req.orgContext);
+    await requireCourse(prisma, ownIds, parsedCourseId);
 
     const versions = await prisma.course_versions.findMany({
       where: { courseId: parsedCourseId },
@@ -31,16 +33,24 @@ export default createHandler({
         _count: {
           select: {
             changelogs: true,
-            enrollee_progress: true
+            enrollee_progress: { where: { enrollee: { project: ownContent(ownIds) } } }
           }
         }
       }
     });
 
+    // Locked by any progress, also when it is not counted above
+    const withProgress = await prisma.courses_enrollee_progress.findMany({
+      where: { courseVersionId: { in: versions.map(({ id }) => id) } },
+      distinct: ['courseVersionId'],
+      select: { courseVersionId: true }
+    });
+    const locked = new Set(withProgress.map(({ courseVersionId }) => courseVersionId));
+
     // Add computed fields
     const versionsWithMeta = versions.map(version => ({
       ...version,
-      isLocked: version._count.enrollee_progress > 0,
+      isLocked: locked.has(version.id),
       participantCount: version._count.enrollee_progress,
       changelogCount: version._count.changelogs,
       moduleCount: version.moduleVersions.length,

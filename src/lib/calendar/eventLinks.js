@@ -99,6 +99,24 @@ export async function verifyEventLinks(db, subOrganizationIds, links) {
 }
 
 /**
+ * Leaves out what is not a change: an older event can name a record of another organization, which is
+ * not shown, so a form sends that link back empty. The stored link then stays as it is.
+ *
+ * @param {Object} db - Prisma client (or a stand-in with the same calls)
+ * @param {number[]} subOrganizationIds - From the org context
+ * @param {Object} links - From readEventLinks
+ * @param {Object} saved - The event as it is stored
+ * @returns {Promise<Object>}
+ */
+export async function withoutHiddenLinks(db, subOrganizationIds, links, saved) {
+  const changed = { ...links };
+  for (const [key, id] of Object.entries(links)) {
+    if (id === null && saved[key] && !(await LINKS[key].find(db, saved[key], subOrganizationIds))) delete changed[key];
+  }
+  return changed;
+}
+
+/**
  * Reads the instructor an event update gives.
  *   undefined  not given: leave as is
  *   null       given without an id: remove the instructor

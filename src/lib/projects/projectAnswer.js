@@ -1,5 +1,5 @@
 import { OMITTED_FIELDS } from '../prisma/omittedFields.js';
-import { ownsRecord } from '../prisma/tenancy.js';
+import { idFieldOf, ownsRecord } from '../prisma/tenancy.js';
 
 /**
  * Prepares an answer about an organization's own projects.
@@ -7,7 +7,7 @@ import { ownsRecord } from '../prisma/tenancy.js';
  * Older links can lead from a project to records of another organization. The rule:
  * - a visiting participant or instructor is listed, by name and email only;
  * - a course, curriculum, topic, role, support activity, room or training recipient of
- *   another organization is not shown (null). Lists of links leave such links out in the
+ *   another organization is not shown (null), nor is its id. Lists of links leave such links out in the
  *   query already, with a filter on the owner;
  * - fields of a participant that no screen reads are left out, whoever the person belongs to.
  *
@@ -75,8 +75,10 @@ function person(record, owner, subOrganizationIds) {
 export function projectAnswer(value, subOrganizationIds) {
   if (Array.isArray(value)) return value.map((item) => projectAnswer(item, subOrganizationIds));
   if (!isRecord(value)) return value;
+  const hiddenIds = Object.keys(CONTENT).filter((link) => isRecord(value[link]) && !ownsRecord(CONTENT[link](value[link]), subOrganizationIds)).map(idFieldOf);
   return Object.fromEntries(Object.entries(value).map(([field, inner]) => {
     if (FREE_FORM.has(field)) return [field, inner];
+    if (hiddenIds.includes(field)) return [field, null];
     if (!isRecord(inner)) return [field, projectAnswer(inner, subOrganizationIds)];
     if (Object.hasOwn(PEOPLE, field) && !isEnrolment(inner)) return [field, person(inner, PEOPLE[field](inner), subOrganizationIds)];
     if (Object.hasOwn(CONTENT, field)) {

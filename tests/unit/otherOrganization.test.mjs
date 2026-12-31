@@ -506,7 +506,7 @@ const ownRows = (table, rows = LINK_ROWS) => (rows[table] ?? []).filter((row) =>
 const NOT_A_LINK = ['sub_organizations.organizationId'];
 const LINKS = Object.keys(LINK_ROWS).filter((table) => ownRows(table).length > 0).flatMap((table) => linksOf(table)
   .filter(([field, other]) => (FOREIGN[other] ?? []).length > 0 && !NOT_A_LINK.includes(`${table}.${field}`))
-  .map(([field, other, key]) => ({ table, field, target: FOREIGN[other][0][key] })));
+  .map(([field, other, key]) => ({ table, field, target: FOREIGN[other][0][key], ownTarget: ownRows(other)[0][key] })));
 const requestOf = (entry) => (Array.isArray(entry) ? entry[0] : entry);
 let tablesRead;
 /** Per request: the tables it reads */
@@ -517,7 +517,35 @@ const readTables = () => (tablesRead ??= (async () => {
 })());
 const nameOrEmail = (words) => !/foreign/i.test(words.replace(/^Foreign$|Foreign (person|instructor|user)[-\d ]*|foreign-(person|instructor|user)[-\d]*(@example\.test)?/g, ''));
 
-for (const { table, field, target } of LINKS) {
+/** Per request: its normal answer, with a link that is empty in the test data led to an own record */
+const normalAnswers = new Map();
+async function normalAnswer(name, { table, field, ownTarget }) {
+  const isEmpty = ownRows(table).some((row) => (row[field] ?? null) === null);
+  const key = isEmpty ? `${name} ${table}.${field}` : name;
+  const filled = (rows) => { for (const row of ownRows(table, rows)) row[field] ??= ownTarget; return rows; };
+  if (!normalAnswers.has(key)) normalAnswers.set(key, readJson((await send(name, requestOf(REQUESTS[name]), undefined, isEmpty ? filled : undefined)).text));
+  return normalAnswers.get(key);
+}
+/** The same request, and when it names the link itself also without it: then the older link stays */
+function* bothWays(name, field) {
+  const request = requestOf(REQUESTS[name]);
+  yield request;
+  const copy = structuredClone(request);
+  const holder = [copy, copy.event, copy.updates].find((part) => part && typeof part === 'object' && field in part);
+  if (!holder) return;
+  delete holder[field];
+  yield copy;
+}
+const readJson = (text) => { try { return JSON.parse(text); } catch { return null; } };
+/** Where the answer leaves out a record, or its name, that it normally shows, but still gives its id */
+function idsLeft(value, normal, ids, path = []) {
+  if (!value || typeof value !== 'object' || !normal || typeof normal !== 'object') return [];
+  const isLeftOut = Object.keys(normal).some((key) => (normal[key] ?? null) !== null && (value[key] ?? null) === null);
+  return Object.entries(value).flatMap(([key, inner]) => (isLeftOut && key !== 'id' && ids.includes(inner) ? [[...path, key].join('.')] : idsLeft(inner, normal[key], ids, [...path, key])));
+}
+
+for (const link of LINKS) {
+  const { table, field, target } = link;
   test(`${table}.${field} leads to the other organization: nothing of it is shown`, async () => {
     const olderLink = (rows) => {
       for (const row of ownRows(table, rows)) row[field] = twinOf(row[field]) ?? target;
@@ -525,10 +553,13 @@ for (const { table, field, target } of LINKS) {
     };
     for (const [name, read] of await readTables()) {
       if (!read.has(table)) continue;
-      const request = requestOf(REQUESTS[name]);
-      const answer = await send(name, request, undefined, olderLink).catch((error) => assert.fail(`${name}: ${error.message}`));
-      const words = [answer.text, ...answer.outside].flatMap((text) => shown(text, request)).filter((text) => !nameOrEmail(text));
-      assert.deepEqual(words, [], `${name} shows it. A list: filter it with ownContent; one record: ownOrNull (src/lib/prisma/tenancy.js)`);
+      for (const request of bothWays(name, field)) {
+        const answer = await send(name, request, undefined, olderLink).catch((error) => assert.fail(`${name}: ${error.message}`));
+        const words = [answer.text, ...answer.outside].flatMap((text) => shown(text, request)).filter((text) => !nameOrEmail(text));
+        assert.deepEqual(words, [], `${name} shows it. A list: filter it with ownContent; one record: ownOrNull (src/lib/prisma/tenancy.js)`);
+        const ids = ownRows(table, olderLink(twoOrganizations())).map((row) => row[field]);
+        assert.deepEqual(idsLeft(readJson(answer.text), await normalAnswer(name, link), ids), [], `${name} leaves the record out but still gives its id`);
+      }
     }
   });
 }
@@ -587,6 +618,44 @@ test('a person who comes back to a project: a group of another organization is n
     assert.equal(status, 200, text);
     assert.deepEqual(shown(text, request), []);
     assert.equal(text.includes('Own group'), !olderLink);
+  }
+});
+
+// A form sends a link back as it was shown: empty, when it leads to another organization. The stored
+// link then stays. An own one can be emptied, and another kind of event empties both.
+for (const [name, table, id, links, values] of [
+  ['POST calendar/db-update-event', 'events', 1951, { courseId: 1701, supportActivityId: 1811, roomId: 1851 }, (empty) => ({ eventId: 1951, event: { title: 'X', eventType: 'course', ...empty } })],
+  ['PUT courses/checklist-items', 'course_checklist_items', 1751, { moduleId: 1711 }, (empty) => ({ id: '1751', title: 'X', ...empty })],
+  ['PUT projects/updateProject', 'projects', 1301, { trainingRecipientId: 1101 }, (empty) => ({ id: 1301, title: 'X', ...empty })],
+]) {
+  test(`${name}: an empty link clears an own one, never one that was not shown`, async () => {
+    for (const value of [null, '']) for (const [isForeignLink, kind] of [[true, 'course'], [false, 'course'], ...(table === 'events' ? [[true, 'other']] : [])]) {
+      const stored = Object.fromEntries(Object.entries(links).map(([field, own]) => [field, isForeignLink ? twinOf(own) : own]));
+      const empty = Object.fromEntries(Object.keys(links).map((field) => [field, value]));
+      const { status, text, after } = await send(name, values(empty), undefined, (rows) => {
+        Object.assign(rows[table].find((row) => row.id === id), stored, table === 'events' && { eventType: kind });
+        return rows;
+      });
+      assert.equal(status, 200, text);
+      const row = after[table].find((one) => one.id === id);
+      const isKept = isForeignLink && kind === 'course';
+      for (const field of Object.keys(links)) assert.equal(row[field] ?? null, isKept ? stored[field] : null, `${field} sent as ${JSON.stringify(value)}, stored ${stored[field]}, ${kind}`);
+      assert.deepEqual(shown(text, {}), []);
+    }
+  });
+}
+
+test('the counts of a version are of the own organization; any progress locks it', async () => {
+  for (const [enrolments, expected] of [[[], [0, false]], [[1401], [1, true]], [[twinOf(1401)], [0, true]], [[1401, twinOf(1401)], [1, true]]]) {
+    const prepare = (rows) => {
+      rows.courses_enrollee_progress = enrolments.map((enrolleeId, i) => ({ id: 1823 + i, courseId: 1701, courseVersionId: 1706, enrolleeId, completed: false }));
+      rows.events.forEach((row) => { row.courseVersionId = 1706; });
+      return rows;
+    };
+    const { version } = JSON.parse((await send('GET courses/versions/[id]', { id: '1706' }, undefined, prepare)).text);
+    const { versions } = JSON.parse((await send('GET courses/versions/index', { courseId: '1701' }, undefined, prepare)).text);
+    for (const one of [version, versions.find((row) => row.id === 1706)]) assert.deepEqual([one.participantCount, one.isLocked, one._count.enrollee_progress], [...expected, expected[0]], String(enrolments));
+    assert.equal(version.eventCount, ownRows('events').filter((row) => ownRows('projects').some((project) => project.id === row.projectId)).length);
   }
 });
 

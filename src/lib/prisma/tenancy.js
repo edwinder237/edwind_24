@@ -110,6 +110,22 @@ export function ownOrNull(record, subOrganizationIds) {
   return shown;
 }
 
+/** The field that holds a link's id: training_recipient -> trainingRecipientId */
+export const idFieldOf = (link) => `${link.replace(/_(.)/g, (_, letter) => letter.toUpperCase())}Id`;
+
+/**
+ * A record with these links as an answer may show them: only the caller's own. Of another
+ * organization's, the id goes too. A link the query did not ask for is not added.
+ */
+export function withOwn(record, links, subOrganizationIds) {
+  const shown = { ...record };
+  for (const link of links.filter((name) => name in record)) {
+    shown[link] = ownOrNull(record[link], subOrganizationIds);
+    if (!shown[link] && idFieldOf(link) in record) shown[idFieldOf(link)] = null;
+  }
+  return shown;
+}
+
 /**
  * A record id taken from a request: a positive whole number, given as a number
  * or as its plain decimal text. Anything else is not an id.

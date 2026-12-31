@@ -21,7 +21,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS } from '../../../lib/api/responseFields.js';
 import { scopedFindFirst, scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { fieldWritingElsewhere, ownsRecord, projectWhere, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { fieldWritingElsewhere, projectWhere, readSubOrganizationIds, toRecordId, withOwn } from '../../../lib/prisma/tenancy.js';
 import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -78,8 +78,11 @@ export default createHandler({
 
     // The training recipient. The one the project already has is not a change, whoever it
     // belongs to; a new one must be the caller's organization's.
-    const recipientChanges = trainingRecipientId !== undefined
-      && (toRecordId(trainingRecipientId) ?? (trainingRecipientId || null)) !== existingProject.trainingRecipientId;
+    // One of another organization isn't shown, so a form sends it back empty: no change either.
+    const wantedRecipientId = toRecordId(trainingRecipientId) ?? (trainingRecipientId || null);
+    const hidesRecipient = wantedRecipientId === null && existingProject.trainingRecipientId !== null
+      && !(await scopedFindFirst(orgContext, 'training_recipients', { where: { id: existingProject.trainingRecipientId }, select: { id: true } }));
+    const recipientChanges = trainingRecipientId !== undefined && !hidesRecipient && wantedRecipientId !== existingProject.trainingRecipientId;
     const recipientId = recipientChanges
       ? await namedRecordId(trainingRecipientId, 'Training recipient', (query) => scopedFindFirst(orgContext, 'training_recipients', query))
       : null;
@@ -178,10 +181,7 @@ export default createHandler({
       success: true,
       message: 'Project updated successfully',
       project: {
-        ...updatedProject,
-        training_recipient: ownsRecord(updatedProject.training_recipient?.sub_organizationId, subOrganizationIds)
-          ? updatedProject.training_recipient
-          : null,
+        ...withOwn(updatedProject, ['training_recipient'], subOrganizationIds),
         project_instructors: withVisitingInstructorsReduced(updatedProject.project_instructors, subOrganizationIds)
       }
     });

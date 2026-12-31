@@ -2,13 +2,18 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
+import { ownContent } from '../../../lib/prisma/tenancy.js';
 import { ITEM_MODULE, requireOwnRecord, withOwnModule } from '../../../lib/learning/ownRecords';
 
 // An item's module: empty for none, else one of the item's course. On an
 // update, a module equal to the saved one is kept as it is (an item of a
 // copied course may still point at the original course's module).
-async function readItemModuleId(value, courseId, savedModuleId = undefined) {
-  if (value === undefined || value === null || value === '' || value === 0) return null;
+// Such a module isn't shown, so the form sends it back empty: that is not a change.
+async function readItemModuleId(value, courseId, savedModuleId = undefined, ownIds = []) {
+  if (value === undefined || value === null || value === '' || value === 0) {
+    const isHidden = savedModuleId && !(await prisma.modules.findFirst({ where: { id: savedModuleId, course: ownContent(ownIds) }, select: { id: true } }));
+    return isHidden ? savedModuleId : null;
+  }
   const moduleId = readId(value, 'module');
   if (savedModuleId !== undefined && moduleId === savedModuleId) return moduleId;
   const module = await prisma.modules.findFirst({ where: { id: moduleId, courseId }, select: { id: true } });
@@ -115,7 +120,7 @@ async function updateChecklistItem(req, res) {
       category,
       priority,
       // Not sent: the module is left as it is; null or empty clears it
-      moduleId: moduleId === undefined ? undefined : await readItemModuleId(moduleId, existingItem.courseId, existingItem.moduleId),
+      moduleId: moduleId === undefined ? undefined : await readItemModuleId(moduleId, existingItem.courseId, existingItem.moduleId, subOrgIdsOf(req.orgContext)),
       itemOrder,
       participantOnly,
       updatedBy: req.orgContext.userId,

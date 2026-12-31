@@ -1,6 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { withOwn } from '../../../lib/prisma/tenancy.js';
 import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 import { requireSurvey, readTriggerCourseId } from '../../../lib/learning/ownSurveys';
 import { readSettings, publicSettings, publicSurvey } from '../../../lib/learning/surveySettings';
@@ -69,7 +70,7 @@ export default createHandler({
       data: updateData,
       include: {
         triggerCourse: {
-          select: { id: true, title: true }
+          select: { id: true, title: true, sub_organizationId: true }
         }
       }
     });
@@ -77,7 +78,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Survey updated successfully',
-      survey: publicSurvey(survey)
+      survey: publicSurvey(withOwn(survey, ['triggerCourse'], ownIds))
     });
   }
 });
