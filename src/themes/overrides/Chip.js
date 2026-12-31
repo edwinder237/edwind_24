@@ -59,6 +59,10 @@ export default function Chip(theme) {
           '&.MuiChip-colorSuccess': getColor({ color: 'success', theme }),
           '&.MuiChip-colorWarning': getColor({ color: 'warning', theme })
         },
+        // An outlined label shows the page behind it, so the white of a filled one can't be read in light mode
+        outlined: {
+          color: theme.palette.text.primary
+        },
         sizeLarge: {
           fontSize: '1rem',
           height: 40

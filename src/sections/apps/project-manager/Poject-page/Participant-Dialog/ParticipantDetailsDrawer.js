@@ -31,6 +31,9 @@ import AttendanceSummary from './AttendanceSummary';
 import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
 
+// The panel's own background is dark in light mode too, so an outlined label on it stays white
+const onDarkPanel = { color: 'common.white' };
+
 const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   const theme = useTheme();
   const [activeTab, setActiveTab] = useState(0);
@@ -1013,7 +1016,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                 <Typography variant="h6">Learning Progress & Schedule</Typography>
                 <Stack direction="row" spacing={1}>
                   <Chip label={`${completedCourses}/${totalCourses} completed`} size="small" color="primary" />
-                  <Chip label={`${participantEvents.length} events`} size="small" variant="outlined" />
+                  <Chip label={`${participantEvents.length} events`} size="small" variant="outlined" sx={onDarkPanel} />
                 </Stack>
               </Stack>
 
@@ -1306,7 +1309,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                             size="small"
                             color="error"
                             variant="outlined"
-                            sx={{ height: 18, fontSize: '0.65rem' }}
+                            sx={{ ...onDarkPanel, height: 18, fontSize: '0.65rem' }}
                           />
                         )}
                       </Stack>
@@ -1317,7 +1320,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                         label={assessment.type}
                         color={isDisabled ? 'default' : 'primary'}
                         variant="outlined"
-                        sx={{ height: 20, fontSize: '0.7rem' }}
+                        sx={{ ...onDarkPanel, height: 20, fontSize: '0.7rem' }}
                       />
                     </TableCell>
                     <TableCell>
