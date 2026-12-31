@@ -11,6 +11,7 @@ import { clearSignupPass } from '../../../lib/signup/signupPass.js';
  */
 export default createHandler({
   scope: 'auth',
+  newcomers: true,
   POST: signupStep(async (req, res) => {
     if (NEW_SIGNUPS_PAUSED) return answerPaused(res);
 

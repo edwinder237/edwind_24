@@ -29,6 +29,7 @@
  * - requireOrg: true (default) - Throw error if no org selected
  * - requireAdmin: false - Require admin role
  * - skipSubscriptionCheck: false - Skip subscription status validation (for billing routes)
+ * - newcomers: false - Let through somebody who never belonged to an organization (for the onboarding)
  */
 
 import { WorkOS } from '@workos-inc/node';
@@ -36,6 +37,7 @@ import { getCachedClaims } from '../auth/claimsCache.js';
 import { getCurrentOrganization, getOrganizationContext } from '../session/organizationSession.js';
 import { normalizeRole, isAdmin } from '../auth/roleNormalization.js';
 import { isPlatformOwnerRole } from '../auth/assignableRoles.js';
+import { isNewcomer } from '../onboarding/newcomers.js';
 import { getUserPermissions } from '../auth/permissionService.js';
 import { buildClearSessionCookies, getVerifiedUserId } from '../auth/sessionIdentity.js';
 import prisma from '../prisma.js';
@@ -70,7 +72,8 @@ export function withOrgScope(handler, options = {}) {
     requireOrg = true,
     requireAdmin = false,
     allowPublic = false,
-    skipSubscriptionCheck = false
+    skipSubscriptionCheck = false,
+    newcomers = false
   } = options;
 
   return async (req, res) => {
@@ -126,6 +129,10 @@ export function withOrgScope(handler, options = {}) {
 
       if (!claims.organizations || claims.organizations.length === 0) {
         if (allowPublic) {
+          return await handler(req, res);
+        }
+        if (newcomers && await isNewcomer(prisma, workosUserId)) {
+          req.orgContext = null;
           return await handler(req, res);
         }
         throw new OrganizationAccessDeniedError('No organization membership found');
@@ -268,12 +275,15 @@ export function withAdminScopeSkipSubCheck(handler) {
 }
 
 /**
- * Shortcut for routes where org is optional
+ * Shortcut for routes that work without a selected org. The person belongs to one, or is a newcomer
+ * where the route takes those.
  * @param {Function} handler - API route handler
+ * @param {Object} [options]
+ * @param {boolean} [options.newcomers=false] - Also somebody who never belonged to an org
  * @returns {Function} Wrapped handler with optional org
  */
-export function withOptionalOrgScope(handler) {
-  return withOrgScope(handler, { requireOrg: false, skipSubscriptionCheck: true });
+export function withOptionalOrgScope(handler, { newcomers = false } = {}) {
+  return withOrgScope(handler, { requireOrg: false, skipSubscriptionCheck: true, newcomers });
 }
 
 /**

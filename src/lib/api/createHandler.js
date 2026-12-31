@@ -17,7 +17,9 @@
  * Scopes:
  *   'org'      (default) — full org scoping via withOrgScope, req.db available
  *   'admin'    — admin-only via withAdminScope, req.db available
- *   'auth'     — authenticated user, org optional via withOptionalOrgScope
+ *   'auth'     — a member of an org who may not have selected one, via withOptionalOrgScope.
+ *                With `newcomers: true` also somebody who never belonged to an org: there
+ *                is no req.orgContext then, and the route may touch only their own record
  *   'public'   — no auth required via withPublicScope
  *   'platform' — platform admins only (the owner console), via withPlatformScope;
  *                works across organizations, so there is no req.db
@@ -46,13 +48,19 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
  * @param {Function} [options.PATCH]  - PATCH handler
  * @param {'org'|'admin'|'auth'|'public'|'platform'} [options.scope='org'] - Security scope
  * @param {boolean} [options.skipSubscriptionCheck=false] - Skip subscription status validation
+ * @param {boolean} [options.newcomers=false] - With scope 'auth': also people who still have to do the onboarding
  * @returns {Function} Next.js API route handler
  */
 export function createHandler(options) {
   const {
     scope = 'org',
     skipSubscriptionCheck = false,
+    newcomers = false,
   } = options;
+
+  if (newcomers && scope !== 'auth') {
+    throw new Error('createHandler: newcomers goes only with scope "auth"');
+  }
 
   // Extract method handlers
   const methodHandlers = {};
@@ -104,7 +112,7 @@ export function createHandler(options) {
       }
       break;
     case 'auth':
-      wrapped = withOptionalOrgScope(wrapped);
+      wrapped = withOptionalOrgScope(wrapped, { newcomers });
       break;
     case 'public':
       wrapped = withPublicScope(wrapped);
