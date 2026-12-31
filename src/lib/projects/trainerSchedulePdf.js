@@ -31,6 +31,23 @@ const PX = 0.7 * 0.75;
 const px = (value) => value * PX;
 const MM = 72 / 25.4;
 
+/** The page's height for content, in points (A4 less the page's own top and bottom space). */
+const CONTENT_HEIGHT = 841.89 - 2 * (10 * MM + px(15));
+
+/**
+ * Whether a day surely fits on one page: a generous estimate of its height (every event and the
+ * focus taking two lines). A day that may not fit is allowed to run over the pages.
+ */
+function fitsOnAPage(day) {
+  const line = (size, height = 1.4) => px(size) * height;
+  const events = day.events.length * (2 * line(14) + px(3));
+  const focusLines = Math.ceil(String(day.focus || '').length / 40) + 2;
+  const focus = focusLines * line(14) + px(20);
+  const date = line(14, 1.5) * 2 + line(28, 1.2) + px(20);
+  const rule = px(5 + 5) + px(5 + 20);
+  return rule + Math.max(events + line(14) + px(25), focus, date) < CONTENT_HEIGHT * 0.9;
+}
+
 /** Images react-pdf can place: PNG and JPEG, as data. */
 const PLACEABLE_IMAGE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
 
@@ -115,8 +132,11 @@ export function trainerScheduleDocument({ projectTitle, projectGroups = [], even
           h(Text, { style: styles.bullet }, '\u2022'),
           h(Text, null, say(name))))));
 
-  const dayBlock = (day) => h(View, { key: day.dateKey, wrap: false },
-    h(View, { style: styles.ruleRow }, h(View, { style: styles.rule })),
+  // A day stays on one page when it fits there. A day taller than a page runs over the pages, one
+  // whole event at a time: squeezed onto one page its lines would overlap. Its rule and first lines
+  // never stay alone at the foot of a page.
+  const dayBlock = (day) => h(View, { key: day.dateKey, wrap: !fitsOnAPage(day) },
+    h(View, { style: styles.ruleRow, minPresenceAhead: 80 }, h(View, { style: styles.rule })),
     h(View, { style: styles.dayRow },
       h(View, { style: [styles.dateCell, { width: '25%' }] },
         h(Text, { style: styles.month }, say(day.month)),
@@ -126,7 +146,7 @@ export function trainerScheduleDocument({ projectTitle, projectGroups = [], even
         h(Text, { style: styles.scheduleHeading },
           h(Text, { style: styles.scheduleLabel }, say(t.schedule)),
           showTimezone ? h(Text, { style: styles.zone }, ` (${say(timezoneLabel(timezone))})`) : null),
-        ...day.events.map((event, index) => h(Text, { key: index, style: styles.event },
+        ...day.events.map((event, index) => h(Text, { key: index, style: styles.event, wrap: false },
           h(Text, { style: styles.time }, event.timeRange),
           ` ${say(event.title)}`,
           event.withNames.length > 0 ? h(Text, { style: styles.withNames }, ` with: ${say(event.withNames.join(', '))}`) : null))),

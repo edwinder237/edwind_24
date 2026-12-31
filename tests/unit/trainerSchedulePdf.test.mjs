@@ -153,6 +153,33 @@ test('a group of 300 people runs over the pages: nobody is cut off', async () =>
   assert.ok(pages.flat().includes('Łucja Wiśniewska'));
 });
 
+test('six schedules sent at once through the route: every email carries its PDF', async () => {
+  store = createSchemaDb(twoOrganizations());
+  const answers = await Promise.all(Array.from({ length: 6 }, async () => {
+    const res = makeRes();
+    await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
+      body: { action: 'send', projectId: 1301, events: [{ id: 1951 }, { id: 1953 }], trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
+    return res.body;
+  }));
+  assert.deepEqual(answers.map((body) => body.pdfAttached), [true, true, true, true, true, true]);
+  assert.equal(sent.filter((email) => email.attachments?.length === 1).length, 6);
+  sent.length = 0;
+});
+
+test('a day taller than a page runs over the pages, one whole event at a time, and stays readable', async () => {
+  const minute = (m) => new Date(Date.UTC(2027, 1, 1, 14, m)).toISOString();
+  const events = Array.from({ length: 90 }, (_, i) => event(`Session ${String(i).padStart(2, '0')}`, 1, 9, 10)).map((item, i) => ({ ...item, start: minute(i * 5), end: minute(i * 5 + 5) }));
+  events.push(event('Next day', 3, 9, 10));
+  const pages = pdfPagesText(await renderTrainerSchedulePdf({ ...SCHEDULE, language: 'en', events }));
+  const onPage = pages.map((page) => page.filter((piece) => /Session \d\d/.test(piece)).length);
+  assert.equal(onPage.reduce((a, b) => a + b, 0), 90, 'every event is there');
+  assert.ok(onPage.filter((count) => count > 0).length >= 2, `the day runs over pages: ${onPage.join(', ')}`);
+  assert.ok(pages.flat().some((piece) => /Next day/.test(piece)));
+  // An ordinary day still stays on one page
+  const short = pdfPagesText(await renderTrainerSchedulePdf({ ...SCHEDULE, language: 'en', events: events.slice(0, 6) }));
+  assert.equal(short.filter((page) => page.some((piece) => /Session \d\d/.test(piece))).length, 1);
+});
+
 test('500 events, the most one request may name: the email goes out within the budget, without the PDF, and says so', async () => {
   store = createSchemaDb(twoOrganizations());
   const ids = Array.from({ length: 500 }, (_, i) => 60_000 + i);

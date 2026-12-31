@@ -85,3 +85,59 @@ test('the packages the worker loads are there', async () => {
   assert.equal(typeof renderer.renderToBuffer, 'function');
   assert.equal(typeof react.createElement, 'function');
 });
+
+test('after a time-out the worker has exited within a second', async () => {
+  let exitedAt = null;
+  let stoppedAt = null;
+  const onWorker = (worker) => worker.once('exit', () => { exitedAt = Date.now(); });
+  await makeSchedulePdf({ params: schedule(300), logoData: null }, { budgetMs: 800, onWorker }).catch((error) => {
+    stoppedAt = Date.now();
+    assert.equal(error.code, 'PDF_TIMEOUT');
+  });
+  const deadline = Date.now() + 1000;
+  while (exitedAt === null && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.ok(exitedAt !== null, 'the worker thread has ended');
+  assert.ok(exitedAt - stoppedAt < 1000, `${exitedAt - stoppedAt} ms after the time-out`);
+});
+
+test('six ordinary schedules at once all get their PDF, one drawing at a time', async () => {
+  let drawing = 0;
+  let most = 0;
+  const onWorker = (worker) => {
+    drawing += 1;
+    most = Math.max(most, drawing);
+    worker.once('exit', () => { drawing -= 1; });
+  };
+  const started = Date.now();
+  const pdfs = await Promise.all(Array.from({ length: 6 }, () => makeSchedulePdf({ params: schedule(10), logoData: null }, { onWorker })));
+  for (const pdf of pdfs) assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  assert.equal(most, 1, 'never two workers at once');
+  assert.ok(Date.now() - started < PDF_BUDGET_MS, `${Date.now() - started} ms for six`);
+});
+
+test('a PDF that waits past its own budget gives up its place: the email does not wait longer', async () => {
+  const slow = makeSchedulePdf({ params: schedule(400), logoData: null }, { budgetMs: 3000 }).catch((error) => error.code);
+  const started = Date.now();
+  const waiting = await makeSchedulePdf({ params: schedule(2), logoData: null }, { budgetMs: 500 }).catch((error) => error.code);
+  assert.equal(waiting, 'PDF_TIMEOUT');
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+  await slow;
+  // and the line goes on
+  assert.equal((await makeSchedulePdf({ params: schedule(2), logoData: null })).subarray(0, 5).toString(), '%PDF-');
+});
+
+test('the worker gets none of the server\'s environment', async () => {
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const dir = mkdtempSync(path.join(tmpdir(), 'pdf-worker-env-'));
+  process.env.MADE_UP_SECRET_FOR_TEST = 'made-up';
+  try {
+    const peek = path.join(dir, 'peek.mjs');
+    writeFileSync(peek, "import { parentPort } from 'node:worker_threads';\nparentPort.postMessage({ failed: Object.keys(process.env).join(',') || 'none' });\n");
+    let seen;
+    await makeSchedulePdf({ params: schedule(1), logoData: null }, { workerFile: pathToFileURL(peek), onWorker: (worker) => worker.once('message', (m) => { seen = m.failed; }) }).catch(() => {});
+    assert.equal(seen, 'none');
+  } finally {
+    delete process.env.MADE_UP_SECRET_FOR_TEST;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
