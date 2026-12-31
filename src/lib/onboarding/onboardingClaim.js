@@ -33,10 +33,10 @@ export function onboardingOf(user) {
   return record && typeof record === 'object' && !Array.isArray(record) ? record : null;
 }
 
-/** A person's info as answers show it: without the onboarding record. */
+/** A person's info as answers show it: without the onboarding record, and the memberships that just ended. */
 export function publicUserInfo(info) {
   if (!info || typeof info !== 'object' || Array.isArray(info)) return info ?? {};
-  const { onboarding, ...shown } = info;
+  const { onboarding, endedMemberships, ...shown } = info;
   return shown;
 }
 

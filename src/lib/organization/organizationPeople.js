@@ -8,12 +8,10 @@
  * at the same moment, the later one then sees that the other is gone too, and nobody is kept by both.
  */
 
+import { withEnded } from '../auth/endedMemberships.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { isAdmin } from '../auth/roleNormalization.js';
-import { isOff } from './organizationState.js';
-
-/** Deleted, or on its way: `deletionStartedAt` is noted in its info before the first person is deleted */
-const isDeleted = (organization) => Boolean(organization.deletedAt || organization.info?.deletionStartedAt);
+import { isDeleted, isOff } from './organizationState.js';
 
 const ORGANIZATION = { select: { id: true, status: true, deletedAt: true, info: true } };
 export const MEMBERSHIPS = { orderBy: { createdAt: 'asc' }, select: { workos_role: true, status: true, organization: ORGANIZATION } };
@@ -85,26 +83,31 @@ async function newPlace(db, person, organizationId) {
 
 /**
  * Ends one person's membership in an organization, with their role and rights there. The rest of
- * their account stays. The person is held first, so two of these take turns.
+ * their account stays. The person is held first, so two of these take turns. That it ended is noted,
+ * so that nobody who asked the sign-in service before writes it again.
  *
- * @param {{onlyIfElsewhere?: boolean}} [options] - Changes nothing when they belong nowhere else by now
+ * @param {{onlyIfElsewhere?: boolean, endedIds?: string[]}} [options] - `onlyIfElsewhere`: changes nothing when
+ *   they belong nowhere else by now. `endedIds`: what was ended at the sign-in service
  * @returns {Promise<boolean>} Whether they left
  */
-export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere = false } = {}) {
+export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere = false, endedIds = [] } = {}) {
   return db.$transaction(async (tx) => {
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
     const person = await tx.user.findUnique({ where: { id: userId }, select: { info: true, sub_organization: { select: { organizationId: true } }, organization_memberships: MEMBERSHIPS } });
     if (onlyIfElsewhere && !(person && otherOrganizations(person, organizationId).some((one) => !isDeleted(one)))) return false;
     const there = { userId, organizationId };
+    const recorded = await tx.organization_memberships.findMany({ where: there, select: { workos_membership_id: true } });
     await tx.organization_memberships.deleteMany({ where: there });
     await tx.user_role_assignments.deleteMany({ where: there });
     await tx.user_permission_overrides.deleteMany({ where: there });
-    if (person?.sub_organization?.organizationId !== organizationId) return true;
-    const place = await newPlace(tx, person, organizationId);
+    if (!person) return true;
+    const info = withEnded(person.info, [...endedIds, ...recorded.map((one) => one.workos_membership_id)]);
+    const worksThere = person.sub_organization?.organizationId === organizationId;
+    const place = worksThere ? await newPlace(tx, person, organizationId) : null;
     await tx.user.update({
       where: { id: userId },
       // Without a sub-organization the app would take them for a newcomer
-      data: { sub_organizationId: place, ...(place === null && { info: { ...person.info, onboardingComplete: true } }) },
+      data: worksThere ? { sub_organizationId: place, info: { ...info, ...(place === null && { onboardingComplete: true }) } } : { info },
       select: { id: true }
     });
     return true;

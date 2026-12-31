@@ -226,11 +226,6 @@ export function withOrgScope(handler, options = {}) {
         userOrg.role
       );
 
-      // Merge WorkOS JWT permissions with database permissions
-      const jwtPermissions = claims.permissions || [];
-      const dbPermissions = permissionData.permissions || [];
-      const allPermissions = [...new Set([...jwtPermissions, ...dbPermissions])];
-
       req.orgContext = {
         // Organization IDs
         organizationId: orgContext.organizationId,
@@ -249,8 +244,8 @@ export function withOrgScope(handler, options = {}) {
         isAppAdmin: permissionData.isAppAdmin,
         isClientAdmin: permissionData.isClientAdmin,
 
-        // Permissions (merged WorkOS + Database)
-        permissions: allPermissions,
+        // Permissions of the role as it is now, never the ones a session was started with
+        permissions: permissionData.permissions || [],
 
         // User info
         userId: claims.workos_user_id,

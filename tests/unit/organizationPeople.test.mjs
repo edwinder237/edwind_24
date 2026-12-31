@@ -82,6 +82,8 @@ function setup({ people = PEOPLE, places = [[1, 'a'], [2, 'b'], [3, 'c'], [4, 'd
   });
 }
 const row = (name) => store.tables.user.find(({ id }) => id === name);
+/** The info of a person, and which memberships are noted in it as just ended */
+const infoOf = (name) => { const { endedMemberships = {}, ...info } = row(name).info; return [info, Object.keys(endedMemberships).sort()]; };
 const membershipsOf = (name) => store.tables.organization_memberships.filter(({ userId }) => userId === name).map(({ organizationId }) => organizationId);
 
 async function call(route, method, id, body = {}, more = {}) {
@@ -129,7 +131,7 @@ test('deleting: who belongs to another organization keeps the account, and a pla
   assert.deepEqual([status, body.deleted], [200, { members: 5, stayed: 5, subOrganizations: 1 }]);
   assert.deepEqual(deletedAccounts, ['only', 'placed', 'ended', 'withDeleted', 'off'].map(accountOf));
   assert.deepEqual(store.tables.user.map(({ id }) => id), ['both', 'both2', 'pending', 'withOff', 'admin', 'gone', 'invited', 'stranger']);
-  const plain = ({ updatedAt, ...person }) => person;
+  const plain = ({ updatedAt, info: { endedMemberships, ...info }, ...person }) => ({ ...person, info });
   for (const name of ['stranger', 'invited', 'gone', 'both2']) assert.deepEqual(plain(row(name)), before.find(({ id }) => id === name), name);
 });
 
@@ -139,8 +141,10 @@ test('deleting: only what ties the person to that organization ends', async () =
   assert.deepEqual([membershipsOf('both'), membershipsOf('both2'), membershipsOf('withOff'), membershipsOf('admin')], [['b'], ['b'], ['c'], []]);
   for (const table of ['user_role_assignments', 'user_permission_overrides']) assert.deepEqual(store.tables[table].map(({ organizationId }) => organizationId), ['b'], table);
   // They work in the only place of their other organization now, and nobody becomes a newcomer
-  assert.deepEqual([row('both').sub_organizationId, row('both').isActive, row('both').info], [2, true, { kept: 'both' }]);
-  assert.deepEqual([row('admin').sub_organizationId, row('admin').isActive, row('admin').info], [null, true, { kept: 'admin', onboardingComplete: true }]);
+  assert.deepEqual([row('both').sub_organizationId, row('both').isActive, ...infoOf('both')], [2, true, { kept: 'both' }, ['om_both_a']]);
+  assert.deepEqual([row('admin').sub_organizationId, row('admin').isActive, ...infoOf('admin')], [null, true, { kept: 'admin', onboardingComplete: true }, ['om_admin_a']]);
+  assert.deepEqual([row('both2').sub_organizationId, ...infoOf('both2')], [2, { kept: 'both2' }, ['om_both2_a']], 'also of who works elsewhere');
+  assert.deepEqual(infoOf('stranger'), [{ kept: 'stranger' }, []]);
 });
 
 test('deleting: with several places in the other organization, only somebody who manages it gets one', async () => {
@@ -272,7 +276,7 @@ test('leaving: the person is held before they are read, so a change next to it i
     return answer;
   };
   assert.equal(await leaveOrganization(store.db, 'admin', 'a'), true);
-  assert.deepEqual(row('admin').info, { kept: 'admin', onboardingComplete: true, other: true });
+  assert.deepEqual(infoOf('admin'), [{ kept: 'admin', onboardingComplete: true, other: true }, ['om_admin_a']]);
 });
 
 test('the page knows what deleting each person does', async () => {
@@ -291,6 +295,7 @@ test('deleting one person: who belongs elsewhere only leaves this organization',
   assert.deepEqual([status, body.message, body.deleted], [200, 'User "both" removed from this organization', undefined]);
   assert.deepEqual([deletedAccounts, endedAtWorkos], [[], [`om_${accountOf('both')}_org_a`]]);
   assert.deepEqual([membershipsOf('both'), row('both').sub_organizationId, row('both').isActive], [['b'], 2, true]);
+  assert.deepEqual(infoOf('both'), [{ kept: 'both' }, ['om_both_a', `om_${accountOf('both')}_org_a`]], 'the one here, and the one that ended at the service');
   for (const table of ['user_role_assignments', 'user_permission_overrides']) assert.deepEqual(store.tables[table].map(({ organizationId }) => organizationId), ['b'], table);
   assert.equal((await removeOne('both')).status, 400, 'no longer of this organization');
   // Now it is their only one

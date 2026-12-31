@@ -1,7 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
-import { findMembershipForOrganization } from '../../../../lib/auth/workosMemberships';
+import { findMembershipForOrganization, listMemberships } from '../../../../lib/auth/workosMemberships';
 
 let workos;
 const getWorkOS = () => {
@@ -122,11 +122,9 @@ export default createHandler({
             lastActiveAt = workosUser.lastActiveAt || null;
 
             if (!workosRole) {
-              const memberships = await workosInstance.userManagement.listOrganizationMemberships({
-                userId: user.workos_user_id
-              });
+              const memberships = await listMemberships(workosInstance, user.workos_user_id);
               // Of this organization: a person can be a member of several
-              const membership = findMembershipForOrganization(memberships.data || [], workosOrgId);
+              const membership = findMembershipForOrganization(memberships, workosOrgId);
               if (membership) {
                 workosRole = membership.role?.slug || 'member';
                 workosStatus = membership.status;

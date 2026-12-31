@@ -5,6 +5,8 @@
 // real checks; only the sign-in service is a stand-in, which answers in pages of 10 as the real one does.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { glob } from 'node:fs/promises';
 import { register } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
@@ -18,9 +20,14 @@ register(`data:text/javascript,${encodeURIComponent(`export const resolve = (spe
 // None is real, and nothing leaves this machine
 for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'WORKOS_COOKIE_PASSWORD', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up-for-this-test-'.repeat(3);
 let service; // the memberships that the sign-in service knows
+let meanwhile; // what happens while its next answer about somebody's memberships is under way
 globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
   const { pathname, searchParams } = new URL(String(request?.url ?? request));
   const [, id] = pathname.match(/\/organization_memberships\/(.+)$/) ?? [];
+  if (method === 'DELETE') {
+    service = service.filter((one) => id ? one.id !== id : !pathname.endsWith(`/organizations/${one.organization_id}`));
+    return new Response(null, { status: 204 });
+  }
   if (id && method === 'PUT') {
     const one = service.find((membership) => membership.id === id);
     one.role = { slug: JSON.parse(body).role_slug };
@@ -28,8 +35,10 @@ globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
   }
   if (/\/users\/[^/]+$/.test(pathname)) return Response.json({ object: 'user', id: pathname.split('/').at(-1), email: 'sam@two.test', email_verified: true });
   if (!pathname.endsWith('/organization_memberships')) throw new Error(`no test reaches the network: ${pathname}`);
-  const all = service.filter((one) => one.user_id === searchParams.get('user_id'));
-  const data = all.slice(0, Number(searchParams.get('limit') ?? 10));
+  const organization = searchParams.get('organization_id');
+  const all = service.filter((one) => one.user_id === searchParams.get('user_id') && (!organization || one.organization_id === organization));
+  const data = structuredClone(all.slice(0, Number(searchParams.get('limit') ?? 10)));
+  if (!organization && meanwhile) { const happens = meanwhile; meanwhile = null; await happens(); }
   return Response.json({ object: 'list', data, list_metadata: { after: data.length < all.length ? data.at(-1).id : null } });
 };
 const { setInterval } = globalThis;
@@ -65,9 +74,9 @@ async function people(role, ours) {
 }
 const nothingKept = () => { invalidateSubscriptionCache('own-org'); return Promise.all([SAM, 'user_ADA'].map((id) => invalidateClaimsCache(id))); };
 
-async function call(handler, id, { method = 'GET', body = {}, query = {}, selected = 'own-org' } = {}) {
+async function call(handler, id, { method = 'GET', body = {}, query = {}, selected = 'own-org', session = {} } = {}) {
   const res = makeRes();
-  const cookie = [`${SESSION_COOKIE_NAME}=${createSessionToken({ userId: id, sessionId: 'made-up' })}`, 'csrf-token=made-up', `edwind_current_org=${encodeURIComponent(encrypt({ organizationId: selected }))}`].join('; ');
+  const cookie = [`${SESSION_COOKIE_NAME}=${createSessionToken({ userId: id, sessionId: 'made-up', ...session })}`, 'csrf-token=made-up', `edwind_current_org=${encodeURIComponent(encrypt({ organizationId: selected }))}`].join('; ');
   await handler({ method, url: '/', query, body, headers: { cookie, 'x-csrf-token': 'made-up' } }, res);
   const set = [res.getHeader?.('Set-Cookie') ?? []].flat();
   return { status: res.statusCode, code: res.body?.code, body: res.body, isSignedOut: set.some((one) => one.startsWith(`${SESSION_COOKIE_NAME}=;`)) };
@@ -375,4 +384,258 @@ test('which of two roles may do less, whatever its spelling', () => {
     }
     for (const none of [undefined, null, '']) assert.equal(lowerRole(role, none), role);
   }));
+});
+
+// Somebody is taken out while a look-up of theirs is under way: it asked the service before, and answers after
+
+const { default: removePerson } = await import('../../src/pages/api/internal/organizations/[id]/users/[userId].js');
+const { default: removeOrganization } = await import('../../src/pages/api/internal/organizations/[id]/index.js');
+const { default: saveProfile } = await import('../../src/pages/api/user/profile.js');
+const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
+Object.assign(getStripe().customers, { search: async () => ({ data: [] }) });
+Object.assign(getStripe().checkout.sessions, { list: async () => ({ data: [] }) });
+
+/** With the real pages of the owner console, by Pat, who works in the other organization */
+const PAT = 'user_PATOWNSTHEPLATFORM';
+let removals; // what those pages answered
+async function asOwner(handler, options) {
+  process.env.PLATFORM_ADMIN_USER_IDS = PAT;
+  const { status } = await call(handler, PAT, { method: 'DELETE', selected: 'foreign-org', ...options }).finally(() => { delete process.env.PLATFORM_ADMIN_USER_IDS; });
+  removals.push(status);
+}
+const REMOVALS = {
+  'one person': () => asOwner(removePerson, { query: { id: 'own-org', userId: 'sam' } }),
+  'the whole organization': () => asOwner(removeOrganization, { query: { id: 'own-org' }, body: { confirmTitle: 'Own organization' } }),
+};
+async function toRemove() {
+  await inTwo();
+  store.tables.user.push({ ...store.tables.user.find(({ id }) => id === 'ada'), id: 'pat', workos_user_id: PAT, email: 'pat@two.test', username: 'pat', sub_organizationId: null });
+  store.tables.organization_memberships.push(row('pat', 'foreign-org', 'admin'));
+  service.push(membership('pat', PAT, 'foreign-org', 'admin'));
+  store.tables.subscriptions = []; // nothing to end at the payment service
+  removals = [];
+  await nothingKept();
+}
+const withoutRow = () => store.tables.organization_memberships.splice(store.tables.organization_memberships.indexOf(rowOf('sam')), 1);
+const idsOf = () => store.tables.organization_memberships.filter(({ userId, status }) => userId === 'sam' && status === 'active').map((one) => one.workos_membership_id);
+const isOutForGood = async (why) => {
+  for (const again of [false, true]) {
+    if (again) await nothingKept();
+    assert.notEqual(await opensAdmin(), 200, why);
+    assert.equal(await opensAdmin({ selected: 'foreign-org' }), 200, `${why}: the other one goes on`);
+    assert.deepEqual(idsOf(), ['m-sam-foreign-org'], why);
+  }
+};
+
+test('somebody who is taken out while a look-up is under way doesn\'t come back by it', async () => {
+  const { default: refreshUser } = await import('../../src/pages/api/auth/refresh-user.js');
+  for (const [what, remove] of Object.entries(REMOVALS)) {
+    for (const [route, method] of [[forAdmins, 'GET'], [refreshUser, 'POST']]) {
+      await toRemove();
+      meanwhile = remove;
+      const { status } = await call(route, SAM, { method });
+      assert.deepEqual([meanwhile, removals], [null, [200]], 'it was under way');
+      if (route === forAdmins) assert.notEqual(status, 200, what);
+      await isOutForGood(what);
+    }
+  }
+  for (const [what, remove] of Object.entries(REMOVALS)) {
+    await toRemove();
+    withoutRow(); // a membership that was never looked up before
+    meanwhile = remove;
+    assert.notEqual(await opensAdmin(), 200);
+    assert.deepEqual(removals, [200]);
+    await isOutForGood(`${what}, without a row`);
+  }
+});
+
+test('the permissions of kept claims are the ones of the lower role', async () => {
+  const { asRecorded } = await import('../../src/lib/auth/claimsBuilder.js');
+  await inTwo();
+  rowOf('sam').workos_role = 'member';
+  const kept = { userId: 'sam', workos_user_id: SAM, organizations: [{ orgId: 'own-org', role: 'admin', permissions: mapRoleToPermissions('admin') }] };
+  const { organizations: [{ role, permissions }] } = await asRecorded(kept);
+  assert.deepEqual([role, permissions], ['member', mapRoleToPermissions('member')]);
+  assert.notDeepEqual(permissions, mapRoleToPermissions('admin'));
+});
+
+test('a membership in an organization that is being deleted counts as ended', async () => {
+  await toRemove();
+  withoutRow();
+  const organization = store.tables.organizations.find(({ id }) => id === 'own-org');
+  Object.assign(organization, { status: 'inactive', info: { deletionStartedAt: new Date().toISOString() } });
+  assert.notEqual(await opensAdmin(), 200);
+  await isOutForGood('halfway');
+  assert.equal(rowOf('sam').status, 'inactive', 'it says that they belonged somewhere');
+
+  // The deletion was given up, and the sign-in service still has the membership
+  Object.assign(organization, { status: 'active', info: {} });
+  assert.notEqual(await opensAdmin(), 200, 'not by itself');
+  rowOf('sam').updatedAt = new Date(Date.now() - 61000);
+  await nothingKept();
+  await opensAdmin();
+  assert.equal(await opensAdmin(), 200);
+});
+
+test('nothing is written for somebody who is deleted at that very moment', async () => {
+  const deletedFirst = () => {
+    const { $transaction } = store.db;
+    store.db.$transaction = (work) => {
+      store.db.$transaction = $transaction;
+      store.tables.user = store.tables.user.filter(({ id }) => id !== 'sam');
+      return $transaction(work);
+    };
+  };
+  await toRemove();
+  withoutRow();
+  deletedFirst();
+  assert.notEqual(await opensAdmin(), 200);
+  assert.equal(rowOf('sam'), undefined);
+
+  await toRemove();
+  await opensAdmin();
+  deletedFirst();
+  assert.equal((await call(saveProfile, SAM, { method: 'PUT', body: { bio: 'new' } })).status, 404);
+});
+
+test('the note of it is read when it is their turn, not before', async () => {
+  const removedFirst = () => {
+    const { $transaction } = store.db;
+    store.db.$transaction = async (work) => {
+      store.db.$transaction = $transaction;
+      await REMOVALS['one person']();
+      return $transaction(work);
+    };
+  };
+  // A look-up that has its answer and found no row, right before it writes one
+  await toRemove();
+  withoutRow();
+  removedFirst();
+  assert.notEqual(await opensAdmin(), 200);
+  assert.deepEqual(removals, [200]);
+  await isOutForGood('writing the row');
+
+  // Somebody who saves their profile at that moment keeps the note, and what else is in their info
+  await toRemove();
+  await opensAdmin();
+  removedFirst();
+  const { status, body } = await call(saveProfile, SAM, { method: 'PUT', body: { bio: 'new', lastName: 'Lee' }, selected: 'foreign-org' });
+  assert.deepEqual([status, removals, body.updated.bio, body.updated.lastName], [200, [200], 'new', 'Lee']);
+  const { info, name } = store.tables.user.find(({ id }) => id === 'sam');
+  assert.deepEqual([info.bio, name, Object.keys(info.endedMemberships)], ['new', 'sam Lee', ['m-sam-own-org']]);
+});
+
+test('a person is held before their info is read, so that the note can\'t be missed or lost', async () => {
+  await toRemove();
+  withoutRow();
+  const steps = [];
+  const { $transaction } = store.db;
+  store.db.$transaction = (work) => $transaction((tx) => {
+    const user = new Proxy(tx.user, { get: (table, name) => (...args) => { steps.push(name); return table[name](...args); } });
+    return work(Object.assign(Object.create(tx), { user }));
+  });
+  assert.equal(await opensAdmin(), 200);
+  assert.deepEqual(steps.splice(0), ['updateMany', 'findUnique'], 'a look-up that writes a row');
+  assert.equal((await call(saveProfile, SAM, { method: 'PUT', body: { bio: 'new' } })).status, 200);
+  assert.deepEqual(steps.splice(0), ['updateMany', 'findUnique', 'update'], 'the profile');
+});
+
+test('whoever is invited again right after that gets in at once', async () => {
+  const invitedAgain = () => service.push({ ...membership('sam', SAM, 'own-org', 'member'), id: 'm-again' });
+  const isIn = async (why) => {
+    await nothingKept();
+    const { status, body } = await call(whoAmI, SAM);
+    assert.deepEqual([status, body.role], [200, 'member'], why);
+    assert.deepEqual([rowOf('sam').workos_membership_id, rowOf('sam').status], ['m-again', 'active'], why);
+  };
+  await toRemove();
+  meanwhile = REMOVALS['one person'];
+  await opensAdmin();
+  assert.deepEqual(removals, [200]);
+  invitedAgain();
+  await isIn('taken out in the console');
+  const now = service;
+  service = [membership('sam', SAM, 'own-org', 'admin')]; // an answer from before all that
+  await nothingKept();
+  assert.equal(await opensAdmin(), 403);
+  service = now;
+  await isIn('also after a slower answer');
+
+  await people('admin', 'admin');
+  await opensAdmin();
+  switchOff();
+  assert.deepEqual(await answerOf(EVERYWHERE.org, SAM), HAS_LEFT);
+  invitedAgain();
+  await isIn('ended at the service');
+
+  // Their row is changed by somebody else right after this look-up has read it
+  switchOff();
+  service.length = 0;
+  service.push({ ...membership('sam', SAM, 'own-org', 'admin'), id: 'm-third' });
+  const { findFirst } = store.db.organization_memberships;
+  store.db.organization_memberships.findFirst = async (args) => {
+    const found = structuredClone(await findFirst(args));
+    Object.assign(rowOf('sam'), { workos_membership_id: 'm-third', workos_role: 'member', status: 'active', updatedAt: new Date() });
+    return found;
+  };
+  await nothingKept();
+  assert.equal(await opensAdmin(), 403);
+  assert.equal(rowOf('sam').workos_role, 'member');
+});
+
+test('a membership that ended is noted for a minute', async () => {
+  const { wasEnded, withEnded } = await import('../../src/lib/auth/endedMemberships.js');
+  const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+  const info = { bio: 'b', endedMemberships: { old: ago(61), recent: ago(50) } };
+  assert.deepEqual(['old', 'recent', 'other'].map((id) => wasEnded(info, id)), [false, true, false]);
+  for (const none of [null, undefined, {}, { endedMemberships: null }]) assert.equal(wasEnded(none, 'old'), false);
+  const next = withEnded(info, ['new']);
+  assert.deepEqual([next.bio, Object.keys(next.endedMemberships)], ['b', ['recent', 'new']]);
+  assert.equal(next.endedMemberships.recent, info.endedMemberships.recent);
+  assert.equal(wasEnded(next, 'new'), true);
+  assert.deepEqual(Object.keys(withEnded(null, ['new']).endedMemberships), ['new']);
+});
+
+test('what a session was started with counts for that role only, and never for a request', async () => {
+  const { default: user } = await import('../../src/pages/api/user.js');
+  const { getClaimsFromRequest } = await import('../../src/lib/auth/claimsManager.js');
+  const { WorkOS } = await import('@workos-inc/node');
+  const session = { permissions: ['access-projects-dashboard', 'projects:*'], role: 'project-manager', organizationId: 'own-workos-org' };
+  const shown = async (options) => (await call(user, SAM, { session, ...options })).body.permissions.includes('access-projects-dashboard');
+  const claimed = createHandler({ scope: 'auth', GET: async (req, res) => res.status(200).json((await getClaimsFromRequest(req, new WorkOS())).organizations.map(({ permissions }) => permissions)) });
+
+  await inTwo();
+  service.find((one) => one.id === 'm-sam-own-org').role = { slug: 'project-manager' };
+  const elsewhere = service.find((one) => one.id === 'm-sam-foreign-org');
+  elsewhere.role = { slug: 'project-manager' };
+  assert.equal(await shown({ selected: 'foreign-org' }), false, 'the same role in another organization');
+  elsewhere.role = { slug: 'member' };
+  assert.equal(await shown(), true);
+  assert.equal(await shown({ selected: 'foreign-org' }), false, 'in another organization');
+  assert.deepEqual((await call(whoAmI, SAM, { session })).body.permissions, mapRoleToPermissions('project-manager'));
+  assert.deepEqual((await call(claimed, SAM, { session })).body, [mapRoleToPermissions('project-manager'), mapRoleToPermissions('member')]);
+
+  const there = service.shift();
+  service[1].role = { slug: 'project-manager' };
+  assert.equal(await shown(), false, 'the role is one they have somewhere else');
+  service.unshift(there);
+
+  await call(changeRole, 'user_ADA', { method: 'PUT', query: { id: 'sam' }, body: { role: 'member' } });
+  for (const again of [false, true]) {
+    if (again) await nothingKept();
+    assert.equal(await shown(), false, 'with another role');
+    assert.deepEqual((await call(whoAmI, SAM, { session })).body.permissions, mapRoleToPermissions('member'));
+    assert.deepEqual((await call(claimed, SAM, { session })).body[0], mapRoleToPermissions('member'));
+  }
+});
+
+test('nobody\'s memberships are asked for in pages of 10', async () => {
+  let calls = 0;
+  for await (const path of glob('src/**/*.js', { cwd: new URL('../../', import.meta.url) })) {
+    for (const [, options] of readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8').matchAll(/\.listOrganizationMemberships\(([^)]*)\)/g)) {
+      calls += 1;
+      assert.match(options, /limit: 100\b|organizationId:/, path);
+    }
+  }
+  assert.ok(calls >= 5, `${calls} calls`);
 });

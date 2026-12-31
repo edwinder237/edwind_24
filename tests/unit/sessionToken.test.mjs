@@ -56,6 +56,17 @@ test('the token format is stable, so sessions survive a deploy', () => {
   assert.equal(token, expected);
 });
 
+test('a token names the role that its permissions came with, and where', () => {
+  const role = 'project-manager';
+  const organizationId = 'org_01TESTORG';
+  const read = (identity) => { const { role: r, organizationId: o } = verifySessionToken(createSessionToken({ userId: USER, ...identity }, at(NOW)), at(NOW)); return [r, o]; };
+  assert.deepEqual(read({ role, organizationId }), [role, organizationId]);
+  assert.deepEqual(read({ role: null, organizationId: undefined }), [null, null], 'signed in without an organization');
+  assert.deepEqual(read({ role: 'not a slug"', organizationId: {} }), [null, null]);
+  assert.deepEqual(read({}), [undefined, undefined], 'as in a token from before');
+  assert.equal(verifySessionToken(signedToken(validPayload({ role: 7, org: [] })), at(NOW)).role, null, 'and not taken for one from before');
+});
+
 test('a token lasts seven days and not a second longer', () => {
   const token = createSessionToken({ userId: USER }, at(NOW));
   assert.ok(verifySessionToken(token, at(NOW + (SESSION_MAX_AGE_SECONDS - 1) * 1000)));

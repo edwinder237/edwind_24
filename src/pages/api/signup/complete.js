@@ -2,6 +2,7 @@ import { serialize } from 'cookie';
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
+import { listMemberships } from '../../../lib/auth/workosMemberships.js';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { appendSetCookie, buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
@@ -229,10 +230,7 @@ export default createHandler({
     // 9. Build and cache claims
     if (membership) {
       try {
-        const memberships = await workosInstance.userManagement.listOrganizationMemberships({
-          userId: workosUser.id
-        });
-        await buildAndCacheClaims(workosUser.id, memberships.data || [], []);
+        await buildAndCacheClaims(workosUser.id, await listMemberships(workosInstance, workosUser.id));
       } catch (claimsError) {
         console.error('Error building claims:', reasonOf(claimsError));
       }

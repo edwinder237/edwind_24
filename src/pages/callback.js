@@ -135,15 +135,12 @@ export async function getServerSideProps(context) {
     // Extract session ID and permissions from the access token JWT
     const tokenParts = accessToken.split('.');
     let sessionId = null;
-    let jwtPermissions = [];
+    let granted = {}; // the permissions, and the role and the organization they belong to
     if (tokenParts.length === 3) {
       const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
       sessionId = payload.sid;
 
-      // Extract permissions from JWT
-      // WorkOS includes permissions in the JWT token
-      jwtPermissions = payload.permissions || [];
-
+      granted = { permissions: payload.permissions || [], role: payload.role ?? null, organizationId: payload.org_id };
     }
 
     // Fetch user's organization memberships from WorkOS
@@ -239,9 +236,9 @@ export async function getServerSideProps(context) {
       return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
     }
 
-    // Build and cache permission claims with JWT permissions. No answer doesn't mean that they have none
+    // Build and cache permission claims. No answer doesn't mean that they have none
     try {
-      if (memberships) await buildAndCacheClaims(user.id, memberships, jwtPermissions);
+      if (memberships) await buildAndCacheClaims(user.id, memberships);
     } catch (claimsError) {
       console.error('Error building claims:', claimsError);
       // Continue with authentication even if claims building fails
@@ -279,7 +276,7 @@ export async function getServerSideProps(context) {
     // Issue the signed session. It carries the user, the WorkOS session id (for sign-out)
     // and the permissions WorkOS granted, all taken from the exchange above.
     const cookies = [
-      buildSessionCookie({ userId: user.id, sessionId, permissions: jwtPermissions }),
+      buildSessionCookie({ userId: user.id, sessionId, ...granted }),
       ...buildClearLegacyCookies(),
       buildClearStateCookie(), // the state works once
       csrfCookieHeader(generateCsrfToken()),

@@ -6,23 +6,20 @@
  */
 
 import prisma from '../prisma.js';
+import { isDeleted } from '../organization/organizationState.js';
 import { lowerRole, mapRoleToPermissions } from './policyMap.js';
 import { createEmptyClaims, CLAIMS_CONFIG } from './claims.js';
-import { getSessionPermissions } from './sessionIdentity.js';
-import { isActiveMembership, membershipRoleSlug } from './workosMemberships.js';
-
-// A look-up leaves a row alone that was changed less than this ago: its answer can be from before that
-const SETTLED_MS = 60 * 1000;
+import { SETTLED_MS, wasEnded } from './endedMemberships.js';
+import { isActiveMembership, listMemberships, membershipRoleSlug } from './workosMemberships.js';
 
 /**
  * Builds complete user claims from WorkOS memberships
  *
  * @param {string} workosUserId - WorkOS user ID
  * @param {Array} workOSMemberships - Array of WorkOS organization memberships
- * @param {Array} jwtPermissions - Permissions from JWT access token (optional)
  * @returns {Promise<UserClaims>} Complete claims object
  */
-export async function buildUserClaims(workosUserId, workOSMemberships, jwtPermissions = []) {
+export async function buildUserClaims(workosUserId, workOSMemberships) {
   try {
     // 1. Get user from local database
     const dbUser = await prisma.user.findUnique({
@@ -43,10 +40,10 @@ export async function buildUserClaims(workosUserId, workOSMemberships, jwtPermis
     // 2. Create base claims structure
     const claims = createEmptyClaims(dbUser.id, workosUserId, dbUser.email);
 
-    // 3. Process each WorkOS organization membership that counts, with JWT permissions
+    // 3. Process each WorkOS organization membership that counts
     const organizationClaims = await Promise.all(
       workOSMemberships.filter(isActiveMembership).map(membership =>
-        processOrganizationMembership(dbUser, membership, jwtPermissions)
+        processOrganizationMembership(dbUser, membership)
       )
     );
 
@@ -65,10 +62,9 @@ export async function buildUserClaims(workosUserId, workOSMemberships, jwtPermis
  *
  * @param {Object} dbUser - User from database
  * @param {Object} workOSMembership - WorkOS membership object
- * @param {Array} jwtPermissions - Permissions from JWT access token
  * @returns {Promise<OrganizationClaim|null>} Organization claim or null if org not found
  */
-async function processOrganizationMembership(dbUser, workOSMembership, jwtPermissions = []) {
+async function processOrganizationMembership(dbUser, workOSMembership) {
   try {
     // Normalize role - WorkOS returns role as an object {slug: "admin"} or string
     const role = typeof workOSMembership.role === 'object' ? workOSMembership.role.slug : workOSMembership.role;
@@ -85,29 +81,20 @@ async function processOrganizationMembership(dbUser, workOSMembership, jwtPermis
       return null;
     }
 
-    // 2. Use JWT permissions if available, otherwise fall back to policyMap
-    let permissions;
-    if (jwtPermissions && jwtPermissions.length > 0) {
-      permissions = jwtPermissions;
-    } else {
-      // Fallback to local policyMap
-      permissions = mapRoleToPermissions(role);
-    }
-
-    // 3. Determine accessible sub_organizations
+    // 2. Determine accessible sub_organizations
     const accessibleSubOrgs = await getAccessibleSubOrganizations(
       dbUser,
       organization,
       role
     );
 
-    // 4. Build organization claim
+    // 3. Build organization claim
     return {
       orgId: organization.id,
       workos_org_id: workOSMembership.organizationId,
       workos_membership_id: workOSMembership.id,
       role: role,
-      permissions,
+      permissions: mapRoleToPermissions(role),
       sub_organizations: accessibleSubOrgs,
       status: workOSMembership.status
     };
@@ -189,7 +176,10 @@ export async function asRecorded(claims) {
     ...claims,
     organizations: claims.organizations
       .filter(({ orgId }) => isActiveMembership(recorded.get(orgId)))
-      .map((one) => ({ ...one, role: lowerRole(one.role, recorded.get(one.orgId).workos_role) }))
+      .map((one) => {
+        const role = lowerRole(one.role, recorded.get(one.orgId).workos_role);
+        return { ...one, role, permissions: mapRoleToPermissions(role) };
+      })
   };
 }
 
@@ -198,31 +188,41 @@ export async function asRecorded(claims) {
  *
  * @param {string} workosUserId - WorkOS user ID
  * @param {Object} workosClient - WorkOS SDK client instance
- * @param {Object} req - Request object to extract JWT from cookies (optional)
  * @returns {Promise<UserClaims>} Rebuilt claims
  */
-export async function rebuildClaimsFromWorkOS(workosUserId, workosClient, req = null) {
+export async function rebuildClaimsFromWorkOS(workosUserId, workosClient) {
   try {
     // Fetch fresh memberships from WorkOS API
-    const memberships = await workosClient.userManagement.listOrganizationMemberships({
-      userId: workosUserId,
-      limit: 100 // 10 without it, and the others would count as ended
-    });
+    const memberships = await listMemberships(workosClient, workosUserId);
 
-    // Permissions WorkOS granted at sign-in, carried by the verified session
-    const jwtPermissions = getSessionPermissions(req);
-
-    // Build claims from fresh data with JWT permissions
-    const claims = await buildUserClaims(workosUserId, memberships.data, jwtPermissions);
+    // Build claims from fresh data
+    const claims = await buildUserClaims(workosUserId, memberships);
 
     // Sync memberships to database cache
-    await syncMembershipsToDatabase(workosUserId, memberships.data);
+    await syncMembershipsToDatabase(workosUserId, memberships);
 
     return claims;
   } catch (error) {
     console.error('Error rebuilding claims from WorkOS:', error);
     throw error;
   }
+}
+
+/**
+ * A row for a membership that has none here, unless it was ended here after the service was asked. One in an
+ * organization that is being deleted counts as ended: it gives nothing, and says that they belonged somewhere.
+ */
+function addMembership(membership) {
+  return prisma.$transaction(async (tx) => {
+    // The person is held, so that this and ending a membership take turns
+    await tx.user.updateMany({ where: { id: membership.userId }, data: { id: membership.userId } });
+    const person = await tx.user.findUnique({ where: { id: membership.userId }, select: { info: true } });
+    if (!person || wasEnded(person.info, membership.workos_membership_id)) return;
+    const organization = await tx.organizations.findUnique({ where: { id: membership.organizationId }, select: { deletedAt: true, info: true } });
+    const data = !organization || isDeleted(organization) ? { ...membership, status: 'inactive' } : membership;
+    // Another request of theirs can have written it just now
+    await tx.organization_memberships.createMany({ data: [data], skipDuplicates: true });
+  });
 }
 
 /**
@@ -278,14 +278,13 @@ export async function syncMembershipsToDatabase(workosUserId, workOSMemberships)
       };
 
       if (!existingMembership) {
-        // Another request of theirs can have written it just now
-        await prisma.organization_memberships.createMany({
-          data: [{ ...current, userId: dbUser.id, organizationId: organization.id, cached_at: new Date() }],
-          skipDuplicates: true
-        });
+        await addMembership({ ...current, userId: dbUser.id, organizationId: organization.id, cached_at: new Date() });
       } else if (Object.keys(current).some((name) => existingMembership[name] !== current[name])) {
+        const { id, workos_membership_id, status } = existingMembership;
+        // One that ended and then another one: somebody who was invited again, and that counts at once
+        const cameBack = !isActiveMembership(existingMembership) && workos_membership_id !== membership.id;
         await prisma.organization_memberships.updateMany({
-          where: { id: existingMembership.id, ...settled },
+          where: { id, ...(cameBack ? { workos_membership_id, status } : settled) },
           data: { ...current, cached_at: new Date() }
         });
       }
