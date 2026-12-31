@@ -141,58 +141,52 @@ export async function areAllOff(claims) {
 
 /**
  * Get user's available organizations from claims, without those that are off
- * Returns list with DB IDs for organization switcher
+ * Returns list with DB IDs for organization switcher. A failure is thrown: an empty list says there are none
  *
  * @param {NextApiRequest} req - Request object
  * @param {WorkOS} workos - WorkOS instance
- * @returns {Array<{id: string, workosOrgId: string, title: string, role: string}>}
+ * @returns {Promise<Array<{id: string, workosOrgId: string, title: string, role: string}>>}
  */
 export async function getUserOrganizations(req, workos) {
-  try {
-    // Get user claims
-    const claims = await getCachedClaims(req, workos);
+  // Get user claims
+  const claims = await getCachedClaims(req, workos);
 
-    if (!claims || !claims.organizations || claims.organizations.length === 0) {
-      return [];
-    }
-
-    // Get WorkOS org IDs from claims
-    const workosOrgIds = claims.organizations.map(org => org.workos_org_id);
-
-    // Fetch corresponding DB organizations
-    const organizations = await prisma.organizations.findMany({
-      where: {
-        workos_org_id: {
-          in: workosOrgIds
-        }
-      },
-      select: {
-        id: true,
-        workos_org_id: true,
-        title: true,
-        status: true,
-        deletedAt: true
-      }
-    });
-
-    // Merge with role information from claims
-    return organizations.filter(org => !isOff(org)).map(org => {
-      const claimOrg = claims.organizations.find(
-        co => co.workos_org_id === org.workos_org_id
-      );
-
-      return {
-        id: org.id,
-        workosOrgId: org.workos_org_id,
-        title: org.title,
-        role: claimOrg?.role || 'Member'
-      };
-    });
-
-  } catch (error) {
-    logFailure('Error fetching user organizations:', error);
+  if (!claims || !claims.organizations || claims.organizations.length === 0) {
     return [];
   }
+
+  // Get WorkOS org IDs from claims
+  const workosOrgIds = claims.organizations.map(org => org.workos_org_id);
+
+  // Fetch corresponding DB organizations
+  const organizations = await prisma.organizations.findMany({
+    where: {
+      workos_org_id: {
+        in: workosOrgIds
+      }
+    },
+    select: {
+      id: true,
+      workos_org_id: true,
+      title: true,
+      status: true,
+      deletedAt: true
+    }
+  });
+
+  // Merge with role information from claims
+  return organizations.filter(org => !isOff(org)).map(org => {
+    const claimOrg = claims.organizations.find(
+      co => co.workos_org_id === org.workos_org_id
+    );
+
+    return {
+      id: org.id,
+      workosOrgId: org.workos_org_id,
+      title: org.title,
+      role: claimOrg?.role || 'Member'
+    };
+  });
 }
 
 /**

@@ -30,7 +30,12 @@ export default createHandler({
       return res.status(401).json({ error: 'User not found' });
     }
 
+    // True when it couldn't be found out who the person is with us, or where. The app then offers to try again: it takes
+    // this neither for somebody without an organization, nor for somebody who went to another one.
+    let dbUnavailable = false;
+
     let memberships = [];
+    let membershipsUnknown = false;
     let primaryRole = 'User';
     let organizationName = '';
 
@@ -45,10 +50,10 @@ export default createHandler({
       }
     } catch (membershipError) {
       logFailure('Error fetching memberships:', membershipError, req);
+      membershipsUnknown = true;
     }
 
     let dbUser = null;
-    let dbUnavailable = false;
     try {
       dbUser = await prisma.user.findUnique({
         where: { workos_user_id: userId },
@@ -137,7 +142,9 @@ export default createHandler({
       }
     } catch (orgError) {
       logFailure('Error fetching current organization:', orgError, req);
+      dbUnavailable = true;
     }
+    if (!currentOrgId && membershipsUnknown) dbUnavailable = true;
 
     let subscription = null;
     if (currentOrgId) {
