@@ -17,9 +17,21 @@ export const sendCode = (email) => axios.post('/api/signup/code', { email });
 export const messageOf = (error, otherwise = 'Something went wrong. Please check your connection and try again.') =>
   (typeof error?.error === 'string' ? error.error : otherwise);
 
-// ==============================|| SIGN-UP - CODE FROM THE EMAIL ||============================== //
+// ==============================|| SIGN-UP AND FIRST SIGN-IN - CODE FROM THE EMAIL ||============================== //
 
-const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => {
+/**
+ * With `email`, the page says which address the code went to. A page that can't tell that somebody gets
+ * an email (confirm-email.js) gives its own words in `intro` and `sentAgain`, and its own `askAgain`.
+ */
+const EmailCodeStep = ({
+  email,
+  intro,
+  confirmPath,
+  askAgain = () => sendCode(email),
+  sentAgain = 'We sent a new email. The code from an older one no longer works.',
+  onConfirmed,
+  onChangeAddress
+}) => {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -37,7 +49,7 @@ const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => 
     try {
       await request();
     } catch (error) {
-      setMessage({ severity: 'error', text: messageOf(error), hasAccount: error?.reason === 'account' });
+      setMessage({ severity: 'error', text: messageOf(error), canSignIn: ['account', 'again'].includes(error?.reason) });
     } finally {
       setBusy(false);
     }
@@ -57,9 +69,9 @@ const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => 
   };
 
   const handleNewCode = () => run(async () => {
-    await sendCode(email);
+    await askAgain();
     setCode('');
-    setMessage({ severity: 'success', text: 'We sent a new email. The code from an older one no longer works.' });
+    setMessage({ severity: 'success', text: sentAgain });
   });
 
   return (
@@ -68,8 +80,12 @@ const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => 
         Confirm Your Email
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
-        We sent an email to <strong>{email}</strong>. Type in the 6-digit code from it. The code works for 10 minutes. Can&apos;t find the
-        email? Look in your spam folder.
+        {intro ?? (
+          <>
+            We sent an email to <strong>{email}</strong>. Type in the 6-digit code from it.
+          </>
+        )}{' '}
+        The code works for 10 minutes. Can&apos;t find the email? Look in your spam folder.
       </Typography>
 
       {message && (
@@ -117,7 +133,7 @@ const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => 
             Change address
           </Button>
         )}
-        {message?.hasAccount && (
+        {message?.canSignIn && (
           <Button variant="text" href="/api/auth/login">
             Sign in
           </Button>
@@ -128,8 +144,11 @@ const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => 
 };
 
 EmailCodeStep.propTypes = {
-  email: PropTypes.string.isRequired,
+  email: PropTypes.string,
+  intro: PropTypes.node,
   confirmPath: PropTypes.string.isRequired,
+  askAgain: PropTypes.func,
+  sentAgain: PropTypes.string,
   onConfirmed: PropTypes.func.isRequired,
   onChangeAddress: PropTypes.func
 };

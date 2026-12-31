@@ -1,0 +1,430 @@
+// Run with: node --test tests/unit/arrival.test.mjs
+// A first sign-in with an address that isn't verified: an invited person proves it with a code from an
+// email and comes in; everybody else gets the same words, after the same time, and learns nothing. The
+// sign-in service and the mail service are imitated here; the tests read the code in the email.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { inspect } from 'node:util';
+import { makeRes } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { twoOrganizations } from '../helpers/twoOrganizations.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+register(`data:text/javascript,${encodeURIComponent(`export const load = async (url, context, next) => {
+  const loaded = await next(url, context);
+  // Of the sign-in callback only what runs on the server, not its screen
+  if (url.endsWith('/pages/callback.js')) return { ...loaded, source: String(loaded.source).replace(/^import .* from '(react|@mui.material)';$/gm, '').replace(/const CallbackPage = [^]*?(?=export async function)/, 'const CallbackPage = null;') };
+  return loaded;
+};`)}`);
+for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY']) process.env[name] = 'made-up';
+process.env.WORKOS_COOKIE_PASSWORD = 'made-up-'.repeat(10);
+const { setInterval } = globalThis;
+globalThis.setInterval = (...timer) => setInterval(...timer).unref();
+
+const SAM = 'sam@two.test';
+const token = `x.${Buffer.from(JSON.stringify({ sid: 's-now', permissions: [] })).toString('base64')}.x`;
+let store;
+let service; // the sign-in service: what it knows, what it was asked, and what it answers instead
+const list = (data, after = null) => ({ object: 'list', data, list_metadata: { before: null, after } });
+const refusal = (http, code = 'x') => ({ http, code, statusCode: http, name: code, message: `Their words about ${SAM}` });
+const account = (id) => service.accounts.find((one) => one.id === id);
+const answers = {
+  'POST /emails': () => ({ id: 'mail-1' }),
+  'GET /user_management/invitations': (_, query) => list(service.invitations.filter(({ email }) => email.toLowerCase() === query.get('email').toLowerCase())),
+  'GET /user_management/organization_memberships': (_, query) => list(service.memberships.filter(({ user_id: id }) => id === query.get('user_id'))),
+  'POST /user_management/sessions/revoke': ({ session_id: id }) => { const one = service.sessions.find((session) => session.id === id && session.status === 'active'); if (!one) return refusal(400); one.status = 'ended'; return {}; },
+};
+globalThis.fetch = async (request, options = {}) => {
+  const { pathname, searchParams } = new URL(String(request?.url ?? request));
+  if (!(options.signal instanceof AbortSignal) && pathname.includes('/users/')) service.unlimited = true;
+  const body = options.body ? JSON.parse(options.body) : undefined;
+  const what = `${options.method ?? 'GET'} ${pathname}`;
+  service.asked.push([what, body]);
+  let given = await service.instead?.(what, body);
+  const [, id, more] = pathname.match(/^\/user_management\/users\/([^/]+)(\/sessions)?$/) ?? [];
+  if (!given && more) {
+    const after = searchParams.get('after');
+    const all = service.sessions.filter(({ user_id: whose }) => whose === id);
+    const from = after ? all.findIndex((one) => one.id === after) + 1 : 0;
+    const page = all.slice(from, from + Number(searchParams.get('limit')));
+    given = list(structuredClone(page), from + page.length < all.length ? page.at(-1).id : null);
+  }
+  if (!given && id) given = account(id) ? (options.method === 'PUT' ? Object.assign(account(id), body) : account(id)) : refusal(404, 'entity_not_found');
+  const accepts = pathname.match(/^\/user_management\/invitations\/([^/]+)\/accept$/)?.[1];
+  if (!given && accepts) {
+    const invitation = service.invitations.find((one) => one.id === accepts);
+    const { id: whose } = service.accounts.find(({ email }) => email.toLowerCase() === invitation.email.toLowerCase());
+    Object.assign(invitation, { state: 'accepted', accepted_user_id: whose });
+    service.memberships.push({ object: 'organization_membership', id: `m-${accepts}`, user_id: whose, organization_id: invitation.organization_id, status: 'active', role: { slug: 'member' } });
+    given = invitation;
+  }
+  const { http = 200, ...answer } = given ?? answers[what]?.(body, searchParams) ?? list([]);
+  if (http === 'down') throw new Error(`Their words about ${SAM}`);
+  return Response.json(answer, { status: http });
+};
+useAsSharedClient(() => store);
+const { getServerSideProps } = await import('../../src/pages/callback.js');
+const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
+const { ANSWER_AFTER } = await import('../../src/lib/signup/arrival.js');
+const { ARRIVAL_SECONDS, readArrival } = await import('../../src/lib/signup/arrivalPass.js');
+const { createUser } = await import('../../src/lib/users/newUsers.js');
+const { LIMIT_PROVIDER } = await import('../../src/lib/usage/limitRows.js');
+const { LIMITS } = await import('../../src/lib/signup/signupLimits.js');
+
+const LOGS = ['log', 'info', 'warn', 'error'];
+let clock = Date.now(); // each test starts a day after the last one, when nobody is over a limit any more
+test.beforeEach((t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: clock += 24 * 60 * 60 * 1000 });
+  for (const name of LOGS) t.mock.method(console, name, () => {});
+  begin();
+});
+/** Nobody but the two organizations; and somebody who made an account with this address, and a password */
+function begin({ email = SAM, method = 'Password' } = {}) {
+  store = createSchemaDb(twoOrganizations());
+  service = { accounts: [{ object: 'user', id: 'w-1', email, email_verified: false, password: 'typed in' }], invitations: [], memberships: [], sessions: [], asked: [], method };
+}
+const asked = (what) => service.asked.filter(([one]) => one.startsWith(what));
+const mails = () => asked('POST /emails').map(([, mail]) => mail);
+const codeFor = () => mails().at(-1).text.match(/^[0-9]{6}$/m)[0];
+const wrong = () => (codeFor() === '000000' ? '000001' : '000000');
+const named = (email) => store.tables.user.find((row) => row.email === email);
+const person = (values) => createUser(store.db, { email: SAM, firstName: 'Sam', lastName: 'S', password: 'x', info: {}, isActive: false, sub_organizationId: 1001, ...values });
+const invitation = (values) => { const one = { object: 'invitation', id: `i-${service.invitations.length + 1}`, email: SAM, state: 'pending', accepted_user_id: null, organization_id: 'own-workos-org', ...values }; service.invitations.push(one); return one; };
+const organization = () => store.tables.organizations.find(({ id }) => id === 'own-org');
+/** As an administrator invites somebody: a record here, and an invitation at the service */
+const invite = async () => { await person(); return invitation(); };
+/** As the shared client does: a deleted record is found only when asked for */
+function hideDeleted() {
+  const { findUnique, findMany } = store.db.user;
+  store.db.user.findUnique = async (args) => { const row = await findUnique(args); return row?.deletedAt ? null : row; };
+  store.db.user.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
+}
+/** All that is in the database, without what is counted */
+const everything = () => { const { usage_logs: _, ...rest } = structuredClone(store.tables); return rest; };
+const logged = () => LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments.map((part) => (typeof part === 'string' ? part : inspect(part))).join(' ')));
+/** Lets everything happen that waits for nothing but an answer */
+const settle = async () => { for (let i = 0; i < 400; i += 1) await new Promise(setImmediate); };
+
+function browser(caller = '192.0.2.1') {
+  const jar = new Map();
+  const keep = (lines) => {
+    for (const line of [lines ?? []].flat()) {
+      const [, name, value] = line.match(/^([^=]+)=([^;]*)/);
+      if (/Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(line)) jar.delete(name); else jar.set(name, value);
+    }
+  };
+  const cookies = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  /** Comes back from the sign-in service: where to, and whether there is a session */
+  const signIn = async (id = 'w-1') => {
+    const state = createSignInState();
+    const before = service.instead;
+    service.sessions.push({ object: 'session', id: 's-now', user_id: id, status: 'active' });
+    service.instead = (what, body) => (what === 'POST /user_management/authenticate' ? { user: account(id), authentication_method: service.method, access_token: token, refresh_token: 'r' } : before?.(what, body));
+    const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => keep(value) } });
+    service.instead = before;
+    return [redirect.destination, jar.has('edbahn_session')];
+  };
+  const post = async (t, path, body) => {
+    const { default: route } = await import(`../../src/pages/api/${path}.js`);
+    const res = makeRes();
+    let isDone = false;
+    const going = route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie: cookies(), 'x-vercel-forwarded-for': caller }, cookies: {} }, res).then(() => { isDone = true; });
+    await settle();
+    if (!isDone) t.mock.timers.tick(ANSWER_AFTER);
+    await going;
+    keep(res.headers['Set-Cookie']);
+    return { status: res.statusCode, body: res.body, headers: res.headers };
+  };
+  return { jar, signIn, post, ask: (t, again = false) => post(t, 'signin/code', { again }), confirm: (t, code) => post(t, 'signin/confirm', { code }) };
+}
+const PAGE = ['/confirm-email', false];
+const ASKED = { asked: true };
+
+test('an invited person: a code from the email, one more sign-in, and they are in their organization', async (t) => {
+  await invite();
+  const before = everything();
+  const one = browser();
+  assert.deepEqual(await one.signIn(), PAGE);
+  assert.equal(mails().length, 0, 'only the page asks for one');
+  assert.deepEqual((await one.ask(t)).body, ASKED);
+  assert.deepEqual([mails().length, mails()[0].to, mails()[0].subject], [1, [SAM], 'Confirm your email address for EDBAHN']);
+  assert.match(mails()[0].text, /^Type this code on the sign-in page\. It works for 10 minutes\.$/m);
+  assert.deepEqual([(await one.confirm(t, wrong())).body.reason, account('w-1').email_verified], ['wrong', false]);
+  assert.deepEqual((await one.confirm(t, codeFor())).body, { confirmed: true });
+  assert.deepEqual([account('w-1').email_verified, account('w-1').password, one.jar.size], [true, 'typed in', 0], 'proven, the password stays, and nobody is signed in by it');
+  assert.deepEqual(everything(), before, 'nothing was made or changed here');
+
+  assert.deepEqual(await one.signIn(), ['/projects', true]);
+  const { id, workos_user_id: linked, isActive } = named(SAM);
+  assert.deepEqual([linked, isActive, service.invitations[0].state], ['w-1', true, 'accepted']);
+  assert.deepEqual(store.tables.organization_memberships.filter((row) => row.userId === id).map((row) => [row.organizationId, row.status, row.workos_role]), [['own-org', 'active', 'member']]);
+  assert.equal(service.unlimited, undefined, 'each question about an account has a time limit');
+});
+
+const PEOPLE = [
+  // Who, what is there, and whether they get an email
+  ['nobody knows them', () => {}, false],
+  ['invited', invite, true],
+  ['invited, in other capitals', async () => { await person({ email: 'x@two.test' }); named('x@two.test').email = 'Sam@Two.test'; invitation({ email: 'Sam@Two.test' }); }, true],
+  ['invited, and the invitation is too old', async () => { (await person()); invitation({ state: 'expired' }); }, true],
+  ['invited at the service only', () => invitation(), true],
+  ['accepted, and the service doesn\'t say by whom', () => invitation({ state: 'accepted' }), true],
+  ['a member at the service', () => service.memberships.push({ object: 'organization_membership', id: 'm-1', user_id: 'w-1', organization_id: 'own-workos-org', status: 'active', role: { slug: 'member' } }), true],
+  ['a record of an account that is gone', () => person({ isActive: true, workos_user_id: 'w-gone' }), true],
+  ['a member that is not active', () => service.memberships.push({ object: 'organization_membership', id: 'm-1', user_id: 'w-1', organization_id: 'own-workos-org', status: 'inactive', role: { slug: 'member' } }), false],
+  ['a record of somebody else\'s account', async () => { await person({ isActive: true, workos_user_id: 'w-2' }); service.accounts.push({ object: 'user', id: 'w-2', email: 'two@two.test' }); invitation(); }, false],
+  ['a record without an organization', () => person({ isActive: true, sub_organizationId: null }), false],
+  ['switched off before they came', async () => { await invite(); named(SAM).info = { switchedOffAt: '2027-01-01T00:00:00Z' }; }, false],
+  ['deleted', async () => { await invite(); named(SAM).deletedAt = new Date(); hideDeleted(); }, false],
+  ['invited to an organization that is off', async () => { await invite(); organization().status = 'inactive'; }, false],
+  ['invited to one that was deleted', async () => { await invite(); organization().deletedAt = new Date(); }, false],
+  ['invited at the service only, to one that is off', () => { invitation(); organization().status = 'inactive'; }, false],
+  ['invited to one that isn\'t ours', () => invitation({ organization_id: 'their-own' }), false],
+  ['the invitation was taken back', () => invitation({ state: 'revoked' }), false],
+  ['invited with another address', () => invitation({ email: 'pat@two.test' }), false],
+];
+test('the page, the words and the time are the same for everybody; only the email tells', async (t) => {
+  const seen = new Set();
+  for (const [what, prepare, isExpected] of PEOPLE) {
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    begin();
+    await prepare();
+    const before = everything();
+    const one = browser();
+    const said = [await one.signIn()];
+    const sizes = [];
+    for (const step of [() => one.ask(t), () => one.ask(t), () => one.ask(t, true), () => one.confirm(t, '000000x'), () => one.confirm(t, mails().length > 0 ? wrong() : '123456')]) {
+      const begun = Date.now();
+      const { status, body, headers } = await step();
+      said.push([status, body, Object.keys(headers), Date.now() - begun]);
+      sizes.push(one.jar.get('edbahn_arrival').length);
+    }
+    assert.equal(mails().length, isExpected ? 2 : 0, what);
+    assert.deepEqual(everything(), before, `${what}: nothing is made or changed`);
+    assert.equal(account('w-1').email_verified, false, what);
+    seen.add(JSON.stringify([said, sizes]));
+    // The emails that didn't go out don't count as sent
+    assert.deepEqual(store.tables.usage_logs.filter(({ action }) => action === 'signin_code').map(({ inputSize, success, errorCode }) => [inputSize, success, errorCode ?? null]), Array(2).fill(isExpected ? [1, true, null] : [0, false, 'NOT_EXPECTED']), what);
+  }
+  assert.equal(seen.size, 1, [...seen].join('\n'));
+  const [[page, first, second, again, noCode, wrongCode]] = JSON.parse([...seen][0]);
+  assert.deepEqual([page, first, again], [PAGE, [200, ASKED, ['Set-Cookie'], ANSWER_AFTER], [200, ASKED, ['Set-Cookie'], ANSWER_AFTER]]);
+  assert.deepEqual(second, [200, ASKED, [], 0], 'the page opened again: the same code still works');
+  assert.deepEqual([noCode[1].reason, wrongCode[1].reason], ['wrong', 'wrong']);
+});
+
+test('the answer comes after three seconds, whatever the mail service and the sign-in service do', async (t) => {
+  const { default: route } = await import('../../src/pages/api/signin/code.js');
+  for (const [what, instead, line] of [
+    ['quick', undefined, null],
+    ['the mail service never answers', (request) => (request === 'POST /emails' ? new Promise(() => {}) : undefined), null],
+    ['the mail service is down', (request) => (request === 'POST /emails' ? refusal('down') : undefined), /^An email of the sign-up could not be sent/],
+    ['the mail service says no', (request) => (request === 'POST /emails' ? refusal(422) : undefined), /^An email of the sign-up could not be sent: 422/],
+    ['the invitations can\'t be looked up', (request) => (request.endsWith('/organization_memberships') ? refusal(400) : undefined), /^Whether somebody is invited could not be looked up: 400/],
+    ['nobody answers about the invitations', (request) => (request.endsWith('/invitations') ? new Promise(() => {}) : undefined), null],
+  ]) {
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    begin();
+    invitation();
+    const one = browser();
+    await one.signIn();
+    for (const name of LOGS) console[name].mock.resetCalls();
+    service.instead = instead;
+    const res = makeRes();
+    let isDone = false;
+    const going = route.POST({ method: 'POST', url: '/', query: {}, body: {}, headers: { cookie: `edbahn_arrival=${one.jar.get('edbahn_arrival')}`, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {} }, res).then(() => { isDone = true; });
+    await settle();
+    t.mock.timers.tick(ANSWER_AFTER - 1);
+    await settle();
+    assert.equal(isDone, false, `${what}: not before`);
+    t.mock.timers.tick(1);
+    await settle();
+    assert.equal(isDone, true, `${what}: and not later`);
+    await going;
+    assert.deepEqual([res.statusCode, res.body], [200, ASKED], what);
+    if (line) assert.ok(logged().some((words) => line.test(words)), `${what}: ${logged()}`);
+    assert.doesNotMatch(logged().join(), /sam|two\.test/, what);
+  }
+});
+
+test('a code: only the newest, for ten minutes, and in the browser that signed in', async (t) => {
+  await invite();
+  const one = browser();
+  await one.signIn();
+  assert.equal((await one.confirm(t, '123456')).body.reason, 'old', 'none was asked for');
+  await one.ask(t);
+  const first = codeFor();
+  do { await one.ask(t, true); } while (codeFor() === first && mails().length < LIMITS.send.address);
+  assert.equal((await one.confirm(t, first)).body.reason, 'wrong', 'an older one');
+  const other = browser('198.51.100.1');
+  assert.deepEqual([(await other.confirm(t, codeFor())).status, (await other.ask(t)).status], [403, 403], 'a browser that didn\'t sign in');
+  t.mock.timers.tick(10 * 60 * 1000);
+  const late = await one.confirm(t, codeFor());
+  assert.deepEqual([late.status, late.body.reason], [400, 'old']);
+  // The page opened again: this one no longer works, so there is a new one
+  const count = mails().length;
+  await one.ask(t);
+  assert.equal(mails().length, count + 1);
+  // The same person in another browser, a little later: the newest counts, wherever it was asked for
+  await other.signIn();
+  const older = codeFor();
+  await other.ask(t);
+  assert.equal((await one.confirm(t, older)).body.reason, 'old');
+  assert.deepEqual((await other.confirm(t, codeFor())).body, { confirmed: true });
+});
+
+test('after half an hour, or when the account was changed since: they sign in again', async (t) => {
+  for (const [what, change, expected = [403, 'again', 'This took too long. Please sign in again.']] of [
+    ['too late', () => t.mock.timers.tick(ARRIVAL_SECONDS * 1000)],
+    ['too late, with a newer code', async (one) => { t.mock.timers.tick(ARRIVAL_SECONDS * 1000 - 60 * 1000); await one.ask(t, true); t.mock.timers.tick(60 * 1000); }],
+    ['another address', () => { account('w-1').email = 'pat@two.test'; }],
+    ['verified since', () => { account('w-1').email_verified = true; }],
+    ['the account is gone', () => { service.accounts = []; }],
+    ['the service doesn\'t answer', () => { service.instead = () => refusal(503); }, [503, 'unavailable', 'We can\'t check the code right now. Please try again in a moment.']],
+  ]) {
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    begin();
+    await invite();
+    const one = browser();
+    await one.signIn();
+    await one.ask(t);
+    await change(one);
+    const [code, count] = [codeFor(), mails().length];
+    for (const { status, body } of [await one.ask(t, true), await one.confirm(t, code)]) assert.deepEqual([status, body.reason, body.error], expected, what);
+    assert.equal(mails().length, count, what);
+    assert.equal(asked('PUT').length, 0, what);
+  }
+});
+
+test('whoever made the account before them keeps nothing: every session ends, and a password that wasn\'t typed in now stops working', async (t) => {
+  for (const [method, keeps] of [['Password', true], ['MicrosoftOAuth', false], [null, false]]) {
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    begin({ method });
+    await invite();
+    service.sessions = Array.from({ length: 150 }, (_, i) => ({ object: 'session', id: `s-${i}`, user_id: 'w-1', status: i % 3 ? 'active' : 'ended' }));
+    service.sessions.push({ object: 'session', id: 's-other', user_id: 'w-2', status: 'active' });
+    const one = browser();
+    await one.signIn();
+    await one.ask(t);
+    assert.equal(account('w-1').password, 'typed in', 'nothing changes before the right code');
+    assert.ok(service.sessions.some(({ id, status }) => id === 's-1' && status === 'active'));
+    await one.confirm(t, codeFor());
+    assert.deepEqual([account('w-1').email_verified, account('w-1').password === 'typed in'], [true, keeps], String(method));
+    if (!keeps) assert.match(account('w-1').password, /^Aa1-[\w-]{43}$/);
+    assert.deepEqual(service.sessions.filter(({ status }) => status === 'active').map(({ id }) => id), ['s-other'], String(method));
+  }
+});
+
+test('whichever step fails, the address stays unverified, and the same code works a moment later', async (t) => {
+  for (const [what, fails] of [
+    ['the password', (request, body) => request.startsWith('PUT') && body.password],
+    ['the list of sessions', (request) => request.endsWith('/w-1/sessions')],
+    ['the end of a session', (request) => request.endsWith('/sessions/revoke')],
+    ['the address', (request, body) => request.startsWith('PUT') && body.email_verified],
+  ]) {
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    begin({ method: 'MicrosoftOAuth' });
+    await invite();
+    const one = browser();
+    await one.signIn();
+    service.sessions.push({ object: 'session', id: 's-1', user_id: 'w-1', status: 'active' });
+    await one.ask(t);
+    service.instead = (request, body) => (fails(request, body) ? refusal(500) : undefined);
+    const { status, body } = await one.confirm(t, codeFor());
+    assert.deepEqual([status, body.reason, account('w-1').email_verified], [503, 'unavailable', false], what);
+    service.instead = undefined;
+    assert.deepEqual((await one.confirm(t, codeFor())).body, { confirmed: true }, what);
+    assert.ok(!service.sessions.some((session) => session.status === 'active'), what);
+  }
+  service.instead = undefined;
+});
+
+test('the service was told that the address is verified, but doesn\'t say so: not confirmed', async (t) => {
+  await invite();
+  const one = browser();
+  await one.signIn();
+  await one.ask(t);
+  service.instead = (request) => (request.startsWith('PUT') ? { ...account('w-1') } : undefined);
+  assert.equal((await one.confirm(t, codeFor())).status, 503);
+});
+
+test('the limits: codes sent, and codes tried, also with the page opened again and again', async (t) => {
+  await invite();
+  const one = browser();
+  await one.signIn();
+  await one.ask(t);
+  for (let i = 0; i < 10; i += 1) assert.equal((await one.ask(t)).status, 200, 'the page alone sends no second one');
+  assert.equal(mails().length, 1);
+  for (let i = 1; i < LIMITS.send.address; i += 1) assert.equal((await one.ask(t, true)).status, 200);
+  const refused = await one.ask(t, true);
+  assert.deepEqual([refused.status, refused.headers['Retry-After'], refused.body.error, mails().length], [429, '3600', 'Too many codes were asked for. Please try again in an hour.', LIMITS.send.address]);
+  const most = LIMITS.try['address-network'];
+  for (let i = 0; i < most; i += 1) assert.equal((await one.confirm(t, wrong())).status, 400);
+  const { status, body } = await one.confirm(t, codeFor());
+  assert.deepEqual([status, body.reason, account('w-1').email_verified], [429, 'limit', false], 'not even the right one');
+  for (const row of store.tables.usage_logs) assert.doesNotMatch(JSON.stringify(row), /sam|two\.test|w-1|192\.0/);
+});
+
+test('what the limits no longer need is deleted at the next code', async (t) => {
+  await invite();
+  const rowsAt = async (one) => { await one.signIn(); await one.ask(t); return store.tables.usage_logs.filter(({ provider }) => provider === LIMIT_PROVIDER).length; };
+  const once = await rowsAt(browser());
+  assert.ok(once > 0);
+  t.mock.timers.tick(24 * 60 * 60 * 1000);
+  assert.equal(await rowsAt(browser()), once, 'only the new ones');
+});
+
+test('the cookie is no session, signs nobody up, and tells nothing', async (t) => {
+  await invite();
+  const one = browser();
+  await one.signIn();
+  await one.ask(t);
+  const value = one.jar.get('edbahn_arrival');
+  const pass = readArrival({ headers: { cookie: `edbahn_arrival=${value}` } });
+  assert.deepEqual(Object.keys(pass).sort(), ['address', 'emailId', 'ends', 'isByPassword', 'seal', 'until', 'use', 'userId']);
+  assert.doesNotMatch(JSON.stringify(pass), new RegExp(`sam|two\\.test|${codeFor()}`));
+  // The other way round too: the cookie of a sign-up is none for this
+  const { readSignupPass, signupPassCookie } = await import('../../src/lib/signup/signupPass.js');
+  assert.equal(readSignupPass({ headers: { cookie: `edbahn_signup=${value}` } }, SAM), null);
+  const other = signupPassCookie({ email: SAM, userId: 'w-1' }).match(/=([^;]*)/)[1];
+  assert.equal(readArrival({ headers: { cookie: `edbahn_arrival=${other}` } }), null);
+  const { getVerifiedUserId } = await import('../../src/lib/auth/sessionIdentity.js');
+  assert.equal(getVerifiedUserId({ headers: { cookie: `edbahn_arrival=${value}; edbahn_session=${value}` }, cookies: { edbahn_arrival: value } }) ?? null, null);
+  assert.doesNotMatch(logged().join(), new RegExp(`sam|two\\.test|${codeFor()}`));
+});
+
+// Coming in without the link in the invitation, with an address the service calls verified by itself
+test('a first sign-in accepts the open invitations of organizations here that are on, and no others', async () => {
+  account('w-1').email_verified = true;
+  await person();
+  store.tables.organizations.push({ id: 'off-org', title: 'Off', workos_org_id: 'off-workos-org', status: 'inactive' });
+  const theirs = [invitation(), invitation({ organization_id: 'off-workos-org' }), invitation({ organization_id: 'their-own' }), invitation({ email: 'pat@two.test' }), invitation({ state: 'expired', organization_id: 'foreign-workos-org' })];
+  assert.deepEqual(await browser().signIn(), ['/projects', true]);
+  assert.deepEqual(theirs.map(({ state }) => state), ['accepted', 'pending', 'pending', 'pending', 'expired']);
+  assert.equal(store.tables.organization_memberships.filter(({ userId }) => userId === named(SAM).id).length, 1);
+
+  service.asked = [];
+  theirs[4].state = 'pending';
+  assert.deepEqual(await browser().signIn(), ['/projects', true]);
+  assert.equal(asked('GET /user_management/invitations').length, 0, 'later ones are theirs to accept');
+});
+
+test('an invitation that can\'t be accepted: not in yet, and the next sign-in tries again', async () => {
+  account('w-1').email_verified = true;
+  await invite();
+  for (const what of ['GET /user_management/invitations', 'POST /user_management/invitations/i-1/accept']) {
+    service.instead = (request) => (request === what ? refusal(500) : undefined);
+    assert.deepEqual([await browser().signIn(), named(SAM).workos_user_id ?? null, named(SAM).isActive], [['/?error=authentication_failed', false], null, false], what);
+  }
+  service.instead = undefined;
+  assert.deepEqual(await browser().signIn(), ['/projects', true]);
+  assert.doesNotMatch(logged().join(), /sam|two\.test/);
+});
+
+test('somebody who is shut out accepts nothing', async () => {
+  account('w-1').email_verified = true;
+  const one = await invite();
+  named(SAM).info = { switchedOffAt: '2027-01-01T00:00:00Z' };
+  assert.deepEqual([await browser().signIn(), one.state], [['/?error=account_inactive', false], 'pending']);
+});

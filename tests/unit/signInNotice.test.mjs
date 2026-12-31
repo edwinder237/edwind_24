@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { getSignInNotice, SIGN_IN_NOTICE_CODES } from '../../src/utils/signInNotice.js';
 
 test('each known code has a notice in plain words', () => {
-  assert.deepEqual([...SIGN_IN_NOTICE_CODES].sort(), ['account_inactive', 'authentication_failed', 'email_not_confirmed']);
+  assert.deepEqual([...SIGN_IN_NOTICE_CODES].sort(), ['account_inactive', 'authentication_failed']);
   for (const code of SIGN_IN_NOTICE_CODES) {
     const notice = getSignInNotice(code);
     assert.equal(typeof notice, 'string');

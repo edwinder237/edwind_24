@@ -145,13 +145,13 @@ test('a sign-in that fails lands on a page that exists and explains it', () => {
 
   for (const destination of destinations) {
     // `url` is the identity provider's address, built by startSignIn for the one extra attempt.
-    assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'", "'/?error=email_not_confirmed'", 'url'].includes(destination), `unexpected destination ${destination}`);
+    assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'", "'/confirm-email'", 'url'].includes(destination), `unexpected destination ${destination}`);
   }
   assert.match(callback, /const SIGN_IN_FAILED_PATH = '\/\?error=authentication_failed';/);
   assert.match(callback, /needsOnboarding \? '\/onboarding' : '\/projects'/);
 
   // The pages those addresses point at exist, and the home page has a notice for each error it can be sent.
-  for (const page of ['src/pages/index.js', 'src/pages/onboarding.js', 'src/pages/projects/index.js']) {
+  for (const page of ['src/pages/index.js', 'src/pages/onboarding.js', 'src/pages/confirm-email.js', 'src/pages/projects/index.js']) {
     assert.doesNotThrow(() => statSync(join(root, page)), `${page} is missing`);
   }
   // The home page takes its notice from the one lookup that only knows listed codes.
@@ -159,7 +159,7 @@ test('a sign-in that fails lands on a page that exists and explains it', () => {
   assert.match(home, /const notice = getSignInNotice\(error\);/);
   assert.ok(!/\[error\]/.test(home), 'the home page must not index an object with the value from the address');
   const notices = read('src/utils/signInNotice.js');
-  for (const code of ['account_inactive', 'authentication_failed', 'email_not_confirmed']) {
+  for (const code of ['account_inactive', 'authentication_failed']) {
     assert.match(notices, new RegExp(`${code}: '`), `there is no notice for ${code}`);
   }
 });

@@ -10,6 +10,9 @@ import { reasonOf } from '../users/newUsers.js';
 const TIME_LIMIT = 5000;
 let service;
 
+/** A password that nobody knows */
+const unknownPassword = () => `Aa1-${randomBytes(32).toString('base64url')}`;
+
 /** The sign-in service, with a time limit: its package has none of its own */
 export function signInService() {
   service ??= new WorkOS(process.env.WORKOS_API_KEY, {
@@ -62,7 +65,7 @@ export const proveAccount = (workos, email, known) => ask(async () => {
     if (made) return made;
     throw error;
   });
-  return verified(workos, account, email, { password: `Aa1-${randomBytes(32).toString('base64url')}` });
+  return verified(workos, account, email, { password: unknownPassword() });
 });
 
 /**
@@ -72,4 +75,28 @@ export const proveAccount = (workos, email, known) => ask(async () => {
 export const proveOwnAccount = (workos, userId, email) => ask(async () => {
   const account = await workos.userManagement.getUser(userId);
   return isSameAddress(account.email, email) ? verified(workos, account, email) : { refused: 'account' };
+});
+
+/** Ends every session of an account at the service. Its package has no call that lists them */
+async function endSessions(workos, userId) {
+  const path = `/user_management/users/${encodeURIComponent(userId)}/sessions`;
+  for (let after; after !== null;) {
+    const { data: { data, list_metadata: more } } = await workos.get(path, { query: { limit: 100, ...(after && { after }) } });
+    const open = data.filter(({ status }) => status === 'active');
+    await Promise.all(open.map(({ id }) => workos.userManagement.revokeSession({ sessionId: id })));
+    after = more?.after ?? null;
+  }
+}
+
+/**
+ * The same for somebody who came to their first sign-in here. Anybody can have made that account before
+ * them, so what they could still have is taken away first: a password, unless it was just typed in, and
+ * every session. When one of these steps fails the address stays unverified, and it can be tried again.
+ * @param {Object} pass - As read from the cookie (arrivalPass.js)
+ * @returns {Promise<{ account: Object }|{ refused: 'unavailable' }>}
+ */
+export const proveArrival = (workos, { userId, isByPassword }, account) => ask(async () => {
+  if (!isByPassword) await workos.userManagement.updateUser({ userId, password: unknownPassword() });
+  await endSessions(workos, userId);
+  return verified(workos, account, account.email);
 });
