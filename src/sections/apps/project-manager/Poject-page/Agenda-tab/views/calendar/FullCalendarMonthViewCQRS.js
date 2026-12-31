@@ -22,7 +22,7 @@ import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 // CQRS imports - RTK Query
-import { useGetProjectAgendaQuery } from 'store/api/projectApi';
+import { refreshSessions, useGetProjectAgendaQuery } from 'store/api/projectApi';
 // CQRS imports - Commands
 import { calendarCommands, eventCommands } from 'store/commands';
 // CQRS imports - Entity Store Selectors
@@ -37,7 +37,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
   const dispatch = useDispatch();
 
   // CQRS: Fetch agenda data using RTK Query (auto-updates entity stores)
-  const { data: agendaData, isLoading: isLoadingAgenda, refetch: refetchAgenda } = useGetProjectAgendaQuery(
+  const { data: agendaData, isLoading: isLoadingAgenda } = useGetProjectAgendaQuery(
     project?.id,
     {
       skip: !project?.id,
@@ -166,7 +166,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
 
       // CQRS: Refresh agenda data using RTK Query
       if (project?.id) {
-        await refetchAgenda();
+        await dispatch(refreshSessions(project.id));
       }
 
       dispatch(

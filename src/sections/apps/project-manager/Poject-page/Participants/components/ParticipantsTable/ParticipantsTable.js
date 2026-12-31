@@ -2,7 +2,7 @@ import React, { useCallback, useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { useSelector, useDispatch } from 'store';
 import { Box, Button, Typography, Dialog, Alert } from '@mui/material';
-import { useGetProjectParticipantsQuery, useGetAvailableRolesQuery, projectApi } from 'store/api/projectApi';
+import { useGetProjectParticipantsQuery, useGetAvailableRolesQuery, projectApi, refreshAnswers } from 'store/api/projectApi';
 
 // Project imports
 import MainCard from 'components/MainCard';
@@ -77,8 +77,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
   const refreshData = useCallback(() => {
     if (projectId) {
       dispatch(projectApi.util.invalidateTags([
-        { type: 'ProjectParticipants', id: parseInt(projectId) },
-        'Participant'
+        { type: 'ProjectParticipants', id: parseInt(projectId) }
       ]));
     }
   }, [dispatch, projectId]);
@@ -194,10 +193,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
 
   const handleCredentialUploadComplete = useCallback(() => {
     if (projectId) {
-      dispatch(projectApi.util.invalidateTags([
-        { type: 'ProjectParticipants', id: parseInt(projectId) },
-        'Participant'
-      ]));
+      dispatch(refreshAnswers('ProjectParticipants'));
     }
   }, [dispatch, projectId]);
 

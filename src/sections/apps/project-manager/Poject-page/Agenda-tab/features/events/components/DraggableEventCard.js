@@ -56,7 +56,7 @@ import {
 import { useDrag } from 'react-dnd';
 import { useDispatch, useSelector } from 'store';
 import { deleteEvent, updateEvent, duplicateEvent, addGroupToEvent } from 'store/commands/eventCommands';
-import { fetchProjectAgenda } from 'store/reducers/project/agenda';
+import { refreshSessions } from 'store/api/projectApi';
 import { openSnackbar } from 'store/reducers/snackbar';
 import EventDetailsSection from './EventDetailsSection';
 import EmailAccessDialog from 'components/EmailAccessDialog';
@@ -642,7 +642,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
 
       // Refresh project agenda data to ensure consistency with database
       if (project?.id) {
-        await dispatch(fetchProjectAgenda(project.id, true)); // Force refresh
+        await dispatch(refreshSessions(project.id));
       }
 
       dispatch(
@@ -826,7 +826,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         
         // Refresh project agenda data to ensure consistency with database
         if (project?.id) {
-          await dispatch(fetchProjectAgenda(project.id, true)); // Force refresh
+          await dispatch(refreshSessions(project.id));
         }
         
         dispatch(
@@ -886,7 +886,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         
         // Refresh project agenda data to ensure consistency with database
         if (project?.id) {
-          await dispatch(fetchProjectAgenda(project.id, true)); // Force refresh
+          await dispatch(refreshSessions(project.id));
         }
         
         dispatch(

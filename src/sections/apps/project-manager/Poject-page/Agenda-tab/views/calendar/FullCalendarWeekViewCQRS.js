@@ -29,7 +29,7 @@ import DeleteCard from 'components/cards/DeleteCard';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 // CQRS imports - RTK Query
-import { useGetProjectAgendaQuery } from 'store/api/projectApi';
+import { refreshSessions, useGetProjectAgendaQuery } from 'store/api/projectApi';
 // CQRS imports - Commands
 import { calendarCommands, eventCommands } from 'store/commands';
 // CQRS imports - Entity Store Selectors
@@ -48,8 +48,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
   const {
     data: agendaData,
     isLoading: isLoadingAgenda,
-    isFetching: isFetchingAgenda,
-    refetch: refetchAgenda
+    isFetching: isFetchingAgenda
   } = useGetProjectAgendaQuery(
     project?.id,
     {
@@ -109,13 +108,13 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
 
     setIsRefetching(true);
     try {
-      await refetchAgenda();
+      await dispatch(refreshSessions(project?.id));
     } catch (error) {
       console.error('[FullCalendarWeekViewCQRS] Refetch error:', error);
     } finally {
       setIsRefetching(false);
     }
-  }, [refetchAgenda, isRefetching]);
+  }, [dispatch, project?.id, isRefetching]);
 
   // Function to detect overlapping/conflicting events
   const detectConflicts = useCallback((events) => {

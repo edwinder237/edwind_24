@@ -1,7 +1,7 @@
 import React, { useMemo, useEffect, useCallback } from 'react';
 import useProjectId from 'hooks/useProjectId';
 import { Box, Grid, ToggleButton, ToggleButtonGroup, Stack, useTheme, alpha, Button, Dialog, Typography, useMediaQuery, Tooltip } from '@mui/material';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   selectAvailableRoles,
   selectTrainingPlans,
@@ -24,7 +24,7 @@ import { AddEventDialog } from './features/events/dialogs';
 // Modernized hooks using CQRS architecture
 import { useNormalizedEvents } from './features/events/hooks';
 import { useEventsCRUDRTK } from './features/events/hooks';
-import { useGetProjectSettingsQuery } from 'store/api/projectApi';
+import { refreshSessions, useGetProjectSettingsQuery } from 'store/api/projectApi';
 
 // Legacy hooks for UI state (keeping for now)
 import { useAgendaState } from './hooks/useAgendaState';
@@ -52,6 +52,7 @@ const MemoizedFullCalendarWeekView = React.memo(FullCalendarWeekView);
  * - Performance optimizations with memoization
  */
 const AgendaTabRTK = React.memo(() => {
+  const dispatch = useDispatch();
   const theme = useTheme();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -194,9 +195,9 @@ const AgendaTabRTK = React.memo(() => {
   // Handle import completion
   const handleImportCompletion = useCallback(async (result) => {
     if (result.success) {
-      // Data will be automatically updated via RTK Query cache invalidation
+      await dispatch(refreshSessions(projectId));
     }
-  }, []);
+  }, [dispatch, projectId]);
 
   // Memoized styles
   const styles = useMemo(() => ({

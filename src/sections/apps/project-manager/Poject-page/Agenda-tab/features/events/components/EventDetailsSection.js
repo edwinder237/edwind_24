@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useDispatch, useSelector } from "store";
-import { fetchProjectAgenda } from "store/reducers/project/agenda";
+import { refreshSessions } from "store/api/projectApi";
 
 // Child components
 import { Attendees } from "../../participants/components";
@@ -97,7 +97,7 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
       }
 
       // Refresh agenda data
-      await dispatch(fetchProjectAgenda(Project.id, true));
+      await dispatch(refreshSessions(Project.id));
     } catch (error) {
       console.error('Error in handleAddParticipants:', error);
     }
@@ -117,7 +117,7 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
       });
 
       if (response.ok) {
-        await dispatch(fetchProjectAgenda(Project.id, true));
+        await dispatch(refreshSessions(Project.id));
       }
     } catch (error) {
       console.error('Error removing participant:', error);
@@ -149,7 +149,7 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
         }),
       });
 
-      await dispatch(fetchProjectAgenda(Project.id, true));
+      await dispatch(refreshSessions(Project.id));
     } catch (error) {
       console.error('Error moving participant:', error);
     }
@@ -159,7 +159,7 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
   const refreshProjectData = useCallback(
     debounce(async () => {
       try {
-        await dispatch(fetchProjectAgenda(Project?.id, true));
+        await dispatch(refreshSessions(Project?.id));
       } catch (error) {
         console.error('Error refreshing project data:', error);
       }

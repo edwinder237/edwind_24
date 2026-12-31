@@ -87,7 +87,8 @@ export const useAddParticipantsDialogRTK = (selectedEvent, singleProject, enable
             try {
               await dispatch(removeParticipantFromEvent({
                 eventId: event.id,
-                participantId: participant.id
+                participantId: participant.id,
+                projectId: singleProject?.id
               })).unwrap();
             } catch (error) {
               console.error(`Error removing participant ${participant.id} from event ${event.id}:`, error);

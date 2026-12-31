@@ -25,10 +25,12 @@ import {
   InfoCircleOutlined,
   CheckCircleOutlined
 } from '@ant-design/icons';
-import { useGetGroupCurriculumsQuery } from 'store/api/projectApi';
+import { useDispatch } from 'store';
+import { refreshAnswers, useGetGroupCurriculumsQuery } from 'store/api/projectApi';
 import DeleteCard from 'components/cards/DeleteCard';
 
 const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refreshTrigger }) => {
+  const dispatch = useDispatch();
   // RTK Query - Fetch group curriculums with automatic caching
   const {
     data: curriculumData,
@@ -97,10 +99,8 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
       if (result.success) {
         showNotification('Curriculum removed successfully', 'success');
 
-        // RTK Query will auto-refetch due to cache invalidation tags
-        // The remove-curriculum API endpoint invalidates 'GroupCurriculum' tag
-        // which will automatically refresh this query
-        refetchCurriculums();
+        // This list, and the groups' own in the agenda
+        dispatch(refreshAnswers({ type: 'GroupCurriculum', id: groupId }, { type: 'ProjectAgenda', id: Number(projectId) }));
       } else {
         showNotification(result.error || 'Failed to remove curriculum', 'error');
       }

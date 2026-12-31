@@ -49,7 +49,7 @@ import DeleteCard from 'components/cards/DeleteCard';
 import useProjectId from 'hooks/useProjectId';
 
 // RTK Query API
-import { projectApi } from 'store/api/projectApi';
+import { refreshAnswers } from 'store/api/projectApi';
 
 const ToolAccessManager = ({ open, onClose, participantId, participantName, onUpdate }) => {
   const dispatch = useDispatch();
@@ -222,13 +222,9 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
 
       await fetchToolAccesses();
 
-      // Invalidate RTK Query cache to trigger refetch of participants
+      // The people's lists show the tools: of every project, a person can be in several
       if (projectId) {
-        dispatch(projectApi.util.invalidateTags([
-          { type: 'ProjectParticipants', id: parseInt(projectId) },
-          { type: 'Participant', id: participantId },
-          'Participant'
-        ]));
+        dispatch(refreshAnswers('ProjectParticipants'));
       }
 
       onUpdate && onUpdate(); // Notify parent component to refresh
@@ -262,13 +258,9 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
       setSuccess('Tool access deleted successfully');
       await fetchToolAccesses();
 
-      // Invalidate RTK Query cache to trigger refetch of participants
+      // The people's lists show the tools: of every project, a person can be in several
       if (projectId) {
-        dispatch(projectApi.util.invalidateTags([
-          { type: 'ProjectParticipants', id: parseInt(projectId) },
-          { type: 'Participant', id: participantId },
-          'Participant'
-        ]));
+        dispatch(refreshAnswers('ProjectParticipants'));
       }
 
       onUpdate && onUpdate(); // Notify parent component to refresh

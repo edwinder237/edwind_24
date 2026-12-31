@@ -207,7 +207,8 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
           if (assignmentAction === 'move' && currentGroup?.id) {
             await dispatch(groupCommands.removeParticipantFromGroup({
               groupId: currentGroup.id,
-              participantId: parseInt(participant.id)
+              participantId: parseInt(participant.id),
+              projectId
             })).unwrap();
           }
 
