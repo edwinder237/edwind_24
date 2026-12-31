@@ -27,6 +27,7 @@ import {
 import { needsAnalysisReceived } from '../entities/needsAnalysisSlice';
 import { isProjectOnScreen } from '../projectOnScreen';
 import { changeSaved, withFreshAnswers } from './freshAnswers';
+import { likeTheAppsAxios } from './likeTheAppsAxios';
 
 // ==============================|| WHAT A CHANGE REFRESHES ||============================== //
 //
@@ -59,14 +60,16 @@ export const TAB_ASKS_AFTER = 60;
  */
 export const projectApi = createApi({
   reducerPath: 'projectApi',
-  baseQuery: withFreshAnswers(fetchBaseQuery({ 
+  baseQuery: withFreshAnswers(likeTheAppsAxios(fetchBaseQuery({ 
     baseUrl: '/api/',
+    // Two minutes, as the app's axios waits
+    timeout: 120000,
     prepareHeaders: (headers) => {
       // Add any auth headers here if needed
       headers.set('content-type', 'application/json');
       return headers;
     },
-  })),
+  }))),
   
   // Define entity types for cache invalidation
   tagTypes: [
