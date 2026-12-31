@@ -2,27 +2,11 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
-import { WorkOS } from '@workos-inc/node';
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
-
-async function authenticateUser(req) {
-  const userId = req.cookies.workos_user_id;
-  if (!userId) {
-    return null;
-  }
-  const user = await workos.userManagement.getUser(userId);
-  return user || null;
-}
 
 export default createHandler({
   scope: 'org',
 
   GET: async (req, res) => {
-    const user = await authenticateUser(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
     const { projectId } = req.query;
     if (!projectId) {
       return res.status(400).json({ error: 'Project ID is required' });
@@ -46,11 +30,6 @@ export default createHandler({
   },
 
   POST: async (req, res) => {
-    const user = await authenticateUser(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
     const { projectId } = req.query;
     if (!projectId) {
       return res.status(400).json({ error: 'Project ID is required' });
@@ -75,7 +54,7 @@ export default createHandler({
           reportedDate: new Date(),
           reportedBy: item.reportedBy || null,
           notes: item.notes || null,
-          createdBy: user.id
+          createdBy: req.orgContext.userId
         }))
       });
 
@@ -115,7 +94,7 @@ export default createHandler({
           reportedDate: new Date(),
           reportedBy: itemData.reportedBy || null,
           notes: itemData.notes || null,
-          createdBy: user.id
+          createdBy: req.orgContext.userId
         }
       });
 
@@ -126,11 +105,6 @@ export default createHandler({
   },
 
   PUT: async (req, res) => {
-    const user = await authenticateUser(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
     const { projectId, id } = req.query;
     if (!projectId) {
       return res.status(400).json({ error: 'Project ID is required' });
@@ -164,7 +138,7 @@ export default createHandler({
     if (updateData.reportedBy !== undefined) updateFields.reportedBy = updateData.reportedBy;
     if (updateData.notes !== undefined) updateFields.notes = updateData.notes;
 
-    updateFields.updatedBy = user.id;
+    updateFields.updatedBy = req.orgContext.userId;
 
     // The item must be one of this project's
     const itemId = toRecordId(id);
@@ -188,11 +162,6 @@ export default createHandler({
   },
 
   DELETE: async (req, res) => {
-    const user = await authenticateUser(req);
-    if (!user) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
     const { projectId, id } = req.query;
     if (!projectId) {
       return res.status(400).json({ error: 'Project ID is required' });

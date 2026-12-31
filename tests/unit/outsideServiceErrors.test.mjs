@@ -236,6 +236,24 @@ test('the AI summary: a database that fails before or after the service answered
   assert.doesNotMatch(texts.join('\n'), /words of/);
 });
 
+test('the AI summary: a service that is silent, before or in the middle of its answer, is left after ten seconds', async (t) => {
+  const left = (signal) => new Promise((_, stop) => { signal?.addEventListener('abort', () => stop(signal.reason)); });
+  for (const silent of [left, (signal) => ({ ok: true, json: () => left(signal) })]) {
+    reset();
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const seen = [];
+    reply = (_, { signal } = {}) => {
+      // Once the library waits for it
+      setImmediate(() => { for (const ms of [9999, 1]) { t.mock.timers.tick(ms); seen.push(signal?.aborted); } });
+      return silent(signal);
+    };
+    const answer = await call('ai/summarize-session-notes', 'POST', NOTES);
+    t.mock.timers.reset();
+    assert.deepEqual([answer.status, answer.body.error, answer.body.errorType], [504, 'AI request timed out. Please try again with shorter session notes.', 'timeout']);
+    assert.deepEqual(seen, [false, true]);
+  }
+});
+
 const AI_ERRORS = [
   ['API key not valid', 503, 'AI service is not configured. Please contact your administrator.'],
   ['quota used up', 429, 'AI service quota exceeded. Please try again later.'],

@@ -2,7 +2,6 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from "../../../lib/prisma";
-import { WorkOS } from '@workos-inc/node';
 
 // Simple cache clearing function - inline to avoid import issues
 function clearProgressCacheForProject(projectId) {
@@ -10,23 +9,10 @@ function clearProgressCacheForProject(projectId) {
   // the client-side will handle the actual cache invalidation
   return true;
 }
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const userId = req.cookies.workos_user_id;
-    
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    const user = await workos.userManagement.getUser(userId);
-    
-    if (!user) {
-      return res.status(401).json({ error: 'User not found' });
-    }
-
     const { eventId, participantId, attendance_status } = req.body;
 
     if (!eventId || !participantId || !attendance_status) {
@@ -55,7 +41,7 @@ export default createHandler({
       },
       data: {
         attendance_status: attendance_status,
-        updatedby: user.id
+        updatedby: req.orgContext.userId
       }
     });
 
