@@ -3,7 +3,7 @@
 // what it does not understand instead of ignoring it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSchemaDb } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, withDefaults } from '../helpers/schemaDb.mjs';
 
 const seed = () => createSchemaDb({
   projects: [{ id: 1, title: 'One', sub_organizationId: 1 }, { id: 2, title: 'Two', sub_organizationId: 9 }],
@@ -38,6 +38,8 @@ test('writes use compound keys, defaults and unique rules', async () => {
   assert.equal((await db.event_module_progress.create({ data: { eventId: 12, moduleId: 51 } })).completed, false);
   await assert.rejects(db.event_module_progress.create({ data: { eventId: 12, moduleId: 51 } }), { code: 'P2002' });
   await assert.rejects(db.events.update({ where: { id: 999 }, data: { title: 'x' } }), { code: 'P2025' });
+  // A Json default is its value, as the database gives it back: a list, not the text "[]"
+  assert.deepEqual([withDefaults('project_needs_analysis', [{ id: 1 }])[0].rootCauses, (await db.project_needs_analysis.create({ data: { projectId: 2 } })).successMetrics], [[], []]);
 });
 
 test('a failed transaction leaves nothing behind', async () => {
