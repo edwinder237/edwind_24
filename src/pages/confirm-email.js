@@ -13,8 +13,8 @@ const askForCode = (again) => axios.post('/api/signin/code', { again });
 // ==============================|| FIRST SIGN-IN - CONFIRM THE EMAIL ADDRESS ||============================== //
 
 /**
- * Where a first sign-in ends when the email address isn't confirmed yet. Everybody sees the same words
- * here, whether somebody invited them or not (lib/signup/arrival.js).
+ * Where a first sign-in ends when it doesn't prove whose email address it is. Everybody sees the same
+ * words here, whether somebody invited them or not (lib/signup/arrival.js).
  */
 const ConfirmEmailPage = () => {
   const [stage, setStage] = useState('asking');
@@ -61,13 +61,14 @@ const ConfirmEmailPage = () => {
               <EmailCodeStep
                 intro={
                   <>
-                    Your email address isn&apos;t confirmed yet. If you were invited, you should get an email with a 6-digit code. Type it in
-                    here. If no email comes, please try again later. If you are new here, please <Link href="/signup">sign up</Link>.
+                    Before you come in, we check that this email address is yours. If you have an account here or were invited, you should
+                    get an email with a 6-digit code. Type it in here. If no email comes, please try again later. If you are new here,
+                    please <Link href="/signup">sign up</Link>.
                   </>
                 }
                 confirmPath="/api/signin/confirm"
                 askAgain={() => askForCode(true)}
-                sentAgain="If you were invited, you should get a new code. An older one no longer works."
+                sentAgain="If you have an account here or were invited, you should get a new code. An older one no longer works."
                 onConfirmed={() => setStage('confirmed')}
               />
             )}

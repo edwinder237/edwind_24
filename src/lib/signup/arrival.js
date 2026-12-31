@@ -1,11 +1,12 @@
 /**
- * A first sign-in with an address that the sign-in service doesn't call verified. An invited person
+ * A first sign-in that doesn't prove whose address it is: the sign-in service doesn't call it verified,
+ * or the account is an older one and somebody only typed in its password (needsCode). An invited person
  * proves it with a code of ours, whatever the settings of that service are.
  *
  * Anybody can make an account there with somebody else's address. So everybody gets the same page, the
  * same words and an answer after the same time; only who reads the emails of that address learns
  * whether an organization waits for them. No record is made here, and there is no session: with the
- * right code they sign in once more, and then come in like everybody with a verified address.
+ * right code they sign in once more, in the same browser, and then come in.
  */
 import prisma from '../prisma.js';
 import { hash } from '../crypto/index.js';
@@ -24,18 +25,19 @@ export const ANSWER_AFTER = 3000;
 /**
  * Whose first sign-in this browser is in the middle of, as the service has the account now.
  * @returns {Promise<{ pass: Object, account: Object }|{ refused: 'again'|'unavailable' }>} 'again': they
- *   sign in once more, because it took too long, or the account was changed or verified since
+ *   sign in once more, because it took too long, the code was right already, or the account was changed or
+ *   linked since: once they are in, nothing of theirs is taken away
  */
 export async function arrivalOf(req) {
   const pass = readArrival(req);
-  if (!pass) return { refused: 'again' };
+  if (!pass || pass.isProven) return { refused: 'again' };
   try {
     const account = await signInService().userManagement.getUser(pass.userId);
-    const isTheSame = !account.emailVerified && hash(toAddress(account.email)) === pass.address;
-    return isTheSame ? { pass, account } : { refused: 'again' };
+    const linked = await prisma.user.findUnique({ where: { workos_user_id: account.id }, select: { id: true } });
+    return !linked && hash(toAddress(account.email)) === pass.address ? { pass, account } : { refused: 'again' };
   } catch (error) {
     if (error?.status === 404) return { refused: 'again' };
-    console.error('The sign-in service could not be asked about a first sign-in:', reasonOf(error));
+    console.error('A first sign-in could not be looked up:', reasonOf(error));
     return { refused: 'unavailable' };
   }
 }

@@ -11,10 +11,10 @@ import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearSta
 import { startSignIn } from '../lib/auth/signInStart.js';
 import { isNewcomer } from '../lib/onboarding/newcomers.js';
 import { addressToKeep } from '../lib/users/addresses.js';
-import { arrivalCookie } from '../lib/signup/arrivalPass.js';
-import { clearBeforeLinking } from '../lib/signup/provenAddress.js';
+import { arrivalCookie, clearArrival, isProvenHere } from '../lib/signup/arrivalPass.js';
+import { clearBeforeLinking, needsCode } from '../lib/signup/provenAddress.js';
 import { createUserAtSignIn, invitationService, LIMITS, reasonOf } from '../lib/users/newUsers.js';
-import { acceptInvitations, isInvited, isLinked, isShutOut, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
+import { acceptInvitations, isInvited, isLinked, isShutOut, noteJustAccepted, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -25,11 +25,17 @@ const refuseInactive = (res) => {
   return { redirect: { destination: '/?error=account_inactive', permanent: false } };
 };
 
+// Nor for somebody who can't come in now: the notice to try again
+const refuseSignIn = (res) => {
+  res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
+  return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
+};
+
 // Neither for somebody whose address isn't proven: they get the page where they can type in a code.
 // Their session at the sign-in service ends too: otherwise that would bring them straight back here,
 // also when they mistyped the address there
 const refuseUnproven = async (res, service, sessionId, arrival) => {
-  console.warn('[sign-in] No session: the address is not verified.');
+  console.warn('[sign-in] No session: the address is not proven yet.');
   try {
     if (sessionId) await service.userManagement.revokeSession({ sessionId });
   } catch (error) {
@@ -169,14 +175,16 @@ export async function getServerSideProps(context) {
     try {
       const service = invitationService({ ...LIMITS, other: 3000 });
       const { record: existingUser, isUnproven, isOfAnother } = await recordAtSignIn(prisma, service, user);
-      const isByPassword = authenticationMethod === 'Password';
-      if (isUnproven) {
-        return await refuseUnproven(context.res, service, sessionId, { userId: user.id, email: user.email, isByPassword });
+      const isFirst = existingUser?.workos_user_id !== user.id;
+      if (isFirst && authenticationMethod === 'Impersonation') {
+        console.warn('[sign-in] No session: somebody looked in from the sign-in service, at an account without a record.');
+        return refuseSignIn(context.res);
       }
+      const askForCode = () => refuseUnproven(context.res, service, sessionId, { userId: user.id, email: user.email, isByPassword: authenticationMethod === 'Password' });
+      if (isUnproven) return await askForCode();
       if (isOfAnother) {
         console.warn('[sign-in] No session: the record with this address belongs to another account.');
-        context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
-        return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
+        return refuseSignIn(context.res);
       }
 
       // Somebody who was invited is switched on by their first sign-in, below
@@ -186,7 +194,13 @@ export async function getServerSideProps(context) {
       if (await isShutOut(prisma, existingUser, user)) return refuseInactive(context.res);
 
       // The first time for this account: nothing of it stays with anybody else
-      if (existingUser?.workos_user_id !== user.id) await clearBeforeLinking(service, user, { isByPassword, sessionId });
+      if (isFirst && !isProvenHere(context.req, user)) {
+        if (needsCode(user, authenticationMethod)) {
+          await noteJustAccepted(service, user);
+          return await askForCode();
+        }
+        if (!await clearBeforeLinking(user, sessionId)) return refuseSignIn(context.res);
+      }
 
       // The first time, without the link in their invitation: that is accepted now
       if (!existingUser?.workos_user_id && await acceptInvitations(prisma, service, user.email)) {
@@ -242,10 +256,7 @@ export async function getServerSideProps(context) {
     }
 
     // Without a record the person can't use the app: no session, and the notice to try again
-    if (!hasRecord) {
-      context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
-      return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
-    }
+    if (!hasRecord) return refuseSignIn(context.res);
 
     // Build and cache permission claims. No answer doesn't mean that they have none
     try {
@@ -290,6 +301,7 @@ export async function getServerSideProps(context) {
       buildSessionCookie({ userId: user.id, sessionId, ...granted }),
       ...buildClearLegacyCookies(),
       buildClearStateCookie(), // the state works once
+      clearArrival(),
       csrfCookieHeader(generateCsrfToken()),
     ];
 

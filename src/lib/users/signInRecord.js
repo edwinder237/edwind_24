@@ -43,6 +43,17 @@ async function hasAcceptedInvitation(db, workos, { id, email }) {
   return (await ofOnesThatAreOn(db, theirs)).length > 0;
 }
 
+const A_MOMENT = 15 * 60 * 1000;
+/**
+ * Whoever makes their account from an invitation isn't asked for a code (needsCode). A line in the log when
+ * somebody is asked although they accepted one a moment ago, to see whether the two are told apart well.
+ */
+export async function noteJustAccepted(workos, { id, email, createdAt }) {
+  const theirs = await invitationsFor(workos, email).catch(() => []);
+  if (!theirs.some((one) => one.acceptedUserId === id && Date.now() - Date.parse(one.acceptedAt) < A_MOMENT)) return;
+  console.info(`[sign-in] A code is asked for right after an invitation was accepted. The account is ${Math.round((Date.now() - Date.parse(createdAt)) / 1000)} seconds old.`);
+}
+
 /**
  * Accepts the open invitations to an address, of organizations here that are on, as the link in the email
  * does. For somebody who comes in for the first time without that link: their address is proven, but the
@@ -116,13 +127,14 @@ export const isShutOut = async (db, record, user) => (record
 
 /**
  * Whether an organization here that is on waits for this person: once their address is proven they come
- * in, by their record, an invitation or a membership. For somebody whose address isn't proven yet; the
- * answer is not for them (arrival.js). Throws when the service or the database doesn't answer.
+ * in, by their record, an invitation or a membership. Somebody the service calls verified comes in by any
+ * record, as they do without a code. For somebody whose address isn't proven yet; the answer is not for
+ * them (arrival.js). Throws when the service or the database doesn't answer.
  */
 export async function isExpected(db, workos, user) {
   const { record, isOfAnother } = await recordAtSignIn(db, workos, { ...user, emailVerified: true });
   if (isOfAnother || await isShutOut(db, record, user)) return false;
-  if (record?.sub_organizationId) return true;
+  if (record && (record.sub_organizationId || user.emailVerified === true)) return true;
   const [invitations, { data: memberships }] = await Promise.all([
     invitationsFor(workos, user.email),
     workos.userManagement.listOrganizationMemberships({ userId: user.id, limit: 100 }),

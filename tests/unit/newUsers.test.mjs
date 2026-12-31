@@ -40,7 +40,7 @@ const memberships = (accountId) => {
 const usual = (method, path, body, search) => {
   if (path === '/user_management/invitations' && method === 'POST') return { object: 'invitation', id: 'i-1', email: body.email, state: 'pending', expires_at: '2030-01-01T00:00:00Z' };
   if (path === '/user_management/users' && method === 'POST') return { object: 'user', id: 'new-workos-user', email: body.email };
-  if (path === '/user_management/authenticate') return { user: { object: 'user', id: 'new-workos-user', email: body.email }, access_token: token, refresh_token: 'r' };
+  if (path === '/user_management/authenticate') return { user: { object: 'user', id: 'new-workos-user', email: body.email }, authentication_method: 'GoogleOAuth', access_token: token, refresh_token: 'r' };
   if (path === '/organizations' && method === 'POST') return { object: 'organization', id: 'new-workos-org', name: body.name, domains: [] };
   if (path === '/user_management/organization_memberships' && method === 'POST') return { object: 'organization_membership', id: 'm-9', user_id: body.user_id, organization_id: body.organization_id, status: 'active', role: { slug: 'admin' } };
   if (path === '/user_management/organization_memberships') return list(memberships(search.get('user_id')));
@@ -298,7 +298,7 @@ let cookies; // set by the last sign-in
 let pickedAtSignIn; // the organization picked at the sign-in service
 /** `others`: what the service answers to the other questions, as in `answer` */
 async function signIn(user, others) {
-  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', email_verified: true, ...user }, organization_id: pickedAtSignIn, access_token: token, refresh_token: 'r' } : others?.(method, path));
+  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', email_verified: true, ...user }, organization_id: pickedAtSignIn, authentication_method: 'GoogleOAuth', access_token: token, refresh_token: 'r' } : others?.(method, path));
   const state = createSignInState();
   cookies = [];
   const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
@@ -403,7 +403,7 @@ test('signing in with an address that is stored in other capitals', async () => 
 const EXISTS = { object: 'user', id: 'w-old', email: 'old@two.test' };
 const GONE = { status: 404, code: 'entity_not_found', message: 'User not found: w-old, sam@two.test' };
 const asked = () => sent.filter(([, path]) => path === '/user_management/users/w-old').length;
-const NO_SESSION = '[sign-in] No session: the address is not verified.';
+const NO_SESSION = '[sign-in] No session: the address is not proven yet.';
 /** An invitation that this account accepted. The service names the organization by its own id */
 const accepted = (values) => ({ object: 'invitation', id: 'i-5', email: 'sam@two.test', state: 'accepted', accepted_user_id: 'w-1', organization_id: 'own-workos-org', ...values });
 const logged = () => ['log', 'error', 'warn'].flatMap((name) => console[name].mock.calls.map((one) => one.arguments.map(String).join(' ')));

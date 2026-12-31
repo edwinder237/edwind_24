@@ -8,19 +8,25 @@ import { WorkOS } from '@workos-inc/node';
 import { isSameAddress, toAddress } from '../users/addresses.js';
 import { reasonOf } from '../users/newUsers.js';
 
+/** For one question, and for all that is taken away together, in milliseconds. A request can count on 15 seconds */
 const TIME_LIMIT = 5000;
-/** From making an account at a social sign-in to the way back here takes the service a moment, in milliseconds */
+const CLEAN_UP_LIMIT = 8000;
+/** From making an account to the way back here takes the service a moment, in milliseconds */
 const JUST_MADE = 10000;
+/** The ways to sign in that say themselves whose address it is. Not a password, and not what we don't know */
+const PROVES_ADDRESS = /OAuth$|^SSO$|^MagicAuth$/;
 let service;
 
 /** A password that nobody knows */
 const unknownPassword = () => `Aa1-${randomBytes(32).toString('base64url')}`;
 
+const withLimits = (...whole) => new WorkOS(process.env.WORKOS_API_KEY, {
+  fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.any([AbortSignal.timeout(TIME_LIMIT), ...whole]) }),
+});
+
 /** The sign-in service, with a time limit: its package has none of its own */
 export function signInService() {
-  service ??= new WorkOS(process.env.WORKOS_API_KEY, {
-    fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(TIME_LIMIT) }),
-  });
+  service ??= withLimits();
   return service;
 }
 
@@ -83,10 +89,12 @@ async function removeFactors(workos, userId) {
  * Anybody can have made an account before the person whose address it has. What they could still have is
  * taken away: the password, every session, and then the second factors, which nobody can add any more
  * without a session. Those would let a stranger in, or keep the person out. Throws at the first step
- * that fails, so call it before anything that lets the person in; it can be done again.
+ * that fails, or when all of it takes too long, so call it before anything that lets the person in; it
+ * can be done again.
  * @param {{ keepsPassword?: boolean, sessionId?: string }} [own] - What the person just used themselves
  */
-async function takeAway(workos, userId, { keepsPassword = false, sessionId } = {}) {
+async function takeAway(userId, { keepsPassword = false, sessionId } = {}) {
+  const workos = withLimits(AbortSignal.timeout(CLEAN_UP_LIMIT));
   if (!keepsPassword) await workos.userManagement.updateUser({ userId, password: unknownPassword() });
   await endSessions(workos, userId, sessionId);
   await removeFactors(workos, userId);
@@ -104,7 +112,7 @@ export const proveAccount = (workos, email, known) => ask(async () => {
     if (made) return made;
     throw error;
   });
-  if (known || !isProven(account, email)) await takeAway(workos, account.id);
+  if (known || !isProven(account, email)) await takeAway(account.id);
   return verified(workos, account, email);
 });
 
@@ -124,20 +132,35 @@ export const proveOwnAccount = (workos, userId, email) => ask(async () => {
  * @returns {Promise<{ account: Object }|{ refused: 'unavailable' }>}
  */
 export const proveArrival = (workos, { userId, isByPassword }, account) => ask(async () => {
-  await takeAway(workos, userId, { keepsPassword: isByPassword });
+  await takeAway(userId, { keepsPassword: isByPassword });
   return verified(workos, account, account.email);
 });
 
+/** Whether an account was made in this very sign-in: then nobody else can have anything of it */
+const isJustMade = (user) => Date.now() - Date.parse(user.createdAt) < JUST_MADE;
+
+/**
+ * Whether somebody who comes in for the first time first needs a code (arrival.js), although the service
+ * calls their address verified. A password may be the one of whoever made the account; until it is taken
+ * away, below, that one could come in before the person with the address does.
+ * @param {Object} user - As the sign-in service describes the person
+ * @param {string} [method] - How they signed in
+ */
+export const needsCode = (user, method) => !PROVES_ADDRESS.test(method) && !isJustMade(user);
+
 /**
  * Before an account is linked to a record here for the first time. When its address was proven at the
- * sign-in service, and not with a code of ours, what somebody else could have had is still there. Not for
- * somebody who came in with its password, and not for an account that was made in this very sign-in: that
- * one has nothing yet, and nobody waits. Throws when it can't be done: then the account may not be linked,
- * and the next sign-in tries again.
- * @param {Object} user - As the sign-in service describes the person
- * @param {{ isByPassword: boolean, sessionId: string|null }} signIn - The one that just happened
+ * sign-in service, and not with a code of ours, what somebody else could have had is still there.
+ * @param {string|null} sessionId - Of the sign-in that just happened
+ * @returns {Promise<boolean>} Whether it is theirs alone now. If not the account may not be linked, and the
+ *   next sign-in tries again
  */
-export async function clearBeforeLinking(workos, user, { isByPassword, sessionId }, now = Date.now()) {
-  if (isByPassword || now - Date.parse(user.createdAt) < JUST_MADE) return;
-  await takeAway(workos, user.id, { sessionId });
+export async function clearBeforeLinking(user, sessionId) {
+  try {
+    if (!isJustMade(user)) await takeAway(user.id, { sessionId });
+    return true;
+  } catch (error) {
+    console.error('[sign-in] No session: what was on the account before could not be taken away:', reasonOf(error));
+    return false;
+  }
 }
