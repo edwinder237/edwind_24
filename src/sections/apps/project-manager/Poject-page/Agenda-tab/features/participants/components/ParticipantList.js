@@ -164,7 +164,7 @@ const ParticipantList = ({
                   }
                 }
               }}
-              onClick={() => onParticipantClick(participant)}
+              onClick={() => onParticipantClick(eventParticipant)}
             >
               <Typography 
                 className="participant-name"

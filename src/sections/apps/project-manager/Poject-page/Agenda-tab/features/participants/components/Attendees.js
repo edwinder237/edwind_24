@@ -13,6 +13,7 @@ import { UserOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
 import ParticipantDetailsDrawer from '../../../../Participant-Dialog/ParticipantDetailsDrawer';
 import ParticipantList from './ParticipantList';
+import { clickedParticipant } from '../clickedParticipant';
 import AttendanceStats from './AttendanceStats';
 import AddParticipantsDialog from '../dialogs/AddParticipantsDialog';
 
@@ -129,61 +130,14 @@ const AttendeesRTK = ({
   );
 
   // Event handlers
-  const handleParticipantClick = (participant) => {
-    // In the Agenda context, participant might be from eventParticipants or participantData
-    // We need to find the full project_participant record
-    let projectParticipantId = null;
-    let participantUUID = null;
-    let participantInfo = null;
-
-    // Case 1: participant has event_attendee structure (has participantId field)
-    if (participant.participantId) {
-      projectParticipantId = participant.participantId; // This is the numeric ID from project_participants
-
-      // Find the full participant details from singleProject.participants
-      const fullParticipant = singleProject.participants?.find(p => p.id === projectParticipantId);
-      if (fullParticipant) {
-        participantUUID = fullParticipant.participant?.id;
-        participantInfo = fullParticipant.participant;
-      }
-    }
-    // Case 2: participant has project_participant structure (has id field with participant nested object)
-    else if (participant.participant) {
-      projectParticipantId = participant.id; // Numeric ID
-      participantUUID = participant.participant.id; // UUID
-      participantInfo = participant.participant;
-    }
-    // Case 3: participant is direct participant record (UUID)
-    else if (typeof participant.id === 'string' && participant.id.includes('-')) {
-      participantUUID = participant.id;
-      // Find project_participant record
-      const fullParticipant = singleProject.participants?.find(
-        p => p.participant?.id === participantUUID
-      );
-      if (fullParticipant) {
-        projectParticipantId = fullParticipant.id;
-        participantInfo = fullParticipant.participant;
-      }
-    }
-
-    if (!projectParticipantId || !participantUUID) {
-      console.error('[Attendees] Could not resolve participant IDs', participant);
+  // A name in the list: the person, found in the project's own list by their enrolment
+  const handleParticipantClick = (clicked) => {
+    const person = clickedParticipant(clicked, singleProject.participants);
+    if (!person) {
+      console.error('[Attendees] Could not find this person in the project', clicked?.enrolleeId);
       return;
     }
-
-    // Transform participant data to include projectParticipantId (numeric ID needed for assessments API)
-    const transformedParticipant = {
-      id: participantUUID, // UUID from participants table
-      projectParticipantId: projectParticipantId, // Numeric ID from project_participants table
-      firstName: participantInfo?.firstName || participant.firstName,
-      lastName: participantInfo?.lastName || participant.lastName,
-      email: participantInfo?.email || participant.email,
-      phone: participantInfo?.phone || participant.phone,
-      role: participantInfo?.role || participant.role,
-      participantStatus: participantInfo?.participantStatus || participant.participantStatus // Global participant status (e.g., LOA)
-    };
-
-    setSelectedParticipant(transformedParticipant);
+    setSelectedParticipant(person);
     setDrawerOpen(true);
   };
 
