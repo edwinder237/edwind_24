@@ -111,6 +111,12 @@ function ProjectAccessDenied({ projectId }) {
 
 // ==============================|| ROUTER ||============================== //
 
+// The project is not there, or not this person's to see
+const isRefused = (error) => {
+  const status = error?.originalStatus || error?.status;
+  return [401, 403, 404].includes(status) || ['NOT_FOUND', 'RESOURCE_NOT_IN_ORGANIZATION'].includes(error?.data?.code);
+};
+
 function ProjectDefault() {
   const projectId = useProjectId();
   const dispatch = useDispatch();
@@ -138,7 +144,9 @@ function ProjectDefault() {
 
   // Use RTK Query for all project data (CQRS pattern)
   // `currentData`, not `data`: when the address changes from one project to another, `data` is still
-  // the first project's until the second one's answer is there
+  // the first project's until the second one's answer is there.
+  // The settings and the agenda are also changed outside these queries, so on a return visit their saved
+  // answers are shown first and then checked (`refetchOnMountOrArgChange`)
   // Participants query is PRIMARY - fetched first and normalized to entities store
   // Data is not used directly here, but normalizes to entities for child components
   const {
@@ -153,7 +161,6 @@ function ProjectDefault() {
     error: settingsError
   } = useGetProjectSettingsQuery(projectId, {
     skip: !projectId,
-    // Settings are also changed outside these queries, so a saved answer is shown first and then checked
     refetchOnMountOrArgChange: true
   });
 
@@ -165,7 +172,10 @@ function ProjectDefault() {
     currentData: agendaData,
     isLoading: agendaLoading,
     error: agendaError
-  } = useGetProjectAgendaQuery(projectId, { skip: !projectId });
+  } = useGetProjectAgendaQuery(projectId, {
+    skip: !projectId,
+    refetchOnMountOrArgChange: true
+  });
 
   // Needs analysis - auto-creates empty record on first access
   useGetNeedsAnalysisQuery(projectId, { skip: !projectId });
@@ -235,8 +245,11 @@ function ProjectDefault() {
     return <ProjectAccessDenied projectId={projectId} />;
   }
 
-  // Show error if any query failed
-  const error = participantsError || settingsError || agendaError;
+  // Show error if any query failed. When only the check of a saved answer failed, the page stays,
+  // unless the server refused it
+  const [error] = [[participantsError, participantsData], [settingsError, settingsData], [agendaError, agendaData]]
+    .filter(([failure, saved]) => failure && (!saved || isRefused(failure)))
+    .map(([failure]) => failure);
   if (error) {
     // Check if it's an access denied / not found error (404)
     const status = error?.status || error?.originalStatus;

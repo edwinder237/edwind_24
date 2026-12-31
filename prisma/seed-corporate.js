@@ -1,3 +1,10 @@
+// The organization and sub-organization to fill are always named: there are none built in.
+const [ORG_ID, SUB_ORG_ID] = [process.argv[2], Number(process.argv[3])];
+if (!ORG_ID || !Number.isInteger(SUB_ORG_ID)) {
+  console.error('Name the organization to fill: node prisma/seed-corporate.js <organization id> <sub-organization id>');
+  process.exit(1);
+}
+
 require('dotenv').config({ path: '.env.local' });
 const { PrismaClient } = require('@prisma/client');
 
@@ -11,17 +18,13 @@ function futureDate(daysFromNow, hour = 9, minute = 0) {
   return d;
 }
 
-// ── Existing IDs to link to ──────────────────────────────────
-// Others: node prisma/seed-corporate.js <organization id> <sub-organization id>
-const ORG_ID = process.argv[2] || 'a62716e3-dd9c-402c-a457-a6ba45f9fb83';
-const SUB_ORG_ID = Number(process.argv[3]) || 29;
-
 async function main() {
   console.log('🏢 Starting corporate training seed...');
   console.log(`  Using existing org: ${ORG_ID}, sub-org: ${SUB_ORG_ID}`);
 
   // Fetch existing records
-  const subOrg1 = { id: SUB_ORG_ID };
+  const subOrg1 = await prisma.sub_organizations.findFirst({ where: { id: SUB_ORG_ID, organizationId: ORG_ID } });
+  if (!subOrg1) throw new Error(`Sub-organization ${SUB_ORG_ID} is not part of organization ${ORG_ID}`);
 
   const systemUser = await prisma.user.findFirst({
     where: { sub_organizationId: SUB_ORG_ID }

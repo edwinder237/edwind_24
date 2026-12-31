@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { Fragment, useMemo, useState, useCallback } from 'react';
-import { useRouter } from 'next/router';
+import useProjectId from 'hooks/useProjectId';
 import { useSelector } from 'store';
 
 // material-ui
@@ -233,8 +233,7 @@ CompletionCell.propTypes = {
 // ==============================|| PROJECT ASSESSMENTS TAB ||============================== //
 
 const ProjectAssessmentsTab = () => {
-  const router = useRouter();
-  const projectId = router.query.id;
+  const projectId = useProjectId();
 
   // Get all participants from normalized store
   const allParticipants = useSelector(selectAllParticipants);

@@ -29,7 +29,7 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { useSelector } from 'store';
 import { selectCourseCompletionData, selectCourseParticipantRoleDistribution } from 'store/selectors';
 import { useAddEventParticipantMutation, useMarkParticipantNotNeededMutation } from 'store/api/projectApi';
-import { useRouter } from 'next/router';
+import useProjectId from 'hooks/useProjectId';
 import { Undo, Block, MoreVert } from '@mui/icons-material';
 
 // ==============================|| COURSE CATEGORY ICONS ||============================== //
@@ -418,8 +418,7 @@ const NotNeededParticipantRow = ({ participant, enrolleeId, courseId, isEven, is
 
 const CourseCompletionTracker = ({ project }) => {
   const theme = useTheme();
-  const router = useRouter();
-  const projectId = router.query.id;
+  const projectId = useProjectId();
   const [expandedCourses, setExpandedCourses] = useState([]);
   const [schedulingParticipant, setSchedulingParticipant] = useState(null);
   const [markingNotNeeded, setMarkingNotNeeded] = useState(null); // { enrolleeId, courseId }
@@ -453,7 +452,7 @@ const CourseCompletionTracker = ({ project }) => {
         eventId,
         participantId: enrolleeId,
         attendance_status: 'scheduled',
-        projectId: projectId
+        projectId
       }).unwrap();
       // RTK Query auto-invalidates and refetches
     } catch (error) {
@@ -470,7 +469,7 @@ const CourseCompletionTracker = ({ project }) => {
       await markParticipantNotNeeded({
         courseId,
         enrolleeId,
-        projectId: parseInt(projectId),
+        projectId,
         action: 'mark'
       }).unwrap();
       // RTK Query auto-invalidates and refetches
@@ -488,7 +487,7 @@ const CourseCompletionTracker = ({ project }) => {
       await markParticipantNotNeeded({
         courseId,
         enrolleeId,
-        projectId: parseInt(projectId),
+        projectId,
         action: 'unmark'
       }).unwrap();
       // RTK Query auto-invalidates and refetches
