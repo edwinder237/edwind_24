@@ -1,7 +1,7 @@
 // Run with: node --test tests/unit/onboardingFlow.test.mjs
 // Creating a person's first organisation: one onboarding at a time, a retry
-// finishes the same organisation, membership decides who may onboard, and
-// the onboarding record stays on the server.
+// finishes the same organisation, membership decides who may onboard, the
+// first team is invited once, and the onboarding record stays on the server.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -63,12 +63,19 @@ function buildDb() {
     system_roles: model([{ id: 5, slug: 'training_manager' }]),
     user_role_assignments: model([]),
     organization_memberships: withUpsert(model([])),
-    $transaction(work) { return work(this); },
+    subscriptions: model([]),
+    subscription_history: model([]),
+    subscription_plans: model([{ planId: 'essential' }, { planId: 'professional' }]),
+    // As a real one: when it fails, the person it made is gone
+    async $transaction(work) {
+      const before = this.user.rows.length;
+      try { return await work(this); } catch (error) { this.user.rows.length = before; throw error; }
+    },
   };
 }
 
 /** A fake sign-in provider: one organisation per idempotency key. */
-function fakeProvider({ failMemberships = 0, listFails = false, existing = [], failOrgs = 0, onMembership = null } = {}) {
+function fakeProvider({ failMemberships = 0, listFails = false, existing = [], failOrgs = 0, onMembership = null, refuseInvitation = null } = {}) {
   const orgs = [];
   const memberships = [...existing];
   const invitations = [];
@@ -89,15 +96,15 @@ function fakeProvider({ failMemberships = 0, listFails = false, existing = [], f
         if (listFails) throw new Error('provider down');
         return { data: memberships.filter((m) => m.userId === userId) };
       },
-      reactivateOrganizationMembership: async (id) => {
-        const m = memberships.find((x) => x.id === id);
-        m.status = 'active';
-        return m;
-      },
       sendInvitation: async ({ email, organizationId }) => {
+        if (refuseInvitation?.(email)) throw refuseInvitation(email);
         const invitation = { id: `inv_${invitations.length + 1}`, email, organizationId };
         invitations.push(invitation);
         return invitation;
+      },
+      listInvitations: async ({ email }) => {
+        if (refuseInvitation?.(email)) throw refuseInvitation(email);
+        return { data: invitations.filter((one) => one.email === email) };
       },
       createOrganizationMembership: async ({ userId, organizationId }) => {
         if (onMembership) await onMembership();
@@ -114,8 +121,11 @@ function fakeProvider({ failMemberships = 0, listFails = false, existing = [], f
 const person = (db, id = 'u-new') => db.user.rows.find((u) => u.id === id);
 const run = (db, workos, extra = {}) => completeOnboarding({
   db, workos, user: { ...person(db) }, workosUserId: 'wu-new',
-  input: { organizationName: 'Example' }, now: clock, ...extra,
+  input: { organizationName: 'Example', planId: 'essential' }, reason: 'Onboarding', now: clock, ...extra,
 });
+/** Everything that was made, here and at the provider */
+const madeBy = (provider) => [db.organizations.rows.length, db.sub_organizations.rows.length - 1, db.subscriptions.rows.length, provider.orgs.length, provider.memberships.length];
+const NOT_AGAIN = /cannot be continued/;
 
 let db = buildDb();
 test.beforeEach(() => {
@@ -154,15 +164,33 @@ test('a fresh claim refuses another; a stale one is taken over with the same att
   assert.equal(onboardingOf(person(db)).organizationId, undefined, 'the stopped request recorded nothing');
 });
 
-test('a finished onboarding is not claimed again while the person is linked; without a sub-organisation a new one starts afresh', async () => {
+test('a finished onboarding is not claimed again, whether the person is still in the organisation or not', async () => {
   person(db).info = { onboarding: { state: 'done', claimId: 'c', attemptId: 'a', organizationId: 'org-gone' } };
   person(db).sub_organizationId = 900;
   await assert.rejects(claimOnboarding(db, 'u-new', { now: clock }), /already belong/);
 
   person(db).sub_organizationId = null;
-  const fresh = await claimOnboarding(db, 'u-new', { now: clock });
-  assert.notEqual(fresh.attemptId, 'a', 'a new attempt');
-  assert.equal(onboardingOf(person(db)).organizationId, undefined, 'nothing carried over');
+  await assert.rejects(claimOnboarding(db, 'u-new', { now: clock }), NOT_AGAIN);
+  assert.equal(onboardingOf(person(db)).claimId, 'c');
+});
+
+test('what a sign-up noted when it made the person stays in the record', async () => {
+  person(db).info = { onboarding: { state: 'waiting', signup: 'which-one' } };
+  await run(db, fakeProvider());
+  assert.deepEqual([onboardingOf(person(db)).signup, onboardingOf(person(db)).state], ['which-one', 'done']);
+});
+
+test('after a failure the claim is let go, and only by the request that holds it', async () => {
+  const provider = fakeProvider({ failOrgs: 1 });
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
+  await run(db, provider); // at the same moment: no two minutes to wait
+  assert.equal(onboardingOf(person(db)).state, 'done');
+
+  db = buildDb();
+  let second;
+  const slow = fakeProvider({ onMembership: async () => { second ??= await claimOnboarding(db, 'u-new', { now: clock + CLAIM_STALE_MS + 1 }); } });
+  await assert.rejects(run(db, slow), ClaimLostError);
+  assert.deepEqual(onboardingOf(person(db)), { ...second.record }, 'the claim of the second request is as it was');
 });
 
 // ---------- creating, and finishing after stopping halfway ----------
@@ -197,8 +225,7 @@ test('stopped before the membership: a retry finishes the same organisation, not
 
   const own = await findOwnOnboardingOrganization(db, person(db));
   await checkCanOnboard(db, person(db), own);
-  await checkProviderMemberships(provider, 'wu-new', own);
-  clock += CLAIM_STALE_MS + 1;
+  await checkProviderMemberships(provider, 'wu-new', own.organization.workos_org_id);
   const retried = await run(db, provider);
   assert.equal(retried.organization.id, db.organizations.rows[0].id, 'the same organisation');
   assert.equal(db.organizations.rows.length, 1);
@@ -206,6 +233,14 @@ test('stopped before the membership: a retry finishes the same organisation, not
   assert.equal(provider.orgs.length, 1);
   assert.equal(provider.memberships.length, 1);
   assert.equal(onboardingOf(person(db)).state, 'done');
+});
+
+test('a new membership that is not active yet doesn\'t count: 503, nobody linked, and nothing of it here', async () => {
+  const provider = fakeProvider();
+  const { createOrganizationMembership } = provider.userManagement;
+  provider.userManagement.createOrganizationMembership = async (given) => ({ ...await createOrganizationMembership(given), status: 'pending' });
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
+  assert.deepEqual([person(db).sub_organizationId, person(db).info.onboardingComplete, db.organization_memberships.rows.length], [null, undefined, 0]);
 });
 
 test('stopped after creating at the provider, before recording it: the retry gets the same provider organisation', async () => {
@@ -233,6 +268,17 @@ test('the record lost to an older write: the organisation is found by its marker
   assert.equal(own.organization.id, marked.id);
   await run(db, provider);
   assert.equal(db.organizations.rows.length, 1);
+});
+
+test('the mark at the end changes only itself: what somebody stored meanwhile stays, and a deleted organisation is refused', async () => {
+  const meanwhile = (change) => run(db, fakeProvider(), { buildClaims: async () => change(db.organizations.rows) });
+  await meanwhile(([made]) => { made.info = { ...made.info, logo_url: 'new.png' }; });
+  const [{ info }] = db.organizations.rows;
+  assert.deepEqual([info.logo_url, info.createdByOnboarding.finished, info.createdByOnboarding.userId], ['new.png', true, 'u-new']);
+
+  db = buildDb();
+  await assert.rejects(meanwhile((rows) => { rows.length = 0; }), /cannot be continued/);
+  assert.deepEqual([person(db).info.onboardingComplete, person(db).sub_organizationId], [undefined, null]);
 });
 
 // ---------- condition 1: what a retry may continue ----------
@@ -317,7 +363,6 @@ test('the provider down when creating the organisation: 503, nobody linked; a re
   assert.equal(person(db).info.onboardingComplete, undefined);
   assert.equal(provider.orgs.length, 0);
 
-  clock += CLAIM_STALE_MS + 1;
   const done = await run(db, provider);
   assert.equal(db.organizations.rows.length, 1, 'the same organisation here');
   assert.equal(done.organization.workos_org_id, provider.orgs[0].id, 'given its provider id on the retry');
@@ -333,51 +378,128 @@ test('the person is linked only from no sub-organisation (or this one)', async (
   assert.notEqual(onboardingOf(person(db)).state, 'done');
 });
 
-test('after a finished onboarding whose organisation is gone or left, a person with no membership anywhere starts again', async () => {
-  person(db).info = { onboarding: { state: 'done', claimId: 'c', attemptId: 'a', organizationId: 'org-gone' }, onboardingComplete: true };
+test('who finished an onboarding once does not start another, also when the record was lost', async () => {
+  const provider = fakeProvider();
+  const { organization } = await run(db, provider);
+  const removed = () => { person(db).sub_organizationId = null; db.organization_memberships.rows.length = 0; provider.memberships.length = 0; };
+  removed();
   assert.equal(await findOwnOnboardingOrganization(db, person(db)), null, 'nothing to continue');
-  await checkCanOnboard(db, person(db), null);
-  const result = await run(db, fakeProvider());
-  assert.equal(result.organization.createdBy, 'u-new');
-  assert.equal(onboardingOf(person(db)).state, 'done');
-
-  // Still an active member somewhere: refused
-  db = buildDb();
-  person(db).info = { onboarding: { state: 'done', claimId: 'c', attemptId: 'a' } };
-  db.organization_memberships.rows.push({ userId: 'u-new', organizationId: 'org-elsewhere', status: 'active' });
-  await assert.rejects(checkCanOnboard(db, person(db), null), /already belong/);
+  await assert.rejects(run(db, provider), NOT_AGAIN);
+  person(db).info = { bio: 'kept' };
+  await assert.rejects(findOwnOnboardingOrganization(db, person(db)), NOT_AGAIN);
+  await assert.rejects(run(db, provider), NOT_AGAIN);
+  assert.deepEqual(madeBy(provider), [1, 1, 1, 1, 0], 'the same as before, and no membership');
+  assert.equal(organization.createdBy, 'u-new');
 });
 
-test('membership status decides: only an active one elsewhere refuses; in the own organisation an inactive one is reactivated, a pending one is not ready', async () => {
-  for (const status of ['pending', 'inactive']) {
-    const provider = fakeProvider({ existing: [{ userId: 'wu-new', organizationId: 'org_x', status }] });
-    assert.equal((await checkProviderMemberships(provider, 'wu-new', null)).length, 1, `${status} elsewhere does not refuse`);
+test('what is refused after the claim: a membership that came in between, here or at the provider, and an organisation that is not theirs alone', async () => {
+  const active = { userId: 'wu-new', organizationId: 'org_x', status: 'active' };
+  for (const [what, message, change, given] of [
+    ['here', /already belong/, () => db.organization_memberships.rows.push({ userId: 'u-new', organizationId: 'org-elsewhere', status: 'active' })],
+    ['ended here', NOT_AGAIN, () => db.organization_memberships.rows.push({ userId: 'u-new', organizationId: 'org-elsewhere', status: 'inactive' })],
+    ['a sub-organisation', /already belong/, () => { person(db).sub_organizationId = 900; }],
+    ['at the provider', /already belong/, null, { existing: [active] }],
+    ['ended at the provider', NOT_AGAIN, null, { existing: [{ ...active, status: 'inactive' }] }],
+    ['the provider is not asked', /unavailable/, null, { listFails: true }],
+  ]) {
+    db = buildDb();
+    const before = { ...person(db) }; // as the route read it, before the change
+    change?.();
+    const provider = fakeProvider(given);
+    const existing = provider.memberships.length;
+    await assert.rejects(run(db, provider, { user: before }), message, what);
+    assert.deepEqual(madeBy(provider), [0, 0, 0, 0, existing], what);
   }
-  await assert.rejects(checkProviderMemberships(fakeProvider({ existing: [{ userId: 'wu-new', organizationId: 'org_x', status: 'active' }] }), 'wu-new', null), /already belong/);
-
-  // Own organisation: the provider already holds a membership for the new organisation
-  const own = fakeProvider();
-  const create = own.organizations.createOrganization;
-  own.organizations.createOrganization = async (payload, options) => {
-    const org = await create(payload, options);
-    own.memberships.push({ id: 'om_old', userId: 'wu-new', organizationId: org.id, status: 'inactive', role: { slug: 'admin' } });
-    return org;
-  };
-  await run(db, own);
-  assert.equal(own.memberships.length, 1, 'reactivated, not a second one');
-  assert.equal(own.memberships[0].status, 'active');
-  assert.equal(db.organization_memberships.rows[0].status, 'active');
 
   db = buildDb();
-  const pending = fakeProvider();
-  const createP = pending.organizations.createOrganization;
-  pending.organizations.createOrganization = async (payload, options) => {
-    const org = await createP(payload, options);
-    pending.memberships.push({ id: 'om_p', userId: 'wu-new', organizationId: org.id, status: 'pending', role: { slug: 'admin' } });
-    return org;
-  };
-  await assert.rejects(run(db, pending), ProviderUnavailableError);
-  assert.equal(person(db).sub_organizationId, null, 'a pending membership does not link');
+  const provider = fakeProvider({ failMemberships: 1 });
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
+  const before = structuredClone(person(db));
+  db.organization_memberships.rows.push({ userId: 'u-other', organizationId: db.organizations.rows[0].id, status: 'active' });
+  await assert.rejects(run(db, provider, { user: before }), NOT_AGAIN);
+  assert.equal(provider.memberships.length, 0);
+});
+
+test('an open invitation elsewhere does not refuse', async () => {
+  const provider = fakeProvider({ existing: [{ id: 'om_p', userId: 'wu-new', organizationId: 'org_x', status: 'pending' }] });
+  assert.equal((await checkProviderMemberships(provider, 'wu-new', null)).length, 1);
+  await run(db, provider);
+  assert.equal(onboardingOf(person(db)).state, 'done');
+});
+
+test('a membership in the own organisation that was ended or taken away is never given back', async () => {
+  for (const [what, change] of [
+    ['ended at the provider', (org, provider) => provider.memberships.push({ id: 'om_old', userId: 'wu-new', organizationId: org.workos_org_id, status: 'inactive' })],
+    ['not accepted yet', (org, provider) => provider.memberships.push({ id: 'om_old', userId: 'wu-new', organizationId: org.workos_org_id, status: 'pending' })],
+    ['known here, gone at the provider', (org) => db.organization_memberships.rows.push({ userId: 'u-new', organizationId: org.id, status: 'active' })],
+  ]) {
+    db = buildDb();
+    const provider = fakeProvider({ failMemberships: 1 });
+    await assert.rejects(run(db, provider), ProviderUnavailableError);
+    change(db.organizations.rows[0], provider);
+    const before = structuredClone([provider.memberships, db.organization_memberships.rows]);
+    await assert.rejects(run(db, provider), NOT_AGAIN, what);
+    assert.deepEqual([provider.memberships, db.organization_memberships.rows], before, what);
+    assert.equal(person(db).sub_organizationId, null, what);
+  }
+});
+
+test('the provider decides about the own membership: our row of it that lags behind is put right', async () => {
+  const provider = fakeProvider({ failMemberships: 1 });
+  await assert.rejects(run(db, provider), ProviderUnavailableError);
+  const [org] = db.organizations.rows;
+  db.organization_memberships.rows.push({ userId: 'u-new', organizationId: org.id, status: 'inactive' });
+  provider.memberships.push({ id: 'om_old', userId: 'wu-new', organizationId: org.workos_org_id, status: 'active' });
+  await run(db, provider);
+  assert.deepEqual([provider.memberships.length, db.organization_memberships.rows.length, db.organization_memberships.rows[0].status], [1, 1, 'active']);
+});
+
+test('no step starts when the time is up; the next try goes on from there', async () => {
+  const provider = fakeProvider();
+  await assert.rejects(run(db, provider, { until: Date.now() - 1 }), ProviderUnavailableError);
+  assert.deepEqual(madeBy(provider), [0, 0, 0, 0, 0]);
+  const { create } = db.sub_organizations;
+  let until;
+  db.sub_organizations.create = async (args) => { const row = await create(args); until.passed = true; return row; };
+  until = { passed: false, valueOf() { return this.passed ? 0 : Infinity; } };
+  await assert.rejects(run(db, provider, { until }), ProviderUnavailableError);
+  assert.deepEqual(madeBy(provider), [1, 1, 0, 1, 0]);
+  assert.equal(person(db).info.onboardingComplete, undefined);
+  await run(db, provider);
+  assert.deepEqual(madeBy(provider), [1, 1, 1, 1, 1]);
+});
+
+test('whichever step fails: not marked as onboarded, and the next try finishes the same organisation', async () => {
+  const steps = [['organizations', 'create'], ['sub_organizations', 'create'], ['subscriptions', 'create'], ['organization_memberships', 'upsert'], ['organizations', 'update']];
+  for (const [table, call] of steps) {
+    db = buildDb();
+    const provider = fakeProvider();
+    const works = db[table][call];
+    db[table][call] = async () => { throw new Error('stopped'); };
+    await assert.rejects(run(db, provider), /stopped/, `${table}.${call}`);
+    assert.deepEqual([person(db).info.onboardingComplete, person(db).sub_organizationId, onboardingOf(person(db)).state], [undefined, null, 'creating'], `${table}.${call}`);
+    db[table][call] = works;
+    const { subOrganization } = await run(db, provider);
+    assert.deepEqual(madeBy(provider), [1, 1, 1, 1, 1], `${table}.${call}`);
+    assert.deepEqual([person(db).info.onboardingComplete, person(db).sub_organizationId, onboardingOf(person(db)).state], [true, subOrganization.id, 'done']);
+  }
+});
+
+test('the claims are built from the memberships that were asked for once, with the new one', async () => {
+  const provider = fakeProvider({ existing: [{ id: 'om_p', userId: 'wu-new', organizationId: 'org_x', status: 'pending' }] });
+  const { listOrganizationMemberships } = provider.userManagement;
+  let asked = 0;
+  provider.userManagement.listOrganizationMemberships = (args) => { asked += 1; return listOrganizationMemberships(args); };
+  const built = [];
+  await run(db, provider, { buildClaims: async (id, memberships) => { built.push([id, memberships.map((m) => m.id)]); throw new Error('no cache'); } });
+  assert.deepEqual([asked, built], [1, [['wu-new', ['om_p', 'om_2']]]]);
+  assert.equal(onboardingOf(person(db)).state, 'done', 'claims are made again at the next request');
+});
+
+test('somebody on their own: the organisation says so', async () => {
+  const { organization } = await run(db, fakeProvider(), { input: { organizationName: 'Example', planId: 'professional', isIndividual: true, teamSize: '50' } });
+  assert.deepEqual([organization.type, organization.info.teamSize, organization.info.isIndividual, organization.info.selectedPlan], ['individual', '1', true, 'professional']);
+  assert.equal(db.subscriptions.rows[0].status, 'trialing');
 });
 
 test('one subscription per organisation, also on a retry', async () => {
@@ -390,15 +512,104 @@ test('one subscription per organisation, also on a retry', async () => {
   assert.equal(db.subscription_history.rows.length, 1);
 });
 
-test('team invitations are sent once per organisation', async () => {
-  const provider = fakeProvider();
-  const { organization, subOrganization } = await run(db, provider);
-  const args = {
-    db, workos: provider, organization, subOrganization, user: person(db), workosUserId: 'wu-new', workosOrgId: organization.workos_org_id,
-    teamInvites: [{ email: 'a@example.test', role: 'admin' }, { email: 'b@example.test', role: 'owner' }],
+test('another plan at the next try: the subscription follows, unless it is paid', async () => {
+  const start = (planId) => finish.createStartingSubscription(db, { organizationId: 'org-1', planId, userId: 'u-new', reason: 'Sign-up' });
+  await start('essential');
+  await start('professional');
+  const [row] = db.subscriptions.rows;
+  assert.deepEqual([db.subscriptions.rows.length, row.planId, row.status, row.trialEnd instanceof Date], [1, 'professional', 'trialing', true]);
+  assert.deepEqual(db.subscription_history.rows.map(({ eventType, fromPlanId, toPlanId, reason }) => [eventType, fromPlanId, toPlanId, reason]), [['created', undefined, 'essential', 'Sign-up'], ['plan_changed', 'essential', 'professional', 'Sign-up']]);
+  Object.assign(row, { stripeSubscriptionId: 'sub_1' });
+  await start('essential');
+  assert.equal(db.subscriptions.rows[0].planId, 'professional');
+});
+
+// ---------- the first team ----------
+
+const { inviteFirstTeam, FIRST_TEAM_LIMIT } = await import('../../src/lib/onboarding/firstTeam.js');
+const to = (...names) => names.map((name) => ({ email: `${name}@example.test`, role: 'member' }));
+const invite = (provider, organization, teamInvites, extra = {}) => inviteFirstTeam({
+  db, workos: provider, workosUserId: 'wu-new', organization: { organizationId: organization.id, workosOrgId: organization.workos_org_id }, teamInvites, now: clock, turn: 0, ...extra,
+});
+async function finished(options) {
+  person(db).workos_user_id = 'wu-new';
+  const provider = fakeProvider(options);
+  const { organization } = await run(db, provider);
+  return { provider, organization, sentTo: () => provider.invitations.map(({ email }) => email.split('@')[0]) };
+}
+
+test('the first team: each address once, however often it is asked for, and five in all', async () => {
+  const { provider, organization, sentTo } = await finished();
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'a')), { left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('A', 'b')), { left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('c', 'd', 'e', 'f')), { left: 0 });
+  assert.deepEqual(await invite(provider, organization, to('g')), { left: 0 });
+  assert.deepEqual([sentTo(), FIRST_TEAM_LIMIT], [['a', 'b', 'c', 'd', 'e'], 5]);
+  assert.equal(db.user.rows.filter((u) => u.info?.invitedToOrganizationId === organization.id).length, 5);
+  const noted = onboardingOf(person(db)).invited;
+  assert.deepEqual(new Set(Object.values(noted)), new Set(['settled']));
+  assert.doesNotMatch(JSON.stringify(noted), /@|example/, 'no address in the record');
+  for (const nothing of [undefined, null, 'a@example.test', [], [null, {}, { email: ' ' }, { email: ['x@example.test'] }]]) assert.deepEqual(await invite(provider, organization, nothing), { left: 0 });
+});
+
+test('the first team: what failed or was not begun can be asked for again, what was sent is not sent again', async () => {
+  const failing = new Set(['b@example.test']);
+  const { provider, organization, sentTo } = await finished({ refuseInvitation: (email) => failing.has(email) && Object.assign(new Error('key refused'), { status: 401 }) });
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c')), { left: 2 });
+  failing.clear();
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c'), { until: Date.now() - 1 }), { left: 2 });
+  assert.deepEqual(await invite(provider, organization, to('a', 'b', 'c')), { left: 0 });
+  assert.deepEqual(sentTo(), ['a', 'b', 'c']);
+  // One refused person is not asked for for ever
+  failing.add('d@example.test');
+  provider.userManagement.sendInvitation = async () => { throw Object.assign(new Error('refused'), { status: 422 }); };
+  assert.deepEqual(await invite(provider, organization, to('d')), { left: 0 });
+});
+
+test('the first team: who asks doesn\'t learn whether an address has an account here already', async () => {
+  const turn = 200; // more than an invitation takes here
+  const ask = async (isKnown, { status, until } = {}) => {
+    db = buildDb();
+    const { provider, organization, sentTo } = await finished({ refuseInvitation: () => status && Object.assign(new Error('refused'), { status }) });
+    const { sendInvitation } = provider.userManagement;
+    provider.userManagement.sendInvitation = async (invitation) => { await new Promise((resolve) => { setTimeout(resolve, turn / 2); }); return sendInvitation(invitation); };
+    if (isKnown) for (const { email } of to('a', 'b', 'c')) db.user.rows.push({ id: `known-${email}`, email, username: email, isActive: true, info: {} });
+    const begun = performance.now();
+    const answer = await invite(provider, organization, to('a', 'b', 'c'), { turn, ...(until && { until: Date.now() + until }) });
+    const { onboardedAt, ...info } = person(db).info;
+    return { seen: [answer, Math.floor((performance.now() - begun + 5) / turn), Object.values(onboardingOf({ info }).invited)], sent: sentTo().length };
   };
-  assert.equal(await finish.sendTeamInvitationsOnce(args), 2);
-  assert.equal(await finish.sendTeamInvitationsOnce(args), 0, 'the retry sends nothing');
-  assert.equal(provider.invitations.length, 2);
-  assert.equal(db.user.rows.filter((u) => u.info?.invitedToOrganizationId === organization.id).length, 2);
+  for (const [what, options, expected, sent] of [
+    ['as always', {}, [{ left: 0 }, 3, ['settled', 'settled', 'settled']], 3],
+    ['too little time', { until: 1.5 * turn }, [{ left: 1 }, 2, ['settled', 'settled', 'asked']], 2],
+    ['the service refuses', { status: 401 }, [{ left: 3 }, 1, ['asked', 'asked', 'asked']], 0],
+  ]) {
+    const [unknown, known] = [await ask(false, options), await ask(true, options)];
+    assert.deepEqual(unknown, { seen: expected, sent }, what);
+    assert.deepEqual(known, { seen: expected, sent: 0 }, `${what}, with an account`);
+  }
+});
+
+test('the first team: only by the person who made this organisation, on the first day', async () => {
+  const { provider, organization } = await finished();
+  const refused = (change, extra) => {
+    const saved = structuredClone(person(db));
+    change?.(person(db));
+    return assert.rejects(invite(provider, organization, to('a'), extra), (error) => error.statusCode === 403).finally(() => Object.assign(person(db), saved));
+  };
+  await refused(null, { workosUserId: 'wu-somebody' });
+  await refused(null, { organization: { organizationId: 'org-elsewhere', workosOrgId: 'org_x' } });
+  await refused(null, { now: clock + 25 * 60 * 60 * 1000 });
+  await refused((row) => { row.info.onboarding.state = 'creating'; });
+  await refused((row) => { delete row.info.onboarding; });
+  await refused((row) => { delete row.info.onboardedAt; });
+  assert.equal(provider.invitations.length, 0);
+});
+
+test('the first team: two requests at the same moment do not go over five addresses, and keep what else is written', async () => {
+  const { provider, organization } = await finished();
+  await Promise.all([invite(provider, organization, to('a', 'b', 'c')), invite(provider, organization, to('d', 'e', 'f'))]);
+  assert.equal(Object.keys(onboardingOf(person(db)).invited).length, 5);
+  assert.equal(provider.invitations.length, 5);
+  assert.deepEqual([person(db).info.bio, person(db).info.onboardingComplete], ['kept', true]);
 });

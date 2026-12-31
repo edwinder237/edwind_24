@@ -96,8 +96,10 @@ export async function wasDeleted(db, { id, email }) {
  * capitals. A sign-up is for people without one.
  * @param {{ id?: string, email: string }} user - As the sign-in service describes the person, or only
  *   an address when it has no account for it
+ * @param {Object} [options]
+ * @param {string|null} [options.besides] - The record this sign-up made itself, at an earlier try
  */
-export async function hasRecord(db, { id, email }) {
+export async function hasRecord(db, { id, email }, { besides = null } = {}) {
   const who = { OR: [...(id ? [{ id }, { workos_user_id: id }] : []), { email: inAnyCapitals(email) }] };
   const isTheirs = (record) => (id && [record.id, record.workos_user_id].includes(id)) || isSameAddress(record.email, email);
   // Both at the same time: the answer takes as long for somebody with a record as for everybody else
@@ -105,7 +107,7 @@ export async function hasRecord(db, { id, email }) {
     db.user.findMany({ where: who, select: { id: true, workos_user_id: true, email: true } }),
     wasDeleted(db, { id, email }),
   ]);
-  return isDeleted || records.some(isTheirs);
+  return isDeleted || records.some((record) => record.id !== besides && isTheirs(record));
 }
 
 /** The sign-in service did not send an invitation. `cause` is its answer. */
@@ -227,22 +229,33 @@ export async function invitePerson({ db, workos, email: givenEmail, record, firs
  * falls back to member). Somebody who can't be invited is passed over; when the service or the
  * database fails, the others aren't tried, because each of them would take as long to fail.
  *
+ * Whoever asks doesn't learn which addresses have an account already, perhaps with another customer:
+ * those are settled like the others, the service is asked something for them too, so that it fails for
+ * both, and each address takes at least `turn`.
+ *
  * @param {Object} given - As for invitePerson, with `teamInvites` in place of the email and the role
- * @returns {Promise<number>} How many were sent
+ * @param {number} [given.until] - No invitation starts after this moment
+ * @param {number} [given.turn] - The least time for one address, in milliseconds
+ * @param {Function} [given.onSettled] - Called with each address there is nothing more to do for
  */
-export async function inviteTeam({ teamInvites, ...given }) {
-  let sent = 0;
+export async function inviteTeam({ teamInvites, until = Infinity, turn = 0, onSettled = () => {}, ...given }) {
   for (const invite of (Array.isArray(teamInvites) ? teamInvites : []).slice(0, 5)) {
     const email = typeof invite?.email === 'string' ? invite.email.trim() : '';
     if (!email) continue;
+    if (Date.now() > until) break;
+    const turnIsOver = new Promise((resolve) => { setTimeout(resolve, turn); });
     try {
-      if (await findByAddress(given.db, email, { select: { id: true } })) continue;
-      await invitePerson({ ...given, email, role: toAssignableRole(invite.role) || 'member' });
-      sent += 1;
+      if (await findByAddress(given.db, email, { select: { id: true } })) {
+        await given.workos.userManagement.listInvitations({ email, organizationId: given.workosOrgId }).catch((error) => { throw new InvitationNotSent(error); });
+      } else {
+        await invitePerson({ ...given, email, role: toAssignableRole(invite.role) || 'member' });
+      }
     } catch (error) {
       console.error('Failed to send a team invitation:', reasonOf(error instanceof InvitationNotSent ? error.cause : error));
       if (!isAboutThisPerson(error)) break;
+    } finally {
+      await turnIsOver;
     }
+    onSettled(email);
   }
-  return sent;
 }

@@ -3,9 +3,10 @@
  * person who is signed in with an address that was never verified.
  */
 import prisma from '../prisma.js';
-import { reasonOf } from '../users/newUsers.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { getVerifiedUserId } from '../auth/sessionIdentity.js';
+import { AppError } from '../errors/index.js';
+import { reasonOf } from '../users/newUsers.js';
 import { countOnce } from './signupLimits.js';
 import { NEW_SIGNUPS_PAUSED } from './signupPause.js';
 import { isCodeOf, readSignupPass } from './signupPass.js';
@@ -20,13 +21,14 @@ const REFUSED = {
 };
 
 /**
- * A route of the sign-up. When something fails that it didn't expect, only a code goes into the log:
- * the text of a database error can hold a name or an address.
+ * A route of the sign-up or the onboarding. When something fails that it didn't expect, only a code
+ * goes into the log: the text of a database error can hold a name or an address.
  */
 export const signupStep = (step) => async (req, res) => {
   try {
     return await step(req, res);
   } catch (error) {
+    if (error instanceof AppError) throw error; // made for the person who gets it, and not logged
     console.error('A step of the sign-up failed:', reasonOf(error));
     return res.status(500).json({ error: 'Something went wrong. Please try again in a moment.' });
   }

@@ -55,6 +55,14 @@ globalThis.fetch = async (request, options = {}) => {
 };
 useAsSharedClient(() => store);
 const { createUser } = await import('../../src/lib/users/newUsers.js');
+const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
+const { firstCheckout } = await import('../../src/lib/onboarding/onboardingAnswer.js');
+let payment; // what the payment service answers
+const stripe = getStripe();
+stripe.customers.search = stripe.subscriptions.list = async () => ({ data: [] });
+stripe.customers.create = async () => ({ id: 'customer-new' });
+stripe.customers.retrieve = async (id) => ({ id, metadata: {} });
+stripe.checkout.sessions.create = (config) => payment(config);
 const { verifySessionToken } = await import('../../src/lib/auth/sessionToken.js');
 const { encrypt, hash } = await import('../../src/lib/crypto/index.js');
 const { keyedFingerprint } = await import('../../src/lib/signup/keyedFingerprint.js');
@@ -66,6 +74,7 @@ test.beforeEach((t) => {
   t.mock.timers.enable({ apis: ['Date'], now: clock += 3 * 60 * 60 * 1000 });
   store = createSchemaDb(twoOrganizations());
   service = { accounts: [], memberships: [], asked: [] };
+  payment = async ({ line_items: [{ price }] }) => ({ url: `https://pay.test/${price}` });
   globalThis.pauseSignups?.(false);
   for (const name of LOGS) t.mock.method(console, name, () => {});
 });
@@ -73,11 +82,11 @@ test.beforeEach((t) => {
 /** A browser: keeps its cookies, and is signed in as `userId` or not at all */
 function browser(userId) {
   const jar = new Map(userId ? [['workos_user_id', userId]] : []);
-  const post = async (path, body) => {
+  const post = async (path, body, orgContext) => {
     const { default: route } = await import(`../../src/pages/api/${path}.js`);
     const res = makeRes();
     const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
-    await route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {}, auth: userId ? { userId } : null }, res).catch((error) => {
+    await route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {}, auth: userId ? { userId } : null, orgContext }, res).catch((error) => {
       if (typeof error?.statusCode !== 'number') throw error;
       res.status(error.statusCode).json(error.toJSON());
     });
@@ -90,7 +99,7 @@ function browser(userId) {
   return { jar, post, code: (email = SAM) => post('signup/code', { email }), confirm: (code, email = SAM) => post('signup/confirm', { email, code }), complete: (values) => post('signup/complete', { ...SIGN_UP, ...values }) };
 }
 const SAM = 'sam@two.test';
-const SIGN_UP = { firstName: 'Sam', lastName: 'S', email: SAM, password: 'A-made-up-1-password', organizationName: 'New', selectedPlan: 'essential', teamInvites: [{ email: 'pat@two.test', role: 'member' }] };
+const SIGN_UP = { firstName: 'Sam', lastName: 'S', email: SAM, password: 'A-made-up-1-password', organizationName: 'New', selectedPlan: 'essential' };
 const mailsTo = (email = SAM) => asked('POST /emails').map(([, mail]) => mail).filter(({ to }) => to[0] === email);
 const codeFor = (email = SAM) => mailsTo(email).at(-1).text.match(/^[0-9]{6}$/m)[0];
 const wrongFor = (email = SAM) => (codeFor(email) === '000000' ? '000001' : '000000');
@@ -116,7 +125,7 @@ async function proven(email = SAM) {
   return one;
 }
 
-test('nothing is made before the address is proven; then the record, the organization and the invitations', async () => {
+test('nothing is made before the address is proven; then the record and the organization, and then the first team', async () => {
   const before = everything();
   const one = browser();
   assert.deepEqual([(await one.complete()).status, (await one.code()).body], [403, { sent: true }]);
@@ -129,7 +138,7 @@ test('nothing is made before the address is proven; then the record, the organiz
   assert.deepEqual([accountOf(SAM).password, accountOf(SAM).email_verified], [null, true], 'an account nobody can sign in to yet');
 
   users()[0].username = 'sam';
-  const { status, body } = await one.complete({ teamInvites: [...SIGN_UP.teamInvites, { email: 'foreign-user@example.test' }] });
+  const { status, body } = await one.complete();
   assert.equal(status, 200, JSON.stringify(body));
   assert.match(named(SAM).username, /^sam-/, 'somebody else is called that already');
   const { id, workos_user_id: account, sub_organizationId: part } = named(SAM);
@@ -137,7 +146,16 @@ test('nothing is made before the address is proven; then the record, the organiz
   assert.deepEqual([account, store.tables.sub_organizations.find((row) => row.id === part).organizationId], [accountOf(SAM).id, body.organization.id]);
   assert.equal(store.tables.organizations.find((row) => row.createdBy === id).title, 'New');
   assert.deepEqual([accountOf(SAM).password, accountOf(SAM).first_name], [SIGN_UP.password, 'Sam']);
-  assert.deepEqual(asked('POST /user_management/invitations').map(([, { email }]) => email), ['pat@two.test'], 'not to somebody with an account');
+  assert.equal(body.checkoutUrl, 'https://pay.test/price-essential');
+  assert.equal(asked('POST /user_management/invitations').length, 0);
+  const team = { teamInvites: [{ email: 'pat@two.test', role: 'member' }, { email: 'foreign-user@example.test' }] };
+  const own = { organizationId: body.organization.id, workosOrgId: body.organization.workos_org_id, userId: account };
+  const begun = performance.now();
+  assert.deepEqual((await one.post('onboarding/invitations', team, own)).body, { left: 0 }, 'no word about who has an account');
+  assert.ok(performance.now() - begun > 1990, 'nor in the time: a second for each');
+  assert.deepEqual((await one.post('onboarding/invitations', team, own)).body, { left: 0 }, 'again');
+  assert.deepEqual(asked('POST /user_management/invitations').map(([, sent]) => [sent.email, sent.organization_id, sent.inviter_user_id]), [['pat@two.test', 'new-workos-org', account]], 'once, and not to somebody with an account');
+  assert.equal((await import('../../src/pages/api/onboarding/invitations.js')).default.scope, 'admin');
   assert.deepEqual([one.jar.has('edbahn_session'), one.jar.has('edbahn_signup')], [true, false], 'signed in, and the pass is gone');
   assert.equal(service.unlimited, undefined, 'each question to the service has a time limit');
 });
@@ -245,7 +263,7 @@ test('codes: six digits, never predictable, and all of them possible', (t) => {
   assert.ok(codes.some((code) => code.startsWith('0')) && codes.some((code) => code.startsWith('9')));
   // What no answer shows: where they come from, and that comparing takes as long for each wrong one
   const source = readFileSync(new URL('../../src/lib/signup/signupPass.js', import.meta.url), 'utf8');
-  for (const part of [/import \{ randomInt, timingSafeEqual \} from 'node:crypto'/, /String\(randomInt\(/, /&& timingSafeEqual\(given, sent\)/]) assert.match(source, part);
+  for (const part of [/import \{ randomInt, randomUUID, timingSafeEqual \} from 'node:crypto'/, /String\(randomInt\(/, /&& timingSafeEqual\(given, sent\)/]) assert.match(source, part);
 });
 
 test('the mail service is busy, says no or does not answer: plain words, no code in the browser, and nothing is made', async () => {
@@ -433,7 +451,7 @@ test('a database error in any step: a plain answer, and only its code in the log
   const fail = async () => { throw Object.assign(new Error('refused Sam S sam@two.test'), { code: 'P2010', meta: { email: SAM } }); };
   const logs = () => LOGS.flatMap((name) => console[name].mock.calls.map((call) => inspect(call.arguments))).join('\n');
   for (const [table, call, path] of [
-    ['user', 'findMany', 'confirm'], ['user', 'findMany', 'complete'], ['organizations', 'create', 'complete'], ['sub_organizations', 'create', 'complete'], ['user', 'update', 'complete'],
+    ['user', 'findMany', 'confirm'], ['user', 'findMany', 'complete'], ['organizations', 'create', 'complete'], ['sub_organizations', 'create', 'complete'], ['subscriptions', 'create', 'complete'], ['organization_memberships', 'upsert', 'complete'],
   ]) {
     store = createSchemaDb(twoOrganizations());
     service = { accounts: [], memberships: [], asked: [] };
@@ -445,6 +463,12 @@ test('a database error in any step: a plain answer, and only its code in the log
     const { status, body } = path === 'complete' ? await one.complete() : await one.confirm(codeFor());
     assert.deepEqual([status, body], [500, { error: 'Something went wrong. Please try again in a moment.' }], `${table}.${call}`);
   }
+  store = createSchemaDb(twoOrganizations());
+  await person({ workos_user_id: 'w-1' });
+  service = { accounts: [{ object: 'user', id: 'w-1', email: SAM, email_verified: true }], memberships: [], asked: [] };
+  store.db.organizations.create = fail;
+  const { status, body } = await browser('w-1').post('onboarding/complete', { organizationName: 'New' });
+  assert.deepEqual([status, body], [500, { error: 'Something went wrong. Please try again in a moment.' }], 'onboarding/complete');
   assert.match(logs(), /P2010/);
   assert.doesNotMatch(logs(), /sam|two\.test|refused/i);
 });
@@ -480,6 +504,137 @@ test('when the last step fails it can be tried again without a new code, and not
   assert.equal((await one.complete()).status, 200);
 });
 
+/** What there is of the new person and their organization: records, organizations, parts, subscriptions, and at the service */
+const newOnes = () => {
+  const mine = users().filter(({ workos_user_id: id }) => id === 'w-1');
+  const made = store.tables.organizations.filter(({ createdBy }) => mine.some(({ id }) => id === createdBy));
+  const of = (table) => store.tables[table].filter(({ organizationId }) => made.some(({ id }) => id === organizationId)).length;
+  return [mine.length, made.length, of('sub_organizations'), of('subscriptions'), of('organization_memberships'), service.memberships.length];
+};
+
+test('whichever step of the sign-up fails: the same browser sends it again and it goes on, nothing twice', async () => {
+  const down = (what) => () => { service.instead = (one) => (one === what ? refusal('down') : undefined); return () => { service.instead = undefined; }; };
+  const broken = (table, call) => () => { const was = store.db[table][call]; store.db[table][call] = async () => { throw new Error('x'); }; return () => { store.db[table][call] = was; }; };
+  for (const [what, fail, expected] of [
+    ['the organization at the service', down('POST /organizations'), 503],
+    ['the organization', broken('organizations', 'create'), 500],
+    ['its part', broken('sub_organizations', 'create'), 500],
+    ['the subscription', broken('subscriptions', 'create'), 500],
+    ['the look-up of memberships', down('GET /user_management/organization_memberships'), 503],
+    ['the membership', down('POST /user_management/organization_memberships'), 503],
+    ['the membership here', broken('organization_memberships', 'upsert'), 500],
+  ]) {
+    store = createSchemaDb(twoOrganizations());
+    service = { accounts: [], memberships: [], asked: [] };
+    const one = await proven();
+    const repair = fail();
+    const { status, body } = await one.complete();
+    assert.equal(status, expected, what);
+    assert.match(body.error?.message ?? body.error, /try again in a moment/, what);
+    assert.deepEqual([named(SAM).info.onboardingComplete, named(SAM).sub_organizationId, one.jar.has('edbahn_session')], [false, null, false], what);
+    repair();
+    assert.equal((await one.complete()).status, 200, what);
+    assert.deepEqual([newOnes(), named(SAM).info.onboardingComplete], [[1, 1, 1, 1, 1, 1], true], what);
+    assert.equal((await one.complete()).status, 403, 'and then the pass is used');
+  }
+});
+
+test('a sign-up that stopped halfway is gone on with only by the browser it was made in', async () => {
+  const one = await proven();
+  const pass = one.jar.get('edbahn_signup');
+  service.instead = (what) => (what === 'POST /organizations' ? refusal('down') : undefined);
+  assert.equal((await one.complete()).status, 503);
+  service.instead = undefined;
+  const account = accountOf(SAM);
+  const before = everything();
+  const withPass = (cookie) => { const other = browser(); other.jar.set('edbahn_signup', cookie.split(';')[0].split(/=(.*)/s)[1]); return other; };
+  const nameless = `x=${encodeURIComponent(encrypt({ use: 'signup', address: hash(SAM), until: Date.now() + 60_000, userId: account.id }))}`;
+  for (const [what, cookie] of [['another sign-up', signupPassCookie({ email: SAM, userId: account.id })], ['a pass without an id', nameless]]) {
+    assert.equal((await withPass(cookie).complete({ password: 'Another-password-1' })).status, 409, what);
+  }
+  assert.doesNotMatch(JSON.stringify(named(SAM)), new RegExp(readSignupPass({ headers: { cookie: `edbahn_signup=${pass}` } }, SAM).id), 'the record has only a fingerprint of it');
+  await person({ email: 'pat@two.test', password: 'pending_invitation', isActive: false });
+  named('pat@two.test').email = 'Sam@Two.test';
+  assert.equal((await one.complete({ password: 'Another-password-1' })).status, 409, 'somebody was invited in between, in capitals');
+  users().pop();
+  for (const [what, change] of [['switched off', { isActive: false }], ['in an organization since', { sub_organizationId: 1001 }], ['finished, and removed since', { info: { ...named(SAM).info, onboarding: { ...named(SAM).info.onboarding, state: 'done' } } }]]) {
+    const was = { ...named(SAM) };
+    Object.assign(named(SAM), change);
+    one.jar.set('edbahn_signup', pass);
+    assert.equal((await one.complete({ password: 'Another-password-1' })).status, 409, what);
+    Object.assign(named(SAM), was);
+  }
+  assert.deepEqual([everything(), account.password], [before, SIGN_UP.password]);
+
+  // Later, signed in with the new password: the onboarding goes on with the same record
+  const later = browser(account.id);
+  assert.equal((await later.post('onboarding/complete', { organizationName: 'New', selectedPlan: 'professional' })).status, 200);
+  assert.deepEqual(newOnes(), [1, 1, 1, 1, 1, 1]);
+});
+
+test('no step starts after eight and a half seconds, so that there is an answer in time; the next try goes on', async (t) => {
+  for (const [what, prepare, send] of [
+    ['a sign-up', proven, (one) => one.complete()],
+    ['an onboarding', async () => { await person({ workos_user_id: 'w-1', isActive: true }); newAccount({ email: SAM, email_verified: true }); return browser('w-1'); }, (one) => one.post('onboarding/complete', { organizationName: 'New', selectedPlan: 'essential' })],
+  ]) {
+    store = createSchemaDb(twoOrganizations());
+    service = { accounts: [], memberships: [], asked: [] };
+    const one = await prepare();
+    service.instead = (request) => void (request === 'POST /organizations' && t.mock.timers.tick(8501));
+    assert.equal((await send(one)).status, 503, what);
+    assert.deepEqual([asked('POST /user_management/organization_memberships').length, named(SAM).sub_organizationId ?? null], [0, null], what);
+    service.instead = undefined;
+    assert.equal((await send(one)).status, 200, what);
+    assert.deepEqual(newOnes(), [1, 1, 1, 1, 1, 1], what);
+  }
+});
+
+test('only the two plans that somebody can choose by themselves', async () => {
+  for (const [given, expected] of [['enterprise', 'essential'], [{ not: 'a plan' }, 'essential'], [undefined, 'essential'], ['professional', 'professional']]) {
+    store = createSchemaDb(twoOrganizations());
+    service = { accounts: [], memberships: [], asked: [] };
+    const { status, body } = await (await proven()).complete({ selectedPlan: given });
+    assert.deepEqual([status, body.selectedPlan, store.tables.subscriptions.find((row) => row.organizationId === body.organization.id)?.planId], [200, expected, expected], inspect(given));
+  }
+});
+
+test('an invitation that comes in while the sign-up is running: a plain answer, and the invitation stays as it is', async () => {
+  const invited = () => person({ password: 'pending_invitation', isActive: false });
+  const inCapitals = async () => { await invited(); named(SAM).email = 'Sam@Two.test'; };
+  for (const [what, when] of [
+    ['before the record is made, in capitals', () => { service.instead = (one) => { if (one.startsWith('PUT')) { service.instead = undefined; return void inCapitals(); } }; }],
+    ['before the record is made', () => { service.instead = (one) => { if (one.startsWith('PUT')) { service.instead = undefined; return void invited(); } }; }],
+    ['at the same moment', () => { const { create } = store.db.user; store.db.user.create = async (args) => { store.db.user.create = create; await invited(); return create(args); }; }],
+  ]) {
+    store = createSchemaDb(twoOrganizations());
+    service = { accounts: [], memberships: [], asked: [] };
+    const one = await proven();
+    when();
+    const { status, body } = await one.complete();
+    assert.deepEqual([status, /or use the link in your invitation/.test(body.error), one.jar.size], [409, true, 0], what);
+    const theirs = users().filter(({ email }) => email.toLowerCase() === SAM);
+    assert.deepEqual([theirs.map(({ password }) => password), asked('POST /organizations').length], [['pending_invitation'], 0], what);
+  }
+});
+
+test('the payment service is down or slow: the sign-up is done all the same, and the page is not waited for', async () => {
+  payment = async () => { throw Object.assign(new Error('Their words about sam@two.test'), { type: 'StripeConnectionError' }); };
+  const one = await proven();
+  const { status, body } = await one.complete();
+  assert.deepEqual([status, body.checkoutUrl, one.jar.has('edbahn_session')], [200, null, true]);
+  const given = { organizationId: body.organization.id, planId: 'essential' };
+  payment = () => new Promise(() => {});
+  assert.equal(await firstCheckout({ ...given, until: Date.now() + 50 }), null);
+  let count = 0;
+  payment = async () => { count += 1; return { url: 'x' }; };
+  assert.equal(await firstCheckout({ ...given, until: Date.now() - 1 }), null);
+  await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal(count, 0, 'no time left: not asked');
+  assert.deepEqual([await firstCheckout({ ...given, planId: 'none', until: Date.now() + 5000 }), count], [null, 0]);
+  assert.equal(await firstCheckout({ ...given, until: Date.now() + 5000 }), 'x');
+  assert.doesNotMatch(LOGS.flatMap((name) => console[name].mock.calls.map((call) => inspect(call.arguments))).join(), /sam|two\.test/);
+});
+
 test('no code, address, password or text of the service in a log, an answer or a cookie', async () => {
   const seen = [];
   const one = browser();
@@ -506,14 +661,14 @@ test('no code, address, password or text of the service in a log, an answer or a
   const all = seen.join('\n');
   assert.ok(seen.length > 12);
   for (const secret of [code, SAM, 'sam%40', SIGN_UP.password, 'Their words']) assert.ok(!all.includes(secret), `${secret} in: ${seen.find((text) => text.includes(secret))}`);
-  for (const file of ['pages/api/onboarding/complete.js', 'pages/api/signup/complete.js', 'lib/onboarding/onboardingFlow.js', 'lib/signup/provenAddress.js']) {
+  for (const file of ['pages/api/onboarding/complete.js', 'pages/api/signup/complete.js', 'lib/onboarding/onboardingFlow.js', 'lib/onboarding/onboardingAnswer.js', 'lib/onboarding/onboardingFinish.js', 'lib/signup/provenAddress.js']) {
     const logs = readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8').match(/console\.\w+\(.*/g);
     assert.deepEqual(logs.filter((log) => /['`], /.test(log) && !/, reasonOf\(\w+\)\)/.test(log)), [], `${file}: a status or a code`);
   }
   // Nor in a readable form inside the pass
   for (const [line, fields, seconds] of [
     [codeSentCookie({ email: SAM, code: '012345', emailId: 5 }), ['address', 'emailId', 'seal', 'until', 'use'], CODE_SECONDS],
-    [signupPassCookie({ email: SAM, userId: 'w-1' }), ['address', 'until', 'use', 'userId'], SIGNUP_PASS_SECONDS],
+    [signupPassCookie({ email: SAM, userId: 'w-1' }), ['address', 'id', 'until', 'use', 'userId'], SIGNUP_PASS_SECONDS],
   ]) {
     const pass = readSignupPass({ headers: { cookie: line.split(';')[0] } }, SAM);
     assert.deepEqual(Object.keys(pass).sort(), fields);

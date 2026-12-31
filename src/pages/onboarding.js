@@ -51,6 +51,7 @@ import { ViewTimeline } from '@mui/icons-material';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import axios from 'utils/axios';
+import { inviteFirstTeam } from 'utils/firstTeam';
 import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
 import { SUPPORT_EMAIL_EDWIND } from 'lib/constants';
 
@@ -254,7 +255,7 @@ const OnboardingPage = () => {
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async ({ team = formData.selectedPlan === 'professional' ? formData.teamInvites : [] } = {}) => {
     // Resolve org name: individual uses their own name
     const resolvedOrgName = formData.isIndividual
       ? (user?.name || `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.email || '')
@@ -269,26 +270,19 @@ const OnboardingPage = () => {
     setError('');
 
     try {
-      // Filter out empty invites
-      const validInvites = formData.teamInvites.filter(i => i.email && i.email.trim());
-
       const response = await axios.post('/api/onboarding/complete', {
         organizationName: resolvedOrgName,
+        isIndividual: formData.isIndividual,
         industry: formData.industry,
         teamSize: formData.isIndividual ? '1' : formData.teamSize,
         contactEmail: formData.contactEmail,
-        selectedPlan: formData.selectedPlan,
-        teamInvites: validInvites
+        selectedPlan: formData.selectedPlan
       });
 
       if (response.data.success) {
-        if (response.data.checkoutUrl) {
-          // Redirect to Stripe Checkout for payment
-          window.location.href = response.data.checkoutUrl;
-        } else {
-          // Stripe not configured — show welcome page as fallback
-          setShowWelcome(true);
-        }
+        await inviteFirstTeam(team);
+        // To the payment. When the payment service didn't answer, our own page tries again
+        window.location.href = response.data.checkoutUrl || '/checkout-required';
       } else {
         setError(response.data.error || 'Failed to complete onboarding');
       }
@@ -309,9 +303,7 @@ const OnboardingPage = () => {
     }
   };
 
-  const handleSkipInvites = () => {
-    handleSubmit();
-  };
+  const handleSkipInvites = () => handleSubmit({ team: [] });
 
   if (userLoading) {
     return (

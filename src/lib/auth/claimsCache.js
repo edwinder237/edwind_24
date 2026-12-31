@@ -16,6 +16,7 @@
 import { getKeptClaims } from './claimsManager';
 import * as cache from './cache';
 import { asRecorded } from './claimsBuilder.js';
+import prisma from '../prisma.js';
 import { getVerifiedUserId } from './sessionIdentity.js';
 
 // L1: In-memory LRU cache
@@ -46,7 +47,7 @@ class LRUCache {
     return item.value;
   }
 
-  set(key, value) {
+  set(key, value, ttlMs = this.ttlMs) {
     // Remove if already exists (to update position)
     if (this.cache.has(key)) {
       this.cache.delete(key);
@@ -61,7 +62,7 @@ class LRUCache {
     // Add new item
     this.cache.set(key, {
       value,
-      expiresAt: Date.now() + this.ttlMs
+      expiresAt: Date.now() + ttlMs
     });
   }
 
@@ -109,14 +110,29 @@ function getClaimsCacheKey(workosUserId) {
   return `claims:${workosUserId}`;
 }
 
+// "No organization" is kept for a short time, so that the sign-in service isn't asked at every request
+const NONE_TTL_MS = 30 * 1000;
+
 /**
- * Warms both caches. Claims without an organization aren't kept: that changes the moment the
- * onboarding is done.
+ * Warms both caches. Claims without an organization are kept in memory only, for a short time.
  */
 async function keepClaims(cacheKey, claims) {
-  if (!claims.organizations?.length) return;
+  if (!claims.organizations?.length) {
+    l1Cache.set(cacheKey, claims, NONE_TTL_MS);
+    return;
+  }
   l1Cache.set(cacheKey, claims);
   await cache.set(cacheKey, JSON.stringify(claims), 15 * 60); // 15 minutes in Redis
+}
+
+/**
+ * Whether a kept "no organization" doesn't count, because our own records have a membership: the
+ * onboarding was finished or they joined since, on whichever instance, or the organization could not
+ * be read just then. A look-up ends the ones that the sign-in service doesn't list.
+ */
+async function isOutdated(claims) {
+  if (claims.organizations?.length) return false;
+  return await prisma.organization_memberships.count({ where: { userId: claims.userId, status: 'active', organization: { deletedAt: null } } }) > 0;
 }
 
 /**
@@ -149,7 +165,7 @@ async function lookUpClaims(req, workos) {
   try {
     // L1: Check in-memory cache first (fastest)
     const l1Claims = l1Cache.get(cacheKey);
-    if (l1Claims) {
+    if (l1Claims && !await isOutdated(l1Claims)) {
       // console.log(`🚀 L1 cache hit for user: ${workosUserId}`);
       return l1Claims;
     }
