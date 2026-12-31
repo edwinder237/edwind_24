@@ -4,12 +4,14 @@ import { getCachedClaims } from '../../../lib/auth/claimsCache.js';
 import { normalizeRole } from '../../../lib/auth/roleNormalization.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession.js';
 import { UnauthorizedError } from '../../../lib/errors/index.js';
+import { isOff } from '../../../lib/organization/organizationState.js';
 import prisma from '../../../lib/prisma.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'auth',
+  switching: true,
   GET: async (req, res) => {
     const workosUserId = req.cookies.workos_user_id;
 
@@ -46,11 +48,13 @@ export default createHandler({
       select: {
         id: true,
         title: true,
-        workos_org_id: true
+        workos_org_id: true,
+        status: true,
+        deletedAt: true
       }
     });
 
-    const enrichedOrgs = organizations.map(org => {
+    const enrichedOrgs = organizations.filter(org => !isOff(org)).map(org => {
       const claimOrg = claims.organizations.find(co => co.orgId === org.id);
       const subOrgCount = claimOrg?.sub_organizations?.length || 0;
       return {

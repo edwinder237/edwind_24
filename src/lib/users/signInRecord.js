@@ -1,7 +1,9 @@
 /**
- * Which record a sign-in leads to, and who may come in for the first time.
+ * Which record a sign-in leads to, who may come in for the first time, and in which organization.
  */
 
+import { isPlatformAdmin } from '../auth/platformAdmins.js';
+import { isOff } from '../organization/organizationState.js';
 import { findByAddress } from './addresses.js';
 import { reasonOf, revokeOpenInvitations } from './newUsers.js';
 
@@ -58,7 +60,29 @@ export const isInvited = (record) => record.isActive === false && !record.workos
 export async function isOrganizationOff(db, record) {
   if (record.workos_user_id || !record.sub_organizationId) return false;
   const found = await db.sub_organizations.findUnique({ where: { id: record.sub_organizationId }, select: { organization: { select: { status: true, deletedAt: true } } } });
-  return found?.organization?.status === 'inactive' || Boolean(found?.organization?.deletedAt);
+  return isOff(found?.organization);
+}
+
+const ORGANIZATION = { id: true, workos_org_id: true, title: true, status: true, deletedAt: true };
+
+/**
+ * The organization somebody works in after signing in: the one they picked at the sign-in service, else
+ * the one on their record, else their first membership. One that is off is only for a platform admin.
+ *
+ * @param {Object} db - Prisma client (or a stand-in with the same calls)
+ * @param {string} accountId
+ * @param {Array} memberships - As the sign-in service lists them
+ * @param {string} [pickedId] - The organization's id at the sign-in service
+ * @returns {Promise<{organization: Object|null, areAllOff: boolean}>}
+ */
+export async function organizationAtSignIn(db, accountId, memberships, pickedId) {
+  const ids = [pickedId, ...memberships.map((one) => one.organizationId)];
+  const found = await db.organizations.findMany({ where: { workos_org_id: { in: ids.filter(Boolean) } }, select: ORGANIZATION });
+  const [picked, ...others] = ids.map((id) => found.find((one) => one.workos_org_id === id));
+  const record = await db.user.findUnique({ where: { workos_user_id: accountId }, select: { sub_organization: { select: { organization: { select: ORGANIZATION } } } } });
+  const known = [picked, record?.sub_organization?.organization, ...others].filter(Boolean);
+  const organization = known.find((one) => !isOff(one) || isPlatformAdmin(accountId)) ?? null;
+  return { organization, areAllOff: known.length > 0 && !organization };
 }
 
 /** What to store when somebody is switched off. Before their first sign-in that is noted, see isInvited. */

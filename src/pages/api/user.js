@@ -1,7 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import prisma from '../../lib/prisma';
 import { createHandler } from '../../lib/api/createHandler';
-import { getCurrentOrganization } from '../../lib/session/organizationSession';
+import { getCurrentOrganization, getUserOrganizations, setCurrentOrganization } from '../../lib/session/organizationSession';
 import { getOrgSubscription } from '../../lib/features/subscriptionService';
 import { getUserPermissions } from '../../lib/auth/permissionService';
 import { isPlatformOwnerRole } from '../../lib/auth/assignableRoles';
@@ -14,6 +14,7 @@ const workos = new WorkOS(process.env.WORKOS_API_KEY);
 export default createHandler({
   scope: 'auth',
   newcomers: true,
+  switching: true,
   GET: async (req, res) => {
     // Both come from the verified session
     const userId = req.cookies.workos_user_id;
@@ -83,6 +84,12 @@ export default createHandler({
 
     try {
       currentOrgId = await getCurrentOrganization(req);
+      if (!currentOrgId && memberships.length > 0) {
+        // None is selected, or it is off: on with another one of theirs
+        const [another] = await getUserOrganizations(req, workos);
+        if (another) await setCurrentOrganization(req, res, another.id, workos);
+        currentOrgId = another?.id ?? null;
+      }
 
       if (currentOrgId) {
         const currentOrg = await prisma.organizations.findUnique({
@@ -90,20 +97,11 @@ export default createHandler({
           select: {
             id: true,
             title: true,
-            workos_org_id: true,
-            status: true
+            workos_org_id: true
           }
         });
 
         if (currentOrg) {
-          if (currentOrg.status === 'inactive') {
-            res.setHeader('Set-Cookie', buildClearSessionCookies());
-            return res.status(401).json({
-              error: 'Your organization has been deactivated',
-              code: 'ORGANIZATION_INACTIVE'
-            });
-          }
-
           currentOrgName = currentOrg.title;
 
           const currentOrgMembership = currentOrg.workos_org_id

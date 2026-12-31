@@ -13,33 +13,6 @@ import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
-/**
- * Revoke all WorkOS sessions for a user (non-blocking on failure)
- */
-async function revokeUserSessions(workosUserId) {
-  if (!workosUserId) return;
-
-  try {
-    // Guard: listSessions may not exist in all WorkOS SDK versions
-    if (typeof workos.userManagement.listSessions !== 'function') return;
-
-    const sessionsResponse = await workos.userManagement.listSessions({
-      userId: workosUserId
-    });
-
-    const sessions = sessionsResponse.data || [];
-    for (const session of sessions) {
-      try {
-        await workos.userManagement.revokeSession(session.id);
-      } catch (revokeError) {
-        logFailure('   Failed to revoke session:', revokeError);
-      }
-    }
-  } catch (error) {
-    logFailure('Error revoking user sessions:', error);
-  }
-}
-
 // ── GET — Full organization details ──
 async function handleGet(req, res) {
   const { id: orgId } = req.query;
@@ -362,8 +335,6 @@ async function handleDelete(req, res) {
     }
 
     if (workosUserId) {
-      await revokeUserSessions(workosUserId);
-
       try {
         await workos.userManagement.deleteUser(workosUserId);
       } catch (deleteError) {

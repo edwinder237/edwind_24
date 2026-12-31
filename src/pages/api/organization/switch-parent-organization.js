@@ -8,12 +8,14 @@ import {
   OrganizationAccessDeniedError,
   ValidationError,
 } from '../../../lib/errors/index.js';
+import { isOff } from '../../../lib/organization/organizationState.js';
 import prisma from '../../../lib/prisma.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'auth',
+  switching: true,
   POST: async (req, res) => {
     const workosUserId = req.cookies.workos_user_id;
 
@@ -46,12 +48,18 @@ export default createHandler({
       select: {
         id: true,
         title: true,
-        workos_org_id: true
+        workos_org_id: true,
+        status: true,
+        deletedAt: true
       }
     });
 
     if (!organization) {
       throw new ValidationError('Organization not found');
+    }
+
+    if (isOff(organization)) {
+      throw new OrganizationAccessDeniedError('This organization has been deactivated');
     }
 
     const accessibleSubOrgIds = claimOrg.sub_organizations || [];

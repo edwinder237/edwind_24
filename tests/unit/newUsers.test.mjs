@@ -286,10 +286,12 @@ test('an invitation of this organization that is still open is named', async () 
 // The sign-in callback, as the browser comes back from the sign-in service
 const { getServerSideProps } = await import('../../src/pages/callback.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
+const { decrypt } = await import('../../src/lib/crypto/index.js');
 let cookies; // set by the last sign-in
+let pickedAtSignIn; // the organization picked at the sign-in service
 /** `others`: what the service answers to the other questions, as in `answer` */
 async function signIn(user, others) {
-  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', email_verified: true, ...user }, access_token: token, refresh_token: 'r' } : others?.(method, path));
+  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', email_verified: true, ...user }, organization_id: pickedAtSignIn, access_token: token, refresh_token: 'r' } : others?.(method, path));
   const state = createSignInState();
   cookies = [];
   const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
@@ -657,7 +659,37 @@ test('an organization that is switched off: nobody comes in for the first time u
   await invite();
   Object.assign(named('sam@two.test'), { workos_user_id: 'w-1', isActive: true });
   store.tables.organizations[0].status = 'inactive';
-  assert.equal(await comesIn(), '/projects', 'somebody who signed in before: as until now, by their own switch');
+  assert.equal(await comesIn(), NOBODY, 'somebody who signed in before, also when they are switched on themselves');
+  assert.ok(cookies.some((one) => /^(__Host-)?edbahn_session=;.*Max-Age=0/.test(one)), 'an older session in this browser ends too');
+});
+
+test('signing in leads to an organization that is on: the picked one, the one on the record, a membership', async () => {
+  const ADMIN = 'user_PLATFORMADMIN';
+  process.env.PLATFORM_ADMIN_USER_IDS = ADMIN;
+  const OWN = 'own-workos-org';
+  const FOREIGN = 'foreign-workos-org';
+  for (const [what, { picked, record = null, member = [], off = [], id = known.id }, expected] of [
+    ['picked', { picked: FOREIGN, record: 1001, member: [OWN, FOREIGN] }, 'foreign-org'],
+    ['on the record', { record: 1001, member: [FOREIGN, OWN] }, 'own-org'],
+    ['the first membership', { member: [FOREIGN, OWN] }, 'foreign-org'],
+    ['the picked one is off', { picked: FOREIGN, record: 1001, member: [OWN, FOREIGN], off: ['foreign-org'] }, 'own-org'],
+    ['the one on the record is off', { record: 1001, member: [OWN, FOREIGN], off: ['own-org'] }, 'foreign-org'],
+    ['the first membership is off', { member: [OWN, FOREIGN], off: ['own-org'] }, 'foreign-org'],
+    ['all are off', { picked: OWN, record: 1001, member: [OWN, FOREIGN], off: ['own-org', 'foreign-org'] }, NOBODY],
+    ['the only one is off, and not a membership any more', { record: 1001, off: ['own-org'] }, NOBODY],
+    ['all are off, a platform admin', { record: 1001, member: [OWN], off: ['own-org'], id: ADMIN }, 'own-org'],
+    ['none', {}, null],
+  ]) {
+    store = createSchemaDb(twoOrganizations());
+    Object.assign(users()[0], { workos_user_id: id, email: known.email, sub_organizationId: record, info: { onboardingComplete: true } });
+    for (const one of off) store.tables.organizations.find((row) => row.id === one).status = 'inactive';
+    const memberships = member.map((one) => ({ object: 'organization_membership', id: `m-${one}`, user_id: id, organization_id: one, status: 'active', role: { slug: 'admin' } }));
+    pickedAtSignIn = picked;
+    const [to, isSignedIn] = await signIn({ ...known, id }, (_, path) => (path.endsWith('/organization_memberships') ? list(memberships) : undefined));
+    const chosen = cookies.map((cookie) => cookie.match(/^edwind_current_org=([^;]+)/)?.[1]).find(Boolean);
+    assert.deepEqual([to, isSignedIn, chosen ? decrypt(decodeURIComponent(chosen)).organizationId : null], expected === NOBODY ? [NOBODY, false, null] : ['/projects', true, expected], what);
+  }
+  pickedAtSignIn = undefined;
 });
 
 test('a log names a status or a code, never the address in a message', async () => {
