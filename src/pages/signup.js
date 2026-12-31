@@ -50,6 +50,7 @@ import Layout from 'layout';
 import axios from 'utils/axios';
 import useUser from 'hooks/useUser';
 import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
+import { SUPPORT_EMAIL_EDWIND } from 'lib/constants';
 
 const headerlogo = '/assets/images/logos/edwind-color-logo.png';
 
@@ -1071,7 +1072,7 @@ const SignupForm = () => {
 
           {/* Footer */}
           <Typography variant="body2" color="rgba(255,255,255,0.5)" textAlign="center" sx={{ mt: 3 }}>
-            Need help? Contact us at support@edwind.com
+            Need help? Contact us at {SUPPORT_EMAIL_EDWIND}
           </Typography>
         </Container>
       </Box>

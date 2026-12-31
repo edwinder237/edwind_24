@@ -2,12 +2,13 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { replaceOwnOrganizationLogo } from '../../../lib/organization/organizationSettings';
+import { STORAGE_BUCKET, STORAGE_PUBLIC_BASE } from '../../../lib/constants.js';
 
 // Cloudflare R2 Configuration
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const R2_TOKEN = process.env.R2_TOKEN;
-const BUCKET_NAME = 'edwindblobs';
-const PUBLIC_URL_BASE = `https://pub-34f9e757e51b451ea7060249e757957c.r2.dev`;
+const BUCKET_NAME = STORAGE_BUCKET;
+const PUBLIC_URL_BASE = STORAGE_PUBLIC_BASE;
 
 export default createHandler({
   scope: 'admin',
