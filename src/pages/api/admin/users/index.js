@@ -121,12 +121,15 @@ export default createHandler({
           workosStatus = primaryMembership.status;
         }
 
-        // When somebody who works elsewhere was last active isn't asked: that was there
         const isPlacedElsewhere = user.sub_organizationId !== null && !subOrganizationIds.includes(user.sub_organizationId);
+        const alsoBelongsElsewhere = isPlacedElsewhere || elsewhere.has(user.id);
         if (user.workos_user_id && !isPlacedElsewhere) {
           try {
-            const workosUser = await workosInstance.userManagement.getUser(user.workos_user_id);
-            lastActiveAt = workosUser.lastActiveAt || null;
+            // The last sign-in is the account's: of who also belongs elsewhere it isn't asked, it can have been for there
+            if (!alsoBelongsElsewhere) {
+              const workosUser = await workosInstance.userManagement.getUser(user.workos_user_id);
+              lastActiveAt = workosUser.lastSignInAt || null;
+            }
 
             if (!workosRole) {
               const memberships = await listMemberships(workosInstance, user.workos_user_id);
@@ -159,7 +162,7 @@ export default createHandler({
           // Where else they work isn't shown here
           sub_organization: isPlacedElsewhere ? null : user.sub_organization,
           isPlacedElsewhere,
-          isNameLocked: isPlacedElsewhere || elsewhere.has(user.id),
+          isNameLocked: alsoBelongsElsewhere,
           isOffByPlatform: isOffByPlatform(user),
           role: workosRole || 'member',
           workosStatus: workosStatus || 'active',

@@ -20,6 +20,7 @@ register(`data:text/javascript,${encodeURIComponent(`export const resolve = (spe
 // None is real, and nothing leaves this machine
 for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'WORKOS_COOKIE_PASSWORD', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up-for-this-test-'.repeat(3);
 let service; // the memberships that the sign-in service knows
+let putAnswer; // instead of the next change of a role
 let meanwhile; // what happens while its next answer about somebody's memberships is under way
 globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
   const { pathname, searchParams } = new URL(String(request?.url ?? request));
@@ -29,6 +30,7 @@ globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
     return new Response(null, { status: 204 });
   }
   if (id && method === 'PUT') {
+    if (putAnswer) return putAnswer();
     const one = service.find((membership) => membership.id === id);
     one.role = { slug: JSON.parse(body).role_slug };
     return Response.json(one);
@@ -99,6 +101,41 @@ test('a role that is taken away on the page for it counts at the next request, w
   assert.deepEqual((await call(whoAmI, SAM)).body, { role: 'member', isAdmin: false, normalizedRole: 'user', isClientAdmin: false, hierarchyLevel: 6, permissions: mapRoleToPermissions('member') });
   await nothingKept();
   assert.equal(await opensAdmin(), 403, 'and it stays so');
+});
+
+test('the last admin who is on stays an admin', async () => {
+  const demote = (id, by = id, role = 'member') => call(changeRole, { sam: SAM, ada: 'user_ADA' }[by], { method: 'PUT', query: { id }, body: { role } });
+  const roles = () => ['sam', 'ada'].map((id) => [rowOf(id).workos_role, service.find((one) => one.id === `m-${id}-own-org`).role.slug]);
+  await people('member', 'member');
+  const alone = await demote('ada');
+  assert.deepEqual([alone.status, alone.body.error], [409, 'This is the only admin who is on. Make somebody else an admin first.']);
+  assert.deepEqual(roles(), [['member', 'member'], ['admin', 'admin']], 'nothing has changed, at the service neither');
+  assert.equal((await demote('ada', 'ada', 'admin')).status, 200, 'the same role is no change');
+  assert.equal((await demote('sam', 'ada', 'admin')).status, 200);
+  assert.deepEqual([(await demote('ada')).status, roles()], [200, [['admin', 'admin'], ['member', 'member']]], 'with another admin they can');
+
+  // The service fails: put back, unless the membership was changed meanwhile
+  for (const [happens, text, role] of [[() => {}, /^The role could not be changed/, 'admin'], [() => Object.assign(rowOf('sam'), { status: 'inactive', updatedAt: new Date(Date.now() + 5) }), /changed meanwhile/, 'member']]) {
+    await people('admin', 'admin');
+    let seen;
+    putAnswer = () => { seen = rowOf('sam').workos_role; happens(); return Response.json({ message: 'down' }, { status: 400 }); };
+    const { status, body } = await demote('sam', 'ada');
+    putAnswer = null;
+    assert.deepEqual([status, seen, rowOf('sam').workos_role], [500, 'member', role], 'less counts at once, before the service is asked');
+    assert.match(body.error, text);
+  }
+  await people('member', 'member');
+  putAnswer = () => { assert.equal(rowOf('sam').workos_role, 'member'); return Response.json({ message: 'down' }, { status: 400 }); };
+  assert.deepEqual([(await demote('sam', 'ada', 'admin')).status, rowOf('sam').workos_role], [500, 'member'], 'more only after it');
+  putAnswer = null;
+
+  // Sam comes in as an admin, and is no admin any more, or off, when it is their turn
+  for (const gone of [{ workos_role: 'member' }, { status: 'inactive' }]) {
+    await people('admin', 'admin');
+    const real = store.db.$transaction;
+    store.db.$transaction = async (...args) => { store.db.$transaction = real; Object.assign(rowOf('sam'), gone); return real(...args); };
+    assert.deepEqual([(await demote('ada', 'sam')).status, rowOf('ada').workos_role, service.find((one) => one.id === 'm-ada-own-org').role.slug], [409, 'admin', 'admin']);
+  }
 });
 
 test('only who is the owner of the platform now gets past an organization that is not paid', async () => {

@@ -2,7 +2,7 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
 import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
-import { MEMBERSHIPS, belongsElsewhere, changePerson, isLastAdmin, isMembershipOff, isOneOf, isOnIn } from '../../../../../lib/organization/organizationPeople.js';
+import { CHANGED_MEANWHILE, LAST_ADMIN, MEMBERSHIPS, belongsElsewhere, changePerson, isLastAdmin, isMembershipOff, isOneOf, isOnIn } from '../../../../../lib/organization/organizationPeople.js';
 import { invalidateClaimsCache } from '../../../../../lib/auth/claimsCache.js';
 import { switchMembershipOff, switchMembershipOn } from '../../../../../lib/users/signInAccount.js';
 import { invitationService } from '../../../../../lib/users/newUsers.js';
@@ -11,11 +11,10 @@ import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 const PERSON = { id: true, email: true, sub_organizationId: true, workos_user_id: true, isActive: true, info: true, organization_memberships: MEMBERSHIPS };
 const UNREACHABLE = { error: 'The sign-in service could not be reached. Nothing was changed, please try again.' };
-const UNFINISHED = { error: 'The sign-in service could not be reached, and this person was changed meanwhile. Please look at the list again.' };
+const UNFINISHED = { error: CHANGED_MEANWHILE };
 const ENDED = { error: 'This membership has ended at the sign-in service, so it can\'t be switched on again here. Please contact support.' };
 
 const YOURSELF = { error: 'You can\'t switch yourself off. Ask another admin of your organization.' };
-const LAST_ADMIN = { error: 'This is the only admin who is on. Make somebody else an admin first.' };
 const NAME_LOCKED = { error: 'The name of this person can\'t be changed here: they also belong to another organization' };
 
 /** Why something isn't possible. Thrown inside a change, it undoes it */
@@ -54,7 +53,7 @@ async function switchOffHere(req, existingUser, { data = {}, include } = {}) {
   const { user, putBack } = await changePerson(prisma, existingUser.id, organizationId, {
     isOn: false,
     change: async (person, tx) => {
-      if (await isLastAdmin(tx, person, organizationId)) throw new Refused(409, LAST_ADMIN);
+      if (await isLastAdmin(tx, person, organizationId)) throw new Refused(409, { error: LAST_ADMIN });
       return person.workos_user_id && belongsElsewhere(person, organizationId) ? data : { ...data, ...switchedOff(person) };
     },
     include
