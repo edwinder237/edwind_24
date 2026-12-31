@@ -3,6 +3,7 @@
  */
 
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
+import { isActiveMembership } from '../auth/workosMemberships.js';
 import { isOff } from '../organization/organizationState.js';
 import { findByAddress, isSameAddress } from './addresses.js';
 import { reasonOf, revokeOpenInvitations } from './newUsers.js';
@@ -84,24 +85,35 @@ export async function isOrganizationOff(db, record) {
 
 /**
  * The organization somebody works in after signing in: the one they picked at the sign-in service, else
- * the one on their record, else their first membership. One that is switched off is only for a platform admin.
+ * the one on their record, else their first membership. One that is switched off is only for a platform
+ * admin, and one in which their membership ended is for nobody.
  *
  * @param {Object} db - Prisma client (or a stand-in with the same calls)
  * @param {string} accountId
- * @param {Array} memberships - As the sign-in service lists them
+ * @param {Array} memberships - As the sign-in service lists them. Empty when it didn't answer: then our records decide
  * @param {string} [pickedId] - The organization's id at the sign-in service
- * @returns {Promise<{organization: Object|null, areAllOff: boolean}>}
+ * @returns {Promise<{organization: Object|null, isOut: boolean}>} `isOut`: they belong, or belonged, somewhere, and can work nowhere
  */
 export async function organizationAtSignIn(db, accountId, memberships, pickedId) {
-  const ids = [pickedId, ...memberships.map((one) => one.organizationId)];
+  const listed = memberships.filter(({ status }) => status !== 'pending'); // one that isn't accepted yet is none
+  const record = await db.user.findUnique({
+    where: { workos_user_id: accountId },
+    select: {
+      sub_organization: { select: { organization: { select: ORGANIZATION } } },
+      organization_memberships: { select: { status: true, organization: { select: ORGANIZATION } } },
+    },
+  });
+  const recorded = record?.organization_memberships ?? [];
+  const hasEnded = ({ id, workos_org_id: workosId }) => recorded.some((one) => one.organization.id === id && !isActiveMembership(one))
+    || listed.some((one) => one.organizationId === workosId && !isActiveMembership(one));
+  const ids = [pickedId, ...listed.map((one) => one.organizationId)];
   // Deleted ones too: the shared client leaves them out unless a question names `deletedAt`
   const found = await db.organizations.findMany({ where: { workos_org_id: { in: ids.filter(Boolean) }, deletedAt: {} }, select: ORGANIZATION });
   const [picked, ...others] = ids.map((id) => found.find((one) => one.workos_org_id === id));
-  const record = await db.user.findUnique({ where: { workos_user_id: accountId }, select: { sub_organization: { select: { organization: { select: ORGANIZATION } } } } });
-  const known = [picked, record?.sub_organization?.organization, ...others].filter(Boolean);
+  const known = [picked, record?.sub_organization?.organization, ...others, ...recorded.map((one) => one.organization)].filter(Boolean);
   const isAdmin = isPlatformAdmin(accountId);
-  const organization = known.find((one) => !isOff(one) || (isAdmin && !one.deletedAt)) ?? null;
-  return { organization, areAllOff: known.length > 0 && !organization && !isAdmin };
+  const organization = known.find((one) => !hasEnded(one) && (!isOff(one) || (isAdmin && !one.deletedAt))) ?? null;
+  return { organization, isOut: known.length > 0 && !organization && !isAdmin };
 }
 
 /** What to store when somebody is switched off. Before their first sign-in that is noted, see isInvited. */

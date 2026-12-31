@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { listActiveMemberships } from '../../../lib/auth/workosMemberships.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -43,10 +44,7 @@ export default createHandler({
     let organizationName = '';
 
     try {
-      const membershipResponse = await workos.userManagement.listOrganizationMemberships({
-        userId: workosUser.id
-      });
-      memberships = membershipResponse.data || [];
+      memberships = await listActiveMemberships(workos, workosUser.id);
 
       if (memberships.length > 0) {
         primaryRole = memberships[0].role?.slug || memberships[0].role || 'User';

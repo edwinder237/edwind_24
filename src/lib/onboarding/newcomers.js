@@ -5,6 +5,7 @@
  * organisation is switched off or deleted. The records here decide that. An empty list of
  * memberships alone doesn't, because it can also mean that a look-up failed.
  */
+import { isActiveMembership } from '../auth/workosMemberships.js';
 import { onboardingOf } from './onboardingClaim.js';
 
 /**
@@ -31,4 +32,16 @@ export async function isNewcomer(db, workosUserId) {
   const closed = await db.organizations.count({ where: { ...made, status: 'inactive' } })
     + await db.organizations.count({ where: { ...made, deletedAt: { not: null } } });
   return closed === 0;
+}
+
+/**
+ * Whether this person belonged somewhere and was removed or switched off everywhere. The records here
+ * decide that too: while one of them still counts, a look-up may have failed.
+ * @param {Object} db - Prisma client (or a stand-in with the same calls)
+ * @param {string} workosUserId - From the verified session
+ * @returns {Promise<boolean>}
+ */
+export async function hasLeft(db, workosUserId) {
+  const memberships = await db.organization_memberships.findMany({ where: { user: { workos_user_id: workosUserId } }, select: { status: true } });
+  return memberships.length > 0 && !memberships.some(isActiveMembership);
 }

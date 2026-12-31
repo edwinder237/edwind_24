@@ -31,12 +31,19 @@ let sent; // what the sign-in service was asked: [method, path, body]
 let answer; // (method, path) => what it answers, or nothing for the usual
 const token = `x.${Buffer.from(JSON.stringify({ sid: 'session-1', permissions: [] })).toString('base64')}.x`;
 const list = (data) => ({ object: 'list', data, list_metadata: {} });
-const usual = (method, path, body) => {
+/** As our own records have them, unless a test says otherwise */
+const memberships = (accountId) => {
+  const person = store.tables.user.find((row) => row.workos_user_id === accountId);
+  return store.tables.organization_memberships.filter((row) => row.userId === person?.id && row.status === 'active')
+    .map((row) => ({ object: 'organization_membership', id: row.workos_membership_id, user_id: accountId, organization_id: store.tables.organizations.find(({ id }) => id === row.organizationId).workos_org_id, status: 'active', role: { slug: row.workos_role } }));
+};
+const usual = (method, path, body, search) => {
   if (path === '/user_management/invitations' && method === 'POST') return { object: 'invitation', id: 'i-1', email: body.email, state: 'pending', expires_at: '2030-01-01T00:00:00Z' };
   if (path === '/user_management/users' && method === 'POST') return { object: 'user', id: 'new-workos-user', email: body.email };
   if (path === '/user_management/authenticate') return { user: { object: 'user', id: 'new-workos-user', email: body.email }, access_token: token, refresh_token: 'r' };
   if (path === '/organizations' && method === 'POST') return { object: 'organization', id: 'new-workos-org', name: body.name, domains: [] };
   if (path === '/user_management/organization_memberships' && method === 'POST') return { object: 'organization_membership', id: 'm-9', user_id: body.user_id, organization_id: body.organization_id, status: 'active', role: { slug: 'admin' } };
+  if (path === '/user_management/organization_memberships') return list(memberships(search.get('user_id')));
   return list([]);
 };
 const { fetch: realFetch } = globalThis;
@@ -45,7 +52,7 @@ globalThis.fetch = async (request, options = {}) => {
   const method = options.method ?? 'GET';
   const body = options.body ? JSON.parse(options.body) : undefined;
   sent.push([method, pathname, body, searchParams]);
-  const { status = 200, ...given } = answer?.(method, pathname, body) ?? usual(method, pathname, body);
+  const { status = 200, ...given } = answer?.(method, pathname, body) ?? usual(method, pathname, body, searchParams);
   return Response.json(given, { status });
 };
 useAsSharedClient(() => store);
@@ -306,6 +313,8 @@ test('signing in: a new person, a known one, an invited one, one whose record wa
   assert.equal(named('sam@two.test').workos_user_id, 'w-1');
   Object.assign(users()[0], { workos_user_id: known.id, email: known.email, info: { onboardingComplete: true } });
   assert.deepEqual(await signIn(known), ['/projects', true]);
+  const asked = sent.filter(([method, path]) => method === 'GET' && path.endsWith('/organization_memberships')).map(([, , , search]) => search.get('limit'));
+  assert.deepEqual([...new Set(asked)], ['100'], 'all memberships, not the first 10');
   await invitePerson(invitation({ email: 'pat@two.test', workos: service(async () => ({ id: 'i-1' })) }));
   assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test' }), ['/projects', true], 'invited');
   assert.deepEqual([named('pat@two.test').workos_user_id, named('pat@two.test').isActive], ['w-2', true]);
@@ -758,7 +767,7 @@ test('signing in leads to an organization that is on: the picked one, the one on
   process.env.PLATFORM_ADMIN_USER_IDS = ADMIN;
   const OWN = 'own-workos-org';
   const FOREIGN = 'foreign-workos-org';
-  for (const [what, { picked, record = null, member = [], off = [], deleted = [], id = known.id }, expected] of [
+  for (const [what, { picked, record = null, member = [], over = [], off = [], deleted = [], rows = [], other = [], answers = true, id = known.id }, expected] of [
     ['picked', { picked: FOREIGN, record: 1001, member: [OWN, FOREIGN] }, 'foreign-org'],
     ['on the record', { record: 1001, member: [FOREIGN, OWN] }, 'own-org'],
     ['the first membership', { member: [FOREIGN, OWN] }, 'foreign-org'],
@@ -775,19 +784,41 @@ test('signing in leads to an organization that is on: the picked one, the one on
     ['one is deleted, the other off, a platform admin', { member: [OWN, FOREIGN], deleted: ['own-org'], off: ['foreign-org'], id: ADMIN }, 'foreign-org'],
     ['the only one is deleted, a platform admin', { member: [OWN], deleted: ['own-org'], id: ADMIN }, null],
     ['none', {}, null],
+    ['the picked one ended', { picked: FOREIGN, record: 1001, member: [OWN], over: [FOREIGN] }, 'own-org'],
+    ['the one on the record ended', { record: 1001, member: [FOREIGN], over: [OWN] }, 'foreign-org'],
+    ['the only one ended', { over: [OWN] }, NOBODY],
+    ['the only one ended, and is on the record', { picked: OWN, record: 1001, over: [OWN] }, NOBODY],
+    ['the only one ended, a platform admin', { record: 1001, over: [OWN], id: ADMIN }, null],
+    ['one ended, the other is off', { member: [FOREIGN], over: [OWN], off: ['foreign-org'] }, NOBODY],
+    ['ended here just now, and the answer is from before', { record: 1001, member: [OWN], rows: [['own-org', 'inactive', new Date()]] }, NOBODY],
+    ['ended here long ago, and on again there', { record: 1001, member: [OWN], rows: [['own-org', 'inactive']] }, 'own-org'],
+    ['switched off there, and our row is from just now', { record: 1001, other: [[OWN, 'inactive']], rows: [['own-org', 'active', new Date()]] }, NOBODY],
+    ['invited there, not accepted yet', { other: [[OWN, 'pending']] }, null],
+    ['invited there, not accepted yet, and on the record', { record: 1001, other: [[OWN, 'pending']] }, 'own-org'],
+    ['not listed any more', { record: 1001, rows: [['own-org', 'active']] }, NOBODY],
+    ['not listed any more, the other one is', { record: 1001, member: [FOREIGN], rows: [['own-org', 'active']] }, 'foreign-org'],
+    ['no answer: as it was', { answers: false, rows: [['foreign-org', 'active'], ['own-org', 'inactive']] }, 'foreign-org'],
+    ['no answer, and it ended before', { answers: false, record: 1001, rows: [['own-org', 'inactive']] }, NOBODY],
   ]) {
-    store = createSchemaDb(twoOrganizations());
-    Object.assign(users()[0], { workos_user_id: id, email: known.email, sub_organizationId: record, info: { onboardingComplete: true } });
-    for (const one of off) store.tables.organizations.find((row) => row.id === one).status = 'inactive';
-    for (const one of deleted) store.tables.organizations.find((row) => row.id === one).deletedAt = new Date();
-    // As the shared client does: a deleted one is found only when the question names deletedAt
-    const { findMany } = store.db.organizations;
-    store.db.organizations.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
-    const memberships = member.map((one) => ({ object: 'organization_membership', id: `m-${one}`, user_id: id, organization_id: one, status: 'active', role: { slug: 'admin' } }));
-    pickedAtSignIn = picked;
-    const [to, isSignedIn] = await signIn({ ...known, id }, (_, path) => (path.endsWith('/organization_memberships') ? list(memberships) : undefined));
-    const chosen = cookies.map((cookie) => cookie.match(/^edwind_current_org=([^;]+)/)?.[1]).find(Boolean);
-    assert.deepEqual([to, isSignedIn, chosen ? decrypt(decodeURIComponent(chosen)).organizationId : null], expected === NOBODY ? [NOBODY, false, null] : ['/projects', true, expected], what);
+    for (const isListed of over.length > 0 ? [true, false] : [true]) { // whether the service lists the ones that ended
+      store = createSchemaDb(twoOrganizations());
+      store.tables.organization_memberships = [...rows, ...(isListed ? [] : over.map((one) => [one.replace('workos-', ''), 'active']))]
+        .map(([organizationId, status, updatedAt = new Date(0)], index) => ({ id: `r-${index}`, userId: users()[0].id, organizationId, workos_membership_id: `m-${organizationId.replace('-org', '-workos-org')}`, workos_role: 'admin', status, updatedAt }));
+      const before = structuredClone(store.tables.organization_memberships);
+      Object.assign(users()[0], { workos_user_id: id, email: known.email, sub_organizationId: record, info: { onboardingComplete: true } });
+      for (const one of off) store.tables.organizations.find((row) => row.id === one).status = 'inactive';
+      for (const one of deleted) store.tables.organizations.find((row) => row.id === one).deletedAt = new Date();
+      // As the shared client does: a deleted one is found only when the question names deletedAt
+      const { findMany } = store.db.organizations;
+      store.db.organizations.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
+      const memberships = [...member.map((one) => [one, 'active']), ...(isListed ? over.map((one) => [one, 'inactive']) : []), ...other]
+        .map(([one, status]) => ({ object: 'organization_membership', id: `m-${one}`, user_id: id, organization_id: one, status, role: { slug: 'admin' } }));
+      pickedAtSignIn = picked;
+      const [to, isSignedIn] = await signIn({ ...known, id }, (_, path) => (path.endsWith('/organization_memberships') ? (answers ? list(memberships) : { status: 503, message: 'x' }) : undefined));
+      if (!answers) assert.deepEqual(store.tables.organization_memberships, before, 'nothing is taken for ended');
+      const chosen = cookies.map((cookie) => cookie.match(/^edwind_current_org=([^;]+)/)?.[1]).find(Boolean);
+      assert.deepEqual([to, isSignedIn, chosen ? decrypt(decodeURIComponent(chosen)).organizationId : null], expected === NOBODY ? [NOBODY, false, null] : ['/projects', true, expected], `${what}${isListed ? '' : ', and not listed'}`);
+    }
   }
   pickedAtSignIn = undefined;
 });
@@ -825,11 +856,22 @@ test('refreshing the own details keeps the address, or stores a new one in small
   }
 });
 
+test('who has an onboarding of their own to go on with still comes in, also when its membership ended', async () => {
+  store = createSchemaDb(twoOrganizations());
+  const onboarding = { state: 'started', startedAt: new Date(0).toISOString(), organizationId: 'own-org' };
+  Object.assign(users()[0], { workos_user_id: known.id, email: known.email, sub_organizationId: null, info: { onboardingComplete: false, onboarding } });
+  store.tables.organization_memberships = [{ id: 'r-1', userId: users()[0].id, organizationId: 'own-org', workos_membership_id: 'm-1', workos_role: 'admin', status: 'inactive', updatedAt: new Date(0) }];
+  assert.deepEqual([await signIn(known), cookies.some((cookie) => cookie.startsWith('edwind_current_org='))], [['/onboarding', true], false]);
+  users()[0].info = { onboardingComplete: true };
+  assert.deepEqual(await signIn(known), ['/?error=account_inactive', false], 'without one');
+});
+
 test('the organization at sign-in is the one of the own record, not of another with that address', async () => {
   const hasOrganization = () => cookies.some((cookie) => cookie.startsWith('edwind_current_org='));
   Object.assign(users()[0], { workos_user_id: known.id, email: known.email, sub_organizationId: 1001, info: { onboardingComplete: true } });
   assert.deepEqual([await signIn(known), hasOrganization()], [['/projects', true], true]);
   Object.assign(users()[0], { email: 'old@one.test', sub_organizationId: null });
+  store.tables.organization_memberships = [];
   stored(known.email, { sub_organizationId: 1001 });
   users().unshift(users().pop());
   assert.deepEqual([await signIn(known), hasOrganization()], [['/projects', true], false]);

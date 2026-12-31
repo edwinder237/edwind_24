@@ -7,7 +7,7 @@
 
 import * as cache from './cache.js';
 import { getVerifiedUserId } from './sessionIdentity.js';
-import { buildUserClaims, rebuildClaimsFromWorkOS, syncMembershipsToDatabase } from './claimsBuilder.js';
+import { asRecorded, buildUserClaims, rebuildClaimsFromWorkOS, syncMembershipsToDatabase } from './claimsBuilder.js';
 import {
   getClaimsKey,
   serializeClaims,
@@ -154,6 +154,11 @@ export async function refreshClaimsIfNeeded(claims, workosClient) {
  * @returns {Promise<UserClaims|null>} User claims or null
  */
 export async function getClaimsFromRequest(req, workosClient) {
+  return await asRecorded(await getKeptClaims(req, workosClient));
+}
+
+/** The same as they are kept, so without what our own records have taken away since */
+export async function getKeptClaims(req, workosClient) {
   const workosUserId = getVerifiedUserId(req);
 
   if (!workosUserId) {

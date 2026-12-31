@@ -13,8 +13,9 @@
  * - Memory-efficient with LRU eviction
  */
 
-import { getClaimsFromRequest as getClaimsFromRequestOriginal } from './claimsManager';
+import { getKeptClaims } from './claimsManager';
 import * as cache from './cache';
+import { asRecorded } from './claimsBuilder.js';
 import { getVerifiedUserId } from './sessionIdentity.js';
 
 // L1: In-memory LRU cache
@@ -126,11 +127,17 @@ async function keepClaims(cacheKey, claims) {
  * 2. L2 (Redis) - warm L1 on hit
  * 3. WorkOS API - warm both caches
  *
+ * What is kept can be some minutes old, so whatever our own records have taken away since is left out.
+ *
  * @param {Object} req - Next.js request object
  * @param {Object} workos - WorkOS SDK client instance
  * @returns {Promise<UserClaims|null>} User claims or null
  */
 export async function getCachedClaims(req, workos) {
+  return await asRecorded(await lookUpClaims(req, workos));
+}
+
+async function lookUpClaims(req, workos) {
   const workosUserId = getVerifiedUserId(req);
 
   if (!workosUserId) {
@@ -160,7 +167,7 @@ export async function getCachedClaims(req, workos) {
     }
 
     // L3: Fetch from WorkOS API (via claimsManager)
-    const freshClaims = await getClaimsFromRequestOriginal(req, workos);
+    const freshClaims = await getKeptClaims(req, workos);
 
     if (!freshClaims) {
       return null;
@@ -236,7 +243,7 @@ export async function warmClaimsCache(req, workos) {
 
   try {
     // Force refresh from WorkOS
-    const freshClaims = await getClaimsFromRequestOriginal(req, workos);
+    const freshClaims = await getKeptClaims(req, workos);
 
     if (!freshClaims) {
       return null;
