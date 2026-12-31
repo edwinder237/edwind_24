@@ -151,13 +151,17 @@ test('console pages and the menu show the console by the flag, not by a role', (
   }
 
   for (const file of [
-    'src/layout/MainLayout/Drawer/DrawerContent/Navigation/NavGroup.js',
     'src/layout/MainLayout/Drawer/DrawerContent/Navigation/NavItem.js'
   ]) {
     const source = read(file);
     assert.match(source, /if \(item\.permission === 'owner' && user\?\.isPlatformAdmin !== true\) \{\s*return null;/, `${file}: owner-only items follow the flag`);
     assert.doesNotMatch(source, /item\.permission === 'owner' && userRole/, `${file}: not by role`);
   }
+  // A menu group decides in groupAccess.js, before its hooks
+  const groupAccess = read('src/layout/MainLayout/Drawer/DrawerContent/Navigation/groupAccess.js');
+  assert.match(groupAccess, /if \(item\.permission === 'owner' && user\?\.isPlatformAdmin !== true\) return true;/, 'owner-only groups follow the flag');
+  assert.doesNotMatch(groupAccess, /item\.permission === 'owner' && userRole/);
+  assert.match(read('src/layout/MainLayout/Drawer/DrawerContent/Navigation/NavGroup.js'), /const hidden = isGroupHidden\(\{ item, user, userPermissions, isAdminRole \}\);/);
 });
 
 test('the route lint knows the platform scope', () => {

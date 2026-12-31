@@ -27,7 +27,8 @@ const EventColorPicker = React.memo(({
     mt: 2
   }), []);
 
-  const getColorButtonStyles = (colorValue) => useMemo(() => ({
+  // A plain function: a hook may not run inside a helper called once per colour
+  const getColorButtonStyles = (colorValue) => ({
     width: 48,
     height: 48,
     borderRadius: 1,
@@ -41,7 +42,7 @@ const EventColorPicker = React.memo(({
       transform: 'scale(1.1)',
       boxShadow: theme.shadows[4]
     }
-  }), [currentColor, colorValue, theme]);
+  });
 
   return (
     <Dialog
