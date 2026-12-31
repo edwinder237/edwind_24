@@ -312,12 +312,14 @@ async function handleDelete(req, res) {
   const stopped = (what) => res.status(502).json({ error: `${what} The organization is switched off and not deleted yet. Please try again.` });
 
   // 1. End everything at Stripe that could still charge
-  let isCustomerKept;
+  let atStripe;
   try {
-    ({ isCustomerKept } = await organizationSyncWithin(STRIPE_BUDGET_MS).endForDeletion(orgId, { changedBy: req.platformAdmin.userId, changedByRole: 'owner' }));
+    atStripe = await organizationSyncWithin(STRIPE_BUDGET_MS).endForDeletion(orgId, { changedBy: req.platformAdmin.userId, changedByRole: 'owner' });
   } catch (stripeError) {
     logFailure('⚠️ Ending the billing of an organization that is being deleted failed:', stripeError, req);
-    return stopped('Its billing could not be ended at Stripe, so it may still be charged.');
+    return stopped(stripeError.name === 'NothingKnownError'
+      ? 'Stripe does not know its customer, so it may still be charged. Check the Stripe key.'
+      : 'Its billing could not be ended at Stripe, so it may still be charged.');
   }
 
   // 2. Delete its people from WorkOS and DB. Who stays only leaves this organization
@@ -361,6 +363,13 @@ async function handleDelete(req, res) {
   // 5. Cleanup
   invalidateSubscriptionCache(orgId);
 
+  const { isSubscriptionKept, isCustomerKept, otherCustomers } = atStripe;
+  const kept = [
+    isSubscriptionKept && 'the subscription stored for it, marked as another organization\'s or another environment\'s',
+    isCustomerKept && 'its customer, because it is not marked as this organization\'s or somebody else has a subscription on it',
+    otherCustomers > 0 && `${otherCustomers} other ${otherCustomers === 1 ? 'customer' : 'customers'} made for it`
+  ].filter(Boolean);
+
   return res.status(200).json({
     success: true,
     message: `Organization "${org.title}" permanently deleted`,
@@ -369,7 +378,7 @@ async function handleDelete(req, res) {
       stayed: people.length - deletedMembers,
       subOrganizations: org._count.sub_organizations
     },
-    ...(isCustomerKept && { warning: 'Its own subscriptions have ended, but its customer at Stripe was kept: it is not marked as this organization\'s, or somebody else has a subscription on it.' })
+    ...(kept.length > 0 && { warning: `Its own subscriptions have ended. Kept at Stripe: ${kept.join('; ')}.` })
   });
 }
 

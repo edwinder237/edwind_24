@@ -31,9 +31,10 @@ async function everyPage(read) {
 
 /** The rules, connected to the database and to Stripe. `limits` is asked before every single call to Stripe. */
 function connect(limits) {
+  const fetchSubscription = async subscriptionId => getStripe().subscriptions.retrieve(subscriptionId, {}, limits());
   const processor = createWebhookProcessor({
     db: prisma,
-    fetchSubscription: async subscriptionId => getStripe().subscriptions.retrieve(subscriptionId, {}, limits()),
+    fetchSubscription,
     getPlanFromPriceId,
     onOrganizationChanged: organizationId => invalidateSubscriptionCache(organizationId)
   });
@@ -43,6 +44,7 @@ function connect(limits) {
     // Without a status, Stripe lists every subscription that has not been canceled
     listSubscriptions: customer => everyPage(more => getStripe().subscriptions.list({ customer, limit: 100, ...more }, limits())),
     findCustomerIds: async organizationId => (await findOrganizationCustomers(organizationId, limits())).map(({ id }) => id),
+    fetchSubscription,
     cancelSubscription: async stripeSubscriptionId => getStripe().subscriptions.cancel(stripeSubscriptionId, {}, limits()),
     fetchCustomer: async customer => getStripe().customers.retrieve(customer, {}, limits()),
     deleteCustomer: async customer => getStripe().customers.del(customer, {}, limits()),

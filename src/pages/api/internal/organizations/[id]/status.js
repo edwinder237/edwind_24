@@ -80,12 +80,20 @@ export default createHandler({
 
       // 3. End its subscription at Stripe
       let subscriptionCanceled = false;
+      // What is left of it at Stripe, for the organization's page. Undefined when Stripe didn't say
+      let subscriptionLeft;
       const warnings = [];
+      // What was left on purpose: trying again would not change it
+      const notes = [];
       try {
-        subscriptionCanceled = (await stripe.endForDeactivation(orgId, { changedBy: userId, changedByRole: 'owner' })).canceled;
+        const { canceled, left } = await stripe.endForDeactivation(orgId, { changedBy: userId, changedByRole: 'owner' });
+        subscriptionCanceled = canceled;
+        subscriptionLeft = left;
+        if (left?.why === 'of_another') notes.push('The subscription stored for it was left running: at Stripe it is marked as another organization\'s or another environment\'s. Leave it alone in the Stripe dashboard.');
+        if (left?.why === 'nothing_known') warnings.push('Stripe knows neither its customer nor its subscription, so it may still be charged. Check the Stripe key, then use "Finish the deactivation" on its page.');
       } catch (error) {
         logFailure('⚠️ Ending the subscription of a deactivated organization failed:', error, req);
-        warnings.push('Its subscription could not be ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.');
+        warnings.push('Its subscription could not be ended at Stripe and may still be charged. "Finish the deactivation" on its page tries again.');
       }
 
       // 4. Switch off its people. Read only now that it is closed, see organizationPeople.js
@@ -103,6 +111,7 @@ export default createHandler({
       const isStillClosed = await changeOrganization(prisma, { id: orgId, status: 'inactive' }, ({ info }) => ({
         info: {
           ...info,
+          ...(subscriptionLeft !== undefined && { subscriptionLeft }),
           deactivatedUserCount: (info.deactivatedUserCount ?? 0) + affectedUsers,
           ...(warnings.length === 0 && { deactivationFinishedAt: info.deactivationFinishedAt ?? new Date().toISOString() })
         }
@@ -115,7 +124,7 @@ export default createHandler({
         affectedUsers,
         stayed: elsewhere + platformAdmins,
         subscriptionCanceled,
-        ...(warnings.length > 0 && { warning: warnings.join(' ') })
+        ...(warnings.length + notes.length > 0 && { warning: [...warnings, ...notes].join(' ') })
       });
     }
 
