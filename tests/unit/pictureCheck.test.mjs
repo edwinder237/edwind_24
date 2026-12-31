@@ -85,7 +85,14 @@ test('no file of the app mentions the picture check', () => {
 test('the comparison names what changed, and counts what only moved', () => {
   const row = (element, text, y, colour = 'black', width = 50) => [element, text, 0, y, width, 20, colour, 'white', '14px', '0', '0', 'none', '0', 'none', '1', 'none'];
   const before = [row('h1', 'Day 1', 0), row('span', 'Late', 30), row('span', 'Late', 60), row('p', 'Old', 90)];
-  assert.deepEqual(differences(before, before), { changes: [], moved: 0 });
-  assert.deepEqual(differences(before, [row('h1', 'Day 2', 0), row('span', 'Late', 30), row('span', 'Late', 60, 'red', 50.5), row('p', 'New', 95)]), { changes: ['colour: span: black → red', 'gone: p', 'new: p'], moved: 0 });
-  assert.deepEqual(differences(before, before.map((entry) => entry.with(3, entry[3] + 10))), { changes: [], moved: 4 });
+  assert.deepEqual(differences(before, before), { changes: [], moved: 0, renamed: 0 });
+  assert.deepEqual(differences(before, [row('h1', 'Day 2', 0), row('span', 'Late', 30), row('span', 'Late', 60, 'red', 50.5), row('p', 'New', 95)]), { changes: ['gone: p', 'new: p', 'colour: span: black → red'], moved: 0, renamed: 0 });
+  assert.deepEqual(differences(before, before.map((entry) => entry.with(3, entry[3] + 10))), { changes: [], moved: 4, renamed: 0 });
+});
+
+test('an element whose package renamed its classes is the same element, and its look still counts', () => {
+  const row = (element, colour) => [element, 'Late', 0, 30, 50, 20, colour, 'white', '14px', '0', '0', 'none', '0', 'none', '1', 'none'];
+  assert.deepEqual(differences([row('div.MuiTabs-flexContainer', 'black')], [row('div.MuiTabs-list', 'black')]), { changes: [], moved: 0, renamed: 1 });
+  assert.deepEqual(differences([row('div.MuiTabs-flexContainer', 'black')], [row('div.MuiTabs-list', 'red')]), { changes: ['colour: div.MuiTabs-flexContainer: black → red'], moved: 0, renamed: 1 });
+  assert.deepEqual(differences([row('div.MuiTabs-list', 'black')], [row('span.MuiTabs-list', 'black')]).changes, ['gone: div.MuiTabs-list', 'new: span.MuiTabs-list']);
 });

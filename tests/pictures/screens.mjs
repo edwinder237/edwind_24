@@ -1,5 +1,4 @@
-// The key screens. `steps` is what to click before the picture; a screen
-// without `url` goes on from the picture before it.
+// The key screens. `steps` is what to click before the picture.
 const pause = (page, ms = 1000) => page.waitForTimeout(ms);
 const press = (name) => (page) => page.getByRole('button', { name }).first().click();
 const tab = (name) => async (page) => {
@@ -30,10 +29,10 @@ export const SCREENS = [
   { name: 'journal', url: PROJECT, steps: async (page) => { await tab('Overview')(page); await page.getByText('Training Journal').first().click(); } },
   { name: 'settings-info', url: PROJECT, steps: settings(/Project Information/) },
   { name: 'settings-schedule', url: PROJECT, steps: settings(/Project Schedule/) },
-  { name: 'settings-date-open', steps: press(/choose date/i), wideOnly: true },
+  { name: 'settings-date-open', url: PROJECT, steps: async (page) => { await settings(/Project Schedule/)(page); await press(/choose date/i)(page); }, wideOnly: true },
   { name: 'settings-time-open', url: PROJECT, steps: async (page) => { await settings(/Project Schedule/)(page); await press(/choose time/i)(page); }, wideOnly: true },
   { name: 'dashboard', url: '/project-manager/dashboard' },
-  { name: 'dashboard-date', steps: press(/choose date/i), wideOnly: true },
+  { name: 'dashboard-date', url: '/project-manager/dashboard', steps: press(/choose date/i), wideOnly: true },
   { name: 'timeline', url: '/project-manager/projects/timeline' },
   { name: 'courses', url: '/courses' },
   { name: 'course', url: '/courses/1' },
