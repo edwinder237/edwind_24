@@ -74,7 +74,8 @@ const ROUTES = [
   ['fetchEvents', 'POST', (id) => ({ projectId: id }), ['Event', 'Older event', 'Course five', 'Module', 'Activity', 'Welcome', 'Curriculum', 'Group', 'own@example.test', 'Own note']],
   ['fetchSingleProject', 'POST', (id) => ({ id }), ['Project ten', 'Recipient', 'Event', 'Older event', 'Course five', 'Module', 'Lead', 'Curriculum', 'Group', 'own@example.test', 'Own note', 'Own bio']],
   ['fetchProjectSettings', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Lead', 'Plan', 'TOPIC', 'Curriculum', 'Own bio', '555']],
-  ['fetchProjectAgenda', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Event', 'Older event', 'Course five', 'Module', 'Activity', 'Welcome', 'Room', 'Lead', 'Curriculum', 'Group', 'own@example.test', 'own tag', '555']],
+  // The agenda sends only what its screens read: no support activity, recipient or instructor phone (issue #230)
+  ['fetchProjectAgenda', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Event', 'Older event', 'Course five', 'Module', 'Activity', 'Room', 'Lead', 'Curriculum', 'Group', 'own@example.test', 'own tag', 'i@example.test']],
   // The list sends only what it shows: no curriculum, and of an instructor only the name
   ['fetchProjects', 'GET', null, ['Project ten', 'Recipient', 'Own']],
   ['fetchEnrolleCourseProgress', 'POST', null, ['own@example.test', 'Own note']],
@@ -159,10 +160,12 @@ test('an event keeps its place when its course is not shown, and its own setting
   const events = Object.fromEntries(body.data.events.map((event) => [event.id, event]));
   assert.equal(events[101].room.name, 'Room');
   assert.deepEqual([events[102].title, events[102].course, events[102].room], ['Older event', null, null]);
-  assert.deepEqual([events[103].supportActivity.title, events[104].supportActivity], ['Welcome', null]);
+  // A support activity is known by its id only, and another organization's id is hidden
+  assert.deepEqual([events[103].supportActivityId, events[104].supportActivityId], [1, null]);
+  assert.ok(!('supportActivity' in events[103]) && !('training_recipient' in events[101].room));
   assert.deepEqual(events[101].extendedProps, { course: { title: 'typed by hand' } });
   assert.ok(events[101].start instanceof Date);
-  assert.deepEqual(events[101].event_instructors.map((row) => [row.role, row.instructor.firstName, row.instructor.phone]), [['main', 'Own', '555'], ['assistant', 'Visiting', null]]);
+  assert.deepEqual(events[101].event_instructors.map((row) => [row.instructor.firstName, row.instructor.email, row.instructor.phone]), [['Own', 'i@example.test', undefined], ['Visiting', 'v@example.test', undefined]]);
 });
 
 test('a project whose company belongs to another organization: neither the company nor its rooms', async () => {
