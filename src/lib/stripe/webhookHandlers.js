@@ -12,12 +12,10 @@ import { findOrganizationCustomers, getStripe, getPlanFromPriceId } from './stri
 import { invalidateSubscriptionCache } from '../features/subscriptionService.js';
 import { createOrganizationSync } from './organizationSync.js';
 import { createWebhookProcessor } from './webhookProcessor.js';
-import { WEBHOOK_STRIPE_API_VERSION } from './stripeShapes.js';
+import { STRIPE_READ_LIMITS, WEBHOOK_STRIPE_API_VERSION } from './stripeShapes.js';
 
-// Shorter than the route's run time, so a slow Stripe call ends in a retry, not a cut-off
-const STRIPE_REQUEST_TIMEOUT_MS = 5000;
-
-const READ_OPTIONS = { apiVersion: WEBHOOK_STRIPE_API_VERSION, timeout: STRIPE_REQUEST_TIMEOUT_MS, maxNetworkRetries: 0 };
+// The limits are shorter than the route's run time, so a slow Stripe call ends in a retry, not a cut-off
+const READ_OPTIONS = { apiVersion: WEBHOOK_STRIPE_API_VERSION, ...STRIPE_READ_LIMITS };
 
 const processor = createWebhookProcessor({
   db: prisma,

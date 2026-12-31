@@ -8,6 +8,8 @@ import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
+process.env.NODE_ENV = 'production';
+process.env.VERCEL_ENV = 'production';
 process.env.STRIPE_SECRET_KEY = 'sk_test_placeholder';
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
 
@@ -343,5 +345,25 @@ test('the check on page load answers with the row it just brought in line, also 
       const answer = await getOrgSubscription('org-a');
       assert.deepEqual([answer.status, answer.stripeSubscriptionId, answer.plan.planId], [status, id, 'professional'], time);
     }
+  }
+});
+
+test('the sync route looks at every customer of the organization, not only the first', async () => {
+  const mine = id => ({ id, metadata: { organizationId: 'org-a' } });
+  for (const customers of [['cus_empty', 'cus_paid'], ['cus_paid', 'cus_empty']]) {
+    setup(NEWER, { row: false });
+    const stripe = getStripe();
+    const paid = { ...(await stripe.subscriptions.retrieve('sub_x')), customer: 'cus_paid' };
+    const asked = [];
+    stripe.customers.search = async (params, options) => {
+      assert.equal(options.timeout, 5000);
+      return { data: customers.map(mine) };
+    };
+    stripe.subscriptions.retrieve = async () => structuredClone(paid);
+    stripe.subscriptions.list = async ({ customer }) => { asked.push(customer); return { data: customer === 'cus_paid' ? [structuredClone(paid)] : [] }; };
+    assert.equal((await call(sync, 'POST')).body.success, true);
+    assert.deepEqual(asked, customers);
+    const row = await storedRow();
+    assert.deepEqual([row.stripeCustomerId, row.stripeSubscriptionId], ['cus_paid', 'sub_x']);
   }
 });

@@ -22,29 +22,35 @@ export function checkoutNoticeText(kind) {
   return null;
 }
 
-const STORAGE_KEY = 'checkout_unconfirmed';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const storageKey = organizationId => `checkout_unconfirmed:${organizationId}`;
 
 /**
- * Remembers, for this browser tab, that a payment was made or attempted and is
- * not confirmed yet, so the payment page can ask before it leads to paying again.
+ * Remembers, for this browser tab and this organization, that a payment was
+ * made or attempted and is not confirmed yet, so the payment page can ask
+ * before it leads to paying again. The note ends by itself after a day.
  *
  * @param {string|null} kind - UNCHECKED or UNFINISHED; anything else forgets it
- * @param {() => Storage} [storage] - A function: reading sessionStorage can itself fail
+ * @param {string} organizationId
+ * @param {{ storage?: () => Storage, now?: number }} [options] - storage is a function: reading sessionStorage can itself fail
  */
-export function rememberCheckoutNotice(kind, storage = () => window.sessionStorage) {
+export function rememberCheckoutNotice(kind, organizationId, { storage = () => window.sessionStorage, now = Date.now() } = {}) {
+  if (!organizationId) return;
   try {
-    if (checkoutNoticeText(kind)) storage().setItem(STORAGE_KEY, kind);
-    else storage().removeItem(STORAGE_KEY);
+    if (checkoutNoticeText(kind)) storage().setItem(storageKey(organizationId), JSON.stringify({ kind, at: now }));
+    else storage().removeItem(storageKey(organizationId));
   } catch (error) {
     // Without storage the payment page works as before
   }
 }
 
-/** @returns {string|null} The remembered kind */
-export function rememberedCheckoutNotice(storage = () => window.sessionStorage) {
+/** @returns {string|null} The kind remembered for this organization in the last day */
+export function rememberedCheckoutNotice(organizationId, { storage = () => window.sessionStorage, now = Date.now() } = {}) {
+  if (!organizationId) return null;
   try {
-    const kind = storage().getItem(STORAGE_KEY);
-    return checkoutNoticeText(kind) ? kind : null;
+    const { kind, at } = JSON.parse(storage().getItem(storageKey(organizationId))) ?? {};
+    const age = now - at;
+    return checkoutNoticeText(kind) && age >= 0 && age < DAY_MS ? kind : null;
   } catch (error) {
     return null;
   }

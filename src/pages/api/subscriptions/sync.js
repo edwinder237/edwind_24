@@ -23,7 +23,7 @@ export default createHandler({
       result = await organizationSync.syncOrganization(
         organizationId,
         { type: 'sync', changedBy: userId, changedByRole: 'admin' },
-        { createMissing: true }
+        { everyCustomer: true }
       );
     } catch (error) {
       console.error('Subscription sync failed:', error?.code || error?.reason || error?.name || 'unknown');

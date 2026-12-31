@@ -20,6 +20,7 @@ export const SETTINGS = {
   PLATFORM_ADMIN_USER_IDS: { use: 'The accounts allowed into the owner console', needed: 'part', unread: true },
   REACT_APP_VERSION: { use: 'A version number for screens. No screen shows it', needed: 'optional', browser: true },
   NODE_ENV: { use: 'Production, or on a developer\'s computer', needed: 'optional', setBy: 'host' },
+  VERCEL_ENV: { use: 'Which environment this is: written on what the app makes at Stripe. Missing in production: counts as production', needed: 'optional', setBy: 'host' },
   PORT: { use: 'The port on this computer, for the default address', needed: 'optional', setBy: 'host' },
 
   // Sign-in: WorkOS
