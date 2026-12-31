@@ -317,7 +317,9 @@ async function handleDelete(req, res) {
     atStripe = await organizationSyncWithin(STRIPE_BUDGET_MS).endForDeletion(orgId, { changedBy: req.platformAdmin.userId, changedByRole: 'owner' });
   } catch (stripeError) {
     logFailure('⚠️ Ending the billing of an organization that is being deleted failed:', stripeError, req);
-    return stopped('Its billing could not be ended at Stripe, so it may still be charged.');
+    return stopped(stripeError.name === 'NothingKnownError'
+      ? 'Stripe does not know its customer, so it may still be charged. Check the Stripe key.'
+      : 'Its billing could not be ended at Stripe, so it may still be charged.');
   }
 
   // 2. Delete its people from WorkOS and DB. Who stays only leaves this organization

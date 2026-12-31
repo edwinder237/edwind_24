@@ -29,7 +29,7 @@ const OWNER = { changedBy: 'owner-1', changedByRole: 'owner' };
 const PAID = { type: 'checkout.session.completed', changedBy: 'checkout_return', changedByRole: 'system' };
 const BUTTON = { type: 'sync', changedBy: 'user-1', changedByRole: 'admin' };
 
-function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptionId: 'sub_old' })], stripe = {}, organizations = {}, cancelFails, history, customers = ['cus_1'], pages = [], schedules = [], mark = { organizationId: 'org-1' }, closeFails, deleteFails } = {}) {
+function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptionId: 'sub_old' })], stripe = {}, organizations = {}, cancelFails, history, customers = ['cus_1'], pages = [], schedules = [], mark = { organizationId: 'org-1' }, closeFails, deleteFails, customerFails } = {}) {
   const { db, state } = createFakeDb({ rows, organizations, history });
   const errors = [];
   const canceled = [];
@@ -61,6 +61,7 @@ function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptio
       stripe[id].status = 'canceled';
     },
     fetchCustomer: async id => {
+      if (customerFails) throw customerFails;
       if (deleted.includes(id)) return { id, deleted: true };
       if (!customers.includes(id)) throw missing();
       return { id, metadata: mark };
@@ -323,8 +324,24 @@ test('a deletion has nothing to end without a subscription, or with one Stripe d
   const unknown = setup({ stripe: {} });
   await unknown.endForDeletion('org-1', OWNER);
   assert.deepEqual(unknown.deleted, ['cus_1']);
-  const gone = setup({ stripe: {}, customers: [] });
-  assert.deepEqual(await gone.endForDeletion('org-1', OWNER), { isSubscriptionKept: false, isCustomerKept: false, otherCustomers: 0 });
+});
+
+test('when Stripe does not know the stored customer either, nothing counts as ended', async () => {
+  // As with the key of another Stripe account: everything looks unknown, and may still be charged
+  for (const [what, row, customers] of [
+    ['a customer and a subscription', {}, []],
+    ['a subscription without a customer', { stripeCustomerId: null }, ['cus_1']]
+  ]) {
+    const s = setup({ rows: [subscriptionRow({ stripeSubscriptionId: 'sub_old', ...row })], stripe: {}, customers });
+    assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: false, left: { id: 'sub_old', why: 'nothing_known' } }, what);
+    await assert.rejects(s.endForDeletion('org-1', OWNER), { name: 'NothingKnownError' }, what);
+    assert.deepEqual([s.canceled, s.deleted, s.row().stripeSubscriptionId], [[], [], 'sub_old'], what);
+  }
+  const ended = setup({ rows: [subscriptionRow({ stripeSubscriptionId: null })], customers: [] });
+  await assert.rejects(ended.endForDeletion('org-1', OWNER), { name: 'NothingKnownError' }, 'only a customer');
+  // Stripe silent about the customer is not the same as not knowing it
+  const silent = setup({ stripe: {}, customerFails: down() });
+  await assert.rejects(silent.endForDeactivation('org-1', OWNER), { type: 'StripeConnectionError' });
 });
 
 test('a deletion does not go on while something may still charge', async () => {
@@ -479,6 +496,23 @@ test('one that Stripe does not know leaves nothing to finish either', async () =
   const shown = onItsPage();
   assert.deepEqual([shown.warning.severity, shown.left], ['info', []]);
   assert.match(shown.warning.text, /does not know the subscription sub_x/);
+});
+
+test('with a key that knows nothing, the deactivation stays unfinished and says why', async () => {
+  const stripe = {};
+  routes({ stripe });
+  getStripe().customers.retrieve = async () => { throw missing(); };
+  const { status, body } = await setActive(false);
+  assert.deepEqual([status, body.subscriptionCanceled], [200, false]);
+  assert.match(body.warning, /knows neither its customer nor its subscription, so it may still be charged\. Check the Stripe key/);
+  assert.equal(store.tables.organizations[0].info.deactivationFinishedAt, null);
+  const shown = onItsPage();
+  assert.deepEqual([shown.warning.severity, shown.left], ['error', ['the subscription was not ended']]);
+  assert.match(shown.warning.text, /knows neither the customer nor the subscription sub_x.*Check the Stripe key/);
+  // With the right key again, the same button ends it
+  stripe.sub_x = stripeSubscription();
+  assert.equal((await setActive(false)).body.subscriptionCanceled, true);
+  assert.deepEqual([store.tables.organizations[0].info.subscriptionLeft, onItsPage().left], [null, []]);
 });
 
 test('the page: what was said about one subscription does not count for another, nor before it was said', async () => {

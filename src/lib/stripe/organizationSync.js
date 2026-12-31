@@ -13,6 +13,14 @@ import { belongsToOrganization, namesOrganization, namesSomebodyElse } from './s
 import { ENDED_SUBSCRIPTION_STATUSES, LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
 import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
 
+/** Stripe does not know what is stored for an organization, so nobody can say whether it is still charged. */
+export class NothingKnownError extends Error {
+  constructor() {
+    super('Stripe does not know the stored customer');
+    this.name = 'NothingKnownError';
+  }
+}
+
 /**
  * @param {Object} deps
  * @param {Object} deps.db - Prisma client (or a stand-in with the same calls)
@@ -177,18 +185,23 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
    *
    * One that is marked as somebody else's is left alone, at Stripe and in the row: a copied
    * database holds the subscriptions of the environment it was copied from. One that Stripe
-   * does not know stays in the row too: there is nothing to end.
+   * does not know stays in the row too: there is nothing to end as long as Stripe knows the
+   * stored customer. When it knows neither, the key may be of another Stripe account.
    *
    * @param {string} organizationId - Already marked as deactivated
    * @param {{ changedBy: string, changedByRole: string }} author
-   * @returns {Promise<{ canceled: boolean, left: null|{ id: string, why: 'of_another'|'unknown' } }>}
+   * @returns {Promise<{ canceled: boolean, left: null|{ id: string, why: 'of_another'|'unknown'|'nothing_known' } }>}
    *   Throws when a subscription may still be running
    */
   async function endForDeactivation(organizationId, author) {
-    const subscriptionId = (await rowOf(organizationId))?.stripeSubscriptionId;
+    const row = await rowOf(organizationId);
+    const subscriptionId = row?.stripeSubscriptionId;
     if (!subscriptionId) return { canceled: false, left: null };
     const subscription = await unlessUnknown(fetchSubscription(subscriptionId), null);
-    if (!subscription) return { canceled: false, left: { id: subscriptionId, why: 'unknown' } };
+    if (!subscription) {
+      const customer = row.stripeCustomerId ? await unlessUnknown(fetchCustomer(row.stripeCustomerId), null) : null;
+      return { canceled: false, left: { id: subscriptionId, why: customer ? 'unknown' : 'nothing_known' } };
+    }
     if (namesSomebodyElse(subscription.metadata, organizationId)) return { canceled: false, left: { id: subscriptionId, why: 'of_another' } };
 
     // Stripe also refuses to end one that has ended already: what the row holds afterwards decides
@@ -202,8 +215,8 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
   /**
    * Before an organization is deleted: ends everything that could still charge it, because
    * afterwards nobody would see it any more. Its open payment pages, its subscription, and every
-   * other subscription, started or still to start, of the customers made for it. What is over or
-   * unknown at Stripe counts as ended. It can be repeated.
+   * other subscription, started or still to start, of the customers made for it. What is over
+   * counts as ended. It can be repeated.
    *
    * The stored customer is deleted only when it is marked as this organization's and nothing of
    * anybody else is left on it: deleting a customer ends all of its subscriptions.
@@ -218,10 +231,13 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
     const { failed } = await closePaymentPages(organizationId);
     if (failed > 0) throw new Error('A payment page is still open at Stripe');
 
-    const isSubscriptionKept = (await endForDeactivation(organizationId, author)).left?.why === 'of_another';
+    const { left: storedLeft } = await endForDeactivation(organizationId, author);
+    if (storedLeft?.why === 'nothing_known') throw new NothingKnownError();
 
     const storedId = (await rowOf(organizationId))?.stripeCustomerId;
     const stored = storedId ? await unlessUnknown(fetchCustomer(storedId), null) : null;
+    // A deleted customer is still known, so this is a wrong key or another account
+    if (storedId && !stored) throw new NothingKnownError();
     const isMarked = namesOrganization(stored?.metadata, organizationId);
     // On a customer that is marked as somebody else's, only what names this organization is its own
     const isOfAnother = Boolean(stored?.metadata?.organizationId) && !isMarked;
@@ -249,7 +265,7 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
     const isThere = Boolean(stored && !stored.deleted);
     const isCustomerKept = isThere && (!isMarked || left.some(({ customer }) => customer === storedId));
     if (isThere && !isCustomerKept) await unlessUnknown(deleteCustomer(storedId));
-    return { isSubscriptionKept, isCustomerKept, otherCustomers: customers.filter(id => id !== storedId).length };
+    return { isSubscriptionKept: storedLeft?.why === 'of_another', isCustomerKept, otherCustomers: customers.filter(id => id !== storedId).length };
   }
 
   return {

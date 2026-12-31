@@ -221,6 +221,12 @@ test('deleting: it stops when the billing or the organization at the sign-in ser
   store.tables.subscriptions.push({ id: 1, organizationId: 'a', planId: 'essential', status: 'canceled', stripeCustomerId: 'cus_1' });
   Object.assign(getStripe().customers, { retrieve: async (id) => ({ id, metadata: {} }), del: async () => assert.fail('not marked, so kept'), search: async () => ({ data: [{ id: 'cus_2', metadata: { organizationId: 'a', environment: 'local' } }] }) });
   Object.assign(getStripe().subscriptions, { list: async () => ({ data: [] }) });
+  const known = customers.retrieve;
+  customers.retrieve = async () => { throw Object.assign(new Error('secret detail'), { code: 'resource_missing' }); };
+  const wrongKey = await remove('a');
+  customers.retrieve = known;
+  assert.deepEqual([wrongKey.status, isThere()], [502, 'inactive']);
+  assert.match(wrongKey.body.error, /^Stripe does not know its customer, so it may still be charged\. Check the Stripe key\. The organization is switched off and not deleted yet/);
   Object.assign(getStripe().subscriptionSchedules, { list: async () => ({ data: [] }) });
   const done = await remove('a');
   customers.search = search;

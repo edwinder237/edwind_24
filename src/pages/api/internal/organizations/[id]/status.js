@@ -90,6 +90,7 @@ export default createHandler({
         subscriptionCanceled = canceled;
         subscriptionLeft = left;
         if (left?.why === 'of_another') notes.push('The subscription stored for it was left running: at Stripe it is marked as another organization\'s or another environment\'s. Leave it alone in the Stripe dashboard.');
+        if (left?.why === 'nothing_known') warnings.push('Stripe knows neither its customer nor its subscription, so it may still be charged. Check the Stripe key, then use "Finish the deactivation" on its page.');
       } catch (error) {
         logFailure('⚠️ Ending the subscription of a deactivated organization failed:', error, req);
         warnings.push('Its subscription could not be ended at Stripe and may still be charged. "Finish the deactivation" on its page tries again.');
