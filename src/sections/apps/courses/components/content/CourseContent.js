@@ -16,7 +16,7 @@ const ModuleLevelDialog = dynamic(() => import('components/ModuleLevelDialog'), 
   loading: () => null
 });
 import { getModuleObjectives, addModuleObjective, updateModuleObjective, deleteModuleObjective } from 'store/reducers/courses';
-import { useCourseModules, updateModulesOrder, updateActivitiesOrder, addModule, editModule, createActivity, deleteItem, deleteActivity, duplicateModule, updateModuleLevel, updateActivity, activitySaved } from 'store/api/courseContentApi';
+import { useCourseModules, updateModulesOrder, updateActivitiesOrder, addModule, editModule, createActivity, deleteItem, deleteActivity, duplicateModule, updateModuleLevel, updateActivity, saveActivityNotes } from 'store/api/courseContentApi';
 import { openSnackbar } from 'store/reducers/snackbar';
 
 // Helper function to format duration (moved outside components)
@@ -1273,19 +1273,21 @@ const CourseContent = ({ courseId }) => {
   const handleSaveNotes = async (activityId) => {
     try {
       const notes = activityNotes[activityId] || '';
-      await fetch('/api/courses/updateActivity', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          id: activityId,
-          content: notes
-        })
-      });
-      
-      // Refresh what shows the activity
-      dispatch(activitySaved(activityId));
+      const { saved, reason } = await dispatch(saveActivityNotes(activityId, notes));
+
+      // Refused, a locked version for example: say why, and keep the notes as not saved
+      if (!saved) {
+        dispatch(openSnackbar({
+          open: true,
+          message: reason,
+          variant: 'alert',
+          alert: {
+            color: 'error',
+            variant: 'filled'
+          }
+        }));
+        return;
+      }
 
       // Update saved notes state
       setSavedActivityNotes(prev => ({

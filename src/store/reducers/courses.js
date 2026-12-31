@@ -6,12 +6,10 @@ import axios from "utils/axios";
 import { dispatch } from "../index";
 import { openSnackbar } from "./snackbar";
 
-// Utility function to extract error message
-const getErrorMessage = (error, defaultMessage = 'An error occurred') => {
-  // The routes answer with "error" (some older ones with "message")
-  const data = error?.response?.data;
-  return data?.message || data?.error || error?.message || defaultMessage;
-};
+// The reason a request was refused. The app's axios hands over the route's answer itself
+// (utils/axios.js), which says why in "message" or, for most routes, in "error"
+const getErrorMessage = (error, defaultMessage = 'An error occurred') =>
+  error?.message || error?.error || defaultMessage;
 
 const initialState = {
   error: null,
@@ -24,8 +22,6 @@ const initialState = {
   selectedItem: false,
   userStory: [],
   userStoryOrder: [],
-  checklistItems: [],
-  checklistLoading: false,
   courseObjectives: [],
   moduleObjectives: {},
   trainingPlans: [],
@@ -170,42 +166,6 @@ const slice = createSlice({
       if (index !== -1) {
         state.curriculums[index] = action.payload;
       }
-    },
-
-    // CHECKLIST ACTIONS
-    getChecklistItemsStart(state) {
-      state.checklistLoading = true;
-      state.error = null;
-    },
-
-    getChecklistItemsSuccess(state, action) {
-      state.checklistLoading = false;
-      state.checklistItems = action.payload;
-      state.error = null;
-    },
-
-    getChecklistItemsFailure(state, action) {
-      state.checklistLoading = false;
-      state.error = action.payload;
-    },
-
-    addChecklistItemSuccess(state, action) {
-      state.checklistItems.push(action.payload);
-    },
-
-    updateChecklistItemSuccess(state, action) {
-      const index = state.checklistItems.findIndex(
-        item => item.id === action.payload.id
-      );
-      if (index !== -1) {
-        state.checklistItems[index] = action.payload;
-      }
-    },
-
-    deleteChecklistItemSuccess(state, action) {
-      state.checklistItems = state.checklistItems.filter(
-        item => item.id !== action.payload
-      );
     },
 
     // LOADING STATES
@@ -547,133 +507,6 @@ export function updateCurriculum(curriculumData) {
     }
   };
 }
-
-export function getChecklistItems(courseId) {
-  return async () => {
-    try {
-      dispatch(slice.actions.getChecklistItemsStart());
-      const response = await axios.get(`/api/courses/checklist-items?courseId=${courseId}`);
-      dispatch(slice.actions.getChecklistItemsSuccess(response.data));
-    } catch (error) {
-      dispatch(slice.actions.getChecklistItemsFailure(getErrorMessage(error)));
-      
-      // Show error snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: getErrorMessage(error, 'Failed to load checklist items'),
-        variant: 'alert',
-        alert: {
-          color: 'error',
-          variant: 'filled'
-        }
-      }));
-    }
-  };
-}
-
-export function createChecklistItem(itemData) {
-  return async () => {
-    try {
-      const response = await axios.post("/api/courses/checklist-items", itemData);
-      dispatch(slice.actions.addChecklistItemSuccess(response.data));
-      dispatch(slice.actions.hasResponse(response.data));
-      
-      // Show success snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Checklist item created successfully',
-        variant: 'alert',
-        alert: {
-          color: 'success',
-          variant: 'filled'
-        }
-      }));
-    } catch (error) {
-      dispatch(slice.actions.hasError(getErrorMessage(error)));
-      
-      // Show error snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: getErrorMessage(error, 'Failed to create checklist item'),
-        variant: 'alert',
-        alert: {
-          color: 'error',
-          variant: 'filled'
-        }
-      }));
-    }
-  };
-}
-
-export function updateChecklistItem(itemData) {
-  return async () => {
-    try {
-      const { id, ...data } = itemData;
-      const response = await axios.put(`/api/courses/checklist-items?id=${id}`, data);
-      dispatch(slice.actions.updateChecklistItemSuccess(response.data));
-      dispatch(slice.actions.hasResponse({ message: 'Checklist item updated successfully' }));
-      
-      // Show success snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Checklist item updated successfully',
-        variant: 'alert',
-        alert: {
-          color: 'success',
-          variant: 'filled'
-        }
-      }));
-    } catch (error) {
-      dispatch(slice.actions.hasError(getErrorMessage(error)));
-      
-      // Show error snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: getErrorMessage(error, 'Failed to update checklist item'),
-        variant: 'alert',
-        alert: {
-          color: 'error',
-          variant: 'filled'
-        }
-      }));
-    }
-  };
-}
-
-export function deleteChecklistItem(itemId) {
-  return async () => {
-    try {
-      const response = await axios.delete(`/api/courses/checklist-items?id=${itemId}`);
-      dispatch(slice.actions.deleteChecklistItemSuccess(itemId));
-      dispatch(slice.actions.hasResponse(response.data));
-      
-      // Show success snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Checklist item deleted successfully',
-        variant: 'alert',
-        alert: {
-          color: 'success',
-          variant: 'filled'
-        }
-      }));
-    } catch (error) {
-      dispatch(slice.actions.hasError(getErrorMessage(error)));
-      
-      // Show error snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: getErrorMessage(error, 'Failed to delete checklist item'),
-        variant: 'alert',
-        alert: {
-          color: 'error',
-          variant: 'filled'
-        }
-      }));
-    }
-  };
-}
-
 
 // ==============================|| COURSE OBJECTIVES ||============================== //
 

@@ -1,14 +1,8 @@
 import React, { useState, useEffect, useRef, forwardRef } from "react";
 import Loader from "components/Loader";
-import {
-  getChecklistItems,
-  createChecklistItem,
-  updateChecklistItem,
-  deleteChecklistItem,
-} from "store/reducers/courses";
 import { useGetCoursesQuery, updateCourse } from "store/api/courseApi";
-import { useCourseModulesOnOpen } from "store/api/courseContentApi";
-import { useDispatch, useSelector } from "store";
+import { useCourseModulesOnOpen, useCourseChecklist, createChecklistItem, updateChecklistItem, deleteChecklistItem } from "store/api/courseContentApi";
+import { useDispatch } from "store";
 
 
 // material-ui
@@ -182,7 +176,7 @@ const CourseEditPage = ({ courseId }) => {
   const lastRoleAssignmentTabVisit = useRef(0);
   const [itemToDelete, setItemToDelete] = useState(null);
   const textEditorRef = useRef(null);
-  const { checklistItems, checklistLoading } = useSelector((state) => state.courses);
+  const { checklistItems, checklistLoading, openChecklist } = useCourseChecklist(courseId);
   const { modules, loading } = useCourseModulesOnOpen(courseId);
   const { data: courses = NO_COURSES } = useGetCoursesQuery();
 
@@ -228,7 +222,7 @@ const CourseEditPage = ({ courseId }) => {
     }
     // Fetch checklist items when checklist tab is selected
     if (newValue === 5 && courseId) {
-      dispatch(getChecklistItems(courseId));
+      openChecklist();
     }
   };
 
