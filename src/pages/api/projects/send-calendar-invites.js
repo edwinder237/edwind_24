@@ -17,6 +17,7 @@ import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
 import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
 
 // Longest text kept for one day's focus
@@ -90,17 +91,16 @@ export default createHandler({
     const projectTitle = project.title || 'Training Project';
 
     // Only events of this project are used, as they are stored
-    const events = await findProjectEvents({
+    const events = (await findProjectEvents({
       db: prisma,
       projectId: project.id,
       eventIds,
       include: {
-        course: true,
-        room: true,
+        ...EVENT_NAMES,
         event_groups: links.eventGroups,
         event_instructors: links.eventInstructors
       }
-    });
+    })).map((event) => withOwnNames(event, req.orgContext.subOrganizationIds));
 
     if (events.length === 0) {
       return res.status(400).json({ message: 'No events to send invites for' });

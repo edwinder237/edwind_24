@@ -19,6 +19,7 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 
 export default createHandler({
   scope: 'org',
@@ -171,12 +172,7 @@ export default createHandler({
                 eventType: true,
                 eventStatus: true,
                 courseId: true,
-                course: {
-                  select: {
-                    id: true,
-                    title: true
-                  }
-                }
+                course: EVENT_NAMES.course
               }
             }
           }
@@ -257,12 +253,7 @@ export default createHandler({
         eventType: true,
         eventStatus: true,
         courseId: true,
-        course: {
-          select: {
-            id: true,
-            title: true
-          }
-        },
+        course: EVENT_NAMES.course,
         event_attendees: {
           where: {
             enrollee: {
@@ -359,7 +350,7 @@ export default createHandler({
             eventStatus: ea.event.eventStatus,
             attendanceStatus: ea.attendance_status,
             courseId: ea.event.courseId,
-            courseTitle: ea.event.course?.title,
+            courseTitle: withOwnNames(ea.event, orgContext.subOrganizationIds).course?.title,
             projectId: pp.project.id,
             projectTitle: pp.project.title
           });
@@ -379,7 +370,7 @@ export default createHandler({
           eventStatus: event.eventStatus,
           attendanceStatus: event.event_attendees[0]?.attendance_status || 'scheduled',
           courseId: event.courseId,
-          courseTitle: event.course?.title
+          courseTitle: withOwnNames(event, orgContext.subOrganizationIds).course?.title
         });
       }
     });

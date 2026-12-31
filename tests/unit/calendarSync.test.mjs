@@ -18,7 +18,8 @@ const never = async () => { throw new Error('not expected in this test'); };
 `;
 const service = (provider) => `data:text/javascript,${encodeURIComponent(`${STAND_IN}
 export const createEvent = keep('${provider}', 'create'), updateEvent = keep('${provider}', 'update');
-export const deleteEvent = never, refreshAccessToken = never;`)}`;
+export const deleteEvent = async (token, id) => { globalThis.sentToCalendars.push({ provider: '${provider}', action: 'delete', token, id }); };
+export const refreshAccessToken = never;`)}`;
 const hook = `
 const services = ${JSON.stringify({ google: service('google'), microsoft: service('microsoft') })};
 export async function resolve(specifier, context, next) {
@@ -29,6 +30,8 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 register(`data:text/javascript,${encodeURIComponent(hook)}`);
 
 process.env.CALENDAR_TOKEN_ENCRYPTION_KEY = '0'.repeat(64); // for the made-up tokens below
+for (const name of ['STRIPE_SECRET_KEY', 'WORKOS_API_KEY']) process.env[name] = 'made-up'; // the event routes load these services
+globalThis.fetch = async () => { throw new Error('no test reaches the network'); };
 
 const DAY = 24 * 60 * 60 * 1000;
 const inDays = (days) => new Date(Date.now() + days * DAY);
@@ -125,6 +128,67 @@ test('a second sync updates the same calendar entries', async () => {
   assert.deepEqual(globalThis.sentToCalendars.map((call) => call.action), ['update', 'update']);
   assert.deepEqual(globalThis.sentToCalendars.map((call) => call.id).sort(), first);
   assert.equal(store.tables.calendar_event_mappings.length, 2);
+});
+
+// ---------- an event's course and room
+
+async function resetWithNames() {
+  await reset();
+  store.tables.courses.push({ id: 59, title: 'Course B', sub_organizationId: 9 });
+  store.tables.training_recipients = [{ id: 1, name: 'Recipient A', sub_organizationId: 2 }, { id: 9, name: 'Recipient B', sub_organizationId: 9 }];
+  store.tables.rooms.push({ id: 6, name: 'Room A', location: 'Floor A', trainingRecipientId: 1 }, { id: 69, name: 'Room B', location: 'Floor B', trainingRecipientId: 9 });
+  Object.assign(store.tables.events.find((row) => row.id === 101), { courseId: 5, roomId: 6 });
+  Object.assign(store.tables.events.find((row) => row.id === 103), { courseId: 59, roomId: 69 }); // from before links were checked
+}
+const entryOf = (title) => JSON.stringify(globalThis.sentToCalendars.filter((call) => JSON.stringify(call.data).includes(title)).map((call) => call.data));
+
+test('the own course and room are in the calendar entry, another organization\'s are left out', async () => {
+  await resetWithNames();
+  await syncNow();
+  assert.match(entryOf('A soon'), /Course A.*Room A/);
+  assert.match(entryOf('A colleague'), /Colleague project A/);
+  assert.doesNotMatch(JSON.stringify(globalThis.sentToCalendars), /Course B|Room B|Floor B/);
+});
+
+test('one saved event: the same, and nothing for another organization\'s event', async () => {
+  const { syncEventToCalendars } = await import('../../src/lib/calendar/calendarSyncService.js');
+  const save = async (id, options) => {
+    await resetWithNames();
+    const { error } = console;
+    console.error = () => {};
+    await syncEventToCalendars(id, 'create', 'u-a', options).finally(() => { console.error = error; });
+    return globalThis.sentToCalendars.length;
+  };
+  assert.equal(await save(101, { subOrganizationIds: [1, 2] }), 2);
+  assert.match(entryOf('A soon'), /Course A.*Room A/);
+  assert.equal(await save(103, { subOrganizationIds: [1, 2] }), 2);
+  assert.doesNotMatch(JSON.stringify(globalThis.sentToCalendars), /Course B|Room B|Floor B/);
+  assert.equal(await save(901, { subOrganizationIds: [1, 2] }), 0);
+  assert.equal(await save(101, undefined), 0);
+});
+
+test('an event that is created, changed and deleted reaches the calendars each time', async () => {
+  await resetWithNames();
+  const save = async (path, method, request) => {
+    globalThis.sentToCalendars.length = 0;
+    const route = (await import(`../../src/pages/api/calendar/${path}.js`)).default;
+    const { statusCode, body } = await callRoute(route, method, { ...request, orgContext: { userId: 'user_a', organizationId: 'org-a', subOrganizationIds: [1, 2], isAdmin: true, permissions: [] } });
+    assert.deepEqual([statusCode, body.calendarSyncTriggered], [200, true], JSON.stringify(body));
+    for (let turn = 0; turn < 20; turn += 1) await new Promise(setImmediate); // the sync goes on after the answer
+    return globalThis.sentToCalendars.map(({ provider, action, data }) => `${provider} ${action} ${data?.summary ?? data?.subject ?? ''}`.trim()).sort();
+  };
+  const times = { start: inDays(6).toISOString(), end: inDays(6.1).toISOString() };
+  assert.deepEqual(await save('db-create-event', 'POST', { body: { projectId: 10, newEvent: { title: 'New', allDay: false, courseId: 5, roomId: 6, ...times } } }), ['google create New', 'microsoft create New']);
+  assert.match(entryOf('New'), /Course A.*Room A/);
+  const { id } = store.tables.events.find((row) => row.title === 'New');
+  assert.deepEqual(await save('db-update-event', 'POST', { body: { eventId: id, event: { title: 'Renamed' } } }), ['google update Renamed', 'microsoft update Renamed']);
+  // The database removes the links to the calendars together with the event
+  const { delete: remove } = store.db.events;
+  store.db.events.delete = async (args) => {
+    store.tables.calendar_event_mappings = store.tables.calendar_event_mappings.filter((row) => row.eventId !== args.where.id);
+    return remove(args);
+  };
+  assert.deepEqual(await save('db-delete-event', 'POST', { body: { eventId: id } }), ['google delete', 'microsoft delete']);
 });
 
 test('without an organization there is no sync', async () => {

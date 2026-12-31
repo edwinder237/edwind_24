@@ -104,7 +104,7 @@ export default createHandler({
 
     // Calendar sync (non-blocking, fire-and-forget)
     if (calendarSyncTriggered) {
-      syncEventToCalendars(createdEvent.id, 'create', dbUser.id).catch(err =>
+      syncEventToCalendars(createdEvent.id, 'create', dbUser.id, { subOrganizationIds: req.orgContext.subOrganizationIds }).catch(err =>
         console.error('[CALENDAR_SYNC] Create sync failed:', err.message)
       );
     }

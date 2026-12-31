@@ -14,6 +14,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -235,19 +236,14 @@ export default createHandler({
             title: true
           }
         },
-        course: {
-          select: {
-            id: true,
-            title: true
-          }
-        }
+        course: EVENT_NAMES.course
       },
       orderBy: { start: 'desc' },
       take: 50 // Limit events to avoid too many
     });
 
     // Add scheduled events
-    events.forEach(event => {
+    events.map(event => withOwnNames(event, orgContext.subOrganizationIds)).forEach(event => {
       const isPast = new Date(event.end) < new Date();
 
       activities.push({
