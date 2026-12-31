@@ -65,6 +65,33 @@ async function call(path, selected, { method = 'POST', body = {}, query = {} } =
 const FULL = { maxProjects: 0, maxProjectsPerMonth: 0, maxSmartPulsePerDay: 0 };
 const ROOM = { maxProjects: 1000, maxProjectsPerMonth: 1000, maxSmartPulsePerDay: 7 };
 
+test('who did it is the person of the session, and the sign-in service is not asked about them again', async () => {
+  await inBoth({ [OWN]: ROOM });
+  const { fetch } = globalThis;
+  const asked = [];
+  globalThis.fetch = async (request, ...rest) => { asked.push(new URL(String(request?.url ?? request)).pathname); return fetch(request, ...rest); };
+  try {
+    const query = { projectId: '1301' };
+    const answers = [
+      await call('projects/parking-lot', OWN, { method: 'GET', query }),
+      await call('projects/parking-lot', OWN, { query, body: { title: 'One', type: 'issue' } }),
+      await call('projects/parking-lot', OWN, { query, body: { items: [{ title: 'Two', type: 'issue' }] } }),
+      await call('projects/parking-lot', OWN, { method: 'PUT', query: { ...query, id: '1621' }, body: { title: 'Changed' } }),
+      await call('projects/updateAttendanceStatus', OWN, { body: { eventId: 1951, participantId: 1401, attendance_status: 'late' } }),
+      await call('ai/summarize-session-notes', OWN, { body: { sessionNotes: 'short' } }),
+      await call('projects/training-report-data', OWN, { method: 'GET', query })
+    ];
+    assert.deepEqual(answers.map(({ status }) => status), [200, 201, 201, 200, 200, 400, 200], JSON.stringify(answers));
+  } finally {
+    globalThis.fetch = fetch;
+  }
+  const { parking_lot_items: items, event_attendees: attendees } = store.tables;
+  assert.deepEqual(['One', 'Two'].map((title) => items.find((item) => item.title === title).createdBy), [SAM, SAM]);
+  assert.equal(items.find(({ id }) => id === 1621).updatedBy, SAM);
+  assert.equal(attendees.find(({ eventsId, enrolleeId }) => eventsId === 1951 && enrolleeId === 1401).updatedby, SAM);
+  assert.deepEqual(asked.filter((path) => path.includes('/users/')), []);
+});
+
 test('a project is made within the limits of the organization it is made in', async () => {
   const make = async (selected) => {
     const { status, body } = await call('projects/db-create-project', selected, { body: { newProject: { title: 'New one', cuid: 'c-1' } } });

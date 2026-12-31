@@ -9,11 +9,9 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { generateLearningSummary } from '../../../lib/ai/gemini';
-import { WorkOS } from '@workos-inc/node';
 import { ownLogoAddress, ownLogoAsData } from '../../../lib/projects/pdfImages';
 import { safeHttpUrl } from '../../../lib/email/safeHtml';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 const NO_SUMMARY = 'The AI summary of the daily notes could not be made this time. The report lists their key highlights and challenges instead.';
 
@@ -21,12 +19,6 @@ export default createHandler({
   scope: 'org',
 
   GET: async (req, res) => {
-    const userId = req.cookies.workos_user_id;
-    if (!userId) return res.status(401).json({ error: 'Not authenticated' });
-
-    const user = await workos.userManagement.getUser(userId);
-    if (!user) return res.status(401).json({ error: 'User not found' });
-
     const { projectId } = req.query;
     if (!projectId) return res.status(400).json({ error: 'Project ID is required' });
 

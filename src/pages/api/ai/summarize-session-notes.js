@@ -7,33 +7,16 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { AiError, summarizeSessionNotes } from '../../../lib/ai/gemini';
-import { WorkOS } from '@workos-inc/node';
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { enforceResourceLimit, getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { RESOURCES, hasResourceCapacity } from '../../../lib/features/featureAccess';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
-
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    // Verify user session
-    const userId = req.cookies.workos_user_id;
-
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    // Get user from WorkOS
-    const user = await workos.userManagement.getUser(userId);
-
-    if (!user) {
-      return res.status(401).json({ error: 'User not found' });
-    }
-
     // The daily limit and the usage are the ones of the organization they work in
-    const { organizationId } = req.orgContext;
+    const { userId, organizationId } = req.orgContext;
     const limitCheck = await enforceResourceLimit(organizationId, RESOURCES.SMART_PULSE_PER_DAY);
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
@@ -114,7 +97,7 @@ export default createHandler({
       logUsage({
         provider: PROVIDERS.GEMINI,
         action: 'summarize_session_notes',
-        userId: req.cookies?.workos_user_id,
+        userId: req.orgContext.userId,
         inputSize: req.body?.sessionNotes?.length || 0,
         success: false,
         errorCode: error.message?.slice(0, 100)
