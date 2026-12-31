@@ -8,6 +8,10 @@ import { projectApi } from './api/projectApi';
 import { notificationApi } from './api/notificationApi';
 import { createEventMiddleware, initializeEventHandlers } from './events/eventIntegration';
 import { initializeCrossDomainHandlers } from './events/crossDomainEventHandlers';
+import { createSessionWatch, listenToOtherTabs } from './sessionWatch';
+
+// Nothing cached stays once the signed-in person or their organisation changes, here or in another tab
+const sessionWatch = createSessionWatch();
 
 // ==============================|| REDUX TOOLKIT - MAIN STORE ||============================== //
 
@@ -26,7 +30,8 @@ const store = configureStore({
     }).concat(
       projectApi.middleware,
       notificationApi.middleware,
-      createEventMiddleware() // Add domain events middleware
+      createEventMiddleware(), // Add domain events middleware
+      sessionWatch.middleware
     ),
 });
 
@@ -35,6 +40,8 @@ initializeEventHandlers(store);
 
 // Initialize cross-domain event handlers for Groups ↔ Agenda communication
 initializeCrossDomainHandlers(store);
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') listenToOtherTabs(sessionWatch.shown);
 
 const { dispatch } = store;
 

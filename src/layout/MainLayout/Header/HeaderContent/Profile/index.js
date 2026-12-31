@@ -46,6 +46,7 @@ import Avatar from 'components/@extended/Avatar';
 import MainCard from 'components/MainCard';
 import Transitions from 'components/@extended/Transitions';
 import useConfig from 'hooks/useConfig';
+import { tellOtherTabs } from 'store/sessionWatch';
 
 // assets
 import { LogoutOutlined, UserOutlined, WalletOutlined, QuestionCircleOutlined, CommentOutlined, SettingOutlined, EditOutlined, CheckCircleOutlined, ApartmentOutlined, GlobalOutlined } from '@ant-design/icons';
@@ -200,7 +201,8 @@ const Profile = () => {
 
       if (data.success) {
         setOrgDialogOpen(false);
-        // Force hard reload to refresh all data
+        // Force hard reload to refresh all data; other open tabs check who they show
+        tellOtherTabs();
         window.location.href = window.location.href;
       } else {
         console.error('Failed to switch organization:', data.error);
