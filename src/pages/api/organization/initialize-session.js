@@ -13,6 +13,7 @@ const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'auth',
+  switching: true,
   POST: async (req, res) => {
     const workosUserId = req.cookies.workos_user_id;
 

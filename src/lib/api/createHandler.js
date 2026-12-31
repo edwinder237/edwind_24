@@ -19,7 +19,10 @@
  *   'admin'    — admin-only via withAdminScope, req.db available
  *   'auth'     — a member of an org who may not have selected one, via withOptionalOrgScope.
  *                With `newcomers: true` also somebody who never belonged to an org: there
- *                is no req.orgContext then, and the route may touch only their own record
+ *                is no req.orgContext then, and the route may touch only their own record.
+ *                With `switching: true` also somebody who can't work in the organization they
+ *                selected, because it is off for one, but has another that is on: for the routes
+ *                that select one. There is no req.orgContext then either
  *   'public'   — no auth required via withPublicScope
  *   'platform' — platform admins only (the owner console), via withPlatformScope;
  *                works across organizations, so there is no req.db
@@ -53,6 +56,7 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
  * @param {'org'|'admin'|'auth'|'public'|'platform'} [options.scope='org'] - Security scope
  * @param {boolean} [options.skipSubscriptionCheck=false] - Skip subscription status validation
  * @param {boolean} [options.newcomers=false] - With scope 'auth': also people who still have to do the onboarding
+ * @param {boolean} [options.switching=false] - With scope 'auth': also people who have to select another organization
  * @returns {Function} Next.js API route handler
  */
 export function createHandler(options) {
@@ -60,10 +64,14 @@ export function createHandler(options) {
     scope = 'org',
     skipSubscriptionCheck = false,
     newcomers = false,
+    switching = false,
   } = options;
 
   if (newcomers && scope !== 'auth') {
     throw new Error('createHandler: newcomers goes only with scope "auth"');
+  }
+  if (switching && scope !== 'auth') {
+    throw new Error('createHandler: switching goes only with scope "auth"');
   }
 
   // Extract method handlers
@@ -116,7 +124,7 @@ export function createHandler(options) {
       }
       break;
     case 'auth':
-      wrapped = withOptionalOrgScope(wrapped, { newcomers });
+      wrapped = withOptionalOrgScope(wrapped, { newcomers, switching });
       break;
     case 'public':
       wrapped = withPublicScope(wrapped);

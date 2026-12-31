@@ -10,6 +10,7 @@
 import { serialize, parse } from 'cookie';
 import { encrypt, decrypt } from '../crypto/index.js';
 import { getCachedClaims } from '../auth/claimsCache.js';
+import { isOff } from '../organization/organizationState.js';
 import prisma from '../prisma.js';
 
 const ORG_COOKIE_NAME = 'edwind_current_org';
@@ -125,7 +126,20 @@ export async function setCurrentOrganization(req, res, organizationId, workos) {
 }
 
 /**
- * Get user's available organizations from claims
+ * Whether none of a person's organizations is on
+ * @param {UserClaims} claims
+ * @returns {Promise<boolean>}
+ */
+export async function areAllOff(claims) {
+  const found = await prisma.organizations.findMany({
+    where: { workos_org_id: { in: claims.organizations.map((org) => org.workos_org_id) } },
+    select: { status: true, deletedAt: true }
+  });
+  return found.every(isOff);
+}
+
+/**
+ * Get user's available organizations from claims, without those that are off
  * Returns list with DB IDs for organization switcher
  *
  * @param {NextApiRequest} req - Request object
@@ -154,12 +168,14 @@ export async function getUserOrganizations(req, workos) {
       select: {
         id: true,
         workos_org_id: true,
-        title: true
+        title: true,
+        status: true,
+        deletedAt: true
       }
     });
 
     // Merge with role information from claims
-    return organizations.map(org => {
+    return organizations.filter(org => !isOff(org)).map(org => {
       const claimOrg = claims.organizations.find(
         co => co.workos_org_id === org.workos_org_id
       );
@@ -199,7 +215,7 @@ export function clearOrganizationCookie(res) {
  * Used by middleware to build req.orgContext
  *
  * @param {string} organizationId - DB organization.id
- * @returns {Object} Full org context with sub-org IDs
+ * @returns {Object} Full org context with sub-org IDs, and `isOff`
  */
 export async function getOrganizationContext(organizationId) {
   try {
@@ -208,7 +224,9 @@ export async function getOrganizationContext(organizationId) {
       select: {
         id: true,
         workos_org_id: true,
-        title: true
+        title: true,
+        status: true,
+        deletedAt: true
       }
     });
 
@@ -231,6 +249,7 @@ export async function getOrganizationContext(organizationId) {
       organizationId: organization.id,
       workosOrgId: organization.workos_org_id,
       title: organization.title,
+      isOff: isOff(organization),
       subOrganizationIds
     };
 

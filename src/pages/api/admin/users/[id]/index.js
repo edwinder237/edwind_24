@@ -1,4 +1,3 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
@@ -6,31 +5,6 @@ import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js
 import { invitationService } from '../../../../../lib/users/newUsers.js';
 import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../lib/users/signInRecord.js';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
-
-async function revokeUserSessions(workosUserId) {
-  if (!workosUserId) return;
-
-  try {
-    const sessionsResponse = await workos.userManagement.listSessions({
-      userId: workosUserId
-    });
-
-    const sessions = sessionsResponse.data || [];
-
-    for (const session of sessions) {
-      try {
-        await workos.userManagement.revokeSession(session.id);
-      } catch (revokeError) {
-        logFailure('   ⚠️ Failed to revoke session:', revokeError);
-      }
-    }
-
-  } catch (error) {
-    logFailure('Error revoking user sessions:', error);
-  }
-}
 
 export default createHandler({
   scope: 'admin',
@@ -119,10 +93,7 @@ export default createHandler({
     if (isActive !== undefined) {
       updateData.isActive = isActive;
       if (isActive === true) Object.assign(updateData, switchedOn(existingUser));
-      if (isSwitchedOff) {
-        Object.assign(updateData, switchedOff(existingUser));
-        await revokeUserSessions(existingUser.workos_user_id);
-      }
+      if (isSwitchedOff) Object.assign(updateData, switchedOff(existingUser));
     }
 
     if (sub_organizationId !== undefined) {
@@ -190,8 +161,6 @@ export default createHandler({
     if (isPlatformAdmin(existingUser.workos_user_id)) {
       return res.status(403).json({ error: 'This account cannot be deactivated here' });
     }
-
-    await revokeUserSessions(existingUser.workos_user_id);
 
     const deactivatedUser = await prisma.user.update({
       where: { id },
