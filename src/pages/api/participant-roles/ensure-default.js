@@ -6,6 +6,8 @@
  * Ensures a default participant role exists for the current organization.
  * If no active role exists, creates one titled "Learner".
  *
+ * Body: projectId (optional): the project that needs a role
+ *
  * Response:
  * {
  *   success: true,
@@ -16,12 +18,17 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { orgContext } = req;
-    const subOrgId = orgContext.subOrganizationIds[0];
+    // For a project, the role goes where the project is: its people can only have a role from there
+    const { projectId } = req.body ?? {};
+    const project = projectId ? await requireProject(req, projectId, { select: { sub_organizationId: true } }) : null;
+    const subOrgId = project ? project.sub_organizationId : subOrganizationForNew(orgContext);
 
     if (!subOrgId) {
       return res.status(400).json({

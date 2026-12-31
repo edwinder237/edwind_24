@@ -1,7 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from "../../../lib/prisma";
 import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
+import { subOrganizationForNew, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { RESOURCES, WITHOUT_SUBSCRIPTION } from "../../../lib/features/featureAccess";
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -26,14 +26,14 @@ export default createHandler({
   // The creator is the signed-in user: never a value from the request, never another user.
   const creator = await prisma.user.findUnique({
     where: { workos_user_id: orgContext.userId },
-    select: { id: true, sub_organizationId: true }
+    select: { id: true }
   });
 
   if (!creator) {
     return res.status(403).json({ error: 'Your account is not set up to create projects' });
   }
 
-  // The sub-organization: the one asked for when it is the caller's, otherwise the caller's own.
+  // The sub-organization: the one asked for when it is the caller's, otherwise the selected one.
   // One that belongs to another organization is refused.
   const subOrganizationIds = orgContext.subOrganizationIds;
   let subOrganizationId;
@@ -43,7 +43,7 @@ export default createHandler({
       return res.status(403).json({ error: 'Sub-organization does not belong to your organization' });
     }
   } else {
-    subOrganizationId = subOrganizationIds.includes(creator.sub_organizationId) ? creator.sub_organizationId : subOrganizationIds[0];
+    subOrganizationId = subOrganizationForNew(orgContext);
   }
 
   if (!subOrganizationId) {

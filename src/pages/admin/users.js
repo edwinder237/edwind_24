@@ -370,6 +370,7 @@ const AdminUsersPage = () => {
         <InviteUserDialog
           onClose={handleInviteClose}
           subOrganizations={subOrganizations}
+          selectedSubOrganizationId={user?.sub_organizationId}
           systemRoles={systemRoles}
         />
       </Container>

@@ -198,7 +198,7 @@ const REQUESTS = {
   'GET participant-roles/[id]': { id: '1201' },
   'PUT participant-roles/[id]': { id: '1201', title: 'X' },
   'DELETE participant-roles/[id]': { id: '1202' },
-  'POST participant-roles/ensure-default': {},
+  'POST participant-roles/ensure-default': { projectId: 1301 },
   'GET participant-roles/for-dropdown': {},
   'GET participant-roles/index': {},
   'POST participant-roles/index': { title: 'N', sub_organizationId: 1001 },

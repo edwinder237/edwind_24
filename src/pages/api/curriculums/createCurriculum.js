@@ -21,6 +21,7 @@
 import prisma from '../../../lib/prisma';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
@@ -48,7 +49,6 @@ export default createHandler({
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
     // The curriculum and its links are created together: all or nothing.
-    // It goes into the caller's first sub-organisation, as before.
     if (ownIds.length === 0) {
       throw new ValidationError('No sub-organizations available');
     }
@@ -57,7 +57,7 @@ export default createHandler({
         data: {
           title: name,
           description: description || null,
-          sub_organizationId: ownIds[0]
+          sub_organizationId: subOrganizationForNew(orgContext)
         }
       });
       // One statement per list, in the list's order, so a long list stays
