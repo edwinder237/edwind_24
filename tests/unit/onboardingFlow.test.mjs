@@ -30,7 +30,7 @@ function people(rows) {
     findUnique: async ({ where, select }) => { const r = rows.find((x) => matches(x, where)); return r ? pick(r, select) : null; },
     findMany: async ({ where, select }) => rows.filter((x) => matches(x, where)).map((x) => pick(x, select)), // finds nobody in other capitals
     count: async ({ where }) => rows.filter((x) => matches(x, where)).length,
-    create: async ({ data }) => { const r = { id: `u-${rows.length + 1}`, ...data, updatedAt: tick() }; rows.push(r); return { ...r }; },
+    create: async ({ data }) => { const r = { id: `u-${rows.length + 1}`, workos_user_id: null, _count: {}, ...data, updatedAt: tick() }; rows.push(r); return { ...r }; },
     update: async ({ where, data }) => { const r = rows.find((x) => matches(x, where)); Object.assign(r, data, { updatedAt: tick() }); return { ...r }; },
     updateMany: async ({ where, data }) => {
       const { updatedAt, ...rest } = where;
@@ -66,6 +66,9 @@ function buildDb() {
     subscriptions: model([]),
     subscription_history: model([]),
     subscription_plans: model([{ planId: 'essential' }, { planId: 'professional' }]),
+    // A person who is held, and one who is really deleted
+    $queryRaw: async () => [],
+    $executeRaw: async (parts, id) => { db.user.rows.splice(db.user.rows.findIndex((row) => row.id === id), 1); },
     // As a real one: when it fails, the person it made is gone
     async $transaction(work) {
       const before = this.user.rows.length;

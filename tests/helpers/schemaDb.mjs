@@ -300,16 +300,28 @@ export function createSchemaDb(tables = {}) {
   db.$transaction = async (work) => {
     const before = structuredClone(tables);
     const held = [];
-    // The one raw query it knows: locks that nobody waits for, held until this transaction ends
+    // The raw queries it knows: a person who is held, and locks that nobody waits for, held until this transaction ends
     const $queryRaw = async (parts, ...values) => {
       const text = parts.join('?');
+      if (text === 'SELECT "id" FROM "users" WHERE "id" = ? FOR UPDATE') {
+        writes.push({ model: 'user', op: 'hold', args: { where: { id: values[0] } } });
+        return rowsOf('user').filter(({ id }) => id === values[0]).map(({ id }) => ({ id }));
+      }
       if (text !== 'SELECT set_config(\'statement_timeout\', \'2000\', true), bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(?::text[]) AS action') throw new Error(`unsupported query "${text}"`);
       const free = values[0].filter((name) => !locks.has(name));
       for (const name of free) { locks.add(name); held.push(name); }
       return [{ free: free.length === values[0].length }];
     };
+    // And the one raw command: a person who is really deleted, with everything that goes with them
+    const $executeRaw = async (parts, id) => {
+      if (parts.join('?') !== 'DELETE FROM "users" WHERE "id" = ?') throw new Error(`unsupported command "${parts.join('?')}"`);
+      writes.push({ model: 'user', op: 'really delete', args: { where: { id } } });
+      const count = rowsOf('user').length;
+      for (const [name, rows] of Object.entries(tables)) tables[name] = rows.filter((row) => (name === 'user' ? row.id !== id : !('userId' in row && row.userId === id)));
+      return count - rowsOf('user').length;
+    };
     try {
-      return typeof work === 'function' ? await work(Object.assign(Object.create(db), { $queryRaw })) : await Promise.all(work);
+      return typeof work === 'function' ? await work(Object.assign(Object.create(db), { $queryRaw, $executeRaw })) : await Promise.all(work);
     } catch (error) {
       for (const name of Object.keys(tables)) tables[name] = before[name] ?? [];
       throw error;
