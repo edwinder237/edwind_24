@@ -60,7 +60,7 @@ export default createHandler({
     if (outcome !== 'sent') return refuse(outcome);
 
     // With an account too: a code that nobody was told, so that each one they try is wrong
-    appendSetCookie(res, [codeSentCookie({ email, code })]);
+    appendSetCookie(res, [codeSentCookie({ email, code, emailId })]);
     return res.status(200).json({ sent: true });
   })
 });

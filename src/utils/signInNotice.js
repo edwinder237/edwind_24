@@ -7,7 +7,8 @@
 
 const SIGN_IN_NOTICES = Object.freeze({
   account_inactive: 'Your account has been deactivated. Please contact your administrator.',
-  authentication_failed: 'We could not sign you in. Please try again.'
+  authentication_failed: 'We could not sign you in. Please try again.',
+  email_not_confirmed: 'We could not sign you in, because your email address is not confirmed yet. If you are new here, please sign up. If you were invited, please use the link in your invitation.'
 });
 
 /**
