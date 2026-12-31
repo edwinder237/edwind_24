@@ -516,10 +516,12 @@ const AddParticipantOptionsDialog = ({
 
       if (result && result.data) {
         setImportResult(result.data.summary);
-        setImportErrors(result.data.errors || []);
+        // Who was not imported, and who was imported without the role in the file
+        const toCheck = [...(result.data.errors || []), ...(result.data.withoutRole || [])];
+        setImportErrors(toCheck);
         setShowResults(true);
 
-        if (!result.data.errors || result.data.errors.length === 0) {
+        if (toCheck.length === 0) {
           setTimeout(() => {
             handleCloseDialog();
           }, 2000);
@@ -944,7 +946,7 @@ const AddParticipantOptionsDialog = ({
                   <Accordion>
                     <AccordionSummary expandIcon={<DownOutlined />}>
                       <Typography variant="subtitle2" color="error">
-                        Errors ({importErrors.length})
+                        Please check ({importErrors.length})
                       </Typography>
                     </AccordionSummary>
                     <AccordionDetails>
