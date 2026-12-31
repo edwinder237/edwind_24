@@ -10,7 +10,7 @@
  */
 
 import { belongsToOrganization, namesOrganization } from './stripeEnvironment.js';
-import { LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
+import { ENDED_SUBSCRIPTION_STATUSES, LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
 import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
 
 /**
@@ -20,19 +20,30 @@ import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
  * @param {(customerId: string) => Promise<Object[]>} deps.listSubscriptions - A customer's subscriptions, not the ended ones
  * @param {(organizationId: string) => Promise<string[]>} deps.findCustomerIds - Every Stripe customer that names the organization
  * @param {(subscriptionId: string) => Promise<Object>} deps.cancelSubscription - Ends a subscription at Stripe at once
+ * @param {(customerId: string) => Promise<Object>} deps.fetchCustomer - A customer as Stripe has it
+ * @param {(customerId: string) => Promise<Object>} deps.deleteCustomer - Deletes a customer, and with it all of its subscriptions
+ * @param {{ list: Function, cancel: Function }} deps.schedulesToStart - A customer's subscriptions that start later, and canceling one
  * @param {{ listOpen: Function, close: Function }} deps.paymentPages - A customer's open checkout sessions, and closing one
  */
-export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds, cancelSubscription, paymentPages }) {
+export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds, cancelSubscription, fetchCustomer, deleteCustomer, schedulesToStart, paymentPages }) {
   const rowOf = organizationId => db.subscriptions.findUnique({ where: { organizationId } });
 
-  async function subscriptionsOf(customerId) {
+  /** What a call to Stripe answers, or `otherwise` when Stripe does not know what it is about */
+  async function unlessUnknown(call, otherwise) {
     try {
-      return await listSubscriptions(customerId);
+      return await call;
     } catch (error) {
-      // Stripe does not know this customer
-      if (error?.code === 'resource_missing') return [];
+      if (error?.code === 'resource_missing') return otherwise;
       throw error;
     }
+  }
+
+  const subscriptionsOf = customerId => unlessUnknown(listSubscriptions(customerId), []);
+
+  /** The stored customer and every other one made for the organization */
+  async function customersOf(organizationId) {
+    const stored = (await rowOf(organizationId))?.stripeCustomerId;
+    return [...new Set([stored, ...(await findCustomerIds(organizationId))].filter(Boolean))];
   }
 
   async function liveSubscription(customerIds, wanted) {
@@ -150,9 +161,8 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
    * @returns {Promise<{ closed: number, failed: number }>} `failed`: paid or closed at that moment, or refused
    */
   async function closePaymentPages(organizationId) {
-    const stored = (await rowOf(organizationId))?.stripeCustomerId;
-    const customers = [...new Set([stored, ...(await findCustomerIds(organizationId))].filter(Boolean))];
-    const pages = (await Promise.all(customers.map(customer => paymentPages.listOpen(customer)))).flat()
+    const customers = await customersOf(organizationId);
+    const pages = (await Promise.all(customers.map(customer => unlessUnknown(paymentPages.listOpen(customer), [])))).flat()
       .filter(page => namesOrganization(page.metadata, organizationId));
     const results = await Promise.allSettled(pages.map(page => paymentPages.close(page.id)));
     const failed = results.filter(({ status }) => status === 'rejected').length;
@@ -180,8 +190,60 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
     return { canceled: true };
   }
 
+  /**
+   * Before an organization is deleted: ends everything that could still charge it, because
+   * afterwards nobody would see it any more. Its open payment pages, its subscription, and every
+   * other subscription, started or still to start, of the customers made for it. What is over or
+   * unknown at Stripe counts as ended. It can be repeated.
+   *
+   * The stored customer is deleted only when it is marked as this organization's and nothing of
+   * anybody else is left on it: deleting a customer ends all of its subscriptions.
+   *
+   * @param {string} organizationId - Already closed, so that nothing new is attached
+   * @param {{ changedBy: string, changedByRole: string }} author
+   * @returns {Promise<{ isCustomerKept: boolean }>} Throws when something may still charge
+   */
+  async function endForDeletion(organizationId, author) {
+    const { failed } = await closePaymentPages(organizationId);
+    if (failed > 0) throw new Error('A payment page is still open at Stripe');
+
+    await unlessUnknown(endForDeactivation(organizationId, author));
+
+    const storedId = (await rowOf(organizationId))?.stripeCustomerId;
+    const stored = storedId ? await unlessUnknown(fetchCustomer(storedId), null) : null;
+    const isMarked = namesOrganization(stored?.metadata, organizationId);
+    // On a customer that is marked as somebody else's, only what names this organization is its own
+    const isOfAnother = Boolean(stored?.metadata?.organizationId) && !isMarked;
+    const customers = (await customersOf(organizationId)).filter(id => id !== storedId || (stored && !stored.deleted));
+
+    const running = async () => {
+      const found = await Promise.all(customers.map(async customer => {
+        const [subscriptions, schedules] = await Promise.all([subscriptionsOf(customer), unlessUnknown(schedulesToStart.list(customer), [])]);
+        const owner = customer === storedId && isOfAnother ? null : customer;
+        return [
+          ...subscriptions.filter(({ status }) => !ENDED_SUBSCRIPTION_STATUSES.includes(status)).map(one => ({ one, end: () => cancelSubscription(one.id) })),
+          ...schedules.map(one => ({ one, end: () => schedulesToStart.cancel(one.id) }))
+        ].map(entry => ({ ...entry, customer, isOwn: belongsToOrganization(entry.one, organizationId, owner) }));
+      }));
+      return found.flat();
+    };
+
+    let left = await running();
+    if (left.some(({ isOwn }) => isOwn)) {
+      await Promise.allSettled(left.filter(({ isOwn }) => isOwn).map(({ end }) => end()));
+      left = await running();
+      if (left.some(({ isOwn }) => isOwn)) throw new Error('A subscription is still running at Stripe');
+    }
+
+    if (!stored || stored.deleted) return { isCustomerKept: false };
+    if (!isMarked || left.some(({ customer }) => customer === storedId)) return { isCustomerKept: true };
+    await unlessUnknown(deleteCustomer(storedId));
+    return { isCustomerKept: false };
+  }
+
   return {
     endForDeactivation,
+    endForDeletion,
     closePaymentPages,
     storePlanChange: change => retryWhenOvertaken(() => storePlanChange(change)),
     makeRoomForCheckout: (...args) => retryWhenOvertaken(() => makeRoomForCheckout(...args)),

@@ -27,10 +27,13 @@ const OWNER = { changedBy: 'owner-1', changedByRole: 'owner' };
 const PAID = { type: 'checkout.session.completed', changedBy: 'checkout_return', changedByRole: 'system' };
 const BUTTON = { type: 'sync', changedBy: 'user-1', changedByRole: 'admin' };
 
-function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptionId: 'sub_old' })], stripe = {}, organizations = {}, cancelFails, history } = {}) {
+function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptionId: 'sub_old' })], stripe = {}, organizations = {}, cancelFails, history, customers = ['cus_1'], pages = [], schedules = [], mark = { organizationId: 'org-1' }, closeFails, deleteFails } = {}) {
   const { db, state } = createFakeDb({ rows, organizations, history });
   const errors = [];
   const canceled = [];
+  const closed = [];
+  const deleted = [];
+  const unscheduled = [];
   const read = id => {
     if (stripe[id] instanceof Error) throw stripe[id];
     if (!stripe[id]) throw missing();
@@ -47,17 +50,44 @@ function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptio
     db,
     processor,
     listSubscriptions: async customer => Object.values(stripe).filter(s => s.customer === customer && s.status !== 'canceled'),
-    findCustomerIds: async () => ['cus_1'],
+    findCustomerIds: async () => customers.filter(id => !deleted.includes(id)),
     cancelSubscription: async id => {
       if (cancelFails) throw cancelFails;
       if (read(id).status === 'canceled') throw new Error('already ended');
       canceled.push(id);
       stripe[id].status = 'canceled';
+    },
+    fetchCustomer: async id => {
+      if (deleted.includes(id)) return { id, deleted: true };
+      if (!customers.includes(id)) throw missing();
+      return { id, metadata: mark };
+    },
+    schedulesToStart: {
+      list: async customer => schedules.filter(one => one.customer === customer && !unscheduled.includes(one.id)),
+      cancel: async id => {
+        if (cancelFails) throw cancelFails;
+        unscheduled.push(id);
+      }
+    },
+    deleteCustomer: async id => {
+      if (deleteFails) throw deleteFails;
+      if (deleted.includes(id)) throw missing();
+      deleted.push(id);
+    },
+    paymentPages: {
+      listOpen: async customer => {
+        if (deleted.includes(customer)) throw missing();
+        return pages.filter(page => page.customer === customer && !closed.includes(page.id));
+      },
+      close: async id => {
+        if (closeFails) throw closeFails;
+        closed.push(id);
+      }
     }
   });
   const webhook = (type, object) => processor.processEvent({ id: 'evt_1', type, data: { object } });
   const paid = (id = 'sub_new') => webhook('checkout.session.completed', { subscription: id, metadata: { organizationId: 'org-1' } });
-  return { ...sync, db, state, stripe, errors, canceled, webhook, paid, row: () => state.rows[0] };
+  return { ...sync, db, state, stripe, errors, canceled, closed, deleted, unscheduled, webhook, paid, row: () => state.rows[0] };
 }
 
 // ── A stored subscription that ended makes room ──
@@ -177,6 +207,108 @@ test('one that had already ended is cleared; one that may still run is an error 
   const unknown = setup({ stripe: {} });
   await assert.rejects(unknown.endForDeactivation('org-1', OWNER), { code: 'resource_missing' });
   assert.equal(unknown.row().stripeSubscriptionId, 'sub_old');
+});
+
+// ── Before an organization is deleted ──
+
+const MINE = { metadata: { organizationId: 'org-1' } };
+const several = more => setup({
+  rows: [subscriptionRow()],
+  customers: ['cus_1', 'cus_2'],
+  stripe: {
+    sub_x: stripeSubscription(),
+    sub_second: stripeSubscription({ id: 'sub_second', ...MINE }),
+    sub_other: stripeSubscription({ id: 'sub_other', customer: 'cus_2', status: 'past_due', ...MINE }),
+    sub_foreign: stripeSubscription({ id: 'sub_foreign', customer: 'cus_2', metadata: { organizationId: 'org-2' } })
+  },
+  pages: [{ id: 'cs_1', customer: 'cus_1', ...MINE }, { id: 'cs_2', customer: 'cus_2', ...MINE }, { id: 'cs_foreign', customer: 'cus_2', metadata: { organizationId: 'org-2' } }],
+  schedules: [{ id: 'sched_1', customer: 'cus_1', metadata: {} }, { id: 'sched_2', customer: 'cus_2', metadata: null }, { id: 'sched_foreign', customer: 'cus_2', metadata: { organizationId: 'org-2' } }],
+  organizations: { 'org-1': 'inactive' },
+  ...more
+});
+
+test('a deletion ends everything that could still charge, then the customer', async () => {
+  const s = several();
+  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+  assert.deepEqual([s.closed, s.canceled, s.unscheduled, s.deleted], [['cs_1', 'cs_2'], ['sub_x', 'sub_second', 'sub_other'], ['sched_1', 'sched_2'], ['cus_1']]);
+  assert.deepEqual([s.row().status, s.row().stripeSubscriptionId, s.stripe.sub_foreign.status], ['canceled', null, 'active']);
+  // Again, with a customer that is gone
+  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+  assert.deepEqual([s.canceled.length, s.deleted], [3, ['cus_1']]);
+});
+
+test('a customer is deleted only when it is marked as this organization\'s', async () => {
+  const unnamed = () => ({ sub_unnamed: stripeSubscription({ id: 'sub_unnamed', metadata: {} }), sub_mine: stripeSubscription({ id: 'sub_mine', ...MINE }) });
+  for (const [what, mark, ended] of [
+    ['no mark, of long ago', {}, ['sub_unnamed', 'sub_mine']],
+    ['another organization', { organizationId: 'org-2' }, ['sub_mine']],
+    ['another environment', { organizationId: 'org-1', environment: 'preview' }, ['sub_mine']]
+  ]) {
+    const s = setup({ rows: [subscriptionRow({ stripeSubscriptionId: null })], stripe: unnamed(), mark });
+    assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: true }, what);
+    assert.deepEqual([s.canceled, s.deleted], [ended, []], what);
+  }
+});
+
+test('a customer with something of somebody else on it is kept', async () => {
+  const foreign = { customer: 'cus_1', metadata: { organizationId: 'org-2' } };
+  for (const more of [{ stripe: { sub_foreign: stripeSubscription({ id: 'sub_foreign', ...foreign }) } }, { schedules: [{ id: 'sched_foreign', ...foreign }] }]) {
+    const s = setup({ rows: [subscriptionRow({ stripeSubscriptionId: null })], ...more });
+    assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: true });
+    assert.deepEqual([s.canceled, s.unscheduled, s.deleted], [[], [], []]);
+  }
+});
+
+test('a subscription that is over but still listed does not stop a deletion', async () => {
+  const s = setup({ rows: [subscriptionRow({ stripeSubscriptionId: null })], stripe: { sub_over: stripeSubscription({ id: 'sub_over', status: 'incomplete_expired', ...MINE }) }, cancelFails: down() });
+  assert.deepEqual(await s.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+  assert.deepEqual(s.deleted, ['cus_1']);
+  const stored = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription({ status: 'incomplete_expired' }) }, cancelFails: down() });
+  await stored.endForDeletion('org-1', OWNER);
+  assert.deepEqual([stored.row().stripeSubscriptionId, stored.deleted], [null, ['cus_1']]);
+});
+
+test('everything at Stripe is read, also beyond the first 100', async (t) => {
+  store = createSchemaDb({ organizations: [{ id: 'org-1', title: 'Company a', status: 'inactive' }], subscriptions: [subscriptionRow({ stripeSubscriptionId: null })] });
+  const stripe = getStripe();
+  const kinds = { subscriptions: stripe.subscriptions, schedules: stripe.subscriptionSchedules, pages: stripe.checkout.sessions };
+  const open = Object.fromEntries(Object.keys(kinds).map(kind => [kind, Array.from({ length: 205 }, (_, i) => ({ id: `${kind}_${i}`, customer: 'cus_1', status: 'active', ...MINE }))]));
+  for (const [kind, resource] of Object.entries(kinds)) {
+    t.mock.method(resource, 'list', async ({ starting_after: after }) => {
+      const from = after ? open[kind].findIndex(({ id }) => id === after) + 1 : 0;
+      return { data: open[kind].slice(from, from + 100), has_more: from + 100 < open[kind].length };
+    });
+    t.mock.method(resource, kind === 'pages' ? 'expire' : 'cancel', async id => { open[kind] = open[kind].filter(one => one.id !== id); });
+  }
+  t.mock.method(stripe.customers, 'search', async () => ({ data: [] }));
+  t.mock.method(stripe.customers, 'retrieve', async id => ({ id, ...MINE }));
+  const { mock } = t.mock.method(stripe.customers, 'del', async () => ({}));
+  const { organizationSyncWithin } = await import('../../src/lib/stripe/webhookHandlers.js');
+  await organizationSyncWithin(8000).endForDeletion('org-1', OWNER);
+  assert.deepEqual([open, mock.calls.map(({ arguments: [id] }) => id)], [{ subscriptions: [], schedules: [], pages: [] }, ['cus_1']]);
+});
+
+test('a deletion has nothing to end without a subscription, or with one Stripe does not know', async () => {
+  const none = setup({ rows: [], customers: [] });
+  await none.endForDeletion('org-1', OWNER);
+  assert.deepEqual([none.canceled, none.deleted], [[], []]);
+  const unknown = setup({ stripe: {} });
+  await unknown.endForDeletion('org-1', OWNER);
+  assert.deepEqual(unknown.deleted, ['cus_1']);
+  const gone = setup({ stripe: {}, customers: [] });
+  assert.deepEqual(await gone.endForDeletion('org-1', OWNER), { isCustomerKept: false });
+});
+
+test('a deletion does not go on while something may still charge', async () => {
+  for (const [what, more] of [['a page', { closeFails: down() }], ['a subscription', { cancelFails: down() }], ['the customer', { deleteFails: down() }]]) {
+    const s = several(more);
+    await assert.rejects(s.endForDeletion('org-1', OWNER), what);
+    assert.deepEqual(s.deleted, [], what);
+  }
+  // Only the one on another customer refuses
+  const s = several({ rows: [subscriptionRow({ stripeSubscriptionId: null, status: 'canceled' })], cancelFails: down() });
+  await assert.rejects(s.endForDeletion('org-1', OWNER), /still running/);
+  assert.deepEqual(s.deleted, []);
 });
 
 // ── The two routes ──

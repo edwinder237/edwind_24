@@ -7,16 +7,19 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
-import { getStripe, cancelSubscription as cancelStripeSubscription } from '../../../../../lib/stripe/stripeService';
+import { getStripe } from '../../../../../lib/stripe/stripeService';
+import { organizationSyncWithin } from '../../../../../lib/stripe/webhookHandlers.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
 import { invalidateClaimsCache } from '../../../../../lib/auth/claimsCache.js';
-import { accountOf, deleteAccount } from '../../../../../lib/users/signInAccount.js';
+import { accountOf, deleteAccount, deleteSignInOrganization } from '../../../../../lib/users/signInAccount.js';
 import { isPlatformAdmin } from '../../../../../lib/auth/platformAdmins.js';
 import { changeOrganization } from '../../../../../lib/organization/changeOrganization.js';
 import { MEMBERSHIPS, leaveOrganization, peopleOf, whenRemoved } from '../../../../../lib/organization/organizationPeople.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
+// All calls to Stripe together; what is not done by then stops the deletion, and it can be repeated
+const STRIPE_BUDGET_MS = 8000;
 
 // ── GET — Full organization details ──
 async function handleGet(req, res) {
@@ -272,9 +275,6 @@ async function handleDelete(req, res) {
   const org = await prisma.organizations.findUnique({
     where: { id: orgId },
     include: {
-      subscription: {
-        select: { stripeSubscriptionId: true, stripeCustomerId: true, status: true }
-      },
       _count: { select: { sub_organizations: true } }
     }
   });
@@ -307,29 +307,20 @@ async function handleDelete(req, res) {
   }
   invalidateSubscriptionCache(orgId);
 
-  // 1. Cancel Stripe subscription
-  if (org.subscription?.stripeSubscriptionId && org.subscription.status !== 'canceled') {
-    try {
-      await cancelStripeSubscription({
-        stripeSubscriptionId: org.subscription.stripeSubscriptionId,
-        immediately: true
-      });
-    } catch (stripeError) {
-      logFailure('Failed to cancel Stripe subscription:', stripeError, req);
-    }
+  // From here on every step can be repeated, and one that fails stops the deletion: without the
+  // organization nobody would see what was left
+  const stopped = (what) => res.status(502).json({ error: `${what} The organization is switched off and not deleted yet. Please try again.` });
+
+  // 1. End everything at Stripe that could still charge
+  let isCustomerKept;
+  try {
+    ({ isCustomerKept } = await organizationSyncWithin(STRIPE_BUDGET_MS).endForDeletion(orgId, { changedBy: req.platformAdmin.userId, changedByRole: 'owner' }));
+  } catch (stripeError) {
+    logFailure('⚠️ Ending the billing of an organization that is being deleted failed:', stripeError, req);
+    return stopped('Its billing could not be ended at Stripe, so it may still be charged.');
   }
 
-  // 2. Delete Stripe customer
-  if (org.subscription?.stripeCustomerId) {
-    try {
-      const stripe = getStripe();
-      await stripe.customers.del(org.subscription.stripeCustomerId);
-    } catch (stripeError) {
-      logFailure('Failed to delete Stripe customer:', stripeError, req);
-    }
-  }
-
-  // 3. Delete its people from WorkOS and DB. Who stays only leaves this organization
+  // 2. Delete its people from WorkOS and DB. Who stays only leaves this organization
   const people = await peopleOf(prisma, orgId);
   let deletedMembers = 0;
   let failed = 0;
@@ -350,26 +341,24 @@ async function handleDelete(req, res) {
       logFailure('A person of an organization that is being deleted was not removed:', error, req);
     }
   }
-  // Without the organization nobody could try them again
   if (failed > 0) {
-    return res.status(502).json({ error: `${failed} of ${people.length} people could not be removed. The organization is switched off and not deleted yet. Please try again.` });
+    return stopped(`${failed} of ${people.length} people could not be removed.`);
   }
 
-  // 4. Delete WorkOS organization
-  if (org.workos_org_id) {
-    try {
-      await workos.organizations.deleteOrganization(org.workos_org_id);
-    } catch (workosError) {
-      logFailure('Failed to delete WorkOS organization:', workosError, req);
-    }
+  // 3. Delete WorkOS organization
+  try {
+    await deleteSignInOrganization(workos, org.workos_org_id);
+  } catch (workosError) {
+    logFailure('Failed to delete WorkOS organization:', workosError, req);
+    return stopped('It could not be deleted at the sign-in service.');
   }
 
-  // 5. Delete DB organization (cascade handles the entire tree)
+  // 4. Delete DB organization (cascade handles the entire tree)
   await prisma.organizations.delete({
     where: { id: orgId }
   });
 
-  // 6. Cleanup
+  // 5. Cleanup
   invalidateSubscriptionCache(orgId);
 
   return res.status(200).json({
@@ -379,7 +368,8 @@ async function handleDelete(req, res) {
       members: deletedMembers,
       stayed: people.length - deletedMembers,
       subOrganizations: org._count.sub_organizations
-    }
+    },
+    ...(isCustomerKept && { warning: 'Its own subscriptions have ended, but its customer at Stripe was kept: it is not marked as this organization\'s, or somebody else has a subscription on it.' })
   });
 }
 

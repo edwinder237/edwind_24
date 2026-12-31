@@ -20,7 +20,7 @@ let endedAtWorkos;
 let atWorkos;
 globalThis.fetch = async (url, { method } = {}) => {
   const { pathname, searchParams } = new URL(url);
-  const [, kind, id] = pathname.match(/\/user_management\/(\w+)\/?(\w*)$/) || [];
+  const [, kind, id] = pathname.replace('/user_management', '').match(/^\/(\w+)\/?(\w*)$/) || [];
   if (atWorkos.failing === kind || (method && atWorkos.failing === id)) return Response.json({ message: 'down' }, { status: 400 });
   if (method === 'DELETE' && kind === 'users') deletedAccounts.push(id);
   if (method === 'DELETE' && kind === 'organization_memberships') endedAtWorkos.push(id);
@@ -198,6 +198,33 @@ test('deleting: a person whose account could not be deleted stays, with the orga
     assert.equal((await remove('a')).status, 200, 'an account that is gone counts as deleted');
     assert.deepEqual([row(left), store.tables.organizations.some(({ id }) => id === 'a')], [undefined, false]);
   }
+});
+
+test('deleting: it stops when the billing or the organization at the sign-in service cannot be ended', async () => {
+  const { customers } = getStripe();
+  const { search } = customers;
+  const isThere = () => store.tables.organizations.find(({ id }) => id === 'a')?.status;
+  setup();
+  customers.search = async () => { throw new Error('secret detail'); };
+  const billing = await remove('a');
+  customers.search = search;
+  assert.deepEqual([billing.status, isThere(), deletedAccounts, membershipsOf('both')], [502, 'inactive', [], ['a', 'b']], 'before anybody is touched');
+  assert.match(billing.body.error, /billing could not be ended.*may still be charged.*switched off and not deleted yet/);
+  assert.doesNotMatch(billing.body.error, /secret/);
+
+  atWorkos.failing = 'org_a';
+  const signIn = await remove('a');
+  assert.deepEqual([signIn.status, isThere()], [502, 'inactive']);
+  assert.match(signIn.body.error, /sign-in service.*not deleted yet/);
+
+  atWorkos = { gone: true };
+  store.tables.subscriptions.push({ id: 1, organizationId: 'a', planId: 'essential', status: 'canceled', stripeCustomerId: 'cus_1' });
+  Object.assign(getStripe().customers, { retrieve: async (id) => ({ id, metadata: {} }), del: async () => assert.fail('not marked, so kept') });
+  Object.assign(getStripe().subscriptions, { list: async () => ({ data: [] }) });
+  Object.assign(getStripe().subscriptionSchedules, { list: async () => ({ data: [] }) });
+  const done = await remove('a');
+  assert.deepEqual([done.status, isThere()], [200, undefined], 'gone there already');
+  assert.match(done.body.warning, /customer at Stripe was kept/);
 });
 
 test('deleting: a platform admin without an account in the record is found by address and stays', async () => {

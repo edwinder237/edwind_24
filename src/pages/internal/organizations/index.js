@@ -401,8 +401,8 @@ const InternalOrganizationsPage = () => {
 
       setSnackbar({
         open: true,
-        message: `"${org.title}" permanently deleted. ${outcome(response.data.deleted.members, response.data.deleted.stayed, 'deleted')}`,
-        severity: 'success'
+        message: [`"${org.title}" permanently deleted.`, outcome(response.data.deleted.members, response.data.deleted.stayed, 'deleted'), response.data.warning].filter(Boolean).join(' '),
+        severity: response.data.warning ? 'warning' : 'success'
       });
 
       fetchOrganizations({ count: true });
@@ -926,7 +926,8 @@ const InternalOrganizationsPage = () => {
         {/* ── Snackbar ── */}
         <Snackbar
           open={snackbar.open}
-          autoHideDuration={6000}
+          // What still has to be looked at stays until it is closed
+          autoHideDuration={snackbar.severity === 'success' ? 6000 : null}
           onClose={() => setSnackbar({ ...snackbar, open: false })}
           anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         >
