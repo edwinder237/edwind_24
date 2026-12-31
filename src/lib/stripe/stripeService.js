@@ -9,7 +9,9 @@
  */
 
 import Stripe from 'stripe';
-import { LIVE_SUBSCRIPTION_STATUSES } from './stripeShapes.js';
+import { AppError } from '../errors/index.js';
+import { madeHere, namesOrganization, stripeMetadata } from './stripeEnvironment.js';
+import { LIVE_SUBSCRIPTION_STATUSES, STRIPE_READ_LIMITS } from './stripeShapes.js';
 import prisma from '../prisma.js';
 
 // Initialize Stripe with API key (uses SDK's default API version)
@@ -41,10 +43,7 @@ export async function createCustomer({ organizationId, email, name }) {
     const customer = await stripe.customers.create({
       email,
       name,
-      metadata: {
-        organizationId,
-        source: 'edwind'
-      }
+      metadata: stripeMetadata(organizationId, { source: 'edwind' })
     });
 
     // Update subscription with Stripe customer ID
@@ -61,19 +60,19 @@ export async function createCustomer({ organizationId, email, name }) {
 }
 
 /**
- * Every Stripe customer made for an organization. The metadata is only ever
+ * Every Stripe customer made for an organization in this environment. The metadata is only ever
  * written by this server.
  *
  * @param {string} organizationId - Organization ID
  * @param {Object} [options] - Stripe request options
  * @returns {Promise<Stripe.Customer[]>}
  */
-export async function findOrganizationCustomers(organizationId, options) {
+export async function findOrganizationCustomers(organizationId, options = STRIPE_READ_LIMITS) {
   const found = await stripe.customers.search(
     { query: `metadata['organizationId']:'${organizationId}'`, limit: 100 },
     options
   );
-  return found.data.filter(customer => !customer.deleted && customer.metadata?.organizationId === organizationId);
+  return found.data.filter(customer => !customer.deleted && namesOrganization(customer.metadata, organizationId));
 }
 
 /**
@@ -87,7 +86,7 @@ async function reusableCustomer(organizationId) {
     if (customers.length < 2) return customers[0] ?? null;
     const paying = await Promise.all(
       customers.map(async ({ id }) => {
-        const { data } = await stripe.subscriptions.list({ customer: id, limit: 100 });
+        const { data } = await stripe.subscriptions.list({ customer: id, limit: 100 }, STRIPE_READ_LIMITS);
         return data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.includes(status));
       })
     );
@@ -109,14 +108,15 @@ export async function getOrCreateCustomer(organizationId) {
   // Check if customer already exists in subscription record
   const subscription = await prisma.subscriptions.findUnique({
     where: { organizationId },
-    select: { stripeCustomerId: true }
+    select: { stripeCustomerId: true, stripeSubscriptionId: true }
   });
 
   // If we have a Stripe customer ID, retrieve it
   if (subscription?.stripeCustomerId) {
     try {
       const customer = await stripe.customers.retrieve(subscription.stripeCustomerId);
-      if (!customer.deleted) {
+      // A copy of the database can hold another environment's customer: a new checkout does not use it
+      if (!customer.deleted && (subscription.stripeSubscriptionId || madeHere(customer.metadata))) {
         return customer;
       }
     } catch (error) {
@@ -151,10 +151,7 @@ export async function getOrCreateCustomer(organizationId) {
   const customer = (await reusableCustomer(organizationId)) ?? await stripe.customers.create({
     email: adminUser?.email || `billing@${organization.title.toLowerCase().replace(/\s+/g, '')}.com`,
     name: organization.title,
-    metadata: {
-      organizationId,
-      source: 'edwind'
-    }
+    metadata: stripeMetadata(organizationId, { source: 'edwind' })
   });
 
   // Update subscription record if it exists
@@ -171,6 +168,61 @@ export async function getOrCreateCustomer(organizationId) {
 // ============================================
 // CHECKOUT SESSIONS
 // ============================================
+
+/** What Stripe has for one customer; nothing when it does not know the customer. */
+async function subscriptionsOfCustomer(customer) {
+  try {
+    return (await stripe.subscriptions.list({ customer, limit: 100 }, STRIPE_READ_LIMITS)).data;
+  } catch (error) {
+    if (error?.code === 'resource_missing') return [];
+    throw error;
+  }
+}
+
+/**
+ * Stops a checkout for an organization that already has a live subscription at
+ * Stripe, whatever is stored here. When Stripe cannot answer, there is no
+ * checkout either: a later payment is better than a second one.
+ *
+ * @throws {AppError} 409 SUBSCRIPTION_LIVE or 503 CHECKOUT_UNAVAILABLE
+ */
+async function assertNoLiveSubscription(organizationId) {
+  const row = await prisma.subscriptions.findUnique({
+    where: { organizationId },
+    select: { stripeCustomerId: true }
+  });
+  const stored = row?.stripeCustomerId;
+
+  let live;
+  try {
+    const found = (await findOrganizationCustomers(organizationId)).map(({ id }) => id);
+    const customers = [...new Set([stored, ...found].filter(Boolean))];
+    const lists = await Promise.all(customers.map(subscriptionsOfCustomer));
+    live = lists.some((subscriptions, index) =>
+      subscriptions.some(({ status, metadata }) => {
+        if (!LIVE_SUBSCRIPTION_STATUSES.includes(status)) return false;
+        // On the stored customer, a subscription that names nobody is this organization's too
+        const namesNobody = !metadata?.organizationId && madeHere(metadata);
+        return namesOrganization(metadata, organizationId) || (namesNobody && customers[index] === stored);
+      })
+    );
+  } catch (error) {
+    console.error('Checking for a live subscription failed:', error?.code || error?.type || error?.name || 'unknown');
+    throw new AppError(
+      'The payment cannot be started right now, and nothing was charged. Please try again in a few minutes.',
+      503,
+      'CHECKOUT_UNAVAILABLE'
+    );
+  }
+
+  if (live) {
+    throw new AppError(
+      'Your organization already has a subscription at Stripe, so no new payment was started. Open "Subscription & Billing" in the organization settings and press "Sync from Stripe".',
+      409,
+      'SUBSCRIPTION_LIVE'
+    );
+  }
+}
 
 /**
  * Create a Stripe Checkout session for subscription
@@ -193,6 +245,8 @@ export async function createCheckoutSession({
   trialDays = 0
 }) {
   try {
+    await assertNoLiveSubscription(organizationId);
+
     // Get or create customer
     const customer = await getOrCreateCustomer(organizationId);
 
@@ -221,15 +275,9 @@ export async function createCheckoutSession({
       success_url: successUrl,
       cancel_url: cancelUrl,
       subscription_data: {
-        metadata: {
-          organizationId,
-          interval
-        }
+        metadata: stripeMetadata(organizationId, { interval })
       },
-      metadata: {
-        organizationId,
-        interval
-      },
+      metadata: stripeMetadata(organizationId, { interval }),
       allow_promotion_codes: true,
       billing_address_collection: 'required'
     };

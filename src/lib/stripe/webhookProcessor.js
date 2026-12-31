@@ -23,6 +23,7 @@ import {
   subscriptionPeriod,
   subscriptionPrice
 } from './stripeShapes.js';
+import { namesOrganization } from './stripeEnvironment.js';
 
 /** A failure that is expected to pass: the caller should ask Stripe to retry. */
 export class RetryableWebhookError extends Error {
@@ -303,7 +304,7 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
   async function createRow(event, subscriptionId, organizationId) {
     const subscription = await currentSubscription(subscriptionId);
     if (!subscription) return ignored('subscription_not_found_in_stripe');
-    if (subscription.metadata?.organizationId !== organizationId) return ignored('names_another_organization');
+    if (!namesOrganization(subscription.metadata, organizationId)) return ignored('names_another_organization');
     if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) return ignored('subscription_not_live');
 
     const { priceId } = subscriptionPrice(subscription);

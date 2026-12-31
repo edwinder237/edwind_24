@@ -9,6 +9,7 @@
  * Everything is passed in, which lets the tests run without a network.
  */
 
+import { namesOrganization } from './stripeEnvironment.js';
 import { LIVE_SUBSCRIPTION_STATUSES } from './stripeShapes.js';
 
 const ATTEMPTS = 3;
@@ -85,7 +86,7 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
 
     const subscription = row
       ? await liveSubscription(customerIds)
-      : await liveSubscription(customerIds, ({ metadata }) => metadata?.organizationId === organizationId);
+      : await liveSubscription(customerIds, ({ metadata }) => namesOrganization(metadata, organizationId));
     if (!subscription) return nothing('no_live_subscription');
 
     const result = row

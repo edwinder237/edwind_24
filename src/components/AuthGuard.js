@@ -76,7 +76,7 @@ const AuthGuard = ({ children }) => {
     // Mark checkout as completed when returning from Stripe (persists across navigation)
     if (router.query.checkout === 'success') {
       try { sessionStorage.setItem('checkout_completed', '1'); } catch (e) { /* ignore */ }
-      rememberCheckoutNotice(null);
+      rememberCheckoutNotice(null, user.organizationId);
       // Refetch user data to get updated subscription (with Stripe data)
       if (!hasRefetchedAfterCheckout.current) {
         hasRefetchedAfterCheckout.current = true;

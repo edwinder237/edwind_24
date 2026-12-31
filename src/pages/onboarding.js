@@ -150,7 +150,7 @@ const OnboardingPage = () => {
       }
     } catch (err) {
       console.error('Checkout error:', err);
-      setError(err.response?.data?.error || 'Failed to redirect to payment. Please try again.');
+      setError(err.error || err.response?.data?.error || 'Failed to redirect to payment. Please try again.');
       setRedirectingToPayment(false);
     }
   };

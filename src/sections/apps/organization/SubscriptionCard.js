@@ -70,7 +70,7 @@ const SubscriptionCard = () => {
   const [invoices, setInvoices] = useState([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const { refetchUser } = useUser();
+  const { user, refetchUser } = useUser();
   const [checkoutNotice, setCheckoutNotice] = useState(null); // Back from checkout, not checked or not set up here yet
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [invoicesOpen, setInvoicesOpen] = useState(false);
@@ -84,7 +84,7 @@ const SubscriptionCard = () => {
     // syncs by itself; the person starts it with the button.
     if (checkoutStatus === UNCHECKED || checkoutStatus === UNFINISHED) {
       setCheckoutNotice(checkoutStatus);
-      rememberCheckoutNotice(checkoutStatus);
+      rememberCheckoutNotice(checkoutStatus, user?.organizationId);
       window.history.replaceState({}, '', window.location.pathname);
     }
 
@@ -105,7 +105,7 @@ const SubscriptionCard = () => {
       if (syncResponse.data.success) {
         synced = true;
         setCheckoutNotice(null);
-        rememberCheckoutNotice(null);
+        rememberCheckoutNotice(null, user?.organizationId);
         // Now fetch the full subscription data and payment method
         await Promise.all([fetchSubscription(), fetchPaymentMethod(), fetchInvoices()]);
         if (showAlert) {
@@ -316,7 +316,8 @@ const SubscriptionCard = () => {
           }
         } catch (checkoutErr) {
           console.error('Error creating checkout session:', checkoutErr);
-          alert(checkoutErr.response?.data?.message || 'Failed to create checkout session');
+          if (checkoutErr.response?.data?.code === 'SUBSCRIPTION_LIVE') setCheckoutNotice(UNFINISHED);
+          alert(checkoutErr.response?.data?.message || checkoutErr.response?.data?.error || 'Failed to create checkout session');
           return;
         }
       }
@@ -345,6 +346,9 @@ const SubscriptionCard = () => {
           console.error('Error opening billing portal:', portalErr);
         }
       }
+
+      // Already paid at Stripe: show the sync button, also when no plan is stored here
+      if (err.response?.data?.code === 'SUBSCRIPTION_LIVE') setCheckoutNotice(UNFINISHED);
 
       const errorMsg = err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to change plan';
       console.error('Plan change error details:', err.response?.data);

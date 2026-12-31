@@ -19,13 +19,14 @@ import { CreditCardOutlined } from '@ant-design/icons';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import axios from 'utils/axios';
-import { billingTabAddress, checkoutNoticeText, rememberedCheckoutNotice } from 'utils/checkoutNotice';
+import { UNFINISHED, billingTabAddress, checkoutNoticeText, rememberedCheckoutNotice } from 'utils/checkoutNotice';
 
 const CheckoutRequiredPage = () => {
   const { user } = useUser();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [unconfirmed, setUnconfirmed] = useState(null); // A payment from this visit that is not confirmed yet
+  const [subscribed, setSubscribed] = useState(''); // The server's answer when Stripe already has a subscription
   const hasAttempted = useRef(false);
 
   const planId = user?.subscription?.planId || 'essential';
@@ -50,7 +51,13 @@ const CheckoutRequiredPage = () => {
       }
     } catch (err) {
       console.error('Checkout error:', err);
-      setError(err.error || err.message || 'Failed to create checkout session.');
+      if (err.code === 'SUBSCRIPTION_LIVE') {
+        // Already paid at Stripe: lead to the billing tab, where the sync finishes it
+        setSubscribed(err.error);
+        setUnconfirmed(UNFINISHED);
+      } else {
+        setError(err.error || err.message || 'Failed to create checkout session.');
+      }
       setLoading(false);
     }
   };
@@ -61,7 +68,7 @@ const CheckoutRequiredPage = () => {
     hasAttempted.current = true;
 
     // Someone who may have just paid decides for themselves; nobody is sent to pay a second time
-    const kind = rememberedCheckoutNotice();
+    const kind = rememberedCheckoutNotice(user.organizationId);
     if (kind) {
       setUnconfirmed(kind);
       setLoading(false);
@@ -150,7 +157,7 @@ const CheckoutRequiredPage = () => {
 
             {unconfirmed && (
               <Alert severity="warning" sx={{ mb: 2, textAlign: 'left' }}>
-                {checkoutNoticeText(unconfirmed)} The button is on your billing page.
+                {subscribed || `${checkoutNoticeText(unconfirmed)} The button is on your billing page.`}
                 <Button
                   variant="contained"
                   fullWidth
@@ -170,27 +177,29 @@ const CheckoutRequiredPage = () => {
               </Typography>
             )}
 
-            <Button
-              variant={unconfirmed ? 'outlined' : 'contained'}
-              size="large"
-              fullWidth
-              onClick={redirectToCheckout}
-              disabled={loading}
-              sx={{
-                py: 1.5,
-                mb: 2,
-                fontSize: '1rem',
-                ...(!unconfirmed && { backgroundColor: '#1976d2', '&:hover': { backgroundColor: '#1565c0' } })
-              }}
-            >
-              {loading ? (
-                <CircularProgress size={24} color="inherit" />
-              ) : unconfirmed ? (
-                'I have not paid yet: continue to payment'
-              ) : (
-                'Continue to Payment'
-              )}
-            </Button>
+            {!subscribed && (
+              <Button
+                variant={unconfirmed ? 'outlined' : 'contained'}
+                size="large"
+                fullWidth
+                onClick={redirectToCheckout}
+                disabled={loading}
+                sx={{
+                  py: 1.5,
+                  mb: 2,
+                  fontSize: '1rem',
+                  ...(!unconfirmed && { backgroundColor: '#1976d2', '&:hover': { backgroundColor: '#1565c0' } })
+                }}
+              >
+                {loading ? (
+                  <CircularProgress size={24} color="inherit" />
+                ) : unconfirmed ? (
+                  'I have not paid yet: continue to payment'
+                ) : (
+                  'Continue to Payment'
+                )}
+              </Button>
+            )}
 
             <Button
               variant="text"

@@ -6,6 +6,7 @@ import { createOrganizationSync } from '../../src/lib/stripe/organizationSync.js
 import { createWebhookProcessor } from '../../src/lib/stripe/webhookProcessor.js';
 import { createFakeDb, stripeSubscription, subscriptionRow } from './helpers/fakeSubscriptionDb.mjs';
 
+process.env.VERCEL_ENV = 'production';
 const ENDED = ['canceled', 'incomplete_expired'];
 const missing = () => Object.assign(new Error('No such object'), { code: 'resource_missing' });
 const CALLER = { type: 'sync', changedBy: 'user-1', changedByRole: 'admin' };
@@ -239,4 +240,12 @@ test('without a row every customer of the organization is looked at, and only it
   }
   const none = setup({ rows: [], customerIds: [] });
   assert.deepEqual(await none.syncOrganization('org-1', CALLER, { createMissing: true }), { outcome: 'nothing_found', reason: 'no_customer' });
+});
+
+test('a first row is not made from a subscription of another environment', async () => {
+  const metadata = { organizationId: 'org-1', environment: 'preview' };
+  const s = setup({ rows: [], stripe: { sub_x: stripeSubscription({ metadata }) } });
+  assert.equal((await s.syncOrganization('org-1', CALLER, { createMissing: true })).outcome, 'nothing_found');
+  assert.equal((await s.attachFromCheckout({ organizationId: 'org-1', subscriptionId: 'sub_x', caller: PAID })).reason, 'names_another_organization');
+  assert.equal(s.state.rows.length, 0);
 });

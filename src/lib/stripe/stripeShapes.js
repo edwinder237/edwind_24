@@ -7,6 +7,9 @@
 /** API version used when the webhook code fetches an object from Stripe. */
 export const WEBHOOK_STRIPE_API_VERSION = '2026-01-28.clover';
 
+/** Limits for reads from Stripe that someone waits for. */
+export const STRIPE_READ_LIMITS = { timeout: 5000, maxNetworkRetries: 0 };
+
 /** Statuses for which a Stripe subscription can be attached to an organization. */
 export const LIVE_SUBSCRIPTION_STATUSES = ['active', 'trialing', 'past_due'];
 
