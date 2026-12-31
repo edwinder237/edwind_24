@@ -3,6 +3,12 @@ import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from "../../../lib/prisma";
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { ValidationError } from '../../../lib/errors/index.js';
+import { requireWorkingHours } from '../../../lib/projects/importSchedule.js';
+
+// What the settings screen asks of a time as well
+const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
+const HOURS = ['startOfDayTime', 'endOfDayTime', 'lunchTime', 'workingDays'];
 
 export default createHandler({
   scope: 'org',
@@ -65,15 +71,22 @@ export default createHandler({
       updateData.workingDays = Array.isArray(workingDays) ? workingDays : [];
     }
 
-    // Capture old timezone before updating so we can cascade to events
-    let oldTimezone = null;
-    if (timezone !== undefined) {
-      const existing = await prisma.project_settings.findUnique({
-        where: { projectId: project.id },
-        select: { timezone: true }
-      });
-      oldTimezone = existing?.timezone;
+    const existing = await prisma.project_settings.findUnique({
+      where: { projectId: project.id },
+      select: { timezone: true, startOfDayTime: true, endOfDayTime: true, lunchTime: true, workingDays: true }
+    });
+
+    // Working hours are saved only if sessions can be planned in them: the new ones together with those
+    // that stay. Other settings can be saved whatever hours the project has.
+    if (HOURS.some((field) => updateData[field] !== undefined)) {
+      if ([startOfDayTime, endOfDayTime].some((time) => time && !TIME.test(time))) {
+        throw new ValidationError('The start and the end of the working day must be times like 09:00');
+      }
+      requireWorkingHours({ ...existing, ...updateData });
     }
+
+    // The old timezone, so we can cascade to events
+    const oldTimezone = existing?.timezone;
 
     // Upsert project settings (create if doesn't exist, update if exists)
     const projectSettings = await prisma.project_settings.upsert({
@@ -117,6 +130,7 @@ export default createHandler({
     });
 
   } catch (error) {
+    if (error instanceof ValidationError) throw error;
     logFailure('Error updating project settings:', error, req);
 
     // Handle Prisma-specific errors
