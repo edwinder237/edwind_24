@@ -9,7 +9,8 @@
 //   open tab then asks the server who is signed in. Only where that answer differs from what the tab shows
 //   (another person, another organisation, nobody) does the tab load again, as the switching tab itself does.
 //   A tab where nothing changed keeps everything, typed text included. A tab never leaves the mark in answer
-//   to one, so two tabs can't set each other off.
+//   to one, so two tabs can't set each other off. A change that leaves no mark is found when the tab comes back
+//   into view; with no answer, the tab asks again after a moment, a few times.
 import { projectApi } from './api/projectApi';
 import { notificationApi } from './api/notificationApi';
 
@@ -18,6 +19,9 @@ export const CHANGED_KEY = 'edwind:session-changed';
 // Who and where, as far as what is cached depends on it. Nothing else of the person counts.
 export const whoAndWhere = (person) =>
   person?.id ? [person.id, person.organizationId ?? '', person.sub_organizationId ?? ''].join('|') : null;
+
+/** The server could not reach its database: it answers who is signed in, but not their organisation */
+export const isHalfAnswer = (person) => person?.dbUnavailable === true;
 
 // Where the person had no sub-organisation yet, nothing of an organisation was asked for
 const inAnOrganisation = (identity) => Boolean(identity && !identity.endsWith('|'));
@@ -41,6 +45,8 @@ export function createSessionWatch({ loadAgain = loadThisTabAgain } = {}) {
   const middleware = (api) => (next) => (action) => {
     const result = next(action);
     let now;
+    // Without its database the server answers who, but not where: that says nothing about a change
+    if (action?.type === SIGNED_IN && isHalfAnswer(action.payload)) return result;
     if (action?.type === SIGNED_IN) now = whoAndWhere(action.payload);
     else if (NOBODY.has(action?.type)) now = null;
     else return result;
@@ -65,15 +71,21 @@ export function tellOtherTabs() {
   }
 }
 
-export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch(url, init), loadAgain = loadThisTabAgain } = {}) {
+/** When a tab that has become visible asks again at most, and how long it waits to ask again after no answer */
+export const ASKING = { visibleAtMostEvery: 30000, againAfterNoAnswer: [2000, 5000, 15000] };
+
+export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch(url, init), loadAgain = loadThisTabAgain, wait = (ms, then) => setTimeout(then, ms) } = {}) {
   let asking = null;
   let markedWhileAsking = false;
+  let lastAsked = 0;
+  let noAnswers = 0;
   const check = () => {
     // A mark that arrives while asking is answered by one more question once this one is back
     if (asking) {
       markedWhileAsking = true;
       return asking;
     }
+    lastAsked = Date.now();
     asking = (async () => {
       const shown = shownHere();
       if (!shown) return 'nobody shown';
@@ -88,13 +100,24 @@ export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch
         return 'signed out';
       }
       if (!answer.ok) return 'no answer';
-      const now = whoAndWhere(await answer.json().catch(() => null));
-      if (now && now !== shown) {
+      const person = await answer.json().catch(() => null);
+      if (isHalfAnswer(person)) return 'no answer';
+      // An answer that names nobody is nobody signed in
+      const now = whoAndWhere(person);
+      if (now !== shown) {
         loadAgain();
-        return 'changed';
+        return now ? 'changed' : 'signed out';
       }
       return 'unchanged';
-    })().finally(() => {
+    })().then((outcome) => {
+      // No answer: asked again after a moment, a few times, then at the next mark or visit
+      if (outcome === 'no answer' && noAnswers < ASKING.againAfterNoAnswer.length) {
+        wait(ASKING.againAfterNoAnswer[noAnswers++], check);
+      } else if (outcome !== 'no answer') {
+        noAnswers = 0;
+      }
+      return outcome;
+    }).finally(() => {
       asking = null;
       if (markedWhileAsking) {
         markedWhileAsking = false;
@@ -107,6 +130,18 @@ export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch
     // null: local storage was cleared, as the signed-out page does
     if (event.key === CHANGED_KEY || event.key === null) check();
   };
+  // A change that leaves no mark (another person signed in elsewhere, onboarding, an account switched off):
+  // a tab that comes back into view asks, not more than once in a while
+  const onVisible = () => {
+    if (window.document?.visibilityState === 'visible' && Date.now() - lastAsked >= ASKING.visibleAtMostEvery) check();
+  };
   window.addEventListener('storage', onStorage);
-  return { check, stop: () => window.removeEventListener('storage', onStorage) };
+  window.document?.addEventListener?.('visibilitychange', onVisible);
+  return {
+    check,
+    stop: () => {
+      window.removeEventListener('storage', onStorage);
+      window.document?.removeEventListener?.('visibilitychange', onVisible);
+    }
+  };
 }
