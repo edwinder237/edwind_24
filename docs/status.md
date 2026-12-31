@@ -28,15 +28,26 @@ Kept by pm. Last updated 2026-12-31.
 - 2026-12-31 · Live: linked records, names and counts come only from the organisation's own records, with a permanent test over every link in the schema (172, 175).
 - 2026-12-31 · Live: people are created in one place, a username that is taken no longer stops an invitation, an email address counts the same in capitals and small letters, and somebody who never signed in can be invited again (169, 174, 176, 177, 178). The owner signed out and in again afterwards: it works.
 - 2026-12-31 · Live, with new sign-ups still paused: a sign-up asks for a code sent by email (181), and somebody who starts with Google reaches the onboarding (182). Issue 180.
+- 2026-12-31 · Live, with new sign-ups still paused: EDWIND sends the sign-up code by its own email, with limits on asking for and trying codes; sign-in and sign-up need a confirmed address; a sign-up that stopped goes on where it stopped (187, 215, 225, 238). Issue 180.
+- 2026-12-31 · Live: billing. The locked page leads to payment or to another organisation (184, M4.8). Stripe events that arrive together end in the newest state (193). An ended subscription makes room for a new one, and changes are written only over what was read (199, 201). Ending, changing or cancelling billing leaves alone what belongs to somebody else (224, 231).
+- 2026-12-31 · Live: removing an organisation or a person. The owner console says who goes with it and who stays, and a deletion goes on only when the billing has ended (212, 217, 218). One check of an organisation's state for every route (203, 205). A membership that ended stays ended, and a request counts only with a record of its person (210, 233).
+- 2026-12-31 · Live: a change of role or membership counts at the next request (227). Limits, usage and role follow the selected organisation (241). Screens use the signed-in organisation and person (186). The owner console counts people per role and organisations per billing state (190, 208).
+- 2026-12-31 · Live: lighter reads. The training report reads its records page by page in the database (229). The projects list and the agenda read only the fields they show (213, 234). The project page uses one ID type and keeps to its own project (240, 236).
+- 2026-12-31 · Live: screens. The edit dialog for an event opens again after closing (235), the group manager adds and removes the chosen person (222), a sub-organisation's name saves (223), light mode is readable (200, 202), the app's own code is ready for MUI 6 (197), and a picture check catches changes to the look (216, 226).
+- 2026-12-31 · Live: server. The trainer schedule PDF is made without a browser (194, 219). Logs give the facts of a failure only (185, 188, 189, 191). One constants module and lint rules as errors (206, 207). The first scheduled job is recorded (198).
 
 ## In progress
 
-- Issue 180: counting sign-up attempts for 24 hours, and a sign-up that can go on after a step failed (`docs/decisions/2026-12-31-sign-up-confirms-the-email.md`).
+- Pull request 239: switching off one person in one organisation, with a way back. In review, `needs-security`.
+- Pull request 242: the test database reads a list default as the database gives it.
+- Issue 180 stays open until the owner has tried a sign-up.
 - M1.12: one unused route is left. Deleting it is the owner's decision.
 - M1.7, one key per job, is built and tested on the branch `claude/session-keys`, without a pull request. It waits for the owner: one new setting on the host first, then the merge, then everyone signs in once more.
 
 ## Next
 
+- M7.1 step 2: a change refreshes only the project it belongs to (issue 228). Step 1 is live.
+- M7.10 paging for the projects list (issue 211), and two small fixes on a project page (issues 221 and 237).
 - The rest of wave 1 in `docs/plan.md`: M0 (a protected `main`, M0.2, is still open), M1 and M2.
 
 ## Blocked
@@ -48,5 +59,6 @@ Nothing.
 Questions for the owner are the open issues labelled `needs-owner`. New sign-ups are paused, by the owner's choice.
 
 1. Look at two settings of the sign-in service, then try one sign-up, before sign-ups open again.
-2. The rest is in "Waiting on the owner" in `docs/plan.md`.
-3. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
+2. A code at a first sign-in: its new screen waits for the owner: a new screen is his to decide.
+3. The rest is in "Waiting on the owner" in `docs/plan.md`.
+4. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
