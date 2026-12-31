@@ -205,6 +205,13 @@ export function createSchemaDb(tables = {}) {
     return row;
   }
 
+  /** As the real client: to point at one row, a unique field can't be null (it can inside AND) */
+  function pointsAtOne(model, where) {
+    const empty = MODELS.get(model).fields.find((f) => (f.isId || f.isUnique) && where?.[f.name] === null);
+    if (empty) throw Object.assign(new Error(`Argument \`${empty.name}\` must not be null`), { name: 'PrismaClientValidationError' });
+    return where;
+  }
+
   function table(model) {
     const find = (where) => rowsOf(model).filter((row) => matches(model, row, where));
     const one = (where) => {
@@ -220,7 +227,7 @@ export function createSchemaDb(tables = {}) {
     };
     return {
       findFirst,
-      findUnique: findFirst,
+      findUnique: async (args) => { pointsAtOne(model, args.where); return findFirst(args); },
       findMany: async (args = {}) => {
         const rows = ordered(model, find(args.where), args.orderBy).slice(args.skip ?? 0);
         return rows.slice(0, args.take ?? rows.length).map((row) => shaped(model, row, args));
@@ -242,14 +249,14 @@ export function createSchemaDb(tables = {}) {
         return { count };
       },
       createManyAndReturn: async (args) => { wrote('createManyAndReturn', args); return [args.data].flat().map((data) => shaped(model, insert(model, data), args)); },
-      update: async (args) => { const row = one(args.where); wrote('update', args); assign(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
+      update: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('update', args); assign(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
       updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => assign(model, row, args.data)); return { count: rows.length }; },
       upsert: async (args) => {
         wrote('upsert', args);
-        const row = find(args.where)[0];
+        const row = find(pointsAtOne(model, args.where))[0];
         return shaped(model, row ? assign(model, row, args.update) : insert(model, args.create), args);
       },
-      delete: async (args) => { const row = one(args.where); wrote('delete', args); remove([row]); return shaped(model, row, args); },
+      delete: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('delete', args); remove([row]); return shaped(model, row, args); },
       deleteMany: async (args = {}) => { wrote('deleteMany', args); const rows = find(args.where); remove(rows); return { count: rows.length }; }
     };
   }

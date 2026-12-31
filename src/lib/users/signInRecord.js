@@ -3,7 +3,7 @@
  */
 
 import { findByAddress } from './addresses.js';
-import { reasonOf } from './newUsers.js';
+import { reasonOf, revokeOpenInvitations } from './newUsers.js';
 
 /** Whether the sign-in service says that this account no longer exists. No answer, or any other one, doesn't. */
 async function isGone(workos, accountId) {
@@ -38,11 +38,27 @@ export async function recordAtSignIn(db, workos, user) {
   return { record: isVerified || record?.email === user.email ? record : null };
 }
 
+/** Whether this account has a record that is switched on */
+export async function isLinked(db, accountId) {
+  const record = await db.user.findUnique({ where: { workos_user_id: accountId }, select: { isActive: true } }).catch(() => null);
+  return record?.isActive === true;
+}
+
 /**
  * Whether this person was invited and has not signed in yet. They are stored as inactive, like
  * somebody who was switched off; `info.switchedOffAt` tells the two apart.
  */
 export const isInvited = (record) => record.isActive === false && !record.workos_user_id && !record.info?.switchedOffAt;
+
+/**
+ * Whether the organization of somebody who never signed in is switched off. The people who did are
+ * switched off with it; these have no membership yet. They can come in once it is switched on again.
+ */
+export async function isOrganizationOff(db, record) {
+  if (record.workos_user_id || !record.sub_organizationId) return false;
+  const found = await db.sub_organizations.findUnique({ where: { id: record.sub_organizationId }, select: { organization: { select: { status: true } } } });
+  return found?.organization?.status === 'inactive';
+}
 
 /** What to store when somebody is switched off. Before their first sign-in that is noted, see isInvited. */
 export const switchedOff = (record) => ({
@@ -67,8 +83,7 @@ export function switchedOn(record) {
 export async function revokeInvitationOf(workos, record, workosOrgId) {
   if (record.workos_user_id || !workosOrgId) return;
   try {
-    const { data } = await workos.userManagement.listInvitations({ email: record.email, organizationId: workosOrgId });
-    for (const { id } of data.filter(({ state }) => state === 'pending')) await workos.userManagement.revokeInvitation(id);
+    await revokeOpenInvitations(workos, { email: record.email, workosOrgId });
   } catch (error) {
     console.error('The invitation of a person who was switched off is still open:', reasonOf(error));
   }

@@ -8,6 +8,8 @@ import { InvitationNotSent, invitationService, invitePerson, isTaken, reasonOf }
 // The one answer for an invitation that can't be made. It says no more, because the reason can be
 // an account with another customer.
 const NOT_POSSIBLE = 'The invitation could not be sent. Check the email address and the role.';
+/** Two clicks send one invitation */
+const AGAIN_AFTER_MS = 60000;
 
 export default createHandler({
   scope: 'admin',
@@ -70,23 +72,33 @@ export default createHandler({
 
     // Last, so that no other refusal tells a known address from an unknown one
     const existingUser = await findByAddress(prisma, givenEmail, {
-      select: { sub_organizationId: true, organization_memberships: { where: { organizationId }, select: { id: true } } }
+      select: {
+        id: true, email: true, info: true, workos_user_id: true, updatedAt: true, sub_organizationId: true,
+        organization_memberships: { where: { organizationId }, select: { id: true } }
+      }
     });
     if (existingUser) {
-      const isOwn = subOrganizationIds.includes(existingUser.sub_organizationId) || existingUser.organization_memberships.length > 0;
-      return res.status(400).json({ error: isOwn ? 'A user with this email already exists' : NOT_POSSIBLE });
+      const isOwn = subOrganizationIds.includes(existingUser.sub_organizationId);
+      if (!isOwn && existingUser.organization_memberships.length === 0) return res.status(400).json({ error: NOT_POSSIBLE });
+      if (!isOwn || existingUser.workos_user_id) return res.status(400).json({ error: 'A user with this email already exists' });
+      // Somebody who never signed in gets a new invitation in place of the last one
+      if (existingUser.info?.switchedOffAt) return res.status(400).json({ error: 'This person is switched off. Switch them on first.' });
+      if (Date.now() - Date.parse(existingUser.info?.invitedAt) < AGAIN_AFTER_MS) {
+        return res.status(400).json({ error: 'An invitation has just been sent to this person. Wait a minute to send it again.' });
+      }
     }
 
     const workosInstance = invitationService();
     let invited;
     try {
       invited = await invitePerson({
-        db: prisma, workos: workosInstance, email, firstName: firstName || '', lastName: lastName || '', role, appRoleId: roleId,
-        organizationId, workosOrgId, subOrganizationId: finalSubOrgId, invitedBy: currentUser?.id, workosUserId
+        db: prisma, workos: workosInstance, email, record: existingUser, firstName: firstName || '', lastName: lastName || '', role, appRoleId: roleId,
+        organizationId, workosOrgId, subOrganizationId: existingUser ? sub_organizationId : finalSubOrgId, invitedBy: currentUser?.id, workosUserId
       });
     } catch (error) {
-      // Somebody invited the same person at the same moment
+      // Somebody invited or changed the same person at the same moment
       if (isTaken(error, 'email')) return res.status(400).json({ error: NOT_POSSIBLE });
+      if (error?.code === 'P2025') return res.status(409).json({ error: 'This person was changed at the same moment. Try again.' });
       if (!(error instanceof InvitationNotSent)) throw error;
 
       console.error('WorkOS invitation error:', reasonOf(error.cause));

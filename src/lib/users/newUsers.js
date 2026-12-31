@@ -123,21 +123,39 @@ const isRefusal = (error) => error?.status >= 400 && error.status < 500;
 /** Whether only this person can't be invited: the address is taken, or the service refuses it */
 export const isAboutThisPerson = (error) => isTaken(error, 'email') || (error instanceof InvitationNotSent && [400, 409, 422].includes(error.cause?.status));
 
+/** Revokes the open invitations of an address to one organization. Throws when the service fails. */
+export async function revokeOpenInvitations(workos, { email, workosOrgId }) {
+  const { data } = await workos.userManagement.listInvitations({ email, organizationId: workosOrgId });
+  for (const { id } of data.filter(({ state }) => state === 'pending')) await workos.userManagement.revokeInvitation(id);
+}
+
 /**
  * Invites a person. Their record and app role come first and the email last, because an email can't
  * be unsent. All in one transaction: when the email isn't sent, nothing is kept, and an invitation
  * that was made all the same is revoked.
  * (Not with a delete afterwards: the shared client only marks a person as deleted, and the address
  * would stay taken.)
+ *
+ * With a `record`, of somebody who never signed in: a new invitation in place of the open one, to the
+ * address as it is stored. Only what is given changes in the record.
  * @throws {InvitationNotSent} Or the error of the database, before anything is sent
  */
-export async function invitePerson({ db, workos, email: givenEmail, firstName = '', lastName = '', role, appRoleId, organizationId, workosOrgId, subOrganizationId, invitedBy, workosUserId }) {
+export async function invitePerson({ db, workos, email: givenEmail, record, firstName = '', lastName = '', role, appRoleId, organizationId, workosOrgId, subOrganizationId, invitedBy, workosUserId }) {
   const info = { invitedBy, invitedAt: new Date().toISOString(), pendingRole: role, invitedToOrganizationId: organizationId };
-  const email = toAddress(givenEmail);
+  const email = record?.email ?? toAddress(givenEmail);
   const begun = Date.now(); // once, also when a taken username makes it start again
   let invitation;
+  const update = (tx) => tx.user.update({
+    // Only as it was read: they didn't sign in, and nobody else invited them or switched them off since
+    where: { id: record.id, updatedAt: record.updatedAt, AND: { workos_user_id: null } },
+    data: {
+      ...((firstName || lastName) && { firstName, lastName, name: `${firstName} ${lastName}`.trim() }),
+      ...(subOrganizationId && { sub_organizationId: subOrganizationId }),
+      info: { ...(record.info || {}), ...info },
+    },
+  });
   const invite = (username) => db.$transaction(async (tx) => {
-    const user = await tx.user.create({
+    const user = record ? await update(tx) : await tx.user.create({
       data: {
         email,
         username,
@@ -150,7 +168,17 @@ export async function invitePerson({ db, workos, email: givenEmail, firstName = 
         info,
       },
     });
-    if (appRoleId) await tx.user_role_assignments.create({ data: { userId: user.id, roleId: appRoleId, organizationId, assignedBy: workosUserId } });
+    if (appRoleId) {
+      const assignment = { roleId: appRoleId, assignedBy: workosUserId, isActive: true };
+      await tx.user_role_assignments.upsert({
+        where: { userId_organizationId: { userId: user.id, organizationId } },
+        create: { ...assignment, userId: user.id, organizationId },
+        update: assignment,
+      });
+    }
+
+    // Only now that the record is held: another attempt can't have sent one that is revoked here
+    if (record) await revokeOpenInvitations(workos, { email, workosOrgId }).catch((error) => { throw new InvitationNotSent(error); });
 
     // Another attempt for the same address or username was busy until now: too little time is left for this one
     if (Date.now() - begun > LIMITS.wait) throw new InvitationNotSent(Object.assign(new Error('An earlier attempt took too long'), { code: 'waited_too_long' }));
@@ -166,11 +194,11 @@ export async function invitePerson({ db, workos, email: givenEmail, firstName = 
       if (!isRefusal(error)) await takeBack(workos, { email, workosOrgId, workosUserId, since });
       throw new InvitationNotSent(error);
     }
-    await tx.user.update({ where: { id: user.id }, data: { info: { ...info, workos_invitation_id: invitation.id } } });
+    await tx.user.update({ where: { id: user.id }, data: { info: { ...user.info, workos_invitation_id: invitation.id } } });
     return { user, invitation };
   }, { timeout: LIMITS.transaction });
   try {
-    return await withFreeUsername(email, invite);
+    return record ? await invite() : await withFreeUsername(email, invite);
   } catch (error) {
     if (invitation) await takeBack(workos, { invitation });
     throw error;
