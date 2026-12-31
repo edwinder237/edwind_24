@@ -42,7 +42,7 @@ globalThis.fetch = async (request, options = {}) => {
 };
 useAsSharedClient(() => store);
 const { codeSentCookie } = await import('../../src/lib/signup/signupPass.js');
-const { callerOf, countOnce, EMAIL_LIMITS, LIMIT_ROWS_KEPT, LIMIT_ROWS_PER_RUN, LIMIT_WINDOW, LIMITS, mailboxOf, MOST_REMEMBERED } = await import('../../src/lib/signup/signupLimits.js');
+const { callerOf, countOnce, EMAIL_LIMITS, LIMIT_ROWS_KEPT, LIMIT_ROWS_PER_RUN, LIMIT_WINDOW, LIMITS, mailboxOf, MOST_REMEMBERED, TRIES_ROWS_KEPT, TRIES_WINDOW } = await import('../../src/lib/signup/signupLimits.js');
 const { LONGEST_WAIT, MOST_WAITING, TURNS_AT_ONCE } = await import('../../src/lib/signup/turns.js');
 const { onlyUsage } = await import('../../src/lib/usage/limitRows.js');
 
@@ -67,10 +67,11 @@ const emails = () => rows().filter(({ provider }) => provider === 'resend');
 const CODE = '123456';
 const from = (address) => ({ headers: { 'x-vercel-forwarded-for': address } });
 
-async function ask(path, email, { caller = '192.0.2.1', code = '000000', userId, headers = {} } = {}) {
+const NEWEST = 1e9; // the number of an email after all others
+async function ask(path, email, { caller = '192.0.2.1', code = '000000', emailId = NEWEST, userId, headers = {} } = {}) {
   const { default: route } = await import(`../../src/pages/api/${path}.js`);
   const res = makeRes();
-  const cookie = codeSentCookie({ email, code: CODE }).split(';')[0];
+  const cookie = codeSentCookie({ email, code: CODE, emailId }).split(';')[0];
   await route.POST({ method: 'POST', url: '/', query: {}, body: { email, code }, headers: { cookie, 'x-vercel-forwarded-for': caller, ...headers }, cookies: {}, auth: userId ? { userId } : null }, res);
   return res;
 }
@@ -88,7 +89,8 @@ for (const [what, path, most, status] of [
   ['codes tried by somebody who is signed in', 'onboarding/confirm-email', LIMITS.try, 400],
 ]) {
   const sent = (count) => (path === 'signup/code' ? count : 0);
-  test(`${what}: ${most.address} an hour for an address, whoever asks and however it is typed`, async (t) => {
+  const [span, inWords, seconds] = path === 'signup/code' ? [HOUR, 'an hour', '3600'] : [7.5 * HOUR, '8 hours', '28800'];
+  test(`${what}: ${most.address} for an address in ${span / HOUR} hours, whoever asks and however it is typed`, async (t) => {
     const other = (i) => [i % 2 ? 'sam@two.test' : ' Sam@Two.test ', { caller: `192.0.2.${i + 1}` }];
     assert.deepEqual(await several(most.address + 2, path, other), [...times(most.address, status), 429, 429]);
     assert.deepEqual(asked, times(sent(most.address), 'emails'), 'nothing is sent any more');
@@ -96,17 +98,24 @@ for (const [what, path, most, status] of [
     assert.equal((await ask(path, 'pat@two.test')).statusCode, status, 'another address');
 
     const refused = await ask(path, 'sam@two.test', { code: CODE });
-    assert.equal(refused.headers['Retry-After'], '3600');
-    assert.match(refused.body.error, /^Too many codes were (asked for|tried)\. Please try again in an hour\.$/);
-    t.mock.timers.tick(HOUR);
-    assert.equal((await ask(path, 'sam@two.test')).statusCode, status, 'an hour later');
+    assert.equal(refused.headers['Retry-After'], seconds);
+    assert.match(refused.body.error, new RegExp(`^Too many codes were (asked for|tried)\\. Please try again in ${inWords}\\.$`));
+    t.mock.timers.tick(span - 1);
+    assert.equal((await ask(path, 'sam@two.test')).statusCode, 429, 'just before');
+    t.mock.timers.tick(1 + 60 * 1000);
+    assert.equal((await ask(path, 'sam@two.test')).statusCode, status, 'after it');
   });
 
   test(`${what}: ${most.caller} an hour for a caller, whatever the address`, async () => {
     const same = (i) => [`person-${i}@two.test`];
-    assert.deepEqual(await several(most.caller + 1, path, same), [...times(most.caller, status), 429]);
+    assert.deepEqual(await several(most.caller, path, same), times(most.caller, status));
+    const first = await ask(path, 'one-more@two.test');
     assert.equal(asked.length, sent(most.caller));
     assert.equal((await ask(path, 'one-more@two.test', { caller: '192.0.2.2' })).statusCode, status, 'somebody else');
+    for (const refused of [first, await ask(path, 'one-more@two.test')]) { // the second one from memory
+      assert.deepEqual([refused.statusCode, refused.headers['Retry-After']], [429, '3600']);
+      assert.match(refused.body.error, /Please try again in an hour\.$/);
+    }
   });
 
   test(`${what}: when it can't be counted, nothing is sent or tried`, async () => {
@@ -249,12 +258,13 @@ test('somebody over a limit is refused from memory for a minute, so that they ta
     assert.equal(asks - before, 1, 'a minute later it is');
   }
   t.mock.timers.tick(HOUR);
-  assert.equal(await count('try', 'sam@two.test', '198.51.100.1'), 'counted', 'an hour later');
+  assert.equal(await count('try', 'kim@two.test', '198.51.100.1'), 'counted', 'an hour later');
+  assert.equal(await count('try', 'sam@two.test', '198.51.100.2'), 'limit', 'but not for the address');
 });
 
 test('only so many are remembered: the oldest one is looked up again', async () => {
   let questions = 0;
-  store.db.usage_logs.groupBy = async ({ where }) => { questions += 1; return [{ action: where.action.in[0], _count: { _all: 99 } }]; };
+  store.db.usage_logs.groupBy = async ({ where }) => { questions += 1; return [{ action: where.OR[0].action, _count: { _all: 99 } }]; };
   const one = (i) => count('try', `other-${i}@two.test`, '192.0.2.1');
   for (let i = 0; i <= MOST_REMEMBERED; i += 1) await one(i);
   assert.equal(questions, MOST_REMEMBERED + 1);
@@ -350,6 +360,39 @@ test('one mailbox counts as one, however its address is written; the code goes t
   assert.deepEqual(sentTo, ways.slice(0, 5).map((way) => way.toLowerCase()));
 });
 
+test('codes tried for an address: about 20 in a day, however they are spread', async (t) => {
+  let tried = 0;
+  for (let minute = 0; minute < 24 * 60; minute += 20) {
+    const { statusCode } = await ask('signup/confirm', 'sam@two.test', { caller: `198.51.100.${minute / 20}` });
+    if (statusCode === 400) tried += 1;
+    if (minute % 480 === 20) await cleanUpRoute();
+    t.mock.timers.tick(20 * 60 * 1000);
+  }
+  assert.ok(tried >= 20 && tried <= 28, `${tried} in a day`);
+});
+
+test('only the newest code for an address works, whichever browser asked for it', async () => {
+  const numberOf = async (email, caller) => { assert.equal((await ask('signup/code', email, { caller })).statusCode, 200); return emails().at(-1).id; };
+  const tried = async (emailId, { code = CODE, email = 'sam@two.test' } = {}) => { const { statusCode, body } = await ask('signup/confirm', email, { code, emailId }); return body.confirmed ?? [statusCode, body.reason]; };
+  const first = await numberOf('sam@two.test', '192.0.2.1');
+  await numberOf('pat@two.test', '192.0.2.2');
+  assert.equal(await tried(first), true, 'a code for somebody else changes nothing');
+  const second = await numberOf('Sam+1@two.test', '192.0.2.3');
+  const before = counts().length;
+  assert.deepEqual([await tried(first), await tried(first, { code: '000000' })], [[400, 'old'], [400, 'old']], 'the same mailbox, and right or wrong is not told');
+  assert.equal(counts().length, before + 4, 'they count as tries');
+  assert.equal(await tried(second, { email: 'Sam+1@two.test' }), true);
+  await numberOf('sam@two.test', '192.0.2.4');
+  assert.deepEqual(await tried(second, { email: 'Sam+1@two.test' }), [400, 'old'], 'the other way round too');
+  assert.deepEqual(await tried(null), [400, 'old'], 'a cookie without a number');
+  // One that was refused was not sent, so the one before it still works
+  store.tables.usage_logs = emails();
+  assert.deepEqual(await several(LIMITS.send.address, 'signup/code', (i) => ['kim@two.test', { caller: `192.0.2.${i}` }]), times(LIMITS.send.address, 200));
+  const last = emails().at(-1).id;
+  assert.equal((await ask('signup/code', 'kim@two.test', { caller: '192.0.2.99' })).statusCode, 429);
+  assert.equal(await tried(last, { email: 'kim@two.test' }), true);
+});
+
 test('a new code, or another cookie, gives no extra tries', async () => {
   assert.equal((await ask('signup/confirm', 'sam@two.test', { code: CODE })).statusCode, 200);
   assert.deepEqual(await several(LIMITS.try.address - 2, 'signup/confirm', (i) => ['sam@two.test', { caller: `192.0.2.${i}` }]), times(LIMITS.try.address - 2, 400));
@@ -383,7 +426,7 @@ test('everybody together: a number of emails an hour and a day, well above what 
   assert.deepEqual(await several(EMAIL_LIMITS.hour, 'signup/code', next), times(EMAIL_LIMITS.hour, 200));
   older(2);
   await cleanUpRoute();
-  assert.deepEqual([counts().length, emails().length], [0, 40], 'the emails stay counted when the rows about people are gone');
+  assert.deepEqual([counts().filter(({ action }) => action.startsWith('send')).length, emails().length], [0, 40], 'the emails stay counted when the rows about people are gone');
   assert.deepEqual(await several(11, 'signup/code', next), [...times(10, 200), 503], '50 in a day');
   assert.ok(logged.includes('The sign-up sent 10 emails in an hour and 50 in a day: no more for now'));
   older(20.5);
@@ -487,7 +530,7 @@ test('the caller: what the host says, and for IPv6 the customer', () => {
   }
 });
 
-const row = (age, provider = 'signup-limit') => ({ id: rows().length + 1, provider, action: 'send:address:x', createdAt: new Date(Date.now() - age) });
+const row = (age, provider = 'signup-limit', action = 'send:address:x') => ({ id: rows().length + 1, provider, action, createdAt: new Date(Date.now() - age) });
 async function cleanUpRoute(method = 'POST') {
   const { default: route } = await import('../../src/pages/api/signup/clean-up.js');
   const res = Object.assign(makeRes(), { end() { return this; } });
@@ -496,7 +539,7 @@ async function cleanUpRoute(method = 'POST') {
 }
 
 test('the clean-up deletes its own rows that no limit needs any more, and nothing else', async () => {
-  assert.ok(LIMIT_ROWS_KEPT > LIMIT_WINDOW, 'never one that still counts');
+  assert.ok(LIMIT_ROWS_KEPT > LIMIT_WINDOW && TRIES_ROWS_KEPT > TRIES_WINDOW, 'never one that still counts');
   for (const args of [[LIMIT_ROWS_KEPT + 1000], [LIMIT_ROWS_KEPT - 1000], [LIMIT_WINDOW], [0], [90 * 24 * HOUR, 'gemini'], [90 * 24 * HOUR, 'resend']]) rows().push(row(...args));
   const { statusCode, body } = await cleanUpRoute();
   assert.deepEqual([statusCode, body], [204, undefined], 'no answer');
@@ -507,6 +550,15 @@ test('the clean-up deletes its own rows that no limit needs any more, and nothin
   assert.equal(rows().length, 5);
   assert.equal(logged.length, 1, 'nothing due: nothing said');
   assert.equal(store.writes.filter(({ op }) => op === 'deleteMany').length, 2, 'one question to the database each time');
+});
+
+test('the clean-up leaves the tries of an address for as long as they count, and only those', async () => {
+  const kinds = ['try:address:x', 'try:caller:x', 'try:network:x', 'send:address:x', 'send:caller:x', 'send:network:x'];
+  const left = async (age) => { store.tables.usage_logs = []; for (const kind of kinds) rows().push(row(age, 'signup-limit', kind)); await cleanUpRoute(); return rows().map(({ action }) => action); };
+  assert.deepEqual(await left(LIMIT_ROWS_KEPT - 1000), kinds);
+  assert.deepEqual(await left(LIMIT_ROWS_KEPT + 1000), ['try:address:x']);
+  assert.deepEqual(await left(TRIES_ROWS_KEPT - 1000), ['try:address:x']);
+  assert.deepEqual(await left(TRIES_ROWS_KEPT + 1000), []);
 });
 
 test('the clean-up has a maximum, and one that fails says only that', async () => {
@@ -534,7 +586,7 @@ test('the host runs the clean-up every eight hours, and its file sets nothing el
   });
   const { default: route } = await import('../../src/pages/api/signup/clean-up.js');
   assert.equal(typeof route.POST, 'function', 'which is how it is called');
-  assert.ok(LIMIT_ROWS_KEPT + 2 * 8 * HOUR + 15 * 60 * 1000 < 24 * HOUR, 'within a day, also when one run is left out');
+  assert.ok(TRIES_ROWS_KEPT > LIMIT_ROWS_KEPT && TRIES_ROWS_KEPT + 2 * 8 * HOUR + 15 * 60 * 1000 < 24 * HOUR, 'within a day, also when one run is left out');
 });
 
 // Everything that reads usage_logs, and how it leaves the counts of the limits out

@@ -16,20 +16,29 @@ import { keyedFingerprint } from './keyedFingerprint.js';
 import { takeTurn } from './turns.js';
 
 const HOUR = 60 * 60 * 1000;
+const CLOCKS = 5 * 60 * 1000; // clocks that differ
 /** How far back the limits of an address, a caller and a network look, in milliseconds */
 export const LIMIT_WINDOW = HOUR;
-/** How long a row is kept: what the limits need, and a margin for clocks that differ */
-export const LIMIT_ROWS_KEPT = LIMIT_WINDOW + 5 * 60 * 1000;
+/**
+ * The same for the codes tried for one address, so that small portions don't add up to many in a day.
+ * Not a whole day: with the time until the next clean-up, its rows would then be kept for longer.
+ */
+export const TRIES_WINDOW = 7.5 * HOUR;
+/** How long a row is kept: what the limits need, and a margin */
+export const LIMIT_ROWS_KEPT = LIMIT_WINDOW + CLOCKS;
+export const TRIES_ROWS_KEPT = TRIES_WINDOW + CLOCKS;
+const TRIES = 'try:address:';
 /** The most rows that one clean-up deletes */
 export const LIMIT_ROWS_PER_RUN = 5000;
 
 /**
- * The most in an hour: codes sent, and codes tried. Thousands of people with one mobile provider can
- * share a larger network, so one of them who uses up a caller's limit leaves as much for the others.
+ * The most in an hour: codes sent, and codes tried. For the tries of an address in TRIES_WINDOW, which
+ * makes about 20 a day. Thousands of people with one mobile provider can share a larger network, so one
+ * of them who uses up a caller's limit leaves as much for the others.
  */
 export const LIMITS = {
   send: { address: 5, caller: 8, network: 16 },
-  try: { address: 10, caller: 40, network: 400 },
+  try: { address: 7, caller: 40, network: 400 },
 };
 /** The most emails for everybody together. The app's other emails need the rest of what is allowed. */
 export const EMAIL_LIMITS = { hour: 20, day: 50 };
@@ -75,13 +84,20 @@ export function callerOf(req) {
  */
 const networkOf = (caller) => (caller.endsWith('::/64') ? `${caller.split(':').slice(0, 3).join(':')}::/48` : null);
 
-/** What is counted for one request. Nobody can get back from a fingerprint to the address without the key */
+/** How something is counted. Nobody can get back from the fingerprint to the address without the key */
+const actionFor = (what, by, value) => `${what}:${by}:${keyedFingerprint('limits', `${what}:${by}:${value}`)}`;
+const windowOf = (action) => (action.startsWith(TRIES) ? TRIES_WINDOW : LIMIT_WINDOW);
+
+/** What is counted for one request */
 function rowsFor(what, { email, req }) {
   const caller = callerOf(req);
   return Object.entries({ address: mailboxOf(email), caller, network: networkOf(caller) })
     .filter(([, value]) => value)
-    .map(([by, value]) => ({ action: `${what}:${by}:${keyedFingerprint('limits', `${what}:${by}:${value}`)}`, most: LIMITS[what][by] }));
+    .map(([by, value]) => ({ action: actionFor(what, by, value), most: LIMITS[what][by] }));
 }
+
+/** The answer when these are full: after how many hours at the latest there is room again */
+const refusedFor = (actions) => ({ refused: 'limit', hours: Math.ceil(Math.max(...actions.map(windowOf)) / HOUR) });
 
 // Who was over a limit a moment ago: refused without a turn and without a question to the database,
 // so that they don't keep others waiting. The database has the last word again after a minute.
@@ -118,10 +134,12 @@ async function isAllSent(db, now) {
  *
  * @param {Object} db - Prisma client
  * @param {'send'|'try'} what
- * @param {{ email: string, req: Object }} whose
- * @returns {Promise<{ emailId?: number }|{ refused: 'limit'|'full'|'wait'|'unavailable' }>} `emailId`:
- *   the record of the email that may be sent now. 'full': the limit for everybody together; 'wait':
- *   others are being counted. When it can't be counted, nothing may be sent or tried.
+ * @param {{ email: string, req: Object, emailId?: number }} whose - `emailId`: which email the code that
+ *   is tried came with
+ * @returns {Promise<{ emailId?: number, isOld?: boolean }|{ refused: 'limit'|'full'|'wait'|'unavailable', hours?: number }>}
+ *   `emailId`: the record of the email that may be sent now. `isOld`: a newer code was asked for since.
+ *   'full': the limit for everybody together; 'wait': others are being counted. When it can't be
+ *   counted, nothing may be sent or tried.
  */
 export async function countOnce(db, what, whose, now = new Date()) {
   let endTurn;
@@ -130,7 +148,7 @@ export async function countOnce(db, what, whose, now = new Date()) {
     const actions = rows.map(({ action }) => action);
     const together = what === 'send' ? [EVERYBODY] : [];
     const isOver = (action) => over.get(action) > now.getTime();
-    if (actions.some(isOver)) return { refused: 'limit' };
+    if (actions.some(isOver)) return refusedFor(actions.filter(isOver));
     if (together.some(isOver)) return { refused: 'full' };
     endTurn = await takeTurn(actions, together);
     if (!endTurn) return { refused: 'wait' };
@@ -140,18 +158,22 @@ export async function countOnce(db, what, whose, now = new Date()) {
       if (!free) return { refused: 'wait' };
       const counts = await tx.usage_logs.groupBy({
         by: ['action'],
-        where: { provider: LIMIT_PROVIDER, action: { in: actions }, createdAt: { gt: new Date(now.getTime() - LIMIT_WINDOW) } },
+        where: { provider: LIMIT_PROVIDER, OR: actions.map((action) => ({ action, createdAt: { gt: new Date(now.getTime() - windowOf(action)) } })) },
         _count: { _all: true },
       });
-      const full = rows.filter(({ action, most }) => counts.some((one) => one.action === action && one._count._all >= most));
-      for (const { action } of full) remember(action, now);
-      if (full.length > 0) return { refused: 'limit' };
+      const full = rows.filter(({ action, most }) => counts.some((one) => one.action === action && one._count._all >= most)).map(({ action }) => action);
+      for (const action of full) remember(action, now);
+      if (full.length > 0) return refusedFor(full);
       if (what === 'send' && await isAllSent(tx, now)) {
         remember(EVERYBODY, now);
         return { refused: 'full' };
       }
       await tx.usage_logs.createMany({ data: actions.map((action) => ({ provider: LIMIT_PROVIDER, action, createdAt: now })) });
-      if (what !== 'send') return {};
+      if (what === 'try') {
+        // Asked for after that email, for the same mailbox. Its rows were written one after the other
+        const newer = { provider: LIMIT_PROVIDER, action: actionFor('send', 'address', mailboxOf(whose.email)), id: { gt: whose.emailId ?? 0 } };
+        return { isOld: await tx.usage_logs.count({ where: newer }) > 0 };
+      }
       const { id } = await tx.usage_logs.create({ data: { ...SIGNUP_EMAIL, inputSize: 1, estimatedCostUsd: COST_PER_EMAIL_USD, createdAt: now }, select: { id: true } });
       return { emailId: id };
     }, { maxWait: 1000, timeout: 5000 });
@@ -170,7 +192,11 @@ export async function countOnce(db, what, whose, now = new Date()) {
 export async function cleanUpLimits(db, now = new Date()) {
   try {
     const { count } = await db.usage_logs.deleteMany({
-      where: { provider: LIMIT_PROVIDER, createdAt: { lt: new Date(now.getTime() - LIMIT_ROWS_KEPT) } },
+      where: {
+        provider: LIMIT_PROVIDER,
+        createdAt: { lt: new Date(now.getTime() - LIMIT_ROWS_KEPT) },
+        OR: [{ NOT: { action: { startsWith: TRIES } } }, { createdAt: { lt: new Date(now.getTime() - TRIES_ROWS_KEPT) } }],
+      },
       limit: LIMIT_ROWS_PER_RUN,
     });
     if (count > 0) console.log(`Sign-up limits: ${count} old rows deleted`);

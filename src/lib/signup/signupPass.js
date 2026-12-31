@@ -28,9 +28,9 @@ export const makeCode = () => String(randomInt(1_000_000)).padStart(6, '0');
 /** The fingerprint of a code, good only for this address and until this moment */
 const sealOf = (code, { address, until }) => keyedFingerprint('code', `${address}|${until}|${code}`);
 
-/** For the browser that asked for a code */
-export function codeSentCookie({ email, code }, now = Date.now()) {
-  const pass = { use: USE, address: hash(toAddress(email)), until: now + CODE_SECONDS * 1000 };
+/** For the browser that asked for a code. `emailId` says with which email it was sent (signupLimits.js) */
+export function codeSentCookie({ email, code, emailId }, now = Date.now()) {
+  const pass = { use: USE, address: hash(toAddress(email)), until: now + CODE_SECONDS * 1000, emailId };
   return cookie(encrypt({ ...pass, seal: sealOf(code, pass) }), CODE_SECONDS);
 }
 
