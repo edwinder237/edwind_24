@@ -49,6 +49,7 @@ import {
 import Layout from 'layout';
 import axios from 'utils/axios';
 import useUser from 'hooks/useUser';
+import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
 
 const headerlogo = '/assets/images/logos/edwind-color-logo.png';
 
@@ -96,6 +97,13 @@ const FALLBACK_PLANS = [
   }
 ];
 
+// The steps, in order
+const STEP = { ACCOUNT: 0, CODE: 1, PLAN: 2, ABOUT: 3, INVITE: 4 };
+
+// While sign-ups are paused, a platform admin can still try one with another address.
+// The server checks it too.
+const canTry = (user) => NEW_SIGNUPS_PAUSED && user?.isPlatformAdmin === true;
+
 // ==============================|| SIGN-UP PAGE ||============================== //
 
 const SignupForm = () => {
@@ -104,7 +112,7 @@ const SignupForm = () => {
 
   // Redirect authenticated users away from signup
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || canTry(user)) return;
     if (isAuthenticated) {
       if (user?.subscription?.requiresCheckout) {
         router.replace('/checkout-required');
@@ -115,7 +123,9 @@ const SignupForm = () => {
   }, [authLoading, isAuthenticated, user, router]);
 
   const [plans, setPlans] = useState(FALLBACK_PLANS);
-  const [activeStep, setActiveStep] = useState(0);
+  const [activeStep, setActiveStep] = useState(STEP.ACCOUNT);
+  const [confirmedEmail, setConfirmedEmail] = useState('');
+  const [stepAfterCode, setStepAfterCode] = useState(STEP.PLAN);
   const [loading, setLoading] = useState(false);
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [error, setError] = useState('');
@@ -150,10 +160,8 @@ const SignupForm = () => {
 
   // Dynamic steps based on selected plan
   const getSteps = () => {
-    if (!formData.selectedPlan) return ['Create Account', 'Choose Plan', 'About You'];
-    return formData.selectedPlan === 'professional'
-      ? ['Create Account', 'Choose Plan', 'About You', 'Invite Team']
-      : ['Create Account', 'Choose Plan', 'About You'];
+    const always = ['Create Account', 'Confirm Email', 'Choose Plan', 'About You'];
+    return formData.selectedPlan === 'professional' ? [...always, 'Invite Team'] : always;
   };
   const steps = getSteps();
 
@@ -168,12 +176,32 @@ const SignupForm = () => {
   const handlePlanSelect = (planId) => {
     setFormData(prev => ({ ...prev, selectedPlan: planId }));
     setError('');
-    setActiveStep(2);
+    setActiveStep(STEP.ABOUT);
+  };
+
+  // Emails a code and shows the step for it; `after` is the step that follows
+  const askForCode = async (after) => {
+    setLoading(true);
+    setError('');
+    try {
+      await sendCode(formData.email.trim());
+      setStepAfterCode(after);
+      setActiveStep(STEP.CODE);
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirmed = () => {
+    setConfirmedEmail(formData.email.trim());
+    setActiveStep(stepAfterCode);
   };
 
   const handleNext = () => {
-    // Step 0: Account info validation
-    if (activeStep === 0) {
+    // Account info validation
+    if (activeStep === STEP.ACCOUNT) {
       if (!formData.firstName.trim()) {
         setError('First name is required');
         return;
@@ -202,10 +230,17 @@ const SignupForm = () => {
       if (!formData.contactEmail) {
         setFormData(prev => ({ ...prev, contactEmail: prev.email }));
       }
+      if (formData.email.trim() !== confirmedEmail) {
+        askForCode(STEP.PLAN);
+        return;
+      }
+      setError('');
+      setActiveStep(STEP.PLAN);
+      return;
     }
 
-    // Step 2: About You validation
-    if (activeStep === 2) {
+    // About You validation
+    if (activeStep === STEP.ABOUT) {
       const orgName = formData.isIndividual
         ? `${formData.firstName} ${formData.lastName}`.trim()
         : formData.organizationName.trim();
@@ -296,17 +331,20 @@ const SignupForm = () => {
         setError(response.data.error || 'Failed to create account');
       }
     } catch (err) {
-      console.error('Sign-up error:', err);
       setCreatingAccount(false);
-      const errorMsg = err.error || err.response?.data?.error || err.message || 'Failed to create account. Please try again.';
+      // It took longer than the confirmation lasts: a new code, then on from this step
+      if (err?.code === 'EMAIL_NOT_CONFIRMED') {
+        setConfirmedEmail('');
+        askForCode(activeStep);
+        return;
+      }
+      const errorMsg = messageOf(err, 'We couldn\'t finish your sign-up. Please try again.');
       setError(errorMsg);
 
       // Navigate back to the relevant step so the user can fix the issue
       const lower = errorMsg.toLowerCase();
-      if (lower.includes('password')) {
-        setActiveStep(0);
-      } else if (lower.includes('email') || lower.includes('account')) {
-        setActiveStep(0);
+      if (lower.includes('password') || lower.includes('email') || lower.includes('account')) {
+        setActiveStep(STEP.ACCOUNT);
       }
     }
   };
@@ -827,20 +865,30 @@ const SignupForm = () => {
   );
 
   const renderStepContent = () => {
-    if (activeStep === 0) return renderAccountInfo();
-    if (activeStep === 1) return renderPlanSelection();
-    if (activeStep === 2) return renderOrganizationSetup();
-    if (formData.selectedPlan === 'professional' && activeStep === 3) return renderTeamInvites();
+    if (activeStep === STEP.ACCOUNT) return renderAccountInfo();
+    if (activeStep === STEP.CODE) {
+      return (
+        <EmailCodeStep
+          email={formData.email.trim()}
+          confirmPath="/api/signup/confirm"
+          onConfirmed={handleConfirmed}
+          onChangeAddress={() => setActiveStep(STEP.ACCOUNT)}
+        />
+      );
+    }
+    if (activeStep === STEP.PLAN) return renderPlanSelection();
+    if (activeStep === STEP.ABOUT) return renderOrganizationSetup();
+    if (formData.selectedPlan === 'professional' && activeStep === STEP.INVITE) return renderTeamInvites();
     return null;
   };
 
   // Determine if we're on the last step before submit
   const isLastStep = formData.selectedPlan === 'professional'
-    ? activeStep === 3
-    : activeStep === 2;
+    ? activeStep === STEP.INVITE
+    : activeStep === STEP.ABOUT;
 
   // Use wider container for plan selection step
-  const containerMaxWidth = activeStep === 1 ? 'md' : 'sm';
+  const containerMaxWidth = activeStep === STEP.PLAN ? 'md' : 'sm';
 
   return (
     <>
@@ -886,7 +934,7 @@ const SignupForm = () => {
       >
         <Container maxWidth={containerMaxWidth}>
           {/* Step indicator */}
-          {activeStep > 0 && (
+          {activeStep > STEP.ACCOUNT && (
             <Box sx={{ display: 'flex', justifyContent: 'center', mb: 3 }}>
               {steps.map((label, index) => (
                 <Box
@@ -933,7 +981,7 @@ const SignupForm = () => {
           <Card sx={{ borderRadius: 3, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
             <CardContent sx={{ p: { xs: 3, md: 4 } }}>
               {/* Header — only on first step */}
-              {activeStep === 0 && (
+              {activeStep === STEP.ACCOUNT && (
                 <>
                   <Typography variant="h4" textAlign="center" sx={{ fontWeight: 700, mb: 0.5 }}>
                     Get Started with EDBAHN
@@ -957,12 +1005,13 @@ const SignupForm = () => {
               </Box>
 
               {/* Navigation Buttons */}
-              {activeStep === 0 && (
+              {activeStep === STEP.ACCOUNT && (
                 <Box sx={{ display: 'flex', justifyContent: 'center' }}>
                   <Button
                     variant="contained"
                     size="large"
                     onClick={handleNext}
+                    disabled={loading}
                     sx={{
                       px: 6,
                       py: 1.2,
@@ -971,12 +1020,12 @@ const SignupForm = () => {
                       '&:hover': { backgroundColor: '#1565c0' }
                     }}
                   >
-                    Continue
+                    {loading ? <CircularProgress size={24} color="inherit" /> : 'Continue'}
                   </Button>
                 </Box>
               )}
 
-              {activeStep > 1 && (
+              {activeStep > STEP.PLAN && (
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <Button onClick={handleBack} variant="outlined" size="large">
                     Back
@@ -984,7 +1033,7 @@ const SignupForm = () => {
 
                   <Box sx={{ display: 'flex', gap: 1 }}>
                     {/* Skip button for invite step */}
-                    {formData.selectedPlan === 'professional' && activeStep === 3 && (
+                    {formData.selectedPlan === 'professional' && activeStep === STEP.INVITE && (
                       <Button
                         variant="text"
                         onClick={handleSkipInvites}
@@ -1042,7 +1091,10 @@ const SignupPausedNotice = () => (
   </Container>
 );
 
-const SignupPage = () => (NEW_SIGNUPS_PAUSED ? <SignupPausedNotice /> : <SignupForm />);
+const SignupPage = () => {
+  const { user } = useUser();
+  return NEW_SIGNUPS_PAUSED && !canTry(user) ? <SignupPausedNotice /> : <SignupForm />;
+};
 
 SignupPage.getLayout = function getLayout(page) {
   return <Layout variant="landing">{page}</Layout>;

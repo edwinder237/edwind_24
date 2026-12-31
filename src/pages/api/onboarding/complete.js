@@ -1,27 +1,20 @@
-import { WorkOS } from '@workos-inc/node';
 import { parse, serialize } from 'cookie';
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
+import { answerPaused, NEW_SIGNUPS_PAUSED } from '../../../lib/signup/signupPause.js';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
-import { invitationService } from '../../../lib/users/newUsers.js';
+import { signInService } from '../../../lib/signup/emailCode.js';
+import { invitationService, reasonOf } from '../../../lib/users/newUsers.js';
 import { createStartingSubscription, sendTeamInvitationsOnce } from '../../../lib/onboarding/onboardingFinish.js';
 import {
   findOwnOnboardingOrganization,
   checkCanOnboard,
   checkProviderMemberships,
-  completeOnboarding
+  completeOnboarding,
+  ProviderUnavailableError
 } from '../../../lib/onboarding/onboardingFlow.js';
-
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
 
 export default createHandler({
   scope: 'auth',
@@ -60,12 +53,18 @@ export default createHandler({
     await checkCanOnboard(prisma, user, own);
 
     // While paused, this route creates nothing, for anyone
-    if (NEW_SIGNUPS_PAUSED) {
-      res.setHeader('Retry-After', '3600');
-      return res.status(503).json({ success: false, paused: true, error: SIGNUPS_PAUSED_MESSAGE });
+    if (NEW_SIGNUPS_PAUSED) return answerPaused(res);
+
+    // An organisation only for a proven address, as at a sign-up. The sign-in service knows
+    const workosInstance = signInService();
+    const account = await workosInstance.userManagement.getUser(workosUserId).catch((error) => {
+      console.error('WorkOS getUser error:', reasonOf(error));
+      throw new ProviderUnavailableError();
+    });
+    if (account.emailVerified !== true) {
+      return res.status(403).json({ code: 'EMAIL_NOT_CONFIRMED', error: 'Please confirm your email address first.' });
     }
 
-    const workosInstance = getWorkOS();
     await checkProviderMemberships(workosInstance, workosUserId, own);
 
     // One onboarding at a time; a retry finishes the same organisation
@@ -83,7 +82,7 @@ export default createHandler({
       // One subscription per organisation, also on a retry
       await createStartingSubscription(prisma, { organizationId: organization.id, planId, userId: user.id });
     } catch (subscriptionError) {
-      console.error('Subscription creation error:', subscriptionError?.message);
+      console.error('Subscription creation error:', reasonOf(subscriptionError));
     }
 
     let checkoutUrl = null;
@@ -103,7 +102,7 @@ export default createHandler({
         checkoutUrl = session.url;
       }
     } catch (stripeError) {
-      console.error('Stripe checkout creation error:', stripeError.message);
+      console.error('Stripe checkout creation error:', reasonOf(stripeError));
     }
 
     // Team invitations, sent once per organisation
@@ -119,7 +118,7 @@ export default createHandler({
         teamInvites
       });
     } catch (inviteError) {
-      console.error('Team invitations error:', inviteError?.message);
+      console.error('Team invitations error:', reasonOf(inviteError));
     }
 
     const ORG_COOKIE_NAME = 'edwind_current_org';

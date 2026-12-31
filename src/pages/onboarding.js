@@ -51,6 +51,7 @@ import { ViewTimeline } from '@mui/icons-material';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import axios from 'utils/axios';
+import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
 
 const headerlogo = '/assets/images/logos/edwind-color-logo.png';
 
@@ -111,6 +112,7 @@ const OnboardingPage = () => {
   const [error, setError] = useState('');
   const [showWelcome, setShowWelcome] = useState(false);
   const [redirectingToPayment, setRedirectingToPayment] = useState(false);
+  const [confirmingEmail, setConfirmingEmail] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -290,8 +292,17 @@ const OnboardingPage = () => {
         setError(response.data.error || 'Failed to complete onboarding');
       }
     } catch (err) {
-      console.error('Onboarding error:', err);
-      setError(err.response?.data?.error || 'Failed to complete onboarding. Please try again.');
+      // Their address was never verified: a code first, then on from here
+      if (err?.code === 'EMAIL_NOT_CONFIRMED') {
+        try {
+          await sendCode(user.email);
+          setConfirmingEmail(true);
+        } catch (sendError) {
+          setError(messageOf(sendError));
+        }
+        return;
+      }
+      setError(messageOf(err, 'Failed to complete onboarding. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -862,6 +873,18 @@ const OnboardingPage = () => {
   );
 
   const renderStepContent = () => {
+    if (confirmingEmail) {
+      return (
+        <EmailCodeStep
+          email={user.email}
+          confirmPath="/api/onboarding/confirm-email"
+          onConfirmed={() => {
+            setConfirmingEmail(false);
+            handleSubmit();
+          }}
+        />
+      );
+    }
     if (activeStep === 0) return renderPlanSelection();
     if (activeStep === 1) return renderOrganizationSetup();
     // For professional plan, step 2 is invite, step 3 doesn't exist (submit happens on invite)
@@ -923,7 +946,7 @@ const OnboardingPage = () => {
             </Box>
 
             {/* Navigation Buttons — only show after plan selection and not on plan selection step */}
-            {activeStep > 0 && (
+            {activeStep > 0 && !confirmingEmail && (
               <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
                 <Button
                   onClick={handleBack}

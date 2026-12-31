@@ -12,10 +12,8 @@ import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
-// Sign-ups are paused for now; the sign-up route is tried here as when they are open
 register(`data:text/javascript,${encodeURIComponent(`export const load = async (url, context, next) => {
   const loaded = await next(url, context);
-  if (url.endsWith('/signupPause.js')) return { ...loaded, source: String(loaded.source).replace('NEW_SIGNUPS_PAUSED = true', 'NEW_SIGNUPS_PAUSED = false') };
   // Of the sign-in callback only what runs on the server, not its screen
   if (url.endsWith('/pages/callback.js')) return { ...loaded, source: String(loaded.source).replace(/^import .* from '(react|@mui.material)';$/gm, '').replace(/const CallbackPage = [^]*?(?=export async function)/, 'const CallbackPage = null;') };
   return loaded;
@@ -285,25 +283,6 @@ test('an invitation of this organization that is still open is named', async () 
   assert.equal((await post('admin/users/invite', { ...INVITE, email: 'new@example.test' })).body.error, NOT_POSSIBLE);
 });
 
-const SIGN_UP = { firstName: 'Sam', lastName: 'S', email: 'sam@two.test', password: 'A-made-up-1-password', organizationName: 'New', selectedPlan: 'essential', teamInvites: [{ email: 'sam@three.test', role: 'member' }, { email: 'foreign-user@example.test' }] };
-
-test('a sign-up: a taken username, and a team invitation only for a person without an account', async () => {
-  users()[0].username = 'sam';
-  const { status, body } = await post('signup/complete', SIGN_UP);
-  assert.equal(status, 200, JSON.stringify(body));
-  assert.match(named('sam@two.test').username, /^sam-/);
-  assert.match(named('sam@three.test').username, /^sam-/);
-  assert.deepEqual(mails().map(([, , { email }]) => email), ['sam@three.test']);
-});
-
-test('a sign-up whose record is refused takes the new account away again', async () => {
-  refuseRecords('P1001');
-  const { status } = await post('signup/complete', SIGN_UP);
-  assert.equal(status, 500);
-  assert.ok(sent.some(([method, path]) => method === 'DELETE' && path === '/user_management/users/new-workos-user'));
-  assert.ok(!sent.some(([, path]) => path === '/organizations'));
-});
-
 // The sign-in callback, as the browser comes back from the sign-in service
 const { getServerSideProps } = await import('../../src/pages/callback.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
@@ -381,12 +360,11 @@ test('a new address is stored in small letters, and so is the invitation sent', 
   assert.deepEqual(mails().map(([, , body]) => body.email), ['sam@two.test']);
 });
 
-test('somebody who has a record in other capitals is not invited and does not sign up again', async () => {
+test('somebody who has a record in other capitals is not invited again', async () => {
   stored('Sam@Two.test', { sub_organizationId: 1001, workos_user_id: 'w-1' });
   const { status, body } = await post('admin/users/invite', { ...INVITE, email: 'sam@two.test' });
   assert.deepEqual([status, body.error], [400, 'A user with this email already exists']);
   assert.equal(await inviteTeam({ ...invitation({ workos: invitationService() }), teamInvites: [{ email: 'SAM@two.test' }] }), 0);
-  assert.equal((await post('signup/complete', SIGN_UP)).status, 409);
   const errorFor = async (email) => (await post('admin/users/invite', { ...INVITE, email })).body.error;
   stored('Foreign@Two.test', { sub_organizationId: 1001 + SHIFT });
   assert.equal(await errorFor('foreign@two.test'), NOT_POSSIBLE, 'of another customer');
@@ -704,12 +682,6 @@ test('a log names a status or a code, never the address in a message', async () 
   store.db.user.update = async () => { throw Object.assign(new Error('sam@two.test is refused'), { code: 'P1001' }); };
   assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED);
   assert.deepEqual(logged(), ['Database sync error: P1001']);
-
-  console.error.mock.resetCalls();
-  answer = (method, path) => (method === 'POST' && path === '/user_management/users' ? refusal : undefined);
-  await post('signup/complete', { ...SIGN_UP, email: 'pat@two.test' });
-  assert.match(logged().join(), /^WorkOS createUser error: 422 email_refused/);
-  assert.doesNotMatch(logged().join(), /@/);
 });
 
 test('refreshing the own details keeps the address, or stores a new one in small letters', async () => {

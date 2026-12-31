@@ -1,0 +1,67 @@
+/**
+ * The step in which somebody types in the code from their email, the same at a sign-up and for a
+ * person who is signed in with an address that was never verified.
+ */
+import prisma from '../prisma.js';
+import { reasonOf } from '../users/newUsers.js';
+import { isPlatformAdmin } from '../auth/platformAdmins.js';
+import { getVerifiedUserId } from '../auth/sessionIdentity.js';
+import { acceptCode, signInService, toCode } from './emailCode.js';
+import { NEW_SIGNUPS_PAUSED } from './signupPause.js';
+import { readSignupPass } from './signupPass.js';
+
+const REFUSED = {
+  wrong: [400, 'This isn\'t the right code. Please check the newest email and try again.'],
+  old: [400, 'This code is too old. Please ask for a new one.'],
+  locked: [400, 'Too many tries with this code. Please ask for a new one.'],
+  wait: [429, 'Too many tries in a short time. Please wait a minute, then try again.'],
+  unavailable: [503, 'We can\'t check the code right now. Please try again in a moment.'],
+  account: [409, 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.'],
+};
+
+/**
+ * A route of the sign-up. When something fails that it didn't expect, only a code goes into the log:
+ * the text of a database error can hold a name or an address.
+ */
+export const signupStep = (step) => async (req, res) => {
+  try {
+    return await step(req, res);
+  } catch (error) {
+    console.error('A step of the sign-up failed:', reasonOf(error));
+    return res.status(500).json({ error: 'Something went wrong. Please try again in a moment.' });
+  }
+};
+
+/** The email address in a request, or an empty text */
+export const addressIn = (req) => (typeof req.body?.email === 'string' ? req.body.email.trim() : '');
+
+/**
+ * Checks the code in a request, only for the address this browser had a code sent to. Otherwise the
+ * answers about a code from earlier would tell who has an account.
+ * @returns {Promise<{ user: Object, sessionId: string|null }|{ refused: string }>}
+ */
+export async function checkCode(req) {
+  const code = toCode(req.body?.code);
+  const email = addressIn(req);
+  if (!code) return { refused: 'wrong' };
+  if (!readSignupPass(req, email)) return { refused: 'old' };
+  return acceptCode(signInService(), { email, code });
+}
+
+export function refuseCode(res, reason) {
+  const [status, error] = REFUSED[reason];
+  if (status === 429) res.setHeader('Retry-After', '60');
+  return res.status(status).json({ error, reason });
+}
+
+/**
+ * Whether sign-ups are paused for this request. A platform admin who is signed in can try one, with
+ * another address of their own. Everybody else waits.
+ */
+export async function isPausedFor(req) {
+  if (!NEW_SIGNUPS_PAUSED) return false;
+  const userId = getVerifiedUserId(req);
+  if (!isPlatformAdmin(userId)) return true;
+  const account = await prisma.user.findUnique({ where: { workos_user_id: userId }, select: { isActive: true } });
+  return account?.isActive !== true;
+}

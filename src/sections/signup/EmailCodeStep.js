@@ -1,0 +1,136 @@
+import PropTypes from 'prop-types';
+import { useEffect, useRef, useState } from 'react';
+
+// material-ui
+import { Alert, Box, Button, CircularProgress, InputAdornment, TextField, Typography } from '@mui/material';
+
+// icons
+import { MailOutlined } from '@ant-design/icons';
+
+// project import
+import axios from 'utils/axios';
+
+/** Has a code emailed. The first one is sent by the page, before it shows the step */
+export const sendCode = (email) => axios.post('/api/signup/code', { email });
+
+/** What the server said went wrong, in plain words */
+export const messageOf = (error, otherwise = 'Something went wrong. Please check your connection and try again.') =>
+  (typeof error?.error === 'string' ? error.error : otherwise);
+
+// ==============================|| SIGN-UP - CODE FROM THE EMAIL ||============================== //
+
+const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(null);
+  const step = useRef(null);
+
+  // The page can be scrolled down from the step before
+  useEffect(() => {
+    step.current?.scrollIntoView({ block: 'center' });
+  }, []);
+
+  // Runs one request at a time, and shows what went wrong
+  const run = async (request) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await request();
+    } catch (error) {
+      setMessage({ severity: 'error', text: messageOf(error), hasAccount: error?.reason === 'account' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirm = (event) => {
+    event.preventDefault();
+    if (busy) return;
+    if (code.length !== 6) {
+      setMessage({ severity: 'error', text: 'Please type in the 6 numbers from the email.' });
+      return;
+    }
+    run(async () => {
+      await axios.post(confirmPath, { email, code });
+      onConfirmed();
+    });
+  };
+
+  const handleNewCode = () => run(async () => {
+    await sendCode(email);
+    setCode('');
+    setMessage({ severity: 'success', text: 'We sent a new code. The older one no longer works.' });
+  });
+
+  return (
+    <Box component="form" ref={step} onSubmit={handleConfirm} noValidate sx={{ textAlign: 'center' }}>
+      <Typography variant="h5" gutterBottom>
+        Confirm Your Email
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
+        We sent a 6-digit code to <strong>{email}</strong>. It works for 10 minutes. Can&apos;t find it? Look in your spam folder.
+      </Typography>
+
+      {message && (
+        <Alert severity={message.severity} sx={{ mb: 3, textAlign: 'left' }}>
+          {message.text}
+        </Alert>
+      )}
+
+      <TextField
+        fullWidth
+        required
+        autoFocus
+        label="Code"
+        value={code}
+        // Also takes a code that was pasted with spaces
+        onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+        placeholder="123456"
+        inputProps={{ inputMode: 'numeric', autoComplete: 'one-time-code' }}
+        InputProps={{
+          startAdornment: (
+            <InputAdornment position="start">
+              <MailOutlined />
+            </InputAdornment>
+          )
+        }}
+        sx={{ mb: 3 }}
+      />
+
+      <Button
+        type="submit"
+        variant="contained"
+        size="large"
+        disabled={busy}
+        sx={{ px: 6, py: 1.2, fontSize: '1rem', backgroundColor: '#1976d2', '&:hover': { backgroundColor: '#1565c0' } }}
+      >
+        {busy ? <CircularProgress size={24} color="inherit" /> : 'Confirm'}
+      </Button>
+
+      <Box sx={{ mt: 2, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1 }}>
+        <Button variant="text" onClick={handleNewCode} disabled={busy}>
+          Send a new code
+        </Button>
+        {onChangeAddress && (
+          <Button variant="text" onClick={onChangeAddress} disabled={busy}>
+            Change address
+          </Button>
+        )}
+        {message?.hasAccount && (
+          <Button variant="text" href="/api/auth/login">
+            Sign in
+          </Button>
+        )}
+      </Box>
+    </Box>
+  );
+};
+
+EmailCodeStep.propTypes = {
+  email: PropTypes.string.isRequired,
+  confirmPath: PropTypes.string.isRequired,
+  onConfirmed: PropTypes.func.isRequired,
+  onChangeAddress: PropTypes.func
+};
+
+export default EmailCodeStep;
