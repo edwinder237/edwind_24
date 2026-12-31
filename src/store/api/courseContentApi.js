@@ -68,23 +68,27 @@ export const courseContentApi = courseApi.enhanceEndpoints({ addTagTypes: ['Cour
 const NO_MODULES = [];
 
 /**
- * A course's modules, asked again each time the course page opens, as before: loading until the first
- * answer since it opened is there (none is needed while the page doesn't know its course yet), and not again
+ * A course's modules, asked again each time the course page opens or shows another course: loading until
+ * the first answer since then is there (none is needed while the page doesn't know its course yet).
+ * `currentData`, not `data`: when the page goes from one course to another (the search, for example, keeps
+ * the page open), `data` is still the first course's until the second one's answer is there, and stays it
+ * when that answer fails. The modules shown are always the course's of the address, or none.
  */
 export const useCourseModulesOnOpen = (courseId) => {
-  const [openedAt] = useState(() => Date.now());
-  const [answered, setAnswered] = useState(false);
-  const { data = NO_MODULES, fulfilledTimeStamp = 0, isError, isFetching } = courseContentApi.useGetCourseModulesQuery(
+  const [asked, setAsked] = useState(() => ({ courseId, at: Date.now() }));
+  if (asked.courseId !== courseId) setAsked({ courseId, at: Date.now() }); // another course: wait for its answer again
+  const [answeredFor, setAnsweredFor] = useState(null);
+  const { currentData = NO_MODULES, fulfilledTimeStamp = 0, isError, isFetching } = courseContentApi.useGetCourseModulesQuery(
     Number(courseId), { skip: !courseId, refetchOnMountOrArgChange: true }
   );
-  const done = !courseId || fulfilledTimeStamp >= openedAt || (isError && !isFetching);
-  useEffect(() => { if (done) setAnswered(true); }, [done]);
-  return { modules: data, loading: !(answered || done) };
+  const done = asked.courseId === courseId && (!courseId || fulfilledTimeStamp >= asked.at || (isError && !isFetching));
+  useEffect(() => { if (done) setAnsweredFor(courseId); }, [done, courseId]);
+  return { modules: currentData, loading: !(answeredFor === courseId || done) };
 };
 
-/** A course's modules, for a part of the course page: the page has asked for them already */
+/** A course's modules, for a part of the course page: the page has asked for them already. Never another course's */
 export const useCourseModules = (courseId) =>
-  courseContentApi.useGetCourseModulesQuery(Number(courseId), { skip: !courseId }).data ?? NO_MODULES;
+  courseContentApi.useGetCourseModulesQuery(Number(courseId), { skip: !courseId }).currentData ?? NO_MODULES;
 
 // ==============================|| FOR THE SCREENS ||============================== //
 //
@@ -298,7 +302,8 @@ const sendChecklist = (endpoint, courseId, body, path) => (dispatch) =>
  * `loading` is true while that answer is on its way; a change on the tab doesn't show it again.
  */
 export const useCourseChecklist = (courseId) => {
-  const [ask, { data = NO_ITEMS }] = courseContentApi.useLazyGetCourseChecklistQuery();
+  // `currentData`: the checklist of the course of the address, never the one of the course before it
+  const [ask, { currentData = NO_ITEMS, originalArgs }] = courseContentApi.useLazyGetCourseChecklistQuery();
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
   const open = useCallback(async () => {
@@ -311,7 +316,11 @@ export const useCourseChecklist = (courseId) => {
       setLoading(false);
     }
   }, [ask, courseId, dispatch]);
-  return { checklistItems: data, checklistLoading: loading, openChecklist: open };
+  // Opened for one course and the page shows another now: ask for the other one's
+  useEffect(() => {
+    if (originalArgs !== undefined && courseId && originalArgs !== Number(courseId)) open();
+  }, [courseId]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { checklistItems: originalArgs === Number(courseId) ? currentData : NO_ITEMS, checklistLoading: loading, openChecklist: open };
 };
 const NO_ITEMS = [];
 
