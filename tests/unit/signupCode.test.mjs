@@ -75,7 +75,9 @@ const { encrypt, hash } = await import('../../src/lib/crypto/index.js');
 const { readSignupPass, signupPassCookie, SIGNUP_PASS_SECONDS } = await import('../../src/lib/signup/signupPass.js');
 
 const LOGS = ['log', 'info', 'warn', 'error'];
+let clock = Date.now(); // each test starts hours after the last one, when nobody is over a limit any more
 test.beforeEach((t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: clock += 3 * 60 * 60 * 1000 });
   store = createSchemaDb(twoOrganizations());
   service = { accounts: [], memberships: [], asked: [] };
   globalThis.pauseSignups?.(false);

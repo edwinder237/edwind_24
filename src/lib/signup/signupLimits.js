@@ -11,6 +11,7 @@ import { isIPv4, isIPv6 } from 'node:net';
 import { resolveSessionSecret } from '../auth/sessionToken.js';
 import { LIMIT_PROVIDER } from '../usage/limitRows.js';
 import { reasonOf } from '../users/newUsers.js';
+import { takeTurn } from './turns.js';
 
 /** How far back the limits look, in milliseconds (an hour) */
 export const LIMIT_WINDOW = 60 * 60 * 1000;
@@ -79,41 +80,52 @@ function rowsFor(what, { email, req }) {
     .map(([by, value]) => ({ action: fingerprint(`${what}:${by}`, value), most: LIMITS[what][by] }));
 }
 
-// What this machine is counting right now, and for how many requests
-const counting = new Set();
-let requests = 0;
-/** The most requests at the same moment: each one needs a connection to the database, and there are few */
-export const COUNTED_AT_ONCE = 2;
+// Who was over a limit a moment ago: refused without a turn and without a question to the database,
+// so that they don't keep others waiting. The database has the last word again after a minute.
+const over = new Map();
+const REMEMBERED = 60 * 1000;
+/** The most that are remembered: the oldest one goes first */
+export const MOST_REMEMBERED = 1000;
+
+function remember(action, now) {
+  over.delete(action);
+  over.set(action, now.getTime() + REMEMBERED);
+  if (over.size > MOST_REMEMBERED) over.delete(over.keys().next().value);
+}
 
 /**
  * Counts one time and says whether it is still within the limits. Both in one step, and one request at
- * a time for each address, caller and network, so many at once can't all pass. Nobody waits for their
- * turn: a flood would take the connections that the rest of the app needs. On this machine the others
- * are refused before they reach the database; on another one, by a lock there. One that is refused
+ * a time for each address, caller and network, so many at once can't all pass. On this machine they
+ * wait for a turn (turns.js). Others are kept apart by a lock in the database, and nobody waits for
+ * that one, because it would take a connection that the rest of the app needs. One that is refused
  * isn't counted.
  *
  * @param {Object} db - Prisma client
  * @param {'send'|'try'} what
  * @param {{ email: string, req: Object }} whose
- * @returns {Promise<'counted'|'limit'|'wait'|'unavailable'>} 'wait': another request is being counted.
- *   When it can't be counted, nothing may be sent or tried.
+ * @returns {Promise<'counted'|'limit'|'wait'|'unavailable'>} 'wait': others are being counted. When it
+ *   can't be counted, nothing may be sent or tried.
  */
 export async function countOnce(db, what, whose, now = new Date()) {
-  let mine;
+  let endTurn;
   try {
     const rows = rowsFor(what, whose);
     const actions = rows.map(({ action }) => action);
-    if (requests >= COUNTED_AT_ONCE || actions.some((action) => counting.has(action))) return 'wait';
-    mine = actions;
-    requests += 1;
-    for (const action of mine) counting.add(action);
+    if (actions.some((action) => over.get(action) > now.getTime())) return 'limit';
+    endTurn = await takeTurn(actions);
+    if (!endTurn) return 'wait';
     return await db.$transaction(async (tx) => {
-      const [{ free }] = await tx.$queryRaw`SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(${actions}::text[]) AS action`;
+      // With a time limit for the questions after it, so that a stuck one doesn't keep its turn
+      const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', '2000', true), bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(${actions}::text[]) AS action`;
       if (!free) return 'wait';
-      for (const { action, most } of rows) {
-        const count = await tx.usage_logs.count({ where: { provider: LIMIT_PROVIDER, action, createdAt: { gt: new Date(now.getTime() - LIMIT_WINDOW) } } });
-        if (count >= most) return 'limit';
-      }
+      const counts = await tx.usage_logs.groupBy({
+        by: ['action'],
+        where: { provider: LIMIT_PROVIDER, action: { in: actions }, createdAt: { gt: new Date(now.getTime() - LIMIT_WINDOW) } },
+        _count: { _all: true },
+      });
+      const full = rows.filter(({ action, most }) => counts.some((one) => one.action === action && one._count._all >= most));
+      for (const { action } of full) remember(action, now);
+      if (full.length > 0) return 'limit';
       await tx.usage_logs.createMany({ data: actions.map((action) => ({ provider: LIMIT_PROVIDER, action, createdAt: now })) });
       return 'counted';
     }, { maxWait: 1000, timeout: 5000 });
@@ -121,8 +133,7 @@ export async function countOnce(db, what, whose, now = new Date()) {
     console.error('A sign-up limit could not be counted:', reasonOf(error));
     return 'unavailable';
   } finally {
-    if (mine) requests -= 1;
-    for (const action of mine ?? []) counting.delete(action);
+    endTurn?.();
   }
 }
 

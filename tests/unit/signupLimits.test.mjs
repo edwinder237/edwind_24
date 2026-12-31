@@ -13,6 +13,11 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 register(`data:text/javascript,${encodeURIComponent(`export const load = async (url, context, next) => {
   const loaded = await next(url, context);
   return url.endsWith('/signupPause.js') ? { ...loaded, source: String(loaded.source).replace('export const NEW_SIGNUPS_PAUSED = true;', 'export let NEW_SIGNUPS_PAUSED = false; globalThis.pauseSignups = (value) => { NEW_SIGNUPS_PAUSED = value; };') } : loaded;
+};
+// Another machine has a memory of its own
+export const resolve = async (name, context, next) => {
+  const found = await next(name, context);
+  return name === './turns.js' && context.parentURL.endsWith('?another-machine') ? { ...found, url: found.url + '?another-machine' } : found;
 };`)}`);
 for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up';
 process.env.PLATFORM_ADMIN_USER_IDS = 'user_platformAdmin1';
@@ -35,12 +40,15 @@ globalThis.fetch = async (request, options = {}) => {
 };
 useAsSharedClient(() => store);
 const { signupPassCookie } = await import('../../src/lib/signup/signupPass.js');
-const { callerOf, COUNTED_AT_ONCE, countOnce, LIMIT_ROWS_KEPT, LIMIT_ROWS_PER_RUN, LIMIT_WINDOW, LIMITS, mailboxOf } = await import('../../src/lib/signup/signupLimits.js');
+const { callerOf, countOnce, LIMIT_ROWS_KEPT, LIMIT_ROWS_PER_RUN, LIMIT_WINDOW, LIMITS, mailboxOf, MOST_REMEMBERED } = await import('../../src/lib/signup/signupLimits.js');
+const { LONGEST_WAIT, MOST_WAITING, TURNS_AT_ONCE } = await import('../../src/lib/signup/turns.js');
 const { onlyUsage } = await import('../../src/lib/usage/limitRows.js');
 
 const HOUR = 60 * 60 * 1000;
 let logged;
+let clock = Date.now(); // each test starts hours after the last one, when nobody is over a limit any more
 test.beforeEach((t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: clock += 3 * HOUR });
   process.env.WORKOS_COOKIE_PASSWORD = SECRET;
   store = createSchemaDb(twoOrganizations());
   store.tables.usage_logs = [];
@@ -73,7 +81,7 @@ for (const [what, path, most, status, question] of [
   ['codes tried', 'signup/confirm', LIMITS.try, 400, 'authenticate'],
   ['codes tried by somebody who is signed in', 'onboarding/confirm-email', LIMITS.try, 400, 'authenticate'],
 ]) {
-  test(`${what}: ${most.address} an hour for an address, whoever asks and however it is typed`, async () => {
+  test(`${what}: ${most.address} an hour for an address, whoever asks and however it is typed`, async (t) => {
     const other = (i) => [i % 2 ? 'sam@two.test' : ' Sam@Two.test ', { caller: `192.0.2.${i + 1}` }];
     assert.deepEqual(await several(most.address + 2, path, other), [...times(most.address, status), 429, 429]);
     assert.deepEqual(asked, times(most.address, question), 'the service is not asked any more');
@@ -83,7 +91,7 @@ for (const [what, path, most, status, question] of [
     const refused = await ask(path, 'sam@two.test');
     assert.equal(refused.headers['Retry-After'], '3600');
     assert.match(refused.body.error, /^Too many codes were (asked for|tried)\. Please try again in an hour\.$/);
-    for (const row of rows()) row.createdAt = new Date(row.createdAt.getTime() - HOUR);
+    t.mock.timers.tick(HOUR);
     assert.equal((await ask(path, 'sam@two.test')).statusCode, status, 'an hour later');
   });
 
@@ -96,11 +104,11 @@ for (const [what, path, most, status, question] of [
 
   test(`${what}: when it can't be counted, nothing is sent or tried`, async () => {
     const { usage_logs: table } = store.db;
-    const { $transaction, usage_logs: { count, createMany } } = store.db;
+    const { $transaction, usage_logs: { groupBy, createMany } } = store.db;
     const down = async () => { throw Object.assign(new Error('Their words about sam@two.test'), { code: 'P1001' }); };
     for (const [why, before, after] of [
       ['no database', () => { store.db.$transaction = down; }, () => { store.db.$transaction = $transaction; }],
-      ['no count', () => { table.count = down; }, () => { table.count = count; }],
+      ['no count', () => { table.groupBy = down; }, () => { table.groupBy = groupBy; }],
       ['nothing written', () => { table.createMany = down; }, () => { table.createMany = createMany; }],
     ]) {
       before();
@@ -115,54 +123,177 @@ for (const [what, path, most, status, question] of [
   });
 }
 
-test('many at once: one at a time for an address or a caller, and the others are told so without a question to the database', async () => {
-  const { $transaction } = store.db;
-  let transactions = 0;
-  store.db.$transaction = (...work) => { transactions += 1; return $transaction(...work); };
-  for (const one of [(i) => ['sam@two.test', { caller: `192.0.2.${i + 1}` }], (i) => [`person-${i}@two.test`, { caller: '198.51.100.1' }], (i) => [`user-${i}@two.test`, { caller: `2001:db8:1:${i}::1` }]]) {
-    transactions = 0;
-    const answers = await Promise.all(Array.from({ length: 50 }, (_, i) => ask('signup/code', ...one(i))));
-    assert.deepEqual([answers.map(({ statusCode }) => statusCode).sort(), transactions], [[200, ...times(49, 429)], 1]);
-    const { headers, body } = answers.find(({ statusCode }) => statusCode === 429);
-    assert.deepEqual([headers['Retry-After'], body.error], ['60', 'Too many codes in a short time. Please wait a minute, then ask for a new one.']);
-  }
-  assert.equal(asked.length, 3);
-  assert.equal((await ask('signup/code', 'sam@two.test')).statusCode, 200, 'and it is their turn again afterwards');
-
-  // From everywhere: the rest of the app keeps its connections
-  transactions = 0;
-  const everywhere = await Promise.all(Array.from({ length: 50 }, (_, i) => countOnce(store.db, 'send', { email: `other-${i}@two.test`, req: from(`203.0.113.${i}`) })));
-  assert.deepEqual([everywhere.filter((answer) => answer === 'counted').length, transactions, COUNTED_AT_ONCE], [2, 2, 2]);
-});
-
-test('somebody who clicks twice gets one code, and both clicks count as one', async () => {
-  const [first, second] = await Promise.all([ask('signup/code', 'sam@two.test'), ask('signup/code', 'sam@two.test')]);
-  assert.deepEqual([first.statusCode, second.statusCode, second.headers['Set-Cookie'], asked.length, rows().length], [200, 429, undefined, 1, 2]);
-  const tries = await Promise.all([ask('signup/confirm', 'sam@two.test'), ask('signup/confirm', 'sam@two.test')]);
-  assert.deepEqual(tries.map(({ body }) => body.reason), ['wrong', 'wait']);
-  assert.equal(tries[1].body.error, 'Too many tries in a short time. Please wait a minute, then try again.');
-});
-
 /** Waits until something has happened, and fails when it doesn't */
 async function reached(happened) {
   for (let i = 0; !happened(); i += 1) { assert.ok(i < 10000, 'it never came to that'); await new Promise(setImmediate); }
 }
+/** Holds everybody who is counting in the database, until each is let through by hand or the test ends */
+let openGate = () => {};
+test.afterEach(async () => { openGate(); await new Promise(setImmediate); });
+function gate() {
+  const { groupBy } = store.db.usage_logs;
+  const held = [];
+  let most = 0;
+  let all = 0;
+  let isOpen = false;
+  store.db.usage_logs.groupBy = async (args) => {
+    all += 1;
+    if (!isOpen) await new Promise((go) => { most = Math.max(most, held.push(go)); });
+    return groupBy(args);
+  };
+  openGate = () => { isOpen = true; for (const go of held.splice(0)) go(); };
+  return { held, next: () => held.shift()(), most: () => most, all: () => all };
+}
+const WAIT = 'Too many codes in a short time. Please wait a minute, then ask for a new one.';
+
+test('many at once for one address: one is counted, the others are told at once', async () => {
+  const { held, next, all } = gate();
+  const answers = [];
+  const asking = Array.from({ length: 50 }, (_, i) => ask('signup/code', 'sam@two.test', { caller: `192.0.2.${i + 1}` }).then((res) => answers.push(res)));
+  await reached(() => answers.length === 49 && held.length === 1);
+  for (const { statusCode, headers, body } of answers) assert.deepEqual([statusCode, headers['Retry-After'], body.error], [429, '60', WAIT]);
+  next();
+  await Promise.all(asking);
+  assert.deepEqual([answers.at(-1).statusCode, all(), asked.length], [200, 1, 1]);
+});
+
+for (const [whose, one] of [
+  ['caller', (i) => [`person-${i}@two.test`, { caller: '198.51.100.1' }]],
+  ['larger network', (i) => [`person-${i}@two.test`, { caller: `2001:db8:1:${i}::1` }]],
+]) {
+  test(`many at once from one ${whose}: one is counted, one waits, and the others are told at once`, async () => {
+    const { held, next, most, all } = gate();
+    const answers = [];
+    const asking = Array.from({ length: 50 }, (_, i) => ask('signup/code', ...one(i)).then(({ statusCode }) => answers.push(statusCode)));
+    await reached(() => answers.length === 48 && held.length === 1);
+    assert.deepEqual(answers, times(48, 429));
+    // Somebody else doesn't wait for them
+    const other = ask('signup/code', 'pat@two.test', { caller: '192.0.2.1' });
+    await reached(() => held.length === 2);
+    held.pop()();
+    assert.equal((await other).statusCode, 200);
+    next();
+    await reached(() => held.length === 1);
+    next();
+    await Promise.all(asking);
+    assert.deepEqual([answers.slice(48), all(), most()], [[200, 200], 3, 2]);
+  });
+}
+
+test('many at once from everywhere: a few are counted, a few wait, and the rest of the app keeps its connections', async () => {
+  const { held, next, most, all } = gate();
+  const answers = [];
+  const asking = Array.from({ length: 50 }, (_, i) => countOnce(store.db, 'send', { email: `other-${i}@two.test`, req: from(`203.0.113.${i}`) }).then((answer) => answers.push(`${i} ${answer}`)));
+  const served = TURNS_AT_ONCE + MOST_WAITING;
+  await reached(() => answers.length === 50 - served && held.length === TURNS_AT_ONCE);
+  assert.deepEqual(answers, Array.from({ length: 50 - served }, (_, i) => `${served + i} wait`));
+  for (let i = 0; i < served; i += 1) { await reached(() => held.length > 0); next(); }
+  await Promise.all(asking);
+  assert.deepEqual(answers.slice(50 - served), Array.from({ length: served }, (_, i) => `${i} counted`), 'in the order in which they came');
+  assert.deepEqual([all(), most(), TURNS_AT_ONCE], [served, 2, 2]);
+});
+
+test('nobody waits long for a turn, and who gave up is not counted later', async (t) => {
+  const { held, next, all } = gate();
+  const count = (i) => countOnce(store.db, 'send', { email: `other-${i}@two.test`, req: from(`203.0.113.${i}`) });
+  const slow = [count(1), count(2)];
+  let answer;
+  const late = count(3).then((given) => { answer = given; });
+  await reached(() => held.length === 2);
+  t.mock.timers.tick(LONGEST_WAIT - 1);
+  await new Promise(setImmediate);
+  assert.equal(answer, undefined);
+  t.mock.timers.tick(1);
+  await late;
+  assert.equal(answer, 'wait');
+  next(); next();
+  assert.deepEqual(await Promise.all(slow), ['counted', 'counted']);
+  assert.equal(all(), 2);
+  const after = [count(3), count(4)];
+  await reached(() => held.length === 2);
+  next(); next();
+  assert.deepEqual(await Promise.all(after), ['counted', 'counted'], 'and all turns are free again');
+});
+
+test('somebody over a limit is refused from memory for a minute, so that they take no turn from others', async (t) => {
+  const { $transaction } = store.db;
+  let asks = 0;
+  store.db.$transaction = (...work) => { asks += 1; return $transaction(...work); };
+  for (const [by, one] of [
+    ['address', (i) => ['sam@two.test', `192.0.2.${i}`]], ['caller', (i) => [`person-${i}@two.test`, '198.51.100.1']], ['network', (i) => [`user-${i}@two.test`, `2001:db8:1:${i.toString(16)}::1`]],
+  ]) {
+    const count = (i) => { const [email, caller] = one(i); return countOnce(store.db, 'send', { email, req: from(caller) }); };
+    const most = LIMITS.send[by];
+    for (let i = 0; i < most; i += 1) assert.equal(await count(i), 'counted');
+    let before = asks;
+    assert.equal(await count(most), 'limit');
+    assert.equal(asks - before, 1, 'the database says so once');
+    assert.deepEqual(await Promise.all(Array.from({ length: 100 }, (_, i) => count(most + i))), times(100, 'limit'));
+    assert.equal(asks - before, 1, `and is not asked again: ${by}`);
+    if (by === 'address') assert.equal(await countOnce(store.db, 'send', { email: 'pat@two.test', req: from(one(most)[1]) }), 'counted', 'their caller is not over a limit');
+    t.mock.timers.tick(60 * 1000);
+    before = asks;
+    assert.equal(await count(most), 'limit');
+    assert.equal(asks - before, 1, 'a minute later it is');
+  }
+  t.mock.timers.tick(HOUR);
+  assert.equal(await countOnce(store.db, 'send', { email: 'sam@two.test', req: from('198.51.100.1') }), 'counted', 'an hour later');
+});
+
+test('only so many are remembered: the oldest one is looked up again', async () => {
+  let questions = 0;
+  store.db.usage_logs.groupBy = async ({ where }) => { questions += 1; return [{ action: where.action.in[0], _count: { _all: 99 } }]; };
+  const count = (i) => countOnce(store.db, 'send', { email: `other-${i}@two.test`, req: from('192.0.2.1') });
+  for (let i = 0; i <= MOST_REMEMBERED; i += 1) await count(i);
+  assert.equal(questions, MOST_REMEMBERED + 1);
+  await count(1);
+  assert.equal(questions, MOST_REMEMBERED + 1, 'remembered');
+  await count(0);
+  assert.equal(questions, MOST_REMEMBERED + 2, 'the oldest one is not');
+});
+
+test('two who ask without end keep nobody else out', async () => {
+  const count = (email, caller) => countOnce(store.db, 'send', { email, req: from(caller) });
+  let done = false;
+  const endless = async (caller) => { let i = 0; while (!done) { i += 1; await count(`${i}-${caller}@two.test`, caller); await new Promise(setImmediate); } return i; };
+  const both = [endless('198.51.100.1'), endless('198.51.100.2')];
+  const answers = [];
+  for (let i = 0; i < 200; i += 1) { answers.push(await count(`person-${i}@two.test`, `203.0.113.${i}`)); await new Promise(setImmediate); }
+  done = true;
+  assert.ok((await Promise.all(both)).every((asks) => asks > LIMITS.send.caller), 'both went over their limit');
+  assert.deepEqual(answers, times(200, 'counted'));
+});
+
+test('somebody who clicks twice gets one code, and both clicks count as one', async () => {
+  const { held, next } = gate();
+  for (const [path, first, second] of [
+    ['signup/code', [200, undefined, undefined], [429, undefined, WAIT]],
+    ['signup/confirm', [400, 'wrong', 'This isn\'t the right code. Please check the newest email and try again.'], [429, 'wait', 'Too many tries in a short time. Please wait a minute, then try again.']],
+  ]) {
+    const told = ({ statusCode, body }) => [statusCode, body.reason, body.error];
+    const one = ask(path, 'sam@two.test');
+    await reached(() => held.length === 1);
+    const other = await ask(path, 'sam@two.test');
+    assert.deepEqual([told(other), other.headers['Set-Cookie']], [second, undefined]);
+    next();
+    assert.deepEqual(told(await one), first);
+  }
+  assert.deepEqual([asked, rows().length], [['magic_auth', 'authenticate'], 4]);
+});
 
 test('two machines at once: the second one is refused right away, not made to wait', async () => {
   const other = await import('../../src/lib/signup/signupLimits.js?another-machine');
-  const { count } = store.db.usage_logs;
-  let go;
-  store.db.usage_logs.count = async (args) => { store.db.usage_logs.count = count; await new Promise((resolve) => { go = resolve; }); return count(args); };
+  const { held, next } = gate();
   const whose = (email, caller) => ({ email, req: from(caller) });
   const slow = countOnce(store.db, 'send', whose('sam@two.test', '2001:db8:1:1::1'));
-  await reached(() => go);
-  for (const [why, one, answer] of [
-    ['the address', whose('Sam+1@two.test', '192.0.2.9'), 'wait'], ['the caller', whose('pat@two.test', '2001:db8:1:1::2'), 'wait'],
-    ['the network', whose('pat@two.test', '2001:db8:1:2::1'), 'wait'], ['nothing', whose('pat@two.test', '2001:db8:2:1::1'), 'counted'],
-  ]) assert.equal(await other.countOnce(store.db, 'send', one), answer, `the same: ${why}`);
-  go();
-  assert.equal(await slow, 'counted');
-  assert.equal(await other.countOnce(store.db, 'send', whose('sam@two.test', '2001:db8:1:1::1')), 'counted');
+  await reached(() => held.length === 1);
+  for (const [why, one] of [
+    ['the address', whose('Sam+1@two.test', '192.0.2.9')], ['the caller', whose('pat@two.test', '2001:db8:1:1::2')], ['the network', whose('pat@two.test', '2001:db8:1:2::1')],
+  ]) assert.equal(await other.countOnce(store.db, 'send', one), 'wait', `the same: ${why}`);
+  const nothing = other.countOnce(store.db, 'send', whose('pat@two.test', '2001:db8:2:1::1'));
+  await reached(() => held.length === 2);
+  next(); next();
+  assert.deepEqual(await Promise.all([slow, nothing]), ['counted', 'counted']);
 });
 
 test('a failure keeps nobody out afterwards', async () => {
@@ -239,6 +370,10 @@ test('a row says nothing about who it is for', async () => {
     assert.deepEqual([typeof id, provider, success, createdAt instanceof Date], ['number', 'signup-limit', true, true]);
     assert.ok(Object.values(rest).every((value) => value === null), JSON.stringify(rest));
   }
+  // Only its own rows count
+  for (let i = 0; i < 50; i += 1) rows().push({ ...row(0, 'gemini'), action: actions[0] });
+  assert.equal(await countOnce(store.db, 'send', { email: 'sam@two.test', req: from('192.0.2.77') }), 'counted');
+  store.tables.usage_logs = rows().filter(({ provider }) => provider !== 'gemini').slice(0, 4);
   // Without the key nobody can work it out: with another one it is something else
   process.env.WORKOS_COOKIE_PASSWORD = 'another-'.repeat(10);
   await countOnce(store.db, 'send', { email: 'sam@two.test', req: from('192.0.2.77') });

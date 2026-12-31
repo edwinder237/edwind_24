@@ -233,6 +233,11 @@ export function createSchemaDb(tables = {}) {
         return rows.slice(0, args.take ?? rows.length).map((row) => shaped(model, row, args));
       },
       count: async (args = {}) => find(args.where).length,
+      groupBy: async ({ by: [field, ...more], where, _count, ...rest }) => {
+        if (more.length || Object.keys(rest).length || JSON.stringify(_count) !== '{"_all":true}') throw new Error('unsupported groupBy');
+        const rows = find(where);
+        return [...new Set(rows.map((row) => row[field]))].map((value) => ({ [field]: value, _count: { _all: rows.filter((row) => row[field] === value).length } }));
+      },
       aggregate: async ({ where, ...totals }) => Object.fromEntries(Object.entries(totals).map(([name, fields]) => {
         const rows = find(where);
         if (name === '_count') return [name, fields === true ? rows.length : Object.fromEntries(Object.keys(fields).map((f) => [f, rows.filter((row) => f === '_all' || (row[f] ?? null) !== null).length]))];
@@ -270,7 +275,7 @@ export function createSchemaDb(tables = {}) {
     // The one raw query it knows: locks that nobody waits for, held until this transaction ends
     const $queryRaw = async (parts, ...values) => {
       const text = parts.join('?');
-      if (text !== 'SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(?::text[]) AS action') throw new Error(`unsupported query "${text}"`);
+      if (text !== 'SELECT set_config(\'statement_timeout\', \'2000\', true), bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(?::text[]) AS action') throw new Error(`unsupported query "${text}"`);
       const free = values[0].filter((name) => !locks.has(name));
       for (const name of free) { locks.add(name); held.push(name); }
       return [{ free: free.length === values[0].length }];
