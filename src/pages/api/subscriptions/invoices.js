@@ -12,6 +12,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { getStripe } from '../../../lib/stripe/stripeService.js';
 import prisma from '../../../lib/prisma.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'admin',
@@ -69,7 +70,7 @@ export default createHandler({
       message: invoices.length > 0 ? 'Invoices found' : 'No invoices found'
     });
     } catch (err) {
-      console.error('Error fetching invoices:', err);
+      logFailure('Error fetching invoices:', err, req);
       return res.status(500).json({
         invoices: [],
         message: 'Could not retrieve invoices'

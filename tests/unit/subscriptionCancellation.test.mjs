@@ -54,7 +54,7 @@ function setup({ row = {}, stripe = {}, rows, history } = {}) {
 const quiet = async run => {
   const original = console.error;
   const lines = [];
-  console.error = (...args) => lines.push(args.join(' '));
+  console.error = (...args) => lines.push(args.map(part => (typeof part === 'string' ? part : JSON.stringify(part))).join(' '));
   try {
     return { result: await run(), lines };
   } finally {

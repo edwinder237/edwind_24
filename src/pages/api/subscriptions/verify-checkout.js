@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { getStripe } from '../../../lib/stripe/stripeService.js';
 import { stripeId } from '../../../lib/stripe/stripeShapes.js';
 import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // Both open the billing tab, which says what is the case and never that it succeeded
 const NOT_CHECKED = '/organization-settings?tab=billing&checkout=unchecked';
@@ -50,7 +51,7 @@ export default createHandler({
 
       return res.redirect(`/projects?welcome=${result.planId}&checkout=success`);
     } catch (error) {
-      console.error('[VERIFY] Error verifying checkout:', error?.code || error?.type || error?.name || 'unknown');
+      logFailure('[VERIFY] Error verifying checkout:', error, req);
       return res.redirect(NOT_CHECKED);
     }
   }

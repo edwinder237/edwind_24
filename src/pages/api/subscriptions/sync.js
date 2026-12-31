@@ -11,6 +11,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
 import prisma from '../../../lib/prisma.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'admin',
@@ -26,7 +27,7 @@ export default createHandler({
         { everyCustomer: true }
       );
     } catch (error) {
-      console.error('Subscription sync failed:', error?.code || error?.reason || error?.name || 'unknown');
+      logFailure('Subscription sync failed:', error, req);
       return res.status(502).json({
         success: false,
         message: 'The subscription could not be synced right now. Please try again in a moment.'

@@ -24,6 +24,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { createCheckoutSession, getPriceIdForPlan, getStripe } from '../../../lib/stripe/stripeService.js';
 import prisma from '../../../lib/prisma.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'admin',
@@ -84,7 +85,7 @@ export default createHandler({
           data: { stripeSubscriptionId: null }
         });
       } else {
-        console.error('Error verifying Stripe subscription:', err.message);
+        logFailure('Error verifying Stripe subscription:', err, req);
       }
     }
 

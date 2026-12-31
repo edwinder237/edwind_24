@@ -12,6 +12,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import Stripe from 'stripe';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
 export default createHandler({
@@ -55,7 +56,7 @@ export default createHandler({
           monthlyPrice = stripePrice.unit_amount / 100;
           currency = stripePrice.currency.toUpperCase();
         } catch (err) {
-          console.error(`Failed to fetch Stripe monthly price for ${plan.planId}:`, err.message);
+          logFailure(`Failed to fetch Stripe monthly price for ${plan.planId}:`, err, req);
         }
       }
 
@@ -65,7 +66,7 @@ export default createHandler({
           const stripePrice = await stripe.prices.retrieve(plan.stripeAnnualPriceId);
           annualPrice = stripePrice.unit_amount / 100;
         } catch (err) {
-          console.error(`Failed to fetch Stripe annual price for ${plan.planId}:`, err.message);
+          logFailure(`Failed to fetch Stripe annual price for ${plan.planId}:`, err, req);
         }
       }
 
