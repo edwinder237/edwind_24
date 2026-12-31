@@ -22,7 +22,7 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
-import { checkoutUnavailable, createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
+import { assertNotDeactivated, checkoutUnavailable, createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
 import prisma from '../../../lib/prisma.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -55,6 +55,9 @@ export default createHandler({
   if (!priceId) {
     throw new ValidationError(`No Stripe price configured for plan: ${planId} (${interval}). Please contact support.`);
   }
+
+  // Before anything is changed: what a deactivated organization still holds stays visible to the owner
+  await assertNotDeactivated(orgContext.organizationId);
 
   // A stored subscription that ended makes room; one that is still running is changed in the billing portal
   const { organizationId, userId } = orgContext;

@@ -188,7 +188,7 @@ export const checkoutUnavailable = () => new AppError(
 );
 
 /** No payment page for an organization that the platform owner closed: it would stay closed after paying. */
-async function assertNotDeactivated(organizationId) {
+export async function assertNotDeactivated(organizationId) {
   const organization = await prisma.organizations.findUnique({ where: { id: organizationId }, select: { status: true } });
   if (organization?.status !== 'inactive') return;
   throw new AppError(

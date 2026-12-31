@@ -184,8 +184,8 @@ test('one that had already ended is cleared; one that may still run is an error 
 function routes({ organization = {}, row = {}, stripe = {}, cancelFails } = {}) {
   store = createSchemaDb({
     organizations: [{ id: 'org-1', title: 'Company a', status: null, info: { note: 'kept' }, ...organization }],
-    user: [{ id: 'u1', workos_user_id: 'w1', isActive: true }],
-    organization_memberships: [{ id: 1, organizationId: 'org-1', userId: 'u1' }],
+    user: [{ id: 'u1', workos_user_id: 'w1', isActive: true }, { id: 'u2', workos_user_id: 'w2', isActive: true }],
+    organization_memberships: [{ id: 1, organizationId: 'org-1', userId: 'u1' }, { id: 2, organizationId: 'org-2', userId: 'u2' }],
     subscription_plans: [{ id: 1, planId: 'professional', name: 'P', stripePriceId: 'price_pro' }],
     subscriptions: row ? [subscriptionRow({ updatedAt: new Date(0), ...row })] : []
   });
@@ -197,8 +197,10 @@ function routes({ organization = {}, row = {}, stripe = {}, cancelFails } = {}) 
     return structuredClone(stripe[id]);
   };
   client.subscriptions.list = async () => ({ data: [] });
-  client.subscriptions.cancel = async id => {
+  client.subscriptions.cancel = async (id, params, options) => {
     seen.orgAtCancel = store.tables.organizations[0].status;
+    seen.usersAtCancel = store.tables.user.map(({ isActive }) => isActive);
+    assert.deepEqual([options.timeout, options.maxNetworkRetries], [5000, 0]);
     if (cancelFails) throw cancelFails;
     stripe[id].status = 'canceled';
     return stripe[id];
@@ -252,21 +254,26 @@ test('checkout: one that is still running leads to the billing portal, and a sil
 test('checkout: no payment page for a deactivated organization, in a plain sentence', async () => {
   for (const row of [{ status: 'canceled', stripeSubscriptionId: null }, { status: 'canceled' }, null]) {
     const seen = routes({ organization: { status: 'inactive' }, row, stripe: { sub_x: ended('sub_x') } });
+    const before = store.tables.subscriptions.map(({ stripeSubscriptionId }) => stripeSubscriptionId);
     const { status, body } = await pay();
     assert.deepEqual([status, body.code, seen.sessions.length], [403, 'ORGANIZATION_DEACTIVATED', 0]);
     assert.match(body.error, /deactivated, so no payment was started and nothing was charged/);
+    // What it still holds stays, so the owner console goes on showing it
+    assert.deepEqual(store.tables.subscriptions.map(({ stripeSubscriptionId }) => stripeSubscriptionId), before);
   }
 });
 
-test('the route closes the organization before it ends the subscription', async () => {
+test('the route closes the organization, then ends the subscription, then switches off its people', async () => {
   const seen = routes({ stripe: { sub_x: stripeSubscription() } });
   const { status, body } = await setActive(false);
   assert.deepEqual([status, body.subscriptionCanceled, body.affectedUsers, 'warning' in body], [200, true, 1, false]);
   assert.equal(seen.orgAtCancel, 'inactive');
+  assert.deepEqual(seen.usersAtCancel, [true, true]);
   const [organization] = store.tables.organizations;
   assert.deepEqual([organization.status, organization.info.note, organization.info.deactivatedBy], ['inactive', 'kept', 'owner-1']);
+  assert.equal(organization.info.deactivatedUserCount, 1);
   assert.deepEqual([store.tables.subscriptions[0].status, store.tables.subscriptions[0].stripeSubscriptionId], ['canceled', null]);
-  assert.equal(store.tables.user[0].isActive, false);
+  assert.deepEqual(store.tables.user.map(({ isActive }) => isActive), [false, true]);
 
   await setActive(true);
   assert.equal(store.tables.organizations[0].status, 'active');
@@ -279,4 +286,32 @@ test('when Stripe does not end it, the organization is closed all the same and t
   assert.match(body.warning, /could not be ended at Stripe and may still be charged/);
   assert.deepEqual([store.tables.organizations[0].status, store.tables.subscriptions[0].stripeSubscriptionId], ['inactive', 'sub_x']);
   assert.doesNotMatch(log + JSON.stringify(body), /secret detail/);
+});
+
+test('a second call goes on where the first one stopped, and keeps its date', async () => {
+  routes({ stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
+  const { updateMany } = store.db.user;
+  store.db.user.updateMany = async () => { throw new Error('cut off'); };
+  await assert.rejects(async () => { const { status, body } = await setActive(false); if (status !== 200) throw body; });
+  const [{ status, info }] = store.tables.organizations;
+  assert.deepEqual([status, store.tables.subscriptions[0].stripeSubscriptionId, store.tables.user[0].isActive], ['inactive', 'sub_x', true]);
+
+  store.db.user.updateMany = updateMany;
+  getStripe().subscriptions.cancel = async () => { getStripe().subscriptions.retrieve = async () => ended('sub_x'); };
+  const { body } = await setActive(false);
+  assert.deepEqual([body.subscriptionCanceled, body.affectedUsers, 'warning' in body], [true, 1, false]);
+  const [organization] = store.tables.organizations;
+  assert.deepEqual([organization.info.deactivatedAt, organization.info.deactivatedUserCount], [info.deactivatedAt, 1]);
+  assert.deepEqual([store.tables.subscriptions[0].stripeSubscriptionId, store.tables.user[0].isActive], [null, false]);
+
+  // A third one finds nothing left to do
+  const third = await setActive(false);
+  assert.deepEqual([third.body.subscriptionCanceled, third.body.affectedUsers, store.tables.organizations[0].info.deactivatedUserCount], [false, 0, 1]);
+});
+
+test('while the subscription still runs, the history says what changed and not that it was canceled', async () => {
+  const s = setup({ rows: [subscriptionRow({ status: 'trialing' })], stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
+  await assert.rejects(s.endForDeactivation('org-1', OWNER));
+  assert.deepEqual(s.state.history.map(entry => [entry.eventType, entry.toStatus]), [['trial_ended', 'active']]);
+  assert.equal(s.row().stripeSubscriptionId, 'sub_x');
 });

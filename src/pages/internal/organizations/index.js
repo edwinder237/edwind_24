@@ -781,7 +781,6 @@ const InternalOrganizationsPage = () => {
                   This will:
                   <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
                     <li>Deactivate ALL {statusDialog.org?.stats?.members || 0} members - they will lose app access immediately</li>
-                    <li>Revoke all active sessions (forced logout)</li>
                     <li>Cancel the Stripe subscription immediately</li>
                   </ul>
                 </Alert>

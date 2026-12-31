@@ -151,7 +151,8 @@ function historyFor(row, next, eventType) {
   let type = 'synced';
   let reason = 'Subscription updated from Stripe';
 
-  if (eventType === DEACTIVATION) {
+  // Only once Stripe said it ended: while it still runs, what changed is written down as what it is
+  if (eventType === DEACTIVATION && detached) {
     type = 'canceled';
     reason = 'Organization deactivated by platform owner';
   } else if (toStatus === 'canceled' && statusChanged) {
