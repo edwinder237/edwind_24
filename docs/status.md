@@ -24,12 +24,14 @@ Kept by pm. Last updated 2026-12-31.
 - 2026-12-30 · Live: billing dates, cancel and reactivate, and the Stripe sync follow one set of rules (147, 154, 157, 164, 168).
 - 2026-12-30 · Live: the agenda opens on today and the daily notes save on their own day (161, 163, 167).
 - 2026-12-30 · Live: calendar entries and invitations use only the organisation's own records (166), and one permanent test asks every route for another organisation's records (148).
+- 2026-12-31 · Live: the payment page asks Stripe first and doesn't open by itself, with one Stripe customer per organisation (170, 173).
+- 2026-12-31 · Live: linked records, names and counts come only from the organisation's own records, with a permanent test over every link in the schema (172, 175).
+- 2026-12-31 · Live: people are created in one place, a username that is taken no longer stops an invitation, an email address counts the same in capitals and small letters, and somebody who never signed in can be invited again (169, 174, 176, 177, 178).
 
 ## In progress
 
 - M1.12: one unused route is left. Deleting it is the owner's decision.
-- M1.7, one key per job, is built. It waits for the owner: everyone signs in once more.
-- Billing screens and the payment page: one small pull request.
+- M1.7, one key per job, is built and tested on the branch `claude/session-keys`, without a pull request. It waits for the owner: one new setting on the host first, then the merge, then everyone signs in once more.
 
 ## Next
 
@@ -43,6 +45,7 @@ Nothing.
 
 Questions for the owner are the open issues labelled `needs-owner`. New sign-ups are paused, by the owner's choice.
 
-1. Whether new customers confirm their email with a code before sign-ups open again.
-2. The rest is in "Waiting on the owner" in `docs/plan.md`.
-3. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
+1. Sign out and in once on the live site, after the sign-in changes of 2026-12-31.
+2. Whether new customers confirm their email with a code before sign-ups open again.
+3. The rest is in "Waiting on the owner" in `docs/plan.md`.
+4. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
