@@ -11,7 +11,7 @@ import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearSta
 import { startSignIn } from '../lib/auth/signInStart.js';
 import { addressToKeep } from '../lib/users/addresses.js';
 import { createUserAtSignIn, invitationService, LIMITS, wasDeleted } from '../lib/users/newUsers.js';
-import { isInvited, recordAtSignIn } from '../lib/users/signInRecord.js';
+import { isInvited, isLinked, isOrganizationOff, recordAtSignIn } from '../lib/users/signInRecord.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -155,8 +155,11 @@ export async function getServerSideProps(context) {
       // Somebody who was invited is switched on by their first sign-in, below
       const isPendingInvite = existingUser !== null && isInvited(existingUser);
 
-      // Block inactive and deleted users from logging in
-      if (existingUser ? existingUser.isActive === false && !isPendingInvite : await wasDeleted(prisma, user)) {
+      // Block inactive and deleted users from logging in, and new people of an organization that is switched off
+      const isOut = existingUser
+        ? (existingUser.isActive === false && !isPendingInvite) || await isOrganizationOff(prisma, existingUser)
+        : await wasDeleted(prisma, user);
+      if (isOut) {
         // No session is issued: clear any session cookies and land on the home page with the notice.
         context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
 
@@ -211,7 +214,9 @@ export async function getServerSideProps(context) {
       }
     } catch (dbError) {
       console.error('Database sync error:', dbError);
-      // Goes on only for a person whose record is known: their details can be updated at the next sign-in
+      // Goes on only for a person whose record is known: their details can be updated at the next sign-in.
+      // The record can have changed since it was read, because another tab of theirs was first
+      if (!hasRecord && dbError?.code === 'P2025') hasRecord = await isLinked(prisma, user.id);
     }
 
     // Without a record the person can't use the app: no session, and the notice to try again
