@@ -6,6 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { parseArgs, databaseTarget, checkWriteTarget, workosEnvironment, checkWorkosTarget } = require('../../scripts/lib/scriptGuard.cjs');
@@ -108,5 +110,16 @@ test('every script that changes data at WorkOS stops first unless its environmen
     const clientAt = text.indexOf('new WorkOS(');
     assert.ok(guardAt !== -1, `${file} changes data at WorkOS but has no guard`);
     assert.ok(guardAt < clientAt, `${file} guards before it creates its WorkOS client`);
+  }
+});
+
+test('the corporate seed has no organization built in: without both ids it stops with one sentence', () => {
+  const file = fileURLToPath(new URL('../../prisma/seed-corporate.js', import.meta.url));
+  // An address where nothing answers, in case it ever goes on
+  const env = { ...process.env, DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none' };
+  for (const args of [[], ['an-organization'], ['an-organization', 'not-a-number'], ['', '5']]) {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [file, ...args], { env, encoding: 'utf8' });
+    assert.deepEqual([status, stdout, stderr.trim().split('\n').length], [1, '', 1], JSON.stringify(args));
+    assert.match(stderr, /^Name the organization to fill/);
   }
 });
