@@ -236,7 +236,7 @@ export function addProject(newProject, isAdding) {
         message: serverResponse.data.message
       };
     } catch (error) {
-      dispatch(slice.actions.hasError(getErrorMessage(error)));
+      // Shown by the form: the list of projects is still good
       return {
         success: false,
         error: getErrorMessage(error)
@@ -263,7 +263,7 @@ export function updateProject(projectData) {
         throw new Error(response.data.message || 'Failed to update project');
       }
     } catch (error) {
-      dispatch(slice.actions.hasError(getErrorMessage(error)));
+      // Shown by the caller: the list of projects is still good
       return { 
         success: false, 
         message: error.response?.data?.message || error.message || 'Failed to update project' 
