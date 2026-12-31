@@ -10,13 +10,15 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireList } from '../../../lib/api/requestFields.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { newParticipants, participants } = req.body;
 
-    const data = newParticipants.map(p => ({ participant: p }));
+    requireList(participants, 'The list of participants');
+    const data = requireList(newParticipants, 'The list of new participants').map(p => ({ participant: p }));
 
     const result = {
       participants: [...data, ...participants]

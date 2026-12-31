@@ -10,6 +10,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireList } from '../../../lib/api/requestFields.js';
 
 export default createHandler({
   scope: 'org',
@@ -17,7 +18,7 @@ export default createHandler({
     const { newProject, Projects } = req.body;
 
     const result = {
-      Projects: [newProject, ...Projects]
+      Projects: [newProject, ...requireList(Projects, 'The list of projects')]
     };
 
     return res.status(200).json({ ...result });
