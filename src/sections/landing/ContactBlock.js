@@ -9,7 +9,6 @@ import {
   Box,
   Paper,
   Alert,
-  Snackbar,
   MenuItem,
   CircularProgress,
   useTheme
@@ -30,11 +29,8 @@ const ContactBlock = () => {
     message: ''
   });
   const [loading, setLoading] = useState(false);
-  const [notification, setNotification] = useState({
-    open: false,
-    message: '',
-    severity: 'success'
-  });
+  // What became of the message: { severity, message }, shown in the form above the button
+  const [outcome, setOutcome] = useState(null);
 
   const subjectOptions = [
     { value: 'General Inquiry', labelId: 'landing.contact.generalInquiry' },
@@ -53,11 +49,13 @@ const ContactBlock = () => {
       ...prev,
       [name]: value
     }));
+    setOutcome(null);
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     setLoading(true);
+    setOutcome(null);
 
     try {
       const response = await fetch('/api/contact', {
@@ -71,10 +69,9 @@ const ContactBlock = () => {
       const result = await response.json();
 
       if (response.ok) {
-        setNotification({
-          open: true,
-          message: intl.formatMessage({ id: 'landing.contact.successMessage' }),
-          severity: 'success'
+        setOutcome({
+          severity: 'success',
+          message: intl.formatMessage({ id: 'landing.contact.successMessage' })
         });
 
         // Reset form
@@ -86,28 +83,19 @@ const ContactBlock = () => {
           message: ''
         });
       } else {
-        setNotification({
-          open: true,
-          message: result.error || intl.formatMessage({ id: 'landing.contact.errorMessage' }),
-          severity: 'error'
+        setOutcome({
+          severity: 'error',
+          message: result.error || intl.formatMessage({ id: 'landing.contact.errorMessage' })
         });
       }
     } catch (error) {
-      setNotification({
-        open: true,
-        message: intl.formatMessage({ id: 'landing.contact.networkError' }),
-        severity: 'error'
+      setOutcome({
+        severity: 'error',
+        message: intl.formatMessage({ id: 'landing.contact.networkError' })
       });
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleCloseNotification = () => {
-    setNotification(prev => ({
-      ...prev,
-      open: false
-    }));
   };
 
   return (
@@ -261,6 +249,12 @@ const ContactBlock = () => {
                     />
                   </Grid>
 
+                  {outcome && (
+                    <Grid item xs={12}>
+                      <Alert severity={outcome.severity}>{outcome.message}</Alert>
+                    </Grid>
+                  )}
+
                   <Grid item xs={12}>
                     <Button
                       type="submit"
@@ -290,22 +284,6 @@ const ContactBlock = () => {
           </Animation>
         </Grid>
       </Grid>
-
-      {/* Notification Snackbar */}
-      <Snackbar
-        open={notification.open}
-        autoHideDuration={6000}
-        onClose={handleCloseNotification}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          onClose={handleCloseNotification}
-          severity={notification.severity}
-          sx={{ width: '100%' }}
-        >
-          {notification.message}
-        </Alert>
-      </Snackbar>
     </Container>
   );
 };
