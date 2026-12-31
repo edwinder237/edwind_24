@@ -1,0 +1,175 @@
+// Run with: node --test tests/unit/participantRoles.test.mjs
+// Adding people to a project, one at a time or from a file: a role that the project does not have is never
+// dropped without a word, and the result of an import says what was really saved.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
+import { callRoute } from '../helpers/stubDb.mjs';
+import { PEOPLE_PER_REQUEST, importInParts } from '../../src/store/commands/importInParts.js';
+import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
+
+process.env.STRIPE_SECRET_KEY ||= 'sk_test_placeholder'; // read when the subscription service loads; nothing is sent
+register('../helpers/routeLoader.mjs', import.meta.url);
+
+let store;
+useAsSharedClient(() => store);
+
+const LEARNER = 21;
+const SWITCHED_OFF = 22;
+const ELSEWHERE = 23;
+const orgContext = { organizationId: 'org-a', subOrganizationIds: [1, 2], isAdmin: true, permissions: [] };
+const role = (id, title, sub_organizationId = 1, isActive = true) => ({ id, title, sub_organizationId, isActive });
+
+function start() {
+  store = createSchemaDb({
+    projects: [{ id: 10, title: 'Project A', sub_organizationId: 1, trainingRecipientId: 7 }],
+    training_recipients: [{ id: 7, name: 'Recipient A', sub_organizationId: 1 }],
+    sub_organization_participant_role: [role(LEARNER, 'Learner'), role(SWITCHED_OFF, 'Old role', 1, false), role(ELSEWHERE, 'Other role', 2)],
+    participants: [{ id: 'known', firstName: 'Known', lastName: 'Person', email: 'known@example.test', sub_organization: 1, roleId: LEARNER }],
+    project_participants: [],
+    toolAccesses: []
+  });
+}
+const person = (name, roleId, more) => ({ firstName: name, lastName: 'Person', email: `${name}@example.test`, roleId, ...more });
+const saved = (name) => store.tables.participants.find(({ email }) => email === `${name}@example.test`);
+
+async function addOne(roleId, name = 'new') {
+  start();
+  const route = (await import('../../src/pages/api/projects/db-create-project_participant.js')).default;
+  return callRoute(route, 'POST', { body: { projectId: 10, newParticipant: { participant: person(name, roleId), group: '' } }, orgContext });
+}
+
+async function importPeople(participants, prepare = () => {}) {
+  start();
+  prepare();
+  const route = (await import('../../src/pages/api/participants/import-csv.js')).default;
+  const { statusCode, body } = await callRoute(route, 'POST', { body: { projectId: 10, participants }, orgContext });
+  assert.equal(statusCode, 200);
+  return body.data;
+}
+
+test('one person, with a role of the project: saved with it', async () => {
+  for (const roleId of [LEARNER, String(LEARNER)]) {
+    assert.equal((await addOne(roleId)).statusCode, 200);
+    assert.equal(saved('new').roleId, LEARNER);
+  }
+});
+
+test('one person, with a role that the project can not use: refused with a sentence, and nothing is saved', async () => {
+  for (const roleId of [ELSEWHERE, SWITCHED_OFF, 999, 'x']) {
+    const { statusCode, body } = await addOne(roleId);
+    assert.equal(statusCode, 400, String(roleId));
+    assert.equal(body.error, "This role is not one of this project's roles. Choose another one.");
+    assert.equal(saved('new'), undefined);
+    assert.deepEqual(store.tables.project_participants, []);
+  }
+});
+
+test('one person, without a role, or who is already known: added as before', async () => {
+  assert.equal((await addOne(undefined)).statusCode, 200);
+  assert.equal(saved('new').roleId ?? null, null);
+  assert.equal((await addOne(ELSEWHERE, 'known')).statusCode, 200);
+  assert.equal(saved('known').roleId, LEARNER);
+});
+
+test('an import: a role by its title or its number is given', async () => {
+  const { withoutRole, errors } = await importPeople([person('ann', ' learner '), person('bob', String(LEARNER)), person('cat', LEARNER)]);
+  assert.deepEqual(['ann', 'bob', 'cat'].map((name) => saved(name).roleId), [LEARNER, LEARNER, LEARNER]);
+  assert.deepEqual([withoutRole, errors], [[], []]);
+});
+
+test('an import: who has a role that was not found is imported, and the answer says who and which role', async () => {
+  const roles = { ann: 'Trainer', bob: 'Old role', cat: 'Other role', dan: String(ELSEWHERE), eve: `${LEARNER}st year` };
+  const { withoutRole, errors, summary } = await importPeople(Object.entries(roles).map(([name, roleId]) => person(name, roleId)));
+  assert.deepEqual(withoutRole, Object.entries(roles).map(([name, roleId]) => ({
+    email: `${name}@example.test`, error: `Imported without a role: this project has no role "${roleId}".`
+  })));
+  assert.deepEqual(Object.keys(roles).map((name) => saved(name).roleId), [null, null, null, null, null]);
+  assert.deepEqual([errors, summary.successful], [[], 5]);
+});
+
+test('an import: nothing is said for an empty role column, or for a person who is already known', async () => {
+  const { withoutRole } = await importPeople([person('ann', 'participant'), person('bob', undefined), person('known', 'Trainer')]);
+  assert.deepEqual(withoutRole, []);
+  assert.equal(saved('known').roleId, LEARNER);
+});
+
+test('an import: each person is saved alone, so that a refused row undoes nobody else', async () => {
+  let steps;
+  const { imported, errors, withoutRole, summary } = await importPeople([person('ann'), person('bob', 'Trainer'), person('cat')], () => {
+    const { create } = store.db.participants;
+    store.db.participants.create = async (args) => {
+      if (args.data.firstName === 'bob') throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+      return create(args);
+    };
+    steps = stepsOfTransactions(store.db);
+  });
+  assert.equal(steps.length, 3);
+  assert.deepEqual(imported.map(({ firstName }) => firstName), ['ann', 'cat']);
+  assert.deepEqual(errors.map(({ email }) => email), ['bob@example.test']);
+  assert.deepEqual(withoutRole, []); // who was not imported has no role to talk about
+  assert.deepEqual([summary.total, summary.successful, summary.failed], [3, 2, 1]);
+  assert.deepEqual([!!saved('ann'), !!saved('bob'), !!saved('cat')], [true, false, true]);
+});
+
+test('an import of the same file again adds nobody twice', async () => {
+  const file = [person('ann', 'Learner', { toolAccess: { tool: 'T', username: 'ann', accessCode: 'c' } }), person('bob', 'Learner')];
+  await importPeople(file);
+  const count = () => ['participants', 'project_participants', 'toolAccesses'].map((table) => store.tables[table].length);
+  const before = count();
+  const route = (await import('../../src/pages/api/participants/import-csv.js')).default;
+  const { body } = await callRoute(route, 'POST', { body: { projectId: 10, participants: file }, orgContext });
+  assert.deepEqual([count(), before], [[3, 2, 1], [3, 2, 1]]);
+  assert.deepEqual([body.data.summary.newParticipants, body.data.summary.existingParticipants], [0, 2]);
+});
+
+const people = (count) => Array.from({ length: count }, (_, index) => person(`p${index}`));
+const answerTo = (part) => ({ data: {
+  errors: [{ email: part[0].email, error: 'No.' }], withoutRole: [{ email: part[1].email, error: 'No role.' }],
+  summary: { total: part.length, successful: part.length - 1, failed: 1, newParticipants: part.length - 2, existingParticipants: 1 }
+} });
+
+test('a long file goes in parts, one after the other, and gives one result', async () => {
+  const sent = [];
+  let busy = 0;
+  const file = people(PEOPLE_PER_REQUEST * 2 + 20);
+  const result = await importInParts(file, async (part) => {
+    assert.equal(busy, 0);
+    busy += 1;
+    await new Promise((resolve) => { setTimeout(resolve, 2); });
+    busy -= 1;
+    sent.push(part);
+    return answerTo(part);
+  });
+  assert.deepEqual(sent.map(({ length }) => length), [50, 50, 20]);
+  assert.deepEqual(sent.flat(), file);
+  assert.deepEqual(result.summary, { total: 120, successful: 117, failed: 3, newParticipants: 114, existingParticipants: 3 });
+  assert.deepEqual([result.errors, result.withoutRole].map((list) => list.map(({ email }) => email)), [
+    ['p0@example.test', 'p50@example.test', 'p100@example.test'], ['p1@example.test', 'p51@example.test', 'p101@example.test']
+  ]);
+});
+
+test('an import that is cut off says how far it came and what to do, and sends no more', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const AGAIN = 'Some of the people after those can be saved too. Import the same file again: nobody is added twice.';
+  for (const [failure, reason] of [[{ status: 'PARSING_ERROR', originalStatus: 504 }, AGAIN], [{ status: 500, data: { error: 'Internal Server Error' } }, AGAIN], [{ status: 403, data: { error: 'Subscription inactive' } }, 'Subscription inactive']]) {
+    let asked = 0;
+    const { errors, summary } = await importInParts(people(200), async (part) => {
+      asked += 1;
+      if (asked === 2) throw failure;
+      return answerTo(part);
+    });
+    assert.equal(asked, 2);
+    assert.deepEqual(errors.at(-1), { email: 'The import stopped after 50 of 200 people', error: reason });
+    assert.deepEqual([summary.total, summary.successful], [200, 49]);
+  }
+});
+
+test('the window reads the result where the command has it, and shows who has no role', () => {
+  const read = (path) => readFileSync(new URL(`../../src/${path}`, import.meta.url), 'utf8');
+  const table = 'sections/apps/project-manager/Poject-page/Participants/components/ParticipantsTable/';
+  assert.match(read(`${table}ParticipantsTable.js`), /success: true,\s+data: result\.payload\.data\n/);
+  assert.match(read(`${table}AddParticipantOptionsDialog.js`), /result\.data\.withoutRole/);
+  assert.match(read('store/commands/participantCommands.js'), /const data = await importInParts\(participants,[^]*?return \{ data, command \};/);
+});

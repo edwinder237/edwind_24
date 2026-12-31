@@ -1,4 +1,5 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
+import { importInParts } from './importInParts';
 import { projectApi } from '../api/projectApi';
 import eventBus from '../events/EventBus';
 import { DomainEvents, createParticipantEvent } from '../events/domainEvents';
@@ -374,46 +375,29 @@ export const removeMultipleParticipants = createAsyncThunk(
  */
 export const importParticipants = createAsyncThunk(
   'participant/import',
-  async ({ projectId, participants, importType = 'csv' }, { dispatch, rejectWithValue }) => {
-    try {
-      const command = {
-        type: 'IMPORT_PARTICIPANTS',
-        projectId,
-        importType,
-        participantsCount: participants.length,
-        timestamp: new Date().toISOString()
-      };
+  async ({ projectId, participants, importType = 'csv' }, { dispatch }) => {
+    const command = {
+      type: 'IMPORT_PARTICIPANTS',
+      projectId,
+      importType,
+      participantsCount: participants.length,
+      timestamp: new Date().toISOString()
+    };
 
+    // The result is for each person: some can fail while the others are imported
+    const data = await importInParts(participants, (part) => dispatch(
+      projectApi.endpoints.importParticipantsFromCSV.initiate({ projectId, participants: part })
+    ).unwrap());
 
-      const result = await dispatch(projectApi.endpoints.importParticipantsFromCSV.initiate({
-        projectId,
-        participants
-      })).unwrap();
+    dispatch(openSnackbar({
+      open: true,
+      message: `Imported ${data.summary.successful} of ${data.summary.total} participants from ${importType.toUpperCase()}`,
+      variant: 'alert',
+      alert: { color: data.errors.length > 0 ? 'warning' : 'success' },
+      close: false
+    }));
 
-      dispatch(openSnackbar({
-        open: true,
-        message: `Successfully imported ${participants.length} participants from ${importType.toUpperCase()}`,
-        variant: 'alert',
-        alert: { color: 'success' },
-        close: false
-      }));
-
-      return { ...result, command };
-
-    } catch (error) {
-      console.error('[Command] Failed to import participants:', error);
-      
-      const errorMessage = error.data?.message || `Failed to import participants from ${importType.toUpperCase()}`;
-      dispatch(openSnackbar({
-        open: true,
-        message: errorMessage,
-        variant: 'alert',
-        alert: { color: 'error' },
-        close: false
-      }));
-
-      return rejectWithValue({ error: errorMessage, originalError: error });
-    }
+    return { data, command };
   }
 );
 

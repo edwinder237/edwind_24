@@ -4,6 +4,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { v4 as uuidv4 } from 'uuid';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { createPlaces, readWorkingHours, requireWorkingHours, toWorkingDay } from '../../../lib/projects/importSchedule.js';
 
 // In-memory job tracking (in production, use Redis or database)
 const jobStore = new Map();
@@ -48,7 +49,7 @@ export default createHandler({
     }
 
     // The project and the training plan must both belong to the caller's organization
-    const project = await requireProject(req, projectId, { select: { id: true } });
+    const project = await requireProject(req, projectId, { select: { id: true, project_settings: true } });
     const planId = toRecordId(trainingPlanId);
     const plan = planId === null ? null : await prisma.training_plans.findFirst({
       where: { id: planId, curriculum: { sub_organizationId: { in: req.orgContext.subOrganizationIds } } },
@@ -61,6 +62,10 @@ export default createHandler({
         message: 'Training plan not found'
       });
     }
+
+    // Hours in which nothing can be planned: say so before anything is written. A project
+    // without settings gets the usual ones.
+    if (project.project_settings) requireWorkingHours(project.project_settings);
 
     // Create job ID for progress tracking
     const jobId = uuidv4();
@@ -257,30 +262,10 @@ async function processImportAgenda(options) {
       });
     }
 
-    // Helper function to ensure date is on a working day
-    const ensureWorkingDayHelper = (date, workingDays) => {
-      const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-      let current = new Date(date);
-
-      while (!workingDays.includes(dayNames[current.getDay()])) {
-        current.setDate(current.getDate() + 1);
-      }
-
-      return current;
-    };
-
     // Initialize scheduling
-    const workingHours = parseWorkingHours(projectSettings);
-
-    // Start at the project start date and time
-    let currentScheduleTime = new Date(projectSettings.startDate);
-
-    // Set the time to the start of the working day
-    const [startHour, startMinute] = projectSettings.startOfDayTime.split(':').map(Number);
-    currentScheduleTime.setHours(startHour, startMinute, 0, 0);
-
-    // Ensure we start on a working day
-    currentScheduleTime = ensureWorkingDayHelper(currentScheduleTime, workingHours.workingDays);
+    const workingHours = readWorkingHours(projectSettings);
+    const projectStartDate = new Date(projectSettings.startDate);
+    const places = createPlaces(workingHours, projectStartDate);
 
     const createdEvents = [];
     const warnings = [];
@@ -290,21 +275,12 @@ async function processImportAgenda(options) {
       job.message = `Processing day ${planDay.dayNumber} of ${trainingPlan.totalDays}...`;
       jobStore.set(jobId, job);
 
-      // Calculate the target date for this training plan day
-      const projectStartDate = new Date(projectSettings.startDate);
+      // Each training plan day maps to a calendar day (Day 1 = start date, Day 2 = start date + 1, etc.),
+      // or the first working day after it. Its sessions begin with the working hours.
       const targetDate = new Date(projectStartDate);
-
-      // Each training plan day maps to a calendar day (Day 1 = start date, Day 2 = start date + 1, etc.)
       targetDate.setDate(targetDate.getDate() + (planDay.dayNumber - 1));
-
-      // Ensure target date is a working day
-      const workingHours = parseWorkingHours(projectSettings);
-      const adjustedTargetDate = ensureWorkingDay(targetDate, workingHours.workingDays);
-
-      // Set the schedule time to the start of this training day
-      currentScheduleTime = new Date(adjustedTargetDate);
-      const [startHour, startMinute] = projectSettings.startOfDayTime.split(':').map(Number);
-      currentScheduleTime.setHours(startHour, startMinute, 0, 0);
+      let currentScheduleTime = toWorkingDay(targetDate, workingHours.workingDays);
+      currentScheduleTime.setHours(0, workingHours.start, 0, 0);
 
       // Track if this day has any events (for lunch break creation)
       let dayHasEvents = false;
@@ -407,6 +383,12 @@ async function processImportAgenda(options) {
 
           try {
           const duration = resolveDuration(itemInfo);
+          if (!duration) {
+            warnings.push(`The course "${itemInfo.title}" has no duration, so it is not in the agenda. Add it by hand.`);
+            job.processed++;
+            jobStore.set(jobId, job);
+            continue;
+          }
 
           // Get required roles for this course
           const requiredRoles = getRequiredRoles(itemInfo, assignByRole, selectedRoles);
@@ -424,14 +406,13 @@ async function processImportAgenda(options) {
             }
 
             // Schedule the event(s) - may split across days
-            const eventDates = await scheduleEvent({
-              startTime: currentScheduleTime,
-              duration,
-              workingHours,
-              existingEvents,
-              preserveExistingEvents,
-              projectSettings
-            });
+            const eventDates = places.find(currentScheduleTime, duration, existingEvents);
+            if (!eventDates) {
+              warnings.push(`The course "${itemInfo.title}" doesn't fit into the project's working hours for the group "${assignedGroup.groupName}". Add it to the agenda by hand.`);
+              job.processed++;
+              jobStore.set(jobId, job);
+              continue;
+            }
 
             // Create event(s)
             for (const { start, end } of eventDates) {
@@ -490,16 +471,15 @@ async function processImportAgenda(options) {
 
           try {
             const duration = resolveDuration(itemInfo);
-
-            // Schedule the support activity
-            const eventDates = await scheduleEvent({
-              startTime: currentScheduleTime,
-              duration,
-              workingHours,
-              existingEvents,
-              preserveExistingEvents,
-              projectSettings
-            });
+            const eventDates = duration ? places.find(currentScheduleTime, duration, existingEvents) : null;
+            if (!eventDates) {
+              warnings.push(duration
+                ? `The support activity "${itemInfo.title}" doesn't fit into the project's working hours. Add it to the agenda by hand.`
+                : `The support activity "${itemInfo.title}" has no duration, so it is not in the agenda. Add it by hand.`);
+              job.processed++;
+              jobStore.set(jobId, job);
+              continue;
+            }
 
             // Create event(s) for support activity
             for (const { start, end } of eventDates) {
@@ -542,14 +522,14 @@ async function processImportAgenda(options) {
       }
 
       // Create lunch break event if this day has training events
-      if (dayHasEvents && projectSettings.lunchTime) {
+      if (dayHasEvents && workingHours.lunch) {
         try {
           const lunchEvent = await createLunchBreakEvent({
             projectId: projectId,
-            projectSettings,
+            projectStartDate,
+            workingHours,
             planDay,
             trainingPlan,
-            preserveExistingEvents,
             existingEvents
           });
 
@@ -558,8 +538,8 @@ async function processImportAgenda(options) {
 
             if (preserveExistingEvents) {
               existingEvents.push({
-                start: lunchEvent.start,
-                end: lunchEvent.end
+                start: new Date(lunchEvent.start),
+                end: new Date(lunchEvent.end)
               });
             }
           }
@@ -591,21 +571,9 @@ async function processImportAgenda(options) {
 
 // Helper functions
 
-function parseWorkingHours(projectSettings) {
-  const [startHour, startMinute] = projectSettings.startOfDayTime.split(':').map(Number);
-  const [endHour, endMinute] = projectSettings.endOfDayTime.split(':').map(Number);
-
-  return {
-    startOfDay: startHour * 60 + startMinute, // minutes from midnight
-    endOfDay: endHour * 60 + endMinute,
-    workingDays: projectSettings.workingDays || ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
-    timezone: projectSettings.timezone || 'UTC'
-  };
-}
-
 function resolveDuration(itemInfo) {
   // Return actual duration or 0 if not set
-  return itemInfo.duration || 0;
+  return itemInfo.duration > 0 ? itemInfo.duration : 0;
 }
 
 function getRequiredRoles(itemInfo, assignByRole, selectedRoles) {
@@ -643,114 +611,6 @@ function getEligibleParticipants(group, requiredRoles) {
     const participant = gp.participant.participant;
     return participant.roleId && requiredRoleIds.includes(participant.roleId);
   }).map(gp => gp.participant);
-}
-
-async function scheduleEvent({ startTime, duration, workingHours, existingEvents, preserveExistingEvents, projectSettings }) {
-  const events = [];
-  let remaining = duration;
-  let currentStart = new Date(startTime);
-
-  while (remaining > 0) {
-    // Ensure we're on a working day
-    currentStart = ensureWorkingDay(currentStart, workingHours.workingDays);
-
-    // Ensure we're within working hours
-    currentStart = ensureWorkingHours(currentStart, workingHours);
-
-    // Check for conflicts with existing events
-    if (preserveExistingEvents) {
-      currentStart = findNextAvailableSlot(currentStart, duration, existingEvents, workingHours);
-    }
-
-    // Check for lunch time conflicts and adjust
-    currentStart = avoidLunchTime(currentStart, duration, projectSettings);
-
-    // Calculate how much time we can use today, considering lunch break
-    const { availableMinutes, todayDuration } = calculateAvailableTime(currentStart, remaining, workingHours, projectSettings);
-
-    if (todayDuration > 0) {
-      const eventEnd = new Date(currentStart);
-      eventEnd.setMinutes(eventEnd.getMinutes() + todayDuration);
-
-      events.push({
-        start: new Date(currentStart),
-        end: eventEnd
-      });
-
-      remaining -= todayDuration;
-    }
-
-    // Move to next working day if needed
-    if (remaining > 0) {
-      currentStart = getNextWorkingDay(currentStart, workingHours.workingDays);
-      currentStart.setHours(0, 0, 0, 0);
-      currentStart.setMinutes(workingHours.startOfDay);
-    }
-  }
-
-  return events;
-}
-
-function ensureWorkingDay(date, workingDays) {
-  const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  let current = new Date(date);
-
-  while (!workingDays.includes(dayNames[current.getDay()])) {
-    current.setDate(current.getDate() + 1);
-  }
-
-  return current;
-}
-
-function ensureWorkingHours(date, workingHours) {
-  const current = new Date(date);
-  const currentMinutes = current.getHours() * 60 + current.getMinutes();
-
-  if (currentMinutes < workingHours.startOfDay) {
-    current.setHours(0, 0, 0, 0);
-    current.setMinutes(workingHours.startOfDay);
-  } else if (currentMinutes >= workingHours.endOfDay) {
-    // Move to next working day
-    current.setDate(current.getDate() + 1);
-    current.setHours(0, 0, 0, 0);
-    current.setMinutes(workingHours.startOfDay);
-    return ensureWorkingDay(current, workingHours.workingDays);
-  }
-
-  return current;
-}
-
-function findNextAvailableSlot(startTime, duration, existingEvents, workingHours) {
-  let current = new Date(startTime);
-
-  // Simple conflict detection - in production, use more sophisticated algorithm
-  for (const existing of existingEvents) {
-    const existingStart = new Date(existing.start);
-    const existingEnd = new Date(existing.end);
-    const proposedEnd = new Date(current);
-    proposedEnd.setMinutes(proposedEnd.getMinutes() + duration);
-
-    // Check for overlap
-    if (current < existingEnd && proposedEnd > existingStart) {
-      // Move start time to after the existing event
-      current = new Date(existingEnd);
-      current = ensureWorkingHours(current, workingHours);
-    }
-  }
-
-  return current;
-}
-
-function getNextWorkingDay(date, workingDays) {
-  const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  let next = new Date(date);
-  next.setDate(next.getDate() + 1);
-
-  while (!workingDays.includes(dayNames[next.getDay()])) {
-    next.setDate(next.getDate() + 1);
-  }
-
-  return next;
 }
 
 async function createEvent({ projectId, title, start, end, itemInfo, assignedGroup, eligibleParticipants, trainingPlan, isSupportActivity }) {
@@ -814,38 +674,17 @@ async function createEvent({ projectId, title, start, end, itemInfo, assignedGro
   return event;
 }
 
-async function createLunchBreakEvent({ projectId, projectSettings, planDay, trainingPlan, preserveExistingEvents, existingEvents }) {
-  if (!projectSettings.lunchTime) {
-    return null;
-  }
-
-  // Parse lunch time (format: "12:00-13:00")
-  const lunchTimeMatch = projectSettings.lunchTime.match(/(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/);
-  if (!lunchTimeMatch) {
-    return null;
-  }
-
-  const [, startHour, startMinute, endHour, endMinute] = lunchTimeMatch.map(Number);
-
-  // Calculate the lunch date based on the project start date and day number
-  const projectStartDate = new Date(projectSettings.startDate);
+async function createLunchBreakEvent({ projectId, projectStartDate, workingHours, planDay, trainingPlan, existingEvents }) {
+  // Calculate the lunch date based on the project start date and day number:
+  // Day 1 = project start date, Day 2 = project start date + 1, etc., or the first working day after it
   const lunchDate = new Date(projectStartDate);
-
-  // Add days to get to the correct training day
-  // Day 1 = project start date, Day 2 = project start date + 1, etc.
   lunchDate.setDate(lunchDate.getDate() + (planDay.dayNumber - 1));
+  const adjustedLunchDate = toWorkingDay(lunchDate, workingHours.workingDays);
 
-  // Ensure it's a working day
-  const workingHours = parseWorkingHours(projectSettings);
-  const adjustedLunchDate = ensureWorkingDay(lunchDate, workingHours.workingDays);
-
-  // Set preferred lunch start time
-  let lunchStart = new Date(adjustedLunchDate);
-  lunchStart.setHours(startHour, startMinute, 0, 0);
-
-  // Set preferred lunch end time
-  let lunchEnd = new Date(adjustedLunchDate);
-  lunchEnd.setHours(endHour, endMinute, 0, 0);
+  const lunchStart = new Date(adjustedLunchDate);
+  lunchStart.setHours(0, workingHours.lunch.start, 0, 0);
+  const lunchEnd = new Date(adjustedLunchDate);
+  lunchEnd.setHours(0, workingHours.lunch.end, 0, 0);
 
   // Get events for this specific day to find the best lunch slot
   const dayEvents = existingEvents.filter(existing => {
@@ -901,79 +740,4 @@ async function createLunchBreakEvent({ projectId, projectSettings, planDay, trai
   });
 
   return event;
-}
-
-function avoidLunchTime(startTime, duration, projectSettings) {
-  if (!projectSettings.lunchTime) {
-    return startTime;
-  }
-
-  // Parse lunch time (format: "12:00-13:00")
-  const lunchTimeMatch = projectSettings.lunchTime.match(/(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/);
-  if (!lunchTimeMatch) {
-    return startTime;
-  }
-
-  const [, lunchStartHour, lunchStartMinute, lunchEndHour, lunchEndMinute] = lunchTimeMatch.map(Number);
-
-  const currentDate = new Date(startTime);
-
-  // Create lunch start and end times for the same day
-  const lunchStart = new Date(currentDate);
-  lunchStart.setHours(lunchStartHour, lunchStartMinute, 0, 0);
-
-  const lunchEnd = new Date(currentDate);
-  lunchEnd.setHours(lunchEndHour, lunchEndMinute, 0, 0);
-
-  // Calculate proposed event end time
-  const proposedEnd = new Date(startTime);
-  proposedEnd.setMinutes(proposedEnd.getMinutes() + duration);
-
-  // Check if the event would overlap with lunch time
-  const eventOverlapsLunch = (startTime < lunchEnd && proposedEnd > lunchStart);
-
-  if (eventOverlapsLunch) {
-    // Move the start time to after lunch
-    return new Date(lunchEnd);
-  }
-
-  return startTime;
-}
-
-function calculateAvailableTime(startTime, remaining, workingHours, projectSettings) {
-  // Calculate end of working day
-  const dayEnd = new Date(startTime);
-  dayEnd.setHours(0, 0, 0, 0);
-  dayEnd.setMinutes(workingHours.endOfDay);
-
-  let availableMinutes = Math.max(0, (dayEnd - startTime) / (1000 * 60));
-
-  // Check if lunch time would interrupt this session
-  if (projectSettings.lunchTime) {
-    const lunchTimeMatch = projectSettings.lunchTime.match(/(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/);
-    if (lunchTimeMatch) {
-      const [, lunchStartHour, lunchStartMinute, lunchEndHour, lunchEndMinute] = lunchTimeMatch.map(Number);
-
-      const lunchStart = new Date(startTime);
-      lunchStart.setHours(lunchStartHour, lunchStartMinute, 0, 0);
-
-      const lunchEnd = new Date(startTime);
-      lunchEnd.setHours(lunchEndHour, lunchEndMinute, 0, 0);
-
-      // If lunch time is between start and end of day, we need to account for it
-      if (startTime < lunchStart && dayEnd > lunchEnd) {
-        // Calculate time until lunch starts
-        const timeUntilLunch = Math.max(0, (lunchStart - startTime) / (1000 * 60));
-
-        // If we would hit lunch time, limit available time to before lunch
-        if (timeUntilLunch < availableMinutes) {
-          availableMinutes = timeUntilLunch;
-        }
-      }
-    }
-  }
-
-  const todayDuration = Math.min(remaining, availableMinutes);
-
-  return { availableMinutes, todayDuration };
 }

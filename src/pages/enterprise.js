@@ -33,7 +33,7 @@ import {
 
 // project import
 import Layout from 'layout';
-import { ADMIN_EMAIL } from '../lib/email/resendClient';
+import { SUPPORT_EMAIL } from 'lib/constants';
 
 const headerlogo = '/assets/images/logos/edwind-color-logo.png';
 
@@ -317,8 +317,8 @@ const EnterprisePage = () => {
         {/* Footer */}
         <Typography variant="body2" color="rgba(255,255,255,0.5)" textAlign="center" sx={{ mt: 4 }}>
           Or email us directly at{' '}
-          <Box component="a" href={`mailto:${ADMIN_EMAIL}`} sx={{ color: '#1976d2' }}>
-            {ADMIN_EMAIL}
+          <Box component="a" href={`mailto:${SUPPORT_EMAIL}`} sx={{ color: '#1976d2' }}>
+            {SUPPORT_EMAIL}
           </Box>
         </Typography>
       </Container>

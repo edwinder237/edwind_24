@@ -101,21 +101,24 @@ export default createHandler({
 
     // If participant doesn't exist in this sub-organization, create them
     if (!participant) {
-      // Validate and set roleId
       let roleId = null;
       if (newParticipant.participant.roleId) {
-        roleId = parseInt(newParticipant.participant.roleId);
+        roleId = Number.parseInt(newParticipant.participant.roleId, 10) || 0;
 
         // Verify role exists AND belongs to the same sub-organization
         const roleExists = await prisma.sub_organization_participant_role.findFirst({
           where: {
             id: roleId,
-            sub_organizationId: project.sub_organizationId
+            sub_organizationId: project.sub_organizationId,
+            isActive: true
           }
         });
 
         if (!roleExists) {
-          roleId = null;
+          return res.status(400).json({
+            success: false,
+            error: "This role is not one of this project's roles. Choose another one."
+          });
         }
       }
 

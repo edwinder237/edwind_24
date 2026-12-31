@@ -99,8 +99,11 @@ test('one that the request names itself is used, and another organization\'s is 
     const naming = (sub_organizationId) => ({ body: body.newProject ? { newProject: { ...body.newProject, sub_organizationId } } : { ...body, sub_organizationId } });
     await signIn(SECOND);
     assert.deepEqual((await added(table, 'POST', route, naming(FIRST))).map((row) => row.sub_organizationId), [FIRST], route);
+    await signIn(SECOND); // from the start again, so that nothing but the place can be refused
+    const before = structuredClone(store.tables[table]);
     const { status } = await call('POST', route, naming(FIRST + SHIFT));
     assert.ok([400, 403].includes(status), `${route}: ${status}`);
+    assert.deepEqual(store.tables[table], before, route);
   }
 });
 

@@ -13,6 +13,9 @@ import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
+// What the import window sends for a row whose role column is empty
+const NO_ROLE_GIVEN = 'participant';
+
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
@@ -46,199 +49,158 @@ export default createHandler({
 
     const createdParticipants = [];
     const errors = [];
-    const batchSize = 5; // Process 5 participants at a time to avoid timeouts
+    const withoutRole = [];
 
-    // Process participants in smaller batches to avoid transaction timeouts
-    for (let i = 0; i < participants.length; i += batchSize) {
-      const batch = participants.slice(i, i + batchSize);
-      
+    const roles = await prisma.sub_organization_participant_role.findMany({
+      where: { isActive: true, sub_organizationId: project.sub_organizationId },
+      select: { id: true, title: true }
+    });
+    /** A role by its number, otherwise by its title */
+    const roleFor = (given) => {
+      const title = String(given).toLowerCase().trim();
+      return (roles.find(({ id }) => id === Number(given)) ?? roles.find((role) => role.title.toLowerCase() === title))?.id ?? null;
+    };
+
+    // Each person is saved, or refused, alone: a row that the database refuses undoes only itself
+    for (const participantData of participants) {
       try {
-        // Process each batch in its own transaction
-        const batchResult = await prisma.$transaction(async (tx) => {
-          const batchCreated = [];
-          const batchErrors = [];
+        const { participant, isNew, roleNotFound } = await prisma.$transaction(async (tx) => {
+          // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
+          const existingParticipant = await tx.participants.findFirst({
+            where: {
+              email: participantData.email.toLowerCase().trim(),
+              sub_organization: project.sub_organizationId
+            }
+          });
+
+          let participant;
+          let roleNotFound = false;
           
-          for (const participantData of batch) {
+          if (existingParticipant) {
+            // Use existing participant, but update tag if provided
+            participant = existingParticipant;
+            if (participantData.tag) {
+              await tx.participants.update({
+                where: { id: participant.id },
+                data: { tag: participantData.tag }
+              });
+              participant.tag = participantData.tag;
+            }
+          } else {
+            const roleId = participantData.roleId ? roleFor(participantData.roleId) : null;
+            roleNotFound = !roleId && Boolean(participantData.roleId) && participantData.roleId !== NO_ROLE_GIVEN;
+
+            // Create new participant
+            participant = await tx.participants.create({
+              data: {
+                firstName: participantData.firstName,
+                lastName: participantData.lastName,
+                middleName: participantData.middleName || null,
+                email: participantData.email.toLowerCase().trim(),
+                derpartement: participantData.derpartement || null,
+                tag: participantData.tag || null,
+                roleId,
+                participantType: participantData.participantType || 'student',
+                participantStatus: participantData.participantStatus || 'active',
+                notes: participantData.notes || null,
+                externalId: participantData.externalId || null,
+                profilePrefs: participantData.profilePrefs || {},
+                credentials: participantData.credentials || {},
+                trainingRecipientId: project.trainingRecipientId,
+                sub_organization: project.sub_organizationId, // Use project's sub-organization
+                createdBy: 'csv-import',
+                updatedby: 'csv-import',
+              }
+            });
+          }
+
+          // Handle tool access creation if provided
+          if (participantData.toolAccess && participantData.toolAccess.tool && participantData.toolAccess.username && participantData.toolAccess.accessCode) {
             try {
-              // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
-              const existingParticipant = await tx.participants.findFirst({
+              // Check if tool access already exists for this participant and tool
+              const existingToolAccess = await tx.toolAccesses.findFirst({
                 where: {
-                  email: participantData.email.toLowerCase().trim(),
-                  sub_organization: project.sub_organizationId
+                  participantId: participant.id,
+                  tool: participantData.toolAccess.tool,
+                  username: participantData.toolAccess.username
                 }
               });
 
-              let participant;
-              
-              if (existingParticipant) {
-                // Use existing participant, but update tag if provided
-                participant = existingParticipant;
-                if (participantData.tag) {
-                  await tx.participants.update({
-                    where: { id: participant.id },
-                    data: { tag: participantData.tag }
-                  });
-                  participant.tag = participantData.tag;
-                }
-              } else {
-                // Handle role mapping - try to find role by title (case-insensitive) or by ID
-                let roleId = null;
-                if (participantData.roleId) {
-                  // First, check if roleId is a numeric ID
-                  const numericRoleId = parseInt(participantData.roleId, 10);
-                  if (!isNaN(numericRoleId)) {
-                    // It's a numeric ID - verify it exists and belongs to this sub-org
-                    const roleById = await tx.sub_organization_participant_role.findFirst({
-                      where: {
-                        id: numericRoleId,
-                        isActive: true,
-                        sub_organizationId: project.sub_organizationId
-                      }
-                    });
-                    if (roleById) {
-                      roleId = roleById.id;
-                    }
-                  }
-
-                  // If not found by ID, try to find by title (case-insensitive)
-                  if (!roleId) {
-                    const allRoles = await tx.sub_organization_participant_role.findMany({
-                      where: {
-                        isActive: true,
-                        sub_organizationId: project.sub_organizationId
-                      }
-                    });
-
-                    // Case-insensitive title match
-                    const roleByTitle = allRoles.find(
-                      r => r.title.toLowerCase() === participantData.roleId.toString().toLowerCase().trim()
-                    );
-                    roleId = roleByTitle ? roleByTitle.id : null;
-                  }
-                }
-
-                // Create new participant
-                participant = await tx.participants.create({
+              if (!existingToolAccess) {
+                await tx.toolAccesses.create({
                   data: {
-                    firstName: participantData.firstName,
-                    lastName: participantData.lastName,
-                    middleName: participantData.middleName || null,
-                    email: participantData.email.toLowerCase().trim(),
-                    derpartement: participantData.derpartement || null,
-                    tag: participantData.tag || null,
-                    roleId: roleId, // Now properly mapped to role ID
-                    participantType: participantData.participantType || 'student',
-                    participantStatus: participantData.participantStatus || 'active',
-                    notes: participantData.notes || null,
-                    externalId: participantData.externalId || null,
-                    profilePrefs: participantData.profilePrefs || {},
-                    credentials: participantData.credentials || {},
-                    trainingRecipientId: project.trainingRecipientId,
-                    sub_organization: project.sub_organizationId, // Use project's sub-organization
-                    createdBy: 'csv-import',
-                    updatedby: 'csv-import',
-                  }
-                });
-              }
-
-              // Handle tool access creation if provided
-              if (participantData.toolAccess && participantData.toolAccess.tool && participantData.toolAccess.username && participantData.toolAccess.accessCode) {
-                try {
-                  // Check if tool access already exists for this participant and tool
-                  const existingToolAccess = await tx.toolAccesses.findFirst({
-                    where: {
-                      participantId: participant.id,
-                      tool: participantData.toolAccess.tool,
-                      username: participantData.toolAccess.username
-                    }
-                  });
-
-                  if (!existingToolAccess) {
-                    await tx.toolAccesses.create({
-                      data: {
-                        tool: participantData.toolAccess.tool,
-                        toolType: participantData.toolAccess.toolType || participantData.toolAccess.tool.toLowerCase(),
-                        toolUrl: participantData.toolAccess.toolUrl || null,
-                        toolDescription: participantData.toolAccess.toolDescription || null,
-                        username: participantData.toolAccess.username,
-                        accessCode: participantData.toolAccess.accessCode,
-                        participantId: participant.id,
-                        isActive: true,
-                        createdBy: 'csv-import',
-                        updatedBy: 'csv-import'
-                      }
-                    });
-                  } else {
-                  }
-                } catch (toolAccessError) {
-                  logFailure('Error creating tool access for participant:', toolAccessError, req);
-                  // Don't fail the entire participant creation if tool access fails
-                }
-              }
-
-              // Check if participant is already enrolled in this project
-              const existingEnrollment = await tx.project_participants.findFirst({
-                where: {
-                  projectId: parseInt(projectId),
-                  participantId: participant.id
-                }
-              });
-
-              if (!existingEnrollment) {
-                // Add participant to project
-                await tx.project_participants.create({
-                  data: {
-                    projectId: parseInt(projectId),
+                    tool: participantData.toolAccess.tool,
+                    toolType: participantData.toolAccess.toolType || participantData.toolAccess.tool.toLowerCase(),
+                    toolUrl: participantData.toolAccess.toolUrl || null,
+                    toolDescription: participantData.toolAccess.toolDescription || null,
+                    username: participantData.toolAccess.username,
+                    accessCode: participantData.toolAccess.accessCode,
                     participantId: participant.id,
-                    trainingRecipientId: project.trainingRecipientId, // Set TR on enrollment
-                    status: 'active'
+                    isActive: true,
+                    createdBy: 'csv-import',
+                    updatedBy: 'csv-import'
                   }
                 });
-              } else if (existingEnrollment.status !== 'active') {
-                // Reactivate if previously removed
-                await tx.project_participants.update({
-                  where: { id: existingEnrollment.id },
-                  data: {
-                    status: 'active',
-                    trainingRecipientId: project.trainingRecipientId // Update TR on reactivation
-                  }
-                });
+              } else {
               }
-
-              batchCreated.push({
-                id: participant.id,
-                email: participant.email,
-                firstName: participant.firstName,
-                lastName: participant.lastName,
-                status: existingParticipant ? 'existing' : 'created'
-              });
-
-            } catch (error) {
-              logFailure('Error processing participant:', error, req);
-              batchErrors.push({
-                email: participantData.email,
-                error: 'This person could not be imported. Check the row and try again.'
-              });
+            } catch (toolAccessError) {
+              logFailure('Error creating tool access for participant:', toolAccessError, req);
+              // Don't fail the entire participant creation if tool access fails
             }
           }
-          
-          return { batchCreated, batchErrors };
-        }, {
-          timeout: 30000, // 30 second timeout per batch
-        });
-        
-        // Add batch results to overall results
-        createdParticipants.push(...batchResult.batchCreated);
-        errors.push(...batchResult.batchErrors);
-        
-      } catch (batchError) {
-        logFailure('Error processing batch:', batchError, req);
-        // If the entire batch fails, add all participants to errors
-        batch.forEach(participantData => {
-          errors.push({
-            email: participantData.email,
-            error: 'This group of people could not be saved. Try again.'
+
+          // Check if participant is already enrolled in this project
+          const existingEnrollment = await tx.project_participants.findFirst({
+            where: {
+              projectId: parseInt(projectId),
+              participantId: participant.id
+            }
           });
+
+          if (!existingEnrollment) {
+            // Add participant to project
+            await tx.project_participants.create({
+              data: {
+                projectId: parseInt(projectId),
+                participantId: participant.id,
+                trainingRecipientId: project.trainingRecipientId, // Set TR on enrollment
+                status: 'active'
+              }
+            });
+          } else if (existingEnrollment.status !== 'active') {
+            // Reactivate if previously removed
+            await tx.project_participants.update({
+              where: { id: existingEnrollment.id },
+              data: {
+                status: 'active',
+                trainingRecipientId: project.trainingRecipientId // Update TR on reactivation
+              }
+            });
+          }
+
+          return { participant, isNew: !existingParticipant, roleNotFound };
+        }, {
+          timeout: 30000, // 30 second timeout per person
+        });
+
+        createdParticipants.push({
+          id: participant.id,
+          email: participant.email,
+          firstName: participant.firstName,
+          lastName: participant.lastName,
+          status: isNew ? 'created' : 'existing'
+        });
+        if (roleNotFound) {
+          withoutRole.push({
+            email: participantData.email,
+            error: `Imported without a role: this project has no role "${participantData.roleId}".`
+          });
+        }
+      } catch (error) {
+        logFailure('Error processing participant:', error, req);
+        errors.push({
+          email: participantData.email,
+          error: 'This person could not be imported. Check the row and try again.'
         });
       }
     }
@@ -251,6 +213,7 @@ export default createHandler({
       data: {
         imported: result.createdParticipants,
         errors: result.errors,
+        withoutRole,
         summary: {
           total: participants.length,
           successful: result.createdParticipants.length,
