@@ -1,6 +1,5 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import puppeteer from 'puppeteer';
 import {
   isValidEmail,
   cleanEmail,
@@ -11,9 +10,10 @@ import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
-import { lockDownPdfPage, PDF_BROWSER_ARGS, PDF_STEP_TIMEOUT_MS } from '../../../lib/projects/pdfPage';
-import { schedulePageForPdf } from '../../../lib/projects/pdfImages';
+import { makeSchedulePdf, PDF_BUDGET_MS } from '../../../lib/projects/schedulePdfJob';
+import { ownLogoAsData } from '../../../lib/projects/pdfImages';
 import { safeTimeZone } from '../../../lib/email/safeHtml';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 import { DEFAULT_TIME_ZONE } from '../../../lib/constants.js';
 
 // Most addresses one schedule email may go to (To, CC and BCC together)
@@ -49,7 +49,7 @@ export default createHandler({
  * Build the schedule for a project of the signed-in organization.
  * The request names the project and the events; what is shown comes from the database.
  *
- * @returns {Promise<{ status: number, message: string }|{ html: string, project: Object, eventsLeftOut: number }>}
+ * @returns {Promise<{ status: number, message: string }|{ html: string, params: Object, project: Object, eventsLeftOut: number }>}
  */
 async function buildSchedule(req, emptyMessage) {
   const { projectId, dailyFocusData, showLogo = true, showFocusOfDay = true, showTimezone = true } = req.body;
@@ -109,7 +109,8 @@ async function buildSchedule(req, emptyMessage) {
     return { status: 400, message: emptyMessage };
   }
 
-  const html = buildTrainerScheduleHtml({
+  // The email and its PDF show the same values
+  const params = {
     projectTitle: project.title || 'Training Project',
     projectGroups: project.groups || [],
     organizationLogoUrl: project.sub_organization?.organization?.logo_url || null,
@@ -120,9 +121,9 @@ async function buildSchedule(req, emptyMessage) {
     showTimezone: showTimezone !== false,
     timezone: safeTimeZone(req.body.timezone, DEFAULT_TIME_ZONE),
     language: SCHEDULE_LANGUAGES.includes(req.body.language) ? req.body.language : 'en'
-  });
+  };
 
-  return { html, project, eventsLeftOut: countEventsLeftOut(req.body.events, events) };
+  return { html: buildTrainerScheduleHtml(params), params, project, eventsLeftOut: countEventsLeftOut(req.body.events, events) };
 }
 
 /**
@@ -166,114 +167,6 @@ async function handlePreview(req, res) {
       success: false,
       message: 'Internal server error'
     });
-  }
-}
-
-/**
- * Turn the schedule into a PDF. Throws when no browser is available; the caller then sends without it.
- */
-async function renderPdf(emailHtml) {
-  // Try to find Chrome in common locations
-  const possiblePaths = [
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', // macOS
-    '/usr/bin/google-chrome', // Linux
-    '/usr/bin/chromium-browser', // Linux Chromium
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', // Windows
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe', // Windows x86
-  ];
-
-  let executablePath = null;
-  const fs = require('fs');
-  for (const path of possiblePaths) {
-    if (fs.existsSync(path)) {
-      executablePath = path;
-      break;
-    }
-  }
-
-  const launchOptions = {
-    headless: true,
-    args: [...PDF_BROWSER_ARGS]
-  };
-
-  // Use found Chrome path, or let puppeteer try to find it
-  if (executablePath) {
-    launchOptions.executablePath = executablePath;
-  }
-
-  const browser = await puppeteer.launch(launchOptions);
-  try {
-    const page = await browser.newPage();
-
-    // No scripts, and nothing loaded from outside this page
-    await lockDownPdfPage(page);
-
-    // Set viewport to match the email template width
-    await page.setViewport({ width: 900, height: 1200 });
-
-    // Create a clean PDF-optimized version of the email HTML
-    const pdfHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <style>
-          @page {
-            size: A4 portrait;
-            margin: 0;
-          }
-          * {
-            box-sizing: border-box;
-          }
-          body {
-            margin: 0;
-            padding: 15px;
-            width: 100%;
-            background-color: #ffffff !important;
-          }
-          /* Remove email background colors for cleaner PDF */
-          .nl-container, [style*="background-color: #ebebeb"] {
-            background-color: #ffffff !important;
-          }
-          /* Override fixed widths to be responsive */
-          table[width="900"],
-          .row-content,
-          table[style*="width: 900px"] {
-            width: 100% !important;
-            max-width: 100% !important;
-          }
-          /* Ensure images scale properly */
-          img {
-            max-width: 100%;
-            height: auto;
-          }
-          /* Better table formatting for PDF */
-          td, th {
-            word-wrap: break-word;
-          }
-        </style>
-      </head>
-      <body>
-        ${emailHtml}
-      </body>
-      </html>
-    `;
-
-    await page.setContent(pdfHtml, { waitUntil: 'load', timeout: PDF_STEP_TIMEOUT_MS });
-
-    // Use scale option to fit content to A4 width
-    const pdfUint8Array = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      margin: { top: '10mm', bottom: '10mm', left: '5mm', right: '5mm' },
-      scale: 0.7, // Scale down to fit 900px content into A4 width
-      preferCSSPageSize: false,
-      timeout: PDF_STEP_TIMEOUT_MS
-    });
-
-    return Buffer.from(pdfUint8Array);
-  } finally {
-    await browser.close();
   }
 }
 
@@ -333,24 +226,23 @@ async function handleSend(req, res) {
     let pdfAttachment = null;
     if (includePdf) {
       try {
-        // The PDF page loads nothing itself: the organization's own logo is fetched here and placed in
-        // the page as data. A logo that is not ours, or cannot be fetched, is taken out of the PDF page.
-        const pdfHtml = req.body.showLogo === false
-          ? emailHtml
-          : await schedulePageForPdf({
-            html: emailHtml,
-            logoUrl: schedule.project.sub_organization?.organization?.logo_url,
-            organizationId: req.orgContext.organizationId
-          });
-
-        const pdfBuffer = await renderPdf(pdfHtml);
+        // The PDF loads nothing itself: the organization's own logo is fetched here, from its own
+        // storage, and handed over as data; a worker thread redraws it and draws the PDF. A logo that is
+        // not ours, or that cannot be fetched or redrawn, is left out. Fetching, redrawing and drawing
+        // share one time budget; past it the email goes without the PDF.
+        const started = Date.now();
+        const { organizationLogoUrl, ...pdfParams } = schedule.params;
+        const logoData = pdfParams.showLogo
+          ? await ownLogoAsData({ logoUrl: organizationLogoUrl, organizationId: req.orgContext.organizationId })
+          : null;
+        const pdfBuffer = await makeSchedulePdf({ params: pdfParams, logoData }, { budgetMs: Math.max(500, PDF_BUDGET_MS - (Date.now() - started)) });
         pdfAttachment = {
           filename: `${projectTitle.replace(/[^a-zA-Z0-9]/g, '_')}_Schedule.pdf`,
           content: pdfBuffer
         };
       } catch (pdfError) {
-        console.error('Error generating PDF:', pdfError?.name || 'error');
-        // Continue without attachment if PDF generation fails
+        logFailure('Error generating PDF:', pdfError, req);
+        // The email goes out without the PDF, and the answer says so (pdfAttached: false)
       }
     }
 

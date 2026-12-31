@@ -147,8 +147,8 @@ test('the PDF page gets the own logo as data, and loses any other one', async ()
 
 test('the schedule and the training report take their logo from here and fetch nothing themselves', () => {
   const schedule = readFileSync(`${root}src/pages/api/projects/trainer-schedule.js`, 'utf8');
-  assert.match(schedule, /await schedulePageForPdf\(\{\s*html: emailHtml,\s*logoUrl: schedule\.project\.sub_organization\?\.organization\?\.logo_url,\s*organizationId: req\.orgContext\.organizationId\s*\}\)/);
-  assert.match(schedule, /const pdfBuffer = await renderPdf\(pdfHtml\);/);
+  assert.match(schedule, /await ownLogoAsData\(\{ logoUrl: organizationLogoUrl, organizationId: req\.orgContext\.organizationId \}\)/);
+  assert.match(schedule, /const pdfBuffer = await makeSchedulePdf\(\{ params: pdfParams, logoData \}/);
   const report = readFileSync(`${root}src/pages/api/projects/training-report-data.js`, 'utf8');
   assert.match(report, /await ownLogoAsData\(\{\s*logoUrl: organization\?\.logo_url,\s*organizationId: req\.orgContext\.organizationId\s*\}\)/);
   // Without data, only an own address reaches the browser

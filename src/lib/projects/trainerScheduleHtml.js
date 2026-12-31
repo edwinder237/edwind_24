@@ -311,6 +311,77 @@ function getDefaultProfessionalTemplate() {
 </html>`;
 }
 
+/** The schedule's labels in its language (English when the language isn't one of ours). */
+export function scheduleLabels(language = 'en') {
+  return getTranslations(language);
+}
+
+/** The time zone as the schedule shows it, e.g. "America/Edmonton GMT-7". */
+export function timezoneLabel(timezone) {
+  return `${timezone.replace(/_/g, ' ')} ${getUtcOffsetString(timezone)}`;
+}
+
+/**
+ * The schedule's days in order, as plain values: the date in the schedule's
+ * language, each event's time, title and who it is with, and the day's focus.
+ * The email and the PDF both show these. Nothing is escaped here.
+ */
+export function scheduleDaysOf({ events = [], timezone = DEFAULT_TIME_ZONE, language = 'en', dailyFocusData = {} }) {
+  const focusByDay = dailyFocusData && typeof dailyFocusData === 'object' ? dailyFocusData : {};
+  const focusFor = dateKey => (typeof focusByDay[dateKey] === 'string' ? focusByDay[dateKey].slice(0, DAILY_FOCUS_MAX_LENGTH) : '');
+
+  // Group events by date (using timezone-aware date)
+  const eventsByDate = events.reduce((acc, evt) => {
+    const date = formatInTimeZone(new Date(evt.start), timezone, 'yyyy-MM-dd');
+    if (!acc[date]) acc[date] = [];
+    acc[date].push(evt);
+    return acc;
+  }, {});
+
+  return Object.keys(eventsByDate).sort().map(dateKey => {
+    const date = new Date(dateKey + 'T12:00:00');
+    // Sort events by start time
+    const sortedDayEvents = eventsByDate[dateKey].sort((a, b) => new Date(a.start) - new Date(b.start));
+    return {
+      dateKey,
+      month: translateMonth(formatInTimeZone(date, timezone, 'MMM').toUpperCase(), language),
+      day: formatInTimeZone(date, timezone, 'dd'),
+      dayName: translateDayName(formatInTimeZone(date, timezone, 'EEEE').toUpperCase(), language),
+      focus: focusFor(dateKey),
+      events: sortedDayEvents.map(evt => {
+        const startTime = formatInTimeZone(new Date(evt.start), timezone, 'HH:mm');
+        const endTime = evt.end ? formatInTimeZone(new Date(evt.end), timezone, 'HH:mm') : null;
+        const groupNames = (evt.event_groups || []).map(eg => eg.groups?.groupName).filter(Boolean);
+        const individualNames = (evt.event_attendees || [])
+          .filter(a => a.attendanceType === 'individual')
+          .map(a => {
+            const p = a.enrollee?.participant;
+            return p?.firstName && p?.lastName ? `${p.firstName} ${p.lastName}` : p?.email || null;
+          })
+          .filter(Boolean);
+        return {
+          timeRange: endTime ? `${startTime}–${endTime}` : startTime,
+          title: evt.title,
+          withNames: [...groupNames, ...individualNames]
+        };
+      })
+    };
+  });
+}
+
+/** The project's groups as plain values: each group's name and the names of its people. */
+export function scheduleGroupsOf(projectGroups = []) {
+  return projectGroups.map((group, index) => ({
+    name: group.groupName || `Group ${index + 1}`,
+    participants: (group.participants || []).map(p => {
+      const participantData = p.participant?.participant;
+      return participantData?.firstName && participantData?.lastName
+        ? `${participantData.firstName} ${participantData.lastName}`
+        : participantData?.email || 'Unknown Participant';
+    })
+  }));
+}
+
 /**
  * Build the trainer schedule as HTML, for the preview and for the email.
  *
@@ -330,8 +401,6 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
   let processedTemplate = getDefaultProfessionalTemplate();
   const t = getTranslations(language);
   const logoUrl = safeHttpUrl(organizationLogoUrl);
-  const focusByDay = dailyFocusData && typeof dailyFocusData === 'object' ? dailyFocusData : {};
-  const focusFor = dateKey => (typeof focusByDay[dateKey] === 'string' ? focusByDay[dateKey].slice(0, DAILY_FOCUS_MAX_LENGTH) : '');
 
   if (!showLogo || !logoUrl) {
     // Without a logo of the organization itself, the row that holds it (row-2) goes
@@ -350,32 +419,7 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
   // Handle schedule days for summary template; without events the section stays empty
   let scheduleDaysHtml = '';
   if (events.length > 0) {
-    // Group events by date (using timezone-aware date)
-    const eventsByDate = events.reduce((acc, evt) => {
-      const date = formatInTimeZone(new Date(evt.start), timezone, 'yyyy-MM-dd');
-      if (!acc[date]) acc[date] = [];
-      acc[date].push(evt);
-      return acc;
-    }, {});
-
-    // Sort dates and generate schedule days HTML
-    const sortedDates = Object.keys(eventsByDate).sort();
-    scheduleDaysHtml = sortedDates.map(dateKey => {
-      const dayEvents = eventsByDate[dateKey];
-      const date = new Date(dateKey + 'T12:00:00');
-      const monthEn = formatInTimeZone(date, timezone, 'MMM').toUpperCase();
-      const month = translateMonth(monthEn, language);
-      const day = formatInTimeZone(date, timezone, 'dd');
-      const dayNameEn = formatInTimeZone(date, timezone, 'EEEE').toUpperCase();
-      const dayName = translateDayName(dayNameEn, language);
-
-      // Sort events by start time
-      const sortedDayEvents = dayEvents.sort((a, b) => {
-        const startA = new Date(a.start);
-        const startB = new Date(b.start);
-        return startA - startB;
-      });
-
+    scheduleDaysHtml = scheduleDaysOf({ events, timezone, language, dailyFocusData }).map(({ month, day, dayName, focus, events: sortedDayEvents }) => {
       // Calculate column widths based on whether Focus column is shown
       const dateColumnWidth = showFocusOfDay ? '25%' : '25%';
       const scheduleColumnWidth = showFocusOfDay ? '50%' : '75%';
@@ -424,27 +468,15 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
                                                     <p style="margin: 0; font-size: 14px; line-height: 1.5; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #2d2d2d;">${dayName}</p>
                                                 </td>
                                                 <td width="${scheduleColumnWidth}" style="font-weight: 400; text-align: left; background-color: #ffffff; padding: 10px 10px 10px 15px; vertical-align: top;" valign="top">
-                                                    <p style="margin: 0 0 5px 0; font-size: 14px; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif;"><span style="font-weight: bold; color: #cc0a0a;">${t.schedule}</span>${showTimezone ? ` <span style="color: #888; font-size: 12px;">(${escapeHtml(timezone.replace(/_/g, ' '))} ${escapeHtml(getUtcOffsetString(timezone))})</span>` : ''}</p>
-                                                    ${sortedDayEvents.map(evt => {
-                                                      const startTime = formatInTimeZone(new Date(evt.start), timezone, 'HH:mm');
-                                                      const endTime = evt.end ? formatInTimeZone(new Date(evt.end), timezone, 'HH:mm') : null;
-                                                      const timeRange = endTime ? `${startTime}–${endTime}` : startTime;
-                                                      const groupNames = (evt.event_groups || []).map(eg => eg.groups?.groupName).filter(Boolean);
-                                                      const individualNames = (evt.event_attendees || [])
-                                                        .filter(a => a.attendanceType === 'individual')
-                                                        .map(a => {
-                                                          const p = a.enrollee?.participant;
-                                                          return p?.firstName && p?.lastName ? `${p.firstName} ${p.lastName}` : p?.email || null;
-                                                        })
-                                                        .filter(Boolean);
-                                                      const withNames = [...groupNames, ...individualNames];
+                                                    <p style="margin: 0 0 5px 0; font-size: 14px; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif;"><span style="font-weight: bold; color: #cc0a0a;">${t.schedule}</span>${showTimezone ? ` <span style="color: #888; font-size: 12px;">(${escapeHtml(timezoneLabel(timezone))})</span>` : ''}</p>
+                                                    ${sortedDayEvents.map(({ timeRange, title, withNames }) => {
                                                       const withLabel = withNames.length > 0 ? ` <span style="color: #999; font-size: 12px;">with: ${escapeHtml(withNames.join(', '))}</span>` : '';
-                                                      return `<p style="margin: 0 0 3px 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;"><span style="color: #666; font-size: 13px;">${timeRange}</span> ${escapeHtml(evt.title)}${withLabel}</p>`;
+                                                      return `<p style="margin: 0 0 3px 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;"><span style="color: #666; font-size: 13px;">${timeRange}</span> ${escapeHtml(title)}${withLabel}</p>`;
                                                     }).join('')}
                                                 </td>
                                                 ${showFocusOfDay ? `<td width="25%" style="font-weight: 400; text-align: center; background-color: #ffffff; padding: 10px; vertical-align: top;" valign="top">
                                                     <p style="margin: 0 0 5px 0; font-size: 14px; font-weight: bold; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${t.focusOfTheDay}</p>
-                                                    <p style="margin: 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${escapeHtmlWithBreaks(focusFor(dateKey)) || t.availableOnTrainingDay}</p>
+                                                    <p style="margin: 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${escapeHtmlWithBreaks(focus) || t.availableOnTrainingDay}</p>
                                                 </td>` : ''}
                                             </tr>
                                         </tbody>
@@ -465,12 +497,7 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
 
     // Helper function to generate a single group column
     const generateGroupColumn = (group, index, columnWidth) => {
-      const participants = group.participants || [];
-      const participantsList = participants.map(p => {
-        const participantData = p.participant?.participant;
-        const userName = participantData?.firstName && participantData?.lastName
-          ? `${participantData.firstName} ${participantData.lastName}`
-          : participantData?.email || 'Unknown Participant';
+      const participantsList = group.participants.map(userName => {
         return `
                                                                 <ul start="1" style="margin: 0; padding: 0; margin-left: 20px; list-style-type: revert; color: #000000; direction: ltr; font-family: 'Ubuntu', Tahoma, Verdana, Segoe, sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0px; line-height: 120%; text-align: left;">
                                                                     <li style="margin-bottom: 0px;">${escapeHtml(userName)}</li>
@@ -483,7 +510,7 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
                                                         <tr>
                                                             <td class="pad" style="padding-bottom:5px;padding-left:5px;padding-right:5px;padding-top:10px;">
                                                                 <div style="color:#000000;direction:ltr;font-family:'Ubuntu', Tahoma, Verdana, Segoe, sans-serif;font-size:20px;font-weight:400;letter-spacing:0px;line-height:120%;text-align:center;mso-line-height-alt:24px;">
-                                                                    <p style="margin: 0;"><strong>${escapeHtml(group.groupName || `Group ${index + 1}`)}</strong></p>
+                                                                    <p style="margin: 0;"><strong>${escapeHtml(group.name)}</strong></p>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -501,8 +528,9 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
     // Split groups into rows of 4
     const groupsPerRow = 4;
     const rows = [];
-    for (let i = 0; i < projectGroups.length; i += groupsPerRow) {
-      rows.push(projectGroups.slice(i, i + groupsPerRow));
+    const groups = scheduleGroupsOf(projectGroups);
+    for (let i = 0; i < groups.length; i += groupsPerRow) {
+      rows.push(groups.slice(i, i + groupsPerRow));
     }
 
     // Generate all rows
