@@ -19,6 +19,7 @@ import {
 
 // project import
 import MainCard from 'components/MainCard';
+import ExampleNotice from 'components/ExampleNotice';
 import IconButton from 'components/@extended/IconButton';
 import AnalyticsDataCard from 'components/cards/statistics/AnalyticsDataCard';
 
@@ -76,6 +77,7 @@ const DashboardAnalytics = () => {
 
   return (
     <Page title="Analytic Dashboard">
+      <ExampleNotice />
       <Grid container rowSpacing={4.5} columnSpacing={3}>
         <Grid item xs={12}>
           <WelcomeBanner />
