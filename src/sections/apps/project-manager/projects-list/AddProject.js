@@ -213,6 +213,7 @@ const steps = [
     icon: <CheckCircleOutlined />
   }
 ];
+const DATES_STEP = steps.findIndex(({ label }) => label === 'Dates');
 
 // ==============================|| PROJECT ADD / EDIT / DELETE ||============================== //
 
@@ -806,6 +807,18 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     }
   }
 
+  // Both dates are needed: a field can be emptied, or hold a day that doesn't exist
+  const datesAreFilledIn = () => {
+    if ([projectStartDate, projectEndDate].every((date) => date && !Number.isNaN(date.getTime()))) return true;
+    dispatch(openSnackbar({
+      open: true,
+      message: 'Please choose a start date and an end date.',
+      variant: 'alert',
+      alert: { color: 'warning' }
+    }));
+    return false;
+  };
+
   // Step navigation functions
   const handleNext = (e) => {
     e.preventDefault(); // Prevent form submission
@@ -856,6 +869,8 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
         }));
         return;
       }
+    } else if (activeStep === DATES_STEP && !datesAreFilledIn()) {
+      return;
     }
 
     setCompletedSteps(prev => new Set([...prev, activeStep]));
@@ -878,6 +893,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     if (activeStep !== steps.length - 1) {
       e.preventDefault();
       e.stopPropagation();
+      return false;
+    }
+    // The steps can be clicked too, past the check of the dates
+    if (!datesAreFilledIn()) {
+      e.preventDefault();
+      setActiveStep(DATES_STEP);
       return false;
     }
     // If we're on the final step, let Formik handle the submission
@@ -1475,6 +1496,8 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             <Date_Picker
               handleStartDateChange={handleStartDateChange}
               handleEndDateChange={handleEndDateChange}
+              startDate={projectStartDate}
+              endDate={projectEndDate}
             />
           </Grid>
           <Grid item xs={12} sm={6}>

@@ -193,10 +193,9 @@ const AgendaTabRTK = React.memo(() => {
   }, []);
 
   // Handle import completion
-  const handleImportCompletion = useCallback(async (result) => {
-    if (result.success) {
-      await dispatch(refreshSessions(projectId));
-    }
+  // Also after an import that stopped halfway: what it wrote before stays in the agenda
+  const handleImportCompletion = useCallback(async () => {
+    await dispatch(refreshSessions(projectId));
   }, [dispatch, projectId]);
 
   // Memoized styles

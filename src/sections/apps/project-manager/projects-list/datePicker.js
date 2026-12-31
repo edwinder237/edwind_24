@@ -22,8 +22,8 @@ const Date_Picker = ({handleStartDateChange, handleEndDateChange, startDate, end
     _setStartDateRaw,
     _setEndDateRaw
   } = useDateRangeInput({
-    initialStartDate: startDate || new Date(),
-    initialEndDate: endDate || new Date(),
+    initialStartDate: startDate,
+    initialEndDate: endDate,
     minDurationDays: 0
   });
 
@@ -37,59 +37,58 @@ const Date_Picker = ({handleStartDateChange, handleEndDateChange, startDate, end
     }
   }, [startDate, endDate, _setStartDateRaw, _setEndDateRaw]);
 
-  // Notify parent when dates change (including auto-adjusted values)
+  // Notify parent when dates change (including auto-adjusted values and a date that was emptied)
   useEffect(() => {
-    if (date1 && handleStartDateChange) {
+    if (handleStartDateChange) {
       handleStartDateChange(date1);
     }
   }, [date1, handleStartDateChange]);
 
   useEffect(() => {
-    if (date2 && handleEndDateChange) {
+    if (handleEndDateChange) {
       handleEndDateChange(date2);
     }
   }, [date2, handleEndDateChange]);
 
-  if (date1 && date2)
-    return (
-      <>
-        <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <Grid container spacing={3}>
-            <Grid item xs={12} md={12}>
-              <Grid container alignItems="center" spacing={3}>
-                <Grid item xs={12} sm={6} lg={6}>
-                  <Stack spacing={0.5}>
-                    <InputLabel>Start Date</InputLabel>
-                    <DatePicker
-                      value={date1}
-                      onChange={(newValue) => setDate1(newValue)}
-                      renderInput={(params) => (
-                        <TextField fullWidth {...params} />
-                      )}
-                    />
-                  </Stack>
-                </Grid>
-                <Grid item xs={12} sm={6} lg={6}>
-                  <Stack spacing={0.5}>
-                    <InputLabel>End Date</InputLabel>
-                    <DatePicker
-                      value={date2}
-                      onChange={(newValue) => setDate2(newValue)}
-                      minDate={date1}
-                      renderInput={(params) => (
-                        <TextField fullWidth {...params} />
-                      )}
-                      inputFormat="mm-dd-yyyy"
-                      mask="__-__-____"
-                    />
-                  </Stack>
-                </Grid>
+  return (
+    <>
+      <LocalizationProvider dateAdapter={AdapterDateFns}>
+        <Grid container spacing={3}>
+          <Grid item xs={12} md={12}>
+            <Grid container alignItems="center" spacing={3}>
+              <Grid item xs={12} sm={6} lg={6}>
+                <Stack spacing={0.5}>
+                  <InputLabel>Start Date</InputLabel>
+                  <DatePicker
+                    value={date1}
+                    onChange={(newValue) => setDate1(newValue)}
+                    renderInput={(params) => (
+                      <TextField fullWidth {...params} />
+                    )}
+                  />
+                </Stack>
+              </Grid>
+              <Grid item xs={12} sm={6} lg={6}>
+                <Stack spacing={0.5}>
+                  <InputLabel>End Date</InputLabel>
+                  <DatePicker
+                    value={date2}
+                    onChange={(newValue) => setDate2(newValue)}
+                    minDate={date1}
+                    renderInput={(params) => (
+                      <TextField fullWidth {...params} />
+                    )}
+                    inputFormat="mm-dd-yyyy"
+                    mask="__-__-____"
+                  />
+                </Stack>
               </Grid>
             </Grid>
           </Grid>
-        </LocalizationProvider>
-      </>
-    );
+        </Grid>
+      </LocalizationProvider>
+    </>
+  );
 };
 
 export default Date_Picker;

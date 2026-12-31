@@ -25,6 +25,7 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
+import { droppedEventEnd } from '../../utils/timeHelpers';
 import DeleteCard from 'components/cards/DeleteCard';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
@@ -292,7 +293,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       ...event.extendedProps,
       id: event.id,
       start: event.start.toISOString(),
-      end: event.end ? event.end.toISOString() : event.start.toISOString()
+      end: droppedEventEnd(event).toISOString()
     };
 
     try {
