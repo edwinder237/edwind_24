@@ -33,9 +33,13 @@ import {
   withPublicScope,
 } from '../middleware/withOrgScope.js';
 import { withPlatformScope } from '../middleware/withPlatformScope.js';
-import { asyncHandler } from '../errors/index.js';
+import { asyncHandler, setFailureLogger } from '../errors/index.js';
+import { logFailure } from '../errors/errorLog.js';
 import { withVerifiedIdentity } from '../auth/sessionIdentity.js';
 import { createScopedDb } from './scopedDb.js';
+
+// Failures are logged with their facts only (route pattern, kind, code), never their message
+setFailureLogger(logFailure);
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
 
