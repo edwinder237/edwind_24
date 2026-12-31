@@ -6,6 +6,8 @@
 import { createHandler } from '../../../../../../lib/api/createHandler';
 import { asksToDeactivate } from '../../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../../lib/prisma';
+import { invitationService } from '../../../../../../lib/users/newUsers.js';
+import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../../lib/users/signInRecord.js';
 import { WorkOS } from '@workos-inc/node';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
@@ -54,8 +56,9 @@ async function handlePut(req, res) {
       workos_user_id: true,
       email: true,
       isActive: true,
+      info: true,
       sub_organization: {
-        select: { organizationId: true }
+        select: { organizationId: true, organization: { select: { workos_org_id: true } } }
       },
       organization_memberships: {
         select: { organizationId: true }
@@ -83,12 +86,16 @@ async function handlePut(req, res) {
     updateData.name = `${firstName ?? ''} ${lastName ?? ''}`.trim();
   }
   if (isActive !== undefined) updateData.isActive = isActive;
+  // The form sends this with every save, so only a change from on to off switches somebody off
+  const isSwitchedOff = isActive === false && user.isActive === true;
+  if (isActive === true) Object.assign(updateData, switchedOn(user));
+  if (isSwitchedOff) Object.assign(updateData, switchedOff(user));
   if (sub_organizationId !== undefined) {
     updateData.sub_organizationId = sub_organizationId || null;
   }
 
   // If deactivating, revoke sessions
-  if (isActive === false && user.isActive === true && user.workos_user_id) {
+  if (isSwitchedOff && user.workos_user_id) {
     await revokeUserSessions(user.workos_user_id);
   }
 
@@ -105,6 +112,7 @@ async function handlePut(req, res) {
       sub_organization: { select: { id: true, title: true } }
     }
   });
+  if (isSwitchedOff) await revokeInvitationOf(invitationService(), user, user.sub_organization?.organization?.workos_org_id);
 
   return res.status(200).json({ success: true, user: updated });
 }

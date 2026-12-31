@@ -43,15 +43,16 @@ const usual = (method, path, body) => {
 };
 const { fetch: realFetch } = globalThis;
 globalThis.fetch = async (request, options = {}) => {
-  const { pathname } = new URL(String(request?.url ?? request));
+  const { pathname, searchParams } = new URL(String(request?.url ?? request));
   const method = options.method ?? 'GET';
   const body = options.body ? JSON.parse(options.body) : undefined;
-  sent.push([method, pathname, body]);
+  sent.push([method, pathname, body, searchParams]);
   const { status = 200, ...given } = answer?.(method, pathname, body) ?? usual(method, pathname, body);
   return Response.json(given, { status });
 };
 useAsSharedClient(() => store);
-const { createUser, createUserAtSignIn, invitationService, invitePerson, InvitationNotSent, isTaken, REQUEST_MS, wasDeleted } = await import('../../src/lib/users/newUsers.js');
+const { createUser, createUserAtSignIn, invitationService, invitePerson, inviteTeam, InvitationNotSent, isTaken, LIMITS, wasDeleted } = await import('../../src/lib/users/newUsers.js');
+const { findByAddress, toAddress } = await import('../../src/lib/users/addresses.js');
 
 test.beforeEach(() => { store = createSchemaDb(twoOrganizations()); store.tables.system_roles = [{ id: 1, slug: 'viewer', isActive: true }, { id: 2, slug: 'old', isActive: false }]; sent = []; answer = undefined; });
 test.beforeEach((t) => { for (const name of ['log', 'error', 'warn']) t.mock.method(console, name, () => {}); });
@@ -96,9 +97,10 @@ test('a first sign-in: a record, also when the username is taken or the person a
 test('a person whose record was deleted is known, by account or by address; nobody else is', async () => {
   await createUser(store.db, bare('gone@one.test'));
   Object.assign(named('gone@one.test'), { workos_user_id: 'w-gone', deletedAt: new Date() });
+  await createUser(store.db, { ...bare('\u212aim@one.test'), deletedAt: new Date() }); // only looks like a K
   await createUser(store.db, bare('here@one.test'));
-  const asked = [{ id: 'w-gone', email: 'new@one.test' }, { id: 'w-9', email: 'gone@one.test' }, { id: 'w-9', email: 'here@one.test' }, { id: 'w-9', email: 'nobody@one.test' }];
-  assert.deepEqual(await Promise.all(asked.map((user) => wasDeleted(store.db, user))), [true, true, false, false]);
+  const asked = [{ id: 'w-gone', email: 'new@one.test' }, { id: 'w-9', email: 'gone@one.test' }, { id: 'w-9', email: 'Gone@One.test' }, { id: 'w-9', email: 'g_ne@one.test' }, { id: 'w-9', email: 'kim@one.test' }, { id: 'w-9', email: 'here@one.test' }, { id: 'w-9', email: 'nobody@one.test' }];
+  assert.deepEqual(await Promise.all(asked.map((user) => wasDeleted(store.db, user))), [true, true, true, false, false, false, false]);
 });
 
 const service = (sendInvitation) => ({ userManagement: { sendInvitation } });
@@ -134,7 +136,7 @@ const revoked = () => sent.map(([, path]) => path).filter((path) => path.endsWit
 const failing = async (post, found, looks = []) => {
   sent = [];
   answer = (method, path) => (path !== INVITATIONS ? open() : method === 'POST' ? post : list(looks.length > 0 ? looks.shift() : found));
-  await assert.rejects(invitePerson(invitation({ workos: invitationService(50), appRoleId: 1 })));
+  await assert.rejects(invitePerson(invitation({ workos: invitationService({ send: 50, other: 1500 }), appRoleId: 1 })));
   assert.equal(named('sam@two.test'), undefined, 'no record is kept');
   return { sends: mails().length, looks: sent.filter(([method, path]) => method === 'GET' && path === INVITATIONS).length, revoked: revoked() };
 };
@@ -157,7 +159,60 @@ test('a send without an answer is cut off, and the invitation it made is revoked
     silent.closeAllConnections();
     silent.close();
   }
-  assert.ok(REQUEST_MS <= 7500, 'well inside the 15 seconds of the transaction');
+});
+
+test('what was sent is looked up while the address is still held', async () => {
+  // Another attempt for this address waits until this one ends, and only then sends its own
+  let isHeld;
+  let time;
+  const { $transaction } = store.db;
+  store.db.$transaction = (work, options) => { time = options.timeout; return $transaction(work, options); };
+  answer = (method, path) => {
+    if (path !== INVITATIONS) return open();
+    if (method === 'POST') return { status: 502, message: 'x' };
+    isHeld = Boolean(named('sam@two.test'));
+    return list([open()]);
+  };
+  await assert.rejects(invitePerson(invitation({ workos: invitationService() })), InvitationNotSent);
+  assert.deepEqual([isHeld, revoked().length, named('sam@two.test')], [true, 1, undefined]);
+  const { send, other, pause, wait, transaction } = LIMITS;
+  assert.equal(time, transaction);
+  assert.ok(wait + send + other + pause + other + other < transaction, 'the slowest one ends before the database gives up');
+  assert.ok(transaction + other < 15000, 'and before a request is cut off');
+});
+
+test('each request has its own time limit', async (t) => {
+  const limits = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => { limits.push(ms); });
+  const { userManagement } = invitationService();
+  await userManagement.sendInvitation({ email: 'sam@two.test' });
+  await userManagement.listInvitations({ email: 'sam@two.test' });
+  await userManagement.revokeInvitation('i-1').catch(() => {});
+  assert.deepEqual(limits, [LIMITS.send, LIMITS.other, LIMITS.other]);
+});
+
+test('an attempt that waited long for an earlier one sends nothing', async (t) => {
+  const { create } = store.db.user;
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  store.db.user.create = async (args) => { now += LIMITS.wait + 1; return create(args); };
+  await assert.rejects(invitePerson(invitation({ workos: invitationService() })), InvitationNotSent);
+  assert.deepEqual([sent.length, named('sam@two.test')], [0, undefined]);
+});
+
+test('the wait counts for the whole invitation, also when it ends with a taken username', async (t) => {
+  const { create } = store.db.user;
+  let now = Date.now();
+  let tries = 0;
+  t.mock.method(Date, 'now', () => now);
+  store.db.user.create = async (args) => {
+    tries += 1;
+    if (tries > 1) return create(args);
+    now += LIMITS.wait + 1; // another person with the same username was being invited
+    throw Object.assign(new Error('taken'), { code: 'P2002', meta: { target: ['username'] } });
+  };
+  await assert.rejects(invitePerson(invitation({ workos: invitationService() })), InvitationNotSent);
+  assert.deepEqual([tries, sent.length, named('sam@two.test')], [2, 0, undefined]);
 });
 
 test('a failure of the service: one send, and only the own invitation of this moment is revoked', async () => {
@@ -174,12 +229,13 @@ test('when the database fails after the send, the invitation is revoked', async 
 });
 
 // The routes
-async function post(path, body) {
+async function call(method, path, { body = {}, query = {}, cookies = {} }) {
   const { default: route } = await import(`../../src/pages/api/${path}.js`);
   const res = makeRes();
-  await route.POST({ method: 'POST', url: '/', query: {}, body, headers: {}, cookies: {}, orgContext: structuredClone(OWN_CONTEXT) }, res);
+  await route[method]({ method, url: '/', query, body, headers: {}, cookies, orgContext: structuredClone(OWN_CONTEXT), platformAdmin: { userId: 'platform-1', accountId: 'platform-record' } }, res);
   return { status: res.statusCode, body: res.body };
 }
+const post = (path, body) => call('POST', path, { body });
 const mails = () => sent.filter(([method, path]) => method === 'POST' && path === '/user_management/invitations');
 const INVITE = { email: 'own-person@example.test', firstName: 'N', lastName: 'N', role: 'member', sub_organizationId: 1001 };
 const NOT_POSSIBLE = 'The invitation could not be sent. Check the email address and the role.';
@@ -251,10 +307,12 @@ test('a sign-up whose record is refused takes the new account away again', async
 // The sign-in callback, as the browser comes back from the sign-in service
 const { getServerSideProps } = await import('../../src/pages/callback.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
-async function signIn(user) {
-  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', ...user }, access_token: token, refresh_token: 'r' } : undefined);
+let cookies; // set by the last sign-in
+/** `others`: what the service answers to the other questions, as in `answer` */
+async function signIn(user, others) {
+  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', email_verified: true, ...user }, access_token: token, refresh_token: 'r' } : others?.(method, path));
   const state = createSignInState();
-  let cookies = [];
+  cookies = [];
   const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
   return [redirect.destination, cookies.some((cookie) => /^(__Host-)?edbahn_session=[^;]+/.test(cookie))];
 }
@@ -271,16 +329,18 @@ test('signing in: a new person, a known one, an invited one, one whose record wa
   assert.deepEqual([named('pat@two.test').workos_user_id, named('pat@two.test').isActive], ['w-2', true]);
   named('sam@two.test').deletedAt = new Date();
   // As the shared client does: a deleted record is found only when asked for
-  const { findUnique } = store.db.user;
+  const { findUnique, findMany } = store.db.user;
   store.db.user.findUnique = async (args) => { const row = await findUnique(args); return row?.deletedAt ? null : row; };
-  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), ['/?error=account_inactive', false]);
+  store.db.user.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
+  for (const user of [{ id: 'w-1', email: 'sam@two.test' }, { id: 'w-9', email: 'Sam@two.test' }]) assert.deepEqual(await signIn(user), ['/?error=account_inactive', false]);
 });
 
 test('without a record there is no session, whichever step fails; a known person still gets in', async () => {
-  const failingCalls = { findUnique: 'the look-up', findFirst: 'the look-up of a deleted record', create: 'the record' };
-  for (const [call, what] of Object.entries(failingCalls)) {
+  const failingCalls = [['findUnique', 'the look-up'], ['findMany', 'the look-up in other capitals', (where) => !where.deletedAt], ['findMany', 'the look-up of a deleted record', (where) => where.deletedAt], ['create', 'the record']];
+  for (const [call, what, isIt = () => true] of failingCalls) {
     store = createSchemaDb(twoOrganizations());
-    store.db.user[call] = async () => { throw new Error('refused'); };
+    const asBefore = store.db.user[call];
+    store.db.user[call] = async (args) => { if (isIt(args.where)) throw new Error('refused'); return asBefore(args); };
     assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED, what);
   }
   store = createSchemaDb(twoOrganizations());
@@ -290,6 +350,259 @@ test('without a record there is no session, whichever step fails; a known person
   assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED, 'an invited person who is not linked');
   Object.assign(users()[0], { workos_user_id: known.id, email: known.email, info: { onboardingComplete: true } });
   assert.deepEqual(await signIn(known), ['/projects', true], 'only the details are not updated');
+});
+
+// Two people can have been stored with one address in different capitals
+const stored = (email, values) => users().push({ ...users()[0], id: `id-${email}`, username: email, email, workos_user_id: null, ...values });
+
+test('an address: exactly as stored first, then in other capitals, and never a guess', async () => {
+  const find = async (email) => (await findByAddress(store.db, email, { select: { email: true } }))?.email ?? null;
+  stored('Sam@Two.test');
+  assert.deepEqual([await find('Sam@Two.test'), await find('sam@two.test'), await find('SAM@TWO.TEST')], Array(3).fill('Sam@Two.test'));
+  assert.deepEqual([await find('s_m@two.test'), await find('%@two.test'), await find('sam@two'), await find('nobody@two.test')], Array(4).fill(null), 'no pattern');
+  stored('Mike@Two.test');
+  assert.equal(await find('mi\u212ae@two.test'), null, 'a letter that only looks like a k');
+  stored('a_b\\c%@Two.test');
+  assert.equal(await find('A_b\\c%@two.test'), 'a_b\\c%@Two.test', 'the same signs in a real address');
+  assert.equal(console.warn.mock.callCount(), 0);
+  stored('SAM@two.test');
+  assert.deepEqual([await find('sam@two.test'), await find('SAM@two.test')], [null, 'SAM@two.test']);
+  assert.equal(console.warn.mock.callCount(), 1);
+  assert.doesNotMatch(String(console.warn.mock.calls[0].arguments), /@/, 'the address stays out of the log');
+});
+
+test('a new address is stored in small letters, and so is the invitation sent', async () => {
+  assert.equal(toAddress(' Sam.O@Two.Test '), 'sam.o@two.test');
+  assert.equal(toAddress('mi\u212ae@two.test'), 'mi\u212ae@two.test');
+  const made = await createUser(store.db, bare('Pat@Two.test'));
+  assert.deepEqual([made.email, made.username], ['pat@two.test', 'pat']);
+  assert.equal((await post('admin/users/invite', { ...INVITE, email: ' Sam@Two.test ' })).status, 200);
+  assert.ok(named('sam@two.test'));
+  assert.deepEqual(mails().map(([, , body]) => body.email), ['sam@two.test']);
+});
+
+test('somebody who has a record in other capitals is not invited and does not sign up again', async () => {
+  stored('Sam@Two.test', { sub_organizationId: 1001 });
+  const { status, body } = await post('admin/users/invite', { ...INVITE, email: 'sam@two.test' });
+  assert.deepEqual([status, body.error], [400, 'A user with this email already exists']);
+  assert.equal(await inviteTeam({ ...invitation({ workos: invitationService() }), teamInvites: [{ email: 'SAM@two.test' }] }), 0);
+  assert.equal((await post('signup/complete', SIGN_UP)).status, 409);
+  const errorFor = async (email) => (await post('admin/users/invite', { ...INVITE, email })).body.error;
+  stored('Foreign@Two.test', { sub_organizationId: 1001 + SHIFT });
+  assert.equal(await errorFor('foreign@two.test'), NOT_POSSIBLE, 'of another customer');
+  stored('Pat@Two.test', { sub_organizationId: 1001 });
+  stored('PAT@two.test', { sub_organizationId: 1001 });
+  assert.equal(await errorFor('PAT@two.test'), 'A user with this email already exists', 'as typed, one of two');
+  assert.deepEqual([sent.filter(([method]) => method === 'POST').length, users().filter((row) => toAddress(row.email) === 'sam@two.test').length], [0, 1]);
+});
+
+test('signing in with an address that is stored in other capitals', async () => {
+  stored('Sam@Two.test', { isActive: false, sub_organizationId: 1001, info: {} });
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), ['/projects', true]);
+  assert.deepEqual([named('Sam@Two.test')?.workos_user_id, named('sam@two.test')], ['w-1', undefined], 'linked, and stored as it was');
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'Sam.New@Two.test' }), ['/projects', true]);
+  assert.equal(named('sam.new@two.test')?.workos_user_id, 'w-1', 'a new address in small letters');
+  stored('Pat@Two.test');
+  stored('PAT@two.test');
+  assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test' }), ['/onboarding', true]);
+  assert.deepEqual([named('pat@two.test').workos_user_id, named('Pat@Two.test').workos_user_id, named('PAT@two.test').workos_user_id], ['w-2', null, null], 'neither of the two');
+});
+
+// A record can be linked to an account from before. `old`: what the service says of that one.
+const EXISTS = { object: 'user', id: 'w-old', email: 'old@two.test' };
+const GONE = { status: 404, code: 'entity_not_found', message: 'User not found: w-old, sam@two.test' };
+const asked = () => sent.filter(([, path]) => path === '/user_management/users/w-old').length;
+const logged = () => ['log', 'error', 'warn'].flatMap((name) => console[name].mock.calls.map((one) => one.arguments.map(String).join(' ')));
+
+test('a record of another account: linked over only when the address is verified and that account is gone', async () => {
+  const REFUSED = [FAILED, 'w-old'];
+  for (const [what, old, user, expected, asks, address = 'sam@two.test'] of [
+    ['gone', GONE, {}, [['/projects', true], 'w-1'], 1],
+    ['gone, in other capitals', GONE, { email: 'SAM@two.test' }, [['/projects', true], 'w-1'], 1],
+    ['still there', EXISTS, {}, REFUSED, 1],
+    ['still there, in other capitals', EXISTS, { email: 'SAM@two.test' }, REFUSED, 1],
+    ['still there, stored in other capitals', EXISTS, {}, REFUSED, 1, 'Sam@Two.test'],
+    ['a failure', { status: 500, message: 'x' }, {}, REFUSED, 1],
+    ['a refused key', { status: 401, message: 'x' }, {}, REFUSED, 1],
+    ['no answer', 'none', {}, REFUSED, 1],
+    ['gone, not verified', GONE, { email_verified: false }, REFUSED, 0],
+    ['gone, nothing said', GONE, { email_verified: undefined }, REFUSED, 0],
+  ]) {
+    store = createSchemaDb(twoOrganizations());
+    stored(address, { workos_user_id: 'w-old', isActive: true, sub_organizationId: 1001 });
+    sent = [];
+    for (const name of ['log', 'error', 'warn']) console[name].mock.resetCalls();
+    const says = (_, path) => {
+      if (path !== '/user_management/users/w-old') return undefined;
+      if (old === 'none') throw new DOMException('sam@two.test', 'TimeoutError');
+      return old;
+    };
+    assert.deepEqual([await signIn({ id: 'w-1', email: 'sam@two.test', ...user }, says), named(address).workos_user_id], expected, what);
+    assert.equal(asked(), asks, what);
+    assert.equal(users().filter((row) => toAddress(row.email) === 'sam@two.test').length, 1, `${what}: no second record`);
+    const lines = logged();
+    assert.deepEqual(lines, [
+      ...('email_verified' in user ? ['[sign-in] Somebody arrived with an address that is not verified.'] : []),
+      ...(expected === REFUSED ? ['[sign-in] No session: the record with this address belongs to another account.'] : []),
+    ], what);
+  }
+  stored('pat@two.test', { workos_user_id: 'w-old', isActive: false, sub_organizationId: 1001 });
+  assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test' }, (_, path) => (path.endsWith('/w-old') ? GONE : undefined)), ['/?error=account_inactive', false], 'switched off');
+  assert.deepEqual([named('pat@two.test').isActive, named('pat@two.test').workos_user_id], [false, 'w-old']);
+});
+
+test('an address that is not verified: an invited person comes in, other capitals are no match', async () => {
+  stored('sam@two.test', { isActive: false, sub_organizationId: 1001, info: {} });
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test', email_verified: false }), ['/projects', true]);
+  assert.deepEqual([named('sam@two.test').workos_user_id, named('sam@two.test').isActive], ['w-1', true]);
+  assert.deepEqual(logged(), ['[sign-in] Somebody arrived with an address that is not verified.']);
+  stored('Pat@two.test', { isActive: false, sub_organizationId: 1001, info: {} });
+  assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test', email_verified: false }), ['/onboarding', true], 'as a new person');
+  assert.deepEqual([named('Pat@two.test').workos_user_id, named('Pat@two.test').isActive, named('pat@two.test').workos_user_id], [null, false, 'w-2']);
+});
+
+test('a person found by their own account notices nothing, also when another record has the address', async () => {
+  Object.assign(users()[0], { workos_user_id: known.id, email: 'before@two.test', info: { onboardingComplete: true } });
+  stored(known.email, { workos_user_id: 'w-old' });
+  const { update } = store.db.user;
+  // The address belongs to the other record, so the database refuses it for this one
+  store.db.user.update = async (args) => { if (args.data.email === known.email) throw Object.assign(new Error('refused'), { code: 'P2002', meta: { target: ['email'] } }); return update(args); };
+  for (const email_verified of [true, false]) {
+    assert.deepEqual(await signIn({ ...known, email_verified }), ['/projects', true]);
+    assert.deepEqual([asked(), named(known.email).workos_user_id, named('before@two.test').workos_user_id], [0, 'w-old', known.id]);
+  }
+});
+
+// Switching off, from the organization's own screen and from the console
+const SWITCHES = { 'admin/users/[id]/index': (id) => ({ id }), 'internal/organizations/[id]/users/[userId]': (userId) => ({ id: 'own-org', userId }) };
+const switching = async (path, isActive, more = {}) => {
+  const { status, body } = await call('PUT', path, { query: SWITCHES[path](named('sam@two.test').id), body: { isActive, ...more } });
+  assert.equal(status, 200, JSON.stringify(body));
+};
+const comesIn = async () => { sent = []; const [to] = await signIn({ id: 'w-1', email: 'sam@two.test' }); return to; };
+const invite = async () => {
+  store = createSchemaDb(twoOrganizations());
+  await invitePerson(invitation({ subOrganizationId: 1001, workos: service(async () => ({ id: 'i-1' })) }));
+  sent = [];
+  answer = (method, path) => (path === INVITATIONS && method === 'GET' ? list([open({ id: 'i-1' }), open({ id: 'i-2', state: 'accepted' }), open({ id: 'i-3' })]) : { object: 'invitation', id: 'x' });
+};
+const NOBODY = '/?error=account_inactive';
+
+for (const path of Object.keys(SWITCHES)) {
+  test(`${path}: somebody switched off before their first sign-in stays out until switched on again`, async () => {
+    await invite();
+    const { info } = named('sam@two.test');
+    await switching(path, true);
+    assert.deepEqual(revoked(), []);
+    await switching(path, false);
+    const [[, , , query]] = sent.filter(([method, asks]) => method === 'GET' && asks === INVITATIONS);
+    assert.deepEqual([query.get('email'), query.get('organization_id')], ['sam@two.test', OWN_CONTEXT.workosOrgId]);
+    assert.deepEqual(revoked(), [`${INVITATIONS}/i-1/revoke`, `${INVITATIONS}/i-3/revoke`], 'only the open ones');
+    const { switchedOffAt, ...rest } = named('sam@two.test').info;
+    assert.ok(Date.parse(switchedOffAt) > 0);
+    assert.deepEqual(rest, info, 'the rest of the info stays');
+    await switching(path, false, { firstName: 'New' });
+    assert.deepEqual([await comesIn(), named('sam@two.test').isActive, named('sam@two.test').workos_user_id ?? null], [NOBODY, false, null]);
+    await switching(path, true);
+    assert.deepEqual(named('sam@two.test').info, info);
+    assert.deepEqual([await comesIn(), named('sam@two.test').workos_user_id], ['/projects', 'w-1']);
+  });
+
+  test(`${path}: a new name for an invited person is no switching off`, async () => {
+    await invite();
+    await switching(path, false, { firstName: 'New' });
+    assert.deepEqual([sent.length, named('sam@two.test').firstName, 'switchedOffAt' in named('sam@two.test').info], [0, 'New', false]);
+    assert.equal(await comesIn(), '/projects');
+  });
+
+  test(`${path}: when the service fails the person stays out; somebody who signed in before gets no note`, async () => {
+    await invite();
+    await switching(path, true);
+    answer = () => ({ status: 422, code: 'x', message: 'sam@two.test' });
+    await switching(path, false);
+    assert.ok(named('sam@two.test').info.switchedOffAt);
+    assert.doesNotMatch(logged().join(), /@/);
+    assert.equal(await comesIn(), NOBODY);
+    await invite();
+    Object.assign(named('sam@two.test'), { workos_user_id: 'w-1', isActive: true });
+    const { info } = named('sam@two.test');
+    await switching(path, false);
+    assert.deepEqual([named('sam@two.test').info, named('sam@two.test').isActive], [info, false]);
+    assert.ok(!sent.some(([, asks]) => asks.startsWith(INVITATIONS)));
+  });
+}
+
+test('deactivating an invited person counts as switching off, whatever the state was', async () => {
+  await invite();
+  const { status } = await call('DELETE', 'admin/users/[id]/index', { query: { id: named('sam@two.test').id } });
+  assert.deepEqual([status, revoked().length, await comesIn(), named('sam@two.test').isActive], [200, 2, NOBODY, false]);
+});
+
+test('somebody who is switched off at the very moment of their first sign-in stays out', async () => {
+  await invite();
+  Object.assign(named('sam@two.test'), { updatedAt: new Date(1000) });
+  const { findUnique } = store.db.user;
+  store.db.user.findUnique = async (args) => {
+    const row = await findUnique(args);
+    if (args.where.email && row) Object.assign(named('sam@two.test'), { updatedAt: new Date(2000), info: { switchedOffAt: 'now' } });
+    return row;
+  };
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED);
+  assert.deepEqual([named('sam@two.test').isActive, named('sam@two.test').workos_user_id ?? null], [false, null]);
+});
+
+test('a log names a status or a code, never the address in a message', async () => {
+  const refusal = { status: 422, code: 'email_refused', message: 'sam@two.test is refused' };
+  for (const [what, act] of [
+    ['an invitation', () => post('admin/users/invite', { ...INVITE, email: 'sam@two.test' })],
+    ['a team invitation', () => inviteTeam({ ...invitation({ workos: invitationService() }), teamInvites: [{ email: 'sam@two.test' }] })],
+  ]) {
+    console.error.mock.resetCalls();
+    answer = (method) => (method === 'POST' ? refusal : undefined);
+    await act();
+    assert.match(logged().join(), /: 422 email_refused$/, what);
+    assert.doesNotMatch(logged().join(), /@/, what);
+  }
+  console.error.mock.resetCalls();
+  refuseRecords('P1001');
+  await createUserAtSignIn(store.db, { id: 'w-1', email: 'sam@two.test' });
+  assert.match(logged().join(), /: P1001$/);
+});
+
+test('refreshing the own details keeps the address, or stores a new one in small letters', async () => {
+  Object.assign(users()[0], { workos_user_id: known.id, email: 'Sam@Two.test' });
+  for (const [given, expected] of [['sam@two.test', 'Sam@Two.test'], ['Sam.New@Two.test', 'sam.new@two.test']]) {
+    answer = (_, path) => (path === `/user_management/users/${known.id}` ? { object: 'user', id: known.id, email: given, email_verified: true } : undefined);
+    const { status, body } = await call('POST', 'auth/refresh-user', { cookies: { workos_user_id: known.id } });
+    assert.deepEqual([status, users()[0].email], [200, expected], JSON.stringify(body));
+  }
+});
+
+test('the organization at sign-in is the one of the own record, not of another with that address', async () => {
+  const hasOrganization = () => cookies.some((cookie) => cookie.startsWith('edwind_current_org='));
+  Object.assign(users()[0], { workos_user_id: known.id, email: known.email, sub_organizationId: 1001, info: { onboardingComplete: true } });
+  assert.deepEqual([await signIn(known), hasOrganization()], [['/projects', true], true]);
+  Object.assign(users()[0], { email: 'old@one.test', sub_organizationId: null });
+  stored(known.email, { sub_organizationId: 1001 });
+  users().unshift(users().pop());
+  assert.deepEqual([await signIn(known), hasOrganization()], [['/projects', true], false]);
+});
+
+test('team invitations: one refused person is passed over; when the service fails the rest is not tried', async () => {
+  const team = (teamInvites) => inviteTeam({ ...invitation({ workos: invitationService() }), teamInvites });
+  const six = ['a', 'B', 'c', 'd', 'e', 'f'].map((name) => ({ email: `${name}@two.test`, role: 'owner' }));
+  for (const [first, expected] of [[undefined, [5, 5]], [{ status: 422, code: 'x', message: 'x' }, [4, 5]], [{ status: 502, message: 'x' }, [0, 1]], [{ status: 401, message: 'x' }, [0, 1]]]) {
+    store = createSchemaDb(twoOrganizations());
+    sent = [];
+    answer = (method, path, body) => (method === 'POST' && body?.email === 'a@two.test' ? first : undefined);
+    assert.deepEqual([await team(six), mails().length], expected, JSON.stringify(first));
+    for (const [, , body] of mails()) assert.deepEqual([body.email, body.role_slug], [toAddress(body.email), 'member']);
+  }
+  assert.deepEqual([await team(undefined), await team([null, {}, { email: ' ' }])], [0, 0]);
+  sent = [];
+  answer = undefined;
+  store.db.$transaction = async () => { throw new Error('refused'); };
+  assert.deepEqual([await team(six), mails().length], [0, 0], 'the database');
 });
 
 test('people are created in one place only', () => {

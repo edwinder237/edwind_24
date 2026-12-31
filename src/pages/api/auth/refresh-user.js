@@ -4,6 +4,7 @@ import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { getSessionPermissions } from '../../../lib/auth/sessionIdentity.js';
 import { isPlatformAdmin } from '../../../lib/auth/platformAdmins.js';
+import { addressToKeep } from '../../../lib/users/addresses.js';
 
 let workos;
 const getWorkOS = () => {
@@ -56,7 +57,7 @@ export default createHandler({
       await prisma.user.update({
         where: { workos_user_id: workosUserId },
         data: {
-          email: workosUser.email,
+          email: addressToKeep(dbUser.email, workosUser.email),
           name: `${workosUser.firstName || ''} ${workosUser.lastName || ''}`.trim() || workosUser.email,
           firstName: workosUser.firstName || '',
           lastName: workosUser.lastName || '',

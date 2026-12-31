@@ -5,8 +5,7 @@
  * passed in, for tests.
  */
 
-import { toAssignableRole } from '../auth/assignableRoles.js';
-import { invitePerson } from '../users/newUsers.js';
+import { inviteTeam } from '../users/newUsers.js';
 
 /**
  * The organisation's starting subscription: the existing one, or a new one
@@ -51,8 +50,6 @@ export async function createStartingSubscription(db, { organizationId, planId, u
 /**
  * Sends the team invitations once per organisation: the organisation is
  * marked before anything is sent, so a retry sends nothing again.
- * At most five; the requested role is never trusted ('owner' falls back to
- * member).
  * @returns {Promise<number>} How many were sent
  */
 export async function sendTeamInvitationsOnce({ db, workos, organization, subOrganization, user, workosUserId, workosOrgId, teamInvites }) {
@@ -64,20 +61,8 @@ export async function sendTeamInvitationsOnce({ db, workos, organization, subOrg
     data: { info: { ...(current?.info || {}), invitationsSentAt: new Date().toISOString() } },
   });
 
-  let sent = 0;
-  for (const invite of teamInvites.slice(0, 5)) {
-    const email = typeof invite?.email === 'string' ? invite.email.trim() : '';
-    if (!email) continue;
-    const inviteRole = toAssignableRole(invite.role) || 'member';
-    try {
-      await invitePerson({
-        db, workos, email, role: inviteRole, organizationId: organization.id, workosOrgId,
-        subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId,
-      });
-      sent += 1;
-    } catch (inviteError) {
-      console.error('Failed to send a team invitation:', inviteError?.cause?.message ?? inviteError?.message);
-    }
-  }
-  return sent;
+  return inviteTeam({
+    db, workos, teamInvites, organizationId: organization.id, workosOrgId,
+    subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId,
+  });
 }

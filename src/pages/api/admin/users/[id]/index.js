@@ -3,6 +3,8 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
 import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
+import { invitationService } from '../../../../../lib/users/newUsers.js';
+import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../lib/users/signInRecord.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -87,12 +89,12 @@ export default createHandler({
   },
 
   PUT: async (req, res) => {
-    const { subOrganizationIds } = req.orgContext;
+    const { subOrganizationIds, workosOrgId } = req.orgContext;
     const { id } = req.query;
 
     const existingUser = await prisma.user.findUnique({
       where: { id },
-      select: { sub_organizationId: true, workos_user_id: true, isActive: true }
+      select: { email: true, sub_organizationId: true, workos_user_id: true, isActive: true, info: true }
     });
 
     if (!existingUser) {
@@ -111,10 +113,13 @@ export default createHandler({
       return res.status(403).json({ error: 'This account cannot be deactivated here' });
     }
 
+    // The form sends this with every save, so only a change from on to off switches somebody off
+    const isSwitchedOff = isActive === false && existingUser.isActive === true;
     if (isActive !== undefined) {
       updateData.isActive = isActive;
-
-      if (isActive === false && existingUser.isActive === true) {
+      if (isActive === true) Object.assign(updateData, switchedOn(existingUser));
+      if (isSwitchedOff) {
+        Object.assign(updateData, switchedOff(existingUser));
         await revokeUserSessions(existingUser.workos_user_id);
       }
     }
@@ -147,6 +152,7 @@ export default createHandler({
         }
       }
     });
+    if (isSwitchedOff) await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
 
     return res.status(200).json({
       success: true,
@@ -163,12 +169,12 @@ export default createHandler({
   },
 
   DELETE: async (req, res) => {
-    const { subOrganizationIds } = req.orgContext;
+    const { subOrganizationIds, workosOrgId } = req.orgContext;
     const { id } = req.query;
 
     const existingUser = await prisma.user.findUnique({
       where: { id },
-      select: { id: true, email: true, sub_organizationId: true, workos_user_id: true }
+      select: { id: true, email: true, sub_organizationId: true, workos_user_id: true, info: true }
     });
 
     if (!existingUser) {
@@ -188,8 +194,9 @@ export default createHandler({
 
     const deactivatedUser = await prisma.user.update({
       where: { id },
-      data: { isActive: false }
+      data: switchedOff(existingUser)
     });
+    await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
 
     return res.status(200).json({
       success: true,

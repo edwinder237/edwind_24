@@ -5,20 +5,26 @@
 import { randomBytes } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { WorkOS } from '@workos-inc/node';
+import { toAssignableRole } from '../auth/assignableRoles.js';
+import { findByAddress, inAnyCapitals, isSameAddress, toAddress } from './addresses.js';
+
+/** What a log says of a failure: a status or a code, never the message, which can name a person */
+export const reasonOf = (error) => [error?.status, error?.rawData?.code ?? error?.code ?? error?.cause?.name].filter(Boolean).join(' ') || error?.name || 'unknown';
 
 const TRIES = 5;
-/** How long one request about an invitation may take, and how long the database waits for all of it */
-export const REQUEST_MS = 6000;
-const TRANSACTION_MS = 15000;
-const LOOK_AGAIN_MS = 1500;
-
 /**
- * The sign-in service for invitations. Its package has no time limit of its own; here a request is
- * cut off well before the database gives up waiting.
+ * How long the steps of one invitation may take, in milliseconds. Without any answer it ends after 10
+ * seconds: the send, two look-ups with a pause between, and the revoking. With the longest wait for
+ * another attempt before it, that fits in the transaction, and all of it in the 15 seconds a request
+ * can count on.
  */
-export function invitationService(requestMs = REQUEST_MS) {
+export const LIMITS = Object.freeze({ send: 4500, other: 1500, pause: 1000, wait: 2000, transaction: 13000 });
+
+/** The sign-in service for invitations. Its package has no time limit of its own. */
+export function invitationService(limits = LIMITS) {
+  const isSend = (url, method) => method === 'POST' && new URL(url).pathname.endsWith('/invitations');
   return new WorkOS(process.env.WORKOS_API_KEY, {
-    fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(requestMs) }),
+    fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(isSend(url, options?.method) ? limits.send : limits.other) }),
   });
 }
 
@@ -42,9 +48,10 @@ async function withFreeUsername(email, create) {
   }
 }
 
-/** Creates a person, with a username that is free */
+/** Creates a person, with a username that is free and the address in small letters */
 export function createUser(db, data) {
-  return withFreeUsername(data.email, (username) => db.user.create({ data: { ...data, username } }));
+  const email = toAddress(data.email);
+  return withFreeUsername(email, (username) => db.user.create({ data: { ...data, email, username } }));
 }
 
 /**
@@ -70,18 +77,18 @@ export async function createUserAtSignIn(db, user) {
   } catch (error) {
     // The same person can arrive twice at the same moment: the other request made the record
     const made = await db.user.findUnique({ where: { workos_user_id: user.id }, select: { id: true } }).catch(() => null);
-    if (!made) console.error('No record could be made at sign-in:', error);
+    if (!made) console.error('No record could be made at sign-in:', reasonOf(error));
     return Boolean(made);
   }
 }
 
 /** Whether this person had a record that was deleted. The other look-ups leave deleted records out. */
 export async function wasDeleted(db, user) {
-  const record = await db.user.findFirst({
-    where: { deletedAt: { not: null }, OR: [{ workos_user_id: user.id }, { email: user.email }] },
-    select: { id: true },
+  const records = await db.user.findMany({
+    where: { deletedAt: { not: null }, OR: [{ workos_user_id: user.id }, { email: inAnyCapitals(user.email) }] },
+    select: { workos_user_id: true, email: true },
   });
-  return Boolean(record);
+  return records.some((record) => record.workos_user_id === user.id || isSameAddress(record.email, user.email));
 }
 
 /** The sign-in service did not send an invitation. `cause` is its answer. */
@@ -98,7 +105,7 @@ export class InvitationNotSent extends Error {
 async function takeBack(workos, { invitation, email, workosOrgId, workosUserId, since }) {
   try {
     let id = invitation?.id;
-    for (const pause of [0, LOOK_AGAIN_MS]) {
+    for (const pause of [0, LIMITS.pause]) {
       if (id) break;
       await wait(pause);
       const { data } = await workos.userManagement.listInvitations({ email, organizationId: workosOrgId }).catch(() => ({ data: [] }));
@@ -106,12 +113,15 @@ async function takeBack(workos, { invitation, email, workosOrgId, workosUserId, 
     }
     if (id) await workos.userManagement.revokeInvitation(id);
   } catch (error) {
-    console.error('An invitation could not be taken back:', error?.message);
+    console.error('An invitation could not be taken back:', reasonOf(error));
   }
 }
 
 /** The service said no, so it made nothing. Without an answer, or with a failure of its own, it may have. */
-const isRefusal = (error) => error instanceof InvitationNotSent && error.cause?.status >= 400 && error.cause.status < 500;
+const isRefusal = (error) => error?.status >= 400 && error.status < 500;
+
+/** Whether only this person can't be invited: the address is taken, or the service refuses it */
+export const isAboutThisPerson = (error) => isTaken(error, 'email') || (error instanceof InvitationNotSent && [400, 409, 422].includes(error.cause?.status));
 
 /**
  * Invites a person. Their record and app role come first and the email last, because an email can't
@@ -121,9 +131,10 @@ const isRefusal = (error) => error instanceof InvitationNotSent && error.cause?.
  * would stay taken.)
  * @throws {InvitationNotSent} Or the error of the database, before anything is sent
  */
-export async function invitePerson({ db, workos, email, firstName = '', lastName = '', role, appRoleId, organizationId, workosOrgId, subOrganizationId, invitedBy, workosUserId }) {
+export async function invitePerson({ db, workos, email: givenEmail, firstName = '', lastName = '', role, appRoleId, organizationId, workosOrgId, subOrganizationId, invitedBy, workosUserId }) {
   const info = { invitedBy, invitedAt: new Date().toISOString(), pendingRole: role, invitedToOrganizationId: organizationId };
-  let since; // set once the service was asked
+  const email = toAddress(givenEmail);
+  const begun = Date.now(); // once, also when a taken username makes it start again
   let invitation;
   const invite = (username) => db.$transaction(async (tx) => {
     const user = await tx.user.create({
@@ -141,17 +152,52 @@ export async function invitePerson({ db, workos, email, firstName = '', lastName
     });
     if (appRoleId) await tx.user_role_assignments.create({ data: { userId: user.id, roleId: appRoleId, organizationId, assignedBy: workosUserId } });
 
-    since = Date.now() - 60000; // the clock of the service can differ from ours
-    invitation = await workos.userManagement.sendInvitation({
-      email, organizationId: workosOrgId, inviterUserId: workosUserId, roleSlug: role, expiresInDays: 7,
-    }).catch((error) => { throw new InvitationNotSent(error); });
+    // Another attempt for the same address or username was busy until now: too little time is left for this one
+    if (Date.now() - begun > LIMITS.wait) throw new InvitationNotSent(Object.assign(new Error('An earlier attempt took too long'), { code: 'waited_too_long' }));
+
+    const since = Date.now() - 60000; // the clock of the service can differ from ours
+    try {
+      invitation = await workos.userManagement.sendInvitation({
+        email, organizationId: workosOrgId, inviterUserId: workosUserId, roleSlug: role, expiresInDays: 7,
+      });
+    } catch (error) {
+      // Looked up before this transaction ends: until then another attempt for the address waits, so
+      // that what is found is this one's
+      if (!isRefusal(error)) await takeBack(workos, { email, workosOrgId, workosUserId, since });
+      throw new InvitationNotSent(error);
+    }
     await tx.user.update({ where: { id: user.id }, data: { info: { ...info, workos_invitation_id: invitation.id } } });
     return { user, invitation };
-  }, { timeout: TRANSACTION_MS });
+  }, { timeout: LIMITS.transaction });
   try {
     return await withFreeUsername(email, invite);
   } catch (error) {
-    if (since && !isRefusal(error)) await takeBack(workos, { invitation, email, workosOrgId, workosUserId, since });
+    if (invitation) await takeBack(workos, { invitation });
     throw error;
   }
+}
+
+/**
+ * Invites the people named at a sign-up, at most five. The requested role is never trusted ('owner'
+ * falls back to member). Somebody who can't be invited is passed over; when the service or the
+ * database fails, the others aren't tried, because each of them would take as long to fail.
+ *
+ * @param {Object} given - As for invitePerson, with `teamInvites` in place of the email and the role
+ * @returns {Promise<number>} How many were sent
+ */
+export async function inviteTeam({ teamInvites, ...given }) {
+  let sent = 0;
+  for (const invite of (Array.isArray(teamInvites) ? teamInvites : []).slice(0, 5)) {
+    const email = typeof invite?.email === 'string' ? invite.email.trim() : '';
+    if (!email) continue;
+    try {
+      if (await findByAddress(given.db, email, { select: { id: true } })) continue;
+      await invitePerson({ ...given, email, role: toAssignableRole(invite.role) || 'member' });
+      sent += 1;
+    } catch (error) {
+      console.error('Failed to send a team invitation:', reasonOf(error instanceof InvitationNotSent ? error.cause : error));
+      if (!isAboutThisPerson(error)) break;
+    }
+  }
+  return sent;
 }

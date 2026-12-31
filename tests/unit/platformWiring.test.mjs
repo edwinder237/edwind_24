@@ -92,7 +92,8 @@ test('a platform admin\'s account is not switched off by mistake or from a custo
   assert.equal(revokes.length, 2, 'the two places that end an account\'s sessions');
   assert.ok(editGuard < revokes[0], 'edit: checked before sessions are revoked');
   assert.ok(removeGuard < revokes[1] && removeGuard > revokes[0], 'remove: checked before sessions are revoked');
-  assert.equal((customerRoute.match(/isActive: false/g) || []).length, 1, 'no other place in this route switches an account off');
+  assert.doesNotMatch(customerRoute, /isActive: false/, 'no other place in this route switches an account off');
+  assert.equal((customerRoute.match(/switchedOff\(existingUser\)/g) || []).length, 2, 'the edit and the remove call');
 });
 
 test('no console route decides access by itself: no cookie, no role, no check of its own', () => {
