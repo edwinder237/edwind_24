@@ -38,10 +38,10 @@ Counts are the issues on GitHub on 2026-12-31, in the evening. Later epics get t
 | M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 18 | 10 of 18 done. The sign-up and first sign-in codes (issues 180 and 244) are live |
 | M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is live and waits for one real Microsoft calendar connection |
 | M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 2 | Done, 2 of 2 |
-| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 17 | 1 of 17 done (M4.8). More work is live while its issues stay open |
+| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 17 | 2 of 17 done (M4.8 and M4.12). More work is live while its issues stay open |
 | M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 4 | 0 of 4 done. 7 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs |
 | M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 2 | 0 of 2 done. 3 more plan items have no issue yet. The app's own code is ready for MUI 6, and the owner said MUI 6 may go live |
-| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 19 | 12 of 19 done. 6 plan items have no issue yet (M7.5's is being filed). Started early, data part only: see M7 below |
+| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 19 | 15 of 19 done. 6 plan items have no issue yet (M7.5's is being filed). Started early, data part only: see M7 below |
 | M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6 | needs-owner, needs-security | None yet (7 plan items, no milestone on GitHub) | Not started |
 | Release | Live payments | Tenancy | Only if the owner asks | needs-security, needs-owner | None yet (2 plan items) | Not planned yet |
 
@@ -364,7 +364,7 @@ Led by the Front-End session, with the Back-End session's report as the brief.
 
 1. Project page: one ID type, narrower cache invalidation (issue 228; steps 1 to 3 are live: one ID type, a change refreshes only its own project, a tab asks again after a minute, pull requests 240, 247 and 253). **eng** · Done when a cold load makes no duplicate project requests and one attendance change refreshes only that project.
 2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. **eng** · Done when the build and the key-screen list pass.
-3. Courses on RTK Query; its old reducer deleted (issue 255; steps 1 to 5 are live, pull requests 256, 264, 265, 270, 273, 280 and 284; step 6, the old reducer goes, is pull request 285). **eng** · Done when courses screens work on a preview and the old reducer is gone.
+3. Courses on RTK Query; its old reducer deleted (issue 255, done 2026-12-31: pull requests 256, 264, 265, 270, 273, 280, 284 and 285). **eng** · Done when courses screens work on a preview and the old reducer is gone.
 4. Projects list on RTK Query. **eng** · Same.
 5. Admin and organisation screens on RTK Query, no direct fetch calls (its issue is being filed). **eng** · Same.
 6. Project page reads RTK Query hooks directly; the copied entity state deleted. **eng** (Fable 5.2) · Same.

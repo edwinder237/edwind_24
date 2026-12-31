@@ -40,15 +40,14 @@ Kept by pm. Last updated 2026-12-31.
 - 2026-12-31 · Live: people and roles. One person can be switched off in one organisation, with a way back (239). The last admin who is on stays an admin, and the user list shows the last sign-in (269). Inviting somebody holds nothing while the sign-in service is asked (272).
 - 2026-12-31 · Live: one address for help, support@edbahn.app, on screens and in the invitation emails (261). The contact and feedback forms have clear limits and send one mail to the team (286).
 - 2026-12-31 · Live: input checks are finished. The older routes look at a request first and say what is missing (268, 278, 283, 287). Every refusal has one shape (259).
-- 2026-12-31 · Live: project page. A change refreshes only what shows it, in its own project, and a tab asks again after a minute (247, 253: M7.1 steps 2 and 3). The real number of days, and a question before people are removed (271). Making a project sends one call, and the timeline filters no longer crash (277). "Duplicate" in a session's menu makes a copy (260).
-- 2026-12-31 · Live: courses on the shared cache, steps 1 to 5 of 6: the list, modules and activities, the checklist, objectives and training plans (250, 256, 264, 265, 270, 273, 280, 284).
+- 2026-12-31 · Live: project page. A change refreshes only what shows it, in its own project, and a tab asks again after a minute (247, 253: M7.1 steps 2 and 3, now done). The real number of days, and a question before people are removed (271). Making a project sends one call, and the timeline filters no longer crash (277). "Duplicate" in a session's menu makes a copy (260).
+- 2026-12-31 · Live: courses on the shared cache, all six steps: the list, modules and activities, the checklist, objectives, training plans, and the old courses store is gone (250, 256, 264, 265, 270, 273, 280, 284, 285). M7.3 is done.
 - 2026-12-31 · Live: the training report covers all records, in its totals, groups, sorting, export and sign-off sheet (251, M7.9 step 2), and its people filter holds only what it shows (279). Reading its records by date was measured and is fast enough: nothing more is built for it. The agenda leaves removed people out in code (248).
 - 2026-12-31 · Live: screens. The public pages' header fits a phone and reads in light mode (258, 267). The clients page really saves people, and a failed change keeps the project list (282). The test database reads list defaults as the database gives them (242).
-- 2026-12-31 · Merged: in an organisation with several sub-organisations, new records go into the one the person selected (288, M4.12, issue 59).
+- 2026-12-31 · Live: in an organisation with several sub-organisations, new records go into the one the person selected (288, M4.12, issue 59).
 
 ## In progress
 
-- Courses on the shared cache, step 6 of 6: the old courses store goes (pull request 285, M7.3). Going in.
 - The front page shows the contact form's answer inside the form (pull request 290, issue 289). In review.
 - Issue 180 stays open until the owner has tried a sign-up.
 - M1.12: one unused route is left. Deleting it is the owner's decision.
