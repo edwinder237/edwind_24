@@ -290,6 +290,9 @@ test('a room: how many it holds, and whose it is', async () => {
   for (const capacity of ['many', '12 people', 2 ** 31, [], {}, true]) assert.deepEqual(await roomWith({ capacity }), { status: 400, says: 'The capacity isn\'t a number', ...same }, JSON.stringify(capacity));
   const second = () => store.tables.training_recipients.push({ id: 28, name: 'Second', sub_organizationId: 1 });
   for (const trainingRecipientId of [28, '28']) assert.equal((await roomWith({ trainingRecipientId }, second)).trainingRecipientId, 28);
+  // Without one the room stays where it is, and no other is looked for
+  const noneLookedFor = () => { second(); store.db.training_recipients.findFirst = async () => { throw new Error('looked for another'); }; };
+  for (const trainingRecipientId of [undefined, null, '']) assert.deepEqual([(await roomWith({ trainingRecipientId }, noneLookedFor)).status, store.tables.rooms[0].trainingRecipientId], [200, 18], String(trainingRecipientId));
   assert.equal((await roomWith({ trainingRecipientId: '18' })).status, 200);
   assert.deepEqual(await roomWith({ trainingRecipientId: 98 }), { status: 403, says: 'Invalid training recipient', ...same });
   assert.deepEqual(await roomWith({ trainingRecipientId: '18x' }), { status: 400, says: `${N.recipient} is missing, or isn't a number`, ...same });
