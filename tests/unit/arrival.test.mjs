@@ -738,7 +738,10 @@ test('the cookie is no session, signs nobody up, and tells nothing', async (t) =
   const value = one.jar.get('edbahn_arrival');
   const pass = readArrival({ headers: { cookie: `edbahn_arrival=${value}` } });
   assert.deepEqual(Object.keys(pass).sort(), ['address', 'emailId', 'ends', 'isByPassword', 'seal', 'until', 'use', 'userId']);
-  assert.doesNotMatch(JSON.stringify(pass), new RegExp(`sam|two\\.test|${codeFor()}`));
+  // Not in the fingerprint itself: that is random text, which can hold any three letters by chance
+  const { seal, ...rest } = pass;
+  assert.doesNotMatch(JSON.stringify(rest), new RegExp(`sam|two\\.test|${codeFor()}`));
+  assert.match(seal, /^[\w-]{43}$/, 'neither the code nor the address');
   // The other way round too: the cookie of a sign-up is none for this
   const { readSignupPass, signupPassCookie } = await import('../../src/lib/signup/signupPass.js');
   assert.equal(readSignupPass({ headers: { cookie: `edbahn_signup=${value}` } }, SAM), null);

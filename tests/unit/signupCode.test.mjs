@@ -711,7 +711,9 @@ test('no code, address, password or text of the service in a log, an answer or a
   seen.push(...LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments.map((part) => (part instanceof Error ? part.stack : String(part))).join(' '))));
   const all = seen.join('\n');
   assert.ok(seen.length > 12);
-  for (const secret of [code, SAM, 'sam%40', SIGN_UP.password, 'Their words']) assert.ok(!all.includes(secret), `${secret} in: ${seen.find((text) => text.includes(secret))}`);
+  for (const secret of [SAM, 'sam%40', SIGN_UP.password, 'Their words']) assert.ok(!all.includes(secret), `${secret} in: ${seen.find((text) => text.includes(secret))}`);
+  // Standing by itself: an encrypted cookie can hold any six digits by chance
+  assert.doesNotMatch(all, new RegExp(`(?<![\\w-])${code}(?![\\w-])`));
   for (const file of ['pages/api/onboarding/complete.js', 'pages/api/signup/complete.js', 'lib/onboarding/onboardingFlow.js', 'lib/onboarding/onboardingAnswer.js', 'lib/onboarding/onboardingFinish.js', 'lib/signup/provenAddress.js']) {
     const logs = readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8').match(/console\.\w+\(.*/g);
     assert.deepEqual(logs.filter((log) => /['`], /.test(log) && !/, reasonOf\(\w+\)\)/.test(log)), [], `${file}: a status or a code`);
@@ -723,7 +725,10 @@ test('no code, address, password or text of the service in a log, an answer or a
   ]) {
     const pass = readSignupPass({ headers: { cookie: line.split(';')[0] } }, SAM);
     assert.deepEqual(Object.keys(pass).sort(), fields);
-    assert.doesNotMatch(JSON.stringify(pass), /sam|two|012345/i);
+    // Not in the fingerprint itself: that is random text, which can hold any three letters by chance
+    const { seal, ...rest } = pass;
+    assert.doesNotMatch(JSON.stringify(rest), /sam|two|012345/i);
+    if (fields.includes('seal')) assert.match(seal, /^[\w-]{43}$/, 'neither the code nor the address');
     for (const part of ['HttpOnly', 'SameSite=Strict', 'Path=/', `Max-Age=${seconds}`]) assert.ok(line.includes(part), part);
   }
 });
