@@ -199,3 +199,61 @@ test('logging never throws: a getter that throws, a Symbol as code', () => {
   assert.doesNotThrow(() => capture(() => errors.errorHandler(symbol, request(), res)));
   assert.equal(res.statusCode, 500);
 });
+
+test('a reason of two words or more is left out: a status and one word only', () => {
+  const made = (fields) => Object.assign(new Error('failed'), fields);
+  assert.equal(errorFacts(made({ code: 'Jane Example' }), request()).reason, 'unknown', 'a name of two words as code');
+  assert.equal(errorFacts(made({ status: 400, code: 'Jane Example' }), request()).reason, 'unknown');
+  assert.equal(errorFacts(made({ name: 'Jane Example' }), request()).reason, 'unknown', 'a name of two words as name');
+  assert.equal(errorFacts(made({ status: 404, rawData: { code: 'entity_not_found' } }), request()).reason, '404 entity_not_found');
+  assert.equal(errorFacts(made({ code: 'ECONNREFUSED' }), request()).reason, 'ECONNREFUSED');
+  assert.equal(errorFacts(made({ status: 500 }), request()).reason, '500');
+});
+
+test('the stack: only the error\'s own header is cut, then only lines in the exact frame form', () => {
+  const FILE = '/app/src/lib/sample.js:10:5';
+  const own = (stack) => Object.assign(new Error('failed'), { stack });
+
+  // A first line as long as the header but not the header: no frames
+  const sameLength = own(`${'#'.repeat('Error: failed'.length)}\n    at handler (${FILE})`);
+  assert.deepEqual(errorFacts(sameLength, request()).stack, []);
+
+  // Under the header, reading stops at the first line not in the frame form
+  for (const notFrame of [EMAIL, `  at ${NAME} (${FILE})`, `\tat handler (${FILE})`, `at handler (${FILE})`, '    at ']) {
+    const frames = errorFacts(own(`Error: failed\n${notFrame}\n    at later (${FILE})`), request()).stack;
+    assert.deepEqual(frames, [], `stops at ${JSON.stringify(notFrame)}`);
+  }
+  assert.deepEqual(errorFacts(own(`Error: failed\n    at handler (${FILE})\n    at file:///app/x.mjs:1:2\n    at async node:internal/process/task_queues:95:5`), request()).stack,
+    [`at handler (${FILE})`, 'at file:///app/x.mjs:1:2', 'at async node:internal/process/task_queues:95:5']);
+});
+
+test('a library\'s lines like frames, with values in them, are left out', () => {
+  const FILE = '/app/src/lib/sample.js:10:5';
+  const stack = [
+    'Error: failed',
+    `    at handler (${FILE})`,
+    `    at ${EMAIL} (${FILE})`,
+    `    at handler (${NAME}, ${ADDRESS})`,
+    `    at lookup (${EMAIL}:1:1)`,
+    `    at ${NAME}:1:1`,
+    '    at Array.map (<anonymous>)',
+    `    at async Promise.all (index 0)`,
+    `    at next (node:internal/process/task_queues:95:5)`,
+  ].join('\n');
+  const frames = errorFacts(Object.assign(new Error('failed'), { stack }), request()).stack;
+  assert.deepEqual(frames, [`at handler (${FILE})`, 'at next (node:internal/process/task_queues:95:5)']);
+});
+
+test('before registration, a kind made from input is not logged', () => {
+  class Named extends Error {}
+  Object.defineProperty(Named, 'name', { value: `${NAME}, ${ADDRESS}` });
+  const log = capture(() => fresh.errorHandler(new Named('failed'), request(), answer()));
+  for (const value of PERSONAL) assert.ok(!log.includes(value), `log must not hold ${value}`);
+  assert.match(log, /"kind":"object"/);
+});
+
+test('a method made from input is left out', () => {
+  assert.equal(errorFacts(new Error('failed'), { ...request(), method: `POST ${EMAIL}` }).method, undefined);
+  assert.equal(errorFacts(new Error('failed'), { ...request(), method: 'post' }).method, undefined);
+  assert.equal(errorFacts(new Error('failed'), request()).method, 'POST');
+});

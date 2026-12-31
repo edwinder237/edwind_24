@@ -3,6 +3,7 @@ import { google } from 'googleapis';
 import { createHandler } from '../../../../lib/api/createHandler';
 import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
 import { requireSurvey } from '../../../../lib/learning/ownSurveys';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 const NOT_SET_UP = "Survey results aren't set up yet. Ask your administrator.";
 
@@ -225,7 +226,7 @@ async function fetchGoogleFormsResults(config) {
 
   } catch (error) {
     // The message only: the error object can carry request details
-    console.error('Google Forms API error:', error?.message);
+    logFailure('Google Forms API error:', error);
     return {
       success: false,
       error: 'The form could not be read from Google. Check its link and that it is shared, then try again.',
@@ -466,7 +467,7 @@ async function fetchTypeformResults(config) {
     };
 
   } catch (error) {
-    console.error('Typeform API error:', error?.message);
+    logFailure('Typeform API error:', error);
     return {
       success: false,
       error: 'The form could not be read from Typeform. Check its link and the API key, then try again.',

@@ -1,4 +1,5 @@
 import { createId } from '@paralleldrive/cuid2';
+import { logFailure } from './errors/errorLog.js';
 
 // R2 Configuration with your credentials
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
@@ -52,7 +53,7 @@ export async function uploadImageToR2(imageUrl, prefix = 'images') {
     };
 
   } catch (error) {
-    console.error('Error uploading image to R2:', error);
+    logFailure('Error uploading image to R2:', error);
     throw new Error(`Failed to upload image to R2: ${error.message}`);
   }
 }
@@ -105,7 +106,7 @@ export async function deleteImageFromR2(key) {
     await r2Client.deleteObject(deleteParams).promise();
     return true;
   } catch (error) {
-    console.error('Error deleting image from R2:', error);
+    logFailure('Error deleting image from R2:', error);
     return false;
   }
 }
@@ -128,7 +129,7 @@ export async function imageExistsInR2(key) {
     if (error.code === 'NotFound') {
       return false;
     }
-    console.error('Error checking image existence in R2:', error);
+    logFailure('Error checking image existence in R2:', error);
     return false;
   }
 }
@@ -153,7 +154,7 @@ export async function generatePresignedUploadUrl(key, contentType, expiresIn = 3
     const uploadUrl = await r2Client.getSignedUrlPromise('putObject', params);
     return uploadUrl;
   } catch (error) {
-    console.error('Error generating pre-signed URL:', error);
+    logFailure('Error generating pre-signed URL:', error);
     throw error;
   }
 }

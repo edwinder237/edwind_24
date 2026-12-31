@@ -1,6 +1,7 @@
 import { createId } from '@paralleldrive/cuid2';
 import { logUsage, PROVIDERS } from './usage/usageLogger';
 import { IMAGE_KEY_PATTERN } from './images/safeImages.js';
+import { logFailure } from './errors/errorLog.js';
 
 // Cloudflare R2 Configuration
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -133,7 +134,7 @@ export async function uploadImageToR2(imageUrl, prefix = 'images') {
     };
 
   } catch (error) {
-    console.error(`❌ R2 upload failed for ${imageUrl}:`, error.message);
+    logFailure('❌ R2 upload failed:', error);
     // Log failed upload
     logUsage({
       provider: PROVIDERS.R2,
@@ -227,7 +228,7 @@ export async function uploadBase64ImageToR2(base64Data, prefix = 'images', fileN
     };
 
   } catch (error) {
-    console.error(`❌ R2 base64 upload failed:`, error.message);
+    logFailure('❌ R2 base64 upload failed:', error);
     // Log failed upload
     logUsage({
       provider: PROVIDERS.R2,
@@ -259,7 +260,7 @@ export async function uploadMultipleImagesToR2(imageUrls, prefix = 'images', con
       try {
         return await uploadImageToR2(url, prefix);
       } catch (error) {
-        console.error(`❌ Batch upload ${i + index + 1}/${imageUrls.length} failed:`, error.message);
+        logFailure(`❌ Batch upload ${i + index + 1}/${imageUrls.length} failed:`, error);
         return null;
       }
     });
@@ -299,7 +300,7 @@ export async function deleteImageFromR2(key) {
       return false;
     }
   } catch (error) {
-    console.error(`❌ Error deleting image ${key}:`, error.message);
+    logFailure('❌ Error deleting image:', error);
     return false;
   }
 }
@@ -327,7 +328,7 @@ export async function imageExistsInR2(key) {
 
     return response.ok;
   } catch (error) {
-    console.error(`❌ Error checking image existence ${key}:`, error.message);
+    logFailure('❌ Error checking image existence:', error);
     return false;
   }
 }

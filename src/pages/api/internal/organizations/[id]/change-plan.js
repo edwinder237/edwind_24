@@ -16,6 +16,7 @@ import prisma from '../../../../../lib/prisma';
 import { getStripe, getPriceIdForPlan } from '../../../../../lib/stripe/stripeService';
 import { periodToStore } from '../../../../../lib/stripe/stripeShapes';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
+import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'platform',
@@ -180,7 +181,7 @@ export default createHandler({
         }
       });
     } catch (err) {
-      console.error('Error changing plan (internal):', err);
+      logFailure('Error changing plan (internal):', err, req);
 
       if (err.type === 'StripeCardError') {
         return res.status(400).json({

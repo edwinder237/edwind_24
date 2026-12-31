@@ -15,6 +15,7 @@ import { buildFullSyncWhere } from './syncScope.js';
 import { hasAuthError, recordSyncFailure, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
 import { EVENT_NAMES, withOwnNames } from '../projects/projectAnswer.js';
 import { PROJECT_STATUS } from '../../constants/index.js';
+import { logFailure } from '../errors/errorLog.js';
 
 /**
  * Sync a single event to all of a user's connected external calendars.
@@ -69,7 +70,7 @@ export async function syncEventToCalendars(eventId, action, userId, { subOrganiz
       try {
         await syncToProvider(integration, event, eventId, action, preDeleteMappings);
       } catch (error) {
-        console.error(`[CALENDAR_SYNC] Failed to sync event ${eventId} to ${integration.provider}:`, error.message);
+        logFailure(`[CALENDAR_SYNC] Failed to sync event ${eventId} to ${integration.provider}:`, error);
         // Record it on the integration (users see this text)
         await recordSyncFailure(integration, error, {
           storeError: (id, lastSyncError) =>
@@ -81,7 +82,7 @@ export async function syncEventToCalendars(eventId, action, userId, { subOrganiz
       }
     }
   } catch (error) {
-    console.error(`[CALENDAR_SYNC] syncEventToCalendars failed:`, error.message);
+    logFailure('[CALENDAR_SYNC] syncEventToCalendars failed:', error);
   }
 }
 
@@ -324,7 +325,7 @@ export async function syncAllProjectEvents(userId, projectId, { futureOnly = tru
         }
         synced++;
       } catch (error) {
-        console.error(`[CALENDAR_SYNC] Full sync error for event ${event.id}:`, error.message);
+        logFailure(`[CALENDAR_SYNC] Full sync error for event ${event.id}:`, error);
         errors++;
       }
     }

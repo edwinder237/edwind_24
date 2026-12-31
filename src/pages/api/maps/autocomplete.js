@@ -7,6 +7,7 @@
 
 import { logUsage, PROVIDERS, getOrgIdFromUser } from '../../../lib/usage/usageLogger';
 import { createHandler } from '../../../lib/api/createHandler';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -75,7 +76,7 @@ export default createHandler({
         errorCode: error.message?.slice(0, 100)
       });
 
-      console.error('[Maps Proxy] Autocomplete error:', error);
+      logFailure('[Maps Proxy] Autocomplete error:', error, req);
       return res.status(500).json({ error: 'Maps API error', status: 'REQUEST_DENIED' });
     }
   }

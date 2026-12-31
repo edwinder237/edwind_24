@@ -7,6 +7,7 @@
 import { createHandler } from '../../../../lib/api/createHandler';
 import { disconnectIntegration } from '../../../../lib/calendar/calendarSyncService';
 import prisma from '../../../../lib/prisma';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'auth',
@@ -33,7 +34,7 @@ export default createHandler({
       await disconnectIntegration(user.id, integrationId);
       res.status(200).json({ success: true, message: 'Calendar integration disconnected' });
     } catch (error) {
-      console.error('[CALENDAR_INTEGRATIONS] Disconnect error:', error.message);
+      logFailure('[CALENDAR_INTEGRATIONS] Disconnect error:', error, req);
       if (error.message === 'Integration not found') {
         return res.status(404).json({ error: 'Integration not found' });
       }

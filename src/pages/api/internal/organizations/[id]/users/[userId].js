@@ -9,6 +9,7 @@ import prisma from '../../../../../../lib/prisma';
 import { invitationService } from '../../../../../../lib/users/newUsers.js';
 import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../../lib/users/signInRecord.js';
 import { WorkOS } from '@workos-inc/node';
+import { logFailure } from '../../../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -30,11 +31,11 @@ async function revokeUserSessions(workosUserId) {
       try {
         await workos.userManagement.revokeSession(session.id);
       } catch (revokeError) {
-        console.error(`   Failed to revoke session ${session.id}:`, revokeError.message);
+        logFailure('   Failed to revoke session:', revokeError);
       }
     }
   } catch (error) {
-    console.error('Error revoking user sessions:', error.message);
+    logFailure('Error revoking user sessions:', error);
   }
 }
 
@@ -166,7 +167,7 @@ async function handleDelete(req, res) {
         workosUserId = match.id;
       }
     } catch (lookupError) {
-      console.error('WorkOS user lookup by email failed:', lookupError.message);
+      logFailure('WorkOS user lookup by email failed:', lookupError, req);
     }
   }
 
@@ -177,7 +178,7 @@ async function handleDelete(req, res) {
     try {
       await workos.userManagement.deleteUser(workosUserId);
     } catch (deleteError) {
-      console.error(`Failed to delete WorkOS user ${workosUserId}:`, deleteError.message);
+      logFailure('Failed to delete WorkOS user:', deleteError, req);
     }
   }
 

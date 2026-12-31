@@ -1,4 +1,5 @@
 import prisma from '../prisma.js';
+import { logFailure } from '../errors/errorLog.js';
 
 // What an account is called before its person has given a name
 const PLACEHOLDER = 'WorkOS User';
@@ -22,7 +23,7 @@ export async function signedInName(req) {
     });
   } catch (error) {
     // The change itself is saved by now: a history without a name is better than an error
-    console.error('Could not read the signed-in person\'s name:', error);
+    logFailure('Could not read the signed-in person\'s name:', error);
   }
   if (!person) return null;
   const fullName = [person.firstName, person.lastName].filter(Boolean).join(' ').trim();

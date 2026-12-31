@@ -7,6 +7,7 @@
 
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 // Neon API configuration
 const NEON_API_BASE = 'https://console.neon.tech/api/v2';
@@ -96,7 +97,7 @@ export default createHandler({
           }
         }
       } catch (err) {
-        console.error('[Neon API] Error fetching project:', err);
+        logFailure('[Neon API] Error fetching project:', err, req);
       }
     }
 
@@ -171,11 +172,10 @@ export default createHandler({
           };
         }
       } else {
-        const errorText = await consumptionResponse.text();
-        console.error('[Neon API] Consumption error:', consumptionResponse.status, errorText);
+        console.error('[Neon API] Consumption error:', consumptionResponse.status);
       }
     } catch (err) {
-      console.error('[Neon API] Error fetching consumption:', err);
+      logFailure('[Neon API] Error fetching consumption:', err, req);
     }
 
     // If we still don't have metrics, try the projects list endpoint
@@ -226,7 +226,7 @@ export default createHandler({
           }
         }
       } catch (err) {
-        console.error('[Neon API] Error fetching projects:', err);
+        logFailure('[Neon API] Error fetching projects:', err, req);
       }
     }
 

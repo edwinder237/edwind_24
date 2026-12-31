@@ -8,6 +8,7 @@
 
 import prisma from '../prisma';
 import { saveEmailLogs } from './emailLogStore.js';
+import { logFailure } from '../errors/errorLog.js';
 
 /**
  * Log a single email send (fire-and-forget).
@@ -36,7 +37,7 @@ export function logEmail(params) {
     try {
       await prisma.email_logs.create({ data: params });
     } catch (error) {
-      console.error('[EmailLogger] Failed to log email:', error.message);
+      logFailure('[EmailLogger] Failed to log email:', error);
     }
   });
 }
@@ -55,7 +56,7 @@ export function logEmailBatch(records) {
     try {
       await prisma.email_logs.createMany({ data: valid });
     } catch (error) {
-      console.error('[EmailLogger] Failed to log email batch:', error.message);
+      logFailure('[EmailLogger] Failed to log email batch:', error);
     }
   });
 }

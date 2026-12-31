@@ -9,6 +9,7 @@ import prisma from '../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
 import { getStripe, cancelSubscription as cancelStripeSubscription } from '../../../../../lib/stripe/stripeService';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
+import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -31,11 +32,11 @@ async function revokeUserSessions(workosUserId) {
       try {
         await workos.userManagement.revokeSession(session.id);
       } catch (revokeError) {
-        console.error(`   Failed to revoke session ${session.id}:`, revokeError.message);
+        logFailure('   Failed to revoke session:', revokeError);
       }
     }
   } catch (error) {
-    console.error('Error revoking user sessions:', error.message);
+    logFailure('Error revoking user sessions:', error);
   }
 }
 
@@ -248,7 +249,7 @@ async function handleGet(req, res) {
         hostedInvoiceUrl: invoice.hosted_invoice_url
       }));
     } catch (stripeErr) {
-      console.error('Error fetching Stripe invoices for org:', stripeErr.message);
+      logFailure('Error fetching Stripe invoices for org:', stripeErr, req);
     }
   }
 
@@ -322,7 +323,7 @@ async function handleDelete(req, res) {
         immediately: true
       });
     } catch (stripeError) {
-      console.error('Failed to cancel Stripe subscription:', stripeError.message);
+      logFailure('Failed to cancel Stripe subscription:', stripeError, req);
     }
   }
 
@@ -332,7 +333,7 @@ async function handleDelete(req, res) {
       const stripe = getStripe();
       await stripe.customers.del(org.subscription.stripeCustomerId);
     } catch (stripeError) {
-      console.error('Failed to delete Stripe customer:', stripeError.message);
+      logFailure('Failed to delete Stripe customer:', stripeError, req);
     }
   }
 
@@ -356,7 +357,7 @@ async function handleDelete(req, res) {
           workosUserId = match.id;
         }
       } catch (lookupError) {
-        console.error('WorkOS user lookup by email failed:', lookupError.message);
+        logFailure('WorkOS user lookup by email failed:', lookupError, req);
       }
     }
 
@@ -366,7 +367,7 @@ async function handleDelete(req, res) {
       try {
         await workos.userManagement.deleteUser(workosUserId);
       } catch (deleteError) {
-        console.error(`Failed to delete WorkOS user ${workosUserId}:`, deleteError.message);
+        logFailure('Failed to delete WorkOS user:', deleteError, req);
       }
     }
 
@@ -375,7 +376,7 @@ async function handleDelete(req, res) {
       try {
         await prisma.user.delete({ where: { id: m.user.id } });
       } catch (deleteError) {
-        console.error(`Failed to delete DB user ${m.user.id}:`, deleteError.message);
+        logFailure('Failed to delete DB user:', deleteError, req);
       }
     }
   }
@@ -385,7 +386,7 @@ async function handleDelete(req, res) {
     try {
       await workos.organizations.deleteOrganization(org.workos_org_id);
     } catch (workosError) {
-      console.error('Failed to delete WorkOS organization:', workosError.message);
+      logFailure('Failed to delete WorkOS organization:', workosError, req);
     }
   }
 

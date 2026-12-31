@@ -1,4 +1,5 @@
 import { createId } from '@paralleldrive/cuid2';
+import { logFailure } from './errors/errorLog.js';
 
 // R2 Bucket configuration
 const R2_BUCKET_URL = `https://${process.env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com/edwindblobs`;
@@ -49,7 +50,7 @@ export async function uploadImageToR2(imageUrl, prefix = 'images') {
     return publicUrl;
 
   } catch (error) {
-    console.error('Error uploading image to R2:', error);
+    logFailure('Error uploading image to R2:', error);
     throw error;
   }
 }
@@ -116,7 +117,7 @@ export async function deleteImageFromR2(r2Url) {
 
     return response.ok;
   } catch (error) {
-    console.error('Error deleting image from R2:', error);
+    logFailure('Error deleting image from R2:', error);
     return false;
   }
 }

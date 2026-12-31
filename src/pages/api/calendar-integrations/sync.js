@@ -9,6 +9,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { syncAllProjectEvents } from '../../../lib/calendar/calendarSyncService';
 import { canViewAll } from '../../../lib/auth/permissionService.js';
 import prisma from '../../../lib/prisma';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'auth',
@@ -57,7 +58,7 @@ export default createHandler({
         ...result,
       });
     } catch (error) {
-      console.error('[CALENDAR_INTEGRATIONS] Sync error:', error.message);
+      logFailure('[CALENDAR_INTEGRATIONS] Sync error:', error, req);
       res.status(500).json({ error: 'Failed to sync calendar events' });
     }
   }

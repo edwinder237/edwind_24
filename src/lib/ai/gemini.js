@@ -6,6 +6,7 @@
  */
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { logFailure } from '../errors/errorLog.js';
 
 /** An error whose message is written for the person who asked */
 export class AiError extends Error {}
@@ -195,7 +196,7 @@ ${hasParkingLot ? '- Include parking lot insights when relevant (e.g., "Several 
     };
 
   } catch (error) {
-    console.error('[Gemini AI] Summarization error:', error);
+    logFailure('[Gemini AI] Summarization error:', error);
 
     // Provide helpful user-friendly error messages
     if (error.message?.includes('API key') || error.message?.includes('API_KEY')) {
@@ -357,7 +358,7 @@ Guidelines:
     };
 
   } catch (error) {
-    console.error('[Gemini AI] Learning summary error:', error);
+    logFailure('[Gemini AI] Learning summary error:', error);
     throw error;
   }
 };
@@ -378,7 +379,7 @@ export const testGeminiConnection = async () => {
 
     return text.includes('OK');
   } catch (error) {
-    console.error('[Gemini AI] Connection test failed:', error);
+    logFailure('[Gemini AI] Connection test failed:', error);
     return false;
   }
 };

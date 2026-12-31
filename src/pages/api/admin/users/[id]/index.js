@@ -5,6 +5,7 @@ import prisma from '../../../../../lib/prisma';
 import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
 import { invitationService } from '../../../../../lib/users/newUsers.js';
 import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../lib/users/signInRecord.js';
+import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -22,12 +23,12 @@ async function revokeUserSessions(workosUserId) {
       try {
         await workos.userManagement.revokeSession(session.id);
       } catch (revokeError) {
-        console.error(`   ⚠️ Failed to revoke session ${session.id}:`, revokeError.message);
+        logFailure('   ⚠️ Failed to revoke session:', revokeError);
       }
     }
 
   } catch (error) {
-    console.error('Error revoking user sessions:', error.message);
+    logFailure('Error revoking user sessions:', error);
   }
 }
 
