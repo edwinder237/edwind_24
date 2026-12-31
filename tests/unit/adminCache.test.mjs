@@ -23,7 +23,9 @@ globalThis.fetch = async (request) => {
   if (name === 'user') return Response.json(person);
   if (name === 'admin/users') return Response.json({ users: [{ id: 'u-1' }], pagination: { total: 1 } });
   if (name === 'admin/roles') return Response.json({ roles: [{ id: 3 }] });
-  if (name === 'organization/sub-organizations') return Response.json({ subOrganizations: [{ id: 1001 }] });
+  if (name === 'organization/sub-organizations') return Response.json({ subOrganizations: [{ id: 1001 }], limits: { current: 1, max: 2 } });
+  if (name === 'organization/get-organization') return Response.json({ organization: { id: 'org-1' } });
+  if (name === 'subscriptions') return Response.json({ subscription: { planId: 'essential' }, usage: { sub_organizations: 1 } });
   if (method === 'PUT' && name.endsWith('/permissions')) person = { ...person, permissions: ['made-up:read', 'made-up:write'] };
   return Response.json({ success: true, message: 'Made-up answer', permissionsByCategory: {} });
 };
@@ -104,5 +106,34 @@ test('the admin users and roles', async (t) => {
     const second = await store.dispatch(api.saveRolePermissions.initiate({ roleId: 3, permissionId: 9, isEnabled: false }));
     assert.equal(refusalOf(second.error, 'Failed to update permission'), 'Failed to update permission');
     held.forEach((one) => one.unsubscribe());
+  });
+
+  await t.test('a sub-organisation: its list, the organisation, the plan usage and the header follow a saved change', async () => {
+    const org = await load('store/api/organizationApi.js');
+    const { planDialog } = await load('utils/planLimits.js');
+    const opened = [];
+    planDialog.open = async (refusal) => { opened.push(refusal.error); };
+    for (const [change, question] of Object.entries({
+      created: api.createSubOrganization.initiate({ title: 'Made-up branch' }),
+      renamed: api.updateSubOrganization.initiate({ id: 1001, title: 'Made-up branch, renamed' }),
+      deleted: api.deleteSubOrganization.initiate(1001)
+    })) {
+      store.dispatch(projectApi.util.resetApiState());
+      const held = [api.getSubOrganizations.initiate(), org.organizationApi.endpoints.getOrganization.initiate(), org.organizationApi.endpoints.getSubscription.initiate()].map((one) => store.dispatch(one));
+      await rest();
+      sent = [];
+      await store.dispatch(question).unwrap();
+      await rest();
+      assert.deepEqual(asked(), ['organization/get-organization', 'organization/sub-organizations', 'subscriptions', 'user'], change);
+      held.forEach((one) => one.unsubscribe());
+    }
+    // Over the plan's limit: the plan dialog says it, once, and nothing is asked again
+    sent = [];
+    refuse = { name: 'organization/sub-organizations/create', status: 403, body: { error: 'Resource limit exceeded', message: 'Made-up: the plan allows 2' } };
+    const { error } = await store.dispatch(api.createSubOrganization.initiate({ title: 'One too many' }));
+    await rest();
+    assert.deepEqual(opened, ['Resource limit exceeded'], 'the plan dialog opens');
+    assert.equal(error.data._limitHandled, true, 'so the card does not say it a second time');
+    assert.deepEqual(asked(), []);
   });
 });

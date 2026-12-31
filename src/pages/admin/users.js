@@ -140,7 +140,7 @@ const AdminUsersPage = () => {
 
   // The roles and sub-organizations to choose from, asked each time the page opens
   const systemRoles = useGetAdminRolesQuery(undefined, { ...EACH_TIME, skip: !isShown }).data ?? [];
-  const subOrganizations = useGetSubOrganizationsQuery(undefined, { ...EACH_TIME, skip: !isShown }).data ?? [];
+  const subOrganizations = useGetSubOrganizationsQuery(undefined, { ...EACH_TIME, skip: !isShown }).data?.subOrganizations ?? [];
 
   // --- User permissions: the open user's, asked each time they open and after each change ---
   const permissionsAnswer = useGetUserPermissionsQuery(selectedUserForPermissions?.id, { ...EACH_TIME, skip: !selectedUserForPermissions });
