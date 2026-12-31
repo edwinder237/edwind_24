@@ -130,17 +130,6 @@ async function call(orgContext, name, method, query = {}, body = {}) {
   return res;
 }
 
-// The agenda import answers first and works on afterwards: wait for it, so that it does not
-// write into the next test's database.
-async function importResult(jobId) {
-  for (let i = 0; i < 200; i += 1) {
-    const job = await call(A, 'import-agenda', 'GET', { jobId });
-    if (['completed', 'failed'].includes(job.body.status)) return job;
-    await new Promise((done) => setTimeout(done, 5));
-  }
-  throw new Error('the import did not finish');
-}
-
 // [route, method, a request of A's own [query, body], the same with ids of B's in it]
 const P = { projectId: '10' };
 const REQUESTS = [
@@ -183,15 +172,14 @@ const REQUESTS = [
 test('every method of these routes is in the list', () => {
   const methods = names.flatMap((name) => ['GET', 'POST', 'PUT', 'DELETE'].filter((method) => route[name][method]).map((method) => `${method} ${name}`));
   const listed = new Set(REQUESTS.map(([name, method]) => `${method} ${name}`));
-  assert.deepEqual(methods.filter((method) => !listed.has(method)), ['GET import-agenda']); // its own test is below
+  assert.deepEqual(methods.filter((method) => !listed.has(method)), ['GET import-agenda']); // it reads no record (agendaImport.test.mjs)
 });
 
 for (const [name, method, own, foreign] of REQUESTS) {
   test(`${name} ${method}: works on the organization's own records and shows nothing of another's`, async () => {
     reset();
     const res = await call(A, name, method, ...own);
-    if (res.statusCode === 202) await importResult(res.body.jobId);
-    assert.ok([200, 201, 202].includes(res.statusCode), `${res.statusCode} ${res.text}`);
+    assert.ok([200, 201].includes(res.statusCode), `${res.statusCode} ${res.text}`);
     assert.doesNotMatch(res.text, /Foreign/);
   });
 
@@ -200,8 +188,7 @@ for (const [name, method, own, foreign] of REQUESTS) {
       reset();
       const before = snapshot();
       const res = await call(A, name, method, ...request);
-      if (res.statusCode === 202) await importResult(res.body.jobId);
-      assert.equal(res.statusCode, 404, `${JSON.stringify(request)} answered ${res.statusCode} ${res.text}`);
+        assert.equal(res.statusCode, 404, `${JSON.stringify(request)} answered ${res.statusCode} ${res.text}`);
       assert.doesNotMatch(res.text, /Foreign/);
       assert.deepEqual(snapshot(), before, JSON.stringify(request));
     }
@@ -273,57 +260,16 @@ test('the schedule import creates events for the organization\'s own courses onl
   assert.equal(store.tables.events.slice(before).filter((event) => event.courseId === 5).length, 0);
 });
 
-test('the agenda import: own plan items only, and its progress only for the organization that started it', async () => {
+test('the agenda import: own plan items only', async () => {
   reset();
   const before = store.tables.events.length;
-  const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
-  const job = await importResult(started.body.jobId);
-  assert.equal(job.body.status, 'completed', job.text);
+  const { body, text } = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
+  assert.equal(body.status, 'completed', text);
   const made = store.tables.events.slice(before);
-  assert.ok(made.length >= 2, `${made.length} events ${job.text}`);
-  assert.doesNotMatch(JSON.stringify([made, job.body]), /Foreign/);
+  assert.ok(made.length >= 2, `${made.length} events ${text}`);
+  assert.doesNotMatch(JSON.stringify([made, body]), /Foreign/);
   assert.deepEqual([...new Set(made.map((event) => event.courseId ?? null))].filter(Boolean), [5]);
   assert.deepEqual([...new Set(made.map((event) => event.projectId))], [10]);
-  assert.equal((await call(B, 'import-agenda', 'GET', { jobId: started.body.jobId })).statusCode, 404);
-});
-
-for (const [kind, title] of [['course', 'Course five'], ['support activity', 'Welcome']]) {
-  test(`the agenda import: a ${kind} that fails gives a warning, and the rest is still imported`, async () => {
-    reset();
-    const before = store.tables.events.length;
-    const { create } = store.db.events;
-    store.db.events.create = async (args) => {
-      if (args.data.title.includes(title)) throw new Error('the database stopped');
-      return create(args);
-    };
-    const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
-    const job = await importResult(started.body.jobId);
-    assert.equal(job.body.status, 'completed', job.text);
-    assert.deepEqual(job.body.warningMessages, [`The ${kind} "${title}" could not be imported. Add it to the agenda by hand.`]);
-    const made = store.tables.events.slice(before).map((event) => event.title);
-    assert.ok(made.length >= 1 && !made.some((name) => name.includes(title)), made.join());
-  });
-}
-
-test('the agenda import: when it stops, the person reads that in plain words', async () => {
-  reset();
-  store.db.events.findMany = async () => { throw new Error('words of the database'); };
-  const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
-  const job = await importResult(started.body.jobId);
-  assert.deepEqual([job.body.status, job.body.error], ['failed', 'The import stopped because of an unexpected error. Check what is in the agenda, then import again.'], job.text);
-  assert.doesNotMatch(job.text, /words of/);
-});
-
-test('the agenda import: a lunch break that fails is a warning for that day', async () => {
-  reset();
-  const { create } = store.db.events;
-  store.db.events.create = async (args) => {
-    if (/lunch/i.test(args.data.title)) throw new Error('words of the database');
-    return create(args);
-  };
-  const started = await call(A, 'import-agenda', 'POST', {}, { projectId: 10, trainingPlanId: 201 });
-  const job = await importResult(started.body.jobId);
-  assert.deepEqual([job.body.status, job.body.warningMessages], ['completed', ['The lunch break of day 1 could not be created. Add it to the agenda by hand.']], job.text);
 });
 
 // ---------- updating a project

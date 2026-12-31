@@ -307,6 +307,12 @@ export function createSchemaDb(tables = {}) {
         writes.push({ model: 'user', op: 'hold', args: { where: { id: values[0] } } });
         return rowsOf('user').filter(({ id }) => id === values[0]).map(({ id }) => ({ id }));
       }
+      if (text === "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true), pg_try_advisory_xact_lock(hashtextextended(?, 0)) AS free") {
+        const name = values[2];
+        const free = !locks.has(name);
+        if (free) { locks.add(name); held.push(name); }
+        return [{ free }];
+      }
       if (text !== 'SELECT set_config(\'statement_timeout\', \'2000\', true), bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(?::text[]) AS action') throw new Error(`unsupported query "${text}"`);
       const free = values[0].filter((name) => !locks.has(name));
       for (const name of free) { locks.add(name); held.push(name); }

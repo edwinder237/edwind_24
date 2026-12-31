@@ -36,7 +36,6 @@
   "src/pages/api/projects/add-curriculum.js": 1,
   "src/pages/api/projects/checklist-participant-progress.js": 3,
   "src/pages/api/projects/checklist-progress.js": 9,
-  "src/pages/api/projects/import-agenda.js": 2,
   "src/pages/api/projects/import-curriculum-schedule.js": 4,
   "src/pages/api/projects/instructors.js": 9,
   "src/pages/api/projects/reassign.js": 1,

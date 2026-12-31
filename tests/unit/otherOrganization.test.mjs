@@ -266,7 +266,7 @@ const REQUESTS = {
   'POST projects/fetchProjectSettings': { projectId: 1301 },
   'GET projects/fetchProjects': {},
   'POST projects/fetchSingleProject': { id: 1301 },
-  'POST projects/import-agenda': [{ projectId: 1301, trainingPlanId: 1831, selectedGroups: [1901], assignByRole: true, selectedRoles: [1201] }, { unused: ['selectedGroups.0', 'selectedRoles.0'] }],
+  'POST projects/import-agenda': [{ projectId: 1301, trainingPlanId: 1831, selectedGroups: [1901], assignByRole: true, selectedRoles: [1201] }, { unused: ['selectedRoles.0'] }],
   'POST projects/import-curriculum-schedule': { projectId: 1301 },
   'GET projects/instructors': { projectId: '1301' },
   'POST projects/instructors': { projectId: '1301', instructorId: 1502 },
@@ -357,7 +357,7 @@ const REQUESTS = {
 const NOT_ASKED = {
   'only passes the request back, and reads no record': [
     'POST calendar/delete', 'POST courses/delete-module', 'POST courses/edit-module', 'POST courses/update-modules-content', 'POST projects/addEmployees', 'POST projects/addManyParticipants',
-    'POST projects/addParticipant', 'POST projects/addProject', 'POST projects/groupsFromProjectEmployees', 'POST projects/removeParticipant', 'POST projects/removeProject', 'POST projects/updateParticipant'
+    'POST projects/addParticipant', 'POST projects/addProject', 'GET projects/import-agenda', 'POST projects/groupsFromProjectEmployees', 'POST projects/removeParticipant', 'POST projects/removeProject', 'POST projects/updateParticipant'
   ],
   'names no record: it works for the signed-in person and their current organization': [
     'GET ai/smartpulse-usage', 'POST ai/summarize-session-notes', 'POST onboarding/complete', 'POST onboarding/confirm-email', 'POST onboarding/invitations', 'POST organization/sub-organizations/create', 'POST subscriptions/reactivate',
@@ -366,8 +366,7 @@ const NOT_ASKED = {
   'chooses the current organization, from the memberships the sign-in service gives': [
     'POST organization/initialize-session', 'GET organization/list-organizations', 'GET organization/list-parent-organizations', 'POST organization/switch-organization', 'POST organization/switch-parent-organization'
   ],
-  'a file or a photo, not a record (imageRoutes.test.mjs)': ['POST images/save-from-url', 'POST images/upload', 'GET maps/photo'],
-  'the progress of an import, by a number the import gives out (projectAreaRoutes.test.mjs)': ['GET projects/import-agenda']
+  'a file or a photo, not a record (imageRoutes.test.mjs)': ['POST images/save-from-url', 'POST images/upload', 'GET maps/photo']
 };
 
 // Each request has a database of its own, also for what it still does after its answer

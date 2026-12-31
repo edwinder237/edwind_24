@@ -53,7 +53,6 @@ for (const [name, method, body] of [
   test(`${name}: a project without settings starts with the usual hours`, async () => {
     reset();
     await callRoute(await load(name), method, { body: body ?? {}, query: { projectId: '10' }, orgContext: CONTEXT });
-    for (let i = 0; i < 100 && !written.length; i += 1) await new Promise((done) => setTimeout(done, 5)); // one route goes on after its answer
     assert.equal(written.length, 1);
     assert.deepEqual(hoursOf(written[0]), HOURS);
   });
@@ -114,7 +113,8 @@ test('every question to the AI service goes to the one model, and the usage page
   assert.ok(JSON.stringify(body).includes('"model":"gemini-2.5-flash-lite"'), JSON.stringify(body).slice(0, 400));
 });
 
-test('every link back leads to the app', async () => {
+test('every link back leads to the app, whatever address the request names', async () => {
+  const headers = { origin: 'https://other.test', host: 'other.test', referer: 'https://other.test/x', 'x-forwarded-host': 'other.test', 'x-forwarded-proto': 'http' };
   const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
   const { stripeMetadata } = await import('../../src/lib/stripe/stripeEnvironment.js');
   reset();
@@ -124,7 +124,7 @@ test('every link back leads to the app', async () => {
   stripe.customers.retrieve = async (id) => ({ id, metadata: stripeMetadata('org-a') });
   await store.db.subscription_plans.create({ data: { id: 1, planId: 'essential', name: 'Essential', stripePriceId: 'price_1' } });
   await store.db.subscriptions.create({ data: { organizationId: 'org-a', planId: 'essential', stripeCustomerId: 'cus_1', status: 'active' } });
-  const portal = await callRoute(await load('subscriptions/billing-portal'), 'POST', { body: {}, orgContext: CONTEXT });
+  const portal = await callRoute(await load('subscriptions/billing-portal'), 'POST', { body: {}, headers, orgContext: CONTEXT });
   assert.equal(portal.statusCode, 200, JSON.stringify(portal.body));
   assert.deepEqual(sent, ['https://app.test/organization-settings']);
 
@@ -136,7 +136,7 @@ test('every link back leads to the app', async () => {
   stripe.subscriptions.list = async () => ({ data: [] });
   const { firstCheckout } = await import('../../src/lib/onboarding/onboardingAnswer.js');
   for (const begin of [
-    async () => callRoute(await load('subscriptions/checkout'), 'POST', { body: { planId: 'essential', interval: 'monthly' }, orgContext: CONTEXT }),
+    async () => callRoute(await load('subscriptions/checkout'), 'POST', { body: { planId: 'essential', interval: 'monthly' }, headers, orgContext: CONTEXT }),
     async () => firstCheckout({ organizationId: 'org-a', planId: 'essential', until: Date.now() + 5000 })
   ]) {
     await store.db.subscriptions.deleteMany({});
@@ -148,11 +148,11 @@ test('every link back leads to the app', async () => {
   const res = makeRes();
   let to;
   res.redirect = (status, url) => { to = new URL(url); };
-  await (await load('auth/logout')).GET({ method: 'GET', headers: {}, query: {}, cookies: { workos_session_id: 'session_1' } }, res);
+  await (await load('auth/logout')).GET({ method: 'GET', headers, query: {}, cookies: { workos_session_id: 'session_1' } }, res);
   assert.equal(to.searchParams.get('return_to'), 'https://app.test/auth/post-logout');
 
   calls.length = 0;
-  await (await load('auth/password-reset')).POST({ method: 'POST', headers: {}, query: {}, body: {}, cookies: { workos_user_id: 'user_a' } }, makeRes());
+  await (await load('auth/password-reset')).POST({ method: 'POST', headers, query: {}, body: {}, cookies: { workos_user_id: 'user_a' } }, makeRes());
   assert.ok(calls.some(({ body }) => body && JSON.parse(body).password_reset_url === 'https://app.test/password-reset'), JSON.stringify(calls));
 
   const { generateSignupAccountEmail } = await import('../../src/lib/email/templates/signup.js');
