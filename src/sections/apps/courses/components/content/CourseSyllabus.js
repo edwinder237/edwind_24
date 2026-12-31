@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch } from 'react-redux';
 
 // material-ui
 import {
@@ -65,17 +65,17 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { calculateCourseDurationFromModules, getModuleDisplayDuration } from 'utils/durationCalculations';
 import { 
-  getCourseObjectives, 
+  useCourseObjectives, 
   addCourseObjective, 
   updateCourseObjective, 
   deleteCourseObjective 
-} from 'store/reducers/courses';
+} from 'store/api/courseObjectivesApi';
 
 
 const CourseSyllabus = ({ course, modules }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
-  const { courseObjectives } = useSelector((state) => state.courses);
+  const courseObjectives = useCourseObjectives(course?.id);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [editingObjective, setEditingObjective] = useState(null);
   const [editText, setEditText] = useState('');
@@ -206,7 +206,6 @@ const CourseSyllabus = ({ course, modules }) => {
   // Fetch course objectives and assessments on component mount
   useEffect(() => {
     if (course?.id) {
-      dispatch(getCourseObjectives(course.id));
       fetchRoleAssignments();
       fetchAssessments(); // Fetch assessments from API
     }
