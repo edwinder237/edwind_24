@@ -14,6 +14,7 @@
 
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
+import { onlyUsage } from '../../../../lib/usage/limitRows.js';
 
 export default createHandler({
   scope: 'platform',
@@ -34,7 +35,7 @@ export default createHandler({
     const skip = (pageNum - 1) * limitNum;
 
     // Build where clause
-    const where = {};
+    const where = { provider: onlyUsage(provider) };
 
     if (startDate || endDate) {
       where.createdAt = {};
@@ -42,7 +43,6 @@ export default createHandler({
       if (endDate) where.createdAt.lte = new Date(endDate);
     }
 
-    if (provider) where.provider = provider;
     if (organizationId) where.organizationId = organizationId;
     if (success !== undefined) where.success = success === 'true';
 

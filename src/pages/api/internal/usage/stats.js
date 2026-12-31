@@ -11,6 +11,7 @@
 
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
+import { LIMIT_PROVIDER, onlyUsage } from '../../../../lib/usage/limitRows.js';
 
 export default createHandler({
   scope: 'platform',
@@ -28,13 +29,11 @@ export default createHandler({
       }
     };
 
-    const where = { ...dateFilter };
-    if (provider) where.provider = provider;
+    const where = { ...dateFilter, provider: onlyUsage(provider) };
     if (organizationId) where.organizationId = organizationId;
 
     // Global where (without org filter) for calculating proportional shares
-    const globalWhere = { ...dateFilter };
-    if (provider) globalWhere.provider = provider;
+    const globalWhere = { ...dateFilter, provider: onlyUsage(provider) };
 
     // Run queries in parallel for performance
     const [totalCalls, callsByProvider, topOrganizations, topUsers, dailyTrend, totalCost, globalTotals] = await Promise.all([
@@ -169,6 +168,7 @@ export default createHandler({
               WHERE "createdAt" >= ${dateFilter.createdAt.gte}
                 AND "createdAt" <= ${dateFilter.createdAt.lte}
                 AND provider = ${provider}
+                AND provider <> ${LIMIT_PROVIDER}
               GROUP BY DATE("createdAt"), provider
               ORDER BY date DESC
             `);
@@ -182,6 +182,7 @@ export default createHandler({
             FROM usage_logs
             WHERE "createdAt" >= ${dateFilter.createdAt.gte}
               AND "createdAt" <= ${dateFilter.createdAt.lte}
+              AND provider <> ${LIMIT_PROVIDER}
             GROUP BY DATE("createdAt"), provider
             ORDER BY date DESC
           `);

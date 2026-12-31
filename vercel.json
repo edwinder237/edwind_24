@@ -1,0 +1,8 @@
+{
+  "schedules": {
+    "signup-limits": {
+      "schedule": "17 */8 * * *",
+      "path": "/api/signup/clean-up"
+    }
+  }
+}
