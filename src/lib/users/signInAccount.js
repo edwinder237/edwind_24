@@ -3,6 +3,8 @@
  * done. Any other failure is thrown, so that the record here stays and it can be tried again.
  */
 
+import { membershipRoleSlug } from '../auth/workosMemberships.js';
+
 const unlessGone = async (removal) => {
   try {
     await removal;
@@ -61,9 +63,19 @@ export async function switchMembershipOff(workos, accountId, workosOrgId) {
   }
 }
 
-/** Switches it on again. @returns {Promise<boolean>} False when it has ended there: then nothing can be switched on */
+/** Switches it on again. @returns {Promise<Object|null>} The membership with its role, or null when it has ended there: then nothing can be switched on */
 export async function switchMembershipOn(workos, accountId, workosOrgId) {
   const known = (await membershipsAt(workos, accountId, workosOrgId)).find(({ status }) => status !== 'pending');
   if (known?.status === 'inactive') await workos.userManagement.reactivateOrganizationMembership(known.id);
-  return Boolean(known);
+  return known ?? null;
+}
+
+/** The role of a membership at this moment. @returns {Promise<string|null>} Null when it has ended there */
+export async function currentRole(workos, membershipId) {
+  try {
+    return membershipRoleSlug(await workos.userManagement.getOrganizationMembership(membershipId));
+  } catch (error) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
 }

@@ -167,7 +167,7 @@ async function activeMembership({ workos, workosUserId, workosOrgId, listed, kno
  * @param {string} args.workosUserId
  * @param {Object} args.input - { organizationName, isIndividual, industry, teamSize, contactEmail, planId }
  * @param {string} args.reason - What the subscription's history says
- * @param {Function} [args.buildClaims] - (workosUserId, memberships) => Promise
+ * @param {Function} [args.buildClaims] - (workosUserId, memberships, askedAt) => Promise
  * @param {number} [args.until] - No step starts after this moment: the person can try again, and it goes on from there
  * @returns {Promise<{ organization: Object, subOrganization: Object, workosOrgId: string|null, membership: Object|null }>}
  */
@@ -331,13 +331,13 @@ async function runSteps({ db, workos, user, workosUserId, input, reason, buildCl
       status: 'active',
       cached_at: new Date(now),
     },
-    update: { workos_membership_id: membership.id, status: 'active', cached_at: new Date(now) },
+    update: { workos_membership_id: membership.id, workos_role: membership.role?.slug || 'admin', status: 'active', cached_at: new Date(now) },
   });
 
   // 8. Claims for the new membership
   if (buildClaims) {
     try {
-      await buildClaims(workosUserId, [...listed.filter((m) => m.id !== membership.id), membership]);
+      await buildClaims(workosUserId, [...listed.filter((m) => m.id !== membership.id), membership], now);
     } catch (claimsError) {
       console.error('Error rebuilding claims:', reasonOf(claimsError));
     }

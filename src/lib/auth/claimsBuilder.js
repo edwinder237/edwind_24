@@ -6,7 +6,9 @@
  */
 
 import prisma from '../prisma.js';
-import { isDeleted } from '../organization/organizationState.js';
+import { isDeleted, isOff } from '../organization/organizationState.js';
+import { isPlatformOwnerRole } from './assignableRoles.js';
+import { FULL_PERMISSION_ROLES } from './roleNormalization.js';
 import { lowerRole, mapRoleToPermissions } from './policyMap.js';
 import { createEmptyClaims, CLAIMS_CONFIG } from './claims.js';
 import { SETTLED_MS, wasEnded } from './endedMemberships.js';
@@ -17,9 +19,10 @@ import { isActiveMembership, listMemberships, membershipRoleSlug } from './worko
  *
  * @param {string} workosUserId - WorkOS user ID
  * @param {Array} workOSMemberships - Array of WorkOS organization memberships
+ * @param {number} [askedAt] - When the service was asked for them, before its answer
  * @returns {Promise<UserClaims>} Complete claims object
  */
-export async function buildUserClaims(workosUserId, workOSMemberships) {
+export async function buildUserClaims(workosUserId, workOSMemberships, askedAt = Date.now()) {
   try {
     // 1. Get user from local database
     const dbUser = await prisma.user.findUnique({
@@ -28,8 +31,7 @@ export async function buildUserClaims(workosUserId, workOSMemberships) {
         id: true,
         email: true,
         firstName: true,
-        lastName: true,
-        sub_organizationId: true
+        lastName: true
       }
     });
 
@@ -38,12 +40,12 @@ export async function buildUserClaims(workosUserId, workOSMemberships) {
     }
 
     // 2. Create base claims structure
-    const claims = createEmptyClaims(dbUser.id, workosUserId, dbUser.email);
+    const claims = createEmptyClaims(dbUser.id, workosUserId, dbUser.email, askedAt);
 
     // 3. Process each WorkOS organization membership that counts
     const organizationClaims = await Promise.all(
       workOSMemberships.filter(isActiveMembership).map(membership =>
-        processOrganizationMembership(dbUser, membership)
+        processOrganizationMembership(membership)
       )
     );
 
@@ -60,11 +62,10 @@ export async function buildUserClaims(workosUserId, workOSMemberships) {
 /**
  * Processes a single WorkOS organization membership into a claim
  *
- * @param {Object} dbUser - User from database
  * @param {Object} workOSMembership - WorkOS membership object
  * @returns {Promise<OrganizationClaim|null>} Organization claim or null if org not found
  */
-async function processOrganizationMembership(dbUser, workOSMembership) {
+async function processOrganizationMembership(workOSMembership) {
   try {
     // Normalize role - WorkOS returns role as an object {slug: "admin"} or string
     const role = typeof workOSMembership.role === 'object' ? workOSMembership.role.slug : workOSMembership.role;
@@ -72,30 +73,20 @@ async function processOrganizationMembership(dbUser, workOSMembership) {
     // 1. Find the local organization by WorkOS org ID
     const organization = await prisma.organizations.findUnique({
       where: { workos_org_id: workOSMembership.organizationId },
-      include: {
-        sub_organizations: true
-      }
+      select: { id: true }
     });
 
     if (!organization) {
       return null;
     }
 
-    // 2. Determine accessible sub_organizations
-    const accessibleSubOrgs = await getAccessibleSubOrganizations(
-      dbUser,
-      organization,
-      role
-    );
-
-    // 3. Build organization claim
+    // 2. Build organization claim
     return {
       orgId: organization.id,
       workos_org_id: workOSMembership.organizationId,
       workos_membership_id: workOSMembership.id,
       role: role,
       permissions: mapRoleToPermissions(role),
-      sub_organizations: accessibleSubOrgs,
       status: workOSMembership.status
     };
   } catch (error) {
@@ -105,62 +96,49 @@ async function processOrganizationMembership(dbUser, workOSMembership) {
 }
 
 /**
- * Determines which sub_organizations a user can access based on their role
+ * The claims with the sub-organizations that somebody can choose from: all of them for who has every permission
+ * in the organization, and otherwise the one they work in. Read when it is needed and never kept, so that one that
+ * was added, or a role that changed, counts at once.
  *
- * @param {Object} dbUser - User from database
- * @param {Object} organization - Organization with sub_organizations included
- * @param {string} role - User's role in the organization
- * @returns {Promise<number[]>} Array of accessible sub_organization IDs
+ * @param {UserClaims|null} claims
+ * @returns {Promise<UserClaims|null>}
  */
-async function getAccessibleSubOrganizations(dbUser, organization, role) {
-  // Normalize role for comparison
-  const normalizedRole = (role || '').toLowerCase().trim();
-  const adminRoles = ['admin', 'organization admin', 'org admin', 'org-admin', 'owner', 'administrator'];
-
-  // Admin roles get access to ALL sub_organizations
-  if (adminRoles.includes(normalizedRole)) {
-    // Get all sub_organizations under this organization
-    const allSubOrgs = await prisma.sub_organizations.findMany({
-      where: { organizationId: organization.id },
-      select: { id: true }
-    });
-    return allSubOrgs.map(subOrg => subOrg.id);
-  }
-
-  // For other roles, return specific sub_organizations they're assigned to
-  // This could be based on:
-  // 1. User's primary sub_organizationId
-  // 2. Additional sub_org assignments (if you add a many-to-many table later)
-  // 3. Project-based access
-
-  const accessibleSubOrgs = [];
-
-  // Add user's primary sub_organization if it belongs to this org
-  if (dbUser.sub_organizationId) {
-    const userSubOrg = await prisma.sub_organizations.findFirst({
-      where: {
-        id: dbUser.sub_organizationId,
-        organizationId: organization.id
-      }
-    });
-
-    if (userSubOrg) {
-      accessibleSubOrgs.push(userSubOrg.id);
-    }
-  }
-
-  // TODO: Add logic for additional sub_org access based on:
-  // - Project assignments
-  // - Instructor assignments
-  // - Explicit sub_org memberships (if you add that table)
-
-  return accessibleSubOrgs;
+export async function withSubOrganizations(claims) {
+  if (!claims?.organizations?.length) return claims;
+  const [all, person] = await Promise.all([
+    prisma.sub_organizations.findMany({
+      where: { organizationId: { in: claims.organizations.map(({ orgId }) => orgId) } },
+      select: { id: true, organizationId: true }
+    }),
+    prisma.user.findUnique({ where: { id: claims.userId }, select: { sub_organizationId: true } })
+  ]);
+  return {
+    ...claims,
+    organizations: claims.organizations.map((one) => {
+      const isForAll = FULL_PERMISSION_ROLES.includes(one.role.toLowerCase().trim());
+      const theirs = all.filter(({ id, organizationId }) => organizationId === one.orgId && (isForAll || id === person?.sub_organizationId));
+      return { ...one, sub_organizations: theirs.map(({ id }) => id) };
+    })
+  };
 }
+
+/** So much the clocks of two servers can differ. A row counts as newer only when it is newer by more than this */
+const CLOCKS_DIFFER_MS = 2000;
+
+/**
+ * Whether a row was confirmed after the sign-in service was asked for these claims: by a change made here, or by
+ * another server that asked later. `cached_at` moves only when the role is written, never with anything else.
+ */
+const isNewer = (row, claims) => row.cached_at > new Date(claims.issued_at + CLOCKS_DIFFER_MS);
 
 /**
  * The claims as our own records have them now. Claims are kept for some minutes; our rows are written with
- * every change that is made here, and always when the memberships are fetched. So when a row gives less, that
- * counts: nothing for a membership that ended or was taken out, and the lower one of two roles.
+ * every change that is made here, and always when the memberships are fetched.
+ *
+ * - A row that is newer than the claims counts as it is, also when it gives more.
+ * - An older one can only take away: the lower one of two roles counts.
+ * - A membership that ended or was taken out gives nothing, whichever is newer.
+ * - The role of the platform's owner is never taken from a row. Only the sign-in service gives it.
  *
  * @param {UserClaims|null} claims - Fetching them writes the rows, so these are read after that
  * @returns {Promise<UserClaims|null>}
@@ -169,18 +147,32 @@ export async function asRecorded(claims) {
   if (!claims?.organizations?.length) return claims;
   const rows = await prisma.organization_memberships.findMany({
     where: { userId: claims.userId },
-    select: { organizationId: true, status: true, workos_role: true }
+    select: { organizationId: true, workos_membership_id: true, status: true, workos_role: true, cached_at: true }
   });
   const recorded = new Map(rows.map((row) => [row.organizationId, row]));
-  return {
-    ...claims,
-    organizations: claims.organizations
-      .filter(({ orgId }) => isActiveMembership(recorded.get(orgId)))
-      .map((one) => {
-        const role = lowerRole(one.role, recorded.get(one.orgId).workos_role);
-        return { ...one, role, permissions: mapRoleToPermissions(role) };
-      })
-  };
+  const countsFully = (row) => isNewer(row, claims) && !isPlatformOwnerRole(row.workos_role);
+  const known = claims.organizations
+    .filter(({ orgId }) => isActiveMembership(recorded.get(orgId)))
+    .map((one) => {
+      const row = recorded.get(one.orgId);
+      const role = countsFully(row) ? row.workos_role : lowerRole(one.role, row.workos_role);
+      return { ...one, role, permissions: mapRoleToPermissions(role) };
+    });
+  const isListed = new Set(claims.organizations.map(({ orgId }) => orgId));
+  const since = rows.filter((row) => !isListed.has(row.organizationId) && isActiveMembership(row) && countsFully(row));
+  return { ...claims, organizations: since.length ? [...known, ...await claimsOf(since)] : known };
+}
+
+/** The claims for memberships that came since, without those in an organization that is off */
+async function claimsOf(rows) {
+  const organizations = await prisma.organizations.findMany({
+    where: { id: { in: rows.map(({ organizationId }) => organizationId) } },
+    select: { id: true, workos_org_id: true, status: true, deletedAt: true, info: true }
+  });
+  return organizations.filter((one) => one.workos_org_id && !isOff(one) && !isDeleted(one)).map((organization) => {
+    const { workos_membership_id, workos_role: role, status } = rows.find((row) => row.organizationId === organization.id);
+    return { orgId: organization.id, workos_org_id: organization.workos_org_id, workos_membership_id, role, permissions: mapRoleToPermissions(role), status };
+  });
 }
 
 /**
@@ -193,13 +185,14 @@ export async function asRecorded(claims) {
 export async function rebuildClaimsFromWorkOS(workosUserId, workosClient) {
   try {
     // Fetch fresh memberships from WorkOS API
+    const askedAt = Date.now();
     const memberships = await listMemberships(workosClient, workosUserId);
 
     // Build claims from fresh data
-    const claims = await buildUserClaims(workosUserId, memberships);
+    const claims = await buildUserClaims(workosUserId, memberships, askedAt);
 
     // Sync memberships to database cache
-    await syncMembershipsToDatabase(workosUserId, memberships);
+    await syncMembershipsToDatabase(workosUserId, memberships, askedAt);
 
     return claims;
   } catch (error) {
@@ -231,9 +224,10 @@ function addMembership(membership) {
  *
  * @param {string} workosUserId - WorkOS user ID
  * @param {Array} workOSMemberships - As the service lists them, with or without the ones that are switched off
+ * @param {number} [askedAt] - When the service was asked for them: a row says so, and not when it was written
  * @returns {Promise<void>}
  */
-export async function syncMembershipsToDatabase(workosUserId, workOSMemberships) {
+export async function syncMembershipsToDatabase(workosUserId, workOSMemberships, askedAt = Date.now()) {
   try {
     const dbUser = await prisma.user.findUnique({
       where: { workos_user_id: workosUserId }
@@ -280,14 +274,14 @@ export async function syncMembershipsToDatabase(workosUserId, workOSMemberships)
       };
 
       if (!existingMembership) {
-        await addMembership({ ...current, userId: dbUser.id, organizationId: organization.id, cached_at: new Date() });
+        await addMembership({ ...current, userId: dbUser.id, organizationId: organization.id, cached_at: new Date(askedAt) });
       } else if (Object.keys(current).some((name) => existingMembership[name] !== current[name])) {
         const { id, workos_membership_id, status } = existingMembership;
         // One that ended and then another one: somebody who was invited again, and that counts at once
         const cameBack = !isActiveMembership(existingMembership) && workos_membership_id !== membership.id;
         await prisma.organization_memberships.updateMany({
           where: { id, ...(cameBack ? { workos_membership_id, status } : settled) },
-          data: { ...current, cached_at: new Date() }
+          data: { ...current, cached_at: new Date(askedAt) }
         });
       }
     }

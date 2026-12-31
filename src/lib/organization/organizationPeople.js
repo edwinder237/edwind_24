@@ -172,7 +172,7 @@ const SINCE = 'updatedAt'; // moves with every write
 
 /**
  * Changes one of the organization's people, and switches their membership there on or off, both or
- * neither. Their role stays. Who is switched off works in another organization of theirs from now on,
+ * neither. Who is switched off works in another organization of theirs from now on,
  * and who is switched on and can work nowhere works in this one.
  *
  * Nothing outside is asked in here, because others wait for these rows meanwhile. Switching off comes
@@ -181,12 +181,14 @@ const SINCE = 'updatedAt'; // moves with every write
  *
  * @param {Object} options
  * @param {boolean} [options.isOn] - Without it the membership stays as it is
+ * @param {{role: string, at: Date}|null} [options.confirmed] - For who is switched on: their role at the sign-in service,
+ *   and when it was asked. It can have changed there while they were off. A role that was given here since stays
  * @param {(person: Object, tx: Object) => Promise<Object|null>|Object|null} [options.change] - Gets the person as they
  *   are now, and says what else changes, or null for nothing at all. What it throws undoes everything
  * @returns {Promise<{user: Object, putBack: () => Promise<boolean>}|null>} Null when nothing was changed. `putBack` does
  *   nothing, and says false, when the person, their membership or their organization was changed since
  */
-export function changePerson(db, userId, organizationId, { isOn, change = () => ({}), include }) {
+export function changePerson(db, userId, organizationId, { isOn, confirmed, change = () => ({}), include }) {
   const there = { userId, organizationId };
   return db.$transaction(async (tx) => {
     if (isOn === false) await holdOrganization(tx, organizationId);
@@ -197,6 +199,7 @@ export function changePerson(db, userId, organizationId, { isOn, change = () => 
     const data = await change(person, tx);
     if (!data) return null;
     if (isOn !== undefined) await tx.organization_memberships.updateMany({ where: there, data: { status: isOn ? 'active' : 'inactive' } });
+    if (isOn && confirmed?.role) await tx.organization_memberships.updateMany({ where: { ...there, cached_at: { lte: confirmed.at } }, data: { workos_role: confirmed.role, cached_at: confirmed.at } });
     let moved = {};
     // Also when it is only the account that comes on: it can have gone off a moment ago
     if (isOn || (data.isActive && !person.isActive)) {
@@ -234,7 +237,7 @@ class ChangedSince extends Error {}
  *   who is on. `putBack` does nothing, and says false, when the membership was changed since
  */
 export function lowerRoleOf(db, userId, organizationId, role) {
-  const isMember = { where: { userId, organizationId }, select: { id: true, workos_role: true, [SINCE]: true } };
+  const isMember = { where: { userId, organizationId }, select: { id: true, workos_role: true, cached_at: true, [SINCE]: true } };
   return db.$transaction(async (tx) => {
     await holdOrganization(tx, organizationId);
     const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true, organization_memberships: MEMBERSHIPS } });
@@ -245,7 +248,7 @@ export function lowerRoleOf(db, userId, organizationId, role) {
     const after = await tx.organization_memberships.findFirst(isMember);
     const putBack = async () => (await db.organization_memberships.updateMany({
       where: { id: before.id, [SINCE]: after?.[SINCE] },
-      data: { workos_role: before.workos_role }
+      data: { workos_role: before.workos_role, cached_at: before.cached_at } // as old as it was, so it gives no more than before
     })).count > 0;
     return { putBack };
   });

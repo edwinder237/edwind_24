@@ -12,7 +12,7 @@
  * @property {string} workos_user_id - WorkOS user ID
  * @property {string} email - User email
  * @property {OrganizationClaim[]} organizations - Organizations user belongs to
- * @property {number} issued_at - Timestamp when claims were issued (ms)
+ * @property {number} issued_at - When the sign-in service was asked for them (ms), before its answer
  * @property {number} expires_at - Timestamp when claims expire (ms)
  */
 
@@ -57,8 +57,7 @@ export function getClaimsKey(workosUserId) {
  * @param {string} email - User email
  * @returns {UserClaims} Empty claims object
  */
-export function createEmptyClaims(userId, workosUserId, email) {
-  const now = Date.now();
+export function createEmptyClaims(userId, workosUserId, email, now = Date.now()) {
   return {
     userId,
     workos_user_id: workosUserId,

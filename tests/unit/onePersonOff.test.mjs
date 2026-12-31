@@ -83,7 +83,7 @@ async function people(others = { sam: { [HERE]: 'member', [THERE]: 'member' } },
   }));
   tables.user_role_assignments = [];
   tables.organization_memberships = Object.entries(all).flatMap(([userId, roles]) => Object.entries(roles).map(([organizationId, workos_role]) => (
-    { id: `row-${userId}-${organizationId}`, userId, organizationId, workos_membership_id: `m-${userId}-${organizationId}`, workos_role, status: 'active', createdAt: new Date(0), updatedAt: new Date(0) })));
+    { id: `row-${userId}-${organizationId}`, userId, organizationId, workos_membership_id: `m-${userId}-${organizationId}`, workos_role, status: 'active', cached_at: new Date(0), createdAt: new Date(0), updatedAt: new Date(0) })));
   store = createSchemaDb(tables);
   service = tables.organization_memberships.map((one) => ({
     object: 'organization_membership', id: one.workos_membership_id, user_id: WORKOS[one.userId], status: 'active', role: { slug: one.workos_role },
@@ -131,6 +131,26 @@ test('there is a way back in the same place, with the role they had', async () =
   assert.deepEqual([await worksIn('sam', HERE), await worksIn('sam', THERE)], [true, true]);
   const [on] = (await listed({ isActive: 'true' })).filter(({ id }) => id === 'sam');
   assert.deepEqual([on.isActive, on.role], [true, 'admin'], 'still in the list, wherever they work');
+});
+
+test('who is switched on has the role that the sign-in service gives at that moment', async (t) => {
+  const rowHere = () => store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`);
+  const isAdminHere = async () => (await call(createHandler({ scope: 'admin', GET: (req, res) => res.status(200).json({}) }), 'sam')).status === 200;
+  for (const [was, there, meanwhile, expected] of [
+    ['admin', 'member', null, 'member'], ['member', 'admin', null, 'admin'], ['admin', 'admin', null, 'admin'],
+    ['admin', 'admin', 'member', 'member'], // given here while the service was switching them on: that one stays
+  ]) {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    await people({ sam: { [HERE]: was, [THERE]: 'member' } });
+    await change('sam', { isActive: false });
+    service.find(({ id }) => id === `m-sam-${HERE}`).role = { slug: there };
+    assert.equal(await worksIn('sam', THERE), true, 'what is remembered from now on is without this organization');
+    t.mock.timers.tick(5000);
+    if (meanwhile) whileAsked = () => { t.mock.timers.tick(10); Object.assign(rowHere(), { workos_role: meanwhile, cached_at: new Date() }); };
+    assert.equal((await change('sam', { isActive: true })).status, 200);
+    assert.deepEqual([rowHere().workos_role, rowHere().status, await worksIn('sam', HERE), await isAdminHere()], [expected, 'active', true, expected === 'admin']);
+    t.mock.timers.reset();
+  }
 });
 
 test('who is switched off works in their other organization from now on', async () => {

@@ -451,10 +451,10 @@ test('the provider decides about the own membership: our row of it that lags beh
   const provider = fakeProvider({ failMemberships: 1 });
   await assert.rejects(run(db, provider), ProviderUnavailableError);
   const [org] = db.organizations.rows;
-  db.organization_memberships.rows.push({ userId: 'u-new', organizationId: org.id, status: 'inactive' });
-  provider.memberships.push({ id: 'om_old', userId: 'wu-new', organizationId: org.workos_org_id, status: 'active' });
+  db.organization_memberships.rows.push({ userId: 'u-new', organizationId: org.id, status: 'inactive', workos_role: 'admin' });
+  provider.memberships.push({ id: 'om_old', userId: 'wu-new', organizationId: org.workos_org_id, status: 'active', role: { slug: 'member' } });
   await run(db, provider);
-  assert.deepEqual([provider.memberships.length, db.organization_memberships.rows.length, db.organization_memberships.rows[0].status], [1, 1, 'active']);
+  assert.deepEqual([provider.memberships.length, db.organization_memberships.rows.length, db.organization_memberships.rows[0].status, db.organization_memberships.rows[0].workos_role], [1, 1, 'active', 'member']);
 });
 
 test('no step starts when the time is up; the next try goes on from there', async () => {
@@ -494,8 +494,9 @@ test('the claims are built from the memberships that were asked for once, with t
   let asked = 0;
   provider.userManagement.listOrganizationMemberships = (args) => { asked += 1; return listOrganizationMemberships(args); };
   const built = [];
-  await run(db, provider, { buildClaims: async (id, memberships) => { built.push([id, memberships.map((m) => m.id)]); throw new Error('no cache'); } });
-  assert.deepEqual([asked, built], [1, [['wu-new', ['om_p', 'om_2']]]]);
+  const now = Date.now() - 1000;
+  await run(db, provider, { now, buildClaims: async (id, memberships, askedAt) => { built.push([id, memberships.map((m) => m.id), askedAt]); throw new Error('no cache'); } });
+  assert.deepEqual([asked, built], [1, [['wu-new', ['om_p', 'om_2'], now]]], 'and with the time from before they were asked for');
   assert.equal(onboardingOf(person(db)).state, 'done', 'claims are made again at the next request');
 });
 
