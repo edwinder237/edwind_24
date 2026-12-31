@@ -43,10 +43,10 @@ const usual = (method, path, body) => {
 };
 const { fetch: realFetch } = globalThis;
 globalThis.fetch = async (request, options = {}) => {
-  const { pathname } = new URL(String(request?.url ?? request));
+  const { pathname, searchParams } = new URL(String(request?.url ?? request));
   const method = options.method ?? 'GET';
   const body = options.body ? JSON.parse(options.body) : undefined;
-  sent.push([method, pathname, body]);
+  sent.push([method, pathname, body, searchParams]);
   const { status = 200, ...given } = answer?.(method, pathname, body) ?? usual(method, pathname, body);
   return Response.json(given, { status });
 };
@@ -229,12 +229,13 @@ test('when the database fails after the send, the invitation is revoked', async 
 });
 
 // The routes
-async function post(path, body) {
+async function call(method, path, { body = {}, query = {}, cookies = {} }) {
   const { default: route } = await import(`../../src/pages/api/${path}.js`);
   const res = makeRes();
-  await route.POST({ method: 'POST', url: '/', query: {}, body, headers: {}, cookies: {}, orgContext: structuredClone(OWN_CONTEXT) }, res);
+  await route[method]({ method, url: '/', query, body, headers: {}, cookies, orgContext: structuredClone(OWN_CONTEXT), platformAdmin: { userId: 'platform-1', accountId: 'platform-record' } }, res);
   return { status: res.statusCode, body: res.body };
 }
+const post = (path, body) => call('POST', path, { body });
 const mails = () => sent.filter(([method, path]) => method === 'POST' && path === '/user_management/invitations');
 const INVITE = { email: 'own-person@example.test', firstName: 'N', lastName: 'N', role: 'member', sub_organizationId: 1001 };
 const NOT_POSSIBLE = 'The invitation could not be sent. Check the email address and the role.';
@@ -307,8 +308,9 @@ test('a sign-up whose record is refused takes the new account away again', async
 const { getServerSideProps } = await import('../../src/pages/callback.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
 let cookies; // set by the last sign-in
-async function signIn(user) {
-  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', ...user }, access_token: token, refresh_token: 'r' } : undefined);
+/** `others`: what the service answers to the other questions, as in `answer` */
+async function signIn(user, others) {
+  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', email_verified: true, ...user }, access_token: token, refresh_token: 'r' } : others?.(method, path));
   const state = createSignInState();
   cookies = [];
   const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
@@ -404,6 +406,176 @@ test('signing in with an address that is stored in other capitals', async () => 
   stored('PAT@two.test');
   assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test' }), ['/onboarding', true]);
   assert.deepEqual([named('pat@two.test').workos_user_id, named('Pat@Two.test').workos_user_id, named('PAT@two.test').workos_user_id], ['w-2', null, null], 'neither of the two');
+});
+
+// A record can be linked to an account from before. `old`: what the service says of that one.
+const EXISTS = { object: 'user', id: 'w-old', email: 'old@two.test' };
+const GONE = { status: 404, code: 'entity_not_found', message: 'User not found: w-old, sam@two.test' };
+const asked = () => sent.filter(([, path]) => path === '/user_management/users/w-old').length;
+const logged = () => ['log', 'error', 'warn'].flatMap((name) => console[name].mock.calls.map((one) => one.arguments.map(String).join(' ')));
+
+test('a record of another account: linked over only when the address is verified and that account is gone', async () => {
+  const REFUSED = [FAILED, 'w-old'];
+  for (const [what, old, user, expected, asks, address = 'sam@two.test'] of [
+    ['gone', GONE, {}, [['/projects', true], 'w-1'], 1],
+    ['gone, in other capitals', GONE, { email: 'SAM@two.test' }, [['/projects', true], 'w-1'], 1],
+    ['still there', EXISTS, {}, REFUSED, 1],
+    ['still there, in other capitals', EXISTS, { email: 'SAM@two.test' }, REFUSED, 1],
+    ['still there, stored in other capitals', EXISTS, {}, REFUSED, 1, 'Sam@Two.test'],
+    ['a failure', { status: 500, message: 'x' }, {}, REFUSED, 1],
+    ['a refused key', { status: 401, message: 'x' }, {}, REFUSED, 1],
+    ['no answer', 'none', {}, REFUSED, 1],
+    ['gone, not verified', GONE, { email_verified: false }, REFUSED, 0],
+    ['gone, nothing said', GONE, { email_verified: undefined }, REFUSED, 0],
+  ]) {
+    store = createSchemaDb(twoOrganizations());
+    stored(address, { workos_user_id: 'w-old', isActive: true, sub_organizationId: 1001 });
+    sent = [];
+    for (const name of ['log', 'error', 'warn']) console[name].mock.resetCalls();
+    const says = (_, path) => {
+      if (path !== '/user_management/users/w-old') return undefined;
+      if (old === 'none') throw new DOMException('sam@two.test', 'TimeoutError');
+      return old;
+    };
+    assert.deepEqual([await signIn({ id: 'w-1', email: 'sam@two.test', ...user }, says), named(address).workos_user_id], expected, what);
+    assert.equal(asked(), asks, what);
+    assert.equal(users().filter((row) => toAddress(row.email) === 'sam@two.test').length, 1, `${what}: no second record`);
+    const lines = logged();
+    assert.deepEqual(lines, [
+      ...('email_verified' in user ? ['[sign-in] Somebody arrived with an address that is not verified.'] : []),
+      ...(expected === REFUSED ? ['[sign-in] No session: the record with this address belongs to another account.'] : []),
+    ], what);
+  }
+  stored('pat@two.test', { workos_user_id: 'w-old', isActive: false, sub_organizationId: 1001 });
+  assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test' }, (_, path) => (path.endsWith('/w-old') ? GONE : undefined)), ['/?error=account_inactive', false], 'switched off');
+  assert.deepEqual([named('pat@two.test').isActive, named('pat@two.test').workos_user_id], [false, 'w-old']);
+});
+
+test('an address that is not verified: an invited person comes in, other capitals are no match', async () => {
+  stored('sam@two.test', { isActive: false, sub_organizationId: 1001, info: {} });
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test', email_verified: false }), ['/projects', true]);
+  assert.deepEqual([named('sam@two.test').workos_user_id, named('sam@two.test').isActive], ['w-1', true]);
+  assert.deepEqual(logged(), ['[sign-in] Somebody arrived with an address that is not verified.']);
+  stored('Pat@two.test', { isActive: false, sub_organizationId: 1001, info: {} });
+  assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test', email_verified: false }), ['/onboarding', true], 'as a new person');
+  assert.deepEqual([named('Pat@two.test').workos_user_id, named('Pat@two.test').isActive, named('pat@two.test').workos_user_id], [null, false, 'w-2']);
+});
+
+test('a person found by their own account notices nothing, also when another record has the address', async () => {
+  Object.assign(users()[0], { workos_user_id: known.id, email: 'before@two.test', info: { onboardingComplete: true } });
+  stored(known.email, { workos_user_id: 'w-old' });
+  const { update } = store.db.user;
+  // The address belongs to the other record, so the database refuses it for this one
+  store.db.user.update = async (args) => { if (args.data.email === known.email) throw Object.assign(new Error('refused'), { code: 'P2002', meta: { target: ['email'] } }); return update(args); };
+  for (const email_verified of [true, false]) {
+    assert.deepEqual(await signIn({ ...known, email_verified }), ['/projects', true]);
+    assert.deepEqual([asked(), named(known.email).workos_user_id, named('before@two.test').workos_user_id], [0, 'w-old', known.id]);
+  }
+});
+
+// Switching off, from the organization's own screen and from the console
+const SWITCHES = { 'admin/users/[id]/index': (id) => ({ id }), 'internal/organizations/[id]/users/[userId]': (userId) => ({ id: 'own-org', userId }) };
+const switching = async (path, isActive, more = {}) => {
+  const { status, body } = await call('PUT', path, { query: SWITCHES[path](named('sam@two.test').id), body: { isActive, ...more } });
+  assert.equal(status, 200, JSON.stringify(body));
+};
+const comesIn = async () => { sent = []; const [to] = await signIn({ id: 'w-1', email: 'sam@two.test' }); return to; };
+const invite = async () => {
+  store = createSchemaDb(twoOrganizations());
+  await invitePerson(invitation({ subOrganizationId: 1001, workos: service(async () => ({ id: 'i-1' })) }));
+  sent = [];
+  answer = (method, path) => (path === INVITATIONS && method === 'GET' ? list([open({ id: 'i-1' }), open({ id: 'i-2', state: 'accepted' }), open({ id: 'i-3' })]) : { object: 'invitation', id: 'x' });
+};
+const NOBODY = '/?error=account_inactive';
+
+for (const path of Object.keys(SWITCHES)) {
+  test(`${path}: somebody switched off before their first sign-in stays out until switched on again`, async () => {
+    await invite();
+    const { info } = named('sam@two.test');
+    await switching(path, true);
+    assert.deepEqual(revoked(), []);
+    await switching(path, false);
+    const [[, , , query]] = sent.filter(([method, asks]) => method === 'GET' && asks === INVITATIONS);
+    assert.deepEqual([query.get('email'), query.get('organization_id')], ['sam@two.test', OWN_CONTEXT.workosOrgId]);
+    assert.deepEqual(revoked(), [`${INVITATIONS}/i-1/revoke`, `${INVITATIONS}/i-3/revoke`], 'only the open ones');
+    const { switchedOffAt, ...rest } = named('sam@two.test').info;
+    assert.ok(Date.parse(switchedOffAt) > 0);
+    assert.deepEqual(rest, info, 'the rest of the info stays');
+    await switching(path, false, { firstName: 'New' });
+    assert.deepEqual([await comesIn(), named('sam@two.test').isActive, named('sam@two.test').workos_user_id ?? null], [NOBODY, false, null]);
+    await switching(path, true);
+    assert.deepEqual(named('sam@two.test').info, info);
+    assert.deepEqual([await comesIn(), named('sam@two.test').workos_user_id], ['/projects', 'w-1']);
+  });
+
+  test(`${path}: a new name for an invited person is no switching off`, async () => {
+    await invite();
+    await switching(path, false, { firstName: 'New' });
+    assert.deepEqual([sent.length, named('sam@two.test').firstName, 'switchedOffAt' in named('sam@two.test').info], [0, 'New', false]);
+    assert.equal(await comesIn(), '/projects');
+  });
+
+  test(`${path}: when the service fails the person stays out; somebody who signed in before gets no note`, async () => {
+    await invite();
+    await switching(path, true);
+    answer = () => ({ status: 422, code: 'x', message: 'sam@two.test' });
+    await switching(path, false);
+    assert.ok(named('sam@two.test').info.switchedOffAt);
+    assert.doesNotMatch(logged().join(), /@/);
+    assert.equal(await comesIn(), NOBODY);
+    await invite();
+    Object.assign(named('sam@two.test'), { workos_user_id: 'w-1', isActive: true });
+    const { info } = named('sam@two.test');
+    await switching(path, false);
+    assert.deepEqual([named('sam@two.test').info, named('sam@two.test').isActive], [info, false]);
+    assert.ok(!sent.some(([, asks]) => asks.startsWith(INVITATIONS)));
+  });
+}
+
+test('deactivating an invited person counts as switching off, whatever the state was', async () => {
+  await invite();
+  const { status } = await call('DELETE', 'admin/users/[id]/index', { query: { id: named('sam@two.test').id } });
+  assert.deepEqual([status, revoked().length, await comesIn(), named('sam@two.test').isActive], [200, 2, NOBODY, false]);
+});
+
+test('somebody who is switched off at the very moment of their first sign-in stays out', async () => {
+  await invite();
+  Object.assign(named('sam@two.test'), { updatedAt: new Date(1000) });
+  const { findUnique } = store.db.user;
+  store.db.user.findUnique = async (args) => {
+    const row = await findUnique(args);
+    if (args.where.email && row) Object.assign(named('sam@two.test'), { updatedAt: new Date(2000), info: { switchedOffAt: 'now' } });
+    return row;
+  };
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED);
+  assert.deepEqual([named('sam@two.test').isActive, named('sam@two.test').workos_user_id ?? null], [false, null]);
+});
+
+test('a log names a status or a code, never the address in a message', async () => {
+  const refusal = { status: 422, code: 'email_refused', message: 'sam@two.test is refused' };
+  for (const [what, act] of [
+    ['an invitation', () => post('admin/users/invite', { ...INVITE, email: 'sam@two.test' })],
+    ['a team invitation', () => inviteTeam({ ...invitation({ workos: invitationService() }), teamInvites: [{ email: 'sam@two.test' }] })],
+  ]) {
+    console.error.mock.resetCalls();
+    answer = (method) => (method === 'POST' ? refusal : undefined);
+    await act();
+    assert.match(logged().join(), /: 422 email_refused$/, what);
+    assert.doesNotMatch(logged().join(), /@/, what);
+  }
+  console.error.mock.resetCalls();
+  refuseRecords('P1001');
+  await createUserAtSignIn(store.db, { id: 'w-1', email: 'sam@two.test' });
+  assert.match(logged().join(), /: P1001$/);
+});
+
+test('refreshing the own details keeps the address, or stores a new one in small letters', async () => {
+  Object.assign(users()[0], { workos_user_id: known.id, email: 'Sam@Two.test' });
+  for (const [given, expected] of [['sam@two.test', 'Sam@Two.test'], ['Sam.New@Two.test', 'sam.new@two.test']]) {
+    answer = (_, path) => (path === `/user_management/users/${known.id}` ? { object: 'user', id: known.id, email: given, email_verified: true } : undefined);
+    const { status, body } = await call('POST', 'auth/refresh-user', { cookies: { workos_user_id: known.id } });
+    assert.deepEqual([status, users()[0].email], [200, expected], JSON.stringify(body));
+  }
 });
 
 test('the organization at sign-in is the one of the own record, not of another with that address', async () => {

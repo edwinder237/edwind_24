@@ -9,8 +9,9 @@ import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
-import { findByAddress, isSameAddress, toAddress } from '../lib/users/addresses.js';
-import { createUserAtSignIn, wasDeleted } from '../lib/users/newUsers.js';
+import { addressToKeep } from '../lib/users/addresses.js';
+import { createUserAtSignIn, invitationService, LIMITS, wasDeleted } from '../lib/users/newUsers.js';
+import { isInvited, recordAtSignIn } from '../lib/users/signInRecord.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -143,31 +144,19 @@ export async function getServerSideProps(context) {
     let hasRecord = false; // an active one that is linked to this account
 
     try {
-      // First try to find by workos_user_id
-      let existingUser = await prisma.user.findUnique({
-        where: { workos_user_id: user.id }
-      });
-
-      // If not found by workos_user_id, try to find by email (for invited users)
-      if (!existingUser) {
-        existingUser = await findByAddress(prisma, user.email);
+      if (user.emailVerified !== true) console.warn('[sign-in] Somebody arrived with an address that is not verified.');
+      const { record: existingUser, isOfAnother } = await recordAtSignIn(prisma, invitationService({ ...LIMITS, other: 3000 }), user);
+      if (isOfAnother) {
+        console.warn('[sign-in] No session: the record with this address belongs to another account.');
+        context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
+        return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
       }
 
-      // Check if this is a pending invited user accepting their invitation
-      // Pending users have isActive=false but no workos_user_id yet
-      const isPendingInvite = existingUser && existingUser.isActive === false && !existingUser.workos_user_id;
+      // Somebody who was invited is switched on by their first sign-in, below
+      const isPendingInvite = existingUser !== null && isInvited(existingUser);
 
-      if (isPendingInvite) {
-        // Activate the invited user on first login
-        await prisma.user.update({
-          where: { id: existingUser.id },
-          data: { isActive: true }
-        });
-        existingUser.isActive = true;
-      }
-
-      // Block inactive and deleted users from logging in (but not pending invites — they were just activated above)
-      if (existingUser ? existingUser.isActive === false : await wasDeleted(prisma, user)) {
+      // Block inactive and deleted users from logging in
+      if (existingUser ? existingUser.isActive === false && !isPendingInvite : await wasDeleted(prisma, user)) {
         // No session is issued: clear any session cookies and land on the home page with the notice.
         context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
 
@@ -206,11 +195,12 @@ export async function getServerSideProps(context) {
           : undefined;
 
         await prisma.user.update({
-          where: { id: existingUser.id },
+          // A record is linked only as it was read: nobody else was linked or switched it off since
+          where: { id: existingUser.id, ...(!hasRecord && { updatedAt: existingUser.updatedAt }) },
           data: {
             workos_user_id: user.id, // Link WorkOS user ID (important for invited users!)
-            // Sync email in case it changed; other capitals are no change
-            email: isSameAddress(existingUser.email, user.email) ? existingUser.email : toAddress(user.email),
+            ...(isPendingInvite ? { isActive: true } : {}),
+            email: addressToKeep(existingUser.email, user.email), // Sync email in case it changed
             name: updatedName, // Sync full name from WorkOS
             firstName: user.firstName || existingUser.firstName,
             lastName: user.lastName || existingUser.lastName,

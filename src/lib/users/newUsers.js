@@ -8,6 +8,9 @@ import { WorkOS } from '@workos-inc/node';
 import { toAssignableRole } from '../auth/assignableRoles.js';
 import { findByAddress, inAnyCapitals, isSameAddress, toAddress } from './addresses.js';
 
+/** What a log says of a failure: a status or a code, never the message, which can name a person */
+export const reasonOf = (error) => [error?.status, error?.rawData?.code ?? error?.code ?? error?.cause?.name].filter(Boolean).join(' ') || error?.name || 'unknown';
+
 const TRIES = 5;
 /**
  * How long the steps of one invitation may take, in milliseconds. Without any answer it ends after 10
@@ -74,7 +77,7 @@ export async function createUserAtSignIn(db, user) {
   } catch (error) {
     // The same person can arrive twice at the same moment: the other request made the record
     const made = await db.user.findUnique({ where: { workos_user_id: user.id }, select: { id: true } }).catch(() => null);
-    if (!made) console.error('No record could be made at sign-in:', error);
+    if (!made) console.error('No record could be made at sign-in:', reasonOf(error));
     return Boolean(made);
   }
 }
@@ -110,7 +113,7 @@ async function takeBack(workos, { invitation, email, workosOrgId, workosUserId, 
     }
     if (id) await workos.userManagement.revokeInvitation(id);
   } catch (error) {
-    console.error('An invitation could not be taken back:', error?.message);
+    console.error('An invitation could not be taken back:', reasonOf(error));
   }
 }
 
@@ -150,7 +153,7 @@ export async function invitePerson({ db, workos, email: givenEmail, firstName = 
     if (appRoleId) await tx.user_role_assignments.create({ data: { userId: user.id, roleId: appRoleId, organizationId, assignedBy: workosUserId } });
 
     // Another attempt for the same address or username was busy until now: too little time is left for this one
-    if (Date.now() - begun > LIMITS.wait) throw new InvitationNotSent(new Error('An earlier attempt took too long'));
+    if (Date.now() - begun > LIMITS.wait) throw new InvitationNotSent(Object.assign(new Error('An earlier attempt took too long'), { code: 'waited_too_long' }));
 
     const since = Date.now() - 60000; // the clock of the service can differ from ours
     try {
@@ -192,7 +195,7 @@ export async function inviteTeam({ teamInvites, ...given }) {
       await invitePerson({ ...given, email, role: toAssignableRole(invite.role) || 'member' });
       sent += 1;
     } catch (error) {
-      console.error('Failed to send a team invitation:', error.cause?.message ?? error.message);
+      console.error('Failed to send a team invitation:', reasonOf(error instanceof InvitationNotSent ? error.cause : error));
       if (!isAboutThisPerson(error)) break;
     }
   }

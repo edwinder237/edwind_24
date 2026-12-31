@@ -9,6 +9,9 @@ export const toAddress = (email) => email.trim().replace(/[A-Z]/g, (letter) => l
 /** Whether two addresses are the same, whatever their capitals */
 export const isSameAddress = (one, other) => toAddress(one) === toAddress(other);
 
+/** The address to store for a known person: other capitals are no change, a new one gets small letters */
+export const addressToKeep = (stored, given) => (isSameAddress(stored, given) ? stored : toAddress(given));
+
 /** A filter for an address in any capitals. The database reads "_" and "%" in it as wildcards. */
 export const inAnyCapitals = (email) => ({ equals: email.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' });
 

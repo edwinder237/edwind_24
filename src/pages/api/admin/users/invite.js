@@ -3,7 +3,7 @@ import prisma from '../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/auth/assignableRoles';
 import { toRecordId } from '../../../../lib/prisma/tenancy.js';
 import { findByAddress, toAddress } from '../../../../lib/users/addresses.js';
-import { InvitationNotSent, invitationService, invitePerson, isTaken } from '../../../../lib/users/newUsers.js';
+import { InvitationNotSent, invitationService, invitePerson, isTaken, reasonOf } from '../../../../lib/users/newUsers.js';
 
 // The one answer for an invitation that can't be made. It says no more, because the reason can be
 // an account with another customer.
@@ -89,7 +89,7 @@ export default createHandler({
       if (isTaken(error, 'email')) return res.status(400).json({ error: NOT_POSSIBLE });
       if (!(error instanceof InvitationNotSent)) throw error;
 
-      console.error('WorkOS invitation error:', error.cause);
+      console.error('WorkOS invitation error:', reasonOf(error.cause));
       const { status, code, rawData } = error.cause;
       if ((rawData?.code ?? code) === 'organization_not_found') {
         return res.status(400).json({ error: 'Organization not found in WorkOS. Please contact support.' });

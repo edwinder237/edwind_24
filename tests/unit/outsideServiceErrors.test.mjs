@@ -159,19 +159,20 @@ const failsAt = (path, status = 500, body = {}) => (url) => {
 };
 const INVITE = { email: 'new@example.test', firstName: 'N', lastName: 'N', role: 'member', sub_organizationId: 1001 };
 const NOT_SENT = 'The invitation could not be sent. Try again in a few minutes.';
+// What the log keeps: the reason. About an invitation only a status or a code, because the words can name the person.
 const SIGN_IN_SERVICE = [
-  ['admin/users/invite', 'POST', INVITE, failsAt('/invitations'), 500, NOT_SENT],
-  ['admin/users/invite', 'POST', INVITE, failsAt('/invitations', 422), 400, 'The invitation could not be sent. Check the email address and the role.'],
+  ['admin/users/invite', 'POST', INVITE, failsAt('/invitations'), 500, NOT_SENT, /^[^@]*error: 500$/],
+  ['admin/users/invite', 'POST', INVITE, failsAt('/invitations', 422), 400, 'The invitation could not be sent. Check the email address and the role.', /^[^@]*error: 422$/],
   ['admin/users/[id]/role', 'PUT', { id: 'own-user-2', role: 'admin' }, failsAt('/organization_memberships/m-1'), 500, 'The role could not be changed. Try again in a few minutes.'],
   ['auth/password-reset', 'POST', {}, failsAt('/password_reset'), 500, 'The email to reset your password could not be sent. Try again in a few minutes.'],
 ];
-for (const [path, method, values, failure, status, text] of SIGN_IN_SERVICE) {
+for (const [path, method, values, failure, status, text, kept = /words of the service/] of SIGN_IN_SERVICE) {
   test(`${path}: the sign-in service fails, "${text}"`, async () => {
     reset();
     reply = failure;
     const answer = await call(path, method, values);
     assert.deepEqual([answer.status, answer.body], [status, { error: text }]);
-    assert.match(answer.logged, /words of the service/, 'the log keeps the reason');
+    assert.match(answer.logged, kept, 'the log keeps the reason');
     assert.ok(!store.tables.user.some((row) => row.email === INVITE.email));
   });
 }
