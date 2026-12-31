@@ -22,7 +22,7 @@ async function ask(name, { method = 'POST', body = {}, query = {}, cookies = {} 
   const { default: route } = await import(`../../src/pages/api/${name}.js`);
   const res = makeRes();
   try {
-    await route[method]({ method, body, cookies, query, headers: {}, orgContext: { subOrganizationIds: [1], userId: 'user_a' } }, res);
+    await route[method]({ method, body, cookies, query, headers: {}, db: store?.db, orgContext: { subOrganizationIds: [1], userId: 'user_a' } }, res);
     return { status: res.statusCode, body: res.body };
   } catch (error) {
     if (!error.statusCode) throw error; // that would be a 500
@@ -102,7 +102,7 @@ function twoProjects() {
   const both = [one(10, 1), one(90, 9)];
   store = createSchemaDb({
     projects: both.map(({ id, own }) => ({ id, title: `P${id}`, sub_organizationId: own })),
-    curriculums: both.map(({ id, own }) => ({ id: id + 1, title: `C${id}`, sub_organizationId: own })),
+    curriculums: both.flatMap(({ id, own }) => [{ id: id + 1, title: `C${id}`, sub_organizationId: own }, { id: id + 7, title: `Free ${id}`, sub_organizationId: own }]),
     courses: both.map(({ id, own }) => ({ id: id + 2, title: `K${id}`, sub_organizationId: own })),
     groups: both.map(({ id }) => ({ id: id + 3, groupName: `G${id}`, projectId: id })),
     events: both.map(({ id }) => ({ id: id + 4, title: `E${id}`, projectId: id, courseId: id + 2, start: new Date(), end: new Date() })),
@@ -112,10 +112,13 @@ function twoProjects() {
     event_attendees: [{ id: 700, eventsId: 14, enrolleeId: 15 }],
     group_participants: [{ id: 800, groupId: 13, participantId: 15 }],
     event_groups: [{ id: 850, eventsId: 14, groupId: 13 }],
-    project_curriculums: [{ id: 900, projectId: 10, curriculumId: 11 }]
+    project_curriculums: [{ id: 900, projectId: 10, curriculumId: 11 }],
+    curriculum_courses: [{ id: 910, curriculumId: 17, courseId: 12 }],
+    training_recipients: both.map(({ id, own }) => ({ id: id + 8, name: `R${id}`, sub_organizationId: own })),
+    notifications: [{ id: 19, title: 'N', isRead: false }]
   });
 }
-const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number' };
+const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number' };
 // Which route, how it is asked, what it is asked in full, the name of each number in it, and what it makes itself
 const NUMBERS = [
   ['projects/add-curriculum', 'POST', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }, 'project_curriculums'],
@@ -133,7 +136,19 @@ const NUMBERS = [
   ['projects/checklist-progress', 'POST', { body: { projectId: 10, checklistItemId: 16, completed: true } }, { projectId: N.project, checklistItemId: N.item }],
   ...['GET', 'POST', 'PUT', 'DELETE'].map((method) => ['projects/daily-focus', method, { query: { projectId: 10, date: '2026-12-31' }, body: { focus: 'Safety' } }, { projectId: N.project }]),
   ...['GET', 'POST', 'PUT', 'DELETE'].map((method) => ['projects/daily-training-notes', method, { query: { projectId: 10, date: '2026-12-31' } }, { projectId: N.project }]),
-  ...['GET', 'POST'].map((method) => ['needs-analysis/index', method, { query: { projectId: 10 } }, { projectId: N.project }])
+  ...['GET', 'POST'].map((method) => ['needs-analysis/index', method, { query: { projectId: 10 } }, { projectId: N.project }]),
+  ['curriculums/add-course', 'POST', { body: { curriculumId: 17, courseId: 12 } }, { curriculumId: N.curriculum, courseId: N.course }, 'curriculum_courses'],
+  ['curriculums/remove-course', 'DELETE', { body: { curriculumId: 17, courseId: 12 } }, { curriculumId: N.curriculum, courseId: N.course }],
+  ['curriculums/delete', 'DELETE', { body: { id: 17 } }, { id: N.curriculum }],
+  ['curriculums/deleteCurriculum', 'DELETE', { query: { id: 17 } }, { id: N.curriculum }],
+  ['curriculums/duplicate', 'POST', { body: { id: 17 } }, { id: N.curriculum }],
+  ['curriculums/fetchSingle', 'POST', { body: { curriculumId: 17 } }, { curriculumId: N.curriculum }],
+  ['curriculums/update', 'PUT', { body: { id: 17, title: 'New' } }, { id: N.curriculum }],
+  ['training-recipients/delete', 'DELETE', { body: { id: 18 } }, { id: N.recipient }],
+  ['training-recipients/fetchSingle', 'GET', { query: { id: 18 } }, { id: N.recipient }],
+  ['training-recipients/fetchActivity', 'GET', { query: { id: 18 } }, { id: N.recipient }],
+  ['training-recipients/fetch-participants', 'GET', { query: { trainingRecipientId: 18 } }, { trainingRecipientId: N.recipient }],
+  ['training-recipients/update', 'PUT', { body: { id: 18, name: 'New' } }, { id: N.recipient }]
 ];
 /** The same question with something else in one place */
 const withValue = (asked, field, value) => Object.fromEntries(Object.entries(asked).map(([part, given]) => [part, field in given ? { ...given, [field]: value } : given]));
@@ -168,6 +183,25 @@ test('the same number written in digits: the same answer, and the same is kept',
   }
 });
 
+test('somebody else\'s record gets the same answer as one that doesn\'t exist', async () => {
+  for (const [name, method, asked, fields] of NUMBERS) {
+    for (const field of Object.keys(fields)) {
+      const own = asked.body?.[field] ?? asked.query?.[field];
+      const answers = [];
+      for (const value of [own + 80, 999]) {
+        twoProjects();
+        const rows = () => Object.values(store.tables).flat().length;
+        const before = [rows(), JSON.stringify(store.tables.groups), JSON.stringify(store.tables.projects)];
+        const { status, says, body } = await ask(name, { method, ...withValue(asked, field, value) });
+        answers.push([status, says ?? body.error]);
+        assert.deepEqual([rows(), JSON.stringify(store.tables.groups), JSON.stringify(store.tables.projects)], before, `${method} ${name} ${field} ${value}`);
+      }
+      assert.deepEqual(answers[0], answers[1], `${method} ${name} ${field}`);
+      assert.equal(answers[0][0], 404, `${method} ${name} ${field}`);
+    }
+  }
+});
+
 test('somebody out of an event: by their number in the project or by who they are, and only in the own organization', async () => {
   const at = (eventId, participantId) => ask('projects/removeEventParticipant', { body: { eventId, participantId } });
   const who = (id) => `5b3a4c1e-0000-4000-8000-0000000000${id}`;
@@ -195,7 +229,7 @@ test('a day that is missing or can\'t be read: 400, and nothing is kept', async 
   const says = 'The day is missing, or can\'t be read';
   for (const name of ['projects/daily-focus', 'projects/daily-training-notes']) {
     for (const method of ['POST', 'PUT', 'DELETE']) {
-      for (const date of [undefined, '', 'made-up', '2026-13-45']) assert.deepEqual(await ask(name, { method, query: { projectId: '10', date }, body: { focus: 'Safety' } }), { status: 400, says }, `${method} ${name} ${date}`);
+      for (const date of [undefined, '', '0', 'made-up', '2026-13-45', '2025-02-30', '99999-01-01']) assert.deepEqual(await ask(name, { method, query: { projectId: '10', date }, body: { focus: 'Safety' } }), { status: 400, says }, `${method} ${name} ${date}`);
     }
     assert.deepEqual(await ask(name, { method: 'GET', query: { projectId: '10', date: 'made-up' } }), { status: 400, says }, name);
     assert.deepEqual(await ask(name, { method: 'GET', query: { projectId: '10' } }), { status: 200, body: [] }, `${name}: without a day it is all of them`);
@@ -208,6 +242,34 @@ test('a group without anything to change', async () => {
   twoProjects();
   for (const updates of [undefined, null, 'New']) assert.deepEqual(await ask('projects/update-group', { body: { groupId: 13, projectId: 10, updates } }), { status: 400, says: 'The changes are missing' });
   assert.equal(store.tables.groups[0].groupName, 'G10');
+});
+
+test('a curriculum and a training recipient need a name', async () => {
+  twoProjects();
+  const before = structuredClone(store.tables);
+  for (const title of [undefined, null, '', '  ', 5, ['x']]) assert.deepEqual(await ask('curriculums/update', { method: 'PUT', body: { id: 17, title } }), { status: 400, says: 'The title is missing' }, String(title));
+  for (const name of [undefined, null, '', 5, ['x']]) assert.deepEqual(await ask('training-recipients/update', { method: 'PUT', body: { id: 18, name } }), { status: 400, says: 'The name is missing' }, String(name));
+  assert.deepEqual(store.tables, before);
+  assert.equal((await ask('training-recipients/update', { method: 'PUT', body: { id: 18, status: 'inactive' } })).status, 200);
+  assert.deepEqual([store.tables.training_recipients[0].name, store.tables.training_recipients[0].status], ['R10', 'inactive']);
+});
+
+test('a notification is read by its number, or all of them; a filter without a project is for all', async () => {
+  const at = (body) => ask('notifications/mark-read', { method: 'PATCH', body });
+  for (const body of [{ id: 19 }, { id: '19' }, { all: true }]) {
+    twoProjects();
+    assert.equal((await at(body)).status, 200, JSON.stringify(body));
+    assert.equal(store.tables.notifications[0].isRead, true, JSON.stringify(body));
+  }
+  twoProjects();
+  assert.deepEqual(await at({}), { status: 400, body: { error: 'Provide id or all: true' } });
+  for (const id of ['made-up', -1, 2 ** 31, '19x', true]) assert.deepEqual(await at({ id }), { status: 400, says: `${N.notification} is missing, or isn't a number` }, String(id));
+  assert.equal(store.tables.notifications[0].isRead, false);
+
+  const names = async (projectId) => { const { status, says, body } = await ask('training-records/filter-options', { method: 'GET', query: { projectId } }); return status === 200 ? body.data.participants.map((one) => one.lastName ?? one.name) : says; };
+  assert.deepEqual(await names('10'), await names(undefined));
+  assert.equal((await names('10')).length, 1);
+  assert.deepEqual([await names('999'), await names('made-up'), await names('10x')], [[], `${N.project} is missing, or isn't a number`, `${N.project} is missing, or isn't a number`]);
 });
 
 test('the address to sign out at needs a session', async () => {
@@ -223,5 +285,6 @@ test('the helpers', () => {
   assert.deepEqual([kind(requireRecords, [{}]), kind(requireRecords, [{}, null]), kind(requireRecords, 'x')], [[{}], 'It can\'t be read', 'It is missing']);
   assert.deepEqual([kind(requireId, 7), kind(requireId, '7'), kind(requireId, 'abc')], [7, 7, 'It is missing, or isn\'t a number']);
   assert.deepEqual([kind(requireId, 2 ** 31 - 1), kind(requireId, 2 ** 31)], [2147483647, 'It is missing, or isn\'t a number']);
-  assert.deepEqual([kind(requireDate, '2026-12-31'), kind(requireDate, null), kind(requireDate, 'x')], [new Date('2026-12-31'), 'It is missing, or can\'t be read', 'It is missing, or can\'t be read']);
+  for (const [given, kept] of [['2026-12-31', '2026-12-31T00:00:00.000Z'], ['2028-02-29', '2028-02-29T00:00:00.000Z'], ['2026-12-31T10:00:00.000Z', '2026-12-31T10:00:00.000Z'], ['2026-12-31T10:00:00-05:00', '2026-12-31T15:00:00.000Z'], ['2026-12-31T23:30-05:00', '2027-01-01T04:30:00.000Z']]) assert.deepEqual(kind(requireDate, given), new Date(kept), given);
+  for (const value of [undefined, null, '', 'x', '0', 0, 5, true, {}, ['2026-12-31'], new Date(), '2026', '2026-1-1', '2025-02-30', '2027-02-29', '2025-02-30T10:00:00Z', '2026-13-01', '2026-12-31T25:00:00Z', '2026-12-31T10:00:00', '2026-12-31 10:00', '99999-01-01', '0001-01-01', '1999-12-31', '2100-01-01', ' 2026-12-31', '2026-12-31x']) assert.equal(kind(requireDate, value), 'It is missing, or can\'t be read', String(value));
 });

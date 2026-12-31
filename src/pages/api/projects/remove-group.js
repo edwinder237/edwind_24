@@ -39,7 +39,7 @@ export default createHandler({
     });
 
     if (!project) {
-      throw new NotFoundError('Project not found');
+      throw new NotFoundError('Group not found');
     }
 
     // Use transaction for atomicity

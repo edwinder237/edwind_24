@@ -13,22 +13,18 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
 
   const { orgContext } = req;
-  const { id, limit = 50, offset = 0 } = req.query;
-
-  if (!id) {
-    throw new ValidationError('Training recipient ID is required');
-  }
-
-  const recipientId = parseInt(id);
+  const { limit = 50, offset = 0 } = req.query;
+  const recipientId = requireId(req.query.id, 'The training recipient\'s number');
   const limitNum = Math.min(parseInt(limit) || 50, 100);
   const offsetNum = parseInt(offset) || 0;
 
