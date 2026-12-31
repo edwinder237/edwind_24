@@ -1,0 +1,109 @@
+import { projectApi } from './projectApi';
+import { personRefreshed } from './organizationApi';
+
+// ==============================|| THE ORGANISATION'S ADMIN: ITS USERS AND ROLES ||============================== //
+//
+// The admin pages (pages/admin/users.js, pages/admin/roles.js and their dialogs). The same rules as the project
+// answers (projectApi.js): each page asks again each time it opens, and a change names what it changed, so what
+// shows after it is what the server answers.
+//
+// A change to a role or to somebody's permissions can change the signed-in person's own permissions: the person
+// is asked for again quietly after it, so the menus and buttons follow without a reload. The server decides what
+// somebody may do, as before: nothing here is a permission.
+
+const USERS = 'AdminUsers';
+const ROLES = 'AdminRoles';
+const USER_PERMISSIONS = 'AdminUserPermissions';
+const SUB_ORGANIZATIONS = 'SubOrganizations';
+
+/** After a saved change to a role or to permissions: the signed-in person again, quietly */
+const personAskedAgain = async (_, { dispatch, queryFulfilled }) => {
+  try {
+    await queryFulfilled;
+  } catch {
+    return; // Not saved: nothing changed
+  }
+  dispatch(personRefreshed());
+};
+
+export const adminApi = projectApi.enhanceEndpoints({ addTagTypes: [USERS, ROLES, USER_PERMISSIONS, SUB_ORGANIZATIONS] }).injectEndpoints({
+  endpoints: (builder) => ({
+    /** A page of the organisation's users: { users, pagination } */
+    getAdminUsers: builder.query({
+      // What is undefined is left out of the question; the search is sent even empty, as before
+      query: (params) => ({ url: 'admin/users', params }),
+      providesTags: [USERS]
+    }),
+    /** The roles, with their permission counts */
+    getAdminRoles: builder.query({
+      query: () => 'admin/roles',
+      transformResponse: (answer) => answer?.roles ?? [],
+      providesTags: [{ type: ROLES, id: 'LIST' }]
+    }),
+    /** The organisation's sub-organisations */
+    getSubOrganizations: builder.query({
+      query: () => 'organization/sub-organizations',
+      transformResponse: (answer) => answer?.subOrganizations ?? [],
+      providesTags: [SUB_ORGANIZATIONS]
+    }),
+    /** One user's permissions: from their role, and their own overrides */
+    getUserPermissions: builder.query({
+      query: (userId) => `admin/users/${userId}/permissions`,
+      providesTags: (_, __, userId) => [{ type: USER_PERMISSIONS, id: userId }]
+    }),
+    /** One role's permissions in this organisation */
+    getAdminRolePermissions: builder.query({
+      query: (roleId) => `admin/roles/${roleId}/permissions`,
+      providesTags: (_, __, roleId) => [{ type: ROLES, id: roleId }]
+    }),
+
+    saveUserPermissions: builder.mutation({
+      query: ({ userId, ...body }) => ({ url: `admin/users/${userId}/permissions`, method: 'PUT', body }),
+      invalidatesTags: (_, __, { userId }) => [{ type: USER_PERMISSIONS, id: userId }],
+      onQueryStarted: personAskedAgain
+    }),
+    saveRolePermissions: builder.mutation({
+      query: ({ roleId, ...body }) => ({ url: `admin/roles/${roleId}/permissions`, method: 'PUT', body }),
+      // Everybody with the role has what it gives: every user's permissions are asked again where shown
+      invalidatesTags: (_, __, { roleId }) => [{ type: ROLES, id: roleId }, { type: ROLES, id: 'LIST' }, USER_PERMISSIONS],
+      onQueryStarted: personAskedAgain
+    }),
+    /** Name, sub-organisation, active */
+    updateUser: builder.mutation({
+      query: ({ userId, ...body }) => ({ url: `admin/users/${userId}`, method: 'PUT', body }),
+      invalidatesTags: [USERS],
+      onQueryStarted: personAskedAgain
+    }),
+    changeUserRole: builder.mutation({
+      query: ({ userId, role }) => ({ url: `admin/users/${userId}/role`, method: 'PUT', body: { role } }),
+      invalidatesTags: (_, __, { userId }) => [USERS, { type: USER_PERMISSIONS, id: userId }],
+      onQueryStarted: personAskedAgain
+    }),
+    changeUserAppRole: builder.mutation({
+      query: ({ userId, roleId }) => ({ url: `admin/users/${userId}/app-role`, method: 'PUT', body: { roleId } }),
+      invalidatesTags: (_, __, { userId }) => [USERS, { type: USER_PERMISSIONS, id: userId }],
+      onQueryStarted: personAskedAgain
+    }),
+    inviteUser: builder.mutation({
+      query: (body) => ({ url: 'admin/users/invite', method: 'POST', body }),
+      invalidatesTags: [USERS]
+    })
+  })
+});
+
+export const {
+  useGetAdminUsersQuery,
+  useGetAdminRolesQuery,
+  useGetSubOrganizationsQuery,
+  useGetUserPermissionsQuery,
+  useGetAdminRolePermissionsQuery,
+  useSaveUserPermissionsMutation,
+  useSaveRolePermissionsMutation,
+  useUpdateUserMutation,
+  useChangeUserRoleMutation,
+  useChangeUserAppRoleMutation,
+  useInviteUserMutation
+} = adminApi;
+
+/** Each page asks again each time it opens, and again when what it shows changes, as before */
+export const EACH_TIME = { refetchOnMountOrArgChange: true };

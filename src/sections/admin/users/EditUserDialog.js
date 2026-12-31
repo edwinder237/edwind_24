@@ -25,7 +25,8 @@ import { SaveOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 
 // project imports
 import MainCard from 'components/MainCard';
-import axios from 'utils/axios';
+import { useUpdateUserMutation, useChangeUserRoleMutation, useChangeUserAppRoleMutation } from 'store/api/adminApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // Admin roles that are determined by WorkOS (Level 0-1)
 const ADMIN_WORKOS_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
@@ -35,6 +36,10 @@ const NAME_LOCKED = "Can't be changed here: this person also belongs to another 
 // ==============================|| EDIT USER PANEL ||============================== //
 
 const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
+  // Each saved change asks the users list again, and the signed-in person quietly (their own role may change)
+  const [updateUser] = useUpdateUserMutation();
+  const [changeUserRole] = useChangeUserRoleMutation();
+  const [changeUserAppRole] = useChangeUserAppRoleMutation();
   const [loading, setLoading] = useState(false);
   const [roleLoading, setRoleLoading] = useState(false);
   const [appRoleLoading, setAppRoleLoading] = useState(false);
@@ -89,7 +94,8 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
     setSuccess('');
 
     try {
-      const response = await axios.put(`/api/admin/users/${user.id}`, {
+      const saved = await updateUser({
+        userId: user.id,
         ...(!user.isNameLocked && {
           firstName: formData.firstName,
           lastName: formData.lastName,
@@ -97,14 +103,14 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
         }),
         sub_organizationId: formData.sub_organizationId || null,
         isActive: formData.isActive
-      });
+      }).unwrap();
 
-      if (response.data.success) {
+      if (saved.success) {
         setSuccess('User updated successfully');
       }
     } catch (err) {
       console.error('Update error:', err);
-      setError(err?.error || 'Failed to update user');
+      setError(refusalOf(err, 'Failed to update user'));
     } finally {
       setLoading(false);
     }
@@ -122,16 +128,14 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
     setSuccess('');
 
     try {
-      const response = await axios.put(`/api/admin/users/${user.id}/role`, {
-        role: formData.role
-      });
+      const saved = await changeUserRole({ userId: user.id, role: formData.role }).unwrap();
 
-      if (response.data.success) {
+      if (saved.success) {
         setSuccess('Role updated successfully');
       }
     } catch (err) {
       console.error('Role update error:', err);
-      setError(err?.error || 'Failed to update role');
+      setError(refusalOf(err, 'Failed to update role'));
     } finally {
       setRoleLoading(false);
     }
@@ -144,16 +148,14 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
     setSuccess('');
 
     try {
-      const response = await axios.put(`/api/admin/users/${user.id}/app-role`, {
-        roleId: formData.appRoleId || null
-      });
+      const saved = await changeUserAppRole({ userId: user.id, roleId: formData.appRoleId || null }).unwrap();
 
-      if (response.data.success) {
-        setSuccess(response.data.message || 'Application role updated successfully');
+      if (saved.success) {
+        setSuccess(saved.message || 'Application role updated successfully');
       }
     } catch (err) {
       console.error('App role update error:', err);
-      setError(err?.error || 'Failed to update application role');
+      setError(refusalOf(err, 'Failed to update application role'));
     } finally {
       setAppRoleLoading(false);
     }

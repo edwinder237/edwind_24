@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 
 // material-ui
@@ -58,7 +58,16 @@ import {
 import Layout from 'layout';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
-import axios from 'utils/axios';
+import {
+  useGetAdminUsersQuery,
+  useGetAdminRolesQuery,
+  useGetSubOrganizationsQuery,
+  useGetUserPermissionsQuery,
+  useSaveUserPermissionsMutation,
+  useUpdateUserMutation,
+  EACH_TIME
+} from 'store/api/adminApi';
+import { refusalOf } from 'store/api/organizationApi';
 import InviteUserDialog from 'sections/admin/users/InviteUserDialog';
 import EditUserDialog from 'sections/admin/users/EditUserDialog';
 
@@ -88,29 +97,21 @@ const AdminUsersPage = () => {
   const { user, isLoading: userLoading, isAuthenticated } = useUser();
 
   // State
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
-  const [totalCount, setTotalCount] = useState(0);
   const [showInactive, setShowInactive] = useState(false);
   const [filterRole, setFilterRole] = useState('all');
   const [filterAppRole, setFilterAppRole] = useState('all');
-  const [systemRoles, setSystemRoles] = useState([]);
 
   // Dialogs
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
 
-  // Sub-organizations for assignment
-  const [subOrganizations, setSubOrganizations] = useState([]);
-
   // User permissions management
   const [selectedUserForPermissions, setSelectedUserForPermissions] = useState(null);
-  const [userPermissions, setUserPermissions] = useState(null);
-  const [permissionsLoading, setPermissionsLoading] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [savingPermission, setSavingPermission] = useState(null);
   const [expandedCategories, setExpandedCategories] = useState([]);
   const [savingCategory, setSavingCategory] = useState(null);
@@ -120,90 +121,49 @@ const AdminUsersPage = () => {
     org => ADMIN_ROLES.includes(org.role?.toLowerCase())
   ) || user?.role && ADMIN_ROLES.includes(user.role.toLowerCase());
 
-  // Fetch users
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
-    setError('');
+  const isShown = isAuthenticated && isAdmin;
 
-    try {
-      const params = new URLSearchParams({
-        page: (page + 1).toString(),
-        limit: rowsPerPage.toString(),
-        search
-      });
+  // A page of users, asked each time the page opens and each time the page, search or filters change
+  const usersAnswer = useGetAdminUsersQuery({
+    page: (page + 1).toString(),
+    limit: rowsPerPage.toString(),
+    search,
+    isActive: showInactive ? undefined : 'true',
+    role: filterRole !== 'all' ? filterRole : undefined,
+    appRole: filterAppRole !== 'all' ? filterAppRole : undefined
+  }, { ...EACH_TIME, skip: !isShown });
+  // The last page answered stays while the next one is asked for, as before
+  const users = usersAnswer.data?.users ?? [];
+  const totalCount = usersAnswer.data?.pagination?.total ?? 0;
+  const loading = usersAnswer.isFetching || usersAnswer.isUninitialized;
+  const fetchUsers = () => { setError(''); usersAnswer.refetch(); };
 
-      if (!showInactive) {
-        params.append('isActive', 'true');
-      }
+  // The roles and sub-organizations to choose from, asked each time the page opens
+  const systemRoles = useGetAdminRolesQuery(undefined, { ...EACH_TIME, skip: !isShown }).data ?? [];
+  const subOrganizations = useGetSubOrganizationsQuery(undefined, { ...EACH_TIME, skip: !isShown }).data ?? [];
 
-      if (filterRole !== 'all') {
-        params.append('role', filterRole);
-      }
+  // --- User permissions: the open user's, asked each time they open and after each change ---
+  const permissionsAnswer = useGetUserPermissionsQuery(selectedUserForPermissions?.id, { ...EACH_TIME, skip: !selectedUserForPermissions });
+  const userPermissions = selectedUserForPermissions ? permissionsAnswer.currentData ?? null : null;
+  const permissionsLoading = resetting || permissionsAnswer.isFetching;
+  const [saveUserPermissions] = useSaveUserPermissionsMutation();
+  const [updateUser] = useUpdateUserMutation();
 
-      if (filterAppRole !== 'all') {
-        params.append('appRole', filterAppRole);
-      }
-
-      const response = await axios.get(`/api/admin/users?${params.toString()}`);
-      setUsers(response.data.users);
-      setTotalCount(response.data.pagination.total);
-    } catch (err) {
-      console.error('Error fetching users:', err);
-      setError(err.response?.data?.error || 'Failed to fetch users');
-    } finally {
-      setLoading(false);
-    }
-  }, [page, rowsPerPage, search, showInactive, filterRole, filterAppRole]);
-
-  // Fetch system roles
-  const fetchSystemRoles = async () => {
-    try {
-      const response = await axios.get('/api/admin/roles');
-      setSystemRoles(response.data.roles || []);
-    } catch (err) {
-      console.error('Error fetching system roles:', err);
-    }
-  };
-
-  // Fetch sub-organizations
-  const fetchSubOrganizations = async () => {
-    try {
-      const response = await axios.get('/api/organization/sub-organizations');
-      setSubOrganizations(response.data.subOrganizations || []);
-    } catch (err) {
-      console.error('Error fetching sub-organizations:', err);
-    }
-  };
-
-  // --- User permission handlers ---
-
-  const fetchUserPermissions = async (userId, keepExpanded = false) => {
-    setPermissionsLoading(true);
-    try {
-      const response = await axios.get(`/api/admin/users/${userId}/permissions`);
-      setUserPermissions(response.data);
-      if (!keepExpanded) {
-        setExpandedCategories([]);
-      }
-    } catch (err) {
-      console.error('Error fetching user permissions:', err);
-      setError(err.response?.data?.error || 'Failed to fetch permissions');
-    } finally {
-      setPermissionsLoading(false);
-    }
-  };
+  useEffect(() => {
+    if (usersAnswer.error) setError(refusalOf(usersAnswer.error, 'Failed to fetch users'));
+  }, [usersAnswer.error]);
+  useEffect(() => {
+    if (permissionsAnswer.error) setError(refusalOf(permissionsAnswer.error, 'Failed to fetch permissions'));
+  }, [permissionsAnswer.error]);
 
   const handleToggleUserPermission = async (permissionId, currentEnabled) => {
     setSavingPermission(permissionId);
     try {
-      await axios.put(`/api/admin/users/${selectedUserForPermissions.id}/permissions`, {
-        permissionId,
-        isEnabled: !currentEnabled
-      });
-      await fetchUserPermissions(selectedUserForPermissions.id, true);
+      // The user's permissions are asked again after it
+      await saveUserPermissions({ userId: selectedUserForPermissions.id, permissionId, isEnabled: !currentEnabled }).unwrap();
     } catch (err) {
       console.error('Error toggling permission:', err);
-      setError(err.response?.data?.error || 'Failed to update permission');
+      setError(refusalOf(err, 'Failed to update permission'));
     } finally {
       setSavingPermission(null);
     }
@@ -218,11 +178,10 @@ const AdminUsersPage = () => {
         isEnabled: newState
       }));
 
-      await axios.put(`/api/admin/users/${selectedUserForPermissions.id}/permissions`, { overrides });
-      await fetchUserPermissions(selectedUserForPermissions.id, true);
+      await saveUserPermissions({ userId: selectedUserForPermissions.id, overrides }).unwrap();
     } catch (err) {
       console.error('Error toggling category permissions:', err);
-      setError(err.response?.data?.error || 'Failed to update permissions');
+      setError(refusalOf(err, 'Failed to update permissions'));
     } finally {
       setSavingCategory(null);
     }
@@ -233,7 +192,7 @@ const AdminUsersPage = () => {
       return;
     }
 
-    setPermissionsLoading(true);
+    setResetting(true);
     try {
       const overrides = [];
       for (const category of Object.values(userPermissions.permissionsByCategory)) {
@@ -248,27 +207,25 @@ const AdminUsersPage = () => {
       }
 
       if (overrides.length > 0) {
-        await axios.put(`/api/admin/users/${selectedUserForPermissions.id}/permissions`, { overrides });
+        await saveUserPermissions({ userId: selectedUserForPermissions.id, overrides }).unwrap();
       }
-
-      await fetchUserPermissions(selectedUserForPermissions.id);
+      setExpandedCategories([]);
     } catch (err) {
       console.error('Error resetting overrides:', err);
-      setError(err.response?.data?.error || 'Failed to reset overrides');
+      setError(refusalOf(err, 'Failed to reset overrides'));
     } finally {
-      setPermissionsLoading(false);
+      setResetting(false);
     }
   };
 
   const handleOpenUserPermissions = (userRow) => {
     setSelectedUserForPermissions(userRow);
     setError('');
-    fetchUserPermissions(userRow.id);
+    setExpandedCategories([]);
   };
 
   const handleBackToUsers = () => {
     setSelectedUserForPermissions(null);
-    setUserPermissions(null);
     setExpandedCategories([]);
     setError('');
   };
@@ -281,13 +238,6 @@ const AdminUsersPage = () => {
     );
   };
 
-  useEffect(() => {
-    if (isAuthenticated && isAdmin) {
-      fetchUsers();
-      fetchSubOrganizations();
-      fetchSystemRoles();
-    }
-  }, [isAuthenticated, isAdmin, fetchUsers]);
 
   // Handle search
   const handleSearchChange = (event) => {
@@ -308,13 +258,11 @@ const AdminUsersPage = () => {
   // Handle toggle active
   const handleToggleActive = async (userId, currentStatus) => {
     try {
-      await axios.put(`/api/admin/users/${userId}`, {
-        isActive: !currentStatus
-      });
-      fetchUsers();
+      // The list is asked again after it
+      await updateUser({ userId, isActive: !currentStatus }).unwrap();
     } catch (err) {
       console.error('Error toggling user status:', err);
-      setError(err?.error || 'Failed to update user status');
+      setError(refusalOf(err, 'Failed to update user status'));
     }
   };
 
@@ -324,18 +272,14 @@ const AdminUsersPage = () => {
   };
 
   // Handle dialog close
-  const handleInviteClose = (success) => {
+  const handleInviteClose = () => {
+    // A sent invitation has already asked the list again
     setInviteDialogOpen(false);
-    if (success) {
-      fetchUsers();
-    }
   };
 
-  const handleEditClose = (success) => {
+  const handleEditClose = () => {
+    // A saved change has already asked the list again
     setSelectedUser(null);
-    if (success) {
-      fetchUsers();
-    }
   };
 
   // Loading state
