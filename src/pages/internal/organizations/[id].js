@@ -202,10 +202,12 @@ const leftToDeactivate = ({ status, info, subscription, members = [] }) => {
   if (status !== 'inactive' || info?.deactivationFinishedAt) return [];
   // Somebody without a membership was invited and never came in: a deactivation doesn't touch them
   const active = members.filter((member) => member.isActive && member.status !== 'no_membership').length;
-  return [
+  const left = [
     subscription?.stripeSubscriptionId && 'the subscription was not ended',
     active > 0 && `${active} ${active === 1 ? 'person is' : 'people are'} still switched on`
   ].filter(Boolean);
+  // Started and not finished, with nothing else to see: only the payment pages are left
+  return left.length === 0 && info?.deactivationFinishedAt === null ? ['payment pages may still be open at Stripe'] : left;
 };
 
 /** What the button below does, in words: it changes the status here and nothing at Stripe. */
@@ -399,7 +401,7 @@ const OrganizationDetailPage = () => {
     }
   };
 
-  // ── Finish a deactivation that stopped halfway: the same call again, it goes on where it stopped ──
+  // ── Finish a deactivation that stopped halfway: it goes on where it stopped ──
   const handleFinishDeactivation = async () => {
     setFinishing(true);
     setActionError('');
@@ -408,11 +410,11 @@ const OrganizationDetailPage = () => {
       const res = await fetch(`/api/internal/organizations/${id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isActive: false })
+        body: JSON.stringify({ isActive: false, finish: true })
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'The deactivation could not be finished. Please try again.');
-      if (data.warning) setActionError(data.warning);
+      if (!res.ok) setActionError(data.error || 'The deactivation could not be finished. Please try again.');
+      else if (data.warning) setActionError(data.warning);
       else setActionSuccess('The deactivation is finished.');
       await fetchOrg();
     } catch (err) {

@@ -197,6 +197,8 @@ function routes({ organization = {}, row = {}, stripe = {}, cancelFails } = {}) 
     return structuredClone(stripe[id]);
   };
   client.subscriptions.list = async () => ({ data: [] });
+  client.customers.search = async () => ({ data: [] });
+  client.checkout.sessions.list = async () => ({ data: [] });
   client.subscriptions.cancel = async (id, params, options) => {
     seen.orgAtCancel = store.tables.organizations[0].status;
     seen.usersAtCancel = store.tables.user.map(({ isActive }) => isActive);

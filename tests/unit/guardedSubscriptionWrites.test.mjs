@@ -225,7 +225,7 @@ function pages(open, { refuses = [], listFails } = {}) {
   };
   return closed;
 }
-const deactivate = () => call(statusRoute, 'PUT', { body: { isActive: false } });
+const deactivate = (more = {}) => call(statusRoute, 'PUT', { body: { isActive: false, ...more } });
 
 test('a deactivation closes every open payment page of the organization, and no other', async () => {
   setup({ row: { status: 'canceled', stripeSubscriptionId: null } });
@@ -245,5 +245,81 @@ test('a payment page that cannot be closed does not stop the deactivation', asyn
     assert.deepEqual(closed, options.listFails ? [] : ['cs_3']);
     assert.match(lines, options.listFails ? /Closing the payment pages of a deactivated organization failed/ : /Some payment pages of a deactivated organization were not closed:",1/);
     assert.doesNotMatch(lines, /secret detail/);
+    assert.match(body.warning, /^Some of its open payment pages could not be closed/);
+    assert.equal(store.tables.organizations[0].info.deactivationFinishedAt, null);
+  }
+});
+
+test('the answer comes once the payment pages are closed', async () => {
+  setup({ row: { status: 'canceled', stripeSubscriptionId: null } });
+  const closed = pages({ cus_1: [page('cs_1')] });
+  const { expire } = getStripe().checkout.sessions;
+  getStripe().checkout.sessions.expire = async id => { await new Promise(resolve => setTimeout(resolve, 50)); return expire(id); };
+  const { body } = await deactivate();
+  assert.deepEqual([closed, body.warning], [['cs_1'], undefined]);
+  assert.ok(store.tables.organizations[0].info.deactivationFinishedAt);
+});
+
+test('all calls to Stripe share eight seconds; what is left is for "Finish the deactivation"', async t => {
+  setup({ stripe: { sub_x: stripeSubscription() } });
+  store.tables.user = [{ id: 'u1', isActive: true }];
+  store.tables.organization_memberships = [{ id: 1, organizationId: 'org-1', userId: 'u1' }];
+  const start = Date.now();
+  let spent = 0;
+  const limits = [];
+  t.mock.method(Date, 'now', () => start + spent);
+  const slow = async (...given) => {
+    const { timeout } = given.at(-1);
+    limits.push(timeout);
+    spent += timeout;
+    throw down();
+  };
+  const client = getStripe();
+  Object.assign(client.customers, { search: slow });
+  Object.assign(client.subscriptions, { cancel: slow, retrieve: slow });
+  Object.assign(client.checkout.sessions, { list: slow, expire: slow });
+  const { status, body } = await deactivate();
+  assert.deepEqual([status, spent, body.affectedUsers], [200, 8000, 1]);
+  // Without time left there is no call at all: a limit of 0 would mean none
+  assert.deepEqual(limits, [5000, 3000]);
+  assert.match(body.warning, /could not be ended at Stripe.*payment pages could not be closed/);
+  const [organization] = store.tables.organizations;
+  assert.deepEqual([organization.status, organization.info.deactivationFinishedAt, row().stripeSubscriptionId], ['inactive', null, 'sub_x']);
+});
+
+// ── "Finish the deactivation" ──
+
+test('finishing never deactivates an organization that is active again', async () => {
+  setup({ stripe: { sub_x: stripeSubscription() } });
+  store.tables.user = [{ id: 'u1', isActive: true }];
+  store.tables.organization_memberships = [{ id: 1, organizationId: 'org-1', userId: 'u1' }];
+  Object.assign(store.tables.organizations[0], { status: 'active', info: { reactivatedAt: 'then' } });
+  getStripe().subscriptions.cancel = async () => assert.fail('nothing is ended');
+  pages({ cus_1: [page('cs_1')] }, { refuses: ['cs_1'] });
+  const before = structuredClone(store.tables);
+  const { status, body } = await deactivate({ finish: true });
+  assert.deepEqual([status, body.error], [409, 'This organization is active again, so there is no deactivation to finish. Nothing was changed.']);
+  assert.deepEqual(store.tables, before);
+});
+
+test('what others store while a deactivation runs stays', async () => {
+  for (const reactivated of [false, true]) {
+    setup({ row: { status: 'canceled', stripeSubscriptionId: null } });
+    store.tables.user = [{ id: 'u1', isActive: true }];
+    store.tables.organization_memberships = [{ id: 1, organizationId: 'org-1', userId: 'u1' }];
+    pages({});
+    const { updateMany } = store.db.user;
+    const meanwhile = () => {
+      const [organization] = store.tables.organizations;
+      organization.info = { ...organization.info, contactEmail: 'new' };
+      if (reactivated) Object.assign(organization, { status: 'active', info: { ...organization.info, reactivatedAt: 'now' } });
+    };
+    store.db.user.updateMany = async args => { meanwhile(); return updateMany(args); };
+    const { status, body } = await deactivate({ finish: false });
+    const [organization] = store.tables.organizations;
+    assert.deepEqual([status, organization.status, organization.info.contactEmail], [200, reactivated ? 'active' : 'inactive', 'new']);
+    assert.deepEqual([store.tables.user[0].isActive, organization.info.reactivatedAt], reactivated ? [true, 'now'] : [false, undefined]);
+    assert.equal(Boolean(organization.info.deactivationFinishedAt), !reactivated);
+    assert.deepEqual(body.warning, reactivated ? 'It was reactivated in the meantime. Look at its status, its people and its subscription.' : undefined);
   }
 });
