@@ -61,6 +61,7 @@ const REQUESTS = {
   'DELETE admin/users/[id]/index': [{ id: 'own-user-2' }, { outside: true }],
   'GET admin/users/[id]/permissions': { id: 'own-user-2' },
   'PUT admin/users/[id]/permissions': { id: 'own-user-2', permissionId: 1, overrides: [{ permissionId: 1, isEnabled: true }] },
+  'POST admin/users/[id]/sign-out': { id: 'own-user-2' },
   'PUT admin/users/[id]/role': [{ id: 'own-user-2', role: 'admin' }, { outside: true }],
   'GET admin/users/index': [{ subOrgId: '1001' }, { unused: ['subOrgId'] }],
   'POST admin/users/invite': [{ email: 'n@example.test', firstName: 'N', lastName: 'N', appRoleId: 1 }, { outside: true, left: ['sub_organizationId'] }],
@@ -360,7 +361,7 @@ const NOT_ASKED = {
     'POST projects/addParticipant', 'POST projects/addProject', 'GET projects/import-agenda', 'POST projects/groupsFromProjectEmployees', 'POST projects/removeParticipant', 'POST projects/removeProject', 'POST projects/updateParticipant'
   ],
   'names no record: it works for the signed-in person and their current organization': [
-    'GET ai/smartpulse-usage', 'POST ai/summarize-session-notes', 'POST onboarding/complete', 'POST onboarding/confirm-email', 'POST onboarding/invitations', 'POST organization/sub-organizations/create', 'POST subscriptions/reactivate',
+    'GET ai/smartpulse-usage', 'POST ai/summarize-session-notes', 'POST auth/sign-out-everywhere', 'POST onboarding/complete', 'POST onboarding/confirm-email', 'POST onboarding/invitations', 'POST organization/sub-organizations/create', 'POST subscriptions/reactivate',
     'GET user', 'GET user/profile', 'PUT user/profile'
   ],
   'chooses the current organization, from the memberships the sign-in service gives': [

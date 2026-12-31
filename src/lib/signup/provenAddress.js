@@ -79,6 +79,20 @@ async function endSessions(workos, userId, ownId) {
   await Promise.all(open.map(({ id }) => workos.userManagement.revokeSession({ sessionId: id })));
 }
 
+/**
+ * Ends every session that an account has at the sign-in service. One that is left there makes a new sign-in without a password.
+ * @returns {Promise<boolean>} Whether all of them ended
+ */
+export async function endSessionsAtService(userId) {
+  try {
+    await endSessions(withLimits(AbortSignal.timeout(CLEAN_UP_LIMIT)), userId);
+    return true;
+  } catch (error) {
+    console.error('The sessions at the sign-in service could not be ended:', reasonOf(error));
+    return false;
+  }
+}
+
 /** A second factor is an app that shows codes, for example */
 async function removeFactors(workos, userId) {
   const factors = await listOf(workos, userId, 'auth_factors');

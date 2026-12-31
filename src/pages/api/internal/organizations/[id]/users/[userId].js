@@ -33,8 +33,6 @@ async function handlePut(req, res) {
       id: true,
       workos_user_id: true,
       email: true,
-      isActive: true,
-      info: true,
       sub_organization: {
         select: { organizationId: true, organization: { select: { workos_org_id: true } } }
       },
@@ -64,27 +62,35 @@ async function handlePut(req, res) {
     updateData.name = `${firstName ?? ''} ${lastName ?? ''}`.trim();
   }
   if (isActive !== undefined) updateData.isActive = isActive;
-  // Sent only when the switch was changed. "Off" counts, also for somebody who was off already or is only
-  // invited: from then on only the owner console switches them on. An earlier note stays as it is
-  const isSwitchedOff = isActive === false && !isOffByPlatform(user);
-  if (isActive === true) Object.assign(updateData, switchedOn(user));
-  if (isSwitchedOff) Object.assign(updateData, switchedOff(user, { byPlatform: true }));
   if (sub_organizationId !== undefined) {
     updateData.sub_organizationId = sub_organizationId || null;
   }
 
-  const updated = await prisma.user.update({
-    where: { id: userId },
-    data: updateData,
-    select: {
-      id: true,
-      name: true,
-      firstName: true,
-      lastName: true,
-      email: true,
-      isActive: true,
-      sub_organization: { select: { id: true, title: true } }
-    }
+  const { updated, isSwitchedOff } = await prisma.$transaction(async (tx) => {
+    // The person is held first: their info holds more than what this page changes
+    await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { isActive: true, info: true } });
+    // Sent only when the switch was changed. "Off" counts, also for somebody who was off already or is only
+    // invited: from then on only the owner console switches them on. An earlier note stays as it is
+    const isOff = isActive === false && !isOffByPlatform(person);
+    if (isActive === true) Object.assign(updateData, switchedOn(person));
+    if (isOff) Object.assign(updateData, switchedOff(person, { byPlatform: true }));
+    return {
+      isSwitchedOff: isOff,
+      updated: await tx.user.update({
+        where: { id: userId },
+        data: updateData,
+        select: {
+          id: true,
+          name: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          isActive: true,
+          sub_organization: { select: { id: true, title: true } }
+        }
+      })
+    };
   });
   if (isSwitchedOff) await revokeInvitationOf(invitationService(), user, user.sub_organization?.organization?.workos_org_id);
 

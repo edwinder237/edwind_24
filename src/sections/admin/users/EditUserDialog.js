@@ -25,6 +25,7 @@ import { SaveOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 
 // project imports
 import MainCard from 'components/MainCard';
+import SignOutEverywhere from 'components/SignOutEverywhere';
 import { useUpdateUserMutation, useChangeUserRoleMutation, useChangeUserAppRoleMutation } from 'store/api/adminApi';
 import { refusalOf } from 'store/api/organizationApi';
 
@@ -385,6 +386,30 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           >
             {appRoleLoading ? 'Updating...' : 'Update App Role'}
           </Button>
+        </Grid>
+
+        <Grid item xs={12}>
+          <Divider sx={{ my: 1 }} />
+        </Grid>
+
+        {/* Sign-ins */}
+        <Grid item xs={12}>
+          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+            Sign-ins
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {user.isLinked ? 'For a lost device, for example. They can sign in again.' : 'This person has not signed in yet.'}
+          </Typography>
+          <SignOutEverywhere
+            address={`/api/admin/users/${user.id}/sign-out`}
+            question="This signs them out on all devices, also from other organizations they may belong to. What they have not saved is lost."
+            unfinished="They are signed out. But the sign-in service could not be reached, so a device may still get in again without a password. Please do this once more in a few minutes."
+            onEnded={() => {
+              setError('');
+              setSuccess('Signed out on all devices');
+            }}
+            disabled={!user.isLinked}
+          />
         </Grid>
       </Grid>
     </MainCard>

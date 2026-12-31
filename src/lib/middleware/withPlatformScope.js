@@ -16,7 +16,7 @@ export const withPlatformScope = createPlatformScope({
   findAccount: (userId) =>
     prisma.user.findUnique({
       where: { workos_user_id: userId },
-      select: { id: true, isActive: true }
+      select: { id: true, isActive: true, info: true }
     })
 });
 

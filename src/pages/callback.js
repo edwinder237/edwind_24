@@ -8,6 +8,7 @@ import { encrypt } from '../lib/crypto/index.js';
 import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
+import { markAtSignIn } from '../lib/auth/signIns.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
 import { isNewcomer } from '../lib/onboarding/newcomers.js';
 import { addressToKeep } from '../lib/users/addresses.js';
@@ -167,7 +168,9 @@ export async function getServerSideProps(context) {
         return null; // Goes on with our own records. The first request asks again
       }
     };
-    let memberships = await fetchMemberships();
+    // The mark is read before all the rest: whoever signs out everywhere meanwhile ends this sign-in too
+    const [mark, firstMemberships] = await Promise.all([markAtSignIn(prisma, user.id), fetchMemberships()]);
+    let memberships = firstMemberships;
 
     // Sync user with database
     let isNewUser = false;
@@ -300,7 +303,7 @@ export async function getServerSideProps(context) {
     // Issue the signed session. It carries the user, the WorkOS session id (for sign-out)
     // and the permissions WorkOS granted, all taken from the exchange above.
     const cookies = [
-      buildSessionCookie({ userId: user.id, sessionId, ...granted }),
+      buildSessionCookie({ userId: user.id, sessionId, mark, ...granted }),
       ...buildClearLegacyCookies(),
       buildClearStateCookie(), // the state works once
       clearArrival(),

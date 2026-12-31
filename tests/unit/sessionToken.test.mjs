@@ -44,6 +44,7 @@ test('a token issued at sign-in verifies and names the same user', () => {
   assert.deepEqual(verifySessionToken(token, at(NOW)), {
     userId: USER,
     sessionId: SESSION,
+    mark: null,
     permissions: ['projects:read'],
     issuedAt: NOW_SECONDS,
     expiresAt: NOW_SECONDS + SESSION_MAX_AGE_SECONDS

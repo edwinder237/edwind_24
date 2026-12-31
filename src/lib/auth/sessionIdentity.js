@@ -95,7 +95,7 @@ function cookieAttributes(maxAgeSeconds, env) {
 /**
  * Set-Cookie value that signs a user in.
  *
- * @param {Object} identity - { userId, sessionId, permissions, role, organizationId } as confirmed by the identity provider
+ * @param {Object} identity - { userId, sessionId, permissions, role, organizationId } as confirmed by the identity provider, and the person's `mark` (signIns.js)
  * @param {Object} [options] - { now, env } for tests
  * @returns {string}
  */
@@ -149,7 +149,7 @@ export function appendSetCookie(res, cookies) {
  * @param {Object} req - Request (API route or getServerSideProps `context.req`)
  * @param {Object} [res] - Response; when given, stale older cookies are removed from the browser
  * @param {Object} [options] - { now, env } for tests
- * @returns {{userId: string, sessionId: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
+ * @returns {{userId: string, sessionId: string|null, mark: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
  */
 export function attachVerifiedIdentity(req, res, options = {}) {
   if (req[IDENTITY_ATTACHED]) {
@@ -201,6 +201,7 @@ export function attachVerifiedIdentity(req, res, options = {}) {
     ? {
         userId: identity.userId,
         sessionId: identity.sessionId,
+        mark: identity.mark,
         permissions: identity.permissions,
         role: identity.role,
         organizationId: identity.organizationId,
@@ -219,7 +220,7 @@ export function attachVerifiedIdentity(req, res, options = {}) {
 }
 
 /**
- * Lets a request go on as a visitor's, when the person of its session no longer exists. Only the id of
+ * Lets a request go on as a visitor's, when the person of its session no longer exists or signed out everywhere. Only the id of
  * the session stays, so that signing out still ends it at the sign-in service.
  *
  * @param {Object} req - A request that has been through attachVerifiedIdentity
