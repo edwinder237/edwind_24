@@ -18,6 +18,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   Grid,
   IconButton,
   InputLabel,
@@ -841,6 +842,9 @@ const OrganizationDetailPage = () => {
                                 color={member.isActive ? 'success' : 'error'}
                                 variant="outlined"
                               />
+                              {member.isActive && member.status === 'inactive' && (
+                                <Chip size="small" label="Off in this organization" color="warning" variant="outlined" sx={{ ml: 0.5 }} />
+                              )}
                             </TableCell>
                             <TableCell>
                               <Typography variant="body2" color="text.secondary">
@@ -1299,6 +1303,10 @@ const OrganizationDetailPage = () => {
                   }
                   label={editForm.isActive ? 'Active' : 'Inactive'}
                 />
+                <FormHelperText>
+                  This switches the whole account, in every organization. Once it is off, it can only be switched on again here.
+                  {editDialog.member?.status === 'inactive' && ' The membership in this organization is switched off as well; an admin of the organization can switch it on again.'}
+                </FormHelperText>
               </Grid>
             </Grid>
           </DialogContent>

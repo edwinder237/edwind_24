@@ -314,7 +314,7 @@ const AdminUsersPage = () => {
       fetchUsers();
     } catch (err) {
       console.error('Error toggling user status:', err);
-      setError(err.response?.data?.error || 'Failed to update user status');
+      setError(err?.error || 'Failed to update user status');
     }
   };
 
@@ -781,9 +781,9 @@ const AdminUsersPage = () => {
                       </Typography>
                       {!userRow.isActive && (
                         <Chip
-                          label={userRow.workos_user_id ? 'Inactive' : 'Pending'}
+                          label={userRow.isLinked ? 'Inactive' : 'Pending'}
                           size="small"
-                          color={userRow.workos_user_id ? 'default' : 'warning'}
+                          color={userRow.isLinked ? 'default' : 'warning'}
                           sx={{ mt: 0.5 }}
                         />
                       )}
@@ -829,7 +829,9 @@ const AdminUsersPage = () => {
                       <Tooltip title={
                         userRow.id === user?.id
                           ? 'You cannot deactivate your own account'
-                          : userRow.isActive ? 'Active - Click to deactivate' : 'Inactive - Click to activate'
+                          : userRow.isOffByPlatform
+                            ? 'This account was switched off by EDWIND. Please contact support.'
+                            : userRow.isActive ? 'Active - Click to deactivate' : 'Inactive - Click to activate'
                       }>
                         <span>
                           <Switch
@@ -837,14 +839,14 @@ const AdminUsersPage = () => {
                             onChange={() => handleToggleActive(userRow.id, userRow.isActive)}
                             color="success"
                             size="small"
-                            disabled={userRow.id === user?.id}
+                            disabled={userRow.id === user?.id || userRow.isOffByPlatform}
                           />
                         </span>
                       </Tooltip>
                     </TableCell>
                     <TableCell align="center">
-                      <Tooltip title={userRow.workos_user_id ? 'Linked to WorkOS' : 'Not linked to WorkOS'}>
-                        {userRow.workos_user_id ? (
+                      <Tooltip title={userRow.isLinked ? 'Linked to WorkOS' : 'Not linked to WorkOS'}>
+                        {userRow.isLinked ? (
                           <LinkOutlined style={{ color: theme.palette.success.main, fontSize: 18 }} />
                         ) : (
                           <DisconnectOutlined style={{ color: theme.palette.text.disabled, fontSize: 18 }} />

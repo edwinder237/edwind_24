@@ -1,11 +1,12 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
+import { isOneOf } from '../../../../../lib/organization/organizationPeople.js';
 
 export default createHandler({
   scope: 'admin',
 
   GET: async (req, res) => {
-    const { subOrganizationIds, organizationId } = req.orgContext;
+    const { organizationId } = req.orgContext;
     const { id: userId } = req.query;
 
     const targetUser = await prisma.user.findUnique({
@@ -17,7 +18,7 @@ export default createHandler({
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (!subOrganizationIds.includes(targetUser.sub_organizationId)) {
+    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
@@ -48,7 +49,7 @@ export default createHandler({
   },
 
   PUT: async (req, res) => {
-    const { subOrganizationIds, organizationId, userId: adminWorkosId } = req.orgContext;
+    const { organizationId, userId: adminWorkosId } = req.orgContext;
     const { id: userId } = req.query;
 
     const targetUser = await prisma.user.findUnique({
@@ -60,7 +61,7 @@ export default createHandler({
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (!subOrganizationIds.includes(targetUser.sub_organizationId)) {
+    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 

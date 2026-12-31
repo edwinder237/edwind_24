@@ -87,12 +87,16 @@ test('a platform admin\'s account is not switched off by mistake or from a custo
   const removeGuard = customerRoute.indexOf('if (isPlatformAdmin(existingUser.workos_user_id)) {');
   assert.ok(editGuard > 0 && removeGuard > editGuard, 'both the edit and the remove call have the check');
 
-  const writes = [...customerRoute.matchAll(/prisma\.user\.update\(/g)].map((match) => match.index);
+  const writes = [...customerRoute.matchAll(/await changePerson\(/g)].map((match) => match.index);
   assert.equal(writes.length, 2, 'the two places that write an account');
   assert.ok(editGuard < writes[0], 'edit: checked before anything is written');
   assert.ok(removeGuard < writes[1] && removeGuard > writes[0], 'remove: checked before anything is written');
-  assert.doesNotMatch(customerRoute, /isActive: false/, 'no other place in this route switches an account off');
-  assert.equal((customerRoute.match(/switchedOff\(existingUser\)/g) || []).length, 2, 'the edit and the remove call');
+  assert.doesNotMatch(customerRoute, /prisma\.\w+\.(update|upsert|create|delete)/, 'nothing else in this route writes');
+  assert.equal((customerRoute.match(/switchedOff\(person\)/g) || []).length, 2, 'the edit and the remove call');
+  // Noted only by the console, and read again where the account is written
+  assert.match(consoleRoute, /switchedOff\(user, \{ byPlatform: true \}\)/);
+  assert.doesNotMatch(customerRoute, /byPlatform: true/);
+  assert.match(customerRoute, /isOffByPlatform\(person\) \? null/);
 });
 
 test('no console route decides access by itself: no cookie, no role, no check of its own', () => {

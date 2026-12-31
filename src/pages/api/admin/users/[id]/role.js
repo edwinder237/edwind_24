@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
+import { isOneOf } from '../../../../../lib/organization/organizationPeople.js';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole, isPlatformOwnerRole } from '../../../../../lib/auth/assignableRoles';
 import { findMembershipForOrganization, anyMembershipIsPlatformOwner } from '../../../../../lib/auth/workosMemberships';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
@@ -16,7 +17,7 @@ const getWorkOS = () => {
 export default createHandler({
   scope: 'admin',
   PUT: async (req, res) => {
-    const { subOrganizationIds, organizationId, workosOrgId } = req.orgContext;
+    const { organizationId, workosOrgId } = req.orgContext;
     const { id } = req.query;
     const { role } = req.body;
 
@@ -45,7 +46,7 @@ export default createHandler({
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (!subOrganizationIds.includes(targetUser.sub_organizationId)) {
+    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 

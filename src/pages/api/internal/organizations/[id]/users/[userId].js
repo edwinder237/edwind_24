@@ -67,7 +67,7 @@ async function handlePut(req, res) {
   // The form sends this with every save, so only a change from on to off switches somebody off
   const isSwitchedOff = isActive === false && user.isActive === true;
   if (isActive === true) Object.assign(updateData, switchedOn(user));
-  if (isSwitchedOff) Object.assign(updateData, switchedOff(user));
+  if (isSwitchedOff) Object.assign(updateData, switchedOff(user, { byPlatform: true }));
   if (sub_organizationId !== undefined) {
     updateData.sub_organizationId = sub_organizationId || null;
   }
