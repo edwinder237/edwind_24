@@ -11,8 +11,9 @@ import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearSta
 import { startSignIn } from '../lib/auth/signInStart.js';
 import { isNewcomer } from '../lib/onboarding/newcomers.js';
 import { addressToKeep } from '../lib/users/addresses.js';
-import { createUserAtSignIn, invitationService, LIMITS, reasonOf, wasDeleted } from '../lib/users/newUsers.js';
-import { isInvited, isLinked, isOrganizationOff, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
+import { arrivalCookie } from '../lib/signup/arrivalPass.js';
+import { createUserAtSignIn, invitationService, LIMITS, reasonOf } from '../lib/users/newUsers.js';
+import { acceptInvitations, isInvited, isLinked, isShutOut, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -23,17 +24,18 @@ const refuseInactive = (res) => {
   return { redirect: { destination: '/?error=account_inactive', permanent: false } };
 };
 
-// Neither for somebody whose address isn't proven. Their session at the sign-in service ends too:
-// otherwise that would bring them straight back here, also when they mistyped the address there
-const refuseUnproven = async (res, service, sessionId) => {
+// Neither for somebody whose address isn't proven: they get the page where they can type in a code.
+// Their session at the sign-in service ends too: otherwise that would bring them straight back here,
+// also when they mistyped the address there
+const refuseUnproven = async (res, service, sessionId, arrival) => {
   console.warn('[sign-in] No session: the address is not verified.');
   try {
     if (sessionId) await service.userManagement.revokeSession({ sessionId });
   } catch (error) {
     console.error('[sign-in] A session at the sign-in service could not be ended:', reasonOf(error));
   }
-  res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
-  return { redirect: { destination: '/?error=email_not_confirmed', permanent: false } };
+  res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie(), arrivalCookie(arrival)]);
+  return { redirect: { destination: '/confirm-email', permanent: false } };
 };
 
 // Initialize WorkOS only when needed to avoid build-time errors
@@ -130,7 +132,7 @@ export async function getServerSideProps(context) {
       clientId: process.env.WORKOS_CLIENT_ID,
     });
 
-    const { user, accessToken, organizationId: workosOrgId } = authResult;
+    const { user, accessToken, organizationId: workosOrgId, authenticationMethod } = authResult;
 
     // Extract session ID and permissions from the access token JWT
     const tokenParts = accessToken.split('.');
@@ -144,17 +146,19 @@ export async function getServerSideProps(context) {
     }
 
     // Fetch user's organization memberships from WorkOS
-    let memberships = null;
-    try {
-      const membershipResponse = await workosInstance.userManagement.listOrganizationMemberships({
-        userId: user.id,
-        limit: 100 // 10 without it, and the others would count as ended
-      });
-      memberships = membershipResponse.data || [];
-    } catch (membershipError) {
-      console.error('Error fetching memberships:', membershipError);
-      // Goes on with our own records. The first request asks again
-    }
+    const fetchMemberships = async () => {
+      try {
+        const membershipResponse = await workosInstance.userManagement.listOrganizationMemberships({
+          userId: user.id,
+          limit: 100 // 10 without it, and the others would count as ended
+        });
+        return membershipResponse.data || [];
+      } catch (membershipError) {
+        console.error('Error fetching memberships:', membershipError);
+        return null; // Goes on with our own records. The first request asks again
+      }
+    };
+    let memberships = await fetchMemberships();
 
     // Sync user with database
     let isNewUser = false;
@@ -164,7 +168,10 @@ export async function getServerSideProps(context) {
     try {
       const service = invitationService({ ...LIMITS, other: 3000 });
       const { record: existingUser, isUnproven, isOfAnother } = await recordAtSignIn(prisma, service, user);
-      if (isUnproven) return await refuseUnproven(context.res, service, sessionId);
+      if (isUnproven) {
+        const isByPassword = authenticationMethod === 'Password';
+        return await refuseUnproven(context.res, service, sessionId, { userId: user.id, email: user.email, isByPassword });
+      }
       if (isOfAnother) {
         console.warn('[sign-in] No session: the record with this address belongs to another account.');
         context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
@@ -175,11 +182,11 @@ export async function getServerSideProps(context) {
       const isPendingInvite = existingUser !== null && isInvited(existingUser);
 
       // Block inactive and deleted users from logging in, and new people of an organization that is switched off
-      const isOut = existingUser
-        ? (existingUser.isActive === false && !isPendingInvite) || await isOrganizationOff(prisma, existingUser)
-        : await wasDeleted(prisma, user);
-      if (isOut) {
-        return refuseInactive(context.res);
+      if (await isShutOut(prisma, existingUser, user)) return refuseInactive(context.res);
+
+      // The first time, without the link in their invitation: that is accepted now
+      if (!existingUser?.workos_user_id && await acceptInvitations(prisma, service, user.email)) {
+        memberships = await fetchMemberships();
       }
 
       if (!existingUser) {

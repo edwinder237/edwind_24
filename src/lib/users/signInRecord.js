@@ -6,7 +6,7 @@ import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { isActiveMembership } from '../auth/workosMemberships.js';
 import { isOff } from '../organization/organizationState.js';
 import { findByAddress, isSameAddress } from './addresses.js';
-import { reasonOf, revokeOpenInvitations } from './newUsers.js';
+import { reasonOf, revokeOpenInvitations, wasDeleted } from './newUsers.js';
 
 /** Whether the sign-in service says that this account no longer exists. No answer, or any other one, doesn't. */
 async function isGone(workos, accountId) {
@@ -20,17 +20,40 @@ async function isGone(workos, accountId) {
 
 const ORGANIZATION = { id: true, workos_org_id: true, title: true, status: true, deletedAt: true };
 
+/** Those of these invitations or memberships of the sign-in service that are of an organization here that is on */
+async function ofOnesThatAreOn(db, list) {
+  const ids = list.map((one) => one.organizationId).filter(Boolean);
+  const organizations = ids.length > 0 ? await db.organizations.findMany({ where: { workos_org_id: { in: ids } }, select: ORGANIZATION }) : [];
+  return list.filter((one) => organizations.some((organization) => organization.workos_org_id === one.organizationId && !isOff(organization)));
+}
+
+/** The invitations that the sign-in service has for an address, of every organization and in every state */
+async function invitationsFor(workos, email) {
+  const { data } = await workos.userManagement.listInvitations({ email, limit: 100 });
+  return data.filter((one) => isSameAddress(one.email, email));
+}
+
 /**
  * Whether this very account accepted an invitation to its address, of an organization here that is on.
  * The link is only in that email, but the service calls the address verified only when it was used
  * within some minutes. Throws when the service doesn't answer: then nobody comes in.
  */
 async function hasAcceptedInvitation(db, workos, { id, email }) {
-  const { data } = await workos.userManagement.listInvitations({ email, limit: 100 });
-  const theirs = data.filter((one) => one.state === 'accepted' && one.acceptedUserId === id && isSameAddress(one.email, email));
-  const ids = theirs.map((one) => one.organizationId).filter(Boolean);
-  const organizations = ids.length > 0 ? await db.organizations.findMany({ where: { workos_org_id: { in: ids } }, select: ORGANIZATION }) : [];
-  return organizations.some((one) => !isOff(one));
+  const theirs = (await invitationsFor(workos, email)).filter((one) => one.state === 'accepted' && one.acceptedUserId === id);
+  return (await ofOnesThatAreOn(db, theirs)).length > 0;
+}
+
+/**
+ * Accepts the open invitations to an address, of organizations here that are on, as the link in the email
+ * does. For somebody who comes in for the first time without that link: their address is proven, but the
+ * service lets nobody into an organization before the invitation is accepted. Throws when it can't be
+ * done: then they don't come in yet, and the next sign-in tries again.
+ * @returns {Promise<boolean>} Whether there was one
+ */
+export async function acceptInvitations(db, workos, email) {
+  const open = await ofOnesThatAreOn(db, (await invitationsFor(workos, email)).filter((one) => one.state === 'pending'));
+  for (const { id } of open) await workos.userManagement.acceptInvitation(id);
+  return open.length > 0;
 }
 
 /**
@@ -81,6 +104,31 @@ export async function isOrganizationOff(db, record) {
   if (record.workos_user_id || !record.sub_organizationId) return false;
   const found = await db.sub_organizations.findUnique({ where: { id: record.sub_organizationId }, select: { organization: { select: { status: true, deletedAt: true } } } });
   return isOff(found?.organization);
+}
+
+/**
+ * Whether nobody may sign in with this record: they were switched off, or their organization was before
+ * they came in for the first time. Without a record: whether they had one that was deleted.
+ */
+export const isShutOut = async (db, record, user) => (record
+  ? (record.isActive === false && !isInvited(record)) || isOrganizationOff(db, record)
+  : wasDeleted(db, user));
+
+/**
+ * Whether an organization here that is on waits for this person: once their address is proven they come
+ * in, by their record, an invitation or a membership. For somebody whose address isn't proven yet; the
+ * answer is not for them (arrival.js). Throws when the service or the database doesn't answer.
+ */
+export async function isExpected(db, workos, user) {
+  const { record, isOfAnother } = await recordAtSignIn(db, workos, { ...user, emailVerified: true });
+  if (isOfAnother || await isShutOut(db, record, user)) return false;
+  if (record?.sub_organizationId) return true;
+  const [invitations, { data: memberships }] = await Promise.all([
+    invitationsFor(workos, user.email),
+    workos.userManagement.listOrganizationMemberships({ userId: user.id, limit: 100 }),
+  ]);
+  const theirs = [...invitations.filter(({ state }) => ['pending', 'accepted'].includes(state)), ...memberships.filter(isActiveMembership)];
+  return (await ofOnesThatAreOn(db, theirs)).length > 0;
 }
 
 /**

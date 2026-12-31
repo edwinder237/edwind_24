@@ -10,6 +10,9 @@ import { reasonOf } from '../users/newUsers.js';
 const TIME_LIMIT = 5000;
 let service;
 
+/** A password that nobody knows */
+const unknownPassword = () => `Aa1-${randomBytes(32).toString('base64url')}`;
+
 /** The sign-in service, with a time limit: its package has none of its own */
 export function signInService() {
   service ??= new WorkOS(process.env.WORKOS_API_KEY, {
@@ -62,7 +65,7 @@ export const proveAccount = (workos, email, known) => ask(async () => {
     if (made) return made;
     throw error;
   });
-  return verified(workos, account, email, { password: `Aa1-${randomBytes(32).toString('base64url')}` });
+  return verified(workos, account, email, { password: unknownPassword() });
 });
 
 /**
@@ -72,4 +75,43 @@ export const proveAccount = (workos, email, known) => ask(async () => {
 export const proveOwnAccount = (workos, userId, email) => ask(async () => {
   const account = await workos.userManagement.getUser(userId);
   return isSameAddress(account.email, email) ? verified(workos, account, email) : { refused: 'account' };
+});
+
+/** All of one kind that the service has for an account. Its package has no call that lists the sessions */
+async function listOf(workos, userId, kind) {
+  const path = `/user_management/users/${encodeURIComponent(userId)}/${kind}`;
+  const found = [];
+  for (let after; after !== null;) {
+    const { data: { data, list_metadata: more } } = await workos.get(path, { query: { limit: 100, ...(after && { after }) } });
+    found.push(...data);
+    after = more?.after ?? null;
+  }
+  return found;
+}
+
+async function endSessions(workos, userId) {
+  const open = (await listOf(workos, userId, 'sessions')).filter(({ status }) => status === 'active');
+  await Promise.all(open.map(({ id }) => workos.userManagement.revokeSession({ sessionId: id })));
+}
+
+/** A second factor is an app that shows codes, for example */
+async function removeFactors(workos, userId) {
+  const factors = await listOf(workos, userId, 'auth_factors');
+  await Promise.all(factors.map(({ id }) => workos.mfa.deleteFactor(id)));
+}
+
+/**
+ * The same for somebody who came to their first sign-in here. Anybody can have made that account before
+ * them, so what they could still have is taken away first: a password, unless it was just typed in, every
+ * session, and then the second factors, which nobody can add any more without a session. Those would let
+ * a stranger in, or keep the person out. When one of these steps fails the address stays unverified, and
+ * it can be tried again.
+ * @param {Object} pass - As read from the cookie (arrivalPass.js)
+ * @returns {Promise<{ account: Object }|{ refused: 'unavailable' }>}
+ */
+export const proveArrival = (workos, { userId, isByPassword }, account) => ask(async () => {
+  if (!isByPassword) await workos.userManagement.updateUser({ userId, password: unknownPassword() });
+  await endSessions(workos, userId);
+  await removeFactors(workos, userId);
+  return verified(workos, account, account.email);
 });
