@@ -11,22 +11,7 @@
 
 import { belongsToOrganization } from './stripeEnvironment.js';
 import { LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
-
-const ATTEMPTS = 3;
-
-/** The webhook, or a second click, wrote the row between our read and our write. */
-const wasOvertaken = error => error?.reason === 'row_changed_meanwhile' || error?.code === 'P2002';
-
-/** Looks again when overtaken: the webhook and the return from a checkout often arrive together. */
-async function retryWhenOvertaken(run) {
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await run();
-    } catch (error) {
-      if (attempt === ATTEMPTS || !wasOvertaken(error)) throw error;
-    }
-  }
-}
+import { retryWhenOvertaken } from './webhookProcessor.js';
 
 /**
  * @param {Object} deps

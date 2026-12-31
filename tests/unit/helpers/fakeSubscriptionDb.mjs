@@ -8,6 +8,7 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
     failNextWrite: null
   };
   let tick = 0;
+  let lastTransaction = Promise.resolve();
 
   const matches = (record, where) =>
     Object.entries(where).every(([key, value]) => {
@@ -59,21 +60,27 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
         return data;
       }
     },
-    // Runs the callback against a copy and keeps the result only if it succeeds
-    $transaction: async callback => {
-      const snapshot = {
-        rows: state.rows.map(row => ({ ...row })),
-        history: state.history.map(entry => ({ ...entry }))
-      };
-      try {
-        return await callback(api);
-      } catch (error) {
-        state.rows = snapshot.rows;
-        state.history = snapshot.history;
-        throw error;
-      }
+    // Keeps the result only if the callback succeeds. One at a time, as two that write the same row are
+    $transaction: callback => {
+      const run = lastTransaction.then(() => transaction(callback));
+      lastTransaction = run.catch(() => {});
+      return run;
     }
   };
+
+  async function transaction(callback) {
+    const snapshot = {
+      rows: state.rows.map(row => ({ ...row })),
+      history: state.history.map(entry => ({ ...entry }))
+    };
+    try {
+      return await callback(api);
+    } catch (error) {
+      state.rows = snapshot.rows;
+      state.history = snapshot.history;
+      throw error;
+    }
+  }
 
   return { db: api, state };
 }
