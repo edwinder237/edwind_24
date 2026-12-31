@@ -255,6 +255,15 @@ test('import-curriculum-schedule: imports in the usual hours, without a lunch wh
   assert.deepEqual(await run({ lunchTime: null }), ['Course five - Group 1: 4 09:00-10:00']);
 });
 
+test('import-curriculum-schedule: a full day goes on with the next working day', async () => {
+  // Days of one hour, and a project that starts on Saturday the 2nd
+  reset({ groups: 3, settings: { startDate: at(2, '00:00'), endOfDayTime: '10:00', lunchTime: null, workingDays: ['monday', 'thursday'] } });
+  store.tables.group_curriculums = [21, 22, 23].map((groupId, i) => ({ id: i + 1, groupId, curriculumId: 41, isActive: true }));
+  const res = await callRoute(importCurriculum, 'POST', { body: { projectId: 10 }, orgContext: CONTEXT });
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  assert.deepEqual(agenda(), ['Course five - Group 1: 4 09:00-10:00', 'Course five - Group 2: 7 09:00-10:00', 'Course five - Group 3: 11 09:00-10:00']);
+});
+
 test('the settings: hours in which nothing can be planned are not saved', async () => {
   for (const [change, message] of [
     ...REFUSED, [{ workingDays: 'monday' }, 'The project needs at least one working day']

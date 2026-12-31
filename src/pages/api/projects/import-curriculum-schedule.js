@@ -2,7 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
-import { requireImportHours } from '../../../lib/projects/importSchedule.js';
+import { requireImportHours, toWorkingDay } from '../../../lib/projects/importSchedule.js';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 
 export default createHandler({
@@ -130,11 +130,9 @@ export default createHandler({
 
     // Helper function to advance to next working day
     const advanceToNextWorkingDay = (date) => {
-      let newDate = new Date(date);
-      do {
-        newDate.setDate(newDate.getDate() + 1);
-      } while (!isWorkingDay(newDate));
-      return newDate;
+      const nextDay = new Date(date);
+      nextDay.setDate(nextDay.getDate() + 1);
+      return toWorkingDay(nextDay, workingDays);
     };
 
     // Helper function to parse time string and set on date
