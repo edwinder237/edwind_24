@@ -16,7 +16,6 @@ import calendar from './calendar';
 import menu from './menu';
 import snackbar from './snackbar';
 import user from './user';
-import courses from './courses';
 import projects from './project'; // Modular structure with projects.js instead of core.js
 // projectDashboard removed - dashboard metrics now computed via derived selectors
 import projectAgenda from './project/agenda';
@@ -33,7 +32,6 @@ const reducers = combineReducers({
   menu,
   snackbar,
   user,
-  courses,
   projects,
   // projectDashboard removed - using derived selectors (selectCompleteDashboard)
   projectAgenda,

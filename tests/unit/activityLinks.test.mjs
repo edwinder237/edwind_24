@@ -106,11 +106,9 @@ test('readContentUrl: an older relative link stays as saved, and has no open but
   assert.throws(() => readContentUrl('/files/y.pdf', '/files/x.pdf'), /http/, 'a changed one is held to the rule');
 });
 
-test('the store reads "error" as well as "message"; the edit dialog stays open when saving fails', async () => {
+test('the course cache reads "error" as well as "message"; the edit dialog stays open when saving fails', async () => {
   const { readFile } = await import('node:fs/promises');
-  // The old store gets the route's answer itself from the app's axios; the course cache gets it under "data"
-  const store = await readFile(new URL('../../src/store/reducers/courses.js', import.meta.url), 'utf8');
-  assert.match(store, /=>\s*error\?\.message \|\| error\?\.error \|\| defaultMessage;/);
+  // The course cache gets the route's answer under "data"
   const cache = await readFile(new URL('../../src/store/api/courseApi.js', import.meta.url), 'utf8');
   assert.match(cache, /=>\s*error\?\.data\?\.message \|\| error\?\.data\?\.error \|\| error\?\.error \|\| fallback;/);
   const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
