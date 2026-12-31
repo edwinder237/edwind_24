@@ -165,11 +165,32 @@ test('no session is at the time of another one, none is outside the hours or at 
       for (const { id: groupId } of groups) {
         const own = sessions.filter(({ item, group }) => item?.courseId === i + 2 && group.id === groupId);
         assert.equal(own.reduce((sum, { start, end }) => sum + (end - start) / 60000, 0), length);
+        assert.ok(own.length === 1 || own.every(({ start, end }) => end - start >= 15 * 60000), `course ${i + 1} in round ${round}`);
         interrupted += own.length > 1 ? 1 : 0;
       }
     }
   }
   assert.ok(interrupted > 1000, String(interrupted));
+});
+
+test('a course is as long as all its modules of that day together, and each day has its own part of it', async () => {
+  const planned = async (items, days = 1) => {
+    reset({ days, groups: [[501]], settings: { lunchTime: null } });
+    store.tables.modules = [{ id: 601, title: 'Module one', courseId: 6, duration: 20 }, { id: 602, title: 'Module two', courseId: 6 }, { id: 501, title: 'Module', courseId: 5, duration: 15 }];
+    store.tables.training_plan_modules = items.map((item, i) => ({ id: i + 1, trainingPlanDayId: 1, moduleOrder: i + 1, ...item }));
+    const { body } = await ask();
+    return [agenda().map(([session]) => session), body.warningMessages];
+  };
+  // As the plan editor saves it: a line for each module, with its length
+  assert.deepEqual(await planned([{ courseId: 6, moduleId: 601, customDuration: 30 }, { courseId: 6, moduleId: 602, customDuration: 90 }]), [['Course six - Group 1 4 09:00-11:00'], []]);
+  assert.deepEqual((await planned([{ moduleId: 601, customDuration: 30 }, { moduleId: 501, customDuration: 45 }, { moduleId: 602, customDuration: 90 }]))[0], ['Course six - Group 1 4 09:00-11:00', 'Course five - Group 1 4 11:00-11:45']);
+  assert.deepEqual((await planned([{ courseId: 6, moduleId: 601, customDuration: 30 }, { courseId: 6, moduleId: 602, customDuration: 90, trainingPlanDayId: 2 }], 2))[0], ['Course six - Group 1 4 09:00-09:30', 'Course six - Group 1 5 09:00-10:30']);
+  // Without a length in the plan the module's own counts, and without one the course's
+  assert.deepEqual((await planned([{ moduleId: 601 }, { moduleId: 602, customDuration: 40 }]))[0], ['Course six - Group 1 4 09:00-10:00']);
+  assert.deepEqual((await planned([{ moduleId: 602 }, { moduleId: 602 }]))[0], ['Course six - Group 1 4 09:00-10:00']);
+  // The same module twice on a day counts twice, as in the total the plan shows for that day
+  assert.deepEqual((await planned([{ moduleId: 601, customDuration: 30 }, { moduleId: 601, customDuration: 30 }]))[0], ['Course six - Group 1 4 09:00-10:00']);
+  assert.deepEqual((await planned([{ courseId: 6, customDuration: 50 }]))[0], ['Course six - Group 1 4 09:00-09:50']);
 });
 
 test('a day goes around what the days before left in it, and only a day with sessions gets a lunch break', async () => {

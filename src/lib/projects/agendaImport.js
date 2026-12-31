@@ -41,7 +41,7 @@ export function readTrainingPlan(db, id, subOrganizationIds) {
               customTitle: true,
               customDuration: true,
               course: COURSE,
-              module: { select: { course: COURSE } },
+              module: { select: { duration: true, course: COURSE } },
               supportActivity: { select: { title: true, duration: true } }
             }
           }
@@ -69,23 +69,27 @@ export async function readGroups(db, projectId) {
   }));
 }
 
-/** The courses and support activities of a plan day, in their order. A course is in it once, however many of its modules are. */
+/**
+ * The courses and support activities of a plan day, in their order. A course is in it once, with the length of all its
+ * modules of that day together. The course's own length counts when the plan has none for them.
+ */
 function itemsOf(planDay) {
   const items = [];
   for (const { supportActivityId, supportActivity, customTitle, customDuration, ...item } of planDay.modules) {
     const course = item.course ?? item.module?.course;
     if (supportActivityId) {
       items.push({ activityId: supportActivityId, title: customTitle || supportActivity?.title || 'Support Activity', duration: customDuration || supportActivity?.duration });
-    } else if (course && !items.some(({ courseId }) => courseId === course.id)) {
-      items.push({
-        courseId: course.id,
-        title: course.title || customTitle || 'Course',
-        duration: customDuration || course.duration,
-        roleIds: course.course_participant_roles.map(({ roleId }) => roleId)
-      });
+    } else if (course) {
+      let ofDay = items.find(({ courseId }) => courseId === course.id);
+      if (!ofDay) {
+        ofDay = { courseId: course.id, title: course.title || customTitle || 'Course', duration: 0, roleIds: course.course_participant_roles.map(({ roleId }) => roleId) };
+        items.push(ofDay);
+      }
+      ofDay.duration += customDuration || item.module?.duration || 0;
+      ofDay.ownDuration = course.duration;
     }
   }
-  return items;
+  return items.map(({ ownDuration, ...item }) => ({ ...item, duration: item.duration || ownDuration }));
 }
 
 const isSameDay = (one, other) => new Date(one).setHours(0, 0, 0, 0) === new Date(other).setHours(0, 0, 0, 0);
