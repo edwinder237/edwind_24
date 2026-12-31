@@ -27,6 +27,25 @@ import {
 } from '../entities/eventsSlice';
 import { needsAnalysisReceived } from '../entities/needsAnalysisSlice';
 import { isProjectOnScreen } from '../projectOnScreen';
+import { changeSaved, withFreshAnswers } from './freshAnswers';
+
+// ==============================|| WHAT A CHANGE REFRESHES ||============================== //
+//
+// Every answer about a project carries the project's ID on its tags, and a change names its own project
+// and the answers that show what it changed. A change that doesn't know its project names the answers of
+// every project: too wide rather than too narrow. A person's own details ('Participant') are always
+// refreshed everywhere, because a person can be in several projects.
+
+const of = (projectId, ...types) => types.map((type) => (projectId ? { type, id: Number(projectId) } : { type }));
+
+/** Who is in which session: the agenda, the checklist's counts of people and the groups' completion */
+const sessions = (projectId) => of(projectId, 'ProjectAgenda', 'ChecklistProgress', 'Attendance');
+
+/** Who is in which group, which also decides who is in the group's sessions */
+const members = (projectId) => [...sessions(projectId), ...of(projectId, 'ProjectParticipants')];
+
+/** Who is in the project */
+const people = (projectId) => [...members(projectId), ...of(projectId, 'ProjectAssessments')];
 
 /**
  * RTK Query API for Project Management
@@ -34,26 +53,23 @@ import { isProjectOnScreen } from '../projectOnScreen';
  */
 export const projectApi = createApi({
   reducerPath: 'projectApi',
-  baseQuery: fetchBaseQuery({ 
+  baseQuery: withFreshAnswers(fetchBaseQuery({ 
     baseUrl: '/api/',
     prepareHeaders: (headers) => {
       // Add any auth headers here if needed
       headers.set('content-type', 'application/json');
       return headers;
     },
-  }),
+  })),
   
   // Define entity types for cache invalidation
   tagTypes: [
     'Project',
     'ProjectAgenda',
+    'ProjectSettings',
     'ProjectParticipants',
-    'Event',
     'Participant',
-    'Group',
-    'GroupParticipants',
     'GroupCurriculum',
-    'GroupProgress',
     'Attendance',
     'Progress',
     'Checklist',
@@ -81,13 +97,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId }
       }),
-      providesTags: (_, __, projectId) => [
-        { type: 'ProjectAgenda', id: projectId },
-        { type: 'Project', id: projectId },
-        'Event',
-        'Participant',
-        'Group'
-      ],
+      providesTags: (_, __, projectId) => [...of(projectId, 'ProjectAgenda', 'Project'), 'Participant'],
       // Transform response to match expected format
       transformResponse: (response) => {
         if (response.success) {
@@ -135,14 +145,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId }
       }),
-      providesTags: (_, __, projectId) => [
-        { type: 'Project', id: parseInt(projectId) },
-        { type: 'Checklist', id: parseInt(projectId) },
-        { type: 'ChecklistProgress', id: parseInt(projectId) },
-        'Event',
-        'Participant',
-        'Attendance'
-      ],
+      providesTags: (_, __, projectId) => of(projectId, 'Project'),
       transformResponse: (response) => {
         if (response.success) {
           return response.data;
@@ -172,9 +175,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId }
       }),
-      providesTags: (_, __, projectId) => [
-        { type: 'Project', id: projectId }
-      ],
+      providesTags: (_, __, projectId) => of(projectId, 'ProjectSettings', 'Project'),
       transformResponse: (response) => {
         if (response.success) {
           return response.data;
@@ -205,11 +206,7 @@ export const projectApi = createApi({
         method: 'PUT',
         body: { projectId, ...settings }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: projectId },
-        'ProjectAgenda', // Agenda needs refresh if schedule changes
-        'Event' // Events may be affected by schedule changes
-      ],
+      invalidatesTags: (_, __, { projectId }) => of(projectId, 'ProjectSettings', 'ProjectAgenda'),
       // Optimistic update for immediate UI feedback
       async onQueryStarted({ projectId, ...settings }, { dispatch, queryFulfilled, getState }) {
         const patchResult = dispatch(
@@ -256,11 +253,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId }
       }),
-      providesTags: (_, __, projectId) => [
-        { type: 'ProjectParticipants', id: parseInt(projectId) },
-        { type: 'Project', id: parseInt(projectId) },
-        'Participant'
-      ],
+      providesTags: (_, __, projectId) => [...of(projectId, 'ProjectParticipants', 'Project'), 'Participant'],
       // Transform response to ensure consistent format
       transformResponse: (response) => {
         // fetchParticipantsDetails returns array directly, not wrapped in success object
@@ -302,10 +295,7 @@ export const projectApi = createApi({
         method: 'GET',
         params: { trainingRecipientId, projectId }
       }),
-      providesTags: (_, __, { trainingRecipientId, projectId }) => [
-        { type: 'Project', id: projectId },
-        'Participant'
-      ],
+      providesTags: (_, __, { projectId }) => [...of(projectId, 'ProjectParticipants', 'Project'), 'Participant'],
       // Transform response to ensure consistent format
       transformResponse: (response) => {
         if (response.success) {
@@ -332,13 +322,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId }
       }),
-      providesTags: (_, __, projectId) => [
-        { type: 'Project', id: projectId },
-        'Group',
-        'GroupParticipants',
-        'GroupCurriculum',
-        'GroupProgress'
-      ],
+      providesTags: (_, __, projectId) => [...of(projectId, 'ProjectAgenda', 'ProjectParticipants', 'Project'), 'Participant'],
       // Transform response to ensure consistent format
       transformResponse: (response) => {
         // fetchGroupsDetails returns array directly
@@ -376,18 +360,9 @@ export const projectApi = createApi({
         body: { eventId, participantId, attendance_status }
       }),
       // Invalidate related cache entries
-      invalidatesTags: (_, __, { eventId, participantId }) => [
-        { type: 'Event', id: eventId },
-        { type: 'Participant', id: participantId },
-        { type: 'Attendance', id: `${eventId}-${participantId}` },
-        'ProjectAgenda'
-      ],
+      invalidatesTags: (_, __, { projectId }) => of(projectId, 'ProjectAgenda', 'Attendance'),
       // Optimistic update
-      onQueryStarted: async ({ eventId, participantId, attendance_status }, { dispatch, queryFulfilled, getState }) => {
-        // Find the project ID for cache updates
-        const state = getState();
-        const projectId = state.projectAgenda?.projectId;
-        
+      onQueryStarted: async ({ eventId, participantId, attendance_status, projectId }, { dispatch, queryFulfilled }) => {
         if (projectId) {
           // Optimistically update the cache
           const patchResult = dispatch(
@@ -425,14 +400,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { eventId, participantId, attendance_status }
       }),
-      invalidatesTags: (_, __, { eventId, projectId }) => [
-        { type: 'Event', id: eventId },
-        'ProjectAgenda',
-        'Participant',
-        // Invalidate checklist when participants are added to events
-        // This ensures checklist reflects which participants are in course events
-        ...(projectId ? [{ type: 'Checklist', id: projectId }, 'ChecklistProgress'] : [])
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
       onQueryStarted: async (_, { dispatch, queryFulfilled }) => {
         try {
           await queryFulfilled;
@@ -453,13 +421,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { eventId, participantId }
       }),
-      invalidatesTags: (_, __, { eventId, projectId }) => [
-        { type: 'Event', id: eventId },
-        'ProjectAgenda',
-        'Participant',
-        // Invalidate checklist when participants are removed from events
-        ...(projectId ? [{ type: 'Checklist', id: projectId }, 'ChecklistProgress'] : [])
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
     }),
 
     /**
@@ -472,18 +434,11 @@ export const projectApi = createApi({
         method: 'POST',
         body: { participantId, fromEventId, toEventId, projectId }
       }),
-      invalidatesTags: (_, __, { fromEventId, toEventId }) => [
-        { type: 'Event', id: fromEventId },
-        { type: 'Event', id: toEventId },
-        'ProjectAgenda',
-        'Participant'
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
       // Optimistic update for immediate UI feedback
       onQueryStarted: async ({ participantId, fromEventId, toEventId, projectId }, { dispatch, queryFulfilled }) => {
         try {
           await queryFulfilled;
-          // Trigger a refetch of project agenda to update all related data
-          dispatch(projectApi.endpoints.getProjectAgenda.initiate(projectId, { forceRefetch: true }));
         } catch (error) {
           console.error('Failed to move participant between events:', error);
         }
@@ -500,17 +455,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { eventId, groupId, projectId }
       }),
-      invalidatesTags: (_, __, { eventId, projectId }) => [
-        { type: 'Event', id: eventId },
-        { type: 'ProjectAgenda', id: projectId },
-        'ProjectAgenda',
-        'Group',
-        'Participant',
-        // Invalidate checklist when groups are added to events
-        // Groups contain participants, so this affects who can see checklist items
-        { type: 'Checklist', id: projectId },
-        'ChecklistProgress'
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
       // Force refetch of project agenda to ensure UI updates
       onQueryStarted: async ({ eventId, groupId, projectId }, { dispatch, queryFulfilled }) => {
         try {
@@ -534,16 +479,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { participantId, fromGroupId, toGroupId, projectId, cascadeToEvents: true }
       }),
-      invalidatesTags: (_, __, { projectId, participantId, fromGroupId, toGroupId }) => [
-        { type: 'Participant', id: participantId },
-        { type: 'Group', id: fromGroupId },
-        { type: 'Group', id: toGroupId },
-        { type: 'GroupParticipants', id: fromGroupId },
-        { type: 'GroupParticipants', id: toGroupId },
-        { type: 'ProjectParticipants', id: projectId },
-        'ProjectAgenda',
-        'Event' // Cascade invalidation
-      ],
+      invalidatesTags: (_, __, { projectId }) => members(projectId),
       async onQueryStarted(args, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
@@ -583,14 +519,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId, groupId, participantId, cascadeToEvents: true }
       }),
-      invalidatesTags: (_, __, { projectId, groupId, participantId }) => [
-        { type: 'Group', id: groupId },
-        { type: 'Participant', id: participantId },
-        { type: 'ProjectParticipants', id: projectId },
-        { type: 'GroupParticipants', id: groupId },
-        'ProjectAgenda',
-        'Event' // Cascade invalidation
-      ],
+      invalidatesTags: (_, __, { projectId }) => members(projectId),
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
@@ -628,14 +557,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { groupId, participantId, projectId, cascadeToEvents: true }
       }),
-      invalidatesTags: (_, __, { projectId, groupId, participantId }) => [
-        { type: 'Group', id: groupId },
-        { type: 'Participant', id: participantId },
-        { type: 'ProjectParticipants', id: projectId },
-        { type: 'GroupParticipants', id: groupId },
-        'ProjectAgenda',
-        'Event' // Cascade invalidation
-      ],
+      invalidatesTags: (_, __, { projectId }) => members(projectId),
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
@@ -722,14 +644,7 @@ export const projectApi = createApi({
           projectId: projectId
         }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        // IMPORTANT: Only invalidate specific tags to avoid overwhelming Prisma
-        // Removed global 'Project' tag - it triggers fetchParticipantsDetails,
-        // fetchProjectSettings, checklist-progress in parallel, crashing database
-        // Removed global 'Event' tag - use specific event ID when available
-        { type: 'ProjectAgenda', id: projectId }
-        // Note: Can't invalidate specific Event ID here since it's created server-side
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
       onQueryStarted: async ({ projectId }, { dispatch, queryFulfilled, getState }) => {
         try {
           const { data } = await queryFulfilled;
@@ -762,10 +677,7 @@ export const projectApi = createApi({
           }
         }
       }),
-      invalidatesTags: (_, __, { eventId }) => [
-        { type: 'Event', id: eventId },
-        'ProjectAgenda'
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
       onQueryStarted: async ({ eventId, updates }, { dispatch, queryFulfilled }) => {
         try {
           await queryFulfilled;
@@ -789,13 +701,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { eventId, projectId }
       }),
-      invalidatesTags: (_, __, { projectId, eventId }) => [
-        // IMPORTANT: Only invalidate specific tags to avoid overwhelming Prisma
-        // Removed global 'Project' tag - it triggered fetchParticipantsDetails,
-        // fetchProjectSettings, checklist-progress in parallel, crashing database
-        { type: 'Event', id: eventId },
-        { type: 'ProjectAgenda', id: projectId }
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
       onQueryStarted: async ({ eventId }, { dispatch, queryFulfilled }) => {
         try {
           await queryFulfilled;
@@ -819,11 +725,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId, curriculumId, scheduleData }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: projectId },
-        'ProjectAgenda',
-        'Event'
-      ],
+      invalidatesTags: (_, __, { projectId }) => [...sessions(projectId), ...of(projectId, 'ProjectSettings')],
       onQueryStarted: async ({ projectId }, { dispatch, queryFulfilled, getState }) => {
         try {
           const { data } = await queryFulfilled;
@@ -851,11 +753,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId, newGroup: groupData }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: projectId },
-        'ProjectAgenda',
-        'Group'
-      ],
+      invalidatesTags: (_, __, { projectId }) => of(projectId, 'ProjectAgenda', 'ProjectParticipants'),
       onQueryStarted: async ({ projectId, groupData }, { dispatch, queryFulfilled, getState }) => {
         try {
           const { data } = await queryFulfilled;
@@ -881,10 +779,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { groupId, updates, projectId }
       }),
-      invalidatesTags: (_, __, { groupId }) => [
-        { type: 'Group', id: groupId },
-        'ProjectAgenda'
-      ],
+      invalidatesTags: (_, __, { projectId }) => of(projectId, 'ProjectAgenda', 'ProjectParticipants'),
       onQueryStarted: async ({ groupId, updates }, { dispatch, queryFulfilled, getState }) => {
         try {
           await queryFulfilled;
@@ -908,11 +803,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId, groupId }
       }),
-      invalidatesTags: (_, __, { projectId, groupId }) => [
-        { type: 'Project', id: projectId },
-        { type: 'Group', id: groupId },
-        'ProjectAgenda'
-      ],
+      invalidatesTags: (_, __, { projectId, groupId }) => [...members(projectId), { type: 'GroupCurriculum', id: groupId }],
       onQueryStarted: async ({ groupId }, { dispatch, queryFulfilled, getState }) => {
         try {
           await queryFulfilled;
@@ -936,9 +827,10 @@ export const projectApi = createApi({
         url: `groups/fetch-group-curriculums?groupId=${groupId}`,
         method: 'GET'
       }),
-      providesTags: (result, error, { groupId }) => [
+      providesTags: (result, __, { groupId }) => [
         { type: 'GroupCurriculum', id: groupId },
-        { type: 'Group', id: groupId }
+        // How much of each course the group's people completed
+        ...of(result?.group?.project?.id, 'Attendance')
       ],
       // Cache for 5 minutes
       keepUnusedDataFor: 300
@@ -954,14 +846,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { groupId, curriculumId, projectId }
       }),
-      invalidatesTags: (_, __, { groupId, projectId }) => [
-        { type: 'Group', id: groupId },
-        { type: 'GroupCurriculum', id: groupId },
-        { type: 'GroupProgress', id: groupId },
-        { type: 'Project', id: projectId },
-        'ProjectAgenda', // Events may need to show updated expected modules
-        'Event'
-      ],
+      invalidatesTags: (_, __, { groupId, projectId }) => [...of(projectId, 'ProjectAgenda'), { type: 'GroupCurriculum', id: groupId }],
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           const { data } = await queryFulfilled;
@@ -990,14 +875,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { groupId, curriculumId, projectId }
       }),
-      invalidatesTags: (_, __, { groupId, projectId }) => [
-        { type: 'Group', id: groupId },
-        { type: 'GroupCurriculum', id: groupId },
-        { type: 'GroupProgress', id: groupId },
-        { type: 'Project', id: projectId },
-        'ProjectAgenda',
-        'Event'
-      ],
+      invalidatesTags: (_, __, { groupId, projectId }) => [...of(projectId, 'ProjectAgenda'), { type: 'GroupCurriculum', id: groupId }],
       async onQueryStarted({ groupId }, { dispatch, queryFulfilled, getState }) {
         try {
           await queryFulfilled;
@@ -1024,7 +902,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId }
       }),
-      invalidatesTags: ['Group', 'ProjectAgenda'],
+      invalidatesTags: (_, __, projectId) => of(projectId, 'ProjectAgenda', 'Attendance'),
     }),
     
     // ==============================|| BULK OPERATIONS ||============================== //
@@ -1039,14 +917,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { eventId, participants, groups, projectId }
       }),
-      invalidatesTags: (_, __, { eventId, projectId }) => [
-        { type: 'Event', id: eventId },
-        'ProjectAgenda',
-        'Participant',
-        'Group',
-        // Invalidate checklist when bulk adding participants/groups to events
-        ...(projectId ? [{ type: 'Checklist', id: projectId }, 'ChecklistProgress'] : [])
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
     }),
 
     // ==============================|| PROJECT MANAGEMENT ||============================== //
@@ -1060,10 +931,7 @@ export const projectApi = createApi({
         method: 'PUT',
         body: { id: projectId, ...updates }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: projectId },
-        'ProjectAgenda'
-      ],
+      invalidatesTags: (_, __, { projectId }) => of(projectId, 'Project'),
     }),
 
     /**
@@ -1112,12 +980,7 @@ export const projectApi = createApi({
         // Let the component handle this in onQueryStarted
         return response;
       },
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: parseInt(projectId) },
-        { type: 'ProjectParticipants', id: parseInt(projectId) },
-        'ProjectAgenda',
-        'Participant'
-      ],
+      invalidatesTags: (_, __, { projectId }) => people(projectId),
       onQueryStarted: async ({ projectId }, { dispatch, queryFulfilled, getState }) => {
         try {
           const { data } = await queryFulfilled;
@@ -1161,12 +1024,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId, newParticipants: participants }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: parseInt(projectId) },
-        { type: 'ProjectParticipants', id: parseInt(projectId) },
-        'ProjectAgenda',
-        'Participant'
-      ],
+      invalidatesTags: (_, __, { projectId }) => people(projectId),
       onQueryStarted: async (_, { dispatch, queryFulfilled, getState }) => {
         try {
           await queryFulfilled;
@@ -1187,11 +1045,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { participantId, updates }
       }),
-      invalidatesTags: (_, __, { participantId, projectId }) => [
-        { type: 'Participant', id: participantId },
-        { type: 'ProjectParticipants', id: projectId ? parseInt(projectId) : undefined },
-        'ProjectAgenda'
-      ],
+      invalidatesTags: ['Participant'],
       onQueryStarted: async ({ participantId, updates, projectId }, { dispatch, queryFulfilled, getState }) => {
         try {
           const { data } = await queryFulfilled;
@@ -1212,14 +1066,6 @@ export const projectApi = createApi({
               }
             }));
           }
-
-          // Also invalidate the project participants query to trigger refetch if needed
-          const currentProjectId = projectId || state.projectSettings?.projectId;
-          if (currentProjectId) {
-            dispatch(projectApi.util.invalidateTags([
-              { type: 'ProjectParticipants', id: parseInt(currentProjectId) }
-            ]));
-          }
         } catch (error) {
           console.error('Failed to update participant:', error);
         }
@@ -1235,12 +1081,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { participantId }
       }),
-      invalidatesTags: (_, __, { projectId, participantId }) => [
-        { type: 'Project', id: parseInt(projectId) },
-        { type: 'ProjectParticipants', id: parseInt(projectId) },
-        { type: 'Participant', id: participantId },
-        'ProjectAgenda'
-      ],
+      invalidatesTags: (_, __, { projectId }) => people(projectId),
       onQueryStarted: async ({ participantId }, { dispatch, queryFulfilled, getState }) => {
         try {
           await queryFulfilled;
@@ -1264,12 +1105,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId, participantIds }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: parseInt(projectId) },
-        { type: 'ProjectParticipants', id: parseInt(projectId) },
-        'ProjectAgenda',
-        'Participant'
-      ],
+      invalidatesTags: (_, __, { projectId }) => people(projectId),
       onQueryStarted: async ({ participantIds }, { dispatch, queryFulfilled, getState }) => {
         try {
           await queryFulfilled;
@@ -1295,12 +1131,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { projectId, participants }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'Project', id: projectId },
-        { type: 'ProjectParticipants', id: projectId },
-        'ProjectAgenda',
-        'Participant'
-      ],
+      invalidatesTags: (_, __, { projectId }) => [...people(projectId), 'Participant'],
       onQueryStarted: async (_, { dispatch, queryFulfilled, getState }) => {
         try {
           await queryFulfilled;
@@ -1320,7 +1151,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { participantIds, roleId }
       }),
-      invalidatesTags: ['Participant', 'ProjectParticipants', 'ProjectAgenda'],
+      invalidatesTags: ['Participant'],
       onQueryStarted: async ({ participantIds, roleId }, { dispatch, queryFulfilled }) => {
         try {
           const { data } = await queryFulfilled;
@@ -1349,7 +1180,7 @@ export const projectApi = createApi({
         method: 'POST',
         body: { participantIds, groupId, projectId }
       }),
-      invalidatesTags: ['Group', 'GroupParticipants', 'ProjectParticipants', 'ProjectAgenda'],
+      invalidatesTags: (_, __, { projectId }) => members(projectId),
     }),
 
     /**
@@ -1363,18 +1194,10 @@ export const projectApi = createApi({
         method: 'POST',
         body: { courseId, enrolleeId, projectId, action }
       }),
-      invalidatesTags: (_, __, { projectId }) => [
-        { type: 'ProjectAgenda', id: projectId },
-        { type: 'Project', id: projectId },
-        'Event',
-        'Participant',
-        'Attendance'
-      ],
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
       onQueryStarted: async ({ projectId }, { dispatch, queryFulfilled }) => {
         try {
           await queryFulfilled;
-          // Force refetch of project agenda to update course completion data
-          dispatch(projectApi.endpoints.getProjectAgenda.initiate(projectId, { forceRefetch: true }));
         } catch (error) {
           console.error('Failed to mark participant as not needed:', error);
         }
@@ -1418,9 +1241,10 @@ export const projectApi = createApi({
         method: 'GET',
         params: { projectId }
       }),
-      providesTags: (_, __, projectId) => [
-        { type: 'Checklist', id: projectId },
-        { type: 'Project', id: projectId }
+      providesTags: (items, __, projectId) => [
+        ...of(projectId, 'Checklist', 'Project'),
+        // Only an item that every person completes for themselves depends on who is in the sessions
+        ...(items?.every((item) => !item.participantOnly) ? [] : of(projectId, 'ChecklistProgress'))
       ],
       transformResponse: (response) => {
         // API returns array of checklist items directly
@@ -1447,7 +1271,7 @@ export const projectApi = createApi({
       }),
       providesTags: (_, __, { projectId, checklistItemId }) => [
         { type: 'ChecklistProgress', id: `${projectId}-${checklistItemId}` },
-        { type: 'Checklist', id: projectId },
+        ...of(projectId, 'ChecklistProgress', 'Checklist'),
         'Participant'
       ],
       transformResponse: (response) => {
@@ -1639,8 +1463,7 @@ export const projectApi = createApi({
         { type: 'ParticipantScores', id: participantId },
         'Assessment',
         'Progress',
-        'Participant',
-        ...(projectId ? [{ type: 'ProjectAssessments', id: projectId }] : [])
+        ...(projectId ? of(projectId, 'ProjectAssessments') : [])
       ],
       transformResponse: (response) => {
         if (response.success) {
@@ -1707,8 +1530,7 @@ export const projectApi = createApi({
       invalidatesTags: (_, __, { projectId }) => [
         'Assessment',
         'ParticipantScores',
-        { type: 'Project', id: projectId },
-        { type: 'ProjectAssessments', id: projectId },
+        ...of(projectId, 'ProjectAssessments'),
         'Progress'
       ],
       transformResponse: (response) => {
@@ -1729,10 +1551,10 @@ export const projectApi = createApi({
         params: { projectId }
       }),
       providesTags: (_, __, projectId) => [
-        { type: 'ProjectAssessments', id: projectId },
-        { type: 'Project', id: projectId },
+        ...of(projectId, 'ProjectAssessments', 'Project'),
         'Assessment',
-        'Progress'
+        'Progress',
+        'Participant'
       ],
       transformResponse: (response) => {
         if (response.success) {
@@ -1764,8 +1586,7 @@ export const projectApi = createApi({
       }),
       invalidatesTags: (result, error, { projectId, date }) => [
         { type: 'DailyNotes', id: `${projectId}-${date}` },
-        { type: 'DailyNotes', id: `${projectId}-all` },
-        { type: 'Project', id: projectId }
+        { type: 'DailyNotes', id: `${projectId}-all` }
       ]
     }),
 
@@ -1777,8 +1598,7 @@ export const projectApi = createApi({
       }),
       invalidatesTags: (result, error, { projectId, date }) => [
         { type: 'DailyNotes', id: `${projectId}-${date}` },
-        { type: 'DailyNotes', id: `${projectId}-all` },
-        { type: 'Project', id: projectId }
+        { type: 'DailyNotes', id: `${projectId}-all` }
       ]
     }),
 
@@ -1981,6 +1801,18 @@ export const projectApi = createApi({
     }),
   }),
 });
+
+/** For a screen that saved a change by itself: name the answers that show it */
+export const refreshAnswers = (...tags) => (dispatch) => {
+  changeSaved();
+  dispatch(projectApi.util.invalidateTags(tags));
+};
+
+/** The same for a change to the sessions, or who is in them. Done when the new agenda is there */
+export const refreshSessions = (projectId) => async (dispatch) => {
+  dispatch(refreshAnswers(...of(projectId, 'ChecklistProgress', 'Attendance')));
+  await dispatch(projectApi.endpoints.getProjectAgenda.initiate(projectId, { forceRefetch: true, subscribe: false }));
+};
 
 // Export hooks for use in components
 export const {

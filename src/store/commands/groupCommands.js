@@ -207,7 +207,8 @@ export const addParticipantToGroup = createAsyncThunk(
 
       const result = await dispatch(projectApi.endpoints.addParticipantToGroup.initiate({
         groupId,
-        participantId
+        participantId,
+        projectId
       })).unwrap();
 
       // Publish domain event with cascade information
@@ -281,7 +282,8 @@ export const removeParticipantFromGroup = createAsyncThunk(
 
       const result = await dispatch(projectApi.endpoints.removeParticipantFromGroup.initiate({
         groupId,
-        participantId
+        participantId,
+        projectId
       })).unwrap();
 
       // Publish domain event with cascade information

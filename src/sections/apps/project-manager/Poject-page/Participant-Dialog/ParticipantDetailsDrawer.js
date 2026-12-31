@@ -22,7 +22,8 @@ import {
   useGetParticipantAssessmentsQuery,
   useRecordAssessmentScoreMutation,
   useToggleAssessmentForProjectMutation,
-  projectApi
+  projectApi,
+  refreshAnswers
 } from 'store/api/projectApi';
 import { recordAssessmentScore } from 'store/commands/assessmentCommands';
 import { participantUpdated } from 'store/entities/participantsSlice';
@@ -690,9 +691,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         }));
 
         // Force cache invalidation to ensure fresh data includes note on next fetch
-        dispatch(projectApi.util.invalidateTags([
-          { type: 'ProjectParticipants', id: parseInt(projectId) }
-        ]));
+        dispatch(refreshAnswers({ type: 'ProjectParticipants', id: parseInt(projectId) }));
 
         dispatch(openSnackbar({
           open: true,

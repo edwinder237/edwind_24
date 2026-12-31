@@ -209,7 +209,8 @@ export const useEventsCRUDRTK = ({ data, participants, groups, projectId, onRefr
       await dispatch(eventCommands.updateAttendanceStatus({
         eventId,
         participantId,
-        attendanceStatus
+        attendanceStatus,
+        projectId
       })).unwrap();
 
       // Publish success event
@@ -255,7 +256,8 @@ export const useEventsCRUDRTK = ({ data, participants, groups, projectId, onRefr
       await dispatch(eventCommands.addParticipantToEvent({
         eventId,
         participantId,
-        attendanceStatus
+        attendanceStatus,
+        projectId
       })).unwrap();
 
       // Publish success event
@@ -298,7 +300,8 @@ export const useEventsCRUDRTK = ({ data, participants, groups, projectId, onRefr
       // Use semantic command
       await dispatch(eventCommands.removeParticipantFromEvent({
         eventId,
-        participantId
+        participantId,
+        projectId
       })).unwrap();
 
       // Publish success event
@@ -386,7 +389,8 @@ export const useEventsCRUDRTK = ({ data, participants, groups, projectId, onRefr
       await dispatch(eventCommands.addMultipleToEvent({
         eventId,
         participants,
-        groups
+        groups,
+        projectId
       })).unwrap();
 
       // Publish success event

@@ -68,7 +68,7 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
           eventId: selectedEvent.id,
           participantId,
           attendance_status: newStatus,
-          projectId: singleProject?.id // Add projectId for checklist cache invalidation
+          projectId: singleProject?.id
         }).unwrap();
       } else {
         // For direct attendees, update status
@@ -80,7 +80,8 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
         await updateAttendanceStatus({ 
           eventId: selectedEvent.id, 
           participantId: enrolleeId, 
-          attendance_status: newStatus 
+          attendance_status: newStatus,
+          projectId: singleProject?.id
         }).unwrap();
       }
 
@@ -141,7 +142,8 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
     try {
       await removeEventParticipant({ 
         eventId: selectedEvent.id, 
-        participantId 
+        participantId,
+        projectId: singleProject?.id
       }).unwrap();
       
       dispatch(openSnackbar({
@@ -159,7 +161,7 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
         alert: { color: 'error', variant: 'filled' }
       }));
     }
-  }, [dispatch, selectedEvent, removeEventParticipant]);
+  }, [dispatch, selectedEvent, singleProject, removeEventParticipant]);
 
   // Handle moving participant to different group with RTK Query
   const handleMoveToGroup = useCallback(async (participantId, participant, targetGroup) => {
@@ -180,7 +182,8 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
       await moveParticipantToGroup({
         participantId,
         fromGroupId: currentGroup?.id,
-        toGroupId: targetGroup.id
+        toGroupId: targetGroup.id,
+        projectId: singleProject.id
       }).unwrap();
 
       dispatch(openSnackbar({

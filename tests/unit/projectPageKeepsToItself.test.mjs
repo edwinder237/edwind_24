@@ -116,8 +116,8 @@ test('the project page keeps to its own project', async (t) => {
   });
 
   await t.test('actions started on the project before are answered when this one is open', async () => {
-    const agenda = await load('store/reducers/project/agenda.js');
     const settings = await load('store/reducers/project/settings.js');
+    const { refreshSessions } = await load('store/api/projectApi.js');
     const { addGroup, createEvent, addParticipant } = projectApi.endpoints;
     // Everything the stores hold at any moment of `work`, by the project it belongs to (row 71 is a new one of project 7)
     const heldDuring = async (work) => {
@@ -131,7 +131,7 @@ test('the project page keeps to its own project', async (t) => {
       return [...seen].sort();
     };
     const start = (id) => act(async () => {
-      for (const action of [agenda.fetchProjectAgenda(id, true), settings.fetchProjectSettings(id, true), addGroup.initiate({ projectId: id, groupData: {} }), createEvent.initiate({ projectId: id, eventData: {} }), addParticipant.initiate({ projectId: id, participantData: {} })]) store.dispatch(action);
+      for (const action of [refreshSessions(id), settings.fetchProjectSettings(id, true), addGroup.initiate({ projectId: id, groupData: {} }), createEvent.initiate({ projectId: id, eventData: {} }), addParticipant.initiate({ projectId: id, participantData: {} })]) store.dispatch(action);
     });
     await open(7); hold(7); await start(7);
     await open(2);

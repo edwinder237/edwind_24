@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useDispatch } from 'store';
+import { refreshAnswers } from 'store/api/projectApi';
 import {
   Dialog,
   DialogTitle,
@@ -39,7 +41,7 @@ import {
 } from '@ant-design/icons';
 
 const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) => {
-  
+  const dispatch = useDispatch();
   const [availableCurriculums, setAvailableCurriculums] = useState([]);
   const [assignedCurriculums, setAssignedCurriculums] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -49,6 +51,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
   // Centralized refresh function - delegates to parent via callback
   // Parent component uses RTK Query which will auto-invalidate caches
   const refreshGroupsData = async () => {
+    dispatch(refreshAnswers({ type: 'GroupCurriculum', id: group.id })); // The group's own list of curriculums
     if (onRefresh) {
       try {
         await onRefresh(); // Parent component handles refresh via RTK Query

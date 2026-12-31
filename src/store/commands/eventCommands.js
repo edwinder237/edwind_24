@@ -10,8 +10,6 @@ import { createAsyncThunk } from '@reduxjs/toolkit';
 import { projectApi } from '../api/projectApi';
 import { openSnackbar } from '../reducers/snackbar';
 import { eventAdded, eventUpdated, eventRemoved } from '../entities/eventsSlice';
-// NOTE: fetchProjectAgenda import removed - RTK Query handles agenda updates via tag invalidation
-// import { fetchProjectAgenda } from '../reducers/project/agenda';
 
 // ==============================|| EVENT COMMANDS ||============================== //
 
@@ -105,18 +103,6 @@ export const updateEvent = createAsyncThunk(
         projectId
       })).unwrap();
 
-      // Force invalidate RTK Query cache to trigger UI updates
-      dispatch(projectApi.util.invalidateTags([
-        { type: 'Event', id: eventId },
-        { type: 'ProjectAgenda', id: projectId },
-        { type: 'Project', id: projectId },
-        'Participant',
-        'Group'
-      ]));
-
-      // NOTE: Legacy fetchProjectAgenda call removed - RTK Query handles this via tag invalidation
-      // Removing this prevents duplicate refetches that overwhelm Prisma connection pool
-
       const eventTitle = updates.title || 'Event';
 
       dispatch(openSnackbar({
@@ -179,21 +165,6 @@ export const deleteEvent = createAsyncThunk(
         projectId
       })).unwrap();
 
-      // Force invalidate RTK Query cache to trigger UI updates
-      // IMPORTANT: Only invalidate specific tags - don't use global tags
-      // Global 'Participant'/'Group'/'Project' tags trigger expensive parallel refetches
-      // that overwhelm Prisma connection pool when deletes happen in quick succession
-      dispatch(projectApi.util.invalidateTags([
-        { type: 'Event', id: eventId },
-        { type: 'ProjectAgenda', id: projectId }
-        // Removed global tags: 'Project', 'Participant', 'Group'
-        // These caused fetchParticipantsDetails, fetchProjectSettings, checklist-progress
-        // to run in parallel with agenda refetch, overwhelming database
-      ]));
-
-      // NOTE: Legacy fetchProjectAgenda call removed - RTK Query handles this via tag invalidation
-      // Removing this prevents duplicate refetches that overwhelm Prisma connection pool
-
       dispatch(openSnackbar({
         open: true,
         message: `${eventTitle || 'Event'} has been deleted successfully`,
@@ -239,7 +210,7 @@ export const deleteEvent = createAsyncThunk(
  */
 export const updateAttendanceStatus = createAsyncThunk(
   'events/updateAttendanceStatus',
-  async ({ eventId, participantId, attendanceStatus }, { dispatch, rejectWithValue }) => {
+  async ({ eventId, participantId, attendanceStatus, projectId }, { dispatch, rejectWithValue }) => {
     try {
       const command = {
         type: 'UPDATE_ATTENDANCE_STATUS',
@@ -252,7 +223,8 @@ export const updateAttendanceStatus = createAsyncThunk(
       const result = await dispatch(projectApi.endpoints.updateAttendanceStatus.initiate({
         eventId,
         participantId,
-        attendance_status: attendanceStatus
+        attendance_status: attendanceStatus,
+        projectId
       })).unwrap();
 
       // Show success notification
@@ -295,7 +267,7 @@ export const updateAttendanceStatus = createAsyncThunk(
  */
 export const addParticipantToEvent = createAsyncThunk(
   'events/addParticipantToEvent',
-  async ({ eventId, participantId, attendanceStatus = 'scheduled' }, { dispatch, rejectWithValue }) => {
+  async ({ eventId, participantId, attendanceStatus = 'scheduled', projectId }, { dispatch, rejectWithValue }) => {
     try {
       const command = {
         type: 'ADD_PARTICIPANT_TO_EVENT',
@@ -308,7 +280,8 @@ export const addParticipantToEvent = createAsyncThunk(
       const result = await dispatch(projectApi.endpoints.addEventParticipant.initiate({
         eventId,
         participantId,
-        attendance_status: attendanceStatus
+        attendance_status: attendanceStatus,
+        projectId
       })).unwrap();
 
       dispatch(openSnackbar({
@@ -343,7 +316,7 @@ export const addParticipantToEvent = createAsyncThunk(
  */
 export const removeParticipantFromEvent = createAsyncThunk(
   'events/removeParticipantFromEvent',
-  async ({ eventId, participantId }, { dispatch, rejectWithValue }) => {
+  async ({ eventId, participantId, projectId }, { dispatch, rejectWithValue }) => {
     try {
       const command = {
         type: 'REMOVE_PARTICIPANT_FROM_EVENT',
@@ -354,7 +327,8 @@ export const removeParticipantFromEvent = createAsyncThunk(
 
       const result = await dispatch(projectApi.endpoints.removeEventParticipant.initiate({
         eventId,
-        participantId
+        participantId,
+        projectId
       })).unwrap();
 
       dispatch(openSnackbar({
@@ -455,18 +429,6 @@ export const moveParticipantBetweenEvents = createAsyncThunk(
         projectId
       })).unwrap();
 
-      // Force invalidate RTK Query cache to trigger UI updates
-      dispatch(projectApi.util.invalidateTags([
-        { type: 'Event', id: fromEventId },
-        { type: 'Event', id: toEventId },
-        { type: 'ProjectAgenda', id: projectId },
-        'Participant',
-        'Group'
-      ]));
-
-      // NOTE: Legacy fetchProjectAgenda call removed - RTK Query handles this via tag invalidation
-      // Removing this prevents duplicate refetches that overwhelm Prisma connection pool
-
       const fromEventTitle = result.eventTitles?.from || 'source event';
       const toEventTitle = result.eventTitles?.to || 'target event';
       
@@ -516,19 +478,9 @@ export const addMultipleToEvent = createAsyncThunk(
       const result = await dispatch(projectApi.endpoints.addEventParticipantsAndGroups.initiate({
         eventId,
         participants,
-        groups
+        groups,
+        projectId
       })).unwrap();
-
-      // Force invalidate RTK Query cache to trigger UI updates
-      dispatch(projectApi.util.invalidateTags([
-        { type: 'Event', id: eventId },
-        { type: 'ProjectAgenda', id: projectId },
-        'Participant',
-        'Group'
-      ]));
-
-      // NOTE: Legacy fetchProjectAgenda call removed - RTK Query handles this via tag invalidation
-      // Removing this prevents duplicate refetches that overwhelm Prisma connection pool
 
       const totalCount = participants.length + groups.length;
       dispatch(openSnackbar({
@@ -577,18 +529,6 @@ export const duplicateEvent = createAsyncThunk(
         projectId,
         duplicateData
       })).unwrap();
-
-      // Force invalidate RTK Query cache to trigger UI updates
-      dispatch(projectApi.util.invalidateTags([
-        { type: 'ProjectAgenda', id: projectId },
-        { type: 'Project', id: projectId },
-        'Event',
-        'Participant',
-        'Group'
-      ]));
-
-      // NOTE: Legacy fetchProjectAgenda call removed - RTK Query handles this via tag invalidation
-      // Removing this prevents duplicate refetches that overwhelm Prisma connection pool
 
       dispatch(openSnackbar({
         open: true,

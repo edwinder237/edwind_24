@@ -293,7 +293,8 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
       await dispatch(eventCommands.addParticipantToEvent({
         eventId: parseInt(event.id),
         participantId: projectParticipant.id,
-        attendanceStatus: 'scheduled'
+        attendanceStatus: 'scheduled',
+        projectId: project?.id
       }));
       // Optimistic update - append to local attendees
       setOptimisticAttendees(prev => [...prev, {
@@ -321,7 +322,8 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
     try {
       await dispatch(eventCommands.removeParticipantFromEvent({
         eventId: parseInt(event.id),
-        participantId: enrolleeId
+        participantId: enrolleeId,
+        projectId: project?.id
       }));
       // Optimistic update - remove from local attendees
       setOptimisticAttendees(prev => prev.filter(a => a.enrolleeId !== enrolleeId));
@@ -340,7 +342,8 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
       await dispatch(eventCommands.updateAttendanceStatus({
         eventId: parseInt(event.id),
         participantId: enrolleeId,
-        attendanceStatus: newStatus
+        attendanceStatus: newStatus,
+        projectId: project?.id
       }));
       // Optimistic update - update status in local attendees
       setOptimisticAttendees(prev => prev.map(a =>
