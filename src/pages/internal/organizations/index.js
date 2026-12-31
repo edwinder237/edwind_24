@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/router';
 import NextLink from 'next/link';
 
@@ -166,6 +166,31 @@ const StatusBadge = ({ status }) => {
   );
 };
 
+// ==============================|| PEOPLE PER ROLE ||============================== //
+
+const roleLabel = ({ role, signInOnly, signedInAs, people }) => {
+  if (signedInAs) return `No role (signed in as ${signedInAs}): ${people}`;
+  if (signInOnly) return `By sign-in only: ${role} ${people}`;
+  return `${role ?? 'No role'}: ${people}`;
+};
+
+const RoleCounts = ({ roles }) => {
+  if (!roles?.length) {
+    return (
+      <Typography variant="body2" color="text.secondary">
+        {roles ? '—' : 'Not available'}
+      </Typography>
+    );
+  }
+  return (
+    <Stack direction="row" flexWrap="wrap" gap={0.5}>
+      {roles.map((row) => (
+        <Chip key={roleLabel(row)} size="small" label={roleLabel(row)} color={row.role ? 'default' : 'warning'} variant="outlined" />
+      ))}
+    </Stack>
+  );
+};
+
 // ==============================|| INTERNAL - ORGANIZATIONS PAGE ||============================== //
 
 const InternalOrganizationsPage = () => {
@@ -188,6 +213,9 @@ const InternalOrganizationsPage = () => {
     activeSubscriptions: 0,
     deactivatedOrganizations: 0
   });
+  // People per role: counted when the page opens or is refreshed, and kept while searching or sorting
+  const [roles, setRoles] = useState(null);
+  const rolesAsked = useRef(false);
 
   // Action state
   const [actionLoading, setActionLoading] = useState(null);
@@ -204,7 +232,7 @@ const InternalOrganizationsPage = () => {
   const isOwner = user?.isPlatformAdmin === true;
 
   // Fetch organizations
-  const fetchOrganizations = useCallback(async () => {
+  const fetchOrganizations = useCallback(async ({ countRoles = false } = {}) => {
     setLoading(true);
     setError('');
 
@@ -219,11 +247,18 @@ const InternalOrganizationsPage = () => {
       if (search) {
         params.append('search', search);
       }
+      if (countRoles) {
+        params.append('countRoles', 'true');
+      }
 
       const response = await axios.get(`/api/internal/organizations?${params.toString()}`);
       setOrganizations(response.data.organizations);
       setTotalCount(response.data.pagination.total);
       setStats(response.data.stats);
+      if (countRoles) {
+        setRoles(response.data.roles);
+        rolesAsked.current = true;
+      }
     } catch (err) {
       console.error('Error fetching organizations:', err);
       if (err.response?.status === 403) {
@@ -238,7 +273,7 @@ const InternalOrganizationsPage = () => {
 
   useEffect(() => {
     if (isAuthenticated && isOwner) {
-      fetchOrganizations();
+      fetchOrganizations({ countRoles: !rolesAsked.current });
     }
   }, [isAuthenticated, isOwner, fetchOrganizations]);
 
@@ -297,7 +332,7 @@ const InternalOrganizationsPage = () => {
         severity: 'success'
       });
 
-      fetchOrganizations();
+      fetchOrganizations({ countRoles: true });
     } catch (err) {
       setSnackbar({
         open: true,
@@ -332,7 +367,7 @@ const InternalOrganizationsPage = () => {
         severity: 'success'
       });
 
-      fetchOrganizations();
+      fetchOrganizations({ countRoles: true });
     } catch (err) {
       setSnackbar({
         open: true,
@@ -422,7 +457,7 @@ const InternalOrganizationsPage = () => {
             <Button
               variant="outlined"
               startIcon={<ReloadOutlined />}
-              onClick={fetchOrganizations}
+              onClick={() => fetchOrganizations({ countRoles: true })}
               disabled={loading}
             >
               Refresh
@@ -485,6 +520,11 @@ const InternalOrganizationsPage = () => {
                       Members
                     </TableSortLabel>
                   </TableCell>
+                  <TableCell>
+                    <Tooltip title="Active people who are not administrators">
+                      <span>Roles</span>
+                    </Tooltip>
+                  </TableCell>
                   <TableCell align="center" sortDirection={sortBy === 'projects' ? sortOrder : false}>
                     <TableSortLabel active={sortBy === 'projects'} direction={sortBy === 'projects' ? sortOrder : 'asc'} onClick={() => handleSort('projects')}>
                       Projects
@@ -512,13 +552,13 @@ const InternalOrganizationsPage = () => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={11} align="center" sx={{ py: 4 }}>
+                    <TableCell colSpan={12} align="center" sx={{ py: 4 }}>
                       <CircularProgress size={32} />
                     </TableCell>
                   </TableRow>
                 ) : organizations.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} align="center" sx={{ py: 4 }}>
+                    <TableCell colSpan={12} align="center" sx={{ py: 4 }}>
                       <Typography color="text.secondary">
                         No organizations found
                       </Typography>
@@ -617,6 +657,9 @@ const InternalOrganizationsPage = () => {
                             variant="outlined"
                           />
                         </TableCell>
+                        <TableCell>
+                          <RoleCounts roles={roles && (roles.byOrganization[org.id] ?? [])} />
+                        </TableCell>
                         <TableCell align="center">
                           <Chip
                             size="small"
@@ -688,9 +731,22 @@ const InternalOrganizationsPage = () => {
                     );
                   })
                 )}
+                {!loading && !error && (
+                  <TableRow>
+                    <TableCell colSpan={5}>
+                      <Typography variant="subtitle2">Roles in all organizations</Typography>
+                    </TableCell>
+                    <TableCell colSpan={7}>
+                      <RoleCounts roles={roles && roles.total} />
+                    </TableCell>
+                  </TableRow>
+                )}
               </TableBody>
             </Table>
           </TableContainer>
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+            People who were invited and haven&apos;t signed in yet are not counted
+          </Typography>
 
           {/* Pagination */}
           <TablePagination

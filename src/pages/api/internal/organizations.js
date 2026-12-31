@@ -5,6 +5,8 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { countRoles } from '../../../lib/users/roleCounts.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 import { WorkOS } from '@workos-inc/node';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
@@ -18,7 +20,8 @@ export default createHandler({
       page = '1',
       limit = '25',
       sortBy = 'createdAt',
-      sortOrder = 'desc'
+      sortOrder = 'desc',
+      countRoles: rolesWanted
     } = req.query;
 
     const pageNum = parseInt(page, 10);
@@ -199,10 +202,17 @@ export default createHandler({
     }
 
     // Calculate aggregate stats
-    const [totalOrgs, activeSubscriptions, deactivatedOrgs] = await Promise.all([
+    const [totalOrgs, activeSubscriptions, deactivatedOrgs, roles] = await Promise.all([
       prisma.organizations.count(),
       prisma.subscriptions.count({ where: { status: 'active' } }),
-      prisma.organizations.count({ where: { status: 'inactive' } })
+      prisma.organizations.count({ where: { status: 'inactive' } }),
+      // Only when asked, and the list is still shown when the people can't be counted
+      rolesWanted === 'true'
+        ? countRoles(prisma).catch((error) => {
+          logFailure('Counting the people per role failed:', error, req);
+          return null;
+        })
+        : undefined
     ]);
 
     return res.status(200).json({
@@ -217,7 +227,9 @@ export default createHandler({
         totalOrganizations: totalOrgs,
         activeSubscriptions,
         deactivatedOrganizations: deactivatedOrgs
-      }
+      },
+      // People per role in every organization, null when they could not be counted, absent when not asked
+      roles
     });
 
   }

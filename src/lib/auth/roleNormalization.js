@@ -9,6 +9,12 @@
  * - member, user, participant, instructor → 'user'
  */
 
+/** Administrators: the names that open the administrator routes */
+export const ADMIN_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'administrator'];
+
+/** Names that get every permission. 'org-admin' does, but it does not open the administrator routes. */
+export const FULL_PERMISSION_ROLES = [...ADMIN_ROLES, 'org-admin'];
+
 /**
  * Normalize a WorkOS role to a standard application role
  * @param {string} workosRole - Role from WorkOS (e.g., 'owner', 'admin', 'member')
@@ -21,16 +27,7 @@ export function normalizeRole(workosRole) {
 
   const role = workosRole.toLowerCase().trim();
 
-  // Admin roles
-  const adminRoles = [
-    'owner',
-    'admin',
-    'organization admin',
-    'org admin',
-    'administrator'
-  ];
-
-  if (adminRoles.includes(role)) {
+  if (ADMIN_ROLES.includes(role)) {
     return 'admin';
   }
 
