@@ -19,6 +19,7 @@ import React from 'react';
 import { Document, Font, Image, Page, Text, View, renderToBuffer } from '@react-pdf/renderer';
 import { scheduleDaysOf, scheduleGroupsOf, scheduleLabels, timezoneLabel } from './trainerScheduleHtml.js';
 import { fontCoverage, printableText } from './fontCoverage.js';
+import { DEFAULT_TIME_ZONE } from '../constants.js';
 
 const h = React.createElement;
 
@@ -114,7 +115,7 @@ const styles = {
  * @param {string|null} [params.logoData] - The organization's own logo as a PNG or JPEG data address
  * @param {(codePoint: number) => boolean} params.covers - Which characters the font draws
  */
-export function trainerScheduleDocument({ projectTitle, projectGroups = [], events = [], dailyFocusData = {}, logoData = null, showLogo = true, showFocusOfDay = true, showTimezone = true, timezone = 'America/Edmonton', language = 'en', covers }) {
+export function trainerScheduleDocument({ projectTitle, projectGroups = [], events = [], dailyFocusData = {}, logoData = null, showLogo = true, showFocusOfDay = true, showTimezone = true, timezone = DEFAULT_TIME_ZONE, language = 'en', covers }) {
   const t = scheduleLabels(language);
   const say = (text) => printableText(text, covers);
   const groups = scheduleGroupsOf(projectGroups);

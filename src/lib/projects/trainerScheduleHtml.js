@@ -326,7 +326,7 @@ export function timezoneLabel(timezone) {
  * language, each event's time, title and who it is with, and the day's focus.
  * The email and the PDF both show these. Nothing is escaped here.
  */
-export function scheduleDaysOf({ events = [], timezone = 'America/Edmonton', language = 'en', dailyFocusData = {} }) {
+export function scheduleDaysOf({ events = [], timezone = DEFAULT_TIME_ZONE, language = 'en', dailyFocusData = {} }) {
   const focusByDay = dailyFocusData && typeof dailyFocusData === 'object' ? dailyFocusData : {};
   const focusFor = dateKey => (typeof focusByDay[dateKey] === 'string' ? focusByDay[dateKey].slice(0, DAILY_FOCUS_MAX_LENGTH) : '');
 
