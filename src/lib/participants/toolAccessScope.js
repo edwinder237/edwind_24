@@ -15,6 +15,7 @@
  */
 
 import { NotFoundError, ValidationError } from '../errors/index.js';
+import { ownOrNull } from '../prisma/tenancy.js';
 import { toId } from '../calendar/eventLinks.js';
 
 // Participant ids are generated strings (uuid); accept only plain id characters
@@ -156,7 +157,7 @@ export function shapeEventParticipants(attendees, subOrganizationIds) {
           lastName: participant.lastName,
           email: participant.email,
           profileImg: participant.profileImg,
-          role: own ? participant.role : null,
+          role: own ? ownOrNull(participant.role, subOrganizationIds) : null,
           toolAccesses: own ? participant.toolAccesses || [] : [],
         },
       };
@@ -187,6 +188,15 @@ export async function requireParticipantRole(db, participantSubOrganization, rol
 }
 
 /**
+ * A participant of the caller's organisation, with the role and the training recipient only when
+ * they are the organisation's too. Fields the query did not ask for are not added.
+ */
+export function withOwnLinks(participant, subOrganizationIds) {
+  const links = ['role', 'training_recipient'].filter((field) => field in participant);
+  return { ...participant, ...Object.fromEntries(links.map((field) => [field, ownOrNull(participant[field], subOrganizationIds)])) };
+}
+
+/**
  * In a list of project enrolments, a participant of another organisation is
  * reduced to the basic fields (id, name, email, picture, status); role,
  * training recipient and tool logins are left empty. The organisation's own
@@ -199,9 +209,11 @@ export function withForeignParticipantsReduced(projectParticipants, subOrganizat
   const ids = Array.isArray(subOrganizationIds) ? subOrganizationIds : [];
   return projectParticipants.map((enrolment) => {
     const participant = enrolment.participant;
-    if (!participant || ids.includes(participant.sub_organization)) return enrolment;
+    const shown = 'training_recipient' in enrolment ? { ...enrolment, training_recipient: ownOrNull(enrolment.training_recipient, ids) } : enrolment;
+    if (!participant) return shown;
+    if (ids.includes(participant.sub_organization)) return { ...shown, participant: withOwnLinks(participant, ids) };
     return {
-      ...enrolment,
+      ...shown,
       participant: {
         id: participant.id,
         firstName: participant.firstName,

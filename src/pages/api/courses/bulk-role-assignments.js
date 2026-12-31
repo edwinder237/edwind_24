@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { ownContent, ownOrNull } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 import {
@@ -98,7 +99,8 @@ export default createHandler({
       // Course role assignments
       prisma.course_participant_roles.findMany({
         where: {
-          courseId: parsedCourseId
+          courseId: parsedCourseId,
+          role: ownContent(ownIds)
         },
         include: {
           role: true
@@ -115,7 +117,8 @@ export default createHandler({
         where: {
           moduleId: {
             in: moduleIds
-          }
+          },
+          role: ownContent(ownIds)
         },
         include: {
           role: true,
@@ -185,7 +188,8 @@ export default createHandler({
     }
 
     // All or nothing: every operation is checked before any runs
-    const checkedOperations = await readOperations(prisma, subOrgIdsOf(req.orgContext), operations);
+    const ownIds = subOrgIdsOf(req.orgContext);
+    const checkedOperations = await readOperations(prisma, ownIds, operations);
     const userId = req.orgContext.userId;
 
     const results = [];
@@ -232,7 +236,7 @@ export default createHandler({
                 },
                 include: { role: true }
               });
-              results.push({ operation, result: updated });
+              results.push({ operation, result: { ...updated, role: ownOrNull(updated.role, ownIds) } });
             } else if (entityType === 'module') {
               const updated = await tx.module_participant_roles.update({
                 where: { id: assignmentId },
@@ -242,7 +246,7 @@ export default createHandler({
                 },
                 include: { role: true }
               });
-              results.push({ operation, result: updated });
+              results.push({ operation, result: { ...updated, role: ownOrNull(updated.role, ownIds) } });
             }
             break;
 

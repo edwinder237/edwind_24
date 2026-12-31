@@ -2,7 +2,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
-import { requireOwnRecord } from '../../../lib/learning/ownRecords';
+import { ITEM_MODULE, requireOwnRecord, withOwnModule } from '../../../lib/learning/ownRecords';
 
 // An item's module: empty for none, else one of the item's course. On an
 // update, a module equal to the saved one is kept as it is (an item of a
@@ -33,12 +33,7 @@ async function getChecklistItems(req, res) {
       courseId: parsedCourseId
     },
     include: {
-      module: {
-        select: {
-          id: true,
-          title: true
-        }
-      }
+      module: ITEM_MODULE
     },
     orderBy: [
       { category: 'asc' },
@@ -47,7 +42,7 @@ async function getChecklistItems(req, res) {
     ]
   });
 
-  res.status(200).json(checklistItems);
+  res.status(200).json(checklistItems.map((item) => withOwnModule(item, subOrgIdsOf(req.orgContext))));
 }
 
 // POST - Create new checklist item
@@ -84,16 +79,11 @@ async function createChecklistItem(req, res) {
       createdBy: req.orgContext.userId
     },
     include: {
-      module: {
-        select: {
-          id: true,
-          title: true
-        }
-      }
+      module: ITEM_MODULE
     }
   });
 
-  res.status(201).json(newItem);
+  res.status(201).json(withOwnModule(newItem, subOrgIdsOf(req.orgContext)));
 }
 
 // PUT - Update checklist item
@@ -132,16 +122,11 @@ async function updateChecklistItem(req, res) {
       updatedAt: new Date()
     },
     include: {
-      module: {
-        select: {
-          id: true,
-          title: true
-        }
-      }
+      module: ITEM_MODULE
     }
   });
 
-  res.status(200).json(updatedItem);
+  res.status(200).json(withOwnModule(updatedItem, subOrgIdsOf(req.orgContext)));
 }
 
 // DELETE - Delete checklist item

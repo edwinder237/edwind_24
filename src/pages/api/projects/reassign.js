@@ -20,6 +20,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { ownOrNull } from '../../../lib/prisma/tenancy.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -106,7 +107,8 @@ export default createHandler({
         training_recipient: {
           select: {
             id: true,
-            name: true
+            name: true,
+            sub_organizationId: true
           }
         }
       }
@@ -115,7 +117,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: `Project reassigned to ${newUser.name}`,
-      project: updatedProject,
+      project: { ...updatedProject, training_recipient: ownOrNull(updatedProject.training_recipient, orgContext.subOrganizationIds) },
       previousOwner: existingProject.user,
       newOwner: newUser
     });

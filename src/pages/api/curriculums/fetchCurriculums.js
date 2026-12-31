@@ -21,16 +21,19 @@
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
+import { ownContent } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
     const { orgContext } = req;
+    const own = ownContent(orgContext.subOrganizationIds);
 
     // Fetch curriculums filtered by organization's sub-organizations
     const curriculums = await scopedFindMany(orgContext, 'curriculums', {
       include: {
         curriculum_courses: {
+          where: { course: own },
           include: {
             course: {
               select: {
@@ -64,6 +67,7 @@ export default createHandler({
           }
         },
         project_curriculums: {
+          where: { project: own },
           select: {
             id: true,
             project: {
@@ -76,6 +80,7 @@ export default createHandler({
           }
         },
         curriculum_topics: {
+          where: { topic: own },
           include: {
             topic: {
               select: {

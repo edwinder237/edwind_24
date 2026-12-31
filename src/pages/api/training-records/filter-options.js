@@ -1,5 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { ownContent } from '../../../lib/prisma/tenancy.js';
+import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
@@ -28,6 +30,7 @@ export default createHandler({
           title: true,
           duration: true,
           course_topics: {
+            where: { topic: ownContent(subOrgIds) },
             include: {
               topic: true
             }
@@ -174,7 +177,7 @@ export default createHandler({
         topics: course.course_topics.map(ct => ct.topic.title)
       })),
 
-      participants: participants.map(participant => ({
+      participants: participants.map(participant => withOwnLinks(participant, subOrgIds)).map(participant => ({
         id: participant.id,
         firstName: participant.firstName,
         lastName: participant.lastName,

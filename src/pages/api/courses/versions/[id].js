@@ -1,6 +1,7 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
 import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
+import { ownContent } from '../../../../lib/prisma/tenancy.js';
 
 /**
  * GET /api/courses/versions/[id]
@@ -30,12 +31,14 @@ export default createHandler({
           }
         },
         moduleVersions: {
+          where: { module: { course: ownContent(ownIds) } },
           orderBy: { moduleOrder: 'asc' },
           include: {
             module: {
               select: { id: true, title: true }
             },
             activityVersions: {
+              where: { activity: { module: { course: ownContent(ownIds) } } },
               orderBy: { ActivityOrder: 'asc' },
               include: {
                 activity: {

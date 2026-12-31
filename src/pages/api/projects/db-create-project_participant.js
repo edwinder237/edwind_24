@@ -2,7 +2,8 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { RESOURCES } from "../../../lib/features/featureAccess";
-import { readParticipantText } from "../../../lib/participants/toolAccessScope";
+import { readParticipantText, withOwnLinks } from "../../../lib/participants/toolAccessScope";
+import { ownContent } from "../../../lib/prisma/tenancy.js";
 
 export default createHandler({
   scope: 'org',
@@ -159,6 +160,7 @@ export default createHandler({
             }
           },
           group: {
+            where: { group: { project: ownContent(orgContext.subOrganizationIds) } },
             include: {
               group: true,
             },
@@ -233,7 +235,7 @@ export default createHandler({
       success: true,
       message: `${participant.firstName} ${participant.lastName} has been successfully added to the project`,
       participant: participant,
-      projectParticipant: projectParticipant,
+      projectParticipant: { ...projectParticipant, participant: withOwnLinks(projectParticipant.participant, orgContext.subOrganizationIds) },
       wasExisting: !!existingProjectParticipant
     });
 

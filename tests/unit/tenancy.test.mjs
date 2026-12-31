@@ -10,6 +10,8 @@ import {
   readSubOrganizationIds,
   scopeWhere,
   ownsRecord,
+  ownContent,
+  ownOrNull,
   toRecordId,
   projectWhere,
   eventWhere,
@@ -115,6 +117,14 @@ test('a record is the caller\'s only when its sub-organization is one of theirs'
   assert.equal(ownsRecord(3, []), false);
   assert.equal(ownsRecord(3, undefined), false);
   assert.equal(ownsRecord(3, '3,4'), false);
+});
+
+test('a linked record is shown only when it is the caller\'s, and without its owner number', () => {
+  assert.deepEqual(ownOrNull({ id: 1, title: 'T', sub_organizationId: 3 }, [3, 4]), { id: 1, title: 'T' });
+  assert.equal(ownOrNull({ id: 1, title: 'T', sub_organizationId: 5 }, [3, 4]), null);
+  assert.equal(ownOrNull({ id: 1, title: 'T' }, [3, 4]), null, 'the query did not ask for the owner');
+  for (const none of [null, undefined]) assert.equal(ownOrNull(none, [3, 4]), null);
+  assert.deepEqual(ownContent([3, 4]), { sub_organizationId: { in: [3, 4] } });
 });
 
 test('an id from a request is a positive whole number, as a number or as plain digits', () => {

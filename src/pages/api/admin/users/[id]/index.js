@@ -33,7 +33,7 @@ export default createHandler({
   scope: 'admin',
 
   GET: async (req, res) => {
-    const { subOrganizationIds } = req.orgContext;
+    const { organizationId, subOrganizationIds } = req.orgContext;
     const { id } = req.query;
 
     const user = await prisma.user.findUnique({
@@ -43,6 +43,7 @@ export default createHandler({
           select: { id: true, title: true }
         },
         organization_memberships: {
+          where: { organizationId },
           include: {
             organization: {
               select: { id: true, title: true, workos_org_id: true }

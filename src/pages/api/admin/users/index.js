@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
+import { findMembershipForOrganization } from '../../../../lib/auth/workosMemberships';
 
 let workos;
 const getWorkOS = () => {
@@ -13,7 +14,7 @@ const getWorkOS = () => {
 export default createHandler({
   scope: 'admin',
   GET: async (req, res) => {
-    const { organizationId, subOrganizationIds } = req.orgContext;
+    const { organizationId, workosOrgId, subOrganizationIds } = req.orgContext;
 
     const {
       search = '',
@@ -70,6 +71,7 @@ export default createHandler({
             select: { id: true, title: true }
           },
           organization_memberships: {
+            where: { organizationId },
             include: {
               organization: {
                 select: { id: true, title: true }
@@ -123,9 +125,11 @@ export default createHandler({
               const memberships = await workosInstance.userManagement.listOrganizationMemberships({
                 userId: user.workos_user_id
               });
-              if (memberships.data?.length > 0) {
-                workosRole = memberships.data[0].role?.slug || 'member';
-                workosStatus = memberships.data[0].status;
+              // Of this organization: a person can be a member of several
+              const membership = findMembershipForOrganization(memberships.data || [], workosOrgId);
+              if (membership) {
+                workosRole = membership.role?.slug || 'member';
+                workosStatus = membership.status;
               }
             }
           } catch (err) {

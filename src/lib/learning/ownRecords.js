@@ -9,6 +9,7 @@
  */
 
 import { NotFoundError } from '../errors/index.js';
+import { ownsRecord } from '../prisma/tenancy.js';
 
 const own = (ids) => ({ sub_organizationId: { in: ids } });
 
@@ -87,4 +88,18 @@ export async function requireActiveRoleOf(db, subOrganizationId, roleId) {
   });
   if (!role) throw new NotFoundError('Role not found');
   return roleId;
+}
+
+/** What a query selects of a checklist item's module, so that its owner is known */
+export const ITEM_MODULE = Object.freeze({ select: { id: true, title: true, course: { select: { sub_organizationId: true } } } });
+
+/**
+ * A checklist item with its module only when that is the caller's: an item of
+ * a copied course can still point at the original course's module.
+ * @param {Object} item - With its module, as ITEM_MODULE selects it
+ * @param {number[]} subOrganizationIds
+ */
+export function withOwnModule(item, subOrganizationIds) {
+  const { course, ...module } = item.module ?? {};
+  return { ...item, module: ownsRecord(course?.sub_organizationId, subOrganizationIds) ? module : null };
 }

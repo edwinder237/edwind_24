@@ -20,6 +20,8 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
+import { ownContent } from '../../../lib/prisma/tenancy.js';
+import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
@@ -35,7 +37,8 @@ export default createHandler({
   }
     // Multi-tenancy gate: First verify participant belongs to user's organization
     // Query with org filter to prevent enumeration attacks
-    const participant = await prisma.participants.findFirst({
+    const own = ownContent(orgContext.subOrganizationIds);
+    const found = await prisma.participants.findFirst({
       where: {
         id: participantId,
         sub_organization: {
@@ -47,11 +50,11 @@ export default createHandler({
           select: {
             id: true,
             title: true,
-            description: true
+            description: true,
+            sub_organizationId: true
           }
         },
         training_recipient: {
-          // Only include if training recipient belongs to same org
           select: {
             id: true,
             name: true,
@@ -76,20 +79,15 @@ export default createHandler({
     });
 
     // Return 404 for both not found AND access denied (prevents enumeration)
-    if (!participant) {
+    if (!found) {
       return res.status(404).json({
         success: false,
         message: 'Participant not found'
       });
     }
 
-    // Additional validation: ensure training recipient is also in org scope
-    // (defensive check - should already be scoped via participant's sub_org)
-    if (participant.training_recipient &&
-        !orgContext.subOrganizationIds.includes(participant.training_recipient.sub_organizationId)) {
-      // Don't expose training recipient from different org
-      participant.training_recipient = null;
-    }
+    // The role and the training recipient only when they are the organization's too
+    const participant = withOwnLinks(found, orgContext.subOrganizationIds);
 
     // Get all projects the participant is enrolled in with enrollment details
     const projectParticipants = await prisma.project_participants.findMany({
@@ -136,7 +134,9 @@ export default createHandler({
             }
           }
         },
+        // The lists below leave out what an older link names of another organization
         group: {
+          where: { group: { project: own } },
           include: {
             group: {
               select: {
@@ -162,6 +162,7 @@ export default createHandler({
           }
         },
         event_attendees: {
+          where: { event: { project: own } },
           include: {
             event: {
               select: {
@@ -178,6 +179,7 @@ export default createHandler({
           }
         },
         assessment_scores: {
+          where: { courseAssessment: { course: own } },
           include: {
             courseAssessment: {
               include: {
@@ -202,6 +204,7 @@ export default createHandler({
           }
         },
         checklist_progress: {
+          where: { checklistItem: { course: own } },
           include: {
             checklistItem: {
               include: {
@@ -340,6 +343,7 @@ export default createHandler({
     projectParticipants.forEach(pp => {
       pp.event_attendees.forEach(ea => {
         const eventId = ea.event.id;
+        const { course } = withOwnNames(ea.event, orgContext.subOrganizationIds);
         if (!eventsMap.has(eventId)) {
           eventsMap.set(eventId, {
             id: eventId,
@@ -349,8 +353,8 @@ export default createHandler({
             eventType: ea.event.eventType,
             eventStatus: ea.event.eventStatus,
             attendanceStatus: ea.attendance_status,
-            courseId: ea.event.courseId,
-            courseTitle: withOwnNames(ea.event, orgContext.subOrganizationIds).course?.title,
+            courseId: course?.id ?? null,
+            courseTitle: course?.title,
             projectId: pp.project.id,
             projectTitle: pp.project.title
           });
@@ -361,6 +365,7 @@ export default createHandler({
     // Add group-attended events
     groupAttendedEvents.forEach(event => {
       if (!eventsMap.has(event.id)) {
+        const { course } = withOwnNames(event, orgContext.subOrganizationIds);
         eventsMap.set(event.id, {
           id: event.id,
           title: event.title,
@@ -369,8 +374,8 @@ export default createHandler({
           eventType: event.eventType,
           eventStatus: event.eventStatus,
           attendanceStatus: event.event_attendees[0]?.attendance_status || 'scheduled',
-          courseId: event.courseId,
-          courseTitle: withOwnNames(event, orgContext.subOrganizationIds).course?.title
+          courseId: course?.id ?? null,
+          courseTitle: course?.title
         });
       }
     });

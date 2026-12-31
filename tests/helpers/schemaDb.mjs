@@ -53,7 +53,8 @@ export function createSchemaDb(tables = {}) {
       if (fieldOf(name, key).kind === 'object') throw new Error(`${name}.${key} is a relation: seed its rows in their own table`);
     }
   }
-  const rowsOf = (model) => (tables[model] ||= []);
+  const read = new Set();
+  const rowsOf = (model) => { read.add(model); return (tables[model] ||= []); };
   const writes = [];
 
   function related(model, row, field) {
@@ -257,7 +258,7 @@ export function createSchemaDb(tables = {}) {
       throw error;
     }
   };
-  return { db, tables, writes };
+  return { db, tables, writes, read };
 }
 
 /** Makes `current().db` the client the app's shared module hands to the routes. Call before importing a route. */

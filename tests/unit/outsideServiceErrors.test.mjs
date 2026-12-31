@@ -176,6 +176,19 @@ for (const [path, method, values, failure, status, text] of SIGN_IN_SERVICE) {
   });
 }
 
+test('the list of users: a member of several organizations has the role of this one', async () => {
+  reset();
+  store.tables.organization_memberships = []; // so the sign-in service is asked
+  const elsewhere = { ...membership, id: 'm-2', organization_id: 'foreign-workos-org', role: { slug: 'owner' } };
+  const answered = async (data) => {
+    reply = (url) => Response.json(url.includes('/users/') ? { object: 'user', id: 'own-workos-user-2', email: 'own-user-2@example.test' } : { object: 'list', data, list_metadata: {} });
+    const { body, text } = await call('admin/users/index', 'GET', {});
+    return (body.users ?? assert.fail(text)).find((row) => row.id === 'own-user-2').role;
+  };
+  assert.equal(await answered([elsewhere, membership]), 'member');
+  assert.notEqual(await answered([elsewhere]), 'owner');
+});
+
 test('the usage page: the sign-in service cannot be reached', async () => {
   reset();
   reply = refuse;

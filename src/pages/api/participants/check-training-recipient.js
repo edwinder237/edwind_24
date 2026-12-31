@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
@@ -27,7 +28,8 @@ export default createHandler({
         training_recipient: {
           select: {
             id: true,
-            name: true
+            name: true,
+            sub_organizationId: true
           }
         }
       }
@@ -35,7 +37,7 @@ export default createHandler({
 
     return res.status(200).json({
       success: true,
-      participant
+      participant: participant && withOwnLinks(participant, orgContext.subOrganizationIds)
     });
   }
 });

@@ -75,7 +75,7 @@ const REQUESTS = {
   'GET courses/[courseId]/audit-history': { courseId: '1701' },
   'PUT courses/activateCourse': { id: 1701 },
   'GET courses/bulk-role-assignments': { courseId: '1701' },
-  'POST courses/bulk-role-assignments': { operations: [{ type: 'CREATE', entityType: 'course', entityId: 1701, roleId: 1203 }, { type: 'UPDATE', entityType: 'course', assignmentId: 1741, isRequired: false }, { type: 'DELETE', entityType: 'module', assignmentId: 1742 }] },
+  'POST courses/bulk-role-assignments': { operations: [{ type: 'CREATE', entityType: 'course', entityId: 1701, roleId: 1203 }, { type: 'UPDATE', entityType: 'course', assignmentId: 1741, isRequired: false }, { type: 'UPDATE', entityType: 'module', assignmentId: 1743, isRequired: false }, { type: 'DELETE', entityType: 'module', assignmentId: 1742 }] },
   'GET courses/checklist-items': { courseId: '1701' },
   'POST courses/checklist-items': { courseId: 1701, title: 'N', moduleId: 1711 },
   'PUT courses/checklist-items': { id: '1751', title: 'X', moduleId: 1711 },
@@ -426,7 +426,7 @@ async function send(name, values, failure, prepare = (rows) => rows) {
     }
     for (let turn = 0; turn < 5; turn += 1) await new Promise(setImmediate); // what goes on after the answer
   }));
-  return { status: res.statusCode, text: JSON.stringify(res.body ?? null), before, after: filled(store), outside: store.outside, missing: [...missing], calls: counted.calls };
+  return { status: res.statusCode, text: JSON.stringify(res.body ?? null), before, after: filled(store), outside: store.outside, read: store.read, missing: [...missing], calls: counted.calls };
 }
 
 /** Every id in a request, as the path that leads to it */
@@ -497,20 +497,104 @@ for (const [name, entry] of Object.entries(REQUESTS)) {
   });
 }
 
-// An event from before links were checked can name another organization's course, room or activity
-for (const [field, table] of [['courseId', 'courses'], ['roomId', 'rooms'], ['supportActivityId', 'supportActivities']]) {
-  test(`an event with an older ${field} shows nothing of the other organization`, async () => {
-    const withOlderLink = (rows) => {
-      for (const event of rows.events) if (!isForeign(event.id)) event[field] = FOREIGN[table][0].id;
+// Every link in the database, one at a time, leads to the other organization, as a link from before the
+// checks still can. The requests that read its table may show nothing of what it leads to, except the
+// name and email of a person. New links and new routes are included by themselves.
+const LINK_ROWS = twoOrganizations();
+const ownRows = (table, rows = LINK_ROWS) => (rows[table] ?? []).filter((row) => !isForeign(row.id));
+/** Not a link between two organizations: it says which organization this is */
+const NOT_A_LINK = ['sub_organizations.organizationId'];
+const LINKS = Object.keys(LINK_ROWS).filter((table) => ownRows(table).length > 0).flatMap((table) => linksOf(table)
+  .filter(([field, other]) => (FOREIGN[other] ?? []).length > 0 && !NOT_A_LINK.includes(`${table}.${field}`))
+  .map(([field, other, key]) => ({ table, field, target: FOREIGN[other][0][key] })));
+const requestOf = (entry) => (Array.isArray(entry) ? entry[0] : entry);
+let tablesRead;
+/** Per request: the tables it reads */
+const readTables = () => (tablesRead ??= (async () => {
+  const read = new Map();
+  for (const [name, entry] of Object.entries(REQUESTS)) read.set(name, (await send(name, requestOf(entry))).read);
+  return read;
+})());
+const nameOrEmail = (words) => !/foreign/i.test(words.replace(/^Foreign$|Foreign (person|instructor|user)[-\d ]*|foreign-(person|instructor|user)[-\d]*(@example\.test)?/g, ''));
+
+for (const { table, field, target } of LINKS) {
+  test(`${table}.${field} leads to the other organization: nothing of it is shown`, async () => {
+    const olderLink = (rows) => {
+      for (const row of ownRows(table, rows)) row[field] = twinOf(row[field]) ?? target;
       return rows;
     };
-    for (const [name, entry] of Object.entries(REQUESTS)) {
-      const request = Array.isArray(entry) ? entry[0] : entry;
-      const answer = await send(name, request, undefined, withOlderLink).catch((error) => assert.fail(`${name}: ${error.message}`));
-      assert.deepEqual([answer.text, ...answer.outside].flatMap((text) => shown(text, request)), [], `${name} shows it. Use withOwnNames in src/lib/projects/projectAnswer.js`);
+    for (const [name, read] of await readTables()) {
+      if (!read.has(table)) continue;
+      const request = requestOf(REQUESTS[name]);
+      const answer = await send(name, request, undefined, olderLink).catch((error) => assert.fail(`${name}: ${error.message}`));
+      const words = [answer.text, ...answer.outside].flatMap((text) => shown(text, request)).filter((text) => !nameOrEmail(text));
+      assert.deepEqual(words, [], `${name} shows it. A list: filter it with ownContent; one record: ownOrNull (src/lib/prisma/tenancy.js)`);
     }
   });
 }
+
+// The other side of the same rule: what the own links lead to stays in the answers
+const PERSON = ['Own role', 'Own recipient'];
+const ownModule = (rows) => Object.assign(ownRows('course_checklist_items', rows)[0], { moduleId: ownRows('modules', rows)[0].id }) && rows;
+const ownTrigger = (rows) => Object.assign(ownRows('curriculum_surveys', rows)[0], { triggerCourseId: ownRows('courses', rows)[0].id }) && rows;
+const STAYS = {
+  'GET courses/bulk-role-assignments': [['Own role']],
+  'GET courses/checklist-items': [['Own module'], ownModule],
+  'PUT courses/checklist-items': [['Own module']],
+  'POST courses/checklist-items': [['Own module']],
+  'GET courses/fetchCourses': [['Own phone']],
+  'PUT courses/manage-module-role-assignments': [['Own role']],
+  'PUT courses/manage-role-assignments': [['Own role']],
+  'GET courses/versions/[id]': [['Own module version', 'Own activity version']],
+  'GET curriculum-surveys/fetch': [['Own course'], ownTrigger],
+  'GET curriculum-surveys/list': [['Own course'], ownTrigger],
+  'GET curriculums/fetchCurriculums': [['Own course', 'Own project', 'Own topic']],
+  'GET events/[eventId]/index': [[...PERSON, 'Own course', 'Own group']],
+  'GET events/fetchBySubOrganization': [['Own group']],
+  'GET participants/check-training-recipient': [['Own recipient']],
+  'POST participants/fetch-event-participants-with-tools': [['Own role']],
+  'GET participants/fetchSingle': [[...PERSON, 'Own group', 'Own event', 'Own course', 'Own assessment', 'Own course item']],
+  'PUT participants/updateParticipant': [PERSON],
+  'GET projects/checklist-participant-progress': [['Own role']],
+  'GET projects/checklist-progress': [['Own module'], ownModule],
+  'POST projects/checklist-progress': [['Own module'], ownModule],
+  'PUT projects/checklist-progress': [['Own module'], ownModule],
+  'POST projects/db-create-project_participant': [PERSON],
+  'POST projects/fetchParticipants': [PERSON],
+  'POST projects/fetchParticipantsDetails': [[...PERSON, 'Own group']],
+  'POST projects/reassign': [['Own recipient']],
+  // One person of the client itself, one of another client in a project of this one
+  'GET training-recipients/fetch-participants': [[...PERSON, 'Own unused recipient'], (rows) => Object.assign(ownRows('participants', rows)[0], { trainingRecipientId: 1102 }) && rows],
+  'GET training-records/filter-options': [[...PERSON, 'Own topic']]
+};
+for (const [name, [words, prepare]] of Object.entries(STAYS)) {
+  test(`${name}: what is the organization's own stays in the answer`, async () => {
+    const { text } = await send(name, requestOf(REQUESTS[name]), undefined, prepare);
+    assert.deepEqual(words.filter((word) => !new RegExp(`"${word}[ \\d]*"`).test(text)), []);
+  });
+}
+
+test('a person who comes back to a project: a group of another organization is not shown', async () => {
+  const [enrolment] = ownRows('project_participants');
+  const email = ownRows('participants').find((row) => row.id === enrolment.participantId).email;
+  const request = { projectId: enrolment.projectId, newParticipant: { participant: { firstName: 'N', lastName: 'N', email } } };
+  for (const olderLink of [false, true]) {
+    const { status, text } = await send('POST projects/db-create-project_participant', request, undefined, (rows) => {
+      ownRows('project_participants', rows)[0].status = 'removed';
+      if (olderLink) for (const row of ownRows('group_participants', rows)) row.groupId = twinOf(row.groupId);
+      return rows;
+    });
+    assert.equal(status, 200, text);
+    assert.deepEqual(shown(text, request), []);
+    assert.equal(text.includes('Own group'), !olderLink);
+  }
+});
+
+test('every table a request reads has a row in twoOrganizations, so that its links are tried', async () => {
+  const read = new Set([...(await readTables()).values()].flatMap((tables) => [...tables]));
+  const empty = [...read].filter((table) => ownRows(table).length === 0 && linksOf(table).some(([, other]) => (FOREIGN[other] ?? []).length > 0));
+  assert.deepEqual(empty, []);
+});
 
 const DATABASE_WORDS = 'words of the database';
 for (const [name, entry] of Object.entries(REQUESTS)) {
