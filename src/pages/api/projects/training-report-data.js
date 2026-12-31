@@ -15,6 +15,8 @@ import { safeHttpUrl } from '../../../lib/email/safeHtml';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
+const NO_SUMMARY = 'The AI summary of the daily notes could not be made this time. The report lists their key highlights and challenges instead.';
+
 export default createHandler({
   scope: 'org',
 
@@ -144,6 +146,7 @@ export default createHandler({
 
     // Generate AI learning summary from daily notes + session notes
     let learningSummary = [];
+    let summaryNotice = null; // for the person who asked, when the notes couldn't be summarized
     const reportLanguage = req.query.language || project.language || 'en';
     try {
       // Merge DB daily notes with event session notes for the AI
@@ -187,10 +190,12 @@ export default createHandler({
           projectTitle: project.title
         });
         learningSummary = result.learningSummary || [];
+        if (learningSummary.length === 0) summaryNotice = NO_SUMMARY;
       }
     } catch (e) {
       logFailure('[Training Report] Learning summary generation failed:', e, req);
       // Non-fatal: report will render without AI summary
+      summaryNotice = NO_SUMMARY;
     }
 
     return res.status(200).json({
@@ -225,6 +230,7 @@ export default createHandler({
           authorRole: n.authorRole
         })),
         learningSummary,
+        summaryNotice,
         sessionNotesByDate,
         attendance: {
           byDate: Object.entries(attendanceByDate)

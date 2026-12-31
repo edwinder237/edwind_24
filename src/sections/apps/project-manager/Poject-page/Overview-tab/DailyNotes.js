@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
+  Alert,
   Paper,
   Typography,
   Box,
@@ -1943,6 +1944,9 @@ const DailyNotes = ({ project }) => {
               <MenuItem value="de">German</MenuItem>
             </Select>
           </FormControl>
+          {reportData?.summaryNotice && (
+            <Alert severity="warning" sx={{ mt: 2 }}>{reportData.summaryNotice}</Alert>
+          )}
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setReportDialogOpen(false)}>Cancel</Button>
