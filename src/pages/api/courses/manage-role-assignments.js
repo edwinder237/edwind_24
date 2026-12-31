@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { ownContent, ownOrNull } from '../../../lib/prisma/tenancy.js';
 import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord, ownCourseSubOrganization, requireActiveRoleOf } from '../../../lib/learning/ownRecords';
 
@@ -19,7 +20,8 @@ export default createHandler({
 
     const assignments = await prisma.course_participant_roles.findMany({
       where: {
-        courseId: parsedCourseId
+        courseId: parsedCourseId,
+        role: ownContent(subOrgIdsOf(req.orgContext))
       },
       include: {
         role: true
@@ -114,7 +116,7 @@ export default createHandler({
       }
     });
 
-    return res.status(200).json(updatedAssignment);
+    return res.status(200).json({ ...updatedAssignment, role: ownOrNull(updatedAssignment.role, subOrgIdsOf(req.orgContext)) });
   },
 
   DELETE: async (req, res) => {

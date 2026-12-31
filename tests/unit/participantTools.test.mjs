@@ -105,7 +105,7 @@ test('a participant from another organisation stays in the list without tool log
   const attendees = [
     {
       id: 1, enrolleeId: 11, attendance_status: 'scheduled',
-      enrollee: { participant: { id: 'pa-1', sub_organization: 1, firstName: 'Own', lastName: 'Person', email: 'own@example.test', role: { title: 'Lead' }, toolAccesses: [{ id: 81, username: 'u', accessCode: 'c' }] } },
+      enrollee: { participant: { id: 'pa-1', sub_organization: 1, firstName: 'Own', lastName: 'Person', email: 'own@example.test', role: { title: 'Lead', sub_organizationId: 2 }, toolAccesses: [{ id: 81, username: 'u', accessCode: 'c' }] } },
     },
     {
       id: 2, enrolleeId: 12, attendance_status: 'scheduled',
@@ -121,6 +121,8 @@ test('a participant from another organisation stays in the list without tool log
   assert.deepEqual(shaped[1].participant.toolAccesses, []);
   assert.equal(shaped[1].participant.role, null);
   assert.ok(!('sub_organization' in shaped[0].participant), 'no internal fields are added');
+  attendees[0].enrollee.participant.role.sub_organizationId = 3;
+  assert.equal(shapeEventParticipants(attendees, A)[0].participant.role, null, 'an older link to a role of another organisation');
 });
 
 test('the three routes look records up through the organisation and answer without error details', async () => {

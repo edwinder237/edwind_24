@@ -24,6 +24,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { ownContent } from '../../../lib/prisma/tenancy.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { withForeignParticipantsReduced } from '../../../lib/participants/toolAccessScope';
 
@@ -70,6 +71,7 @@ export default createHandler({
       },
       training_recipient: true,
       group: {
+        where: { group: { project: ownContent(orgContext.subOrganizationIds) } },
         include: {
           group: true
         }

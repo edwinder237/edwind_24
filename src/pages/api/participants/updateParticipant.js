@@ -17,6 +17,7 @@ import {
   requireParticipant,
   requireParticipantRole,
   readParticipantText,
+  withOwnLinks
 } from '../../../lib/participants/toolAccessScope';
 
 async function updateHandler(req, res) {
@@ -83,7 +84,8 @@ async function updateHandler(req, res) {
           select: {
             id: true,
             title: true,
-            description: true
+            description: true,
+            sub_organizationId: true
           }
         },
         training_recipient: true,
@@ -100,7 +102,7 @@ async function updateHandler(req, res) {
 
     return res.status(200).json({
       message: "Participant updated successfully",
-      participant: updatedParticipant
+      participant: withOwnLinks(updatedParticipant, orgContext.subOrganizationIds)
     });
   } catch (error) {
     console.error('Error updating participant:', error);

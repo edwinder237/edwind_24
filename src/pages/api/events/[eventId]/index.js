@@ -1,7 +1,7 @@
 import prisma from "../../../../lib/prisma";
 import { createHandler } from '../../../../lib/api/createHandler';
 import { requireEvent } from '../../../../lib/api/orgGuards.js';
-import { ownsRecord, readSubOrganizationIds } from '../../../../lib/prisma/tenancy.js';
+import { ownContent, ownOrNull, ownsRecord, readSubOrganizationIds } from '../../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -13,6 +13,9 @@ export default createHandler({
       return res.status(400).json({ error: "Valid eventId is required" });
     }
 
+    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+    const ownGroup = { project: ownContent(subOrganizationIds) };
+
     // The event must belong to a project of the caller's organization
     const event = await requireEvent(req, eventId, {
       include: {
@@ -20,7 +23,7 @@ export default createHandler({
           select: {
             id: true,
             title: true,
-            training_recipient: { select: { id: true, name: true } },
+            training_recipient: { select: { id: true, name: true, sub_organizationId: true } },
           },
         },
         course: {
@@ -46,6 +49,7 @@ export default createHandler({
               select: {
                 id: true,
                 group:{
+                  where: { group: ownGroup },
                   include: {
                     group: { // now the actual groups table
                       select: {
@@ -66,7 +70,8 @@ export default createHandler({
                     role:{
                       select:{
                         id:true,
-                        title:true
+                        title:true,
+                        sub_organizationId: true
                       }
                     }
 
@@ -77,6 +82,7 @@ export default createHandler({
           },
         },
         event_groups: {
+          where: { groups: ownGroup },
           include: {
             groups: {
               select: {
@@ -102,17 +108,16 @@ export default createHandler({
       },
     });
 
-    // Shown only when they are the caller's organization's: the course (an older event can name
-    // another organization's) and an attendee's role (it belongs to the person's own record).
-    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-    const { sub_organizationId: courseOwner, ...course } = event.course || {};
+    // Shown only when they are the caller's organization's: the client, the course (an older event
+    // can name another organization's) and an attendee's role (it belongs to the person's own record).
     const answer = {
       ...event,
-      course: event.course && ownsRecord(courseOwner, subOrganizationIds) ? course : null,
+      project: { ...event.project, training_recipient: ownOrNull(event.project.training_recipient, subOrganizationIds) },
+      course: ownOrNull(event.course, subOrganizationIds),
       event_attendees: event.event_attendees.map((attendee) => {
         if (!attendee.enrollee?.participant) return attendee;
         const { sub_organization: personOwner, ...person } = attendee.enrollee.participant;
-        const role = ownsRecord(personOwner, subOrganizationIds) ? person.role : null;
+        const role = ownsRecord(personOwner, subOrganizationIds) ? ownOrNull(person.role, subOrganizationIds) : null;
         return { ...attendee, enrollee: { ...attendee.enrollee, participant: { ...person, role } } };
       })
     };

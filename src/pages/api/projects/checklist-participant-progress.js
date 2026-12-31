@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { ownsRecord, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { ownOrNull, ownsRecord, toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
@@ -77,7 +77,8 @@ export default createHandler({
               role: {
                 select: {
                   id: true,
-                  title: true
+                  title: true,
+                  sub_organizationId: true
                 }
               }
             }
@@ -110,7 +111,7 @@ export default createHandler({
           trainingRecipientId: own ? userData.trainingRecipientId : null,
           name: `${userData.firstName} ${userData.lastName}`,
           email: userData.email,
-          role: (own && userData.role?.title) || 'Participant',
+          role: (own && ownOrNull(userData.role, req.orgContext.subOrganizationIds)?.title) || 'Participant',
           status: participant.status,
           isActive: participant.status === 'active',
           completed: progress?.completed || false,

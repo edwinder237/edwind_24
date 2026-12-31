@@ -1,6 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { ownsRecord, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { ownContent, ownsRecord, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -66,6 +66,7 @@ export default createHandler({
           }
         },
         event_groups: {
+          where: { groups: { project: ownContent(subOrganizationIds) } },
           include: {
             groups: {
               select: {

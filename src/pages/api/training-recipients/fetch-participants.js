@@ -13,6 +13,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
@@ -46,7 +47,8 @@ export default createHandler({
       training_recipient: {
         select: {
           id: true,
-          name: true
+          name: true,
+          sub_organizationId: true
         }
       }
     }
@@ -57,6 +59,7 @@ export default createHandler({
   const subOrganizationIds = readSubOrganizationIds(orgContext) || [];
   const describe = (participant, { isEnrolled, fromOtherTR }) => {
     const own = ownsRecord(participant.sub_organization, subOrganizationIds);
+    const { role, training_recipient: recipient } = withOwnLinks(participant, subOrganizationIds);
     return {
       id: participant.id,
       firstName: participant.firstName,
@@ -65,11 +68,11 @@ export default createHandler({
       email: participant.email,
       status: participant.participantStatus || 'Active',
       department: own ? participant.derpartement : null,
-      role: (own && participant.role?.title) || 'Participant',
-      roleId: own ? participant.roleId : null,
+      role: (own && role?.title) || 'Participant',
+      roleId: own ? role?.id ?? null : null,
       isEnrolled,
       fromOtherTR,
-      trainingRecipientName: own ? participant.training_recipient?.name : null
+      trainingRecipientName: own ? recipient?.name : null
     };
   };
 
@@ -93,7 +96,8 @@ export default createHandler({
             training_recipient: {
               select: {
                 id: true,
-                name: true
+                name: true,
+                sub_organizationId: true
               }
             }
           }

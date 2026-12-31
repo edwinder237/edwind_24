@@ -94,6 +94,22 @@ export function ownsRecord(owner, subOrganizationIds) {
   return Number.isSafeInteger(owner) && Array.isArray(subOrganizationIds) && subOrganizationIds.includes(owner);
 }
 
+/** Filter for a list of links: only those to content of the caller's organization. */
+export function ownContent(subOrganizationIds) {
+  return { sub_organizationId: { in: subOrganizationIds } };
+}
+
+/**
+ * A linked record (a role, a client, a course) as an answer may show it: null when it is another
+ * organization's. The query has to select its sub_organizationId, which is not answered itself;
+ * without it nothing is shown.
+ */
+export function ownOrNull(record, subOrganizationIds) {
+  if (!record || !ownsRecord(record.sub_organizationId, subOrganizationIds)) return null;
+  const { sub_organizationId: owner, ...shown } = record;
+  return shown;
+}
+
 /**
  * A record id taken from a request: a positive whole number, given as a number
  * or as its plain decimal text. Anything else is not an id.

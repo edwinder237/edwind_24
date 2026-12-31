@@ -19,6 +19,7 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
+import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors';
 
 export default createHandler({
   scope: 'org',
@@ -51,6 +52,9 @@ export default createHandler({
       }
     });
 
-    return res.status(200).json(courses);
+    return res.status(200).json(courses.map((course) => ({
+      ...course,
+      course_instructors: withVisitingInstructorsReduced(course.course_instructors, orgContext.subOrganizationIds)
+    })));
   }
 });

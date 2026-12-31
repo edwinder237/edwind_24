@@ -18,6 +18,7 @@ import { Prisma } from "@prisma/client";
 import { createHandler } from '../../../lib/api/createHandler';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { ITEM_MODULE, withOwnModule } from '../../../lib/learning/ownRecords';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 // GET - Fetch checklist progress for a project (both course and curriculum items)
@@ -81,12 +82,7 @@ async function handleGet(req, res) {
                             priority: true,
                             category: true,
                             moduleId: true,
-                            module: {
-                              select: {
-                                id: true,
-                                title: true
-                              }
-                            }
+                            module: ITEM_MODULE
                           }
                         }
                       }
@@ -307,7 +303,7 @@ async function handleGet(req, res) {
           }
 
           checklistItems.push({
-            ...item,
+            ...withOwnModule(item, orgContext.subOrganizationIds),
             courseName: curriculumCourse.course.title,
             curriculumName: projectCurriculum.curriculum.title,
             completed: isCompleted,
@@ -431,7 +427,7 @@ async function handlePost(req, res) {
         include: {
           checklistItem: {
             include: {
-              module: true,
+              module: ITEM_MODULE,
               course: true
             }
           }
@@ -441,7 +437,7 @@ async function handlePost(req, res) {
 
     return res.status(200).json({
       message: 'Checklist progress updated successfully',
-      progress
+      progress: { ...progress, checklistItem: withOwnModule(progress.checklistItem, subOrganizationIds) }
     });
   } catch (error) {
     console.error('Error updating checklist progress:', error);
@@ -491,7 +487,7 @@ async function handlePut(req, res) {
       include: {
         checklistItem: {
           include: {
-            module: true,
+            module: ITEM_MODULE,
             course: true
           }
         }
@@ -500,7 +496,7 @@ async function handlePut(req, res) {
 
     return res.status(200).json({
       message: 'Checklist progress updated successfully',
-      progress
+      progress: { ...progress, checklistItem: withOwnModule(progress.checklistItem, subOrganizationIds) }
     });
   } catch (error) {
     console.error('Error updating checklist progress:', error);
