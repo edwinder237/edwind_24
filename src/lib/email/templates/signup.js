@@ -23,10 +23,13 @@ const page = (title, content) => `
 const paragraphs = (lines) => lines.map((line) => `<p style="margin: 0 0 16px;">${line}</p>`).join('');
 const NOT_YOU = 'If this wasn\'t you, you can ignore this email. Nothing was changed.';
 
-/** @param {string} code - Six digits */
-export function generateSignupCodeEmail(code) {
+/**
+ * @param {string} code - Six digits
+ * @param {'sign-up'|'sign-in'} [where] - On which page it is typed in
+ */
+export function generateSignupCodeEmail(code, where = 'sign-up') {
   const title = 'Confirm your email address';
-  const how = 'Type this code on the sign-up page. It works for 10 minutes.';
+  const how = `Type this code on the ${where} page. It works for 10 minutes.`;
   const keep = 'We never ask for this code by phone or by email. Don\'t give it to anybody.';
   return {
     subject: `${title} for EDBAHN`,

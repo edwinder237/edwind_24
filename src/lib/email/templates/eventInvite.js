@@ -7,7 +7,7 @@
 import { format } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { enUS } from 'date-fns/locale';
-import { SUPPORT_EMAIL } from '../resendClient';
+import { SUPPORT_EMAIL } from '../../constants.js';
 import { escapeHtml, escapeHtmlWithBreaks, safeHttpUrl } from '../safeHtml.js';
 
 /**

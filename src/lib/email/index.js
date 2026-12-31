@@ -11,7 +11,6 @@ export {
   getResendClient,
   isEmailServiceConfigured,
   DEFAULT_FROM_EMAIL,
-  SUPPORT_EMAIL,
   SECURITY_EMAIL,
   ADMIN_EMAIL,
   EMAIL_SENDERS

@@ -1,7 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { appendSetCookie, getVerifiedUserId } from '../../../lib/auth/sessionIdentity.js';
-import { addressIn, isPausedFor, signupStep } from '../../../lib/signup/codeStep.js';
+import { addressIn, isPausedFor, refuseToSend, signupStep } from '../../../lib/signup/codeStep.js';
 import { cleanUpLimits, countOnce } from '../../../lib/signup/signupLimits.js';
 import { sendSignupMail } from '../../../lib/signup/signupMail.js';
 import { answerPaused } from '../../../lib/signup/signupPause.js';
@@ -13,14 +13,6 @@ import { hasRecord } from '../../../lib/users/newUsers.js';
 // What a browser takes for an email address. Nothing else: "Name<sam@example.com>" would be a name of
 // the visitor's own choice in our email, and one more address for the limits.
 const IS_ADDRESS = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i;
-
-const REFUSED = {
-  limit: [429, 'Too many codes were asked for. Please try again in an hour.'],
-  full: [503, 'We can\'t send a code right now. Please try again later.'],
-  wait: [429, 'Too many codes in a short time. Please wait a minute, then ask for a new one.'],
-  refused: [400, 'We can\'t send a code to this email address. Please check it, or use another one.'],
-  unavailable: [503, 'We can\'t send emails right now. Please try again in a few minutes.']
-};
 
 /** Whether this is the address of the person who is signed in: they confirm it before their onboarding */
 async function isTheirOwn(req, email) {
@@ -43,21 +35,15 @@ export default createHandler({
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
 
-    const refuse = (reason) => {
-      const [status, error] = REFUSED[reason];
-      if (['limit', 'full', 'wait'].includes(reason)) res.setHeader('Retry-After', reason === 'wait' ? '60' : '3600');
-      return res.status(status).json({ error });
-    };
-
     // The limits come first, and are the same for every address. Not counted is not sent.
     const { emailId, refused } = await countOnce(prisma, 'send', { email, req });
-    if (refused) return refuse(refused);
+    if (refused) return refuseToSend(res, refused);
 
     const isTaken = await hasRecord(prisma, { email }) && !await isTheirOwn(req, email);
     const code = makeCode();
     const [{ outcome, reason }] = await Promise.all([sendSignupMail(email, isTaken ? null : code), cleanUpLimits(prisma)]);
     if (reason) await finishEmailUsage({ db: prisma, id: emailId, emailsSent: 0, errorCode: reason });
-    if (outcome !== 'sent') return refuse(outcome);
+    if (outcome !== 'sent') return refuseToSend(res, outcome);
 
     // With an account too: a code that nobody was told, so that each one they try is wrong
     appendSetCookie(res, [codeSentCookie({ email, code, emailId })]);

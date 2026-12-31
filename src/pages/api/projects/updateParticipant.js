@@ -11,13 +11,14 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireRecords } from '../../../lib/api/requestFields.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
   const { index, id, value, participants, groups } = req.body;
 
-  const updatedParticipants = participants.map((person) => {
+  const updatedParticipants = requireRecords(participants, 'The list of participants').map((person) => {
     if (person.uuid === id) {
       return { ...person, group: value };
     }

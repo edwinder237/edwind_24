@@ -53,7 +53,7 @@ import useUser from 'hooks/useUser';
 import axios from 'utils/axios';
 import { inviteFirstTeam } from 'utils/firstTeam';
 import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
-import { SUPPORT_EMAIL_EDWIND } from 'lib/constants';
+import { SUPPORT_EMAIL } from 'lib/constants';
 
 const headerlogo = '/assets/images/logos/edwind-color-logo.png';
 
@@ -409,7 +409,8 @@ const OnboardingPage = () => {
         sx={{
           minHeight: '100vh',
           background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
-          py: 4
+          pt: 12,
+          pb: 4
         }}
       >
         <Container maxWidth="md">
@@ -895,7 +896,8 @@ const OnboardingPage = () => {
       sx={{
         minHeight: '100vh',
         background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
-        py: 4
+        pt: 12,
+        pb: 4
       }}
     >
       <Container maxWidth="md">
@@ -985,7 +987,7 @@ const OnboardingPage = () => {
 
         {/* Footer */}
         <Typography variant="body2" color="rgba(255,255,255,0.6)" textAlign="center" sx={{ mt: 4 }}>
-          Need help? Contact us at {SUPPORT_EMAIL_EDWIND}
+          Need help? Contact us at {SUPPORT_EMAIL}
         </Typography>
       </Container>
     </Box>

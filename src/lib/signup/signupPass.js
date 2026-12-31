@@ -14,50 +14,62 @@ export const CODE_SECONDS = 10 * 60;
 /** How long the next step may take once the code was right, in seconds (30 minutes) */
 export const SIGNUP_PASS_SECONDS = 30 * 60;
 
-// Told apart from the other cookies that are encrypted with the same key
-const USE = 'signup';
-
-const cookieName = () => (process.env.NODE_ENV === 'production' ? '__Host-edbahn_signup' : 'edbahn_signup');
-const cookie = (value, maxAge) => serialize(cookieName(), value, {
-  httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/', maxAge,
-});
+/**
+ * An encrypted cookie for one use, which is written in it too: that tells it apart from the others that
+ * are encrypted with the same key.
+ */
+export function passCookie(use) {
+  const name = () => `${process.env.NODE_ENV === 'production' ? '__Host-' : ''}edbahn_${use}`;
+  const cookie = (value, maxAge) => serialize(name(), value, {
+    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/', maxAge,
+  });
+  return {
+    write: (pass, seconds) => cookie(encrypt({ use, ...pass }), seconds),
+    clear: () => cookie('', 0),
+    /** What is in it; null when there is none, or it wasn't made for this */
+    read(req) {
+      const value = parse(req.headers?.cookie || '')[name()];
+      if (!value) return null;
+      try {
+        const pass = decrypt(value);
+        return pass?.use === use ? pass : null;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+const { write, read, clear } = passCookie('signup');
 
 /** Six digits that nobody can predict */
 export const makeCode = () => String(randomInt(1_000_000)).padStart(6, '0');
 
 /** The fingerprint of a code, good only for this address and until this moment */
-const sealOf = (code, { address, until }) => keyedFingerprint('code', `${address}|${until}|${code}`);
+export const sealOf = (code, { address, until }) => keyedFingerprint('code', `${address}|${until}|${code}`);
 
 /** For the browser that asked for a code. `emailId` says with which email it was sent (signupLimits.js) */
 export function codeSentCookie({ email, code, emailId }, now = Date.now()) {
-  const pass = { use: USE, address: hash(toAddress(email)), until: now + CODE_SECONDS * 1000, emailId };
-  return cookie(encrypt({ ...pass, seal: sealOf(code, pass) }), CODE_SECONDS);
+  const pass = { address: hash(toAddress(email)), until: now + CODE_SECONDS * 1000, emailId };
+  return write({ ...pass, seal: sealOf(code, pass) }, CODE_SECONDS);
 }
 
 /**
  * For the browser that gave the right one. `userId` is the account at the sign-in service; `id` is only
  * of this sign-up, so that what it made can be told from anything else (signupRecord.js).
  */
-export function signupPassCookie({ email, userId }, now = Date.now()) {
-  const pass = { use: USE, address: hash(toAddress(email)), until: now + SIGNUP_PASS_SECONDS * 1000, userId, id: randomUUID() };
-  return cookie(encrypt(pass), SIGNUP_PASS_SECONDS);
-}
+export const signupPassCookie = ({ email, userId }, now = Date.now()) => write({
+  address: hash(toAddress(email)), until: now + SIGNUP_PASS_SECONDS * 1000, userId, id: randomUUID(),
+}, SIGNUP_PASS_SECONDS);
 
-export const clearSignupPass = () => cookie('', 0);
+export const clearSignupPass = clear;
 
 /**
  * The pass of this browser for this address; null when there is none, it is for another address, or
  * it is too old.
  */
 export function readSignupPass(req, email, now = Date.now()) {
-  const value = parse(req.headers?.cookie || '')[cookieName()];
-  if (!value) return null;
-  try {
-    const pass = decrypt(value);
-    return pass?.use === USE && pass.address === hash(toAddress(email)) && pass.until > now ? pass : null;
-  } catch {
-    return null;
-  }
+  const pass = read(req);
+  return pass && pass.address === hash(toAddress(email)) && pass.until > now ? pass : null;
 }
 
 /** Whether this is the code that was sent, compared without telling how much of it is right */

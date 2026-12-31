@@ -254,10 +254,17 @@ export function createSchemaDb(tables = {}) {
         return rows.slice(0, args.take ?? rows.length).map((row) => shaped(model, row, args));
       },
       count: async (args = {}) => find(args.where).length,
-      groupBy: async ({ by: [field, ...more], where, _count, ...rest }) => {
-        if (more.length || Object.keys(rest).length || JSON.stringify(_count) !== '{"_all":true}') throw new Error('unsupported groupBy');
+      groupBy: async ({ by, where, _count, ...rest }) => {
+        if (Object.keys(rest).length || JSON.stringify(_count) !== '{"_all":true}') throw new Error('unsupported groupBy');
         const rows = find(where);
-        return [...new Set(rows.map((row) => row[field]))].map((value) => ({ [field]: value, _count: { _all: rows.filter((row) => row[field] === value).length } }));
+        const groups = new Map();
+        for (const row of rows) {
+          const values = by.map((field) => [field, row[field]]);
+          const key = JSON.stringify(values);
+          if (!groups.has(key)) groups.set(key, { ...Object.fromEntries(values), _count: { _all: 0 } });
+          groups.get(key)._count._all += 1;
+        }
+        return [...groups.values()];
       },
       aggregate: async ({ where, ...totals }) => Object.fromEntries(Object.entries(totals).map(([name, fields]) => {
         const rows = find(where);

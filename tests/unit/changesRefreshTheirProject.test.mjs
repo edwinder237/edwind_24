@@ -87,6 +87,7 @@ test('a change refreshes what shows it, in its own project', async (t) => {
     'group into a session': [() => event.addGroupToEvent({ ...one, groupId: 70 }), SESSIONS],
     'course marked not needed': [() => api.markParticipantNotNeeded.initiate({ ...project, courseId: 1, enrolleeId: 70 }), SESSIONS],
     'new session': [() => event.createEvent({ ...project, eventData: { title: 'New' } }), SESSIONS],
+    'session copied': [() => event.duplicateEvent({ ...project, originalEventId: one.eventId, duplicateData: { start: '2027-01-06', end: '2027-01-06' } }), SESSIONS],
     'session edited': [() => event.updateEvent({ ...one, updates: { title: 'New' } }), SESSIONS],
     'session deleted': [() => event.deleteEvent(one), SESSIONS],
     'a screen that saves a session by itself': [() => refreshSessions(7), SESSIONS],

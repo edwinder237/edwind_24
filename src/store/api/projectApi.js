@@ -638,6 +638,18 @@ export const projectApi = createApi({
     }),
     
     /**
+     * Copy a session to another time. The server reads everything else from the session itself.
+     */
+    duplicateEvent: builder.mutation({
+      query: ({ eventId, start, end }) => ({
+        url: 'events/duplicate',
+        method: 'POST',
+        body: { eventId, start, end }
+      }),
+      invalidatesTags: (_, __, { projectId }) => sessions(projectId),
+    }),
+
+    /**
      * Update event
      */
     updateEvent: builder.mutation({

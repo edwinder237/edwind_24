@@ -417,6 +417,7 @@ const ReportFilters = ({
                   type="date"
                   value={filters.endDate}
                   onChange={(e) => handleFilterChange('endDate', e.target.value)}
+                  helperText="Includes the whole end date. Days are in UTC."
                   InputLabelProps={{ shrink: true }}
                   fullWidth
                 />

@@ -99,6 +99,23 @@ export async function verifyEventLinks(db, subOrganizationIds, links) {
 }
 
 /**
+ * The links a stored event has to records of the caller's own sub-organisations. An older event can
+ * name a record of another organization; that link is left out.
+ *
+ * @param {Object} db - Prisma client (or a stand-in with the same calls)
+ * @param {number[]} subOrganizationIds - From the org context
+ * @param {Object} saved - The event as it is stored
+ * @returns {Promise<{ courseId?: number, supportActivityId?: number, roomId?: number }>}
+ */
+export async function ownEventLinks(db, subOrganizationIds, saved) {
+  const own = {};
+  for (const key of Object.keys(LINKS)) {
+    if (saved[key] && (await LINKS[key].find(db, saved[key], subOrganizationIds))) own[key] = saved[key];
+  }
+  return own;
+}
+
+/**
  * Leaves out what is not a change: an older event can name a record of another organization, which is
  * not shown, so a form sends that link back empty. The stored link then stays as it is.
  *
