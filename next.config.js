@@ -57,6 +57,8 @@ const nextConfig = {
     ];
   },
   images: {
+    // Hosts whose pictures /_next/image may fetch and decode. Hosts where anyone can put a file stay
+    // off this list; tests/unit/constants.test.mjs keeps them off
     remotePatterns: [
       {
         protocol: 'https',
@@ -68,15 +70,7 @@ const nextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'i.ibb.co',
-      },
-      {
-        protocol: 'https',
         hostname: 'maps.googleapis.com',
-      },
-      {
-        protocol: 'https',
-        hostname: 'lh3.googleusercontent.com',
       },
       {
         protocol: 'https',

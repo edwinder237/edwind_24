@@ -23,6 +23,7 @@ import { StopOutlined } from '@ant-design/icons';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import { lockedPage } from 'utils/billingGates';
+import { SUPPORT_EMAIL_EDBAHN } from 'lib/constants';
 
 const SubscriptionInactivePage = () => {
   const { user } = useUser();
@@ -185,10 +186,10 @@ const SubscriptionInactivePage = () => {
             <Typography
               variant="body1"
               component="a"
-              href="mailto:support@edbahn.app"
+              href={`mailto:${SUPPORT_EMAIL_EDBAHN}`}
               sx={{ display: 'block', mb: 4, color: '#1976d2', textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
             >
-              support@edbahn.app
+              {SUPPORT_EMAIL_EDBAHN}
             </Typography>
 
             <Button

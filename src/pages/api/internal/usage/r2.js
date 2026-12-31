@@ -11,6 +11,7 @@
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { STORAGE_BUCKET, storageEndpoint } from '../../../../lib/constants.js';
 
 // R2 Pricing (as of 2024)
 // Storage: $0.015 per GB/month
@@ -26,12 +27,12 @@ const R2_PRICING = {
 
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const R2_TOKEN = process.env.R2_TOKEN;
-const BUCKET_NAME = 'edwindblobs';
+const BUCKET_NAME = STORAGE_BUCKET;
 
 // S3-compatible credentials for R2
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
 const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
-const R2_ENDPOINT = `https://${CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+const R2_ENDPOINT = storageEndpoint(CLOUDFLARE_ACCOUNT_ID);
 
 export default createHandler({
   scope: 'platform',

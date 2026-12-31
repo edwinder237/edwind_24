@@ -1,7 +1,8 @@
 import { createId } from '@paralleldrive/cuid2';
 import { logFailure } from './errors/errorLog.js';
+import { storageBucketAddress } from './constants.js';
 
-const PUBLIC_URL_BASE = `https://${process.env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com/edwindblobs`;
+const PUBLIC_URL_BASE = storageBucketAddress(process.env.CLOUDFLARE_ACCOUNT_ID);
 
 /**
  * Simple R2 upload using direct HTTP PUT request
