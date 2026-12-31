@@ -820,6 +820,9 @@ const HIERARCHY_TO_STANDARD_ROLE = {
   6: 'Member'
 };
 
+/** What counts for an organization without a subscription, where one must not have more than the smallest plan */
+export const WITHOUT_SUBSCRIPTION = { planId: PLAN_IDS.ESSENTIAL, status: 'active', plan: PLAN_DEFINITIONS[PLAN_IDS.ESSENTIAL], customLimits: null, customFeatures: null };
+
 /**
  * Get user's primary role from claims
  * Supports both orgContext format (from withOrgScope middleware) and WorkOS claims format.

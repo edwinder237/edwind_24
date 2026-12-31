@@ -1,30 +1,17 @@
 /**
  * GET /api/ai/smartpulse-usage
  *
- * Returns the current user's SmartPulse usage for today.
+ * Returns today's SmartPulse usage of the organization the user works in.
  */
 
-import { WorkOS } from '@workos-inc/node';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { RESOURCES, hasResourceCapacity } from '../../../lib/features/featureAccess';
-import { getOrgIdFromUser } from '../../../lib/usage/usageLogger';
 import { createHandler } from '../../../lib/api/createHandler';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
-    const userId = req.cookies.workos_user_id;
-    if (!userId) {
-      return res.status(401).json({ error: 'Not authenticated' });
-    }
-
-    const organizationId = await getOrgIdFromUser(userId);
-    if (!organizationId) {
-      return res.status(200).json({ smartPulse: null });
-    }
-
+    const { organizationId } = req.orgContext;
     const [subscription, usage] = await Promise.all([
       getOrgSubscription(organizationId),
       getResourceUsage(organizationId)

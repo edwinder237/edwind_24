@@ -47,6 +47,20 @@ test('the same words in the address of any other page, or another value, open no
   }
 });
 
+test('the billing of an organization doesn\'t close the owner console, and only that opens', () => {
+  for (const status of ['canceled', 'suspended', 'active']) {
+    const theirs = { status, requiresCheckout: true, consoleOpen: true };
+    for (const path of ['/internal', '/internal/organizations', '/internal/organizations/[id]']) {
+      assert.deepEqual([endedSubscriptionRedirect(theirs, at(path)), checkoutRedirect(theirs, at(path))], [null, null], path);
+      const others = { ...theirs, consoleOpen: undefined };
+      assert.notDeepEqual([endedSubscriptionRedirect(others, at(path)), checkoutRedirect(others, at(path))], [null, null], `${path}, somebody else`);
+    }
+    for (const path of ['/projects', '/internals', '/organization-settings']) {
+      assert.notDeepEqual([endedSubscriptionRedirect(theirs, at(path)), checkoutRedirect(theirs, at(path))], [null, null], path);
+    }
+  }
+});
+
 test('AuthGuard follows both answers, and only a finished checkout is remembered', () => {
   const guard = readFileSync(fileURLToPath(new URL('../../src/components/AuthGuard.js', import.meta.url)), 'utf8');
   assert.match(guard, /const target = endedSubscriptionRedirect\(user\.subscription, router\);\s+if \(target\) window\.location\.href = target;/);

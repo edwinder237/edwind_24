@@ -184,23 +184,4 @@ export async function getOrgIdFromProject(projectId) {
   }
 }
 
-/**
- * Get organization ID from a WorkOS user ID
- * Uses the user's current sub_organization (their active working context)
- */
-export async function getOrgIdFromUser(workosUserId) {
-  if (!workosUserId) return null;
-
-  try {
-    // Get user's current sub_organization (their active working context)
-    const user = await prisma.user.findFirst({
-      where: { workos_user_id: workosUserId },
-      select: { sub_organization: { select: { organizationId: true } } }
-    });
-    return user?.sub_organization?.organizationId || null;
-  } catch {
-    return null;
-  }
-}
-
-export default { logUsage, getOrgIdFromProject, getOrgIdFromUser, PROVIDERS };
+export default { logUsage, getOrgIdFromProject, PROVIDERS };

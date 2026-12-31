@@ -6,7 +6,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
-import { logUsage, PROVIDERS, getOrgIdFromUser } from '../../../lib/usage/usageLogger';
+import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 
 // Google Maps Dynamic Maps pricing
 const MAPS_LOAD_COST = 0.007; // $7 per 1000 loads = $0.007 per load
@@ -17,8 +17,7 @@ export default createHandler({
     const userId = req.cookies?.workos_user_id;
     const { page } = req.body; // Optional: which page the map was loaded on
 
-    // Get user's organization for usage tracking
-    const organizationId = await getOrgIdFromUser(userId);
+    const { organizationId } = req.orgContext; // the usage is counted for the one they work in
 
     // Log the map load
     logUsage({

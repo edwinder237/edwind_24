@@ -5,7 +5,7 @@
  * GET /api/maps/place-details?placeId=...&sessionToken=...
  */
 
-import { logUsage, PROVIDERS, getOrgIdFromUser } from '../../../lib/usage/usageLogger';
+import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { createHandler } from '../../../lib/api/createHandler';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -16,8 +16,7 @@ export default createHandler({
     const userId = req.cookies?.workos_user_id;
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
 
-    // Get user's organization for usage tracking
-    const organizationId = await getOrgIdFromUser(userId);
+    const { organizationId } = req.orgContext; // the usage is counted for the one they work in
 
     if (!placeId) {
       return res.status(400).json({ error: 'placeId parameter is required' });

@@ -8,7 +8,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { AiError, summarizeSessionNotes } from '../../../lib/ai/gemini';
 import { WorkOS } from '@workos-inc/node';
-import { logUsage, PROVIDERS, getOrgIdFromUser } from '../../../lib/usage/usageLogger';
+import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { enforceResourceLimit, getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { RESOURCES, hasResourceCapacity } from '../../../lib/features/featureAccess';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -32,14 +32,10 @@ export default createHandler({
       return res.status(401).json({ error: 'User not found' });
     }
 
-    // Get user's organization for usage tracking
-    const organizationId = await getOrgIdFromUser(userId);
-
-    // Check SmartPulse daily limit
-    if (organizationId) {
-      const limitCheck = await enforceResourceLimit(organizationId, RESOURCES.SMART_PULSE_PER_DAY);
-      if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-    }
+    // The daily limit and the usage are the ones of the organization they work in
+    const { organizationId } = req.orgContext;
+    const limitCheck = await enforceResourceLimit(organizationId, RESOURCES.SMART_PULSE_PER_DAY);
+    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
     // Extract session notes, attendance data, parking lot items, and AI settings from request body
     const { sessionNotes, attendanceData, parkingLotItems, tone, customTone, language } = req.body;
