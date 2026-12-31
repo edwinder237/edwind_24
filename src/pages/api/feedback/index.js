@@ -15,6 +15,7 @@ import {
 import { oneLine } from '../../../lib/email/safeHtml.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'public',
@@ -71,7 +72,7 @@ export default createHandler({
     });
 
     if (result.error) {
-      console.error('Failed to send feedback email:', result.error);
+      logFailure('Failed to send feedback email:', result.error, req);
       return res.status(500).json({ error: 'Failed to send feedback' });
     }
 

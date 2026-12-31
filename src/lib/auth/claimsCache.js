@@ -18,6 +18,7 @@ import * as cache from './cache';
 import { asRecorded } from './claimsBuilder.js';
 import prisma from '../prisma.js';
 import { getVerifiedUserId } from './sessionIdentity.js';
+import { logFailure } from '../errors/errorLog.js';
 
 // L1: In-memory LRU cache
 class LRUCache {
@@ -194,7 +195,7 @@ async function lookUpClaims(req, workos) {
     return freshClaims;
 
   } catch (error) {
-    console.error('Error in getCachedClaims:', error);
+    logFailure('Error in getCachedClaims:', error);
     return null;
   }
 }
@@ -216,7 +217,7 @@ export async function invalidateClaimsCache(workosUserId) {
     // Clear L2 (Redis)
     await cache.del(cacheKey);
   } catch (error) {
-    console.error('Error invalidating claims cache:', error);
+    logFailure('Error invalidating claims cache:', error);
     throw error;
   }
 }
@@ -237,7 +238,7 @@ export async function invalidateAllClaimsCache() {
 
     return deletedCount;
   } catch (error) {
-    console.error('Error invalidating all claims cache:', error);
+    logFailure('Error invalidating all claims cache:', error);
     throw error;
   }
 }
@@ -271,7 +272,7 @@ export async function warmClaimsCache(req, workos) {
 
     return freshClaims;
   } catch (error) {
-    console.error('Error warming claims cache:', error);
+    logFailure('Error warming claims cache:', error);
     return null;
   }
 }

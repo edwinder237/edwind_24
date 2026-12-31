@@ -5,6 +5,8 @@
  * They contain all the information needed for fast authorization checks.
  */
 
+import { logFailure } from '../errors/errorLog.js';
+
 /**
  * Claims structure stored in Redis
  * @typedef {Object} UserClaims
@@ -143,7 +145,7 @@ export function deserializeClaims(claimsString) {
     const claims = JSON.parse(claimsString);
     return validateClaims(claims) ? claims : null;
   } catch (error) {
-    console.error('Failed to deserialize claims:', error);
+    logFailure('Failed to deserialize claims:', error);
     return null;
   }
 }

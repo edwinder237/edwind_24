@@ -17,6 +17,7 @@ import {
   validateClaims,
   CLAIMS_CONFIG
 } from './claims.js';
+import { logFailure } from '../errors/errorLog.js';
 
 // In-memory cache is always ready - no initialization needed
 
@@ -58,7 +59,7 @@ export async function getUserClaims(workosUserId, workosClient, forceRefresh = f
 
     return freshClaims;
   } catch (error) {
-    console.error('Error getting user claims:', error);
+    logFailure('Error getting user claims:', error);
     throw error;
   }
 }
@@ -86,7 +87,7 @@ export async function cacheClaims(claims) {
 
     await cache.set(cacheKey, serialized, CLAIMS_CONFIG.TTL_SECONDS);
   } catch (error) {
-    console.error('Error caching claims:', error);
+    logFailure('Error caching claims:', error);
     throw error;
   }
 }
@@ -103,7 +104,7 @@ export async function invalidateClaims(workosUserId) {
     const cacheKey = getClaimsKey(workosUserId);
     await cache.del(cacheKey);
   } catch (error) {
-    console.error('Error invalidating claims:', error);
+    logFailure('Error invalidating claims:', error);
     throw error;
   }
 }
@@ -120,7 +121,7 @@ export async function invalidateAllClaims() {
     const deletedCount = await cache.deletePattern(pattern);
     return deletedCount;
   } catch (error) {
-    console.error('Error invalidating all claims:', error);
+    logFailure('Error invalidating all claims:', error);
     throw error;
   }
 }
@@ -171,13 +172,13 @@ export async function getKeptClaims(req, workosClient) {
     if (claims && shouldRefreshClaims(claims)) {
       // Don't await - let it refresh in background
       refreshClaimsIfNeeded(claims, workosClient).catch(err =>
-        console.error('Background claims refresh failed:', err)
+        logFailure('Background claims refresh failed:', err)
       );
     }
 
     return claims;
   } catch (error) {
-    console.error('Error getting claims from request:', error);
+    logFailure('Error getting claims from request:', error);
     return null;
   }
 }
@@ -208,7 +209,7 @@ export async function buildAndCacheClaims(workosUserId, workOSMemberships, asked
 
     return claims;
   } catch (error) {
-    console.error('Error building and caching claims:', error);
+    logFailure('Error building and caching claims:', error);
     throw error;
   }
 }

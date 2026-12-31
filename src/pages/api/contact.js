@@ -42,7 +42,7 @@ const innerHandler = createHandler({
     const result = await sendContactForm(data);
 
     if (result.error) {
-      console.error('[contact] Failed to send the message to the team:', result.error);
+      logFailure('[contact] Failed to send the message to the team:', result.error, req);
       await finishEmailUsage({ db: prisma, id, emailsSent: 0 });
       return res.status(500).json({
         error: 'Failed to send message. Please try again later.'

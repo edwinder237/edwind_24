@@ -12,6 +12,7 @@ import { encrypt, decrypt } from '../crypto/index.js';
 import { getCachedClaims } from '../auth/claimsCache.js';
 import { isOff } from '../organization/organizationState.js';
 import prisma from '../prisma.js';
+import { logFailure } from '../errors/errorLog.js';
 
 const ORG_COOKIE_NAME = 'edwind_current_org';
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
@@ -42,7 +43,7 @@ export async function getCurrentOrganization(req) {
 
     return data.organizationId;
   } catch (error) {
-    console.error('Error reading organization cookie:', error);
+    logFailure('Error reading organization cookie:', error);
     return null;
   }
 }
@@ -120,7 +121,7 @@ export async function setCurrentOrganization(req, res, organizationId, workos) {
     };
 
   } catch (error) {
-    console.error('Error setting organization cookie:', error);
+    logFailure('Error setting organization cookie:', error);
     throw error;
   }
 }
@@ -140,58 +141,52 @@ export async function areAllOff(claims) {
 
 /**
  * Get user's available organizations from claims, without those that are off
- * Returns list with DB IDs for organization switcher
+ * Returns list with DB IDs for organization switcher. A failure is thrown: an empty list says there are none
  *
  * @param {NextApiRequest} req - Request object
  * @param {WorkOS} workos - WorkOS instance
- * @returns {Array<{id: string, workosOrgId: string, title: string, role: string}>}
+ * @returns {Promise<Array<{id: string, workosOrgId: string, title: string, role: string}>>}
  */
 export async function getUserOrganizations(req, workos) {
-  try {
-    // Get user claims
-    const claims = await getCachedClaims(req, workos);
+  // Get user claims
+  const claims = await getCachedClaims(req, workos);
 
-    if (!claims || !claims.organizations || claims.organizations.length === 0) {
-      return [];
-    }
-
-    // Get WorkOS org IDs from claims
-    const workosOrgIds = claims.organizations.map(org => org.workos_org_id);
-
-    // Fetch corresponding DB organizations
-    const organizations = await prisma.organizations.findMany({
-      where: {
-        workos_org_id: {
-          in: workosOrgIds
-        }
-      },
-      select: {
-        id: true,
-        workos_org_id: true,
-        title: true,
-        status: true,
-        deletedAt: true
-      }
-    });
-
-    // Merge with role information from claims
-    return organizations.filter(org => !isOff(org)).map(org => {
-      const claimOrg = claims.organizations.find(
-        co => co.workos_org_id === org.workos_org_id
-      );
-
-      return {
-        id: org.id,
-        workosOrgId: org.workos_org_id,
-        title: org.title,
-        role: claimOrg?.role || 'Member'
-      };
-    });
-
-  } catch (error) {
-    console.error('Error fetching user organizations:', error);
+  if (!claims || !claims.organizations || claims.organizations.length === 0) {
     return [];
   }
+
+  // Get WorkOS org IDs from claims
+  const workosOrgIds = claims.organizations.map(org => org.workos_org_id);
+
+  // Fetch corresponding DB organizations
+  const organizations = await prisma.organizations.findMany({
+    where: {
+      workos_org_id: {
+        in: workosOrgIds
+      }
+    },
+    select: {
+      id: true,
+      workos_org_id: true,
+      title: true,
+      status: true,
+      deletedAt: true
+    }
+  });
+
+  // Merge with role information from claims
+  return organizations.filter(org => !isOff(org)).map(org => {
+    const claimOrg = claims.organizations.find(
+      co => co.workos_org_id === org.workos_org_id
+    );
+
+    return {
+      id: org.id,
+      workosOrgId: org.workos_org_id,
+      title: org.title,
+      role: claimOrg?.role || 'Member'
+    };
+  });
 }
 
 /**
@@ -255,7 +250,7 @@ export async function getOrganizationContext(organizationId) {
     };
 
   } catch (error) {
-    console.error('Error fetching organization context:', error);
+    logFailure('Error fetching organization context:', error);
     return null;
   }
 }

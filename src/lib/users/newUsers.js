@@ -6,11 +6,11 @@ import { randomBytes } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { WorkOS } from '@workos-inc/node';
 import { toAssignableRole } from '../auth/assignableRoles.js';
+import { reasonOf } from '../errors/reasonOf.js';
 import { holdPerson } from '../organization/organizationPeople.js';
 import { findByAddress, inAnyCapitals, isSameAddress, toAddress } from './addresses.js';
 
-/** What a log says of a failure: a status or a code, never the message, which can name a person */
-export const reasonOf = (error) => [error?.status, error?.rawData?.code ?? error?.code ?? error?.cause?.name].filter(Boolean).join(' ') || error?.name || 'unknown';
+export { reasonOf };
 
 const TRIES = 5;
 /**

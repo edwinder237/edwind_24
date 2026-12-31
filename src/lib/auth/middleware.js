@@ -9,6 +9,7 @@ import { WorkOS } from '@workos-inc/node';
 import { getClaimsFromRequest } from './claimsManager';
 import { findOrganizationClaim, hasSubOrgAccess } from './claims';
 import { hasPermission } from './policyMap';
+import { logFailure } from '../errors/errorLog.js';
 
 // Initialize WorkOS
 let workos;
@@ -42,7 +43,7 @@ export async function attachUserClaims(req, res) {
 
     return claims;
   } catch (error) {
-    console.error('Error attaching user claims:', error);
+    logFailure('Error attaching user claims:', error);
     return null;
   }
 }

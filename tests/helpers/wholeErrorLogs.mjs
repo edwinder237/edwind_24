@@ -2,7 +2,7 @@
 // or provider's values:
 // - the whole error, wherever it stands in the call: a bare argument,
 //   `${error}`, 'x' + error, String(error), JSON.stringify(error),
-//   { error }, { ...error }, error.cause, or .catch(console.error)
+//   { error }, { ...error }, error.cause, result.error, or .catch(console.error)
 // - its message or stack (the stack's first line repeats the message), or
 //   a provider's reply (error.response.data, error.rawData...)
 // Calls looked at: console.* and logger.*. Error names: e, err, error,
@@ -12,6 +12,8 @@
 import { readdir, readFile } from 'node:fs/promises';
 
 export const SERVER_FOLDERS = ['src/pages/api', 'src/lib', 'src/services'];
+// Pages whose server part logs
+export const SERVER_PAGES = ['src/pages/callback.js'];
 const ERROR_NAME = /^(e|ex|err|error|exception|[A-Za-z_$][\w$]*(Error|Err|error|err))$/;
 const LOG_CALL = /(?<![\w$])(?:console|logger)\.(?:error|warn|log|info|debug)\s*\(/g;
 const PASSED_LOGGER = /\.catch\(\s*(?:console|logger)\.\w+\s*\)/g;
@@ -101,7 +103,9 @@ function uses(args, names) {
   const reference = /(?<![\w$])(?<![^.]\.)(?<!^\.)([A-Za-z_$][\w$]*)((?:\s*\??\.\s*[A-Za-z_$][\w$]*|\[[^\]]*\])*)/g;
   for (const match of code.matchAll(reference)) {
     const [whole, name, chain] = match;
-    if (!names(name)) continue;
+    // A failure inside an answer: result.error
+    const isInside = !names(name) && /\.\s*error\s*$/.test(chain);
+    if (!names(name) && !isInside) continue;
     const before = code.slice(0, match.index);
     const after = code.slice(match.index + whole.length);
     if (safe.some(([open, close]) => match.index > open && (close < 0 || match.index < close))) continue;
@@ -110,7 +114,7 @@ function uses(args, names) {
     // An object's key, not a value: { error: 'Could not save' }
     if (!chain && /^\s*:/.test(after) && /[{,]\s*$/.test(before)) continue;
     const props = [...chain.matchAll(/[A-Za-z_$][\w$]*/g)].map(([prop]) => prop);
-    if (props.length === 0) {
+    if (isInside || props.length === 0) {
       // A test of the error, not the error logged: error instanceof X, error && ..., error ? a : b
       if (/^\s*(instanceof\b|===|!==|==|!=|&&|\?(?!\.))/.test(after)) continue;
       found.whole = true;
@@ -128,13 +132,13 @@ function uses(args, names) {
 /** Counts per file: { whole: {file: n}, text: {file: n} }. */
 async function scan(root) {
   const counts = { whole: {}, text: {} };
+  const paths = [];
   for (const folder of SERVER_FOLDERS) {
-    let files = [];
-    try { files = await readdir(new URL(`${folder}/`, root), { recursive: true }); } catch { continue; }
-    for (const file of files) {
-      if (!/\.(js|mjs|cjs|ts)$/.test(file)) continue;
-      const path = `${folder}/${file}`;
-      const text = await readFile(new URL(path, root), 'utf8');
+    try { paths.push(...(await readdir(new URL(`${folder}/`, root), { recursive: true })).map((file) => `${folder}/${file}`)); } catch { /* no such folder */ }
+  }
+  for (const path of [...paths, ...SERVER_PAGES]) {
+    if (/\.(js|mjs|cjs|ts)$/.test(path)) {
+      const text = await readFile(new URL(path, root), 'utf8').catch(() => '');
       const caught = new Set(CATCH_NAMES.flatMap((pattern) => [...text.matchAll(pattern)].map(([, name]) => name)));
       const names = (name) => ERROR_NAME.test(name) || caught.has(name);
       let whole = [...text.matchAll(PASSED_LOGGER)].length;

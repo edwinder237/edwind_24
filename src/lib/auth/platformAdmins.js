@@ -12,6 +12,7 @@
  */
 
 import { getVerifiedUserId } from './sessionIdentity.js';
+import { logFailure } from '../errors/errorLog.js';
 
 /** Name of the host setting that holds the list. */
 export const PLATFORM_ADMIN_LIST_ENV = 'PLATFORM_ADMIN_USER_IDS';
@@ -133,7 +134,7 @@ export function createPlatformScope({ findAccount, env = process.env }) {
       try {
         account = await findAccount(userId);
       } catch (error) {
-        console.error('[platform] Account lookup failed:', error && error.message);
+        logFailure('[platform] Account lookup failed:', error, req);
         return res.status(503).json({ error: 'Service temporarily unavailable', code: 'SERVICE_UNAVAILABLE' });
       }
 

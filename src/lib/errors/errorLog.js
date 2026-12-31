@@ -12,11 +12,9 @@
  * Every fact goes through a pattern with a maximum length, or is left out:
  * a code, a status text or a name can be made from input. Logging never
  * throws: if the facts can't be read, one fixed line is logged.
- *
- * Server only: it builds on reasonOf, which lives with the sign-in code.
  */
 
-import { reasonOf } from '../users/newUsers.js';
+import { reasonOf } from './reasonOf.js';
 
 const NAME = /^[A-Za-z_][\w.]{0,79}$/;
 const KIND = /^[A-Za-z_$][\w$]{0,79}$/;
