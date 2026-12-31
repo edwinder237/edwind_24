@@ -10,7 +10,7 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
-import { cancelSubscription as cancelStripeSubscription } from '../../../../../lib/stripe/stripeService';
+import { organizationSync } from '../../../../../lib/stripe/webhookHandlers.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
@@ -56,11 +56,7 @@ export default createHandler({
     // Fetch the org
     const org = await prisma.organizations.findUnique({
       where: { id: orgId },
-      include: {
-        subscription: {
-          select: { id: true, stripeSubscriptionId: true, status: true }
-        }
-      }
+      select: { title: true, info: true }
     });
 
     if (!org) {
@@ -103,40 +99,7 @@ export default createHandler({
         }
       }
 
-      // 4. Cancel Stripe subscription immediately
-      let subscriptionCanceled = false;
-      if (org.subscription?.stripeSubscriptionId && org.subscription.status !== 'canceled') {
-        try {
-          await cancelStripeSubscription({
-            stripeSubscriptionId: org.subscription.stripeSubscriptionId,
-            immediately: true
-          });
-
-          await prisma.subscriptions.update({
-            where: { organizationId: orgId },
-            data: {
-              status: 'canceled',
-              canceledAt: new Date(),
-              history: {
-                create: {
-                  eventType: 'canceled',
-                  fromStatus: org.subscription.status,
-                  toStatus: 'canceled',
-                  reason: 'Organization deactivated by platform owner',
-                  changedBy: userId,
-                  changedByRole: 'owner'
-                }
-              }
-            }
-          });
-
-          subscriptionCanceled = true;
-        } catch (stripeError) {
-          logFailure('⚠️ Failed to cancel Stripe subscription:', stripeError, req);
-        }
-      }
-
-      // 5. Update org status + metadata
+      // 4. Close the organization. From here on no subscription is attached to it
       await prisma.organizations.update({
         where: { id: orgId },
         data: {
@@ -150,6 +113,16 @@ export default createHandler({
         }
       });
 
+      // 5. End its subscription at Stripe
+      let subscriptionCanceled = false;
+      let warning;
+      try {
+        subscriptionCanceled = (await organizationSync.endForDeactivation(orgId, { changedBy: userId, changedByRole: 'owner' })).canceled;
+      } catch (error) {
+        logFailure('⚠️ Ending the subscription of a deactivated organization failed:', error, req);
+        warning = 'Its subscription could not be ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.';
+      }
+
       // 6. Invalidate subscription cache
       invalidateSubscriptionCache(orgId);
 
@@ -157,7 +130,8 @@ export default createHandler({
         success: true,
         message: `Organization "${org.title}" deactivated`,
         affectedUsers: activeUsers.length,
-        subscriptionCanceled
+        subscriptionCanceled,
+        ...(warning && { warning })
       });
     }
 

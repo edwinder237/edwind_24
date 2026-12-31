@@ -11,6 +11,10 @@
  * "Sync from Stripe", the return from a checkout and the check on page load use
  * the same step (see organizationSync.js), so they follow the same rules.
  *
+ * While the platform owner has an organization deactivated, no subscription is
+ * attached to it. A payment that arrives all the same is logged as an error and
+ * noted in the organization's subscription history.
+ *
  * This module has no direct dependency on the database or on Stripe: both are
  * passed in, which is what lets the tests run without a network.
  */
@@ -52,6 +56,12 @@ export async function retryWhenOvertaken(run) {
     }
   }
 }
+
+const HOLDS_ANOTHER = 'row_holds_another_subscription';
+/** An organization the platform owner has not deactivated, and that is not deleted */
+const openOrganization = id => ({ id, deletedAt: null, OR: [{ status: null }, { status: { not: 'inactive' } }] });
+/** The caller's type when the platform owner deactivates an organization */
+export const DEACTIVATION = 'organization_deactivated';
 
 const SUBSCRIPTION_EVENTS = [
   'customer.subscription.created',
@@ -141,7 +151,10 @@ function historyFor(row, next, eventType) {
   let type = 'synced';
   let reason = 'Subscription updated from Stripe';
 
-  if (toStatus === 'canceled' && statusChanged) {
+  if (eventType === DEACTIVATION) {
+    type = 'canceled';
+    reason = 'Organization deactivated by platform owner';
+  } else if (toStatus === 'canceled' && statusChanged) {
     type = 'canceled';
     reason = 'Subscription canceled';
   } else if (attached && eventType === 'checkout.session.completed') {
@@ -167,7 +180,9 @@ function historyFor(row, next, eventType) {
     toPlanId: next.planId ?? row.planId ?? null,
     fromStatus: row.status ?? null,
     toStatus,
-    reason
+    reason,
+    // The id is gone from the row, so it is kept here
+    ...(detached && { metadata: { previousSubscriptionId: row.stripeSubscriptionId } })
   };
 }
 
@@ -178,9 +193,10 @@ function historyFor(row, next, eventType) {
  * @param {(priceId: string) => Promise<Object|null>} deps.getPlanFromPriceId
  * @param {(organizationId: string) => void} [deps.onOrganizationChanged] - Called after a committed change
  * @param {() => Date} [deps.now]
- * @returns {{ processEvent: Function, syncSubscription: Function, createRow: Function, takeOver: Function }}
+ * @param {{ error: Function }} [deps.log]
+ * @returns {{ processEvent: Function, syncSubscription: Function, createRow: Function, takeOver: Function, forgetUnknown: Function }}
  */
-export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPriceId, onOrganizationChanged, now }) {
+export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPriceId, onOrganizationChanged, now, log = console }) {
   const clock = now || (() => new Date());
 
   async function currentSubscription(subscriptionId) {
@@ -198,14 +214,47 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
    * A subscription only ever changes the row that holds it. An organization
    * named in metadata is used only to attach a live subscription to a row
    * that holds none and belongs to the same Stripe customer.
+   * HOLDS_ANOTHER is the answer only when nothing else stands in the way.
    */
   function attachRefusal(row, subscription) {
     if (!row) return 'no_matching_row';
     if (row.stripeSubscriptionId === subscription.id) return null; // attached since we looked
-    if (row.stripeSubscriptionId) return 'row_holds_another_subscription';
     if (!row.stripeCustomerId || row.stripeCustomerId !== stripeId(subscription.customer)) return 'customer_mismatch';
     if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) return 'subscription_not_live';
-    return null;
+    return row.stripeSubscriptionId ? HOLDS_ANOTHER : null;
+  }
+
+  const isClosed = async organizationId => !(await db.organizations.findFirst({ where: openOrganization(organizationId), select: { id: true } }));
+
+  /**
+   * In the transaction that attaches a subscription: a deactivation at the same
+   * moment waits for it, and then finds and ends what was attached. When the
+   * deactivation was first, nothing is attached.
+   */
+  async function holdOpen(tx, organizationId) {
+    const held = await tx.organizations.updateMany({ where: openOrganization(organizationId), data: { id: organizationId } });
+    if (held.count !== 1) throw new RetryableWebhookError('row_changed_meanwhile');
+  }
+
+  /** Stripe charges for an organization that stays closed: somebody has to look at it. */
+  async function refusePayment(event, row, organizationId, subscriptionId) {
+    log.error('[BILLING] live subscription at Stripe for a deactivated organization, not attached', { organizationId, subscriptionId });
+    if (row) {
+      const eventType = 'paid_while_deactivated';
+      const earlier = await db.subscription_history.findMany({ where: { subscriptionId: row.id, eventType } });
+      if (!earlier.some(entry => entry.metadata?.stripeSubscriptionId === subscriptionId)) {
+        await writeChange(row, {}, {
+          eventType,
+          fromPlanId: row.planId ?? null,
+          toPlanId: row.planId ?? null,
+          fromStatus: row.status ?? null,
+          toStatus: row.status,
+          reason: 'Live subscription at Stripe, not attached: the organization is deactivated',
+          metadata: { stripeSubscriptionId: subscriptionId }
+        }, event);
+      }
+    }
+    return ignored(DEACTIVATION);
   }
 
   // Who and what a history entry names: the webhook's event, or the person or step that asked
@@ -226,6 +275,7 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     if (changedFields.length === 0) data.updatedAt = clock();
 
     await db.$transaction(async tx => {
+      if (data.stripeSubscriptionId) await holdOpen(tx, row.organizationId);
       // Only write if the row is still the one that was read
       const result = await tx.subscriptions.updateMany({
         where: { id: row.id, updatedAt: row.updatedAt },
@@ -269,7 +319,17 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     const organizationId = subscription.metadata?.organizationId || organizationIdFallback;
     const row = organizationId ? await db.subscriptions.findUnique({ where: { organizationId } }) : null;
     const refusal = attachRefusal(row, subscription);
+    if (refusal === HOLDS_ANOTHER) {
+      // One that ended makes room, and only Stripe says whether it did
+      const earlier = await syncSubscription(event, row.stripeSubscriptionId, null);
+      // Not finding it is not an end: nothing is cleared, and Stripe sends the event again
+      if (earlier.reason === 'subscription_not_found_in_stripe') throw new RetryableWebhookError('held_subscription_unknown');
+      const rowNow = await db.subscriptions.findUnique({ where: { organizationId } });
+      if (rowNow?.stripeSubscriptionId && rowNow.stripeSubscriptionId !== subscriptionId) return ignored(refusal);
+      return syncSubscription(event, subscriptionId, organizationIdFallback);
+    }
     if (refusal) return ignored(refusal);
+    if (await isClosed(organizationId)) return refusePayment(event, row, organizationId, subscriptionId);
 
     // Only Stripe's answer told us which row, so that answer is older than the row: ask again
     const latest = await currentSubscription(subscriptionId);
@@ -338,6 +398,8 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     if (!namesOrganization(subscription.metadata, organizationId)) return ignored('names_another_organization');
     if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) return ignored('subscription_not_live');
 
+    if (await isClosed(organizationId)) return refusePayment(event, null, organizationId, subscriptionId);
+
     const { priceId } = subscriptionPrice(subscription);
     const plan = priceId ? await getPlanFromPriceId(priceId) : null;
     if (!plan) return ignored('unknown_price');
@@ -346,6 +408,7 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     if (!data.currentPeriodStart || !data.currentPeriodEnd) return ignored('period_missing');
 
     await db.$transaction(async tx => {
+      await holdOpen(tx, organizationId);
       const row = await tx.subscriptions.create({
         data: { organizationId, stripeCustomerId: stripeId(subscription.customer), ...data }
       });
@@ -381,8 +444,26 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
       db.subscriptions.findFirst({ where: { stripeCustomerId } })
     ]);
     if (holders.some(holder => holder && holder.id !== row.id)) return ignored('held_by_another_organization');
+    if (await isClosed(row.organizationId)) return refusePayment(event, row, row.organizationId, subscriptionId);
 
     return bringInLine(event, row, subscription, { stripeCustomerId });
+  }
+
+  /**
+   * Clears a stored subscription that Stripe just said it does not know, and
+   * keeps the status. Not finding it is not an end: the id may be from another
+   * Stripe account, so no webhook ever does this.
+   */
+  async function forgetUnknown(event, row) {
+    await writeChange(row, { stripeSubscriptionId: null, stripePriceId: null }, {
+      eventType: 'synced',
+      fromPlanId: row.planId ?? null,
+      toPlanId: row.planId ?? null,
+      fromStatus: row.status ?? null,
+      toStatus: row.status,
+      reason: 'Stripe subscription not found — stale Stripe ID cleared, new checkout required',
+      metadata: { previousSubscriptionId: row.stripeSubscriptionId }
+    }, event);
   }
 
   async function processOnce(event) {
@@ -413,5 +494,5 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
   /** Overtaken more than twice, it fails, and Stripe sends the event again. */
   const processEvent = event => retryWhenOvertaken(() => processOnce(event));
 
-  return { processEvent, syncSubscription, createRow, takeOver };
+  return { processEvent, syncSubscription, createRow, takeOver, forgetUnknown };
 }

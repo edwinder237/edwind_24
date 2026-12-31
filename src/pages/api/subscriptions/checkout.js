@@ -22,7 +22,8 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
-import { createCheckoutSession, getPriceIdForPlan, getStripe } from '../../../lib/stripe/stripeService.js';
+import { checkoutUnavailable, createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
+import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
 import prisma from '../../../lib/prisma.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -55,49 +56,24 @@ export default createHandler({
     throw new ValidationError(`No Stripe price configured for plan: ${planId} (${interval}). Please contact support.`);
   }
 
-  // Check if organization already has an active Stripe subscription
-  const currentSubscription = await prisma.subscriptions.findUnique({
-    where: { organizationId: orgContext.organizationId },
-    select: { id: true, stripeSubscriptionId: true, status: true, planId: true }
-  });
+  // A stored subscription that ended makes room; one that is still running is changed in the billing portal
+  const { organizationId, userId } = orgContext;
+  let room;
+  try {
+    room = await organizationSync.makeRoomForCheckout(organizationId, { type: 'checkout', changedBy: userId, changedByRole: 'admin' });
+  } catch (error) {
+    logFailure('Checking the stored subscription before a checkout failed:', error, req);
+    throw checkoutUnavailable();
+  }
 
-  if (currentSubscription?.stripeSubscriptionId && currentSubscription.status === 'active') {
-    // Verify the actual Stripe subscription status — DB may say "active" (e.g. after
-    // L0 admin reactivation) while the Stripe subscription is actually canceled.
-    const stripe = getStripe();
-    let stripeSubActive = true;
-    try {
-      const stripeSub = await stripe.subscriptions.retrieve(currentSubscription.stripeSubscriptionId);
-      if (stripeSub.status === 'canceled' || stripeSub.status === 'incomplete_expired') {
-        stripeSubActive = false;
-        // Clear the stale Stripe subscription ID so future flows are clean
-        await prisma.subscriptions.update({
-          where: { id: currentSubscription.id },
-          data: { stripeSubscriptionId: null }
-        });
-      }
-    } catch (err) {
-      // If Stripe can't find the subscription, it's gone — allow new checkout
-      if (err.code === 'resource_missing') {
-        stripeSubActive = false;
-        await prisma.subscriptions.update({
-          where: { id: currentSubscription.id },
-          data: { stripeSubscriptionId: null }
-        });
-      } else {
-        logFailure('Error verifying Stripe subscription:', err, req);
-      }
-    }
-
-    if (stripeSubActive) {
-      // Truly active in Stripe — redirect to billing portal instead
-      return res.status(400).json({
-        error: 'Already subscribed',
-        message: 'Your organization already has an active subscription. Use the billing portal to make changes.',
-        currentPlan: currentSubscription.planId,
-        action: 'use_billing_portal'
-      });
-    }
+  if (!room) {
+    const held = await prisma.subscriptions.findUnique({ where: { organizationId }, select: { planId: true } });
+    return res.status(400).json({
+      error: 'Already subscribed',
+      message: 'Your organization already has a subscription. Use the billing portal to make changes.',
+      currentPlan: held?.planId,
+      action: 'use_billing_portal'
+    });
   }
 
   // Build URLs — success goes through verify endpoint to sync Stripe data before landing
@@ -107,7 +83,7 @@ export default createHandler({
 
     // Create checkout session
     const session = await createCheckoutSession({
-      organizationId: orgContext.organizationId,
+      organizationId,
       priceId,
       successUrl,
       cancelUrl,
