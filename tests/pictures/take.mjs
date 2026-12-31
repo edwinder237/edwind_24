@@ -99,8 +99,9 @@ async function takeMode(browser, cookies, mode, size) {
   const wide = size === 'wide';
   const folder = path.join(HERE, 'out', label, `${mode}-${size}`);
   mkdirSync(folder, { recursive: true });
+  const viewport = wide ? { width: 1440, height: 1000 } : { width: 390, height: 844 };
   const context = await browser.newContext({
-    viewport: wide ? { width: 1440, height: 1000 } : { width: 390, height: 844 }, hasTouch: !wide, isMobile: !wide, timezoneId: 'America/Toronto', locale: 'en-CA', reducedMotion: 'reduce'
+    viewport, hasTouch: !wide, isMobile: !wide, timezoneId: 'America/Toronto', locale: 'en-CA', reducedMotion: 'reduce'
   });
   await context.addInitScript(fixClock, START);
   await context.addInitScript((settings) => {
@@ -137,18 +138,21 @@ async function takeMode(browser, cookies, mode, size) {
     await context.clearCookies();
     if (!signedOut) await context.addCookies(cookies);
     try {
-      if (url) {
-        await openPage();
-        await page.goto(base + url);
-        await settle(3500);
-      }
+      await openPage();
+      await page.goto(base + url);
+      await settle(3500);
       if (steps) {
         await steps(page);
         await settle(2500);
       }
       await page.mouse.move(0, 0);
       await untilStill(page);
-      await page.screenshot({ path: path.join(folder, `${name}.png`), fullPage: true, animations: 'disabled', caret: 'hide' });
+      // The whole page, in a window made as tall as the page. With Playwright's own whole-page picture the app
+      // sometimes rebuilt part of the screen at that moment, and an open menu was gone.
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ ...viewport, height: Math.max(height, viewport.height) });
+      await untilStill(page);
+      await page.screenshot({ path: path.join(folder, `${name}.png`), animations: 'disabled', caret: 'hide' });
       writeFileSync(path.join(folder, `${name}.json`), JSON.stringify(await page.evaluate(readElements)));
     } catch (error) {
       note('no picture', String(error).split('\n').slice(0, 3).join(' '));
