@@ -14,6 +14,7 @@ const load = require('../helpers/appModules.cjs');
 // ---- the network: made-up projects 2 and 7. `hold(7)` keeps the answers about 7 waiting until released
 const asked = [];
 const held = new Map();
+const failing = new Map(); // the name of a request → the status it is answered with
 const answers = (id) => ({
   fetchProjectSettings: { success: true, data: { project: { id, title: `Project ${id}` }, settings: {}, projectInstructors: [{ id: id * 10 }], projectCurriculums: [{ curriculumId: id * 100 }] } },
   fetchProjectAgenda: { success: true, data: { projectInfo: { id }, groups: [{ id: id * 10, groupName: `Group of ${id}` }], events: [{ id: id * 10, title: `Event of ${id}` }], instructors: [{ id: id * 10 }] } },
@@ -29,6 +30,7 @@ globalThis.fetch = async (request) => {
   const { projectId } = request.method === 'POST' ? await request.json() : { projectId: Number(new URL(request.url).searchParams.get('projectId')) };
   asked.push(`${name} ${projectId}`);
   if (held.has(projectId)) await held.get(projectId).promise;
+  if (failing.has(name)) return Response.json({ error: 'made up' }, { status: failing.get(name) });
   return Response.json(answers(projectId)[name] ?? { success: true, data: { projectId } });
 };
 const hold = (id) => { held.set(id, Promise.withResolvers()); };
@@ -141,22 +143,46 @@ test('the project page keeps to its own project', async (t) => {
     await leave(); drawn.length = 0;
   });
 
-  await t.test('a saved answer is shown at once, and the settings are checked', async () => {
+  await t.test('saved answers are shown at once, and the settings and the agenda are checked', async () => {
     asked.length = 0;
-    await open(2); check(2); await leave();
-    assert.deepEqual(asked, ['fetchProjectSettings 2']);
+    await open(2); check(2); await leave(); drawn.length = 0;
+    assert.deepEqual(asked.sort(), ['fetchProjectAgenda 2', 'fetchProjectSettings 2']);
+  });
+
+  await t.test('a check that fails leaves the page with its saved answer, unless the server refuses it', async () => {
+    const closes = async (name, tag, status) => {
+      await open(2); check(2);
+      failing.set(name, status);
+      await act(async () => { store.dispatch(projectApi.util.invalidateTags([{ type: tag, id: 2 }])); }); await wait();
+      failing.clear();
+      const closed = drawn.includes('closed');
+      await leave(); drawn.length = 0;
+      await act(async () => { store.dispatch(projectApi.util.resetApiState()); });
+      return closed;
+    };
+    for (const [name, tag] of [['fetchProjectSettings', 'Project'], ['fetchProjectAgenda', 'ProjectAgenda'], ['fetchParticipantsDetails', 'ProjectParticipants']]) {
+      asked.length = 0;
+      assert.equal(await closes(name, tag, 500), false, name);
+      assert.equal(asked.filter((one) => one === `${name} 2`).length, 2, `${name} was not asked again`);
+      assert.equal(await closes(name, tag, 403), true, `${name}, refused`);
+      // With no saved answer there is nothing to show
+      failing.set(name, 500); await open(2); failing.clear();
+      assert.deepEqual(drawn, [], `${name}, the first time`);
+      await leave(); await act(async () => { store.dispatch(projectApi.util.resetApiState()); });
+    }
   });
 
   // Saved answers are kept for ten minutes; without this the test would wait for that
   store.dispatch(projectApi.util.resetApiState());
 });
 
-test('nothing on the project page takes the project\'s number from a store', () => {
+// As text ("7") and as a number (7) the same project is asked for twice, and is saved twice
+test('everything on the project page takes the project\'s number from useProjectId', () => {
   const root = new URL('../../src/', import.meta.url);
   const files = readdirSync(new URL('sections/apps/project-manager/Poject-page/', root), { recursive: true }).filter((file) => file.endsWith('.js')).map((file) => `sections/apps/project-manager/Poject-page/${file}`);
   assert.ok(files.length > 100);
   for (const file of [...files, 'components/ToolAccessManager.js']) {
     const code = readFileSync(new URL(file, root), 'utf8');
-    assert.equal(/(projectSettings|projectAgenda)\?*\.projectId\b|\bcurrentProjectId\b|\bprojectInfo\?*\.id\b/.exec(code)?.[0], undefined, file);
+    assert.equal(/(projectSettings|projectAgenda)\?*\.projectId\b|\bcurrentProjectId\b|\bprojectInfo\?*\.id\b|\bquery\?*\.id\b/.exec(code)?.[0], undefined, file);
   }
 });

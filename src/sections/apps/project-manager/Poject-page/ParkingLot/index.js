@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/router';
+import useProjectId from 'hooks/useProjectId';
 import {
   Box,
   Typography,
@@ -43,9 +43,8 @@ import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 
 const ParkingLot = () => {
-  const router = useRouter();
   const dispatch = useDispatch();
-  const projectId = router.query.id;
+  const projectId = useProjectId();
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);

@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import PropTypes from 'prop-types';
 import dynamic from "next/dynamic";
-import { useRouter } from 'next/router';
+import useProjectId from 'hooks/useProjectId';
 import {
   Box,
   Tabs,
@@ -90,12 +90,10 @@ const ProjectTabs = ({
 }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
-  const router = useRouter();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
   // Get participants from normalized store
   const participants = useSelector(selectAllParticipants);
-  // Get projectId from URL as single source of truth
-  const projectId = router.query.id;
+  const projectId = useProjectId();
   
   // RTK Query automatically fetches and normalizes data when projectId changes
   // The normalized participants are available via selectAllParticipants
@@ -342,7 +340,7 @@ const ProjectTabs = ({
         </TabPanel>
         <TabPanel value={tabValue} index={2} isMobile={matchDownSM}>
           <ProjectChecklist
-            projectId={projectId ? parseInt(projectId) : null}
+            projectId={projectId}
             styles={styles}
           />
         </TabPanel>

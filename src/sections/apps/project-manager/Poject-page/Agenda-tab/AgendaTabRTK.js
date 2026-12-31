@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/router';
+import useProjectId from 'hooks/useProjectId';
 import { Box, Grid, ToggleButton, ToggleButtonGroup, Stack, useTheme, alpha, Button, Dialog, Typography, useMediaQuery, Tooltip } from '@mui/material';
 import { useSelector } from 'react-redux';
 import {
@@ -53,11 +53,9 @@ const MemoizedFullCalendarWeekView = React.memo(FullCalendarWeekView);
  */
 const AgendaTabRTK = React.memo(() => {
   const theme = useTheme();
-  const router = useRouter();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
 
-  // Get projectId from URL as single source of truth
-  const projectId = router.query.id;
+  const projectId = useProjectId();
 
   // Get project data from derived selectors (computed from Redux store)
   const dashboardData = useSelector(derivedSelectors.dashboard.selectCompleteDashboard);
@@ -87,7 +85,7 @@ const AgendaTabRTK = React.memo(() => {
   // Create a mock project object for backward compatibility with child components
   // Include project_instructors so events can fall back to project instructor when no event-specific instructor
   const project = dashboardData?.projectInfo ? {
-    id: Number(projectId),
+    id: projectId,
     title: dashboardData.projectInfo.title,
     summary: dashboardData.projectInfo.summary,
     projectStatus: dashboardData.projectInfo.projectStatus,
