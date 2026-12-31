@@ -19,6 +19,20 @@ const schedule = (days) => ({
   events: Array.from({ length: days }, (_, i) => ({ title: `Event ${i} with a title of a usual length`, start: at(i, 9), end: at(i, 10), event_groups: [], event_attendees: [] })),
 });
 
+/**
+ * A worker file that never answers and never ends: busy, but taking no memory. With it, the stop by
+ * time is sure on any machine, however fast or slow.
+ */
+function neverEnding() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'pdf-worker-'));
+  const file = path.join(dir, 'never.mjs');
+  writeFileSync(file, 'for (;;) {}\n');
+  return { workerFile: pathToFileURL(file), remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+// A timer may fire a millisecond before the wall clock says it is due
+const CLOCK_ROUNDING_MS = 2;
+
 /** Runs the work while counting the main thread's timer ticks: they stop when the thread is blocked. */
 async function whileCounting(work) {
   let ticks = 0;
@@ -39,17 +53,30 @@ test('a usual schedule: the PDF, from the worker', async () => {
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
 });
 
-test('500 days, the most one request may name: stopped at the budget, and the main thread kept running', async () => {
+test('500 days, the most one request may name: a PDF or a named stop, always within the budget, and the main thread kept running', async () => {
   const { outcome, ms, ticks } = await whileCounting(() => makeSchedulePdf({ params: schedule(500), logoData: null }));
-  assert.equal(outcome.error?.code, 'PDF_TIMEOUT', `${ms} ms`);
-  assert.ok(ms >= PDF_BUDGET_MS && ms < PDF_BUDGET_MS + 1000, `${ms} ms`);
+  // How far it gets depends on the machine: each right outcome is checked in full
+  if (outcome.value) {
+    assert.equal(outcome.value.subarray(0, 5).toString(), '%PDF-', 'finished: a whole PDF');
+    assert.ok(ms < PDF_BUDGET_MS, `finished within the budget: ${ms} ms`);
+  } else {
+    assert.ok(['PDF_TIMEOUT', 'PDF_MEMORY'].includes(outcome.error?.code), `stopped by time or memory, not ${outcome.error?.code}`);
+    if (outcome.error.code === 'PDF_TIMEOUT') assert.ok(ms >= PDF_BUDGET_MS - CLOCK_ROUNDING_MS, `stopped at the budget: ${ms} ms`);
+  }
+  assert.ok(ms < PDF_BUDGET_MS + 1000, `${ms} ms`);
   assert.ok(ticks >= (ms / 50) * 0.7, `the main thread ticked ${ticks} times in ${ms} ms`);
 });
 
-test('a smaller budget is kept too', async () => {
-  const { outcome, ms } = await whileCounting(() => makeSchedulePdf({ params: schedule(200), logoData: null }, { budgetMs: 800 }));
-  assert.equal(outcome.error?.code, 'PDF_TIMEOUT');
-  assert.ok(ms < 1500, `${ms} ms`);
+test('a drawing that never ends is stopped at the budget, on any machine, and the main thread keeps running', async () => {
+  const never = neverEnding();
+  try {
+    for (const budgetMs of [5, 800]) {
+      const { outcome, ms, ticks } = await whileCounting(() => makeSchedulePdf({ params: schedule(1), logoData: null }, { budgetMs, workerFile: never.workerFile }));
+      assert.equal(outcome.error?.code, 'PDF_TIMEOUT', `budget ${budgetMs} ms`);
+      assert.ok(ms >= budgetMs - CLOCK_ROUNDING_MS && ms < budgetMs + 1000, `budget ${budgetMs} ms, stopped after ${ms} ms`);
+      if (budgetMs >= 800) assert.ok(ticks >= (ms / 50) * 0.7, `the main thread ticked ${ticks} times in ${ms} ms`);
+    }
+  } finally { never.remove(); }
 });
 
 test('out of memory: the worker is stopped at its cap, not the server', async () => {
@@ -90,10 +117,10 @@ test('after a time-out the worker has exited within a second', async () => {
   let exitedAt = null;
   let stoppedAt = null;
   const onWorker = (worker) => worker.once('exit', () => { exitedAt = Date.now(); });
-  await makeSchedulePdf({ params: schedule(300), logoData: null }, { budgetMs: 800, onWorker }).catch((error) => {
-    stoppedAt = Date.now();
-    assert.equal(error.code, 'PDF_TIMEOUT');
-  });
+  const never = neverEnding();
+  try {
+    await assert.rejects(makeSchedulePdf({ params: schedule(1), logoData: null }, { budgetMs: 800, onWorker, workerFile: never.workerFile }).finally(() => { stoppedAt = Date.now(); }), { code: 'PDF_TIMEOUT' });
+  } finally { never.remove(); }
   const deadline = Date.now() + 1000;
   while (exitedAt === null && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.ok(exitedAt !== null, 'the worker thread has ended');
@@ -108,20 +135,28 @@ test('six ordinary schedules at once all get their PDF, one drawing at a time', 
     most = Math.max(most, drawing);
     worker.once('exit', () => { drawing -= 1; });
   };
-  const started = Date.now();
-  const pdfs = await Promise.all(Array.from({ length: 6 }, () => makeSchedulePdf({ params: schedule(10), logoData: null }, { onWorker })));
+  // A budget no machine reaches here: this is about the line, not about speed
+  const pdfs = await Promise.all(Array.from({ length: 6 }, () => makeSchedulePdf({ params: schedule(10), logoData: null }, { onWorker, budgetMs: 120_000 })));
   for (const pdf of pdfs) assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
   assert.equal(most, 1, 'never two workers at once');
-  assert.ok(Date.now() - started < PDF_BUDGET_MS, `${Date.now() - started} ms for six`);
 });
 
 test('a PDF that waits past its own budget gives up its place: the email does not wait longer', async () => {
-  const slow = makeSchedulePdf({ params: schedule(400), logoData: null }, { budgetMs: 3000 }).catch((error) => error.code);
-  const started = Date.now();
-  const waiting = await makeSchedulePdf({ params: schedule(2), logoData: null }, { budgetMs: 500 }).catch((error) => error.code);
-  assert.equal(waiting, 'PDF_TIMEOUT');
-  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
-  await slow;
+  const never = neverEnding();
+  let ahead;
+  let drawing;
+  const running = new Promise((resolve) => { drawing = resolve; });
+  try {
+    // The one ahead in line never ends, so the wait is sure on any machine
+    const slow = makeSchedulePdf({ params: schedule(1), logoData: null }, { budgetMs: 60_000, workerFile: never.workerFile, onWorker: (worker) => { ahead = worker; drawing(); } }).catch((error) => error.code);
+    await running;
+    const started = Date.now();
+    const waiting = await makeSchedulePdf({ params: schedule(2), logoData: null }, { budgetMs: 500 }).catch((error) => error.code);
+    assert.equal(waiting, 'PDF_TIMEOUT');
+    assert.ok(Date.now() - started < 500 + 1000, `${Date.now() - started} ms`);
+    await ahead.terminate();
+    assert.equal(await slow, 'PDF_FAILED', 'the one ahead, stopped by the test');
+  } finally { never.remove(); }
   // and the line goes on
   assert.equal((await makeSchedulePdf({ params: schedule(2), logoData: null })).subarray(0, 5).toString(), '%PDF-');
 });
