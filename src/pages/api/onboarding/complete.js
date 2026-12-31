@@ -18,6 +18,7 @@ import {
 
 export default createHandler({
   scope: 'auth',
+  newcomers: true,
   POST: async (req, res) => {
     const cookies = parse(req.headers.cookie || '');
     const workosUserId = cookies.workos_user_id;

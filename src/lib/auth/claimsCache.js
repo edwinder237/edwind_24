@@ -109,6 +109,16 @@ function getClaimsCacheKey(workosUserId) {
 }
 
 /**
+ * Warms both caches. Claims without an organization aren't kept: that changes the moment the
+ * onboarding is done.
+ */
+async function keepClaims(cacheKey, claims) {
+  if (!claims.organizations?.length) return;
+  l1Cache.set(cacheKey, claims);
+  await cache.set(cacheKey, JSON.stringify(claims), 15 * 60); // 15 minutes in Redis
+}
+
+/**
  * Get cached claims with two-tier lookup
  *
  * Lookup order:
@@ -156,9 +166,7 @@ export async function getCachedClaims(req, workos) {
       return null;
     }
 
-    // Warm both caches
-    l1Cache.set(cacheKey, freshClaims);
-    await cache.set(cacheKey, JSON.stringify(freshClaims), 15 * 60); // 15 minutes in Redis
+    await keepClaims(cacheKey, freshClaims);
 
     return freshClaims;
 
@@ -236,9 +244,7 @@ export async function warmClaimsCache(req, workos) {
 
     const cacheKey = getClaimsCacheKey(workosUserId);
 
-    // Warm both caches
-    l1Cache.set(cacheKey, freshClaims);
-    await cache.set(cacheKey, JSON.stringify(freshClaims), 15 * 60);
+    await keepClaims(cacheKey, freshClaims);
 
     return freshClaims;
   } catch (error) {

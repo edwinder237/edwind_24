@@ -16,11 +16,14 @@ const ORG_COOKIE_NAME = 'edwind_current_org';
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
 
 /**
- * Get current organization ID from encrypted cookie
+ * Get current organization ID from encrypted cookie. The cookie names no person: on a shared
+ * computer it can be somebody else's. So it doesn't count for somebody without an organization,
+ * for whom the session check sets req.orgContext to null.
  * @param {NextApiRequest} req - Request object
  * @returns {string|null} organization.id (UUID) or null
  */
 export async function getCurrentOrganization(req) {
+  if (req.orgContext === null) return null;
   try {
     const cookies = parse(req.headers.cookie || '');
     const encryptedOrg = cookies[ORG_COOKIE_NAME];

@@ -13,6 +13,7 @@ const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'auth',
+  newcomers: true,
   GET: async (req, res) => {
     // Both come from the verified session
     const userId = req.cookies.workos_user_id;

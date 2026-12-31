@@ -78,6 +78,11 @@ export async function cacheClaims(claims) {
 
   try {
     const cacheKey = getClaimsKey(claims.workos_user_id);
+    // Without an organization they aren't kept, and older ones no longer count
+    if (claims.organizations.length === 0) {
+      await cache.del(cacheKey);
+      return;
+    }
     const serialized = serializeClaims(claims);
 
     await cache.set(cacheKey, serialized, CLAIMS_CONFIG.TTL_SECONDS);
