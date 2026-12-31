@@ -12,6 +12,7 @@
  * The database is passed in, so the unit tests run without one.
  */
 
+import { countNewPlaces } from '../participants/newPlaces.js';
 import { groupWhere } from '../prisma/tenancy.js';
 import { findOwnEvent, findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, toRecordId } from './ownProject.js';
 
@@ -383,7 +384,7 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
  * @param {Object} params.orgContext
  * @param {unknown} params.projectId
  * @param {unknown} params.participants - Participant ids, or objects with one
- * @param {Function} [params.checkLimit] - `count => ({ allowed, status, body })` for new enrolments
+ * @param {Function} [params.checkLimit] - `count => ({ allowed, status, body })` for the people who take a new place in the plan
  * @returns {Promise<{ projectId: number, created: number, reactivated: number, notFound: number }|{ error: Object }>}
  */
 export async function enrolParticipants({ db, orgContext, projectId, participants, checkLimit }) {
@@ -409,8 +410,9 @@ export async function enrolParticipants({ db, orgContext, projectId, participant
   const toReactivate = enrolments.filter(enrolment => enrolment.status !== 'active').map(enrolment => enrolment.id);
   const toCreate = ownIds.filter(id => !enrolledIds.has(id));
 
-  if (toCreate.length > 0 && checkLimit) {
-    const limit = await checkLimit(toCreate.length);
+  const newPlaces = toCreate.length > 0 && checkLimit ? await countNewPlaces(db, toCreate.length, { id: { in: toCreate } }) : 0;
+  if (newPlaces > 0) {
+    const limit = await checkLimit(newPlaces);
     if (!limit.allowed) return { error: { status: limit.status, body: limit.body } };
   }
 

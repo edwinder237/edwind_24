@@ -47,7 +47,7 @@ const schema = {
     participant: { model: 'participants', our: 'participantId', their: 'id' },
     group: { model: 'group_participants', many: true, our: 'id', their: 'participantId' }
   },
-  participants: {}
+  participants: { projects: { model: 'project_participants', many: true, our: 'id', their: 'participantId' } }
 };
 
 function setup() {
@@ -282,6 +282,16 @@ test('people of the organization are enrolled; a former one is made active again
   assert.deepEqual({ ...added, id: undefined }, { id: undefined, projectId: 10, participantId: 'a-new', trainingRecipientId: 7, status: 'active' });
   const back = data.project_participants.find(row => row.id === 6);
   assert.deepEqual([back.status, back.trainingRecipientId], ['active', 7]);
+});
+
+test('who is in another project already takes no new place in the plan', async () => {
+  const full = () => ({ allowed: false, status: 403, body: { limit: true } });
+  for (const [status, participants, isEnrolled] of [['active', ['a-new'], true], ['removed', ['a-new'], true], [null, ['a-new'], false]]) {
+    const { db, data } = setup();
+    if (status) data.project_participants.push({ id: 30, projectId: 11, participantId: 'a-new', status });
+    const outcome = await enrolParticipants({ db, orgContext: ORG_A, projectId: 10, participants, checkLimit: full });
+    assert.deepEqual([outcome.created ?? outcome.error.status, enrolledIn(data, 10).includes('a-new:active')], isEnrolled ? [1, true] : [403, false]);
+  }
 });
 
 test('people of another organization, and deleted people, are not enrolled', async () => {
