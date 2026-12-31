@@ -23,6 +23,7 @@ import { CalendarOutlined, DashboardOutlined } from "@ant-design/icons";
 import { useGetProjectChecklistQuery, useGetProjectSettingsQuery } from 'store/api/projectApi';
 import { derivedSelectors } from 'store/selectors';
 import { selectProjectSettings, selectProjectInfo, selectProjectInstructors } from 'store/reducers/project/settings';
+import { countProjectDays } from 'utils/projectDays';
 
 // ==============================|| PROJECT DASHBOARD ||============================== //
 
@@ -304,8 +305,7 @@ const ProjectDashboard = ({ project, styles }) => {
     return {
       participants: liveParticipants ?? project?.participants?.length ?? 0,
       sessions: liveEvents ?? project?.events?.length ?? 0,
-      groups: liveGroups ?? project?.groups?.length ?? 0,
-      duration: 30
+      groups: liveGroups ?? project?.groups?.length ?? 0
     };
   };
 
@@ -316,9 +316,7 @@ const ProjectDashboard = ({ project, styles }) => {
   const projectEndDate = getProjectEndDate();
   
   const projectMetrics = getProjectMetrics();
-  const projectDuration = (projectStartDate && projectEndDate)
-    ? Math.max(1, Math.ceil((new Date(projectEndDate) - new Date(projectStartDate)) / millisecondsPerDay) + 1)
-    : projectMetrics.duration;
+  const projectDuration = countProjectDays(projectStartDate, projectEndDate);
     
   const daysLeft = projectEndDate 
     ? Math.ceil((new Date(projectEndDate) - today) / millisecondsPerDay)
@@ -449,11 +447,13 @@ const ProjectDashboard = ({ project, styles }) => {
                         </MenuItem>
                       ))}
                     </Menu>
-                    <Chip 
-                      label={`${projectDuration} days`} 
-                      size="small"
-                      sx={getStatusChipStyles('Completed')}
-                    />
+                    {projectDuration && (
+                      <Chip 
+                        label={projectDuration === 1 ? '1 day' : `${projectDuration} days`} 
+                        size="small"
+                        sx={getStatusChipStyles('Completed')}
+                      />
+                    )}
                   </Box>
                 </Box>
                 
