@@ -44,6 +44,7 @@ import { useDateTimeRangeInput, formatDateTimeLocal } from 'hooks/useTimeRangeIn
 import TimezoneSelect from 'components/TimezoneSelect';
 import { knownEmail } from 'utils/placeholderEmail';
 import AttendanceStats from '../../participants/components/AttendanceStats';
+import { emptyEventForm } from './editEventForm';
 import { ATTENDANCE_STATUS_CHOICES } from 'constants';
 
 const EditEventDialog = ({ open, onClose, event, project }) => {
@@ -132,23 +133,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
   }, [curriculums]);
   
   // Form state (start/end handled by useDateTimeRangeInput hook)
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    eventType: 'other',
-    allDay: false,
-    location: '',
-    instructor: null,
-    color: theme.palette.primary.main,
-    backgroundColor: theme.palette.primary.main,
-    courseId: null,
-    supportActivityId: null,
-    selectedGroups: [],
-    timezone: null,
-    roomId: null,
-    deliveryMode: 'in_person',
-    meetingLink: ''
-  });
+  const [formData, setFormData] = useState(() => emptyEventForm(theme.palette.primary.main));
 
   // Use standard color options from constants
   const colorOptions = APP_COLOR_OPTIONS;
@@ -370,22 +355,8 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
 
   const handleClose = () => {
     resetDateTimes('', '');
-    setFormData({
-      title: '',
-      description: '',
-      eventType: 'other',
-      allDay: false,
-      location: '',
-      instructor: null,
-      color: theme.palette.primary.main,
-      backgroundColor: theme.palette.primary.main,
-      courseId: null,
-      supportActivityId: null,
-      timezone: null,
-      roomId: null,
-      deliveryMode: 'in_person',
-      meetingLink: ''
-    });
+    // The whole empty form: the next opening draws once with it before the event loads
+    setFormData(emptyEventForm(theme.palette.primary.main));
     setOptimisticAttendees([]);
     setUpdatingParticipantId(null);
     onClose();
