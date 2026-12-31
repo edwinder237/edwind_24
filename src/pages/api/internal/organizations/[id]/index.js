@@ -312,8 +312,9 @@ async function handleDelete(req, res) {
   const stopped = (what) => res.status(502).json({ error: `${what} The organization is switched off and not deleted yet. Please try again.` });
 
   // 1. End everything at Stripe that could still charge
+  let isCustomerKept;
   try {
-    await organizationSyncWithin(STRIPE_BUDGET_MS).endForDeletion(orgId, { changedBy: req.platformAdmin.userId, changedByRole: 'owner' });
+    ({ isCustomerKept } = await organizationSyncWithin(STRIPE_BUDGET_MS).endForDeletion(orgId, { changedBy: req.platformAdmin.userId, changedByRole: 'owner' }));
   } catch (stripeError) {
     logFailure('⚠️ Ending the billing of an organization that is being deleted failed:', stripeError, req);
     return stopped('Its billing could not be ended at Stripe, so it may still be charged.');
@@ -367,7 +368,8 @@ async function handleDelete(req, res) {
       members: deletedMembers,
       stayed: people.length - deletedMembers,
       subOrganizations: org._count.sub_organizations
-    }
+    },
+    ...(isCustomerKept && { warning: 'Its own subscriptions have ended, but its customer at Stripe was kept: it is not marked as this organization\'s, or somebody else has a subscription on it.' })
   });
 }
 

@@ -218,7 +218,13 @@ test('deleting: it stops when the billing or the organization at the sign-in ser
   assert.match(signIn.body.error, /sign-in service.*not deleted yet/);
 
   atWorkos = { gone: true };
-  assert.deepEqual([(await remove('a')).status, isThere()], [200, undefined], 'gone there already');
+  store.tables.subscriptions.push({ id: 1, organizationId: 'a', planId: 'essential', status: 'canceled', stripeCustomerId: 'cus_1' });
+  Object.assign(getStripe().customers, { retrieve: async (id) => ({ id, metadata: {} }), del: async () => assert.fail('not marked, so kept') });
+  Object.assign(getStripe().subscriptions, { list: async () => ({ data: [] }) });
+  Object.assign(getStripe().subscriptionSchedules, { list: async () => ({ data: [] }) });
+  const done = await remove('a');
+  assert.deepEqual([done.status, isThere()], [200, undefined], 'gone there already');
+  assert.match(done.body.warning, /customer at Stripe was kept/);
 });
 
 test('deleting: a platform admin without an account in the record is found by address and stays', async () => {
