@@ -305,7 +305,7 @@ async function signIn(user, others) {
   return [redirect.destination, cookies.some((cookie) => /^(__Host-)?edbahn_session=[^;]+/.test(cookie))];
 }
 const FAILED = ['/?error=authentication_failed', false];
-const UNPROVEN = ['/?error=email_not_confirmed', false];
+const UNPROVEN = ['/confirm-email', false];
 const known = { id: 'own-workos-user', email: 'own-user@example.test' };
 
 test('signing in: a new person, a known one, an invited one, one whose record was deleted', async () => {
@@ -470,7 +470,8 @@ test('an address that is not verified: no record, no session, and the same answe
     for (const name of ['log', 'error', 'warn']) console[name].mock.resetCalls();
     assert.deepEqual(await signIn({ ...UNVERIFIED, email_verified }), UNPROVEN, what);
     assert.deepEqual(store.tables, before, `${what}: nothing is written`);
-    assert.ok(cookies.length > 1 && cookies.every((cookie) => /Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(cookie)), 'every cookie of a session is taken away');
+    const kept = cookies.filter((cookie) => !/Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(cookie));
+    assert.deepEqual([cookies.length > 2, kept.map((cookie) => cookie.split('=')[0])], [true, ['edbahn_arrival']], 'every cookie of a session is taken away');
     assert.deepEqual(ended(), [{ session_id: 'session-1' }], 'nor is there one at the service any more');
     seen.push([sent.map(([method, path]) => `${method} ${path}`), logged()]);
   }
@@ -512,7 +513,7 @@ test('an address that is not verified: an invitation that this account accepted 
       assert.deepEqual(came, expected === 'in' ? ['/projects', true] : expected, what);
       assert.deepEqual([named(address).workos_user_id, named(address).isActive], expected === 'in' ? ['w-1', true] : [null, false], what);
       const [[, , , query], ...more] = sent.filter(([, path]) => path === INVITATIONS);
-      assert.deepEqual([query.get('email'), query.get('limit'), more.length], ['sam@two.test', '100', 0], 'one question, for all of them');
+      assert.deepEqual([query.get('email'), query.get('limit'), more.length], ['sam@two.test', '100', expected === 'in' ? 1 : 0], 'one question for all of them, and one more for who comes in');
       assert.equal(ended().length, expected === 'in' ? 0 : 1, what);
     }
   }

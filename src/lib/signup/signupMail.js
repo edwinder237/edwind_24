@@ -13,10 +13,13 @@ const TIME_LIMIT = 6000;
 
 /**
  * Emails a code, or without one that there is an account already.
+ * @param {string} email
+ * @param {string|null} code
+ * @param {'sign-up'|'sign-in'} [where] - On which page the code is typed in
  * @returns {Promise<{ outcome: 'sent'|'refused'|'unavailable', reason?: string }>} `reason` only when
  *   the mail service said no, so that nothing was sent; without an answer it may have been
  */
-export async function sendSignupMail(email, code) {
+export async function sendSignupMail(email, code, where) {
   let timer;
   try {
     const { error } = await Promise.race([
@@ -24,7 +27,7 @@ export async function sendSignupMail(email, code) {
         from: EMAIL_SENDERS.default,
         to: [toAddress(email)], // as in the pass
         headers: createAntiCollapseHeaders('sign-up'),
-        ...(code ? generateSignupCodeEmail(code) : generateSignupAccountEmail()),
+        ...(code ? generateSignupCodeEmail(code, where) : generateSignupAccountEmail()),
       }, { maxRetries: 1 }),
       new Promise((_, reject) => { timer = setTimeout(reject, TIME_LIMIT, { name: 'no answer in time' }); }),
     ]);

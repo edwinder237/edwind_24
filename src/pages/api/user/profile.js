@@ -69,11 +69,11 @@ export default createHandler({
         if (currentOrg) {
           currentOrgName = currentOrg.title;
 
-          if (currentOrg.workos_org_id && memberships.length > 0) {
-            const currentOrgMembership = memberships.find(m => m.organizationId === currentOrg.workos_org_id);
-            // Not the one they have somewhere else
-            primaryRole = currentOrgMembership?.role?.slug || currentOrgMembership?.role || 'User';
-          }
+          // The role they have there, and none from somewhere else: the same as in /api/user
+          const currentOrgMembership = currentOrg.workos_org_id
+            ? memberships.find(m => m.organizationId === currentOrg.workos_org_id)
+            : null;
+          primaryRole = currentOrgMembership?.role?.slug || currentOrgMembership?.role || 'User';
         }
       }
     } catch (orgError) {
