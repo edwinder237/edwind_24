@@ -105,7 +105,8 @@ test('what a tab holds goes when the person or the organisation changes', async 
       return Response.json(server.person ?? { error: 'Made-up refusal' }, { status: server.status });
     };
     let shownHere = whoAndWhere(person());
-    const tab = watch.listenToOtherTabs(() => shownHere, { ask, loadAgain: () => { loads += 1; } });
+    const waits = []; // asked again after no answer: kept here, run by the next test
+    const tab = watch.listenToOtherTabs(() => shownHere, { ask, loadAgain: () => { loads += 1; }, wait: (ms) => { waits.push(ms); } });
     signIn(person());
     const keep = store.dispatch(projectApi.endpoints.getCourses.initiate(undefined, { forceRefetch: true }));
     await rest();
@@ -128,6 +129,8 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.deepEqual(await after({ status: 'no connection' }), { questions: 1, loads: 0 }, 'no connection: keeps what it shows');
     assert.deepEqual(await after({ status: 200, person: person() }, null), { questions: 1, loads: 0 }, 'storage cleared (the signed-out page) also asks');
     assert.deepEqual(await after({ status: 200, person: person() }, 'theme-config'), { questions: 0, loads: 0 }, 'any other key asks nothing');
+    assert.deepEqual(await after({ status: 200, person: { name: 'No id' } }), { questions: 1, loads: 1 }, 'an answer that names nobody: nobody signed in, loads again');
+    assert.deepEqual(waits, [2000, 5000], 'each time no answer came, asked again after a moment');
 
     // Marks that arrive while asking: one more question once the answer is back, not one per mark
     slow = Promise.withResolvers();
@@ -148,6 +151,76 @@ test('what a tab holds goes when the person or the organisation changes', async 
     keep.unsubscribe();
     tab.stop();
     delete globalThis.window;
+  });
+
+  await t.test('another tab with no answer asks again a few times; a tab coming into view asks, not too often', async () => {
+    const listeners = new Map();
+    const document = { visibilityState: 'visible', addEventListener: (type, listener) => listeners.set(type, listener), removeEventListener: (type) => listeners.delete(type) };
+    globalThis.window = { addEventListener: () => {}, removeEventListener: () => {}, document };
+    let answers = [];
+    let questions = 0;
+    let loads = 0;
+    const waiting = [];
+    const ask = async () => {
+      questions += 1;
+      const next = answers.shift() ?? 200;
+      if (next === 'no connection') throw new TypeError('Failed to fetch');
+      return Response.json(next === 200 ? person() : { error: 'Made-up' }, { status: next });
+    };
+    const tab = watch.listenToOtherTabs(() => whoAndWhere(person()), { ask, loadAgain: () => { loads += 1; }, wait: (ms, then) => waiting.push([ms, then]) });
+    const runWaiting = async () => { const [ms, then] = waiting.shift(); then(); await rest(); return ms; };
+
+    // Four tries without an answer, then it stops until the next mark or visit
+    answers = [500, 'no connection', 500, 500];
+    await tab.check(); await rest();
+    assert.deepEqual([await runWaiting(), await runWaiting(), await runWaiting()], [2000, 5000, 15000]);
+    assert.equal(questions, 4);
+    assert.equal(waiting.length, 0, 'no fifth try by itself');
+    assert.equal(loads, 0, 'no answer: keeps what it shows');
+    // An answer resets the count
+    answers = [200, 500];
+    await tab.check(); await rest();
+    await tab.check(); await rest();
+    assert.deepEqual(waiting.map(([ms]) => ms), [2000]);
+    waiting.length = 0;
+
+    // Coming into view: asks once, then not again within the half minute
+    questions = 0;
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 60000 });
+    listeners.get('visibilitychange')(); await rest();
+    listeners.get('visibilitychange')(); await rest();
+    assert.equal(questions, 1, 'once');
+    document.visibilityState = 'hidden';
+    t.mock.timers.tick(watch.ASKING.visibleAtMostEvery);
+    listeners.get('visibilitychange')(); await rest();
+    assert.equal(questions, 1, 'not when it goes out of view');
+    document.visibilityState = 'visible';
+    listeners.get('visibilitychange')(); await rest();
+    assert.equal(questions, 2, 'again after the half minute');
+    t.mock.timers.reset();
+    tab.stop();
+    assert.equal(listeners.size, 0, 'stopping takes the listener away');
+    delete globalThis.window;
+  });
+
+  await t.test('every place that switches or signs out leaves the mark before the page loads again', () => {
+    const { readFileSync } = require('node:fs');
+    const source = (file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
+    for (const [file, then] of [
+      ['layout/MainLayout/Header/HeaderContent/OrganizationSwitcher.js', 'window.location.href = window.location.href;'],
+      ['layout/MainLayout/Header/HeaderContent/Profile/index.js', 'window.location.href = window.location.href;'],
+      ['pages/subscription-inactive.js', "window.location.href = '/projects';"],
+      ['pages/auth/post-logout.js', 'const timeout = setTimeout']
+    ]) {
+      const text = source(file);
+      assert.match(text, /import \{ tellOtherTabs \} from 'store\/sessionWatch';/, file);
+      const marked = text.indexOf('tellOtherTabs();');
+      assert.ok(marked > 0 && text.indexOf(then, marked) > marked, `${file}: the mark comes before the page loads again`);
+    }
+    // The finished checkout counts for its own organisation only
+    const guard = source('components/AuthGuard.js');
+    assert.match(guard, /sessionStorage\.setItem\('checkout_completed', String\(user\.organizationId\)\)/);
+    assert.match(guard, /sessionStorage\.getItem\('checkout_completed'\) === String\(user\.organizationId\)/);
   });
 
   await t.test('a tab that switches or signs out leaves a new mark each time', () => {

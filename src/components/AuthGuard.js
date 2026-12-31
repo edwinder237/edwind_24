@@ -73,9 +73,10 @@ const AuthGuard = ({ children }) => {
     }
     setDbUnavailable(false);
 
-    // Mark checkout as completed when returning from Stripe (persists across navigation)
+    // Mark checkout as completed when returning from Stripe (persists across navigation), for this organization
+    // only: after a switch, the next organization's checkout is checked again
     if (router.query.checkout === 'success') {
-      try { sessionStorage.setItem('checkout_completed', '1'); } catch (e) { /* ignore */ }
+      try { sessionStorage.setItem('checkout_completed', String(user.organizationId)); } catch (e) { /* ignore */ }
       rememberCheckoutNotice(null, user.organizationId);
       // Refetch user data to get updated subscription (with Stripe data)
       if (!hasRefetchedAfterCheckout.current) {
@@ -85,10 +86,10 @@ const AuthGuard = ({ children }) => {
       return;
     }
 
-    // Skip gate if checkout was already completed in this session
+    // Skip gate if checkout was already completed in this session, for this organization
     let checkoutCompleted = false;
     try {
-      checkoutCompleted = Boolean(sessionStorage.getItem('checkout_completed'));
+      checkoutCompleted = Boolean(user.organizationId) && sessionStorage.getItem('checkout_completed') === String(user.organizationId);
     } catch (e) { /* ignore */ }
 
     const target = checkoutRedirect(user.subscription, router, { checkoutCompleted });
