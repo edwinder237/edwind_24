@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/router';
 
 // material-ui
@@ -9,6 +9,10 @@ import {
   CardContent,
   CircularProgress,
   Container,
+  Divider,
+  List,
+  ListItemButton,
+  ListItemText,
   Typography
 } from '@mui/material';
 
@@ -18,12 +22,15 @@ import { StopOutlined } from '@ant-design/icons';
 // project import
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
+import { lockedPage } from 'utils/billingGates';
 
 const SubscriptionInactivePage = () => {
   const { user } = useUser();
   const router = useRouter();
 
-  const subscriptionStatus = user?.subscription?.status;
+  const [otherOrganizations, setOtherOrganizations] = useState([]);
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState('');
 
   // Redirect away if subscription is actually active
   useEffect(() => {
@@ -38,14 +45,42 @@ const SubscriptionInactivePage = () => {
     window.location.href = '/api/auth/logout';
   };
 
-  const getStatusMessage = () => {
-    switch (subscriptionStatus) {
-      case 'suspended':
-        return 'Your subscription has been suspended';
-      case 'canceled':
-      default:
-        return 'Your subscription is no longer active';
+  // Somebody who also belongs to another organization can go on working there
+  const organizationId = user?.organizationId;
+  useEffect(() => {
+    if (!organizationId) return;
+    const fetchOrganizations = async () => {
+      try {
+        const response = await fetch('/api/organization/list-parent-organizations');
+        const data = await response.json();
+        setOtherOrganizations((data.organizations || []).filter(({ id }) => id !== organizationId));
+      } catch (error) {
+        console.error('Error fetching organizations:', error);
+      }
+    };
+    fetchOrganizations();
+  }, [organizationId]);
+
+  const handleSwitchOrganization = async (id) => {
+    setSwitching(true);
+    setSwitchError('');
+    try {
+      const response = await fetch('/api/organization/switch-parent-organization', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ organizationId: id })
+      });
+      const data = await response.json();
+      if (data.success) {
+        // A full load, so that nothing of the previous organization stays
+        window.location.href = '/projects';
+        return;
+      }
+    } catch (error) {
+      console.error('Error switching organization:', error);
     }
+    setSwitchError('We could not switch to that organization. Please try again.');
+    setSwitching(false);
   };
 
   // Show loading while user data loads
@@ -64,6 +99,8 @@ const SubscriptionInactivePage = () => {
       </Box>
     );
   }
+
+  const { title, message, canPay } = lockedPage(user);
 
   return (
     <Box
@@ -96,11 +133,53 @@ const SubscriptionInactivePage = () => {
             </Box>
 
             <Typography variant="h4" sx={{ fontWeight: 700, mb: 1 }}>
-              {getStatusMessage()}
+              {title}
             </Typography>
 
-            <Typography variant="body1" color="text.secondary" sx={{ mb: 1 }}>
-              Your organization no longer has an active subscription. Please contact support to restore access.
+            <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+              {message}
+            </Typography>
+
+            {canPay && (
+              <Button
+                variant="contained"
+                size="large"
+                fullWidth
+                href="/checkout-required"
+                sx={{ py: 1.5, mb: 3, fontSize: '1rem', backgroundColor: '#1976d2', '&:hover': { backgroundColor: '#1565c0' } }}
+              >
+                Continue to payment
+              </Button>
+            )}
+
+            {otherOrganizations.length > 0 && (
+              <Box sx={{ mb: 3, textAlign: 'left' }}>
+                <Divider sx={{ mb: 2 }} />
+                <Typography variant="body2" color="text.secondary">
+                  Or switch to another organization:
+                </Typography>
+                <List sx={{ maxHeight: 240, overflowY: 'auto' }}>
+                  {otherOrganizations.map((organization) => (
+                    <ListItemButton
+                      key={organization.id}
+                      onClick={() => handleSwitchOrganization(organization.id)}
+                      disabled={switching}
+                    >
+                      <ListItemText primary={organization.title} />
+                    </ListItemButton>
+                  ))}
+                </List>
+                {switchError && (
+                  <Typography variant="body2" color="error" role="alert">
+                    {switchError}
+                  </Typography>
+                )}
+                <Divider sx={{ mt: 1 }} />
+              </Box>
+            )}
+
+            <Typography variant="body2" color="text.secondary">
+              Need help? Contact support:
             </Typography>
 
             <Typography
