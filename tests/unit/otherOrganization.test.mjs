@@ -158,6 +158,7 @@ const REQUESTS = {
   'POST email/send-survey-batch': [{ participants: [{ participant: { id: 'own-person' } }], projectId: 1301, surveyUrl: LINK, surveyTitle: 'S' }, { outside: true, unused: ['participants.0.participant.id'] }],
   'GET events/[eventId]/index': { eventId: '1951' },
   'POST events/assignInstructor': { eventId: 1951, instructorId: 1502 },
+  'POST events/duplicate': { eventId: 1951, start: NEXT_DAY, end: NEXT_DAY },
   'GET events/fetchBySubOrganization': { sub_organizationId: '1001' },
   'GET events/get-progress': { eventId: '1951' },
   'POST events/reset-module-progress': { eventId: 1951, moduleId: 1711 },
