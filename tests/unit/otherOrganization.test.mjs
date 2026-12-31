@@ -357,7 +357,7 @@ const NOT_ASKED = {
     'POST projects/addParticipant', 'POST projects/addProject', 'POST projects/groupsFromProjectEmployees', 'POST projects/removeParticipant', 'POST projects/removeProject', 'POST projects/updateParticipant'
   ],
   'names no record: it works for the signed-in person and their current organization': [
-    'GET ai/smartpulse-usage', 'POST ai/summarize-session-notes', 'GET auth/debug-claims', 'POST onboarding/complete', 'POST organization/sub-organizations/create', 'POST subscriptions/reactivate',
+    'GET ai/smartpulse-usage', 'POST ai/summarize-session-notes', 'POST onboarding/complete', 'POST organization/sub-organizations/create', 'POST subscriptions/reactivate',
     'GET user', 'GET user/profile', 'PUT user/profile'
   ],
   'chooses the current organization, from the memberships the sign-in service gives': [
