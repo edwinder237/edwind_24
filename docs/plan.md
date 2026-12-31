@@ -415,9 +415,19 @@ From the private backend report, outside its four phases. Not in any epic until 
 - One file-storage module; one date library; no global polyfills.
 - Remove the original admin template copy and the old status documents at the repository root.
 
-### Restructure the AI offering
+### AI in EDWIND: the strategy first, then the restructuring
 
-Parked by the owner on 2026-12-31, as one piece for later. Nothing of it is built until the owner takes it out of here. It starts with a short proposal: what the AI should do in EDWIND, for whom, and in which plans.
+Parked by the owner on 2026-12-31, as one piece for later. Nothing of it is built until the owner takes it out of here. The owner wants to look again at how EDWIND uses AI, more strategically, before anything is repaired or added.
+
+**First, the strategy,** a short proposal the owner decides on. `needs-owner`. It answers:
+
+- Where AI really helps the people who run, give and follow training, and where it doesn't belong.
+- Which one or two uses come first, and what each has to do well before it goes live.
+- What is part of which plan, what it costs per use, and how that cost is kept in sight.
+- Which data may go to an AI service, which provider, and what customers are told.
+- What a person always checks before it counts.
+
+**Then, what today's summaries need,** as far as the strategy keeps them:
 
 1. **A summary is a proposal.** The person sees it, changes it and then saves it. What was there before is never lost.
 2. **Only real answers count.** An answer the app can't read is shown as a failure, never saved and never counted. The AI service is asked for a fixed shape.
