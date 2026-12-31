@@ -7,7 +7,7 @@ import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
 import { findByAddress } from '../../../lib/users/addresses.js';
-import { createUser, invitationService, inviteTeam } from '../../../lib/users/newUsers.js';
+import { createUser, invitationService, inviteTeam, reasonOf } from '../../../lib/users/newUsers.js';
 import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
 
 let workos;
@@ -86,7 +86,7 @@ export default createHandler({
         emailVerified: true
       });
     } catch (workosError) {
-      console.error('WorkOS createUser error:', workosError);
+      console.error('WorkOS createUser error:', reasonOf(workosError));
       const errCode = workosError.code || '';
       const errMsg = workosError.message || '';
 

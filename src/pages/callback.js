@@ -10,7 +10,7 @@ import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies }
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
 import { addressToKeep } from '../lib/users/addresses.js';
-import { createUserAtSignIn, invitationService, LIMITS, wasDeleted } from '../lib/users/newUsers.js';
+import { createUserAtSignIn, invitationService, LIMITS, reasonOf, wasDeleted } from '../lib/users/newUsers.js';
 import { isInvited, isLinked, isOrganizationOff, recordAtSignIn } from '../lib/users/signInRecord.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
@@ -213,7 +213,7 @@ export async function getServerSideProps(context) {
         hasRecord = true;
       }
     } catch (dbError) {
-      console.error('Database sync error:', dbError);
+      console.error('Database sync error:', reasonOf(dbError));
       // Goes on only for a person whose record is known: their details can be updated at the next sign-in.
       // The record can have changed since it was read, because another tab of theirs was first
       if (!hasRecord && dbError?.code === 'P2025') hasRecord = await isLinked(prisma, user.id);

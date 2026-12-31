@@ -565,6 +565,24 @@ test('two tabs at a first sign-in: the second one gets in too, but only with a r
   }
 });
 
+test('the other tab was first, between the two look-ups: the record is their own', async () => {
+  for (const [linkedTo, email, email_verified, expected] of [
+    ['w-1', 'sam@two.test', true, ['/projects', true]],
+    ['w-1', 'SAM@two.test', false, ['/projects', true]],
+    ['w-2', 'sam@two.test', true, FAILED],
+  ]) {
+    await invite();
+    const { findUnique } = store.db.user;
+    store.db.user.findUnique = async (args) => {
+      const row = await findUnique(args);
+      if (args.where.workos_user_id && !row) Object.assign(named('sam@two.test'), { workos_user_id: linkedTo, isActive: true });
+      return row;
+    };
+    assert.deepEqual(await signIn({ id: 'w-1', email, email_verified }), expected, `${linkedTo} ${email}`);
+    assert.equal(named('sam@two.test').workos_user_id, linkedTo);
+  }
+});
+
 // A new invitation for somebody who never signed in
 const AGAIN = { email: 'sam@two.test', role: 'member' };
 const earlier = async () => { await invite(); Object.assign(named('sam@two.test'), { firstName: 'Sam', lastName: 'Two', name: 'Sam Two' }); named('sam@two.test').info.invitedAt = new Date(Date.now() - 61000).toISOString(); };
@@ -655,6 +673,10 @@ test('an organization that is switched off: nobody comes in for the first time u
     }
   }
   await invite();
+  store.tables.organizations.find(({ id }) => id === own.id).deletedAt = new Date();
+  assert.deepEqual([await comesIn(), named('sam@two.test').workos_user_id ?? null], [NOBODY, null], 'a deleted organization is off too');
+
+  await invite();
   Object.assign(named('sam@two.test'), { workos_user_id: 'w-1', isActive: true });
   store.tables.organizations[0].status = 'inactive';
   assert.equal(await comesIn(), '/projects', 'somebody who signed in before: as until now, by their own switch');
@@ -676,6 +698,18 @@ test('a log names a status or a code, never the address in a message', async () 
   refuseRecords('P1001');
   await createUserAtSignIn(store.db, { id: 'w-1', email: 'sam@two.test' });
   assert.match(logged().join(), /: P1001$/);
+
+  await invite();
+  console.error.mock.resetCalls();
+  store.db.user.update = async () => { throw Object.assign(new Error('sam@two.test is refused'), { code: 'P1001' }); };
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED);
+  assert.deepEqual(logged(), ['Database sync error: P1001']);
+
+  console.error.mock.resetCalls();
+  answer = (method, path) => (method === 'POST' && path === '/user_management/users' ? refusal : undefined);
+  await post('signup/complete', { ...SIGN_UP, email: 'pat@two.test' });
+  assert.match(logged().join(), /^WorkOS createUser error: 422 email_refused/);
+  assert.doesNotMatch(logged().join(), /@/);
 });
 
 test('refreshing the own details keeps the address, or stores a new one in small letters', async () => {
