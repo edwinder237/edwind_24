@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { planLimitRefused } from './planLimits.js';
+import { csrfHeader } from './csrfHeader.js';
 
 const axiosServices = axios.create({
   timeout: 120000, // 2 minutes timeout for slower connections and large imports
@@ -8,13 +10,6 @@ const axiosServices = axios.create({
 });
 
 // ==============================|| AXIOS - FOR MOCK SERVICES ||============================== //
-
-// Helper to read a cookie by name
-function getCookie(name) {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
-  return match ? decodeURIComponent(match[1]) : null;
-}
 
 // Only reads are retried. A create or change that timed out or got a 5xx may
 // already have been saved by the server, so sending it again could save it twice.
@@ -47,13 +42,7 @@ axiosServices.interceptors.request.use(
     config.requestStartTime = Date.now();
 
     // Attach CSRF token for state-changing requests
-    const method = (config.method || 'get').toUpperCase();
-    if (['POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-      const csrfToken = getCookie('__csrf');
-      if (csrfToken) {
-        config.headers['x-csrf-token'] = csrfToken;
-      }
-    }
+    Object.assign(config.headers, csrfHeader(config.method || 'get'));
 
     return config;
   },
@@ -79,22 +68,7 @@ axiosServices.interceptors.response.use(
     }
 
     // Intercept resource limit / feature-not-available errors and show global dialog
-    if (error.response?.status === 403 && error.response?.data) {
-      const data = error.response.data;
-      if (
-        data.error === 'Resource limit exceeded' ||
-        data.error === 'Feature not available' ||
-        data.reason === 'plan_upgrade_required'
-      ) {
-        try {
-          const { showResourceLimitError } = await import('contexts/ResourceLimitContext');
-          showResourceLimitError(data);
-        } catch (_) {
-          // Context not mounted yet (e.g., during SSR) — fall through
-        }
-        data._limitHandled = true;
-      }
-    }
+    await planLimitRefused(error.response?.status, error.response?.data);
 
     return Promise.reject((error.response && error.response.data) || 'Network error occurred');
   }
