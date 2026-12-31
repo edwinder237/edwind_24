@@ -21,6 +21,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { appAddress } from '../../../lib/appAddress.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { assertNotDeactivated, checkoutUnavailable, createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
@@ -80,7 +81,7 @@ export default createHandler({
   }
 
   // Build URLs — success goes through verify endpoint to sync Stripe data before landing
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || `http://localhost:${process.env.PORT || 8081}`;
+  const baseUrl = appAddress();
   const successUrl = `${baseUrl}/api/subscriptions/verify-checkout?session_id={CHECKOUT_SESSION_ID}`;
   const cancelUrl = `${baseUrl}/`;
 

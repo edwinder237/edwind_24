@@ -11,7 +11,7 @@
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
-import { STORAGE_BUCKET, storageEndpoint } from '../../../../lib/constants.js';
+import { STORAGE_BUCKET, storageApiAddress, storageEndpoint } from '../../../../lib/constants.js';
 
 // R2 Pricing (as of 2024)
 // Storage: $0.015 per GB/month
@@ -151,7 +151,7 @@ export default createHandler({
       cloudflareConfigured = true;
       try {
         const bucketResponse = await fetch(
-          `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}`,
+          storageApiAddress(CLOUDFLARE_ACCOUNT_ID),
           {
             headers: {
               'Authorization': `Bearer ${R2_TOKEN}`,

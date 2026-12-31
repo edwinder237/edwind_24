@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -172,11 +173,7 @@ async function processImportAgenda(options) {
           projectId: projectId,
           startDate: project.startDate || new Date(),
           endDate: project.endDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-          startOfDayTime: '09:00',
-          endOfDayTime: '17:00',
-          lunchTime: '12:00-13:00',
-          timezone: 'UTC',
-          workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+          ...NEW_PROJECT_SETTINGS,
           createdBy: 'system'
         }
       });

@@ -10,6 +10,7 @@
  */
 
 import { createHandler } from '../../../../lib/api/createHandler';
+import { AI_MODEL } from '../../../../lib/constants.js';
 import prisma from '../../../../lib/prisma';
 
 // Gemini 2.5 Flash Lite Pricing (as of 2024)
@@ -18,7 +19,7 @@ import prisma from '../../../../lib/prisma';
 const GEMINI_PRICING = {
   inputPerMillion: 0.075,
   outputPerMillion: 0.30,
-  model: 'gemini-2.5-flash-lite'
+  model: AI_MODEL
 };
 
 export default createHandler({

@@ -1,5 +1,6 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
+import { appAddress } from '../../../lib/appAddress.js';
 import { buildClearSessionCookies } from '../../../lib/auth/sessionIdentity.js';
 import { safeReturnPath } from '../../../lib/auth/returnPath.js';
 
@@ -15,7 +16,7 @@ export default createHandler({
       const sessionId = req.cookies.workos_session_id;
       // Only a path on this site is accepted as the place to land afterwards
       const returnPath = safeReturnPath(req.query.returnTo, DEFAULT_RETURN_PATH);
-      const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:8081';
+      const baseUrl = appAddress();
       const returnTo = `${baseUrl}${returnPath}`;
 
       res.setHeader('Set-Cookie', buildClearSessionCookies());

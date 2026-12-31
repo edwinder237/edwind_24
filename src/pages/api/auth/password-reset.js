@@ -1,5 +1,6 @@
 import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
+import { appAddress } from '../../../lib/appAddress.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -21,7 +22,7 @@ export default createHandler({
 
       await workos.userManagement.sendPasswordResetEmail({
         email: user.email,
-        passwordResetUrl: `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:8081'}/password-reset`
+        passwordResetUrl: `${appAddress()}/password-reset`
       });
 
       return res.status(200).json({
