@@ -39,7 +39,9 @@ globalThis.fetch = async (request) => {
     'db-update-module-content': () => ({ success: true }),
     'update-activity-order': () => ({ activities: body.activities }),
     createActivity: () => ({ activity: { id: 113, title: body.title }, courseId: 1, courseVersion: 5 }),
-    updateActivity: () => ({ activity: { id: body.id, title: body.title }, courseId: 1 }),
+    updateActivity: () => ({ activity: { id: body.id, title: body.title, content: body.content }, courseId: 1 }),
+    'checklist-items': () => (method === 'GET' ? [{ id: 31, title: 'Item A', courseId: 1 }, { id: 32, title: 'Item B', courseId: 1 }]
+      : method === 'DELETE' ? { message: 'Checklist item deleted successfully' } : { id: Number(url.searchParams.get('id')) || 33, ...body }),
     deleteActivity: () => ({ success: true, courseId: 1 }),
     fetchProjectAgenda: () => ({ success: true, data: { projectInfo: { id }, groups: [], events: [], instructors: [] } }),
     fetchProjectSettings: () => ({ success: true, data: { project: { id }, settings: {} } }),
@@ -93,7 +95,8 @@ test('a change to a course\'s content refreshes what shows it', async (t) => {
       [['PUT', 'updateActivity', { id: 111, title: 'Renamed' }]], 'Activity updated successfully', COURSE_1],
     'activity deleted': [() => content.deleteActivity(111), (m) => m[0].activities.length === 1,
       [['DELETE', 'deleteActivity?id=111', undefined]], 'Activity deleted successfully', COURSE_1],
-    'a screen that saves an activity by itself': [() => content.activitySaved(111), () => true, [], null, COURSE_1],
+    'activity notes': [() => content.saveActivityNotes(111, 'Made-up notes'), (m) => m[0].activities[0].content === 'Made-up notes',
+      [['PUT', 'updateActivity', { id: 111, content: 'Made-up notes' }]], null, COURSE_1],
     // A module that is on no screen: every course's modules
     'module on no screen': [() => content.updateModuleLevel(99, 'Beginner'), () => true,
       [['PUT', 'update-module-level', { moduleId: 99, level: 'Beginner' }]], 'Module level updated to Beginner', [...COURSE_1, 'modules of course 2']]
@@ -158,5 +161,61 @@ test('a change to a course\'s content refreshes what shows it', async (t) => {
     }
     refuse = null;
     shown.unsubscribe();
+  });
+  await t.test('activity notes refused: the reason, and the notes stay not saved', async () => {
+    store.dispatch(projectApi.util.resetApiState());
+    const shown = store.dispatch(api.getCourseModules.initiate(1));
+    await rest();
+    refuse = { status: 403, body: { error: 'Version locked', message: 'This version is locked' } };
+    assert.deepEqual(await store.dispatch(content.saveActivityNotes(111, 'Made-up notes')), { saved: false, reason: 'This version is locked' });
+    refuse = { status: 400, body: { error: 'Activity not found' } };
+    assert.deepEqual(await store.dispatch(content.saveActivityNotes(111, 'x')), { saved: false, reason: 'Activity not found' });
+    refuse = null;
+    assert.deepEqual(await store.dispatch(content.saveActivityNotes(111, 'x')), { saved: true });
+    shown.unsubscribe();
+
+    // The content tab says why and keeps the notes as not saved
+    const { readFile } = await import('node:fs/promises');
+    const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
+    const save = screen.slice(screen.indexOf('const handleSaveNotes = async'), screen.indexOf('const handleDiscardNotes'));
+    assert.match(save, /const \{ saved, reason \} = await dispatch\(saveActivityNotes\(activityId, notes\)\);\s*\/\/[^\n]*\n\s*if \(!saved\) \{\s*dispatch\(openSnackbar\(\{\s*open: true,\s*message: reason,[\s\S]*?\}\)\);\s*return;\s*\}/);
+    assert.ok(save.indexOf('return;') < save.indexOf('setUnsavedNotes'), 'marked as saved only after a save');
+  });
+
+  await t.test('a course\'s checklist: asked for when the tab opens; a change shows at once and refreshes what shows it', async () => {
+    store.dispatch(projectApi.util.resetApiState());
+    const items = () => api.getCourseChecklist.select(1)(store.getState()).data;
+    store.dispatch(currentProjectSet(7));
+    const questions = () => ({
+      checklist: api.getProjectChecklist.initiate(7), courses: api.getCourses.initiate(), 'modules of course 1': api.getCourseModules.initiate(1),
+      'checklist of course 1': api.getCourseChecklist.initiate(1), 'checklist of course 2': api.getCourseChecklist.initiate(2)
+    });
+    const checklistChanges = [
+      [() => content.createChecklistItem({ courseId: '1', title: 'New item' }), (shown) => shown.length === 3, ['POST', 'checklist-items', { courseId: '1', title: 'New item' }], 'Checklist item created successfully'],
+      [() => content.updateChecklistItem({ id: 31, courseId: '1', title: 'Renamed' }), (shown) => shown[0].title === 'Renamed', ['PUT', 'checklist-items?id=31', { courseId: '1', title: 'Renamed' }], 'Checklist item updated successfully'],
+      [() => content.deleteChecklistItem(32), (shown) => shown.length === 1, ['DELETE', 'checklist-items?id=32', undefined], 'Checklist item deleted successfully']
+    ];
+    for (const [make, showsAtOnce, request, said] of checklistChanges) {
+      store.dispatch(projectApi.util.resetApiState());
+      const again = Object.entries(questions()).map(([name, question]) => [name, store.dispatch(question)]);
+      await rest();
+      const at = new Map(again.map(([name, { queryCacheKey }]) => [name, saved(queryCacheKey).requestId]));
+      sent = [];
+      let atOnce = false;
+      const stop = store.subscribe(() => { if (!atOnce && items() && showsAtOnce(items())) atOnce = true; });
+      await store.dispatch(make());
+      stop();
+      assert.ok(atOnce, `${request[1]}: shown at once`);
+      assert.deepEqual(sent, [request]);
+      assert.equal(message(), said);
+      await rest();
+      // The course's checklist and the project's, not the course list, its modules or another course's checklist
+      assert.deepEqual(again.filter(([name, { queryCacheKey }]) => saved(queryCacheKey).requestId !== at.get(name)).map(([name]) => name).sort(), ['checklist', 'checklist of course 1']);
+      for (const [, question] of again) question.unsubscribe();
+    }
+    refuse = { status: 400, body: { error: 'Course ID and title are required' } };
+    await store.dispatch(content.createChecklistItem({ courseId: '1' }));
+    assert.equal(message(), 'Course ID and title are required');
+    refuse = null;
   });
 });

@@ -108,8 +108,11 @@ test('readContentUrl: an older relative link stays as saved, and has no open but
 
 test('the store reads "error" as well as "message"; the edit dialog stays open when saving fails', async () => {
   const { readFile } = await import('node:fs/promises');
+  // The old store gets the route's answer itself from the app's axios; the course cache gets it under "data"
   const store = await readFile(new URL('../../src/store/reducers/courses.js', import.meta.url), 'utf8');
-  assert.match(store, /return data\?\.message \|\| data\?\.error \|\| error\?\.message \|\| defaultMessage;/);
+  assert.match(store, /=>\s*error\?\.message \|\| error\?\.error \|\| defaultMessage;/);
+  const cache = await readFile(new URL('../../src/store/api/courseApi.js', import.meta.url), 'utf8');
+  assert.match(cache, /=>\s*error\?\.data\?\.message \|\| error\?\.data\?\.error \|\| error\?\.error \|\| fallback;/);
   const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
   assert.match(screen, /const saved = await dispatch\(updateActivity\(editingActivity\.id, updatedData\)\);\s*\/\/[^\n]*\n\s*if \(saved !== false\) handleCloseEditActivityDialog\(\);/);
 });

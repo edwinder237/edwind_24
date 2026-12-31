@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { useDispatch } from 'react-redux';
 import { courseApi, courseChanged, courseVersionChanged, errorMessage, SHOWN_IN_PROJECTS } from './courseApi';
-import { refreshAnswers } from './projectApi';
 import { openSnackbar } from '../reducers/snackbar';
 
 // ==============================|| A COURSE'S MODULES AND ACTIVITIES ||============================== //
@@ -23,7 +23,18 @@ const change = (builder, url, method = 'POST') => builder.mutation({
   invalidatesTags: (answer, _, { courseId }) => contentChanged(answer?.courseId ?? courseId)
 });
 
-export const courseContentApi = courseApi.enhanceEndpoints({ addTagTypes: ['CourseModules'] }).injectEndpoints({
+const checklistOf = (courseId) => ({ type: 'CourseChecklist', id: Number(courseId) });
+
+/**
+ * A change to a course's checklist names that course's checklist, and every project's course answers:
+ * a project's checklist shows its courses' items. Without its course, every course's checklist.
+ */
+const checklistChange = (builder, method) => builder.mutation({
+  query: ({ body, path = '' }) => ({ url: `courses/checklist-items${path}`, method, body }),
+  invalidatesTags: (_, __, { courseId }) => [courseId ? checklistOf(courseId) : 'CourseChecklist', ...SHOWN_IN_PROJECTS]
+});
+
+export const courseContentApi = courseApi.enhanceEndpoints({ addTagTypes: ['CourseModules', 'CourseChecklist'] }).injectEndpoints({
   endpoints: (builder) => ({
     /** A course's modules, each with its activities */
     getCourseModules: builder.query({
@@ -41,7 +52,16 @@ export const courseContentApi = courseApi.enhanceEndpoints({ addTagTypes: ['Cour
     updateActivitiesOrder: change(builder, 'update-activity-order'),
     createActivity: change(builder, 'createActivity'),
     updateActivity: change(builder, 'updateActivity', 'PUT'),
-    deleteActivity: change(builder, 'deleteActivity', 'DELETE')
+    deleteActivity: change(builder, 'deleteActivity', 'DELETE'),
+
+    /** A course's checklist items */
+    getCourseChecklist: builder.query({
+      query: (courseId) => `courses/checklist-items?courseId=${courseId}`,
+      providesTags: (_, __, courseId) => [checklistOf(courseId)]
+    }),
+    createChecklistItem: checklistChange(builder, 'POST'),
+    updateChecklistItem: checklistChange(builder, 'PUT'),
+    deleteChecklistItem: checklistChange(builder, 'DELETE')
   })
 });
 
@@ -242,6 +262,91 @@ export const deleteActivity = (activityId) => async (dispatch, getState) => {
   }
 };
 
-/** For a screen that saved a course's activity by itself, such as its notes */
-export const activitySaved = (activityId) => (dispatch, getState) =>
-  dispatch(refreshAnswers(...contentChanged(courseHolding(getState(), { activityId }))));
+// ==============================|| ACTIVITY NOTES ||============================== //
+
+/**
+ * Saves an activity's notes. Answers { saved: true }, or { saved: false, reason } when the server
+ * refuses (a locked version, for example): the screen then keeps the notes as not saved.
+ */
+export const saveActivityNotes = (activityId, notes) => async (dispatch, getState) => {
+  const courseId = courseHolding(getState(), { activityId });
+  try {
+    const answer = await dispatch(send('updateActivity', courseId, { id: activityId, content: notes }));
+    dispatch(show(courseId, (shown) => shown.map((module) => ({
+      ...module,
+      activities: module.activities?.map((activity) => (activity.id === answer.activity?.id ? { ...activity, ...answer.activity } : activity)) || []
+    }))));
+    newVersion(dispatch, answer.courseId, answer);
+    return { saved: true };
+  } catch (error) {
+    return { saved: false, reason: errorMessage(error, 'Failed to save notes') };
+  }
+};
+
+// ==============================|| A COURSE'S CHECKLIST ||============================== //
+
+/** The course whose checklist, on the screen now, holds this item */
+const courseOfItem = (state, itemId) => Object.values(state.projectApi.queries)
+  .find(({ endpointName, data }) => endpointName === 'getCourseChecklist' && data?.some(({ id }) => id === itemId))?.originalArgs;
+
+const showChecklist = (courseId, recipe) => courseContentApi.util.updateQueryData('getCourseChecklist', Number(courseId), recipe);
+const sendChecklist = (endpoint, courseId, body, path) => (dispatch) =>
+  dispatch(courseContentApi.endpoints[endpoint].initiate({ courseId: courseId && Number(courseId), body, path })).unwrap();
+
+/**
+ * A course's checklist, asked for each time the checklist tab is opened, as before.
+ * `loading` is true while that answer is on its way; a change on the tab doesn't show it again.
+ */
+export const useCourseChecklist = (courseId) => {
+  const [ask, { data = NO_ITEMS }] = courseContentApi.useLazyGetCourseChecklistQuery();
+  const [loading, setLoading] = useState(false);
+  const dispatch = useDispatch();
+  const open = useCallback(async () => {
+    setLoading(true);
+    try {
+      await ask(Number(courseId)).unwrap();
+    } catch (error) {
+      dispatch(refused(errorMessage(error, 'Failed to load checklist items')));
+    } finally {
+      setLoading(false);
+    }
+  }, [ask, courseId, dispatch]);
+  return { checklistItems: data, checklistLoading: loading, openChecklist: open };
+};
+const NO_ITEMS = [];
+
+export const createChecklistItem = (itemData) => async (dispatch) => {
+  try {
+    const item = await dispatch(sendChecklist('createChecklistItem', itemData.courseId, itemData));
+    dispatch(showChecklist(itemData.courseId, (items) => { items.push(item); }));
+    dispatch(saved('Checklist item created successfully'));
+  } catch (error) {
+    dispatch(refused(errorMessage(error, 'Failed to create checklist item')));
+  }
+};
+
+export const updateChecklistItem = (itemData) => async (dispatch, getState) => {
+  const { id, ...data } = itemData;
+  const courseId = itemData.courseId ?? courseOfItem(getState(), id);
+  try {
+    const item = await dispatch(sendChecklist('updateChecklistItem', courseId, data, `?id=${id}`));
+    dispatch(showChecklist(courseId, (items) => {
+      const index = items.findIndex((shown) => shown.id === item.id);
+      if (index !== -1) items[index] = item;
+    }));
+    dispatch(saved('Checklist item updated successfully'));
+  } catch (error) {
+    dispatch(refused(errorMessage(error, 'Failed to update checklist item')));
+  }
+};
+
+export const deleteChecklistItem = (itemId) => async (dispatch, getState) => {
+  const courseId = courseOfItem(getState(), itemId);
+  try {
+    await dispatch(sendChecklist('deleteChecklistItem', courseId, undefined, `?id=${itemId}`));
+    dispatch(showChecklist(courseId, (items) => items.filter(({ id }) => id !== itemId)));
+    dispatch(saved('Checklist item deleted successfully'));
+  } catch (error) {
+    dispatch(refused(errorMessage(error, 'Failed to delete checklist item')));
+  }
+};
