@@ -171,7 +171,14 @@ export class AccountInactiveError extends UnauthorizedError {
  * server's logger, which logs only the facts of an error (errorLog.js).
  * Until then, only the kind of error is logged, never its message.
  */
-let logFailure = (label, error) => console.error(label, { kind: error?.constructor?.name || typeof error });
+let logFailure = (label, error) => {
+  let kind = typeof error;
+  try {
+    const name = error && typeof error === 'object' ? error.constructor?.name : undefined;
+    if (typeof name === 'string' && /^[A-Za-z_$][\w$]{0,79}$/.test(name)) kind = name;
+  } catch { /* the kind of value is enough */ }
+  console.error(label, { kind });
+};
 
 export function setFailureLogger(logger) {
   if (typeof logger === 'function') logFailure = logger;

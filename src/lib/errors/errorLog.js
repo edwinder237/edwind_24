@@ -9,14 +9,25 @@
  * can hold names, addresses and other values), the request body, the query,
  * cookies or any id of a person.
  *
+ * Every fact goes through a pattern with a maximum length, or is left out:
+ * a code, a status text or a name can be made from input. Logging never
+ * throws: if the facts can't be read, one fixed line is logged.
+ *
  * Server only: it builds on reasonOf, which lives with the sign-in code.
  */
 
 import { reasonOf } from '../users/newUsers.js';
 
 const NAME = /^[A-Za-z_][\w.]{0,79}$/;
+const KIND = /^[A-Za-z_$][\w$]{0,79}$/;
+const REASON = /^[\w .-]{1,80}$/;
 const CONSTRAINT = /^[\w .()-]{1,120}$/;
+const PARAM = /^[A-Za-z_]\w{0,40}$/;
+const METHOD = /^[A-Z]{1,10}$/;
+// A frame as the engine writes it, under the header: "    at fn (file:1:2)"
+const FRAME = /^ {4}at \S.{0,300}$/;
 const MAX_FRAMES = 8;
+const UNREADABLE = 'A failure was logged without its facts: they could not be read';
 
 // A path segment that looks like an id: digits, a uuid, a long generated
 // id, or anything with an "@"
@@ -24,35 +35,60 @@ const LOOKS_LIKE_ID = /^(\d+|[0-9a-f]{8}-[0-9a-f-]{27,}|[A-Za-z0-9_-]{20,}|.*@.*
 
 /**
  * The route's pattern, e.g. /api/participants/[participantId]/tool-access:
- * a segment filled in from the address becomes the name of its part
- * (from req.query, as Next.js gives it), anything else that looks like an
- * id becomes :id; the query string is left out.
+ * a segment filled in from the address becomes the name of the route's own
+ * part; a segment that matches anything else the caller sent, or looks like
+ * an id, becomes :id. The query string is left out, and so are the names
+ * in it: the caller chose them.
  */
 export function routePatternOf(req) {
   const raw = typeof req?.url === 'string' ? req.url : '';
-  const path = raw.split('?')[0].split('#')[0];
+  const [path, search = ''] = raw.split('#')[0].split('?');
   if (!path) return 'unknown';
   const query = req?.query && typeof req.query === 'object' ? req.query : {};
+  // The route's own parts: in req.query (Next.js puts them there) but not in the query string
+  const sent = new Set(new URLSearchParams(search).keys());
+  const matches = (value, decoded) => value === decoded || (Array.isArray(value) && value.includes(decoded));
   const segments = path.split('/').map((segment) => {
     if (!segment) return segment;
     let decoded = segment;
     try { decoded = decodeURIComponent(segment); } catch { /* keep as is */ }
-    const part = Object.entries(query).find(([, value]) => value === decoded || (Array.isArray(value) && value.includes(decoded)));
-    if (part) return `[${part[0]}]`;
+    const part = Object.entries(query).find(([, value]) => matches(value, decoded));
+    if (part) return !sent.has(part[0]) && PARAM.test(part[0]) ? `[${part[0]}]` : ':id';
     return LOOKS_LIKE_ID.test(decoded) ? ':id' : segment;
   });
   return segments.join('/').slice(0, 200);
 }
 
-/** The stack's frames only: the first lines of a stack repeat the message. */
+/** The header the engine writes at the top of a stack: name and message. */
+function headerOf(error) {
+  const name = error.name === undefined ? 'Error' : String(error.name);
+  const message = error.message === undefined ? '' : String(error.message);
+  if (!name) return message;
+  if (!message) return name;
+  return `${name}: ${message}`;
+}
+
+/**
+ * The stack's frames only. The header (name and message, which can run over
+ * several lines) is cut off as a whole; what follows is kept while it is in
+ * the engine's frame form. A stack whose header isn't exactly the error's
+ * own (a library wrote it, or the message changed) gives no frames.
+ */
 export function stackWithoutMessage(error) {
   const stack = typeof error?.stack === 'string' ? error.stack : '';
-  return stack
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith('at '))
-    .slice(0, MAX_FRAMES);
+  if (!stack) return [];
+  const header = headerOf(error);
+  if (!stack.startsWith(`${header}\n`)) return [];
+  const frames = [];
+  for (const line of stack.slice(header.length + 1).split('\n')) {
+    if (!FRAME.test(line) || frames.length === MAX_FRAMES) break;
+    frames.push(line.trim());
+  }
+  return frames;
 }
+
+/** The value if it fits the pattern, otherwise the fallback. */
+const fits = (value, pattern, fallback) => (typeof value === 'string' && pattern.test(value) ? value : fallback);
 
 /** Model and field names of a database error, never its values. */
 function databaseNames(error) {
@@ -73,16 +109,20 @@ export function errorFacts(error, req) {
   const status = Number.isInteger(error?.statusCode) ? error.statusCode : Number.isInteger(error?.status) ? error.status : undefined;
   return {
     route: routePatternOf(req),
-    method: typeof req?.method === 'string' ? req.method.slice(0, 10) : undefined,
-    kind: (error && typeof error === 'object' && error.constructor?.name) || typeof error,
-    reason: reasonOf(error),
+    method: fits(req?.method, METHOD, undefined),
+    kind: error && typeof error === 'object' ? fits(error.constructor?.name, KIND, 'unknown') : typeof error,
+    reason: fits(reasonOf(error), REASON, 'unknown'),
     ...(status ? { status } : {}),
     ...databaseNames(error),
     stack: stackWithoutMessage(error),
   };
 }
 
-/** Logs a failure with its facts only. */
+/** Logs a failure with its facts only. Never throws. */
 export function logFailure(label, error, req) {
-  console.error(label, errorFacts(error, req));
+  try {
+    console.error(label, errorFacts(error, req));
+  } catch {
+    console.error(UNREADABLE);
+  }
 }

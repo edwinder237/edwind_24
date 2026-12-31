@@ -122,3 +122,80 @@ test('route patterns: parts by name, ids hidden, no query string', () => {
   assert.equal(routePatternOf(undefined), 'unknown');
   assert.equal(errorFacts(new FakeDatabaseError(), undefined).route, 'unknown');
 });
+
+test('a message line written like a frame stays out: the header is cut off as a whole', () => {
+  // A message over several lines, one of them in the engine's frame form
+  const sneaky = new Error(`Lookup failed\n    at ${NAME} (${ADDRESS}:1:1)\n${EMAIL}`);
+  const frames = errorFacts(sneaky, request()).stack;
+  assert.ok(frames.length > 0, 'the real frames are kept');
+  for (const frame of frames) {
+    for (const value of PERSONAL) assert.ok(!frame.includes(value), `frame must not hold ${value}`);
+    assert.match(frame, /^at /);
+  }
+
+  // A library's own stack: its header is not the error's own, so no frames
+  const library = new Error('Request failed');
+  library.stack = `LibraryError: ${NAME} at ${ADDRESS}\n    at ${EMAIL} (lib.js:1:1)\n    at handler (route.js:2:2)`;
+  assert.deepEqual(errorFacts(library, request()).stack, []);
+
+  // A message changed after the stack was written: no frames
+  const changed = new Error('first');
+  void changed.stack;
+  changed.message = `about ${NAME}`;
+  assert.deepEqual(errorFacts(changed, request()).stack, []);
+});
+
+test('a reason, kind, model or field made from input is left out', () => {
+  const long = 'x'.repeat(81);
+  const made = (fields) => Object.assign(new Error('failed'), fields);
+
+  assert.equal(errorFacts(made({ code: `bad ${EMAIL}` }), request()).reason, 'unknown', 'a code with an address');
+  assert.equal(errorFacts(made({ code: long }), request()).reason, 'unknown', 'a code too long');
+  assert.equal(errorFacts(made({ status: 409, code: 'P2002' }), request()).reason, '409 P2002');
+  assert.equal(errorFacts(made({ rawData: { code: `${NAME}\nnext line` } }), request()).reason, 'unknown');
+
+  class Named extends Error {}
+  Object.defineProperty(Named, 'name', { value: `${NAME}, ${ADDRESS}` });
+  assert.equal(errorFacts(new Named('failed'), request()).kind, 'unknown');
+  Object.defineProperty(Named, 'name', { value: long });
+  assert.equal(errorFacts(new Named('failed'), request()).kind, 'unknown');
+
+  const facts = errorFacts(made({ code: 'P2002', meta: { modelName: NAME, target: [`${EMAIL}`, 'email'], field_name: long.repeat(2) } }), request());
+  assert.equal(facts.model, undefined, 'a model name that is not a name');
+  assert.deepEqual(facts.fields, ['email'], 'only field names that fit');
+  assert.equal(errorFacts(made({ meta: { modelName: long } }), request()).model, undefined, 'a model name too long');
+  assert.equal(errorFacts(made({ meta: { modelName: 'organization_tools' } }), request()).model, 'organization_tools');
+});
+
+test('route patterns use only the route\'s own parts, never names the caller chose', () => {
+  // The caller adds ?Jane=<the id>: the name is not logged, the id is hidden
+  const req = { url: `/api/participants/${PERSON_ID}/tool-access?${encodeURIComponent(NAME)}=${PERSON_ID}`, query: { [NAME]: PERSON_ID } };
+  const route = routePatternOf(req);
+  assert.equal(route, '/api/participants/:id/tool-access');
+  // A route part sent again in the query string is treated as the caller's
+  assert.equal(routePatternOf({ url: '/api/courses/12?courseId=12', query: { courseId: '12' } }), '/api/courses/:id');
+  // A route part whose name is not a name is not logged
+  assert.equal(routePatternOf({ url: '/api/courses/abc', query: { 'bad name': 'abc' } }), '/api/courses/:id');
+  assert.equal(routePatternOf({ url: '/api/courses/12/modules', query: { courseId: '12' } }), '/api/courses/[courseId]/modules');
+});
+
+test('logging never throws: a getter that throws, a Symbol as code', () => {
+  const throwing = new Error('failed');
+  Object.defineProperty(throwing, 'code', { get() { throw new Error(`getter for ${NAME}`); } });
+  const symbol = Object.assign(new Error('failed'), { code: Symbol('code') });
+  const brokenRequest = { get url() { throw new Error(`url of ${NAME}`); } };
+
+  for (const [error, req] of [[throwing, request()], [symbol, request()], [new Error('failed'), brokenRequest]]) {
+    let log;
+    assert.doesNotThrow(() => { log = capture(() => logFailure('Failed', error, req)); });
+    assert.equal(log, 'A failure was logged without its facts: they could not be read');
+  }
+
+  // Through the handler too, before and after the server's logger is registered
+  const constructorGetter = Object.create(Error.prototype, { constructor: { get() { throw new Error('no'); } } });
+  assert.doesNotThrow(() => capture(() => fresh.errorHandler(constructorGetter, request(), answer())));
+  errors.setFailureLogger(logFailure);
+  const res = answer();
+  assert.doesNotThrow(() => capture(() => errors.errorHandler(symbol, request(), res)));
+  assert.equal(res.statusCode, 500);
+});
