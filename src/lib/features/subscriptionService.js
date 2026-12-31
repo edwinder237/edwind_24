@@ -4,10 +4,11 @@
  * ============================================
  *
  * Database service for managing subscriptions.
- * Handles all CRUD operations and caching.
+ * Handles all CRUD operations.
  */
 
 import prisma from '../prisma.js';
+import { forgetInThisRequest, oncePerRequest } from '../api/requestMemory.js';
 import { PLAN_IDS, RESOURCES, hasResourceCapacity } from './featureAccess';
 import { getPlanFromPriceId } from '../stripe/stripeService.js';
 import { organizationSync } from '../stripe/webhookHandlers.js';
@@ -16,153 +17,133 @@ import { logFailure } from '../errors/errorLog.js';
 import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart as startOfMonth } from '../usage/emailCount.js';
 import { reserveEmailSend as reserveEmailSendIn } from '../usage/emailUsage.js';
 
-// Simple in-memory cache for subscriptions (15 minute TTL)
-const subscriptionCache = new Map();
-const CACHE_TTL = 15 * 60 * 1000; // 15 minutes
+// When this server last compared an organization's subscription with Stripe. Only the time is kept:
+// the subscription itself is read from the database, so a change by another server counts at once
+const comparedAt = new Map();
+const COMPARE_EVERY = 15 * 60 * 1000; // 15 minutes
+
+const memoryKey = (organizationId) => `subscription:${organizationId}`;
 
 /**
- * Get organization's subscription (with caching)
+ * Get organization's subscription, as it is stored now (read once per request)
  *
  * @param {string} organizationId - Organization ID
- * @param {boolean} forceRefresh - Skip cache and fetch fresh
- * @returns {Promise<Object|null>} Subscription object or null
+ * @returns {Promise<Object|null>} Subscription object with its plan, or null
  */
-export async function getOrgSubscription(organizationId, forceRefresh = false) {
-  // Check cache first
-  if (!forceRefresh) {
-    const cached = subscriptionCache.get(organizationId);
-    if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-      return cached.data;
-    }
-  }
+export function getOrgSubscription(organizationId) {
+  return oncePerRequest(memoryKey(organizationId), () => readSubscription(organizationId));
+}
 
+async function readSubscription(organizationId) {
+  const read = () => prisma.subscriptions.findUnique({ where: { organizationId }, include: { plan: true } });
   try {
-    let subscription = await prisma.subscriptions.findUnique({
-      where: {organizationId},
-      include: {
-        plan: true,
-        organization: {
-          select: {
-            id: true,
-            title: true,
-            workos_org_id: true
-          }
-        }
-      }
-    });
+    let subscription = await read();
 
-    // Auto-sync from Stripe: if we have a Stripe customer but no subscription ID,
-    // the checkout.session.completed webhook was missed. Look up from Stripe directly.
-    if (
-      subscription &&
-      subscription.stripeCustomerId &&
-      !subscription.stripeSubscriptionId
-    ) {
-      try {
-        // The webhook's rules: an administrator's suspension stays, and nothing found changes nothing
-        const { outcome } = await organizationSync.syncOrganization(organizationId, {
-          type: 'missed_webhook',
-          changedBy: 'auto_sync'
-        });
-        if (outcome === 'updated') {
-          // Re-fetch with fresh data
-          subscriptionCache.delete(organizationId);
-          return getOrgSubscription(organizationId, true);
-        }
-      } catch (syncError) {
-        logFailure(`⚠️ [AUTO-SYNC] Failed to sync from Stripe:`, syncError);
-        // Continue with local data — don't block the request
-      }
+    if (isComparisonDue(subscription)) {
+      comparedAt.set(organizationId, Date.now()); // before asking, so that requests at the same time don't all ask
+      if (await compareWithStripe(subscription)) subscription = await read();
     }
 
-    // Verify active subscriptions against Stripe: if we have a stripeSubscriptionId
-    // but the webhook was missed, bring the row in line by the webhook's rules.
-    // Only runs on cache miss (~every 15 min) to avoid excessive Stripe API calls.
-    // Uses a 5-second timeout to never block the critical path.
-    if (
-      subscription &&
-      subscription.stripeSubscriptionId &&
-      ['active', 'trialing'].includes(subscription.status)
-    ) {
-      const subInclude = { plan: true, organization: { select: { id: true, title: true, workos_org_id: true } } };
-      try {
-        // Timeout: don't let Stripe verification block page load
-        const result = await Promise.race([
-          organizationSync.syncOrganization(organizationId, { type: 'page_load_check', changedBy: 'auto_sync' }),
-          new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('Stripe took too long'), { code: 'STRIPE_TIMEOUT' })), 5000))
-        ]);
-
-        if (result.outcome === 'updated' || result.outcome === 'ended') {
-          subscription = await prisma.subscriptions.findUnique({ where: { organizationId }, include: subInclude });
-        } else if (result.reason === 'subscription_not_found_in_stripe') {
-          // "Not found" is NOT "canceled". Stripe never deletes live subscriptions, so a
-          // missing ID means the data was purged (test-mode retention) or the API key points
-          // at a different account/mode. Canceling here locks the whole org out with no way
-          // back in. Instead: drop the dangling ID and keep the status, so the checkout gate
-          // (requiresCheckout) asks for a new subscription — a recoverable state.
-          const missingStripeSubscriptionId = subscription.stripeSubscriptionId;
-          console.error(
-            `⚠️ [VERIFY] Stripe subscription ${missingStripeSubscriptionId} not found for org ${organizationId} — cleared stale ID, status left as "${subscription.status}"`
-          );
-          await writeSubscription(prisma, subscription, { stripeSubscriptionId: null, stripePriceId: null }, {
-            eventType: 'synced',
-            fromPlanId: subscription.planId, toPlanId: subscription.planId,
-            fromStatus: subscription.status, toStatus: subscription.status,
-            reason: 'Stripe subscription not found — stale Stripe ID cleared, new checkout required',
-            changedBy: 'stripe_verify', changedByRole: 'system',
-            metadata: { missingStripeSubscriptionId }
-          });
-          subscriptionCache.delete(organizationId);
-          subscription = await prisma.subscriptions.findUnique({ where: { organizationId }, include: subInclude });
-        }
-      } catch (verifyError) {
-        // Timeout or network error — continue with local data, don't block
-        logFailure('⚠️ [VERIFY] Stripe verification failed, using local data:', verifyError);
-      }
-    }
-
-    // Fallback: handle expired trials
-    // Covers both Stripe-backed and non-Stripe trials when webhooks are missed.
-    if (
-      subscription &&
-      subscription.status === 'trialing' &&
-      subscription.trialEnd &&
-      new Date(subscription.trialEnd) < new Date()
-    ) {
-      const ended = { eventType: 'trial_ended', fromPlanId: subscription.planId, fromStatus: 'trialing', toStatus: 'active' };
-      if (!subscription.stripeSubscriptionId) {
-        // Non-Stripe trial (user skipped checkout): auto-downgrade to Essential
-        await writeSubscription(prisma, subscription, {
-          planId: 'essential',
-          status: 'active',
-          currentPeriodStart: new Date(),
-          currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-        }, { ...ended, toPlanId: 'essential', reason: 'Trial expired without payment — auto-downgraded to Essential' });
-      } else {
-        // Stripe-backed trial expired but webhook didn't update status yet.
-        // Assume active (Stripe will charge the card on file).
-        // If payment fails, the next webhook will set status to past_due.
-        await writeSubscription(prisma, subscription, { status: 'active' },
-          { ...ended, toPlanId: subscription.planId, reason: 'Stripe trial expired — local status updated (webhook fallback)' });
-      }
-
+    if (subscription?.status === 'trialing' && subscription.trialEnd && new Date(subscription.trialEnd) < new Date()) {
+      await endTrial(subscription);
       // Written, or changed by something newer meanwhile: read it again either way
-      subscriptionCache.delete(organizationId);
-      return getOrgSubscription(organizationId, true);
-    }
-
-    // Cache the result
-    if (subscription) {
-      subscriptionCache.set(organizationId, {
-        data: subscription,
-        timestamp: Date.now()
-      });
+      subscription = await read();
     }
 
     return subscription;
   } catch (error) {
     logFailure('Error fetching subscription:', error);
     throw error;
+  }
+}
+
+/** The checkout's webhook was missed: a customer at Stripe, but no subscription ID */
+const missesSubscriptionId = ({ stripeCustomerId, stripeSubscriptionId }) => Boolean(stripeCustomerId && !stripeSubscriptionId);
+
+/** Whether the row can be behind Stripe, and this server has not looked for a while */
+function isComparisonDue(subscription) {
+  if (!subscription) return false;
+  const canBeBehind = missesSubscriptionId(subscription)
+    || (subscription.stripeSubscriptionId && ['active', 'trialing'].includes(subscription.status));
+  return Boolean(canBeBehind) && Date.now() - (comparedAt.get(subscription.organizationId) ?? 0) >= COMPARE_EVERY;
+}
+
+/**
+ * Bring the row in line with Stripe by the webhook's rules, for when a webhook was missed. When Stripe
+ * can't be asked, nothing changes.
+ *
+ * @returns {Promise<boolean>} Whether the row has to be read again
+ */
+async function compareWithStripe(subscription) {
+  const { organizationId } = subscription;
+
+  if (missesSubscriptionId(subscription)) {
+    try {
+      // The webhook's rules: an administrator's suspension stays, and nothing found changes nothing
+      const { outcome } = await organizationSync.syncOrganization(organizationId, {
+        type: 'missed_webhook',
+        changedBy: 'auto_sync'
+      });
+      return outcome === 'updated';
+    } catch (syncError) {
+      logFailure(`⚠️ [AUTO-SYNC] Failed to sync from Stripe:`, syncError);
+      // Continue with local data — don't block the request
+      return false;
+    }
+  }
+
+  try {
+    // Timeout: don't let Stripe verification block page load
+    const result = await Promise.race([
+      organizationSync.syncOrganization(organizationId, { type: 'page_load_check', changedBy: 'auto_sync' }),
+      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('Stripe took too long'), { code: 'STRIPE_TIMEOUT' })), 5000))
+    ]);
+
+    if (result.outcome === 'updated' || result.outcome === 'ended') return true;
+    if (result.reason !== 'subscription_not_found_in_stripe') return false;
+
+    // "Not found" is NOT "canceled". Stripe never deletes live subscriptions, so a
+    // missing ID means the data was purged (test-mode retention) or the API key points
+    // at a different account/mode. Canceling here locks the whole org out with no way
+    // back in. Instead: drop the dangling ID and keep the status, so the checkout gate
+    // (requiresCheckout) asks for a new subscription — a recoverable state.
+    const missingStripeSubscriptionId = subscription.stripeSubscriptionId;
+    console.error(
+      `⚠️ [VERIFY] Stripe subscription ${missingStripeSubscriptionId} not found for org ${organizationId} — cleared stale ID, status left as "${subscription.status}"`
+    );
+    await writeSubscription(prisma, subscription, { stripeSubscriptionId: null, stripePriceId: null }, {
+      eventType: 'synced',
+      fromPlanId: subscription.planId, toPlanId: subscription.planId,
+      fromStatus: subscription.status, toStatus: subscription.status,
+      reason: 'Stripe subscription not found — stale Stripe ID cleared, new checkout required',
+      changedBy: 'stripe_verify', changedByRole: 'system',
+      metadata: { missingStripeSubscriptionId }
+    });
+    return true;
+  } catch (verifyError) {
+    // Timeout or network error — continue with local data, don't block
+    logFailure('⚠️ [VERIFY] Stripe verification failed, using local data:', verifyError);
+    return false;
+  }
+}
+
+/** An expired trial. Covers both Stripe-backed and non-Stripe trials when webhooks are missed. */
+async function endTrial(subscription) {
+  const ended = { eventType: 'trial_ended', fromPlanId: subscription.planId, fromStatus: 'trialing', toStatus: 'active' };
+  if (!subscription.stripeSubscriptionId) {
+    // Non-Stripe trial (user skipped checkout): auto-downgrade to Essential
+    await writeSubscription(prisma, subscription, {
+      planId: 'essential',
+      status: 'active',
+      currentPeriodStart: new Date(),
+      currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+    }, { ...ended, toPlanId: 'essential', reason: 'Trial expired without payment — auto-downgraded to Essential' });
+  } else {
+    // Stripe-backed trial expired but webhook didn't update status yet.
+    // Assume active (Stripe will charge the card on file).
+    // If payment fails, the next webhook will set status to past_due.
+    await writeSubscription(prisma, subscription, { status: 'active' },
+      { ...ended, toPlanId: subscription.planId, reason: 'Stripe trial expired — local status updated (webhook fallback)' });
   }
 }
 
@@ -225,7 +206,7 @@ export async function createSubscription({
     });
 
     // Invalidate cache
-    subscriptionCache.delete(organizationId);
+    invalidateSubscriptionCache(organizationId);
 
     return subscription;
   } catch (error) {
@@ -306,7 +287,7 @@ export async function updateSubscription({
     });
 
     // Invalidate cache
-    subscriptionCache.delete(currentSub.organizationId);
+    invalidateSubscriptionCache(currentSub.organizationId);
 
     return subscription;
   } catch (error) {
@@ -730,19 +711,20 @@ export async function getAllSubscriptions(filters = {}) {
 }
 
 /**
- * Clear subscription cache for an organization
+ * After a change: what is asked for later in the same request reads it again. Other requests,
+ * on this server or another one, read it anyway.
  *
  * @param {string} organizationId - Organization ID
  */
 export function invalidateSubscriptionCache(organizationId) {
-  subscriptionCache.delete(organizationId);
+  forgetInThisRequest(memoryKey(organizationId));
 }
 
 /**
- * Clear all subscription caches
+ * Forget when each organization was compared with Stripe, so that the next request compares again
  */
 export function clearAllSubscriptionCaches() {
-  subscriptionCache.clear();
+  comparedAt.clear();
 }
 
 /**
@@ -809,7 +791,7 @@ export async function updateStripeData({ organizationId, stripeData }) {
     });
 
     // Invalidate cache
-    subscriptionCache.delete(organizationId);
+    invalidateSubscriptionCache(organizationId);
 
     return subscription;
   } catch (error) {
@@ -854,7 +836,7 @@ export async function handlePaymentFailure({ organizationId, reason }) {
     });
 
     // Invalidate cache
-    subscriptionCache.delete(organizationId);
+    invalidateSubscriptionCache(organizationId);
 
     return subscription;
   } catch (error) {
@@ -903,7 +885,7 @@ export async function handlePaymentSuccess({ organizationId }) {
     });
 
     // Invalidate cache
-    subscriptionCache.delete(organizationId);
+    invalidateSubscriptionCache(organizationId);
 
     return subscription;
   } catch (error) {

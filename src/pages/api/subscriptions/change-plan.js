@@ -192,6 +192,8 @@ export default createHandler({
       success: true,
       message: `Successfully ${isUpgrade ? 'upgraded' : 'changed'} to ${targetPlan.name}`,
       isUpgrade,
+      // Whether it shows here already. If not, the webhook or the next comparison with Stripe stores it
+      stored: stored?.stripePriceId === newPriceId,
       subscription: {
         planId,
         planName: targetPlan.name,

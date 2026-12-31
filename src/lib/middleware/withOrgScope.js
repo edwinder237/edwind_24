@@ -199,17 +199,20 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       // 4.5 Check Subscription Status
       // ============================================
-      // The platform owner is never locked out by an org's billing state
-      if (!skipSubscriptionCheck && !isPlatformOwnerRole(userOrg.role)) {
-        const { getOrgSubscription } = await import('../features/subscriptionService.js');
-        const orgSubscription = await getOrgSubscription(currentOrgId);
-        if (orgSubscription && ['canceled', 'suspended'].includes(orgSubscription.status)) {
-          return res.status(403).json({
-            error: 'Subscription inactive',
-            code: 'SUBSCRIPTION_INACTIVE',
-            message: 'Your organization\'s subscription is inactive. Please reactivate to continue.'
-          });
-        }
+      // The platform owner is never locked out by an org's billing state. Read at the same time as the
+      // permissions of the app role (Level 2-4, with organization overrides), so that nobody waits twice
+      const isCheckingSubscription = !skipSubscriptionCheck && !isPlatformOwnerRole(userOrg.role);
+      const { getOrgSubscription } = isCheckingSubscription ? await import('../features/subscriptionService.js') : {};
+      const [orgSubscription, permissionData] = await Promise.all([
+        isCheckingSubscription ? getOrgSubscription(currentOrgId) : null,
+        getUserPermissions(claims.workos_user_id, orgContext.organizationId, userOrg.role)
+      ]);
+      if (['canceled', 'suspended'].includes(orgSubscription?.status)) {
+        return res.status(403).json({
+          error: 'Subscription inactive',
+          code: 'SUBSCRIPTION_INACTIVE',
+          message: 'Your organization\'s subscription is inactive. Please reactivate to continue.'
+        });
       }
 
       // ============================================
@@ -217,16 +220,6 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       const normalizedUserRole = normalizeRole(userOrg.role);
       const isUserAdmin = isAdmin(userOrg.role);
-
-      // ============================================
-      // 5.1 Load Permissions from Database
-      // ============================================
-      // Get app role permissions (Level 2-4) with organization overrides
-      const permissionData = await getUserPermissions(
-        claims.workos_user_id,
-        orgContext.organizationId,
-        userOrg.role
-      );
 
       req.orgContext = {
         // Organization IDs

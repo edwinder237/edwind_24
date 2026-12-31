@@ -22,7 +22,7 @@ const OLD_END = new Date('2026-12-11T00:00:00Z');
 let store;
 useAsSharedClient(() => store);
 const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
-const { getOrgSubscription, invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
+const { getOrgSubscription, clearAllSubscriptionCaches } = await import('../../src/lib/features/subscriptionService.js');
 const list = (await import('../../src/pages/api/subscriptions/index.js')).default;
 const sync = (await import('../../src/pages/api/subscriptions/sync.js')).default;
 const changePlan = (await import('../../src/pages/api/subscriptions/change-plan.js')).default;
@@ -47,7 +47,7 @@ function setup(shape, { row = true, priceFails = false, attached = true, afterCh
   });
   // The month's email count, which the list also returns; the stand-in has no aggregates
   store.db.usage_logs.aggregate = async () => ({ _sum: { inputSize: null }, _count: { _all: 0, inputSize: 0 } });
-  invalidateSubscriptionCache('org-a');
+  clearAllSubscriptionCaches();
   const subscription = { id: 'sub_x', customer: 'cus_1', status: 'active', metadata: { organizationId: 'org-a' }, cancel_at: null, cancel_at_period_end: false, trial_start: null, trial_end: null, latest_invoice: null, ...shape };
   const stripe = getStripe();
   stripe.subscriptions.retrieve = async () => structuredClone(subscription);
@@ -280,7 +280,7 @@ test('no route changes a suspended organization\'s status, and a late payment st
     for (const attached of [true, false]) {
       setup(NEWER, { attached });
       await store.db.subscriptions.update({ where: { organizationId: 'org-a' }, data: { status: 'suspended' } });
-      invalidateSubscriptionCache('org-a');
+      clearAllSubscriptionCaches();
       await visit();
       assert.equal((await storedRow()).status, 'suspended');
     }

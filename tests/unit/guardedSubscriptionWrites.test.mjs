@@ -15,7 +15,7 @@ globalThis.fetch = async () => { throw new Error('no network in tests'); };
 let store;
 useAsSharedClient(() => store);
 const { getOrCreateCustomer, getStripe } = await import('../../src/lib/stripe/stripeService.js');
-const { getOrgSubscription, invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
+const { getOrgSubscription, clearAllSubscriptionCaches } = await import('../../src/lib/features/subscriptionService.js');
 const { handleWebhookEvent } = await import('../../src/lib/stripe/webhookHandlers.js');
 const { default: changePlan } = await import('../../src/pages/api/subscriptions/change-plan.js');
 const { default: platformChangePlan } = await import('../../src/pages/api/internal/organizations/[id]/change-plan.js');
@@ -39,7 +39,7 @@ function setup({ row = {}, stripe = {} } = {}) {
     subscriptions: [subscriptionRow({ updatedAt: new Date(0), ...row })],
     subscription_history: []
   });
-  invalidateSubscriptionCache('org-1');
+  clearAllSubscriptionCaches();
   const client = getStripe();
   client.subscriptions.retrieve = async id => {
     if (stripe[id] instanceof Error) throw stripe[id];
@@ -137,7 +137,7 @@ for (const [name, change, who] of [
   test(`${name} plan change stores what Stripe has, with who did it`, async () => {
     setup({ stripe: { sub_x: stripeSubscription() } });
     const { status, body } = await change({ planId: 'enterprise', interval: 'monthly' });
-    assert.deepEqual([status, body.success, body.subscription.status], [200, true, 'active']);
+    assert.deepEqual([status, body.success, body.stored, body.subscription.status], [200, true, true, 'active']);
     assert.deepEqual([row().planId, row().stripePriceId], ['enterprise', 'price_ent']);
     const [entry] = history();
     assert.deepEqual([history().length, entry.eventType, entry.fromPlanId, entry.toPlanId, entry.changedBy, entry.changedByRole, entry.reason],
@@ -174,9 +174,21 @@ for (const [name, change, who] of [
     setup({ stripe: { sub_x: stripeSubscription() } });
     store.db.$transaction = async () => { throw new Error('secret detail'); };
     const { status, body, lines } = await change({ planId: 'enterprise', interval: 'monthly' });
-    assert.deepEqual([status, body.success], [200, true]);
+    assert.deepEqual([status, body.success, body.stored], [200, true, false]);
     assert.match(lines, /Plan changed at Stripe but not stored/);
     assert.doesNotMatch(lines + JSON.stringify(body), /secret detail/);
+  });
+
+  test(`${name} plan change that Stripe does not confirm is not answered as stored`, async () => {
+    setup({ stripe: { sub_x: stripeSubscription() } });
+    const { update } = getStripe().subscriptions;
+    getStripe().subscriptions.update = async (...args) => {
+      const answer = await update(...args);
+      getStripe().subscriptions.retrieve = async () => { throw missing(); };
+      return answer;
+    };
+    const { body } = await change({ planId: 'enterprise', interval: 'monthly' });
+    assert.deepEqual([body.success, body.stored, row().planId], [true, false, 'professional']);
   });
 }
 
