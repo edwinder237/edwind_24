@@ -13,7 +13,7 @@ import prisma from '../prisma.js';
 import { mapRoleToPermissions, getRoleHierarchyLevel } from './policyMap.js';
 
 // Admin roles from WorkOS (Level 0-1)
-const ADMIN_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
+export const ADMIN_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
 
 /**
  * Get user's effective permissions for an organization
