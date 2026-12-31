@@ -264,7 +264,6 @@ const settingsSlice = createSlice({
           // console.log(`[SettingsSlice] Settings loaded: Project ${projectId}, ${normalizedSettings.projectInstructors.length} instructors`);
 
           settingsAdapter.upsertOne(state, normalizedSettings);
-          state.currentProjectId = projectId;
           state.lastUpdated = new Date().toISOString();
           state.isLoading = false;
           state.error = null;

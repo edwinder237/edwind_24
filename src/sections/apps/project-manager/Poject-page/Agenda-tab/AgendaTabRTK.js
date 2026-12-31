@@ -87,7 +87,7 @@ const AgendaTabRTK = React.memo(() => {
   // Create a mock project object for backward compatibility with child components
   // Include project_instructors so events can fall back to project instructor when no event-specific instructor
   const project = dashboardData?.projectInfo ? {
-    id: dashboardData.projectInfo.id,
+    id: Number(projectId),
     title: dashboardData.projectInfo.title,
     summary: dashboardData.projectInfo.summary,
     projectStatus: dashboardData.projectInfo.projectStatus,

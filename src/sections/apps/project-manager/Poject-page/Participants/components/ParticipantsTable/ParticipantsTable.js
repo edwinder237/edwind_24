@@ -7,6 +7,7 @@ import { useGetProjectParticipantsQuery, useGetAvailableRolesQuery, projectApi }
 // Project imports
 import MainCard from 'components/MainCard';
 import Loader from 'components/Loader';
+import useProjectId from 'hooks/useProjectId';
 import { PopupTransition } from 'components/@extended/Transitions';
 
 // CQRS architecture with commands and events
@@ -39,8 +40,7 @@ import eventBus from 'store/events/EventBus';
 const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
   const dispatch = useDispatch();
 
-  // Get projectId and title from projectSettings store (proper CQRS pattern)
-  const projectId = useSelector(state => state.projectSettings?.projectId);
+  const projectId = useProjectId();
   const projectTitle = useSelector(state => state.projectSettings?.projectInfo?.title);
 
   // Use RTK Query to get loading/error states for participants
@@ -320,11 +320,12 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
     await dispatch(participantCommands.updateParticipant({ 
       participantId, 
       updates,
+      projectId,
       index,
       participants,
       groups
     }));
-  }, [dispatch, index, participants, groups]);
+  }, [dispatch, projectId, index, participants, groups]);
 
   const handleRemoveParticipant = useCallback(async (participantId) => {
     await dispatch(participantCommands.removeParticipant({

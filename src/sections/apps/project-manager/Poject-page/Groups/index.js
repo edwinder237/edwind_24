@@ -1,6 +1,5 @@
 import React, { useMemo, useCallback, useState, useEffect, Fragment, Suspense } from "react";
 import PropTypes from "prop-types";
-import { useRouter } from 'next/router';
 
 // Material UI
 import {
@@ -30,6 +29,7 @@ import DeleteCard from "components/cards/DeleteCard";
 // Modernized hooks using CQRS architecture
 import { useNormalizedGroups } from './hooks/useNormalizedGroups';
 import { useGroupsCRUDRTK } from './hooks/useGroupsCRUDRTK';
+import useProjectId from 'hooks/useProjectId';
 
 // Components (reusing existing ones)
 import GroupDetails from "./GroupDetails";
@@ -359,16 +359,7 @@ function ReactTable({ groups, handleCRUD, handleManageCurriculums, handleEditGro
  */
 const Groups = React.memo(({ index }) => {
   const theme = useTheme();
-  const router = useRouter();
-
-  // Extract project ID from agenda store
-  const projectIdFromAgenda = useSelector(state => state.projectAgenda?.projectId);
-
-  // Fallback: get project ID from URL if not in agenda store
-  const projectIdFromUrl = router?.query?.id;
-
-  // Use whichever is available (prefer agenda store) and ensure it's a number
-  const projectId = projectIdFromAgenda || (projectIdFromUrl ? parseInt(projectIdFromUrl) : null);
+  const projectId = useProjectId();
 
   // Normalized data management with caching - CQRS pattern
   const {

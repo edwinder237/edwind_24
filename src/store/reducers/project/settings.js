@@ -3,6 +3,7 @@ import axios from "utils/axios";
 import { dispatch } from "../../index";
 import { getErrorMessage } from "./utils";
 import { syncSettingsResponseToStores, syncSettingsToStores, syncInstructorsToStores } from "../../services";
+import { isProjectOnScreen } from "../../projectOnScreen";
 
 // ----------------------------------------------------------------------
 
@@ -312,6 +313,9 @@ export function fetchProjectSettings(projectId, forceRefresh = false) {
         projectId: projectId
       });
       
+      // The page may show another project by the time this answer comes
+      if (!isProjectOnScreen(getState(), projectId)) return;
+
       if (response.data.success) {
         dispatch(slice.actions.setSettingsData(response.data));
         
@@ -341,7 +345,7 @@ export function getProjectSettings(projectId) {
  * @param {object} settings - The settings to update
  */
 export function updateProjectSettings(projectId, settings) {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
     try {
       const response = await axios.put(dataRoutes.updateProjectSettings, {
         projectId: projectId,
@@ -349,7 +353,7 @@ export function updateProjectSettings(projectId, settings) {
       });
       
       if (response.data.success) {
-        dispatch(slice.actions.updateSettings(settings));
+        if (isProjectOnScreen(getState(), projectId)) dispatch(slice.actions.updateSettings(settings));
         
         // Sync settings changes to other stores using the centralized sync service
         syncSettingsToStores(dispatch, settings);
@@ -390,12 +394,12 @@ export function refreshAvailableRoles(projectId) {
  * @param {number} projectId - The project ID
  */
 export function refreshTrainingPlans(projectId) {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
     try {
       const response = await axios.get(`/api/training-plans/fetch-for-project?projectId=${projectId}`);
       
       if (response.data.success) {
-        dispatch(slice.actions.setTrainingPlans(response.data.trainingPlans));
+        if (isProjectOnScreen(getState(), projectId)) dispatch(slice.actions.setTrainingPlans(response.data.trainingPlans));
       }
     } catch (error) {
       console.error('Error refreshing training plans:', error);
@@ -511,7 +515,7 @@ export function removeProjectInstructor(projectId, instructorId) {
  * @param {Array<string>} tags - Array of tag strings
  */
 export function updateProjectTags(projectId, tags) {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
     try {
       const response = await axios.put('/api/projects/updateProject', {
         id: projectId,
@@ -520,7 +524,7 @@ export function updateProjectTags(projectId, tags) {
 
       if (response.data.success) {
         // Update only the project info in store (no full refetch)
-        dispatch(slice.actions.updateProjectInfo({
+        if (isProjectOnScreen(getState(), projectId)) dispatch(slice.actions.updateProjectInfo({
           tags: JSON.stringify(tags)
         }));
 
@@ -541,7 +545,7 @@ export function updateProjectTags(projectId, tags) {
  * @param {number} topicId - The topic ID to add
  */
 export function addTopicToProject(projectId, topicId) {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
     try {
       const response = await axios.post('/api/projects/topics', {
         projectId,
@@ -550,7 +554,7 @@ export function addTopicToProject(projectId, topicId) {
 
       if (response.data.success && response.data.data) {
         // Add the topic to store without refetching
-        dispatch(slice.actions.addProjectTopic(response.data.data));
+        if (isProjectOnScreen(getState(), projectId)) dispatch(slice.actions.addProjectTopic(response.data.data));
         return { success: true };
       } else {
         throw new Error(response.data.message || 'Failed to add topic');
@@ -592,7 +596,7 @@ export function removeTopicFromProject(projectId, projectTopicId) {
  * @param {number} curriculumId - The curriculum ID to add
  */
 export function addCurriculumToProject(projectId, curriculumId) {
-  return async (dispatch) => {
+  return async (dispatch, getState) => {
     try {
       const response = await axios.post('/api/projects/add-curriculum', {
         projectId,
@@ -618,7 +622,7 @@ export function addCurriculumToProject(projectId, curriculumId) {
         };
 
         // Add the curriculum to store without refetching
-        dispatch(slice.actions.addProjectCurriculum(formattedData));
+        if (isProjectOnScreen(getState(), projectId)) dispatch(slice.actions.addProjectCurriculum(formattedData));
         return { success: true };
       } else {
         throw new Error(response.data.message || 'Failed to add curriculum');

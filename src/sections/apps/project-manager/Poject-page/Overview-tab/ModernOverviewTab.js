@@ -38,6 +38,7 @@ import {
   ContentCopy
 } from '@mui/icons-material';
 import { useSelector } from 'store';
+import useProjectId from 'hooks/useProjectId';
 import DailyNotes from './DailyNotes';
 import LearningObjectives from './LearningObjectives';
 import { derivedSelectors } from 'store/selectors';
@@ -89,7 +90,7 @@ const ModernOverviewTab = () => {
   const resourceUtilization = useSelector(derivedSelectors.dashboard.selectResourceUtilization);
 
   // Needs Analysis data
-  const projectId = useSelector(state => state.settings.currentProjectId);
+  const projectId = useProjectId();
   const { data: needsAnalysis, isLoading: naLoading } = useGetNeedsAnalysisQuery(projectId, { skip: !projectId });
   const [updateNeedsAnalysis] = useUpdateNeedsAnalysisMutation();
 

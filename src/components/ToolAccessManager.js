@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { useDispatch, useSelector } from 'store';
+import { useDispatch } from 'store';
 
 // material-ui
 import {
@@ -46,6 +46,7 @@ import axios from 'utils/axios';
 // project components
 import MainCard from 'components/MainCard';
 import DeleteCard from 'components/cards/DeleteCard';
+import useProjectId from 'hooks/useProjectId';
 
 // RTK Query API
 import { projectApi } from 'store/api/projectApi';
@@ -53,8 +54,8 @@ import { projectApi } from 'store/api/projectApi';
 const ToolAccessManager = ({ open, onClose, participantId, participantName, onUpdate }) => {
   const dispatch = useDispatch();
 
-  // Get projectId from Redux store for cache invalidation
-  const projectId = useSelector(state => state.projectSettings?.projectId);
+  // For cache invalidation
+  const projectId = useProjectId();
 
   const [toolAccesses, setToolAccesses] = useState([]);
   const [loading, setLoading] = useState(false);

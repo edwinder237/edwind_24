@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Select, MenuItem, FormControl, CircularProgress } from '@mui/material';
-import { useSelector, useDispatch } from 'store';
+import { useDispatch } from 'store';
+import useProjectId from 'hooks/useProjectId';
 import { useGetAvailableRolesQuery } from 'store/api/projectApi';
 import { participantCommands } from 'store/commands';
 
@@ -8,7 +9,7 @@ const RoleDropdownCell = ({ value, row }) => {
   const [updating, setUpdating] = useState(false);
 
   const dispatch = useDispatch();
-  const projectId = useSelector(state => state.projectSettings?.projectId);
+  const projectId = useProjectId();
 
   // Use participant.id (the nested participant's actual ID) for the API call
   const participantId = row.original.participant?.id;

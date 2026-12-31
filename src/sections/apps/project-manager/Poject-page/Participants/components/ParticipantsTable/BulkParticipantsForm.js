@@ -45,6 +45,7 @@ import Avatar from "components/@extended/Avatar";
 import IconButton from "components/@extended/IconButton";
 import MainCard from "components/MainCard";
 import { openSnackbar } from "store/reducers/snackbar";
+import useProjectId from 'hooks/useProjectId';
 import ColorPalette from "../../../../../shared/ColorPalette";
 import TransferLists from "./transferLists";
 import { PARTICIPANT_STATUS } from "constants/index";
@@ -98,7 +99,7 @@ const BulkParticipantsForm = ({
 
   // Read from new Redux structure (CQRS pattern)
   const projectInfo = useSelector((state) => state.projectSettings?.projectInfo);
-  const projectId = useSelector((state) => state.projectSettings?.projectId);
+  const projectId = useProjectId();
   const enrolled = useSelector(selectAllParticipants); // Get from normalized store
   const isCreating = !customer;
 
@@ -113,7 +114,7 @@ const BulkParticipantsForm = ({
   } = useGetTrainingRecipientParticipantsQuery(
     {
       trainingRecipientId: projectInfo?.trainingRecipientId,
-      projectId: projectInfo?.id
+      projectId
     },
     {
       skip: !open || !projectInfo?.trainingRecipientId, // Skip if dialog closed or no training recipient

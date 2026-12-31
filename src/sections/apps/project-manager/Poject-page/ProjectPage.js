@@ -26,7 +26,7 @@ const ProjectPage = ({ projectId }) => {
 
   // Extract project info from computed dashboard data
   const Project = dashboardData?.projectInfo ? {
-    id: dashboardData.projectInfo.id,
+    id: projectId,
     title: dashboardData.projectInfo.title,
     summary: dashboardData.projectInfo.summary,
     projectStatus: dashboardData.projectInfo.projectStatus,
