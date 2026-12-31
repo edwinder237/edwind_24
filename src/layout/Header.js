@@ -52,8 +52,10 @@ function ElevationScroll({ layout, children, window }) {
     target: window ? window() : undefined
   });
 
-  const backColorScroll = theme.palette.mode === ThemeMode.DARK ? theme.palette.grey[50] : theme.palette.grey[800];
-  const backColor = layout !== 'landing' ? backColorScroll : 'transparent';
+  const isDark = theme.palette.mode === ThemeMode.DARK;
+  const backColorScroll = isDark ? theme.palette.grey[50] : theme.palette.grey[800];
+  // The bar's text is white, so on a light page it has its dark background from the top on
+  const backColor = layout === 'landing' && isDark ? 'transparent' : backColorScroll;
 
   return React.cloneElement(children, {
     style: {

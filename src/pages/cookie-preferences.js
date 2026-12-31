@@ -54,7 +54,8 @@ const CookiePreferencesPage = () => {
         <meta name="description" content="Manage your cookie preferences for the EDBAHN training platform. Control which cookies we can use to improve your experience." />
       </Head>
 
-      <Container maxWidth="md" sx={{ py: 4 }}>
+      {/* Starts below the bar at the top, which stays in place */}
+      <Container maxWidth="md" sx={{ pt: 12, pb: 4 }}>
         <Box sx={{ mb: 4 }}>
           <Typography variant="h3" component="h1" gutterBottom>
             Cookie Preferences

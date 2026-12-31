@@ -409,7 +409,8 @@ const OnboardingPage = () => {
         sx={{
           minHeight: '100vh',
           background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
-          py: 4
+          pt: 12,
+          pb: 4
         }}
       >
         <Container maxWidth="md">
@@ -895,7 +896,8 @@ const OnboardingPage = () => {
       sx={{
         minHeight: '100vh',
         background: 'linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%)',
-        py: 4
+        pt: 12,
+        pb: 4
       }}
     >
       <Container maxWidth="md">
