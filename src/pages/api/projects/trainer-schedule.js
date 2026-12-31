@@ -10,9 +10,8 @@ import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
-import { renderTrainerSchedulePdf, PDF_TIMEOUT_MS } from '../../../lib/projects/trainerSchedulePdf';
+import { makeSchedulePdf, PDF_BUDGET_MS } from '../../../lib/projects/schedulePdfJob';
 import { ownLogoAsData } from '../../../lib/projects/pdfImages';
-import { placeableLogo } from '../../../lib/projects/pdfLogo';
 import { safeTimeZone } from '../../../lib/email/safeHtml';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -170,15 +169,6 @@ async function handlePreview(req, res) {
   }
 }
 
-/** The work's result, or a failure when it takes longer than the time given. */
-function withinTime(work, ms) {
-  let timer;
-  const late = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error('The PDF took too long'), { code: 'PDF_TIMEOUT' })), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
-
 /**
  * Handle send action - sends email via Resend
  */
@@ -236,13 +226,15 @@ async function handleSend(req, res) {
     if (includePdf) {
       try {
         // The PDF loads nothing itself: the organization's own logo is fetched here, from its own
-        // storage, and placed in the PDF as data (a WebP logo as a PNG). A logo that is not ours, or that
-        // cannot be fetched or changed, is left out.
+        // storage, and handed over as data; a worker thread redraws it and draws the PDF. A logo that is
+        // not ours, or that cannot be fetched or redrawn, is left out. Fetching, redrawing and drawing
+        // share one time budget; past it the email goes without the PDF.
+        const started = Date.now();
         const { organizationLogoUrl, ...pdfParams } = schedule.params;
         const logoData = pdfParams.showLogo
-          ? await placeableLogo(await ownLogoAsData({ logoUrl: organizationLogoUrl, organizationId: req.orgContext.organizationId }))
+          ? await ownLogoAsData({ logoUrl: organizationLogoUrl, organizationId: req.orgContext.organizationId })
           : null;
-        const pdfBuffer = await withinTime(renderTrainerSchedulePdf({ ...pdfParams, logoData }), PDF_TIMEOUT_MS);
+        const pdfBuffer = await makeSchedulePdf({ params: pdfParams, logoData }, { budgetMs: Math.max(500, PDF_BUDGET_MS - (Date.now() - started)) });
         pdfAttachment = {
           filename: `${projectTitle.replace(/[^a-zA-Z0-9]/g, '_')}_Schedule.pdf`,
           content: pdfBuffer

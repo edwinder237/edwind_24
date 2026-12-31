@@ -26,9 +26,6 @@ const h = React.createElement;
 export const FONT_FOLDER = path.join('src', 'lib', 'projects', 'fonts');
 const FAMILY = 'Liberation Sans';
 
-/** Longest the PDF may take to be made, in milliseconds. */
-export const PDF_TIMEOUT_MS = 15000;
-
 /** The email's pixels, printed at 70%, in PDF points. */
 const PX = 0.7 * 0.75;
 const px = (value) => value * PX;
@@ -141,7 +138,7 @@ export function trainerScheduleDocument({ projectTitle, projectGroups = [], even
     h(Page, { size: 'A4', style: styles.page, wrap: true },
       logo ? h(View, { style: styles.logoRow }, h(Image, { src: logo, style: styles.logo })) : null,
       h(View, { style: styles.titleRow }, h(Text, { style: styles.title }, say(projectTitle))),
-      ...groupRows.map((row, index) => h(View, { key: `groups-${index}`, style: styles.groupRow, wrap: false },
+      ...groupRows.map((row, index) => h(View, { key: `groups-${index}`, style: styles.groupRow },
         ...row.map((group) => groupColumn(group, `${Math.floor(100 / row.length)}%`)))),
       ...days.map(dayBlock)));
 }

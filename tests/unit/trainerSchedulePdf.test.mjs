@@ -14,6 +14,7 @@ import { register, syncBuiltinESMExports } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
+import { pdfPagesText } from '../helpers/pdfText.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 for (const name of ['RESEND_API_KEY', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up';
@@ -142,6 +143,39 @@ test('a WebP logo from the organization\'s own storage is in the PDF, as a pictu
   } finally { stored.clear(); sent.length = 0; }
 });
 
+test('a group of 300 people runs over the pages: nobody is cut off', async () => {
+  const everyone = Array.from({ length: 300 }, (_, i) => member(`Person${String(i).padStart(3, '0')}`, 'Sample'));
+  const pdf = await renderTrainerSchedulePdf({ ...SCHEDULE, language: 'en', projectGroups: [{ groupName: 'Everyone', participants: everyone }, { groupName: 'Small', participants: [member('Łucja', 'Wiśniewska')] }] });
+  const pages = pdfPagesText(pdf);
+  const names = pages.flat().filter((piece) => /^Person\d{3} Sample$/.test(piece));
+  assert.equal(new Set(names).size, 300, `${new Set(names).size} of 300 names in the PDF`);
+  assert.ok(pages.filter((page) => page.some((piece) => /^Person\d{3} Sample$/.test(piece))).length >= 3, 'over several pages');
+  assert.ok(pages.flat().includes('Łucja Wiśniewska'));
+});
+
+test('500 events, the most one request may name: the email goes out within the budget, without the PDF, and says so', async () => {
+  store = createSchemaDb(twoOrganizations());
+  const ids = Array.from({ length: 500 }, (_, i) => 60_000 + i);
+  store.tables.events.push(...ids.map((id, i) => ({ id, title: `Event ${i} with a title of a usual length`, projectId: 1301, courseId: 1701, roomId: 1851, timezone: 'UTC', allDay: false, start: new Date(Date.UTC(2027, 0, 1 + i, 16)), end: new Date(Date.UTC(2027, 0, 1 + i, 17)) })));
+  const res = makeRes();
+  const lines = [];
+  const { error } = console;
+  console.error = (...parts) => lines.push(parts);
+  const started = Date.now();
+  try {
+    await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
+      body: { action: 'send', projectId: 1301, events: ids.map((id) => ({ id })), trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
+  } finally { console.error = error; }
+  const ms = Date.now() - started;
+  const [, facts] = lines.find(([label]) => /Error generating PDF/.test(label)) ?? [];
+  assert.equal(facts?.reason, 'PDF_TIMEOUT', 'stopped by the time budget');
+  assert.deepEqual([res.body.success, res.body.pdfRequested, res.body.pdfAttached], [true, true, false], JSON.stringify(res.body).slice(0, 300));
+  assert.equal(sent.length, 1, 'the email went out');
+  assert.equal(sent[0].attachments, undefined);
+  assert.ok(ms >= 6500 && ms < 9000, `${ms} ms: the budget, well within the host's limit`);
+  sent.length = 0;
+});
+
 test('a PDF is made for a short and a long schedule; a long one runs over several pages', async () => {
   const short = await renderTrainerSchedulePdf(SCHEDULE);
   const long = await renderTrainerSchedulePdf(LONG);
@@ -195,5 +229,7 @@ test('the font is ours, on disk, with its licence next to it', () => {
   assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/);
   assert.match(licence, /Copyright \(c\) 2012 Red Hat, Inc\. with Reserved Font Name Liberation\./);
   const config = readFileSync(path.join(root, 'next.config.js'), 'utf8');
-  assert.match(config, /'\/api\/projects\/trainer-schedule': \['\.\/src\/lib\/projects\/fonts\/\*\*'\]/, 'the files ship with the route');
+  assert.match(config, /'\/api\/projects\/trainer-schedule': \['\.\/src\/lib\/projects\/fonts\/\*\*', '\.\/\.next\/server\/chunks\/schedule-pdf-worker\.js'\]/, 'the font files and the worker ship with the route');
+  const job = readFileSync(path.join(root, 'src/lib/projects/schedulePdfJob.js'), 'utf8');
+  assert.match(job, /new Worker\(\/\* webpackChunkName: "schedule-pdf-worker" \*\/ new URL\('\.\/pdfWorker\.js', import\.meta\.url\), options\)/, 'the name the build gives the worker');
 });

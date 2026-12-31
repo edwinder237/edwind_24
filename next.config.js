@@ -14,7 +14,7 @@ const nextConfig = {
   serverExternalPackages: ['@prisma/client', 'prisma'],
   // The trainer schedule's PDF reads its font from disk: ship the files with that route
   outputFileTracingIncludes: {
-    '/api/projects/trainer-schedule': ['./src/lib/projects/fonts/**']
+    '/api/projects/trainer-schedule': ['./src/lib/projects/fonts/**', './.next/server/chunks/schedule-pdf-worker.js']
   },
   // sharp (the schedule's WebP logo) brings its image library for every Linux; the host runs glibc,
   // so the musl one is left out of that route

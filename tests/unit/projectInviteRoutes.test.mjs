@@ -58,7 +58,7 @@ test('the events of a group invitation and of a schedule are read from the datab
 test('the schedule PDF is made without a browser and loads nothing from an address', () => {
   const source = read('trainer-schedule.js');
   assert.ok(!/puppeteer|setContent|newPage/.test(source), 'no browser');
-  assert.match(source, /renderTrainerSchedulePdf\(/);
+  assert.match(source, /makeSchedulePdf\(/);
   assert.match(source, /buildTrainerScheduleHtml\(/);
   const pdf = readFileSync(`${root}src/lib/projects/trainerSchedulePdf.js`, 'utf8');
   assert.ok(!/\bfetch\(|https?:\/\//.test(pdf), 'the PDF module fetches nothing and names no address');
@@ -129,8 +129,8 @@ test('subject lines are one line', () => {
   assert.match(read('trainer-schedule.js'), /customSubject\.replace\(\/\[\\r\\n\]\+\/g, ' '\)/);
 });
 
-test('the PDF has a time limit, and the email goes out without it when it is reached', () => {
+test('the PDF has one time budget for fetching, redrawing and drawing, and the email goes out without it past it', () => {
   const source = read('trainer-schedule.js');
-  assert.match(source, /await withinTime\(renderTrainerSchedulePdf\(\{ \.\.\.pdfParams, logoData \}\), PDF_TIMEOUT_MS\)/);
-  assert.match(source, /code: 'PDF_TIMEOUT'/);
+  assert.match(source, /const started = Date\.now\(\);/);
+  assert.match(source, /await makeSchedulePdf\(\{ params: pdfParams, logoData \}, \{ budgetMs: Math\.max\(500, PDF_BUDGET_MS - \(Date\.now\(\) - started\)\) \}\)/);
 });
