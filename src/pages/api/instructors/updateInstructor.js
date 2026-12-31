@@ -7,9 +7,9 @@
  * FIXED: Previously updated any instructor without org validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { withAddress } from '../../../lib/instructors/address.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -45,21 +45,6 @@ export default createHandler({
       throw new NotFoundError('Instructor not found');
     }
 
-    // If email is being updated, check if it's already taken by another instructor
-    if (email && email !== existingInstructor.email) {
-      const emailExists = await prisma.instructors.findFirst({
-        where: {
-          email,
-          sub_organizationId: { in: orgContext.subOrganizationIds },
-          NOT: { id: parseInt(id) }
-        }
-      });
-
-      if (emailExists) {
-        throw new ValidationError('An instructor with this email already exists');
-      }
-    }
-
     const updateData = {
       updatedBy: orgContext.userId,
       updatedAt: new Date()
@@ -79,7 +64,7 @@ export default createHandler({
     if (hourlyRate !== undefined) updateData.hourlyRate = hourlyRate ? parseFloat(hourlyRate) : null;
     if (availability !== undefined) updateData.availability = availability;
 
-    const instructor = await scopedUpdate(orgContext, 'instructors', {
+    const instructor = await withAddress(() => scopedUpdate(orgContext, 'instructors', {
       where: { id: parseInt(id) },
       data: updateData,
       select: {
@@ -100,7 +85,7 @@ export default createHandler({
         createdAt: true,
         updatedAt: true
       }
-    });
+    }));
 
     res.status(200).json({
       success: true,

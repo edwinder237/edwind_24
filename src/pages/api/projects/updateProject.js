@@ -19,6 +19,7 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS } from '../../../lib/api/responseFields.js';
 import { scopedFindFirst, scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { fieldWritingElsewhere, projectWhere, readSubOrganizationIds, toRecordId, withOwn } from '../../../lib/prisma/tenancy.js';
@@ -42,8 +43,8 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
+    const id = requireId(req.body.id, 'The project\'s number');
     const {
-      id,
       title,
       description,
       type,
@@ -61,13 +62,9 @@ export default createHandler({
       projectStatus
     } = req.body;
 
-    if (!id) {
-      throw new ValidationError('Project ID is required');
-    }
-
     // Verify project ownership
     const existingProject = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(id) }
+      where: { id }
     });
 
     if (!existingProject) {

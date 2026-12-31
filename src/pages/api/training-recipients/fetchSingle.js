@@ -9,8 +9,9 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -18,13 +19,7 @@ export default createHandler({
   GET: async (req, res) => {
 
   const { orgContext } = req;
-  const { id } = req.query;
-
-  if (!id) {
-    throw new ValidationError('Training recipient ID is required');
-  }
-
-  const recipientId = parseInt(id);
+  const recipientId = requireId(req.query.id, 'The training recipient\'s number');
 
   // Fetch the training recipient with org scoping
   const recipient = await scopedFindUnique(orgContext, 'training_recipients', {

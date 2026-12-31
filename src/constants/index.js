@@ -283,12 +283,6 @@ export const LANGUAGES = {
 };
 
 // Choice Options (with text/value structure for dropdowns)
-export const PARTICIPANT_ROLE_CHOICES = [
-  { text: 'Participant', value: 'Participant' },
-  { text: 'Team Leader', value: 'Team Leader' },
-  { text: 'Observer', value: 'Observer' }
-];
-
 export const EXPERIENCE_CHOICES = [
   { text: 'Start Up', value: '0' },
   { text: '6 Months', value: '0.5' },
@@ -382,7 +376,6 @@ export default {
   DURATION_UNITS,
   PRIORITY_LEVELS,
   LANGUAGES,
-  PARTICIPANT_ROLE_CHOICES,
   EXPERIENCE_CHOICES,
   PHONE_CODE_CHOICES,
   PROJECT_STATUS_CHOICES,

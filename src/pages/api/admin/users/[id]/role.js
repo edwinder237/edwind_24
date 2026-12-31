@@ -1,18 +1,11 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
-import { isOneOf } from '../../../../../lib/organization/organizationPeople.js';
+import { CHANGED_MEANWHILE, LAST_ADMIN, isOneOf, lowerRoleOf } from '../../../../../lib/organization/organizationPeople.js';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole, isPlatformOwnerRole } from '../../../../../lib/auth/assignableRoles';
 import { findMembershipForOrganization, anyMembershipIsPlatformOwner } from '../../../../../lib/auth/workosMemberships';
+import { invitationService } from '../../../../../lib/users/newUsers.js';
+import { isAdmin } from '../../../../../lib/auth/roleNormalization.js';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
-
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
 
 export default createHandler({
   scope: 'admin',
@@ -67,7 +60,7 @@ export default createHandler({
       });
     }
 
-    const workosInstance = getWorkOS();
+    const workosInstance = invitationService(); // the one with a time limit
 
     let memberships;
     try {
@@ -97,25 +90,21 @@ export default createHandler({
       });
     }
 
+    // A role that may do less counts here first, as somebody who is switched off. More comes from the service first
+    const lowered = isAdmin(newRole) ? { putBack: async () => true } : await lowerRoleOf(prisma, targetUser.id, organizationId, newRole);
+    if (!lowered) return res.status(409).json({ error: LAST_ADMIN });
     try {
-      await workosInstance.userManagement.updateOrganizationMembership(
-        membershipToUpdate.id,
-        { roleSlug: newRole }
-      );
+      await workosInstance.userManagement.updateOrganizationMembership(membershipToUpdate.id, { roleSlug: newRole });
     } catch (workosError) {
       logFailure('WorkOS role update error:', workosError, req);
       return res.status(500).json({
-        error: 'The role could not be changed. Try again in a few minutes.'
+        error: await lowered.putBack() ? 'The role could not be changed. Try again in a few minutes.' : CHANGED_MEANWHILE
       });
     }
-
-    if (targetUser.organization_memberships.length > 0) {
+    if (isAdmin(newRole)) {
       await prisma.organization_memberships.updateMany({
         where: { userId: targetUser.id, organizationId },
-        data: {
-          workos_role: newRole,
-          cached_at: new Date()
-        }
+        data: { workos_role: newRole, cached_at: new Date() }
       });
     }
 

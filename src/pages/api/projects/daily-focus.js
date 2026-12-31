@@ -1,11 +1,12 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireDate, requireId } from '../../../lib/api/requestFields.js';
 import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 
 async function verifyProjectAccess(orgContext, projectId) {
   const project = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: parseInt(projectId) }
+    where: { id: projectId }
   });
   if (!project) {
     throw new NotFoundError('Project not found');
@@ -15,14 +16,14 @@ async function verifyProjectAccess(orgContext, projectId) {
 
 export default createHandler({
   GET: async (req, res) => {
-    const { projectId, date } = req.query;
-    if (!projectId) throw new ValidationError('Project ID is required');
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const { date } = req.query;
 
     await verifyProjectAccess(req.orgContext, projectId);
 
     if (!date) {
       const allFocus = await prisma.daily_focus.findMany({
-        where: { projectId: parseInt(projectId) },
+        where: { projectId },
         orderBy: { date: 'asc' }
       });
       return res.status(200).json(allFocus);
@@ -31,8 +32,8 @@ export default createHandler({
     const focus = await prisma.daily_focus.findUnique({
       where: {
         date_projectId: {
-          date: new Date(date),
-          projectId: parseInt(projectId)
+          date: requireDate(date, 'The day'),
+          projectId
         }
       }
     });
@@ -41,11 +42,11 @@ export default createHandler({
   },
 
   POST: async (req, res) => {
-    const { projectId, date } = req.query;
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const day = requireDate(req.query.date, 'The day');
     const { focus: focusText } = req.body;
 
-    if (!projectId) throw new ValidationError('Project ID is required');
-    if (!focusText || focusText.trim().length === 0) throw new ValidationError('Focus text is required');
+    if (typeof focusText !== 'string' || focusText.trim().length === 0) throw new ValidationError('Focus text is required');
     if (focusText.length > 500) throw new ValidationError('Focus text must be 500 characters or less');
 
     await verifyProjectAccess(req.orgContext, projectId);
@@ -53,8 +54,8 @@ export default createHandler({
     const upsertedFocus = await prisma.daily_focus.upsert({
       where: {
         date_projectId: {
-          date: new Date(date),
-          projectId: parseInt(projectId)
+          date: day,
+          projectId
         }
       },
       update: {
@@ -63,9 +64,9 @@ export default createHandler({
         updatedBy: req.orgContext.userId
       },
       create: {
-        date: new Date(date),
+        date: day,
         focus: focusText.trim(),
-        projectId: parseInt(projectId),
+        projectId,
         createdBy: req.orgContext.userId
       }
     });
@@ -74,11 +75,11 @@ export default createHandler({
   },
 
   PUT: async (req, res) => {
-    const { projectId, date } = req.query;
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const day = requireDate(req.query.date, 'The day');
     const { focus: focusText } = req.body;
 
-    if (!projectId) throw new ValidationError('Project ID is required');
-    if (!focusText || focusText.trim().length === 0) throw new ValidationError('Focus text is required');
+    if (typeof focusText !== 'string' || focusText.trim().length === 0) throw new ValidationError('Focus text is required');
     if (focusText.length > 500) throw new ValidationError('Focus text must be 500 characters or less');
 
     await verifyProjectAccess(req.orgContext, projectId);
@@ -86,8 +87,8 @@ export default createHandler({
     const upsertedFocus = await prisma.daily_focus.upsert({
       where: {
         date_projectId: {
-          date: new Date(date),
-          projectId: parseInt(projectId)
+          date: day,
+          projectId
         }
       },
       update: {
@@ -96,9 +97,9 @@ export default createHandler({
         updatedBy: req.orgContext.userId
       },
       create: {
-        date: new Date(date),
+        date: day,
         focus: focusText.trim(),
-        projectId: parseInt(projectId),
+        projectId,
         createdBy: req.orgContext.userId
       }
     });
@@ -107,16 +108,16 @@ export default createHandler({
   },
 
   DELETE: async (req, res) => {
-    const { projectId, date } = req.query;
-    if (!projectId) throw new ValidationError('Project ID is required');
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const day = requireDate(req.query.date, 'The day');
 
     await verifyProjectAccess(req.orgContext, projectId);
 
     await prisma.daily_focus.delete({
       where: {
         date_projectId: {
-          date: new Date(date),
-          projectId: parseInt(projectId)
+          date: day,
+          projectId
         }
       }
     });

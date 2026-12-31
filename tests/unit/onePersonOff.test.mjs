@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -27,7 +27,7 @@ globalThis.fetch = async (request, { method = 'GET' } = {}) => {
   if (pathname.endsWith('/invitations')) return Response.json({ object: 'list', data: [], list_metadata: {} });
   if (/\/users\/[^/]+$/.test(pathname)) {
     accountsRead.push(pathname.split('/').at(-1));
-    return Response.json({ object: 'user', id: accountsRead.at(-1), email: 'x@two.test', email_verified: true });
+    return Response.json({ object: 'user', id: accountsRead.at(-1), email: 'x@two.test', email_verified: true, last_sign_in_at: '2026-01-02T00:00:00.000Z' });
   }
   const [, id, change] = pathname.match(/\/organization_memberships\/([^/]+)(?:\/(\w+))?$/) ?? [];
   if (id) await whileAsked();
@@ -462,6 +462,21 @@ test('two admins switch each other off at the same moment: one of them stays', a
   }
 });
 
+test('switching off, and undoing it: the organization is held before anything is read, so that two admins take turns', async () => {
+  const hold = ['organizations.updateMany', { where: { id: HERE }, data: { id: HERE } }];
+  for (const off of [OFF, REMOVE]) {
+    for (const down of [false, true]) {
+      await people({ sam: { [HERE]: 'admin' } });
+      const transactions = stepsOfTransactions(store.db);
+      isDown = down ? 'changes' : null;
+      assert.equal((await off('sam', 'ada')).status === 200, !down);
+      const changing = transactions.filter((steps) => steps.some(([what]) => what === 'organization_memberships.updateMany'));
+      assert.deepEqual(changing.map(([first]) => first), down ? [hold, hold] : [hold]);
+      assert.equal(statusOf('sam'), down ? 'active' : 'inactive');
+    }
+  }
+});
+
 test('a membership that ended at the sign-in service is not brought back, and one not accepted yet is taken back', async () => {
   await people();
   await change('sam', { isActive: false });
@@ -501,9 +516,20 @@ test('the form of somebody who works in another organization changes neither whe
   assert.doesNotMatch(JSON.stringify([sam, one, saved.body]), /foreign/i, 'where else they belong is not told');
   // Their account is one for all: "last active" would tell when they were at work in the other organization, so it isn't asked
   accountsRead = [];
-  assert.deepEqual((await listed()).map(({ id }) => id).sort(), ['ada', 'sam']);
+  assert.deepEqual((await listed()).map((one) => [one.id, one.lastActiveAt]).sort(), [['ada', '2026-01-02T00:00:00.000Z'], ['sam', null]]);
   assert.deepEqual(accountsRead, [WORKOS.ada]);
   assert.deepEqual([sam.isLinked, sam.workos_user_id, sam.lastActiveAt, one.isLinked, one.workos_user_id], [true, null, null, true, null], 'nor their account, nor when they were active there');
+});
+
+test('the last sign-in of somebody who also belongs to another organization is not asked, wherever they work', async () => {
+  await people({ sam: { [HERE]: 'member', [THERE]: 'member' }, boss: { [HERE]: 'member' } });
+  accountsRead = [];
+  const seen = Object.fromEntries((await listed()).map((one) => [one.id, one.lastActiveAt]));
+  assert.deepEqual([seen, accountsRead.sort()], [{ ada: '2026-01-02T00:00:00.000Z', boss: '2026-01-02T00:00:00.000Z', sam: null }, [WORKOS.ada, WORKOS.boss]]);
+  // Their role still comes from the service when there is none on record
+  store.tables.organization_memberships = store.tables.organization_memberships.filter(({ id }) => id !== `row-sam-${HERE}`);
+  service.find(({ id }) => id === `m-sam-${HERE}`).role = { slug: 'admin' };
+  assert.equal((await listed()).find(({ id }) => id === 'sam').role, 'admin');
 });
 
 test('an organization changes only its own people, and only with yes or no', async () => {

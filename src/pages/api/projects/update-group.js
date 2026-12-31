@@ -9,6 +9,7 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -19,19 +20,16 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
-    const { groupId, updates, projectId } = req.body;
-
-    if (!groupId) {
-      throw new ValidationError('Group ID is required');
-    }
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
+    const groupId = requireId(req.body.groupId, 'The group\'s number');
+    const projectId = requireId(req.body.projectId, 'The project\'s number');
+    const { updates } = req.body;
+    if (updates === null || typeof updates !== 'object') {
+      throw new ValidationError('The changes are missing');
     }
 
     // Verify project ownership
     const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
+      where: { id: projectId }
     });
 
     if (!project) {
@@ -41,8 +39,8 @@ export default createHandler({
     // Check if group exists and belongs to the project
     const existingGroup = await prisma.groups.findFirst({
       where: {
-        id: parseInt(groupId),
-        projectId: parseInt(projectId)
+        id: groupId,
+        projectId
       }
     });
 
@@ -55,9 +53,9 @@ export default createHandler({
       const existingGroupWithName = await prisma.groups.findFirst({
         where: {
           groupName: updates.groupName,
-          projectId: parseInt(projectId),
+          projectId,
           NOT: {
-            id: parseInt(groupId)
+            id: groupId
           }
         }
       });
@@ -69,7 +67,7 @@ export default createHandler({
 
     // Update the group
     const updatedGroup = await prisma.groups.update({
-      where: { id: parseInt(groupId) },
+      where: { id: groupId },
       data: {
         ...(updates.groupName && { groupName: updates.groupName }),
         ...(updates.chipColor && { chipColor: updates.chipColor })
@@ -85,7 +83,7 @@ export default createHandler({
 
     // Fetch all groups for this project to return complete list
     const allProjectGroups = await prisma.groups.findMany({
-      where: { projectId: parseInt(projectId) },
+      where: { projectId },
       include: {
         participants: {
           include: {
@@ -98,7 +96,7 @@ export default createHandler({
     const result = {
       updatedGroup,
       allProjectGroups,
-      projectId: parseInt(projectId)
+      projectId
     };
 
     res.status(200).json(result);
