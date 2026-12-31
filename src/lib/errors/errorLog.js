@@ -25,6 +25,14 @@ const REASON = /^(\d{3} )?[\w.-]{1,60}$/;
 const CONSTRAINT = /^[\w .()-]{1,120}$/;
 const PARAM = /^[A-Za-z_]\w{0,40}$/;
 const METHOD = /^[A-Z]{1,10}$/;
+// Stripe's id of a request, to find a failed payment at Stripe, and its reason for a declined card
+const STRIPE_REQUEST = /^req_[A-Za-z0-9]{1,40}$/;
+const DECLINE_CODE = /^[a-z_]{1,40}$/;
+/**
+ * Our own short reasons for a failure, fixed words that say nothing about a
+ * person (RetryableWebhookError's reason). Only these words are logged.
+ */
+export const OWN_REASONS = Object.freeze(['stripe_request_failed', 'row_changed_meanwhile']);
 // A frame as the engine writes it, under the header: "    at fn (place)" or "    at place"
 const FRAME = /^ {4}at (\S.{0,300})$/;
 // The function's name as code writes it: Object.<anonymous>, async Promise.all, new Foo, a.b [as c]
@@ -106,6 +114,17 @@ export function stackWithoutMessage(error) {
 /** The value if it fits the pattern, otherwise the fallback. */
 const fits = (value, pattern, fallback) => (typeof value === 'string' && pattern.test(value) ? value : fallback);
 
+/** Stripe's request id and decline code, and our own fixed reason, when they fit. */
+function providerFacts(error) {
+  const facts = {};
+  const requestId = fits(error?.requestId, STRIPE_REQUEST, undefined);
+  const declineCode = fits(error?.decline_code, DECLINE_CODE, undefined);
+  if (requestId) facts.requestId = requestId;
+  if (declineCode) facts.declineCode = declineCode;
+  if (OWN_REASONS.includes(error?.reason)) facts.detail = error.reason;
+  return facts;
+}
+
 /** Model and field names of a database error, never its values. */
 function databaseNames(error) {
   const meta = error?.meta && typeof error.meta === 'object' ? error.meta : {};
@@ -130,6 +149,7 @@ export function errorFacts(error, req) {
     reason: fits(reasonOf(error), REASON, 'unknown'),
     ...(status ? { status } : {}),
     ...databaseNames(error),
+    ...providerFacts(error),
     stack: stackWithoutMessage(error),
   };
 }
