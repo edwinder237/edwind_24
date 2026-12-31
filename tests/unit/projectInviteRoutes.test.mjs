@@ -122,10 +122,11 @@ test('subject lines are one line', () => {
     const source = read(name);
     const subjects = source.match(/subject: .*/g) || [];
     assert.ok(subjects.length > 0);
-    for (const line of subjects) assert.match(line, /subject: oneLine\(/, `${name}: ${line}`);
+    // Every invitation, and what the email log says of it, starts with the same words
+    for (const line of subjects) assert.match(line, /subject: oneLine\(`Training Session: /, `${name}: ${line}`);
   }
   const shared = readFileSync(`${root}src/lib/email/index.js`, 'utf8');
-  assert.match(shared, /subject: oneLine\(`Training Survey: \$\{event\.title\} \| \$\{projectTitle\}`\),/);
+  assert.match(shared, /subject: oneLine\(`Training Session: \$\{event\.title\} \| \$\{projectTitle\}`\),/);
   assert.match(read('trainer-schedule.js'), /customSubject\.replace\(\/\[\\r\\n\]\+\/g, ' '\)/);
 });
 
