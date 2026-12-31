@@ -93,13 +93,13 @@ test('the admin users and roles', async (t) => {
     held.forEach((one) => one.unsubscribe());
   });
 
-  await t.test('a refused change: its own words, and the person is not asked again', async () => {
+  await t.test('a refused change: its own words, and nothing is asked again', async () => {
     const held = await open();
     refuse = { name: 'admin/users/u-1/role', status: 403, body: { error: 'Made-up refusal: an admin cannot change their own role' } };
     const { error } = await store.dispatch(api.changeUserRole.initiate({ userId: 'u-1', role: 'member' }));
     assert.equal(refusalOf(error, 'Failed to update role'), 'Made-up refusal: an admin cannot change their own role');
     await rest();
-    assert.ok(!sent.includes('GET user'));
+    assert.deepEqual(asked(), [], 'a refused change asks nothing again: the page keeps what it shows, as before');
     refuse = { name: 'admin/roles/3/permissions', status: 500, body: { error: 'Internal server error', code: 'INTERNAL_ERROR' } };
     const second = await store.dispatch(api.saveRolePermissions.initiate({ roleId: 3, permissionId: 9, isEnabled: false }));
     assert.equal(refusalOf(second.error, 'Failed to update permission'), 'Failed to update permission');

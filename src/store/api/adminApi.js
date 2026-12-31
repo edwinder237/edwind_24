@@ -16,6 +16,9 @@ const ROLES = 'AdminRoles';
 const USER_PERMISSIONS = 'AdminUserPermissions';
 const SUB_ORGANIZATIONS = 'SubOrganizations';
 
+// Only a saved change asks anything again; after a refusal the page keeps what it shows, as before
+const whenSaved = (tags) => (result, error, arg) => (error ? [] : tags(arg));
+
 /** After a saved change to a role or to permissions: the signed-in person again, quietly */
 const personAskedAgain = async (_, { dispatch, queryFulfilled }) => {
   try {
@@ -59,34 +62,34 @@ export const adminApi = projectApi.enhanceEndpoints({ addTagTypes: [USERS, ROLES
 
     saveUserPermissions: builder.mutation({
       query: ({ userId, ...body }) => ({ url: `admin/users/${userId}/permissions`, method: 'PUT', body }),
-      invalidatesTags: (_, __, { userId }) => [{ type: USER_PERMISSIONS, id: userId }],
+      invalidatesTags: whenSaved(({ userId }) => [{ type: USER_PERMISSIONS, id: userId }]),
       onQueryStarted: personAskedAgain
     }),
     saveRolePermissions: builder.mutation({
       query: ({ roleId, ...body }) => ({ url: `admin/roles/${roleId}/permissions`, method: 'PUT', body }),
       // Everybody with the role has what it gives: every user's permissions are asked again where shown
-      invalidatesTags: (_, __, { roleId }) => [{ type: ROLES, id: roleId }, { type: ROLES, id: 'LIST' }, USER_PERMISSIONS],
+      invalidatesTags: whenSaved(({ roleId }) => [{ type: ROLES, id: roleId }, { type: ROLES, id: 'LIST' }, USER_PERMISSIONS]),
       onQueryStarted: personAskedAgain
     }),
     /** Name, sub-organisation, active */
     updateUser: builder.mutation({
       query: ({ userId, ...body }) => ({ url: `admin/users/${userId}`, method: 'PUT', body }),
-      invalidatesTags: [USERS],
+      invalidatesTags: whenSaved(() => [USERS]),
       onQueryStarted: personAskedAgain
     }),
     changeUserRole: builder.mutation({
       query: ({ userId, role }) => ({ url: `admin/users/${userId}/role`, method: 'PUT', body: { role } }),
-      invalidatesTags: (_, __, { userId }) => [USERS, { type: USER_PERMISSIONS, id: userId }],
+      invalidatesTags: whenSaved(({ userId }) => [USERS, { type: USER_PERMISSIONS, id: userId }]),
       onQueryStarted: personAskedAgain
     }),
     changeUserAppRole: builder.mutation({
       query: ({ userId, roleId }) => ({ url: `admin/users/${userId}/app-role`, method: 'PUT', body: { roleId } }),
-      invalidatesTags: (_, __, { userId }) => [USERS, { type: USER_PERMISSIONS, id: userId }],
+      invalidatesTags: whenSaved(({ userId }) => [USERS, { type: USER_PERMISSIONS, id: userId }]),
       onQueryStarted: personAskedAgain
     }),
     inviteUser: builder.mutation({
       query: (body) => ({ url: 'admin/users/invite', method: 'POST', body }),
-      invalidatesTags: [USERS]
+      invalidatesTags: whenSaved(() => [USERS])
     })
   })
 });

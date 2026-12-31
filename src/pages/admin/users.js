@@ -149,6 +149,10 @@ const AdminUsersPage = () => {
   const [saveUserPermissions] = useSaveUserPermissionsMutation();
   const [updateUser] = useUpdateUserMutation();
 
+  // A new list clears the message above it, as before; a list that could not be asked shows why
+  useEffect(() => {
+    if (usersAnswer.fulfilledTimeStamp) setError('');
+  }, [usersAnswer.fulfilledTimeStamp]);
   useEffect(() => {
     if (usersAnswer.error) setError(refusalOf(usersAnswer.error, 'Failed to fetch users'));
   }, [usersAnswer.error]);
