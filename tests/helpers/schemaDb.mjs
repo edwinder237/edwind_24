@@ -22,9 +22,12 @@ function fieldOf(model, name) {
   return field;
 }
 
+/** A schema default as the database gives it back: a Json default ("[]") is written as text in the schema, read as its value */
+const storedDefault = (field) => (field.type === 'Json' && typeof field.default === 'string' ? JSON.parse(field.default) : field.default);
+
 /** Rows as the database stores them: a field that is not given has the schema's fixed value, such as a status "active" */
 export function withDefaults(model, rows) {
-  const fixed = MODELS.get(model).fields.filter((f) => f.hasDefaultValue && !isObject(f.default)).map((f) => [f.name, f.default]);
+  const fixed = MODELS.get(model).fields.filter((f) => f.hasDefaultValue && !isObject(f.default)).map((f) => [f.name, storedDefault(f)]);
   return rows.map((row) => ({ ...structuredClone(Object.fromEntries(fixed)), ...row }));
 }
 
@@ -162,7 +165,7 @@ export function createSchemaDb(tables = {}) {
     for (const field of MODELS.get(model).fields) {
       if (!field.hasDefaultValue) continue;
       const value = field.default;
-      if (!isObject(value)) row[field.name] = value;
+      if (!isObject(value)) row[field.name] = storedDefault(field);
       else if (value.name === 'autoincrement') row[field.name] = Math.max(0, ...rowsOf(model).map((r) => Number(r[field.name]) || 0)) + 1;
       else if (value.name === 'now') row[field.name] = new Date();
       else row[field.name] = `${model}-${rowsOf(model).length + 1}`;
