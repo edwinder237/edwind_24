@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
+import { inspect } from 'node:util';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { twoOrganizations } from '../helpers/twoOrganizations.mjs';
@@ -104,10 +105,17 @@ const SAM = 'sam@two.test';
 const SIGN_UP = { firstName: 'Sam', lastName: 'S', email: SAM, password: 'A-made-up-1-password', organizationName: 'New', selectedPlan: 'essential', teamInvites: [{ email: 'pat@two.test', role: 'member' }] };
 const codeFor = (email = SAM) => accountOf(email).code.value;
 const users = () => store.tables.user;
+const ended = () => asked('POST /user_management/sessions/revoke').map(([, { session_id: id }]) => id);
 const named = (email) => users().find((row) => row.email === email);
 const asked = (what) => service.asked.filter(([one]) => one.startsWith(what));
 const everything = () => structuredClone(store.tables);
 const person = (values) => createUser(store.db, { email: SAM, firstName: 'Sam', lastName: 'S', password: 'x', info: {}, ...values });
+/** As the shared client does: a deleted record is found only when asked for */
+function hideDeleted() {
+  const { findUnique, findMany } = store.db.user;
+  store.db.user.findUnique = async (args) => { const row = await findUnique(args); return row && users().find(({ id }) => id === row.id).deletedAt ? null : row; };
+  store.db.user.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
+}
 /** A browser that has proven its address */
 async function proven(email = SAM) {
   const one = browser();
@@ -162,15 +170,21 @@ test('the last step takes only a pass for this address, that is not too old and 
 
 test('the last step asks the service again: an address that is no longer theirs, or not verified, is refused', async () => {
   const one = await proven();
-  const account = accountOf(SAM);
+  const [account, pass] = [accountOf(SAM), one.jar.get('edbahn_signup')];
+  const refused = async (why) => {
+    one.jar.set('edbahn_signup', pass); // each time with a pass that is good
+    const count = asked('GET /user_management/users/').length;
+    assert.equal((await one.complete()).status, 403, why);
+    assert.equal(asked('GET /user_management/users/').length, count + 1, `the service was asked: ${why}`);
+  };
   for (const change of [{ email_verified: false }, { email: 'new@two.test' }]) {
     const was = { ...account };
     Object.assign(account, change);
-    assert.equal((await one.complete()).status, 403, JSON.stringify(change));
+    await refused(JSON.stringify(change));
     Object.assign(account, was);
   }
   service.instead = (what) => (what.startsWith('GET /user_management/users/') ? refusal(404, 'entity_not_found') : undefined);
-  assert.equal((await one.complete()).status, 403, 'the account is gone');
+  await refused('the account is gone');
   assert.deepEqual([asked('PUT').length, named(SAM)], [0, undefined]);
 });
 
@@ -246,10 +260,7 @@ test('the right code for somebody who has a record, or was invited or deleted: n
   Object.assign(named('gone@two.test'), { deletedAt: new Date() });
   await person({ email: 'capitals@two.test' });
   named('capitals@two.test').email = 'Capitals@Two.test';
-  // As the shared client does: a deleted record is found only when asked for
-  const { findUnique, findMany } = store.db.user;
-  store.db.user.findUnique = async (args) => { const row = await findUnique(args); return row && users().find(({ id }) => id === row.id).deletedAt ? null : row; };
-  store.db.user.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
+  hideDeleted();
   const before = everything();
   for (const name of ['member', 'invited', 'gone', 'capitals']) {
     const email = `${name}@two.test`;
@@ -279,6 +290,85 @@ test('a record that is made between the code and the last step: their password s
   const before = everything();
   assert.equal((await one.complete()).status, 409);
   assert.deepEqual([everything(), asked('PUT').length, accountOf(SAM).password], [before, 0, null]);
+});
+
+/** Who can't sign up, though no record has exactly this address */
+const HAVE_A_RECORD = {
+  'the record of the account has another address': { email: 'other@two.test', workos_user_id: 'w-1' },
+  'the record has the number of the account': { id: 'w-1', email: 'other@two.test' },
+  'the record of the account was deleted': { email: 'other@two.test', workos_user_id: 'w-1', deletedAt: new Date() },
+  'a deleted record had the address': { workos_user_id: 'w-older', deletedAt: new Date() },
+  'the address in other capitals, twice': [{ email: 'a@two.test' }, { email: 'b@two.test' }],
+};
+for (const [what, given] of Object.entries(HAVE_A_RECORD)) {
+  test(`${what}: refused after the code, and at the last step before anything changes`, async () => {
+    const records = async () => {
+      for (const { deletedAt = null, ...values } of [given].flat()) await person(values).then((row) => Object.assign(users().find(({ id }) => id === row.id), { deletedAt }));
+      if (Array.isArray(given)) [named('a@two.test').email, named('b@two.test').email] = ['Sam@two.test', 'SAM@two.test'];
+      hideDeleted();
+    };
+    const late = await proven();
+    await records();
+    const before = everything();
+    assert.equal((await late.complete()).status, 409);
+    assert.deepEqual([asked('PUT').length, asked('POST /organizations').length, accountOf(SAM).password, late.jar.size], [0, 0, null, 0]);
+    assert.deepEqual(ended(), ['session-w-1']);
+    const early = browser();
+    await early.code();
+    assert.equal((await early.confirm(codeFor())).body.reason, 'account');
+    assert.deepEqual([early.jar.size, ended().length, everything()], [0, 2, before]);
+  });
+}
+
+test('a session nobody will use is ended: a refused last step, and a sign-up that is started again', async () => {
+  const held = async (change) => { const one = await proven(); change?.(); return one; };
+  const refused = await held(() => { accountOf(SAM).email_verified = false; });
+  assert.deepEqual([(await refused.complete()).status, ended().length, refused.jar.size], [403, 1, 0]);
+  const other = await held();
+  assert.deepEqual([(await other.complete({ email: 'other@two.test' })).status, ended().length, other.jar.size], [403, 2, 0], 'with another address');
+  const again = await held();
+  await again.code('other@two.test');
+  assert.equal(ended().length, 3, 'a new code, for whichever address');
+  assert.equal((await again.confirm(codeFor('other@two.test'), 'other@two.test')).status, 200);
+  assert.equal(ended().length, 3);
+
+  // A code that can't be sent ends nothing: the sign-up can still be finished
+  const kept = await held();
+  service.instead = (what) => (what.endsWith('/magic_auth') ? refusal(429, 'x') : undefined);
+  assert.equal((await kept.code()).status, 429);
+  service.instead = undefined;
+  assert.equal(ended().length, 3);
+  // Confirmed a second time, with a code another browser had sent
+  await browser().code();
+  assert.equal((await kept.confirm(codeFor())).status, 200);
+  assert.equal(ended().length, 4);
+  // The service doesn't answer: the person is told the same
+  service.instead = (what) => (what.endsWith('/revoke') ? refusal('down') : undefined);
+  assert.equal((await kept.code()).status, 200);
+  service.instead = undefined;
+  assert.equal((await kept.confirm(codeFor())).status, 200);
+  const count = ended().length;
+  assert.equal((await kept.complete()).status, 200);
+  assert.equal(ended().length, count, 'the session of a finished sign-up stays');
+});
+
+test('a database error in any step: a plain answer, and only its code in the log', async () => {
+  const fail = async () => { throw Object.assign(new Error('refused Sam S sam@two.test'), { code: 'P2010', meta: { email: SAM } }); };
+  const logs = () => LOGS.flatMap((name) => console[name].mock.calls.map((call) => inspect(call.arguments))).join('\n');
+  for (const [table, call, path] of [
+    ['user', 'findMany', 'confirm'], ['user', 'findMany', 'complete'], ['organizations', 'create', 'complete'], ['sub_organizations', 'create', 'complete'], ['user', 'update', 'complete'],
+  ]) {
+    store = createSchemaDb(twoOrganizations());
+    service = { accounts: [], memberships: [], asked: [] };
+    const one = browser();
+    await one.code();
+    if (path === 'complete') await one.confirm(codeFor());
+    store.db[table][call] = fail;
+    const { status, body } = path === 'complete' ? await one.complete() : await one.confirm(codeFor());
+    assert.deepEqual([status, body], [500, { error: 'Something went wrong. Please try again in a moment.' }], `${table}.${call}`);
+  }
+  assert.match(logs(), /P2010/);
+  assert.doesNotMatch(logs(), /sam|two\.test|refused/i);
 });
 
 test('a sign-up somebody left halfway can be started again, and an older password stops working', async () => {
@@ -360,7 +450,8 @@ test('while sign-ups are paused only a platform admin can try one, and nothing o
       assert.deepEqual([status, body.paused, headers['Retry-After']], [503, true, '3600'], `${path} for ${userId}`);
     }
   };
-  for (const userId of [undefined, 'user_somebodyElse', ADMIN]) await waits(userId);
+  await person({ email: 'member@one.test', workos_user_id: 'user_member', isActive: true });
+  for (const userId of [undefined, 'user_somebodyElse', 'user_member', ADMIN]) await waits(userId);
   await person({ email: 'admin@one.test', workos_user_id: ADMIN, isActive: false });
   await waits(ADMIN);
   assert.equal(service.asked.length, 0);

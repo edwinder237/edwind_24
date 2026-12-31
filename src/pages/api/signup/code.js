@@ -1,9 +1,9 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { appendSetCookie } from '../../../lib/auth/sessionIdentity.js';
-import { addressIn, isPausedFor } from '../../../lib/signup/codeStep.js';
-import { sendCode, signInService } from '../../../lib/signup/emailCode.js';
+import { addressIn, isPausedFor, signupStep } from '../../../lib/signup/codeStep.js';
+import { endSession, sendCode, signInService } from '../../../lib/signup/emailCode.js';
 import { answerPaused } from '../../../lib/signup/signupPause.js';
-import { signupPassCookie } from '../../../lib/signup/signupPass.js';
+import { heldSignupPass, signupPassCookie } from '../../../lib/signup/signupPass.js';
 
 const IS_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -19,7 +19,7 @@ const REFUSED = {
  */
 export default createHandler({
   scope: 'public',
-  POST: async (req, res) => {
+  POST: signupStep(async (req, res) => {
     if (await isPausedFor(req)) return answerPaused(res);
 
     const email = addressIn(req);
@@ -34,7 +34,9 @@ export default createHandler({
       return res.status(status).json({ error });
     }
 
+    // A sign-up from before in this browser ends here
+    await endSession(signInService(), heldSignupPass(req)?.sessionId);
     appendSetCookie(res, [signupPassCookie({ email })]);
     return res.status(200).json({ sent: true });
-  }
+  })
 });

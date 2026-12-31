@@ -3,6 +3,7 @@
  * person who is signed in with an address that was never verified.
  */
 import prisma from '../prisma.js';
+import { reasonOf } from '../users/newUsers.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { getVerifiedUserId } from '../auth/sessionIdentity.js';
 import { acceptCode, signInService, toCode } from './emailCode.js';
@@ -16,6 +17,19 @@ const REFUSED = {
   wait: [429, 'Too many tries in a short time. Please wait a minute, then try again.'],
   unavailable: [503, 'We can\'t check the code right now. Please try again in a moment.'],
   account: [409, 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.'],
+};
+
+/**
+ * A route of the sign-up. When something fails that it didn't expect, only a code goes into the log:
+ * the text of a database error can hold a name or an address.
+ */
+export const signupStep = (step) => async (req, res) => {
+  try {
+    return await step(req, res);
+  } catch (error) {
+    console.error('A step of the sign-up failed:', reasonOf(error));
+    return res.status(500).json({ error: 'Something went wrong. Please try again in a moment.' });
+  }
 };
 
 /** The email address in a request, or an empty text */

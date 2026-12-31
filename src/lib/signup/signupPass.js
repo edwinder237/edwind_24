@@ -31,17 +31,23 @@ export function signupPassCookie({ email, userId, sessionId }, now = Date.now())
 
 export const clearSignupPass = () => cookie('', 0);
 
+/** The pass this browser holds, whatever its address and age: only to end the session in it */
+export function heldSignupPass(req) {
+  const value = parse(req.headers?.cookie || '')[cookieName()];
+  if (!value) return null;
+  try {
+    const pass = decrypt(value);
+    return pass?.use === USE ? pass : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The pass of this browser for this address; null when there is none, it is for another address, or
  * it is too old.
  */
 export function readSignupPass(req, email, now = Date.now()) {
-  const value = parse(req.headers?.cookie || '')[cookieName()];
-  if (!value) return null;
-  try {
-    const pass = decrypt(value);
-    return pass?.use === USE && pass.address === hash(toAddress(email)) && pass.until > now ? pass : null;
-  } catch {
-    return null;
-  }
+  const pass = heldSignupPass(req);
+  return pass?.address === hash(toAddress(email)) && pass.until > now ? pass : null;
 }

@@ -77,7 +77,12 @@ export function decrypt(encryptedData) {
     const iv = Buffer.from(ivB64, 'base64');
     const authTag = Buffer.from(authTagB64, 'base64');
 
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    // A shorter tag is easier to guess, and not every version of Node refuses it by itself
+    if (authTag.length !== AUTH_TAG_LENGTH) {
+      throw new Error('Invalid encrypted data format');
+    }
+
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });
     decipher.setAuthTag(authTag);
 
     let decrypted = decipher.update(encrypted, 'base64', 'utf8');

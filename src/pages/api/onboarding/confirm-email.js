@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { appendSetCookie, getVerifiedUserId } from '../../../lib/auth/sessionIdentity.js';
-import { checkCode, refuseCode } from '../../../lib/signup/codeStep.js';
+import { checkCode, refuseCode, signupStep } from '../../../lib/signup/codeStep.js';
 import { endSession, signInService } from '../../../lib/signup/emailCode.js';
 import { answerPaused, NEW_SIGNUPS_PAUSED } from '../../../lib/signup/signupPause.js';
 import { clearSignupPass } from '../../../lib/signup/signupPass.js';
@@ -11,7 +11,7 @@ import { clearSignupPass } from '../../../lib/signup/signupPass.js';
  */
 export default createHandler({
   scope: 'auth',
-  POST: async (req, res) => {
+  POST: signupStep(async (req, res) => {
     if (NEW_SIGNUPS_PAUSED) return answerPaused(res);
 
     const { user, sessionId, refused } = await checkCode(req);
@@ -22,5 +22,5 @@ export default createHandler({
 
     appendSetCookie(res, [clearSignupPass()]);
     return res.status(200).json({ confirmed: true });
-  }
+  })
 });

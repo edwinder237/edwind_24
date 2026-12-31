@@ -4,24 +4,34 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
-import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
-import { findByAddress } from '../../../lib/users/addresses.js';
-import { createUser, invitationService, inviteTeam, reasonOf } from '../../../lib/users/newUsers.js';
-import { isPausedFor } from '../../../lib/signup/codeStep.js';
-import { isProven, signInService } from '../../../lib/signup/emailCode.js';
+import { appendSetCookie, buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
+import { createUser, hasRecord, invitationService, inviteTeam, reasonOf } from '../../../lib/users/newUsers.js';
+import { isPausedFor, signupStep } from '../../../lib/signup/codeStep.js';
+import { endSession, isProven, signInService } from '../../../lib/signup/emailCode.js';
 import { answerPaused } from '../../../lib/signup/signupPause.js';
-import { clearSignupPass, readSignupPass } from '../../../lib/signup/signupPass.js';
+import { clearSignupPass, heldSignupPass, readSignupPass } from '../../../lib/signup/signupPass.js';
 
 /**
  * The last step of a sign-up: sets the password and creates the record and the organisation. Only for
  * an address that was proven with a code (signup/code, signup/confirm). When a step fails the pass
  * stays, so the person can try again without a new code.
  */
-const askForCode = (res) => res.status(403).json({ code: 'EMAIL_NOT_CONFIRMED', error: 'Please confirm your email address first.' });
+const NOT_CONFIRMED = [403, { code: 'EMAIL_NOT_CONFIRMED', error: 'Please confirm your email address first.' }];
+const HAS_ACCOUNT = [409, { error: 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.' }];
+
+/** The sign-up can't go on with the pass of this browser: that ends, and the session in it */
+async function refuse(req, res, [status, answer]) {
+  const held = heldSignupPass(req);
+  if (held?.userId) {
+    await endSession(signInService(), held.sessionId);
+    appendSetCookie(res, [clearSignupPass()]);
+  }
+  return res.status(status).json(answer);
+}
 
 export default createHandler({
   scope: 'public',
-  POST: async (req, res) => {
+  POST: signupStep(async (req, res) => {
     // New sign-ups paused: answer before reading or creating anything
     if (await isPausedFor(req)) return answerPaused(res);
 
@@ -64,15 +74,7 @@ export default createHandler({
     }
 
     const pass = readSignupPass(req, email);
-    if (!pass?.userId) return askForCode(res);
-
-    const existingUser = await findByAddress(prisma, email.trim(), { select: { id: true } });
-
-    if (existingUser) {
-      return res.status(409).json({
-        error: 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.'
-      });
-    }
+    if (!pass?.userId) return refuse(req, res, NOT_CONFIRMED);
 
     const workosInstance = signInService();
 
@@ -82,10 +84,12 @@ export default createHandler({
       workosUser = await workosInstance.userManagement.getUser(pass.userId);
     } catch (workosError) {
       console.error('WorkOS getUser error:', reasonOf(workosError));
-      if (workosError?.status === 404) return askForCode(res);
+      if (workosError?.status === 404) return refuse(req, res, NOT_CONFIRMED);
       return res.status(503).json({ error: 'We can\'t finish your sign-up right now. Please try again in a moment.' });
     }
-    if (!isProven(workosUser, email)) return askForCode(res);
+    if (!isProven(workosUser, email)) return refuse(req, res, NOT_CONFIRMED);
+    // Before anything changes: nobody may have a record, or have had one, for the account or the address
+    if (await hasRecord(prisma, workosUser)) return refuse(req, res, HAS_ACCOUNT);
 
     // 2. Its password. An older one, whoever chose it, stops working
     try {
@@ -346,5 +350,5 @@ export default createHandler({
       selectedPlan: planId,
       checkoutUrl
     });
-  }
+  })
 });

@@ -91,6 +91,18 @@ export async function wasDeleted(db, user) {
   return records.some((record) => record.workos_user_id === user.id || isSameAddress(record.email, user.email));
 }
 
+/**
+ * Whether there is, or was, a record for this account or its address, also when several differ only in
+ * capitals. A sign-up is for people without one.
+ * @param {Object} user - As the sign-in service describes the person
+ */
+export async function hasRecord(db, user) {
+  const who = { OR: [{ id: user.id }, { workos_user_id: user.id }, { email: inAnyCapitals(user.email) }] };
+  const records = await db.user.findMany({ where: who, select: { id: true, workos_user_id: true, email: true } });
+  const isTheirs = (record) => [record.id, record.workos_user_id].includes(user.id) || isSameAddress(record.email, user.email);
+  return records.some(isTheirs) || wasDeleted(db, user);
+}
+
 /** The sign-in service did not send an invitation. `cause` is its answer. */
 export class InvitationNotSent extends Error {
   constructor(cause) {
