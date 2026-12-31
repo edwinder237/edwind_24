@@ -294,3 +294,13 @@ test('the sync, the return from a checkout and the check on page load store a sc
     assert.equal((await storedRow()).cancelAt?.toISOString(), iso(END));
   }
 });
+
+test('the sync route says that a subscription ended, and does not call it a success', async () => {
+  setup({ ...NEWER, status: 'canceled' });
+  getStripe().subscriptions.list = async () => ({ data: [] });
+  const res = await call(sync, 'POST');
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { success: false, canceled: true, message: 'This subscription has ended at Stripe.' });
+  const row = await storedRow();
+  assert.deepEqual([row.status, row.stripeSubscriptionId], ['canceled', null]);
+});

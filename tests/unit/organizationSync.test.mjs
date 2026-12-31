@@ -200,3 +200,28 @@ test('a checkout does not replace a subscription that is still running, and does
   assert.equal((await s.attachFromCheckout({ organizationId: 'org-1', subscriptionId: 'sub_y', caller: PAID })).attached, true);
   assert.deepEqual([s.row().status, s.row().stripeSubscriptionId], ['active', 'sub_y']);
 });
+
+test('a first row is made only from a live subscription, a late payment included', async () => {
+  for (const status of ['active', 'trialing', 'past_due']) {
+    const s = setup({ rows: [], stripe: { sub_x: stripeSubscription({ status }) } });
+    assert.equal((await s.syncOrganization('org-1', CALLER, { createMissing: true })).outcome, 'updated', status);
+    assert.deepEqual([s.row().status, s.row().stripeSubscriptionId], [status, 'sub_x']);
+  }
+  for (const status of ['unpaid', 'paused', 'incomplete', ...ENDED]) {
+    const s = setup({ rows: [], stripe: { sub_x: stripeSubscription({ status }) } });
+    // The return from a checkout names the subscription itself, so no list filters it first
+    assert.deepEqual(await s.attachFromCheckout({ organizationId: 'org-1', subscriptionId: 'sub_x', caller: PAID }), { attached: false, reason: 'subscription_not_live' }, status);
+    assert.equal(s.state.rows.length, 0);
+  }
+});
+
+test('a late payment counts as live for a row that holds no subscription; unpaid, paused and incomplete do not', async () => {
+  let s = setup({ rows: [subscriptionRow(DETACHED)], stripe: { sub_x: stripeSubscription({ status: 'past_due' }) } });
+  assert.equal((await s.syncOrganization('org-1', CALLER)).outcome, 'updated');
+  assert.deepEqual([s.row().status, s.row().stripeSubscriptionId], ['past_due', 'sub_x']);
+  for (const status of ['unpaid', 'paused', 'incomplete']) {
+    s = setup({ rows: [subscriptionRow(DETACHED)], stripe: { sub_x: stripeSubscription({ status }) } });
+    assert.deepEqual(await s.syncOrganization('org-1', CALLER), { outcome: 'nothing_found', reason: 'no_live_subscription' }, status);
+    assert.equal(s.row().stripeSubscriptionId, null);
+  }
+});
