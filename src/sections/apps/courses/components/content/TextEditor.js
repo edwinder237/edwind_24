@@ -1,7 +1,7 @@
 import React, { useState, useEffect, forwardRef, useImperativeHandle, useCallback } from "react";
-import { useDispatch, useSelector } from "store";
-import { updateModuleContent } from 'store/reducers/courses';
+import { useDispatch } from "store";
 import { useGetCoursesQuery } from 'store/api/courseApi';
+import { useCourseModules, updateModuleContent } from 'store/api/courseContentApi';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { useTheme } from "@mui/material/styles";
 import { ThemeMode } from "config";
@@ -13,7 +13,7 @@ const TextEditor = forwardRef(({ selectedModuleId, courseId }, ref) => {
   const [content, setContent] = useState('');
   const [isLoading, setIsLoading] = useState(true);
 
-  const { modules } = useSelector((store) => store.courses);
+  const modules = useCourseModules(courseId);
   const { data: courses = [] } = useGetCoursesQuery();
   const selectedModule = modules.find((module) => module.id === selectedModuleId);
   const course = courses.find((course) => course.id.toString() === courseId);

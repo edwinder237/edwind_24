@@ -34,13 +34,16 @@ function routeFile(url) {
   return null;
 }
 
-const source = ['projectApi.js', 'courseApi.js'].map((file) => readFileSync(`${SRC}store/api/${file}`, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+const source = ['projectApi.js', 'courseApi.js', 'courseContentApi.js'].map((file) => readFileSync(`${SRC}store/api/${file}`, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const calls = [...source.matchAll(/(\w+): builder\.(?:query|mutation)\(\{([\s\S]*?)(?=\n    \w+: builder\.|\n  \}\),?\n)/g)].map(([, name, body]) => ({
   name,
   custom: /queryFn/.test(body),
   url: (/url: [`'"]([^`'"]+)[`'"]/.exec(body) || /=> [`'"]([^`'"]+)[`'"]/.exec(body) || [])[1],
   method: (/method: '(\w+)'/.exec(body) || [, 'GET'])[1]
-}));
+})).concat(
+  // The course content's changes, each written as change(builder, its address under courses/, its method)
+  [...source.matchAll(/(\w+): change\(builder, '([^']+)'(?:, '(\w+)')?\)/g)].map(([, name, url, method = 'POST']) => ({ name, url: `courses/${url}`, method }))
+);
 
 test('every call has a route that accepts its method', () => {
   const checked = calls.filter((call) => call.url);

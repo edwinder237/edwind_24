@@ -15,7 +15,8 @@ const ModuleLevelDialog = dynamic(() => import('components/ModuleLevelDialog'), 
   ssr: false,
   loading: () => null
 });
-import { updateModulesOrder, updateActivitiesOrder, addModule, editModule, createActivity, deleteItem, deleteActivity, duplicateModule, updateModuleLevel, updateActivity, getModuleObjectives, addModuleObjective, updateModuleObjective, deleteModuleObjective } from 'store/reducers/courses';
+import { getModuleObjectives, addModuleObjective, updateModuleObjective, deleteModuleObjective } from 'store/reducers/courses';
+import { useCourseModules, updateModulesOrder, updateActivitiesOrder, addModule, editModule, createActivity, deleteItem, deleteActivity, duplicateModule, updateModuleLevel, updateActivity, activitySaved } from 'store/api/courseContentApi';
 import { openSnackbar } from 'store/reducers/snackbar';
 
 // Helper function to format duration (moved outside components)
@@ -1041,7 +1042,8 @@ const CourseContent = ({ courseId }) => {
   const dispatch = useDispatch();
   
   // Redux state with safe defaults
-  const { modules: reduxModules = [], moduleObjectives = {} } = useSelector((state) => state.courses || {});
+  const { moduleObjectives = {} } = useSelector((state) => state.courses || {});
+  const reduxModules = useCourseModules(courseId);
   
   const [openAddActivityDialog, setOpenAddActivityDialog] = useState(false);
   const [openEditActivityDialog, setOpenEditActivityDialog] = useState(false);
@@ -1282,6 +1284,9 @@ const CourseContent = ({ courseId }) => {
         })
       });
       
+      // Refresh what shows the activity
+      dispatch(activitySaved(activityId));
+
       // Update saved notes state
       setSavedActivityNotes(prev => ({
         ...prev,
