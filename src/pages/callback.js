@@ -139,6 +139,7 @@ export async function getServerSideProps(context) {
     // Sync user with database
     let isNewUser = false;
     let needsOnboarding = false;
+    let hasRecord = false; // an active one that is linked to this account
 
     try {
       // First try to find by workos_user_id
@@ -181,14 +182,11 @@ export async function getServerSideProps(context) {
 
       if (!existingUser) {
         isNewUser = true;
-
-        // Without a record the person can't use the app: no session, and the notice to try again
-        if (!(await createUserAtSignIn(prisma, user))) {
-          context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
-          return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
-        }
+        hasRecord = await createUserAtSignIn(prisma, user);
         needsOnboarding = true;
       } else {
+        hasRecord = existingUser.workos_user_id === user.id;
+
         // Check if this is an invited user being linked (had no workos_user_id before)
         const wasInvitedUser = !existingUser.workos_user_id;
 
@@ -219,11 +217,17 @@ export async function getServerSideProps(context) {
             ...(updatedInfo ? { info: updatedInfo } : {})
           }
         });
-
+        hasRecord = true;
       }
     } catch (dbError) {
       console.error('Database sync error:', dbError);
-      // Continue with authentication even if DB sync fails
+      // Goes on only for a person whose record is known: their details can be updated at the next sign-in
+    }
+
+    // Without a record the person can't use the app: no session, and the notice to try again
+    if (!hasRecord) {
+      context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
+      return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
     }
 
     // Build and cache permission claims with JWT permissions

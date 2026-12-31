@@ -15,7 +15,10 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 // Sign-ups are paused for now; the sign-up route is tried here as when they are open
 register(`data:text/javascript,${encodeURIComponent(`export const load = async (url, context, next) => {
   const loaded = await next(url, context);
-  return url.endsWith('/signupPause.js') ? { ...loaded, source: String(loaded.source).replace('NEW_SIGNUPS_PAUSED = true', 'NEW_SIGNUPS_PAUSED = false') } : loaded;
+  if (url.endsWith('/signupPause.js')) return { ...loaded, source: String(loaded.source).replace('NEW_SIGNUPS_PAUSED = true', 'NEW_SIGNUPS_PAUSED = false') };
+  // Of the sign-in callback only what runs on the server, not its screen
+  if (url.endsWith('/pages/callback.js')) return { ...loaded, source: String(loaded.source).replace(/^import .* from '(react|@mui.material)';$/gm, '').replace(/const CallbackPage = [^]*?(?=export async function)/, 'const CallbackPage = null;') };
+  return loaded;
 };`)}`);
 for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up';
 process.env.WORKOS_COOKIE_PASSWORD = 'made-up-'.repeat(10);
@@ -38,6 +41,7 @@ const usual = (method, path, body) => {
   if (path === '/user_management/organization_memberships' && method === 'POST') return { object: 'organization_membership', id: 'm-9', user_id: body.user_id, organization_id: body.organization_id, status: 'active', role: { slug: 'admin' } };
   return list([]);
 };
+const { fetch: realFetch } = globalThis;
 globalThis.fetch = async (request, options = {}) => {
   const { pathname } = new URL(String(request?.url ?? request));
   const method = options.method ?? 'GET';
@@ -135,15 +139,24 @@ const failing = async (post, found, looks = []) => {
   return { sends: mails().length, looks: sent.filter(([method, path]) => method === 'GET' && path === INVITATIONS).length, revoked: revoked() };
 };
 
-test('a send without an answer is cut off, and the invitation it made is revoked', async () => {
+test('a send without an answer is cut off, and the invitation it made is revoked', { timeout: 10000 }, async () => {
+  // A server on this machine that takes the request and never answers, so that the abort is a real one
+  let closed = 0;
+  const silent = http.createServer((request) => request.socket.once('close', () => { closed += 1; }));
+  await new Promise((resolve) => { silent.listen(0, '127.0.0.1', resolve); });
   const real = globalThis.fetch;
   globalThis.fetch = (request, options) => (options.method === 'POST' && String(request).endsWith(INVITATIONS)
-    ? real(request, options).then(() => new Promise((_, reject) => { options.signal.addEventListener('abort', () => reject(options.signal.reason)); }))
+    ? real(request, options).then(() => realFetch(`http://127.0.0.1:${silent.address().port}`, options))
     : real(request, options));
   try {
     assert.deepEqual(await failing(undefined, [open()]), { sends: 1, looks: 1, revoked: [`${INVITATIONS}/i-9/revoke`] });
     assert.deepEqual(await failing(undefined, [open()], [[]]), { sends: 1, looks: 2, revoked: [`${INVITATIONS}/i-9/revoke`] }, 'made a moment later');
-  } finally { globalThis.fetch = real; }
+    assert.equal(closed, 2, 'the requests themselves were given up');
+  } finally {
+    globalThis.fetch = real;
+    silent.closeAllConnections();
+    silent.close();
+  }
   assert.ok(REQUEST_MS <= 7500, 'well inside the 15 seconds of the transaction');
 });
 
@@ -235,13 +248,53 @@ test('a sign-up whose record is refused takes the new account away again', async
   assert.ok(!sent.some(([, path]) => path === '/organizations'));
 });
 
-test('people are created in one place only, and the callback starts no session without a record', () => {
+// The sign-in callback, as the browser comes back from the sign-in service
+const { getServerSideProps } = await import('../../src/pages/callback.js');
+const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
+async function signIn(user) {
+  answer = (method, path) => (path === '/user_management/authenticate' ? { user: { object: 'user', first_name: 'N', last_name: 'N', ...user }, access_token: token, refresh_token: 'r' } : undefined);
+  const state = createSignInState();
+  let cookies = [];
+  const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
+  return [redirect.destination, cookies.some((cookie) => /^(__Host-)?edbahn_session=[^;]+/.test(cookie))];
+}
+const FAILED = ['/?error=authentication_failed', false];
+const known = { id: 'own-workos-user', email: 'own-user@example.test' };
+
+test('signing in: a new person, a known one, an invited one, one whose record was deleted', async () => {
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), ['/onboarding', true]);
+  assert.equal(named('sam@two.test').workos_user_id, 'w-1');
+  Object.assign(users()[0], { workos_user_id: known.id, email: known.email, info: { onboardingComplete: true } });
+  assert.deepEqual(await signIn(known), ['/projects', true]);
+  await invitePerson(invitation({ email: 'pat@two.test', workos: service(async () => ({ id: 'i-1' })) }));
+  assert.deepEqual(await signIn({ id: 'w-2', email: 'pat@two.test' }), ['/projects', true], 'invited');
+  assert.deepEqual([named('pat@two.test').workos_user_id, named('pat@two.test').isActive], ['w-2', true]);
+  named('sam@two.test').deletedAt = new Date();
+  // As the shared client does: a deleted record is found only when asked for
+  const { findUnique } = store.db.user;
+  store.db.user.findUnique = async (args) => { const row = await findUnique(args); return row?.deletedAt ? null : row; };
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), ['/?error=account_inactive', false]);
+});
+
+test('without a record there is no session, whichever step fails; a known person still gets in', async () => {
+  const failingCalls = { findUnique: 'the look-up', findFirst: 'the look-up of a deleted record', create: 'the record' };
+  for (const [call, what] of Object.entries(failingCalls)) {
+    store = createSchemaDb(twoOrganizations());
+    store.db.user[call] = async () => { throw new Error('refused'); };
+    assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED, what);
+  }
+  store = createSchemaDb(twoOrganizations());
+  await invitePerson(invitation({ workos: service(async () => ({ id: 'i-1' })) }));
+  const { update } = store.db.user;
+  store.db.user.update = async (args) => { if (args.data.workos_user_id) throw new Error('refused'); return update(args); };
+  assert.deepEqual(await signIn({ id: 'w-1', email: 'sam@two.test' }), FAILED, 'an invited person who is not linked');
+  Object.assign(users()[0], { workos_user_id: known.id, email: known.email, info: { onboardingComplete: true } });
+  assert.deepEqual(await signIn(known), ['/projects', true], 'only the details are not updated');
+});
+
+test('people are created in one place only', () => {
   const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
   const root = new URL('../../', import.meta.url).pathname;
   const makers = globSync('src/**/*.js', { cwd: root }).filter((path) => /\buser\.(create|createMany|upsert)\(/.test(read(path)));
   assert.deepEqual(makers, ['src/lib/users/newUsers.js']);
-  const callback = read('src/pages/callback.js');
-  assert.match(callback, /if \(!\(await createUserAtSignIn\(prisma, user\)\)\) \{\s*context\.res\.setHeader\('Set-Cookie', \[\.\.\.buildClearSessionCookies\(\), buildClearStateCookie\(\)\]\);\s*return \{ redirect: \{ destination: SIGN_IN_FAILED_PATH, permanent: false \} \};/);
-  assert.ok(callback.indexOf('createUserAtSignIn(prisma') < callback.indexOf('buildSessionCookie({'));
-  assert.match(callback, /if \(existingUser \? existingUser\.isActive === false : await wasDeleted\(prisma, user\)\) \{[^}]*?account_inactive/);
 });
