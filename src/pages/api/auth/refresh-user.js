@@ -4,6 +4,7 @@ import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { isPlatformAdmin } from '../../../lib/auth/platformAdmins.js';
 import { isActiveMembership } from '../../../lib/auth/workosMemberships.js';
+import { getCurrentOrganization } from '../../../lib/session/organizationSession';
 import { addressToKeep } from '../../../lib/users/addresses.js';
 
 let workos;
@@ -71,9 +72,12 @@ export default createHandler({
     await buildAndCacheClaims(workosUserId, listed);
 
     const memberships = listed.filter(isActiveMembership);
-    const primaryMembership = memberships[0];
+    // The one they work in, and the first one only when none is selected
+    const selectedId = await getCurrentOrganization(req);
+    const selected = selectedId ? await prisma.organizations.findUnique({ where: { id: selectedId }, select: { title: true, workos_org_id: true } }) : null;
+    const primaryMembership = selected ? memberships.find((one) => one.organizationId === selected.workos_org_id) : memberships[0];
     const primaryRole = primaryMembership?.role?.slug || 'member';
-    const organizationName = primaryMembership?.organizationName || primaryMembership?.organization?.name || 'Unknown Organization';
+    const organizationName = selected?.title || primaryMembership?.organizationName || primaryMembership?.organization?.name || 'Unknown Organization';
 
     const refreshedUser = {
       id: workosUser.id,

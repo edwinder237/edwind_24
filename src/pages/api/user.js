@@ -110,6 +110,7 @@ export default createHandler({
             primaryRole = currentOrgMembership.role?.slug || currentOrgMembership.role || 'User';
           } else {
             currentOrgMembershipMissing = true;
+            primaryRole = 'User'; // not the one they have somewhere else
           }
 
           const subOrgs = await prisma.sub_organizations.findMany({
@@ -184,6 +185,8 @@ export default createHandler({
       resolvedSubscription.requiresCheckout = false;
       resolvedSubscription.ownerBypass = true;
     }
+    // The owner console asks for the platform list instead, like its routes, and only the console opens by it
+    if (isPlatformAdmin(userId)) resolvedSubscription.consoleOpen = true;
 
     const fullUser = {
       id: workosUser.id,

@@ -588,14 +588,15 @@ export async function checkResourceLimit({ organizationId, resource, amount = 1 
  * @param {string} organizationId - Organization ID
  * @param {string} resource - Resource type (from RESOURCES constant)
  * @param {number} amount - Amount being created (default: 1)
+ * @param {{ otherwise?: Object|null }} [options] - `otherwise`: what counts without a subscription. Nothing is limited without it
  * @returns {Promise<Object>} { allowed: true } or { allowed: false, status: 403, body: {...} }
  *
  * @example
  * const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.INSTRUCTORS);
  * if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
  */
-export async function enforceResourceLimit(organizationId, resource, amount = 1) {
-  const subscription = await getOrgSubscription(organizationId);
+export async function enforceResourceLimit(organizationId, resource, amount = 1, { otherwise = null } = {}) {
+  const subscription = await getOrgSubscription(organizationId) ?? otherwise;
   if (!subscription) return { allowed: true };
 
   const usage = await getResourceUsage(organizationId);

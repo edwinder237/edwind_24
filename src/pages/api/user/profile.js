@@ -71,9 +71,8 @@ export default createHandler({
 
           if (currentOrg.workos_org_id && memberships.length > 0) {
             const currentOrgMembership = memberships.find(m => m.organizationId === currentOrg.workos_org_id);
-            if (currentOrgMembership) {
-              primaryRole = currentOrgMembership.role?.slug || currentOrgMembership.role || 'User';
-            }
+            // Not the one they have somewhere else
+            primaryRole = currentOrgMembership?.role?.slug || currentOrgMembership?.role || 'User';
           }
         }
       }

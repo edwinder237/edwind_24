@@ -11,6 +11,13 @@ import { UNCHECKED, UNFINISHED } from './checkoutNotice.js';
 const ENDED_STATUSES = ['canceled', 'suspended'];
 
 /**
+ * Whether this is the owner console, for somebody who may open it. That has nothing to do with the
+ * organization they are in, so its billing doesn't close it. Who may is decided in /api/user.
+ */
+const isOwnConsole = (subscription, { pathname }) =>
+  subscription.consoleOpen === true && (pathname === '/internal' || pathname.startsWith('/internal/'));
+
+/**
  * Whether this is the billing tab, opened after a payment that could not be
  * checked or set up yet: the tab says so, and neither gate would tell the
  * truth. Anywhere else the address changes nothing. A subscription suspended
@@ -32,7 +39,7 @@ function showsCheckoutNotice({ pathname, query }, status) {
  */
 export function endedSubscriptionRedirect(subscription, route) {
   // The platform owner is never locked out by billing state (decided server-side in /api/user)
-  if (!subscription || subscription.ownerBypass) return null;
+  if (!subscription || subscription.ownerBypass || isOwnConsole(subscription, route)) return null;
   if (!ENDED_STATUSES.includes(subscription.status)) return null;
   return showsCheckoutNotice(route, subscription.status) ? null : '/subscription-inactive';
 }
@@ -44,7 +51,7 @@ export function endedSubscriptionRedirect(subscription, route) {
  * @returns {string|null}
  */
 export function checkoutRedirect(subscription, route, { checkoutCompleted = false } = {}) {
-  if (!subscription?.requiresCheckout || checkoutCompleted) return null;
+  if (!subscription?.requiresCheckout || checkoutCompleted || isOwnConsole(subscription, route)) return null;
   // An ended subscription has its own page
   if (ENDED_STATUSES.includes(subscription.status)) return null;
   return showsCheckoutNotice(route, subscription.status) ? null : '/checkout-required';

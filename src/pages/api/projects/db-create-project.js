@@ -2,12 +2,11 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from "../../../lib/prisma";
 import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
-import { requireResourceCapacity, checkResourceCapacity } from "../../../lib/features/featureMiddleware";
-import { RESOURCES } from "../../../lib/features/featureAccess";
-import { withVerifiedIdentity } from "../../../lib/auth/sessionIdentity.js";
+import { RESOURCES, WITHOUT_SUBSCRIPTION } from "../../../lib/features/featureAccess";
+import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
-const handler = createHandler({
+export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { newProject } = req.body;
@@ -16,23 +15,13 @@ const handler = createHandler({
     return res.status(400).json({ error: 'Project details are required' });
   }
 
-  // Check monthly project quota if subscription context is available
-  if (req.subscription && req.resourceUsage) {
-    const monthlyCapacity = await checkResourceCapacity(req, RESOURCES.PROJECTS_PER_MONTH, 1);
-    if (!monthlyCapacity.hasCapacity) {
-      return res.status(403).json({
-        error: 'Resource limit exceeded',
-        resource: 'projects_per_month',
-        message: `You have reached your monthly project creation limit`,
-        current: monthlyCapacity.current,
-        limit: monthlyCapacity.limit,
-        available: monthlyCapacity.available,
-        upgradeUrl: '/upgrade'
-      });
-    }
-  }
-
   const { orgContext } = req;
+
+  // The limits are the ones of the organization that the project is made in
+  for (const [resource, message] of [[RESOURCES.PROJECTS], [RESOURCES.PROJECTS_PER_MONTH, 'You have reached your monthly project creation limit']]) {
+    const limitCheck = await enforceResourceLimit(orgContext.organizationId, resource, 1, { otherwise: WITHOUT_SUBSCRIPTION });
+    if (!limitCheck.allowed) return res.status(limitCheck.status).json({ ...limitCheck.body, ...(message && { message }) });
+  }
 
   // The creator is the signed-in user: never a value from the request, never another user.
   const creator = await prisma.user.findUnique({
@@ -216,7 +205,3 @@ const handler = createHandler({
   }
   }
 });
-
-// Wrap with resource capacity check for projects.
-// The capacity check looks the caller up before createHandler runs, so the session is verified first.
-export default withVerifiedIdentity(requireResourceCapacity(RESOURCES.PROJECTS, 1)(handler));

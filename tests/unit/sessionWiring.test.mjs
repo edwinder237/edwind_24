@@ -83,8 +83,6 @@ test('a page that gets values from the server gets them only for a verified sess
 test('every API route is reached through the session check', () => {
   // Routes whose default export is not createHandler(...) itself, and why each is still covered.
   const exceptions = {
-    // Runs a capacity check first, so it wraps itself in the session check explicitly.
-    'src/pages/api/projects/db-create-project.js': /^export default withVerifiedIdentity\(/m,
     // Adds CORS headers, then calls a handler made by createHandler. It reads no cookies itself (checked below).
     'src/pages/api/contact.js': /const innerHandler = createHandler\(\{[\s\S]*return innerHandler\(req, res\);/
   };
