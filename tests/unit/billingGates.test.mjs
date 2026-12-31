@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { checkoutRedirect, endedSubscriptionRedirect } from '../../src/utils/billingGates.js';
+import { checkoutRedirect, endedSubscriptionRedirect, lockedPage } from '../../src/utils/billingGates.js';
 
+const read = path => readFileSync(fileURLToPath(new URL(`../../${path}`, import.meta.url)), 'utf8');
 const at = (pathname, query = {}) => ({ pathname, query });
 const PROJECTS = at('/projects');
 const back = checkout => at('/organization-settings', { tab: 'billing', checkout });
@@ -52,4 +53,34 @@ test('AuthGuard follows both answers, and only a finished checkout is remembered
   assert.match(guard, /const target = checkoutRedirect\(user\.subscription, router, \{ checkoutCompleted \}\);\s+if \(target\) window\.location\.href = target;/);
   assert.equal(guard.split("sessionStorage.setItem('checkout_completed'").length, 2);
   assert.doesNotMatch(guard, /checkout-required|subscription-inactive'/);
+});
+
+test('the locked page offers payment to an administrator, and tells everybody else who can pay', () => {
+  const page = (role, status = 'canceled') => lockedPage({ role, subscription: { status } });
+  for (const role of ['admin', 'Admin', 'owner', 'organization admin']) {
+    assert.equal(page(role).canPay, true, role);
+    assert.match(page(role).message, /Continue to payment to restore access/);
+  }
+  for (const role of ['member', 'instructor', 'project_manager', 'User', '', undefined, null, 'not an admin']) {
+    assert.equal(page(role).canPay, false, String(role));
+    assert.match(page(role).message, /Only an administrator of your organization can pay/);
+  }
+});
+
+test('a suspension is not lifted by paying, so nobody is offered it', () => {
+  for (const role of ['admin', 'member']) {
+    const { canPay, title, message } = lockedPage({ role, subscription: { status: 'suspended' } });
+    assert.equal(canPay, false);
+    assert.match(title, /suspended/);
+    assert.match(message, /support/);
+  }
+});
+
+test('the locked page and the server agree on who may pay', () => {
+  assert.match(read('src/pages/api/subscriptions/checkout.js'), /scope: 'admin',\s+skipSubscriptionCheck: true/);
+  assert.match(read('src/lib/middleware/withOrgScope.js'), /import \{[^}]*isAdmin[^}]*\} from '\.\.\/auth\/roleNormalization\.js'/);
+  // Switching away works while the selected organization is locked: scope 'auth' skips that check
+  for (const route of ['list-parent-organizations', 'switch-parent-organization']) {
+    assert.match(read(`src/pages/api/organization/${route}.js`), /scope: 'auth'/);
+  }
 });

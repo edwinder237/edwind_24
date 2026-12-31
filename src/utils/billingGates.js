@@ -5,6 +5,7 @@
  * server. AuthGuard calls them; the tests call them directly.
  */
 
+import { isAdmin } from '../lib/auth/roleNormalization.js';
 import { UNCHECKED, UNFINISHED } from './checkoutNotice.js';
 
 const ENDED_STATUSES = ['canceled', 'suspended'];
@@ -47,4 +48,30 @@ export function checkoutRedirect(subscription, route, { checkoutCompleted = fals
   // An ended subscription has its own page
   if (ENDED_STATUSES.includes(subscription.status)) return null;
   return showsCheckoutNotice(route, subscription.status) ? null : '/checkout-required';
+}
+
+/**
+ * What the locked page says, and whether it offers the way to payment. The same
+ * rule as the server's: only an administrator pays, and paying does not lift a
+ * suspension.
+ *
+ * @param {Object} user
+ * @returns {{ title: string, message: string, canPay: boolean }}
+ */
+export function lockedPage(user) {
+  if (user.subscription?.status === 'suspended') {
+    return {
+      title: 'Your subscription has been suspended',
+      message: 'Only our support team can lift a suspension. Please contact them to restore access.',
+      canPay: false
+    };
+  }
+  const canPay = isAdmin(user.role);
+  return {
+    title: 'Your subscription is no longer active',
+    message: canPay
+      ? 'Your organization no longer has an active subscription. Continue to payment to restore access.'
+      : 'Your organization no longer has an active subscription. Only an administrator of your organization can pay for it: please ask one of them to sign in and continue to payment.',
+    canPay
+  };
 }
