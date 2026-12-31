@@ -11,7 +11,7 @@ const missing = () => Object.assign(new Error('No such object'), { code: 'resour
 const CALLER = { type: 'sync', changedBy: 'user-1', changedByRole: 'admin' };
 const PAID = { type: 'checkout.session.completed', changedBy: 'checkout_return', changedByRole: 'system' };
 
-function setup({ rows = [subscriptionRow()], stripe = {}, customerId = 'cus_1' } = {}) {
+function setup({ rows = [subscriptionRow()], stripe = {}, customerIds = ['cus_1'] } = {}) {
   const { db, state } = createFakeDb({ rows });
   const processor = createWebhookProcessor({
     db,
@@ -33,7 +33,7 @@ function setup({ rows = [subscriptionRow()], stripe = {}, customerId = 'cus_1' }
       if (customer === 'cus_gone') throw missing();
       return Object.values(stripe).filter(s => s.customer === customer && !ENDED.includes(s.status));
     },
-    findCustomerId: async () => customerId
+    findCustomerIds: async () => customerIds
   });
   const webhook = (type, object) => processor.processEvent({ id: 'evt_1', type, data: { object } });
   return { ...sync, webhook, db, state, stripe, listed, row: () => state.rows[0] };
@@ -123,7 +123,10 @@ test('an organization without a row gets one only when asked, and only from a su
     ['period_missing', { items: { data: [{ price: { id: 'price_pro' } }] } }]
   ]) {
     s = setup({ rows: [], stripe: { sub_x: stripeSubscription(overrides) } });
-    assert.deepEqual(await s.syncOrganization('org-1', CALLER, { createMissing: true }), { outcome: 'nothing_found', reason });
+    // One that names another organization is not even looked at by the sync; the checkout return refuses it too
+    const seen = reason === 'names_another_organization' ? 'no_live_subscription' : reason;
+    assert.deepEqual(await s.syncOrganization('org-1', CALLER, { createMissing: true }), { outcome: 'nothing_found', reason: seen });
+    assert.deepEqual(await s.attachFromCheckout({ organizationId: 'org-1', subscriptionId: 'sub_x', caller: PAID }), { attached: false, reason });
     assert.equal(s.state.rows.length, 0);
   }
 });
@@ -224,4 +227,16 @@ test('a late payment counts as live for a row that holds no subscription; unpaid
     assert.deepEqual(await s.syncOrganization('org-1', CALLER), { outcome: 'nothing_found', reason: 'no_live_subscription' }, status);
     assert.equal(s.row().stripeSubscriptionId, null);
   }
+});
+
+test('without a row every customer of the organization is looked at, and only its own subscriptions count', async () => {
+  const paid = stripeSubscription({ id: 'sub_paid', customer: 'cus_2' });
+  const foreign = stripeSubscription({ id: 'sub_foreign', customer: 'cus_1', metadata: { organizationId: 'org-2' } });
+  for (const customerIds of [['cus_1', 'cus_2', 'cus_gone'], ['cus_gone', 'cus_2', 'cus_1']]) {
+    const s = setup({ rows: [], stripe: { sub_foreign: foreign, sub_paid: paid }, customerIds });
+    assert.equal((await s.syncOrganization('org-1', CALLER, { createMissing: true })).outcome, 'updated');
+    assert.deepEqual([s.row().stripeCustomerId, s.row().stripeSubscriptionId], ['cus_2', 'sub_paid']);
+  }
+  const none = setup({ rows: [], customerIds: [] });
+  assert.deepEqual(await none.syncOrganization('org-1', CALLER, { createMissing: true }), { outcome: 'nothing_found', reason: 'no_customer' });
 });

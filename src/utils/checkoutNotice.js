@@ -1,5 +1,5 @@
 /**
- * What the billing tab does and says when a person comes back from paying.
+ * What the billing tab and the payment page say when a person comes back from paying.
  *
  * No imports, so unit tests load this directly.
  */
@@ -22,16 +22,35 @@ export function checkoutNoticeText(kind) {
   return null;
 }
 
+const STORAGE_KEY = 'checkout_unconfirmed';
+
 /**
- * Whether the gates that send a person away to pay, or to the page for ended
- * subscriptions, stay open: the payment just made could not be checked, or not
- * set up yet, so neither page would tell the truth. A subscription suspended by an
- * administrator stays closed.
+ * Remembers, for this browser tab, that a payment was made or attempted and is
+ * not confirmed yet, so the payment page can ask before it leads to paying again.
  *
- * @param {unknown} checkout - The `checkout` value in the page's address
- * @param {string} [status] - The stored subscription status
- * @returns {boolean}
+ * @param {string|null} kind - UNCHECKED or UNFINISHED; anything else forgets it
+ * @param {() => Storage} [storage] - A function: reading sessionStorage can itself fail
  */
-export function keepsBillingTabOpen(checkout, status) {
-  return (checkout === UNCHECKED || checkout === UNFINISHED) && status !== 'suspended';
+export function rememberCheckoutNotice(kind, storage = () => window.sessionStorage) {
+  try {
+    if (checkoutNoticeText(kind)) storage().setItem(STORAGE_KEY, kind);
+    else storage().removeItem(STORAGE_KEY);
+  } catch (error) {
+    // Without storage the payment page works as before
+  }
+}
+
+/** @returns {string|null} The remembered kind */
+export function rememberedCheckoutNotice(storage = () => window.sessionStorage) {
+  try {
+    const kind = storage().getItem(STORAGE_KEY);
+    return checkoutNoticeText(kind) ? kind : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+/** The billing tab, opened so that it shows the warning and the "Sync from Stripe" button. */
+export function billingTabAddress(kind) {
+  return `/organization-settings?tab=billing&checkout=${kind}`;
 }

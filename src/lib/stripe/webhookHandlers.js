@@ -8,7 +8,7 @@
  */
 
 import prisma from '../prisma.js';
-import { getStripe, getPlanFromPriceId } from './stripeService.js';
+import { findOrganizationCustomers, getStripe, getPlanFromPriceId } from './stripeService.js';
 import { invalidateSubscriptionCache } from '../features/subscriptionService.js';
 import { createOrganizationSync } from './organizationSync.js';
 import { createWebhookProcessor } from './webhookProcessor.js';
@@ -33,10 +33,7 @@ export const organizationSync = createOrganizationSync({
   processor,
   // Without a status, Stripe lists every subscription that has not been canceled
   listSubscriptions: async customer => (await getStripe().subscriptions.list({ customer, limit: 100 }, READ_OPTIONS)).data,
-  findCustomerId: async organizationId => {
-    const found = await getStripe().customers.search({ query: `metadata['organizationId']:'${organizationId}'` }, READ_OPTIONS);
-    return found.data[0]?.id ?? null;
-  }
+  findCustomerIds: async organizationId => (await findOrganizationCustomers(organizationId, READ_OPTIONS)).map(({ id }) => id)
 });
 
 /**

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 
 // material-ui
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -18,11 +19,13 @@ import { CreditCardOutlined } from '@ant-design/icons';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import axios from 'utils/axios';
+import { billingTabAddress, checkoutNoticeText, rememberedCheckoutNotice } from 'utils/checkoutNotice';
 
 const CheckoutRequiredPage = () => {
   const { user } = useUser();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [unconfirmed, setUnconfirmed] = useState(null); // A payment from this visit that is not confirmed yet
   const hasAttempted = useRef(false);
 
   const planId = user?.subscription?.planId || 'essential';
@@ -56,6 +59,14 @@ const CheckoutRequiredPage = () => {
   useEffect(() => {
     if (!user || hasAttempted.current) return;
     hasAttempted.current = true;
+
+    // Someone who may have just paid decides for themselves; nobody is sent to pay a second time
+    const kind = rememberedCheckoutNotice();
+    if (kind) {
+      setUnconfirmed(kind);
+      setLoading(false);
+      return;
+    }
     redirectToCheckout();
   }, [user]);
 
@@ -129,11 +140,29 @@ const CheckoutRequiredPage = () => {
               You selected the <strong>{planName}</strong> plan.
             </Typography>
 
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
-              {hasTrial
-                ? "To activate your 14-day free trial, please add your payment details. You won\u2019t be charged until the trial ends."
-                : 'Please add your payment details to activate your subscription.'}
-            </Typography>
+            {!unconfirmed && (
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
+                {hasTrial
+                  ? "To activate your 14-day free trial, please add your payment details. You won\u2019t be charged until the trial ends."
+                  : 'Please add your payment details to activate your subscription.'}
+              </Typography>
+            )}
+
+            {unconfirmed && (
+              <Alert severity="warning" sx={{ mb: 2, textAlign: 'left' }}>
+                {checkoutNoticeText(unconfirmed)} The button is on your billing page.
+                <Button
+                  variant="contained"
+                  fullWidth
+                  sx={{ mt: 2 }}
+                  onClick={() => {
+                    window.location.href = billingTabAddress(unconfirmed);
+                  }}
+                >
+                  Go to my billing page
+                </Button>
+              </Alert>
+            )}
 
             {error && (
               <Typography variant="body2" color="error" sx={{ mb: 2 }}>
@@ -142,7 +171,7 @@ const CheckoutRequiredPage = () => {
             )}
 
             <Button
-              variant="contained"
+              variant={unconfirmed ? 'outlined' : 'contained'}
               size="large"
               fullWidth
               onClick={redirectToCheckout}
@@ -151,12 +180,13 @@ const CheckoutRequiredPage = () => {
                 py: 1.5,
                 mb: 2,
                 fontSize: '1rem',
-                backgroundColor: '#1976d2',
-                '&:hover': { backgroundColor: '#1565c0' }
+                ...(!unconfirmed && { backgroundColor: '#1976d2', '&:hover': { backgroundColor: '#1565c0' } })
               }}
             >
               {loading ? (
                 <CircularProgress size={24} color="inherit" />
+              ) : unconfirmed ? (
+                'I have not paid yet: continue to payment'
               ) : (
                 'Continue to Payment'
               )}

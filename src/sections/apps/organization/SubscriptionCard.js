@@ -51,7 +51,7 @@ import {
 // subscription components
 import { BillingPortalButton } from '../../../components/subscription';
 import useUser from 'hooks/useUser';
-import { UNCHECKED, UNFINISHED, checkoutNoticeText } from 'utils/checkoutNotice';
+import { UNCHECKED, UNFINISHED, checkoutNoticeText, rememberCheckoutNotice } from 'utils/checkoutNotice';
 
 // ==============================|| SUBSCRIPTION CARD ||============================== //
 
@@ -84,6 +84,7 @@ const SubscriptionCard = () => {
     // syncs by itself; the person starts it with the button.
     if (checkoutStatus === UNCHECKED || checkoutStatus === UNFINISHED) {
       setCheckoutNotice(checkoutStatus);
+      rememberCheckoutNotice(checkoutStatus);
       window.history.replaceState({}, '', window.location.pathname);
     }
 
@@ -104,6 +105,7 @@ const SubscriptionCard = () => {
       if (syncResponse.data.success) {
         synced = true;
         setCheckoutNotice(null);
+        rememberCheckoutNotice(null);
         // Now fetch the full subscription data and payment method
         await Promise.all([fetchSubscription(), fetchPaymentMethod(), fetchInvoices()]);
         if (showAlert) {

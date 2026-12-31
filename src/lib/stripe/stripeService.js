@@ -9,6 +9,7 @@
  */
 
 import Stripe from 'stripe';
+import { LIVE_SUBSCRIPTION_STATUSES } from './stripeShapes.js';
 import prisma from '../prisma.js';
 
 // Initialize Stripe with API key (uses SDK's default API version)
@@ -56,6 +57,44 @@ export async function createCustomer({ organizationId, email, name }) {
   } catch (error) {
     console.error('💳 [STRIPE_ERROR] Failed to create customer:', error.message);
     throw error;
+  }
+}
+
+/**
+ * Every Stripe customer made for an organization. The metadata is only ever
+ * written by this server.
+ *
+ * @param {string} organizationId - Organization ID
+ * @param {Object} [options] - Stripe request options
+ * @returns {Promise<Stripe.Customer[]>}
+ */
+export async function findOrganizationCustomers(organizationId, options) {
+  const found = await stripe.customers.search(
+    { query: `metadata['organizationId']:'${organizationId}'`, limit: 100 },
+    options
+  );
+  return found.data.filter(customer => !customer.deleted && customer.metadata?.organizationId === organizationId);
+}
+
+/**
+ * The customer a new checkout can use again: the one with a live subscription,
+ * else the newest. Null when there is none, or when Stripe cannot say: then a
+ * new one is made, which never blocks a payment.
+ */
+async function reusableCustomer(organizationId) {
+  try {
+    const customers = (await findOrganizationCustomers(organizationId)).sort((a, b) => b.created - a.created);
+    if (customers.length < 2) return customers[0] ?? null;
+    const paying = await Promise.all(
+      customers.map(async ({ id }) => {
+        const { data } = await stripe.subscriptions.list({ customer: id, limit: 100 });
+        return data.some(({ status }) => LIVE_SUBSCRIPTION_STATUSES.includes(status));
+      })
+    );
+    return customers[Math.max(0, paying.indexOf(true))];
+  } catch (error) {
+    console.error('Looking up the Stripe customer failed:', error?.code || error?.type || error?.name || 'unknown');
+    return null;
   }
 }
 
@@ -108,8 +147,8 @@ export async function getOrCreateCustomer(organizationId) {
     select: { email: true }
   });
 
-  // Create new customer (without updating subscription - that happens later)
-  const customer = await stripe.customers.create({
+  // Use the one made at an earlier attempt, or create one (without updating subscription - that happens later)
+  const customer = (await reusableCustomer(organizationId)) ?? await stripe.customers.create({
     email: adminUser?.email || `billing@${organization.title.toLowerCase().replace(/\s+/g, '')}.com`,
     name: organization.title,
     metadata: {

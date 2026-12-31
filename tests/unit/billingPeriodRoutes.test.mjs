@@ -20,7 +20,7 @@ const OLD_END = new Date('2026-12-11T00:00:00Z');
 let store;
 useAsSharedClient(() => store);
 const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
-const { invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
+const { getOrgSubscription, invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
 const list = (await import('../../src/pages/api/subscriptions/index.js')).default;
 const sync = (await import('../../src/pages/api/subscriptions/sync.js')).default;
 const changePlan = (await import('../../src/pages/api/subscriptions/change-plan.js')).default;
@@ -51,7 +51,7 @@ function setup(shape, { row = true, priceFails = false, attached = true, afterCh
   stripe.subscriptions.list = async () => ({ data: [structuredClone(subscription)] });
   stripe.subscriptions.update = async () => structuredClone({ ...subscription, ...afterChange });
   stripe.checkout.sessions.retrieve = async () => ({ status: 'complete', metadata: { organizationId: 'org-a' }, customer: 'cus_1', subscription: structuredClone(subscription) });
-  stripe.customers.search = async () => ({ data: [{ id: 'cus_1' }] });
+  stripe.customers.search = async () => ({ data: [{ id: 'cus_1', metadata: { organizationId: 'org-a' } }] });
   stripe.prices.retrieve = async () => {
     if (priceFails) throw new Error('price down');
     return { unit_amount: 4900, currency: 'cad', recurring: { interval: 'month' } };
@@ -303,4 +303,45 @@ test('the sync route says that a subscription ended, and does not call it a succ
   assert.deepEqual(res.body, { success: false, canceled: true, message: 'This subscription has ended at Stripe.' });
   const row = await storedRow();
   assert.deepEqual([row.status, row.stripeSubscriptionId], ['canceled', null]);
+});
+
+test('the check on page load follows the shared rule: Stripe\'s own end date, and every field', async () => {
+  const load = () => call(list, 'GET');
+  setup({ ...NEWER, status: 'canceled', canceled_at: START });
+  getStripe().subscriptions.list = async () => ({ data: [] });
+  await load();
+  let row = await storedRow();
+  assert.deepEqual([row.status, row.stripeSubscriptionId, row.canceledAt.toISOString()], ['canceled', null, iso(START)]);
+  const [entry] = await store.db.subscription_history.findMany({});
+  assert.deepEqual([entry.eventType, entry.changedBy, entry.metadata], ['canceled', 'auto_sync', { source: 'page_load_check' }]);
+
+  setup({ ...NEWER, status: 'past_due' });
+  await load();
+  row = await storedRow();
+  assert.deepEqual([row.status, row.currentPeriodEnd.toISOString()], ['past_due', iso(END)]);
+});
+
+test('the check on page load still lets go of an id Stripe does not know, and keeps the row when Stripe fails', async () => {
+  setup(NEWER);
+  getStripe().subscriptions.retrieve = async () => { throw Object.assign(new Error('none'), { code: 'resource_missing' }); };
+  await call(list, 'GET');
+  let row = await storedRow();
+  assert.deepEqual([row.status, row.stripeSubscriptionId], ['active', null]);
+
+  setup(NEWER);
+  const before = await storedRow();
+  getStripe().subscriptions.retrieve = async () => { throw Object.assign(new Error('down'), { type: 'StripeConnectionError' }); };
+  await call(list, 'GET');
+  assert.deepEqual(await storedRow(), before);
+});
+
+test('the check on page load answers with the row it just brought in line, also the next time', async () => {
+  for (const [status, id] of [['past_due', 'sub_x'], ['canceled', null]]) {
+    setup({ ...NEWER, status });
+    getStripe().subscriptions.list = async () => ({ data: [] });
+    for (const time of ['first', 'remembered']) {
+      const answer = await getOrgSubscription('org-a');
+      assert.deepEqual([answer.status, answer.stripeSubscriptionId, answer.plan.planId], [status, id, 'professional'], time);
+    }
+  }
 });
