@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireList } from '../../../lib/api/requestFields.js';
 
 export default createHandler({
   scope: 'org',
@@ -6,7 +7,7 @@ export default createHandler({
     const { newEmployee, employees } = req.body;
 
     const result = {
-      employees: [...employees, newEmployee]
+      employees: [...requireList(employees, 'The list of employees'), newEmployee]
     };
     return res.status(200).json({ ...result });
   }

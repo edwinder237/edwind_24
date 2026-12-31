@@ -1,16 +1,13 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { requireId } from '../../../lib/api/requestFields.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   POST: async (req, res) => {
     const { participantId } = req.body;
 
-    if (!participantId) {
-      throw new ValidationError('Participant ID is required');
-    }
-
-    const enrolleeId = parseInt(participantId);
+    const enrolleeId = requireId(participantId, 'The participant\'s number');
 
     // Verify the project_participant exists and belongs to a project in the user's org
     const projectParticipant = await prisma.project_participants.findUnique({
