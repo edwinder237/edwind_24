@@ -1,4 +1,3 @@
-import { WorkOS } from '@workos-inc/node';
 import { serialize } from 'cookie';
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
@@ -8,24 +7,23 @@ import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/st
 import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
 import { findByAddress } from '../../../lib/users/addresses.js';
 import { createUser, invitationService, inviteTeam, reasonOf } from '../../../lib/users/newUsers.js';
-import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
+import { isPausedFor } from '../../../lib/signup/codeStep.js';
+import { isProven, signInService } from '../../../lib/signup/emailCode.js';
+import { answerPaused } from '../../../lib/signup/signupPause.js';
+import { clearSignupPass, readSignupPass } from '../../../lib/signup/signupPass.js';
 
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
+/**
+ * The last step of a sign-up: sets the password and creates the record and the organisation. Only for
+ * an address that was proven with a code (signup/code, signup/confirm). When a step fails the pass
+ * stays, so the person can try again without a new code.
+ */
+const askForCode = (res) => res.status(403).json({ code: 'EMAIL_NOT_CONFIRMED', error: 'Please confirm your email address first.' });
 
 export default createHandler({
   scope: 'public',
   POST: async (req, res) => {
     // New sign-ups paused: answer before reading or creating anything
-    if (NEW_SIGNUPS_PAUSED) {
-      res.setHeader('Retry-After', '3600');
-      return res.status(503).json({ success: false, paused: true, error: SIGNUPS_PAUSED_MESSAGE });
-    }
+    if (await isPausedFor(req)) return answerPaused(res);
 
     const {
       firstName,
@@ -41,10 +39,10 @@ export default createHandler({
       teamInvites
     } = req.body;
 
-    if (!email || !email.trim()) {
+    if (typeof email !== 'string' || !email.trim()) {
       return res.status(400).json({ error: 'Email is required' });
     }
-    if (!password || password.length < 10) {
+    if (typeof password !== 'string' || password.length < 10) {
       return res.status(400).json({ error: 'Password must be at least 10 characters' });
     }
     if (!/[A-Z]/.test(password)) {
@@ -65,71 +63,46 @@ export default createHandler({
       return res.status(400).json({ error: 'Organization name is required' });
     }
 
+    const pass = readSignupPass(req, email);
+    if (!pass?.userId) return askForCode(res);
+
     const existingUser = await findByAddress(prisma, email.trim(), { select: { id: true } });
 
     if (existingUser) {
       return res.status(409).json({
-        error: 'An account with this email already exists. Please log in instead.'
+        error: 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.'
       });
     }
 
-    const workosInstance = getWorkOS();
+    const workosInstance = signInService();
 
-    // 1. Create WorkOS user
+    // 1. The account whose address was proven, as the sign-in service has it now
     let workosUser;
     try {
-      workosUser = await workosInstance.userManagement.createUser({
-        email: email.trim(),
+      workosUser = await workosInstance.userManagement.getUser(pass.userId);
+    } catch (workosError) {
+      console.error('WorkOS getUser error:', reasonOf(workosError));
+      if (workosError?.status === 404) return askForCode(res);
+      return res.status(503).json({ error: 'We can\'t finish your sign-up right now. Please try again in a moment.' });
+    }
+    if (!isProven(workosUser, email)) return askForCode(res);
+
+    // 2. Its password. An older one, whoever chose it, stops working
+    try {
+      await workosInstance.userManagement.updateUser({
+        userId: workosUser.id,
         password,
         firstName: firstName.trim(),
-        lastName: (lastName || '').trim(),
-        emailVerified: true
+        lastName: (lastName || '').trim()
       });
     } catch (workosError) {
-      console.error('WorkOS createUser error:', reasonOf(workosError));
-      const errCode = workosError.code || '';
-      const errMsg = workosError.message || '';
-
-      if (errCode.includes('email_duplicate') || errCode.includes('duplicate') || errMsg.includes('already exists')) {
-        return res.status(409).json({
-          error: 'An account with this email already exists. Please log in instead.'
-        });
-      }
-      if (errCode.includes('password') || errMsg.includes('password') || errMsg.includes('Password')) {
+      console.error('WorkOS updateUser error:', reasonOf(workosError));
+      if ([400, 422].includes(workosError?.status)) {
         return res.status(400).json({
-          error: 'Password does not meet strength requirements. Use at least 8 characters with a mix of uppercase, lowercase, numbers, and symbols.'
+          error: 'This password is too easy to guess, or too long. Please choose another one.'
         });
       }
-      return res.status(500).json({ error: 'Failed to create account. Please try again.' });
-    }
-
-    // When a next step fails, the account goes again, so that the person can sign up once more
-    const removeWorkosUser = () => workosInstance.userManagement.deleteUser(workosUser.id)
-      .catch((cleanupError) => console.error('Failed to clean up WorkOS user:', cleanupError));
-
-    // 2. Authenticate to get session token
-    let authResult;
-    try {
-      authResult = await workosInstance.userManagement.authenticateWithPassword({
-        clientId: process.env.WORKOS_CLIENT_ID,
-        email: email.trim(),
-        password
-      });
-    } catch (authError) {
-      console.error('WorkOS authenticate error:', authError);
-      await removeWorkosUser();
-      return res.status(500).json({ error: 'Failed to authenticate. Please try again.' });
-    }
-
-    const { accessToken } = authResult;
-
-    let sessionId = null;
-    let jwtPermissions = [];
-    const tokenParts = accessToken.split('.');
-    if (tokenParts.length === 3) {
-      const payload = JSON.parse(Buffer.from(tokenParts[1], 'base64').toString());
-      sessionId = payload.sid;
-      jwtPermissions = payload.permissions || [];
+      return res.status(503).json({ error: 'We can\'t finish your sign-up right now. Please try again in a moment.' });
     }
 
     // 3. Create DB user
@@ -154,9 +127,8 @@ export default createHandler({
         sub_organizationId: null
       });
     } catch (dbError) {
-      console.error('DB user creation error:', dbError);
-      await removeWorkosUser();
-      return res.status(500).json({ error: 'Failed to create account. Please try again.' });
+      console.error('DB user creation error:', reasonOf(dbError));
+      return res.status(500).json({ error: 'We couldn\'t finish your sign-up. Please try again.' });
     }
 
     // 4. Create WorkOS organization
@@ -167,7 +139,7 @@ export default createHandler({
         domainData: []
       });
     } catch (workosOrgError) {
-      console.error('WorkOS organization creation error:', workosOrgError);
+      console.error('WorkOS organization creation error:', reasonOf(workosOrgError));
     }
 
     // 5. Create DB organization + sub-organization
@@ -226,7 +198,7 @@ export default createHandler({
         });
       }
     } catch (roleError) {
-      console.error('Error assigning app role:', roleError.message);
+      console.error('Error assigning app role:', reasonOf(roleError));
     }
 
     // 8. Create WorkOS membership
@@ -250,7 +222,7 @@ export default createHandler({
           }
         });
       } catch (membershipError) {
-        console.error('WorkOS membership creation error:', membershipError);
+        console.error('WorkOS membership creation error:', reasonOf(membershipError));
       }
     }
 
@@ -262,7 +234,7 @@ export default createHandler({
         });
         await buildAndCacheClaims(workosUser.id, memberships.data || [], []);
       } catch (claimsError) {
-        console.error('Error building claims:', claimsError);
+        console.error('Error building claims:', reasonOf(claimsError));
       }
     }
 
@@ -304,7 +276,7 @@ export default createHandler({
         });
       }
     } catch (subscriptionError) {
-      console.error('Subscription creation error:', subscriptionError);
+      console.error('Subscription creation error:', reasonOf(subscriptionError));
     }
 
     // 11. Stripe checkout for ALL plans
@@ -325,7 +297,7 @@ export default createHandler({
         checkoutUrl = session.url;
       }
     } catch (stripeError) {
-      console.error('Stripe checkout error:', stripeError.message);
+      console.error('Stripe checkout error:', reasonOf(stripeError));
     }
 
     // 12. Send team invitations
@@ -350,8 +322,9 @@ export default createHandler({
 
     const cookies = [
       // The signed session, issued the same way as at sign-in
-      buildSessionCookie({ userId: workosUser.id, sessionId, permissions: jwtPermissions }),
+      buildSessionCookie({ userId: workosUser.id, sessionId: pass.sessionId, permissions: [] }),
       ...buildClearLegacyCookies(),
+      clearSignupPass(),
       serialize('edwind_current_org', encryptedOrgData, {
         httpOnly: true,
         secure: isSecure,

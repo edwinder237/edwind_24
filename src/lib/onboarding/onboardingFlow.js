@@ -14,6 +14,7 @@
  */
 
 import { AppError, ConflictError } from '../errors/index.js';
+import { reasonOf } from '../users/newUsers.js';
 import {
   ALREADY_MEMBER_MESSAGE,
   assertClaim,
@@ -188,7 +189,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
       );
       workosOrgId = created?.id ?? null;
     } catch (workosError) {
-      console.error('WorkOS organization creation error:', workosError?.message);
+      console.error('WorkOS organization creation error:', reasonOf(workosError));
     }
     if (workosOrgId) await record({ workosOrgId });
   }
@@ -260,7 +261,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
     }
   } catch (roleCreationError) {
     if (roleCreationError instanceof ConflictError) throw roleCreationError;
-    console.error('Error creating default participant role:', roleCreationError.message);
+    console.error('Error creating default participant role:', reasonOf(roleCreationError));
   }
 
   // 5. App role in the organisation
@@ -280,7 +281,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
     }
   } catch (roleError) {
     if (roleError instanceof ConflictError) throw roleError;
-    console.error('Error assigning app role:', roleError.message);
+    console.error('Error assigning app role:', reasonOf(roleError));
   }
 
   // 6. An active membership at the provider, and its row here. Without it
@@ -291,7 +292,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
     membership = await activeMembership(workos, workosUserId, workosOrgId, step);
   } catch (membershipError) {
     if (membershipError instanceof ConflictError) throw membershipError;
-    console.error('WorkOS membership creation error:', membershipError?.message);
+    console.error('WorkOS membership creation error:', reasonOf(membershipError));
     throw new ProviderUnavailableError();
   }
   await step();
@@ -314,7 +315,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
       const memberships = await workos.userManagement.listOrganizationMemberships({ userId: workosUserId });
       await buildClaims(workosUserId, memberships.data || [], []);
     } catch (claimsError) {
-      console.error('Error rebuilding claims:', claimsError?.message);
+      console.error('Error rebuilding claims:', reasonOf(claimsError));
     }
   }
 

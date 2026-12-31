@@ -125,9 +125,9 @@ test('identity cookies are only ever set by the session module', () => {
 });
 
 test('sign-in and signup issue the signed session', () => {
-  for (const path of ['src/pages/callback.js', 'src/pages/api/signup/complete.js']) {
-    assert.match(read(path), /buildSessionCookie\(\{ userId: \w+\.id, sessionId, permissions: jwtPermissions \}\)/, path);
-  }
+  assert.match(read('src/pages/callback.js'), /buildSessionCookie\(\{ userId: \w+\.id, sessionId, permissions: jwtPermissions \}\)/);
+  // The session that came with the code; a new person has no permissions yet
+  assert.match(read('src/pages/api/signup/complete.js'), /buildSessionCookie\(\{ userId: workosUser\.id, sessionId: pass\.sessionId, permissions: \[\] \}\)/);
 });
 
 test('sign-out only ever lands on this site', () => {

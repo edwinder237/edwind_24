@@ -1,0 +1,40 @@
+import { createHandler } from '../../../lib/api/createHandler';
+import { appendSetCookie } from '../../../lib/auth/sessionIdentity.js';
+import { addressIn, isPausedFor } from '../../../lib/signup/codeStep.js';
+import { sendCode, signInService } from '../../../lib/signup/emailCode.js';
+import { answerPaused } from '../../../lib/signup/signupPause.js';
+import { signupPassCookie } from '../../../lib/signup/signupPass.js';
+
+const IS_ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const REFUSED = {
+  wait: [429, 'Too many codes in a short time. Please wait a minute, then ask for a new one.'],
+  refused: [400, 'We can\'t send a code to this email address. Please check it, or use another one.'],
+  unavailable: [503, 'We can\'t send emails right now. Please try again in a few minutes.']
+};
+
+/**
+ * Sends a code to an email address, the first step of a sign-up. It doesn't look whether somebody has
+ * an account with it, and doesn't say so: only who reads the email learns that, in the next step.
+ */
+export default createHandler({
+  scope: 'public',
+  POST: async (req, res) => {
+    if (await isPausedFor(req)) return answerPaused(res);
+
+    const email = addressIn(req);
+    if (email.length > 254 || !IS_ADDRESS.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
+
+    const outcome = await sendCode(signInService(), email);
+    if (outcome !== 'sent') {
+      const [status, error] = REFUSED[outcome];
+      if (status === 429) res.setHeader('Retry-After', '60');
+      return res.status(status).json({ error });
+    }
+
+    appendSetCookie(res, [signupPassCookie({ email })]);
+    return res.status(200).json({ sent: true });
+  }
+});
