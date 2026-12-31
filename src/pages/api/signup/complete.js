@@ -7,7 +7,7 @@ import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { toAssignableRole } from '../../../lib/auth/assignableRoles';
 import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
-import { createUser, invitePerson } from '../../../lib/users/newUsers.js';
+import { createUser, invitationService, invitePerson } from '../../../lib/users/newUsers.js';
 import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
 
 let workos;
@@ -338,7 +338,7 @@ export default createHandler({
         const inviteRole = toAssignableRole(invite.role) || 'member';
         try {
           await invitePerson({
-            db: prisma, workos: workosInstance, email: invite.email.trim(), role: inviteRole, organizationId: organization.id,
+            db: prisma, workos: invitationService(), email: invite.email.trim(), role: inviteRole, organizationId: organization.id,
             workosOrgId: workosOrg.id, subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId: workosUser.id
           });
         } catch (inviteError) {

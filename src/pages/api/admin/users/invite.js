@@ -1,21 +1,12 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/auth/assignableRoles';
 import { toRecordId } from '../../../../lib/prisma/tenancy.js';
-import { InvitationNotSent, invitePerson, isTaken } from '../../../../lib/users/newUsers.js';
+import { InvitationNotSent, invitationService, invitePerson, isTaken } from '../../../../lib/users/newUsers.js';
 
 // The one answer for an invitation that can't be made. It says no more, because the reason can be
 // an account with another customer.
 const NOT_POSSIBLE = 'The invitation could not be sent. Check the email address and the role.';
-
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
 
 export default createHandler({
   scope: 'admin',
@@ -85,7 +76,7 @@ export default createHandler({
       return res.status(400).json({ error: isOwn ? 'A user with this email already exists' : NOT_POSSIBLE });
     }
 
-    const workosInstance = getWorkOS();
+    const workosInstance = invitationService();
     let invited;
     try {
       invited = await invitePerson({

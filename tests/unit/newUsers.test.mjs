@@ -47,7 +47,7 @@ globalThis.fetch = async (request, options = {}) => {
   return Response.json(given, { status });
 };
 useAsSharedClient(() => store);
-const { createUser, createUserAtSignIn, invitePerson, InvitationNotSent, isTaken } = await import('../../src/lib/users/newUsers.js');
+const { createUser, createUserAtSignIn, invitationService, invitePerson, InvitationNotSent, isTaken, REQUEST_MS, wasDeleted } = await import('../../src/lib/users/newUsers.js');
 
 test.beforeEach(() => { store = createSchemaDb(twoOrganizations()); store.tables.system_roles = [{ id: 1, slug: 'viewer', isActive: true }, { id: 2, slug: 'old', isActive: false }]; sent = []; answer = undefined; });
 test.beforeEach((t) => { for (const name of ['log', 'error', 'warn']) t.mock.method(console, name, () => {}); });
@@ -83,8 +83,18 @@ test('a first sign-in: a record, also when the username is taken or the person a
   const made = users().filter((row) => row.workos_user_id === 'w-1');
   assert.equal(made.length, 1);
   assert.deepEqual([made[0].id, made[0].name, made[0].info.onboardingComplete, made[0].isActive], ['w-1', 'Sam', false, true]);
+  // Somebody else's record with this address is not this person's
+  assert.equal(await createUserAtSignIn(store.db, { id: 'w-2', email: 'sam@two.test' }), false);
   refuseRecords('P1001');
-  assert.equal(await createUserAtSignIn(store.db, { id: 'w-2', email: 'x@one.test' }), false);
+  assert.equal(await createUserAtSignIn(store.db, { id: 'w-3', email: 'x@one.test' }), false);
+});
+
+test('a person whose record was deleted is known, by account or by address; nobody else is', async () => {
+  await createUser(store.db, bare('gone@one.test'));
+  Object.assign(named('gone@one.test'), { workos_user_id: 'w-gone', deletedAt: new Date() });
+  await createUser(store.db, bare('here@one.test'));
+  const asked = [{ id: 'w-gone', email: 'new@one.test' }, { id: 'w-9', email: 'gone@one.test' }, { id: 'w-9', email: 'here@one.test' }, { id: 'w-9', email: 'nobody@one.test' }];
+  assert.deepEqual(await Promise.all(asked.map((user) => wasDeleted(store.db, user))), [true, true, false, false]);
 });
 
 const service = (sendInvitation) => ({ userManagement: { sendInvitation } });
@@ -111,6 +121,43 @@ test('an invitation that is not sent leaves no record; a record that is refused 
   refuseRecords('P1001');
   await assert.rejects(invitePerson(invitation({ workos: service(async () => { mails += 1; }) })), /refused/);
   assert.equal(mails, 0);
+});
+
+// What the sign-in service made without the app hearing of it
+const INVITATIONS = '/user_management/invitations';
+const open = (values) => ({ object: 'invitation', id: 'i-9', email: 'sam@two.test', state: 'pending', inviter_user_id: 'own-workos-user', created_at: new Date().toISOString(), ...values });
+const revoked = () => sent.map(([, path]) => path).filter((path) => path.endsWith('/revoke'));
+const failing = async (post, found, looks = []) => {
+  sent = [];
+  answer = (method, path) => (path !== INVITATIONS ? open() : method === 'POST' ? post : list(looks.length > 0 ? looks.shift() : found));
+  await assert.rejects(invitePerson(invitation({ workos: invitationService(50), appRoleId: 1 })));
+  assert.equal(named('sam@two.test'), undefined, 'no record is kept');
+  return { sends: mails().length, looks: sent.filter(([method, path]) => method === 'GET' && path === INVITATIONS).length, revoked: revoked() };
+};
+
+test('a send without an answer is cut off, and the invitation it made is revoked', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (request, options) => (options.method === 'POST' && String(request).endsWith(INVITATIONS)
+    ? real(request, options).then(() => new Promise((_, reject) => { options.signal.addEventListener('abort', () => reject(options.signal.reason)); }))
+    : real(request, options));
+  try {
+    assert.deepEqual(await failing(undefined, [open()]), { sends: 1, looks: 1, revoked: [`${INVITATIONS}/i-9/revoke`] });
+    assert.deepEqual(await failing(undefined, [open()], [[]]), { sends: 1, looks: 2, revoked: [`${INVITATIONS}/i-9/revoke`] }, 'made a moment later');
+  } finally { globalThis.fetch = real; }
+  assert.ok(REQUEST_MS <= 7500, 'well inside the 15 seconds of the transaction');
+});
+
+test('a failure of the service: one send, and only the own invitation of this moment is revoked', async () => {
+  const failure = { status: 502, message: 'x' };
+  assert.deepEqual(await failing(failure, [open()]), { sends: 1, looks: 1, revoked: [`${INVITATIONS}/i-9/revoke`] });
+  const others = [open({ inviter_user_id: 'own-workos-user-2' }), open({ created_at: new Date(Date.now() - 600000).toISOString() }), open({ state: 'accepted' })];
+  assert.deepEqual(await failing(failure, others), { sends: 1, looks: 2, revoked: [] });
+  assert.deepEqual(await failing({ status: 422, code: 'x', message: 'x' }, [open()]), { sends: 1, looks: 0, revoked: [] }, 'a refusal made nothing');
+});
+
+test('when the database fails after the send, the invitation is revoked', async () => {
+  store.db.user.update = async () => { throw new Error('refused'); };
+  assert.deepEqual(await failing(open({ id: 'i-7' }), []), { sends: 1, looks: 0, revoked: [`${INVITATIONS}/i-7/revoke`] });
 });
 
 // The routes
@@ -196,4 +243,5 @@ test('people are created in one place only, and the callback starts no session w
   const callback = read('src/pages/callback.js');
   assert.match(callback, /if \(!\(await createUserAtSignIn\(prisma, user\)\)\) \{\s*context\.res\.setHeader\('Set-Cookie', \[\.\.\.buildClearSessionCookies\(\), buildClearStateCookie\(\)\]\);\s*return \{ redirect: \{ destination: SIGN_IN_FAILED_PATH, permanent: false \} \};/);
   assert.ok(callback.indexOf('createUserAtSignIn(prisma') < callback.indexOf('buildSessionCookie({'));
+  assert.match(callback, /if \(existingUser \? existingUser\.isActive === false : await wasDeleted\(prisma, user\)\) \{[^}]*?account_inactive/);
 });

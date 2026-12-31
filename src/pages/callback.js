@@ -9,7 +9,7 @@ import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
-import { createUserAtSignIn } from '../lib/users/newUsers.js';
+import { createUserAtSignIn, wasDeleted } from '../lib/users/newUsers.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -166,8 +166,8 @@ export async function getServerSideProps(context) {
         existingUser.isActive = true;
       }
 
-      // Block inactive users from logging in (but not pending invites — they were just activated above)
-      if (existingUser && existingUser.isActive === false) {
+      // Block inactive and deleted users from logging in (but not pending invites — they were just activated above)
+      if (existingUser ? existingUser.isActive === false : await wasDeleted(prisma, user)) {
         // No session is issued: clear any session cookies and land on the home page with the notice.
         context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
 
