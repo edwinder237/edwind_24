@@ -20,10 +20,14 @@ process.env.PLATFORM_ADMIN_USER_IDS = 'user_BOSS00000000';
 let service; // the memberships that the sign-in service knows
 let isDown;
 let changes;
+let accountsRead = [];
 globalThis.fetch = async (request, { method = 'GET' } = {}) => {
   const { pathname, searchParams } = new URL(String(request?.url ?? request));
   if (pathname.endsWith('/invitations')) return Response.json({ object: 'list', data: [], list_metadata: {} });
-  if (/\/users\/[^/]+$/.test(pathname)) return Response.json({ object: 'user', id: pathname.split('/').at(-1), email: 'x@two.test', email_verified: true });
+  if (/\/users\/[^/]+$/.test(pathname)) {
+    accountsRead.push(pathname.split('/').at(-1));
+    return Response.json({ object: 'user', id: accountsRead.at(-1), email: 'x@two.test', email_verified: true });
+  }
   const [, id, change] = pathname.match(/\/organization_memberships\/([^/]+)(?:\/(\w+))?$/) ?? [];
   if (id && isDown === 'changes') return Response.json({ message: 'down' }, { status: 400 });
   if (id) {
@@ -174,16 +178,172 @@ test('switched off everywhere: each organization switches on its own, and nobody
   assert.deepEqual([await worksIn('sam', HERE), await worksIn('sam', THERE)], [false, true]);
 });
 
-test('somebody who belongs only here is switched off with the account, as before', async () => {
+test('somebody who belongs only here is switched off with the account and the membership', async () => {
   for (const other of [{}, { [THERE]: 'member' }]) {
     await people({ sam: { [HERE]: 'member', ...other } });
     if (other[THERE]) store.tables.organizations.find(({ id }) => id === THERE).deletedAt = new Date();
     await change('sam', { isActive: false });
-    assert.deepEqual([row('sam').isActive, statusOf('sam'), row('sam').sub_organizationId, changes], [false, 'active', 1001, []]);
+    assert.deepEqual([row('sam').isActive, statusOf('sam'), row('sam').sub_organizationId, changes], [false, 'inactive', 1001, ['deactivate']]);
     assert.equal((await listed()).find(({ id }) => id === 'sam').isActive, false);
     await change('sam', { isActive: true });
-    assert.deepEqual([row('sam').isActive, await worksIn('sam', HERE), changes], [true, true, []]);
+    assert.deepEqual([row('sam').isActive, await worksIn('sam', HERE), changes], [true, true, ['deactivate', 'reactivate']]);
   }
+});
+
+test('who was switched off here and belongs to another organization by now: that one doesn\'t bring them back here', async () => {
+  for (const [role, place] of [['admin', 1001 + SHIFT], ['member', null]]) {
+    await people({ sam: { [HERE]: 'member' } });
+    await change('sam', { isActive: false });
+    // A membership elsewhere, afterwards
+    const [mine, theirs] = [store.tables.organization_memberships, service].map((all) => all.find(({ id }) => id === 'row-eve-foreign-org' || id === 'm-eve-foreign-org'));
+    store.tables.organization_memberships.push({ ...mine, id: 'row-sam-foreign-org', userId: 'sam', workos_membership_id: 'm-sam-foreign-org', workos_role: role });
+    service.push({ ...theirs, id: 'm-sam-foreign-org', user_id: WORKOS.sam, role: { slug: role } });
+    await nothingKept();
+    assert.equal((await change('sam', { isActive: true }, 'eve')).status, 200);
+    assert.deepEqual([row('sam').isActive, statusOf('sam'), statusOf('sam', THERE), atService('sam')], [true, 'inactive', 'active', 'inactive']);
+    assert.deepEqual([await worksIn('sam', HERE), await worksIn('sam', THERE), row('sam').sub_organizationId], [false, true, place], 'and they work there now');
+    assert.equal((await change('sam', { isActive: true })).status, 200);
+    assert.deepEqual([await worksIn('sam', HERE), await worksIn('sam', THERE), row('sam').sub_organizationId], [true, true, place ?? null]);
+  }
+});
+
+test('switched on elsewhere at the very moment they are switched off here: they work there, not here', async () => {
+  await people({ sam: { [HERE]: 'member', [THERE]: 'member' } });
+  const real = store.db.$transaction;
+  store.db.$transaction = async (...args) => {
+    store.db.$transaction = real;
+    row('sam').isActive = false;
+    store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`).status = 'inactive';
+    return real(...args);
+  };
+  store.tables.sub_organizations = store.tables.sub_organizations.filter(({ id }) => id !== 1002 + SHIFT);
+  assert.equal((await change('sam', { isActive: true }, 'eve')).status, 200);
+  assert.deepEqual([row('sam').isActive, statusOf('sam'), row('sam').sub_organizationId], [true, 'inactive', 1001 + SHIFT]);
+});
+
+test('the owner console switches the account on, and the organization the membership', async () => {
+  await people({ sam: { [HERE]: 'member' }, boss: { [HERE]: 'member' } });
+  await change('sam', { isActive: false });
+  await inConsole('sam', true);
+  assert.deepEqual([row('sam').isActive, statusOf('sam')], [true, 'inactive']);
+  await change('sam', { isActive: true });
+  assert.equal(await worksIn('sam', HERE), true);
+});
+
+test('somebody whose account is gone at the sign-in service, or who never had one there, can be switched off and on', async () => {
+  const { fetch } = globalThis;
+  for (const workos_user_id of [WORKOS.sam, null]) {
+    await people({ sam: { [HERE]: 'member' } }, { sam: { workos_user_id } });
+    globalThis.fetch = async (request, options) => (new URL(String(request?.url ?? request)).searchParams.get('user_id') === WORKOS.sam
+      ? Response.json({ message: 'no such user' }, { status: 404 }) : fetch(request, options));
+    try {
+      assert.equal((await change('sam', { isActive: false })).status, 200);
+      assert.deepEqual([row('sam').isActive, statusOf('sam'), changes], [false, 'inactive', []]);
+      const { status } = await change('sam', { isActive: true });
+      assert.deepEqual([status, row('sam').isActive, statusOf('sam')], workos_user_id ? [409, false, 'inactive'] : [200, true, 'active']);
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  }
+  // Placed here without a membership on record: there is one at the service all the same
+  await people({ sam: { [HERE]: 'member' } });
+  store.tables.organization_memberships = store.tables.organization_memberships.filter(({ userId }) => userId !== 'sam');
+  await change('sam', { isActive: false });
+  assert.deepEqual([row('sam').isActive, atService('sam')], [false, 'inactive']);
+  assert.equal((await change('sam', { isActive: true })).status, 200);
+  assert.deepEqual([row('sam').isActive, atService('sam')], [true, 'active']);
+  // And with none anywhere
+  await change('sam', { isActive: false });
+  service = service.filter(({ id }) => id !== `m-sam-${HERE}`);
+  assert.deepEqual([(await change('sam', { isActive: true })).status, row('sam').isActive], [200, true]);
+});
+
+const YOURSELF = 'You can\'t switch yourself off. Ask another admin of your organization.';
+const LAST_ADMIN = 'This is the only admin who is on. Make somebody else an admin first.';
+const REMOVE = (id, by) => call(onePerson, by, { method: 'DELETE', query: { id } });
+const OFF = (id, by) => change(id, { isActive: false, sub_organizationId: 1002 }, by);
+
+test('nobody switches themselves off, and the last admin who is on stays on', async () => {
+  for (const off of [OFF, REMOVE]) {
+    await people({ sam: { [HERE]: 'admin' } });
+    const before = structuredClone([store.tables.user, store.tables.organization_memberships]);
+    const own = await off('ada', 'ada');
+    assert.deepEqual([own.status, own.body.error], [400, YOURSELF]);
+    assert.deepEqual([[store.tables.user, store.tables.organization_memberships], changes], [before, []]);
+    assert.equal((await change('ada', { isActive: true, lastName: 'New' })).status, 200, 'the rest of their own form can be saved');
+
+    // Sam got in before, and Ada switched them off meanwhile: nobody is left but Ada
+    const real = store.db.$transaction;
+    store.db.$transaction = async (...args) => {
+      store.db.$transaction = real;
+      Object.assign(store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`), { status: 'inactive' });
+      return real(...args);
+    };
+    const last = await off('ada', 'sam');
+    assert.deepEqual([last.status, last.body.error, row('ada').isActive, row('ada').sub_organizationId, statusOf('ada'), changes], [409, LAST_ADMIN, true, 1001, 'active', []]);
+  }
+});
+
+test('who counts as another admin who is on', async () => {
+  const last = async (rows, more = {}, prepare = () => {}) => {
+    await people({ sam: { [HERE]: 'member' }, boss: rows.boss ?? { [THERE]: 'member' }, ...rows }, more);
+    prepare();
+    // Asked by a platform admin, who is no admin among the members
+    return (await call(onePerson, 'boss', { method: 'DELETE', query: { id: 'ada' }, selected: HERE })).status;
+  };
+  assert.equal(await last({ boss: { [HERE]: 'admin' } }), 200, 'another admin');
+  assert.equal(await last({ boss: { [HERE]: 'Organization Admin' } }), 200, 'by any name of that role');
+  const others = { boss: { [HERE]: 'admin' } };
+  for (const [what, prepare] of Object.entries({
+    'an account that is off': () => { row('sam').isActive = false; },
+    'a deleted account': () => { row('sam').deletedAt = new Date(); },
+    'a membership that is off': () => { store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`).status = 'inactive'; },
+    'an admin of another organization': () => { store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`).organizationId = THERE; },
+    'a member': () => { store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`).workos_role = 'member'; }
+  })) {
+    const off = await last({ sam: { [HERE]: 'admin' }, ...others }, {}, () => {
+      prepare();
+      const real = store.db.$transaction; // the one who asks is counted out, as somebody who was switched off meanwhile
+      store.db.$transaction = async (...args) => { store.db.$transaction = real; Object.assign(store.tables.organization_memberships.find(({ id }) => id === `row-boss-${HERE}`), { status: 'inactive' }); return real(...args); };
+    });
+    assert.equal(off, 409, what);
+  }
+  // Who is off already, and who is no admin, can go
+  await people({ sam: { [HERE]: 'member' } });
+  assert.equal((await REMOVE('sam', 'ada')).status, 200);
+  await people({ sam: { [HERE]: 'admin' } }, { sam: { isActive: false } });
+  assert.equal((await REMOVE('sam', 'ada')).status, 200);
+  // Also when no other admin is on by now
+  for (const [role, isActive] of [['member', true], ['admin', false]]) {
+    await people({ sam: { [HERE]: role } }, { sam: { isActive } });
+    const real = store.db.$transaction;
+    store.db.$transaction = async (...args) => { store.db.$transaction = real; row('ada').isActive = false; return real(...args); };
+    assert.equal((await REMOVE('sam', 'ada')).status, 200, role);
+  }
+  // The owner console is free to
+  await people({ boss: { [HERE]: 'member' } });
+  assert.deepEqual([(await inConsole('ada', false)).status, row('ada').isActive], [200, false]);
+});
+
+test('the name of somebody who also belongs to another organization is not changed here', async () => {
+  const NAMES = [{ firstName: 'New' }, { lastName: 'New' }, { name: 'New' }];
+  await people({ sam: { [HERE]: 'member', [THERE]: 'member' }, own: { [HERE]: 'member' } });
+  for (const names of NAMES) {
+    const { status, body } = await change('sam', { ...names, isActive: false });
+    assert.deepEqual([status, body.error], [409, 'The name of this person can\'t be changed here: they also belong to another organization']);
+    assert.equal((await change('own', names)).status, 200);
+  }
+  assert.deepEqual([row('sam').name, row('sam').firstName, statusOf('sam'), row('own').name, row('own').lastName], ['sam', 'sam', 'active', 'New', 'New']);
+  const locked = async () => Object.fromEntries((await listed()).map((one) => [one.id, one.isNameLocked]));
+  assert.deepEqual(await locked(), { ada: false, sam: true, own: false });
+  // Also when they are off there; not when that organization is deleted
+  store.tables.organization_memberships.find(({ id }) => id === `row-sam-${THERE}`).status = 'inactive';
+  assert.deepEqual([(await change('sam', { firstName: 'New' })).status, (await locked()).sam], [409, true]);
+  store.tables.organizations.find(({ id }) => id === THERE).deletedAt = new Date();
+  assert.deepEqual([(await change('sam', { firstName: 'New' })).status, (await locked()).sam], [200, false]);
+  // Working there without a membership on record
+  await people({ sam: { [HERE]: 'member' } }, { sam: { sub_organizationId: 1001 + SHIFT } });
+  assert.deepEqual([(await change('sam', { firstName: 'New' })).status, (await locked()).sam], [409, true]);
 });
 
 test('the other way to switch somebody off does the same', async () => {
@@ -192,7 +352,7 @@ test('the other way to switch somebody off does the same', async () => {
   assert.deepEqual([(await remove('sam')).status, statusOf('sam'), atService('sam'), row('sam').isActive], [200, 'inactive', 'inactive', true]);
   assert.deepEqual([(await remove('boss')).status, (await change('boss', { isActive: false })).status, row('boss').isActive, statusOf('boss')], [403, 403, true, 'active']);
   await people({ sam: { [HERE]: 'member' } });
-  assert.deepEqual([(await remove('sam')).status, row('sam').isActive, changes], [200, false, []]);
+  assert.deepEqual([(await remove('sam')).status, row('sam').isActive, statusOf('sam'), changes], [200, false, 'inactive', ['deactivate']]);
 });
 
 test('when the sign-in service fails nothing changes, and it says so', async () => {
@@ -201,12 +361,12 @@ test('when the sign-in service fails nothing changes, and it says so', async () 
     if (isActive) await change('sam', { isActive: false });
     const before = structuredClone([row('sam'), statusOf('sam'), atService('sam')]);
     isDown = 'changes';
-    const { status, body } = await change('sam', { isActive, firstName: 'New' });
+    const { status, body } = await change('sam', { isActive });
     assert.deepEqual([status, body.error], [502, 'The sign-in service could not be reached. Nothing was changed, please try again.']);
     assert.deepEqual([row('sam'), statusOf('sam'), atService('sam')], before);
     isDown = null;
-    assert.equal((await change('sam', { isActive, firstName: 'New' })).status, 200);
-    assert.equal(row('sam').firstName, 'New');
+    assert.equal((await change('sam', { isActive })).status, 200);
+    assert.equal(statusOf('sam'), isActive ? 'active' : 'inactive');
   }
 });
 
@@ -242,11 +402,15 @@ test('the form of somebody who works in another organization changes neither whe
   assert.deepEqual([sam.sub_organization, sam.isPlacedElsewhere], [null, true]);
   const one = (await call(onePerson, 'ada', { query: { id: 'sam' } })).body;
   assert.deepEqual([one.sub_organization, one.sub_organizationId, one.isActive], [null, null, true]);
-  const saved = await change('sam', { isActive: true, firstName: 'New', sub_organizationId: null });
-  assert.deepEqual([saved.status, saved.body.user.sub_organization, row('sam').firstName, row('sam').sub_organizationId, changes], [200, null, 'New', 1001 + SHIFT, []]);
+  const saved = await change('sam', { isActive: true, sub_organizationId: null });
+  assert.deepEqual([saved.status, saved.body.user.sub_organization, row('sam').sub_organizationId, changes], [200, null, 1001 + SHIFT, []]);
   assert.deepEqual([(await change('sam', { sub_organizationId: 1001 })).status, row('sam').sub_organizationId], [409, 1001 + SHIFT]);
   assert.equal((await call(appRole, 'ada', { method: 'PUT', query: { id: 'sam' }, body: { roleId: 1 } })).status, 200, 'their role here can be set');
   assert.doesNotMatch(JSON.stringify([sam, one, saved.body]), /foreign/i, 'where else they belong is not told');
+  // Their account is one for all: "last active" would tell when they were at work in the other organization, so it isn't asked
+  accountsRead = [];
+  assert.deepEqual((await listed()).map(({ id }) => id).sort(), ['ada', 'sam']);
+  assert.deepEqual(accountsRead, [WORKOS.ada]);
   assert.deepEqual([sam.isLinked, sam.workos_user_id, sam.lastActiveAt, one.isLinked, one.workos_user_id], [true, null, null, true, null], 'nor their account, nor when they were active there');
 });
 
@@ -274,9 +438,9 @@ test('an account that the owner console switched off is switched on again only t
     const shownToThem = (await call(onePerson, 'ada', { query: { id: 'sam' } })).body.info;
     assert.deepEqual([shownToThem.kept, 'switchedOffBy' in shownToThem], ['sam', false]);
 
-    const refused = await change('sam', { isActive: true, firstName: 'New' });
-    assert.deepEqual([refused.status, refused.body.error, row('sam').firstName, changes], [403, OFF_BY_EDWIND, 'sam', []]);
-    assert.equal((await change('sam', { isActive: false, firstName: 'New' })).status, 200, 'the rest of the form can be saved');
+    const refused = await change('sam', { isActive: true, sub_organizationId: 1002 });
+    assert.deepEqual([refused.status, refused.body.error, row('sam').sub_organizationId, changes], [403, OFF_BY_EDWIND, 1001, []]);
+    assert.equal((await change('sam', { isActive: false, sub_organizationId: 1002 })).status, 200, 'the rest of the form can be saved');
     // Nor does fetching everything again, or switching them off here as well
     await nothingKept();
     await call(refetch, 'sam', { method: 'POST' });

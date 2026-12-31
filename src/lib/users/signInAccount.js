@@ -30,12 +30,17 @@ export async function deleteSignInOrganization(workos, workosOrgId) {
 /** Every membership of an account in one organization, also one that is off or not accepted yet */
 async function membershipsAt(workos, accountId, workosOrgId) {
   if (!accountId || !workosOrgId) return [];
-  const { data } = await workos.userManagement.listOrganizationMemberships({
-    userId: accountId,
-    organizationId: workosOrgId,
-    statuses: ['active', 'inactive', 'pending']
-  });
-  return data;
+  try {
+    const { data } = await workos.userManagement.listOrganizationMemberships({
+      userId: accountId,
+      organizationId: workosOrgId,
+      statuses: ['active', 'inactive', 'pending']
+    });
+    return data;
+  } catch (error) {
+    if (error?.status === 404) return []; // the account itself is gone there
+    throw error;
+  }
 }
 
 /**

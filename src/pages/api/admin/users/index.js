@@ -2,6 +2,7 @@ import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { findMembershipForOrganization, listMemberships } from '../../../../lib/auth/workosMemberships';
+import { isDeleted } from '../../../../lib/organization/organizationState.js';
 import { isOffByPlatform } from '../../../../lib/users/signInRecord.js';
 
 let workos;
@@ -101,6 +102,12 @@ export default createHandler({
       prisma.user.count({ where })
     ]);
 
+    // Who also belongs to another organization. Only that it is so is told, with their locked name
+    const elsewhere = new Set((await prisma.organization_memberships.findMany({
+      where: { userId: { in: users.map(({ id }) => id) } },
+      select: { userId: true, organization: { select: { id: true, deletedAt: true, info: true } } }
+    })).filter(({ organization }) => organization.id !== organizationId && !isDeleted(organization)).map(({ userId }) => userId));
+
     const workosInstance = getWorkOS();
     const usersWithRoles = await Promise.all(
       users.map(async (user) => {
@@ -152,6 +159,7 @@ export default createHandler({
           // Where else they work isn't shown here
           sub_organization: isPlacedElsewhere ? null : user.sub_organization,
           isPlacedElsewhere,
+          isNameLocked: isPlacedElsewhere || elsewhere.has(user.id),
           isOffByPlatform: isOffByPlatform(user),
           role: workosRole || 'member',
           workosStatus: workosStatus || 'active',

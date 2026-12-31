@@ -32,9 +32,12 @@ const otherOrganizations = (person, organizationId) => person.organization_membe
 export const belongsElsewhere = (person, organizationId) => person.organization_memberships
   .some(({ organization }) => organization.id !== organizationId && !isDeleted(organization));
 
+/** Whether somebody's membership in this organization is there and off */
+export const isMembershipOff = (person, organizationId) => person.organization_memberships
+  .some(({ status, organization }) => organization.id === organizationId && status === 'inactive');
+
 /** Whether somebody can work in this organization, as far as it is up to them: neither their account nor their membership is off */
-export const isOnIn = (person, organizationId) => person.isActive === true
-  && !person.organization_memberships.some(({ status, organization }) => organization.id === organizationId && status === 'inactive');
+export const isOnIn = (person, organizationId) => person.isActive === true && !isMembershipOff(person, organizationId);
 
 /** Whether somebody is one of the organization's people: a member, on or off, or placed in it */
 export async function isOneOf(db, person, { organizationId, subOrganizationIds }) {
@@ -136,30 +139,60 @@ export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere 
 }
 
 /**
+ * Whether this person is an admin who is on, and the organization's only one. Only for who holds the
+ * organization, as in changePerson: otherwise two admins could switch each other off at the same moment.
+ */
+export async function isLastAdmin(tx, person, organizationId) {
+  const isAdminHere = person.organization_memberships.some(({ workos_role: role, organization }) => organization.id === organizationId && isAdmin(role));
+  if (!isAdminHere || !isOnIn(person, organizationId)) return false;
+  const others = await tx.organization_memberships.findMany({
+    where: { organizationId, userId: { not: person.id }, status: { not: 'inactive' }, user: { isActive: true, deletedAt: null } },
+    select: { workos_role: true }
+  });
+  return !others.some(({ workos_role: role }) => isAdmin(role));
+}
+
+/** Whether they are placed nowhere, or in another organization where their membership is off: they can't work there */
+const hasNoPlace = (person, place, organizationId) => {
+  const placedAt = person.sub_organization?.organizationId;
+  return !place || (place === person.sub_organizationId && placedAt !== organizationId && isMembershipOff(person, placedAt));
+};
+
+/** The sign-in service is asked while the person is held, and each of its answers can take a while */
+const WAITS_FOR_SERVICE = { maxWait: 5000, timeout: 13000 };
+
+/**
  * Changes one of the organization's people, and switches their membership there on or off, both or
  * neither. Their role stays. Who is switched off works in another organization of theirs from now on,
- * and who is switched on and works nowhere works in this one.
+ * and who is switched on and can work nowhere works in this one.
  *
- * @param {{isOn?: boolean, change?: (person: Object) => Object|null, include?: Object}} options - Without `isOn` the
- *   membership stays as it is. `change` gets the person as they are now, and says what else changes, or null for nothing at all
+ * @param {Object} options
+ * @param {boolean} [options.isOn] - Without it the membership stays as it is
+ * @param {(person: Object, tx: Object) => Promise<Object|null>|Object|null} [options.change] - Gets the person as they
+ *   are now, and says what else changes, or null for nothing at all. What it throws undoes everything
+ * @param {() => Promise<void>} [options.atService] - Switches it at the sign-in service, once it is certain that it may be
  * @returns {Promise<Object|null>} The person, or null when nothing was changed
  */
-export function changePerson(db, userId, organizationId, { isOn, change = () => ({}), include }) {
+export function changePerson(db, userId, organizationId, { isOn, change = () => ({}), atService, include }) {
   return db.$transaction(async (tx) => {
+    // Who switches somebody off holds the organization: these take turns, and the later one sees who is left
+    if (isOn === false) await tx.organizations.updateMany({ where: { id: organizationId }, data: { id: organizationId } });
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
-    const data = change(await tx.user.findUnique({ where: { id: userId }, select: { isActive: true, info: true, workos_user_id: true } }));
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true, workos_user_id: true, ...PLACED } });
+    const data = await change(person, tx);
     if (!data) return null;
-    let moved = {};
     if (isOn !== undefined) {
+      await atService?.();
       await tx.organization_memberships.updateMany({ where: { userId, organizationId }, data: { status: isOn ? 'active' : 'inactive' } });
-      const person = await tx.user.findUnique({ where: { id: userId }, select: PLACED });
+    }
+    let moved = {};
+    // Also when it is only the account that comes on: it can have gone off a moment ago
+    if (isOn || (data.isActive && !person.isActive)) {
       const { sub_organizationId: place } = { ...person, ...data };
-      if (isOn && !place) {
-        moved = at(await placeIn(tx, person, organizationId), data.info ?? person.info);
-      } else if (!isOn && person.sub_organization?.organizationId === organizationId && otherOrganizations(person, organizationId).some((one) => !isOff(one))) {
-        moved = at(await newPlace(tx, person, organizationId), data.info ?? person.info);
-      }
+      if (hasNoPlace(person, place, organizationId)) moved = at(await placeIn(tx, person, organizationId), data.info ?? person.info);
+    } else if (isOn === false && person.sub_organization?.organizationId === organizationId && otherOrganizations(person, organizationId).some((one) => !isOff(one))) {
+      moved = at(await newPlace(tx, person, organizationId), data.info ?? person.info);
     }
     return tx.user.update({ where: { id: userId }, data: { ...data, ...moved }, include });
-  });
+  }, WAITS_FOR_SERVICE);
 }

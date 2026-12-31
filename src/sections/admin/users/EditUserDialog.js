@@ -30,6 +30,8 @@ import axios from 'utils/axios';
 // Admin roles that are determined by WorkOS (Level 0-1)
 const ADMIN_WORKOS_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
 
+const NAME_LOCKED = "Can't be changed here: this person also belongs to another organization";
+
 // ==============================|| EDIT USER PANEL ||============================== //
 
 const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
@@ -88,9 +90,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
 
     try {
       const response = await axios.put(`/api/admin/users/${user.id}`, {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        name: `${formData.firstName} ${formData.lastName}`.trim(),
+        ...(!user.isNameLocked && {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          name: `${formData.firstName} ${formData.lastName}`.trim()
+        }),
         sub_organizationId: formData.sub_organizationId || null,
         isActive: formData.isActive
       });
@@ -210,8 +214,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
             label="First Name"
             value={formData.firstName}
             onChange={handleChange('firstName')}
-            disabled={loading}
+            disabled={loading || user.isNameLocked}
           />
+          {user.isNameLocked && <FormHelperText sx={{ mx: 1.75 }}>{NAME_LOCKED}</FormHelperText>}
         </Grid>
 
         {/* Last Name */}
@@ -221,7 +226,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
             label="Last Name"
             value={formData.lastName}
             onChange={handleChange('lastName')}
-            disabled={loading}
+            disabled={loading || user.isNameLocked}
           />
         </Grid>
 

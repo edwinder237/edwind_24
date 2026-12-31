@@ -2,7 +2,7 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
 import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
-import { MEMBERSHIPS, belongsElsewhere, changePerson, isOneOf, isOnIn } from '../../../../../lib/organization/organizationPeople.js';
+import { MEMBERSHIPS, belongsElsewhere, changePerson, isLastAdmin, isMembershipOff, isOneOf, isOnIn } from '../../../../../lib/organization/organizationPeople.js';
 import { invalidateClaimsCache } from '../../../../../lib/auth/claimsCache.js';
 import { switchMembershipOff, switchMembershipOn } from '../../../../../lib/users/signInAccount.js';
 import { invitationService } from '../../../../../lib/users/newUsers.js';
@@ -13,24 +13,63 @@ const PERSON = { id: true, email: true, sub_organizationId: true, workos_user_id
 const UNREACHABLE = { error: 'The sign-in service could not be reached. Nothing was changed, please try again.' };
 const ENDED = { error: 'This membership has ended at the sign-in service, so it can\'t be switched on again here. Please contact support.' };
 
-/** Who also belongs to another organization keeps the account when they are switched off: only the membership here goes off */
-const isOnlyHere = (person, organizationId) => Boolean(person.workos_user_id) && belongsElsewhere(person, organizationId);
+const YOURSELF = { error: 'You can\'t switch yourself off. Ask another admin of your organization.' };
+const LAST_ADMIN = { error: 'This is the only admin who is on. Make somebody else an admin first.' };
+const NAME_LOCKED = { error: 'The name of this person can\'t be changed here: they also belong to another organization' };
 
-/**
- * Switches a membership at the sign-in service, which comes before our records.
- * @returns {Promise<{status: number, body: Object}|null>} The answer when that isn't possible: then nothing has changed
- */
-async function refusedAtService(req, person, isOn) {
-  const service = invitationService(); // the one with a time limit
-  try {
-    if (!isOn) await switchMembershipOff(service, person.workos_user_id, req.orgContext.workosOrgId);
-    else if (!await switchMembershipOn(service, person.workos_user_id, req.orgContext.workosOrgId)) return { status: 409, body: ENDED };
-    return null;
-  } catch (error) {
-    logFailure('A membership could not be switched at the sign-in service:', error, req);
-    return { status: 502, body: UNREACHABLE };
+/** Why something isn't possible. Thrown inside a change, it undoes it */
+class Refused extends Error {
+  constructor(status, body) {
+    super(body.error);
+    Object.assign(this, { status, body });
   }
 }
+
+/** Switches a membership at the sign-in service. Somebody who never signed in has none there */
+async function switchAtService(req, person, isOn) {
+  if (!person.workos_user_id) return;
+  const service = invitationService(); // the one with a time limit
+  const { organizationId, workosOrgId } = req.orgContext;
+  try {
+    if (!isOn) await switchMembershipOff(service, person.workos_user_id, workosOrgId);
+    else if (!await switchMembershipOn(service, person.workos_user_id, workosOrgId) && isMembershipOff(person, organizationId)) throw new Refused(409, ENDED);
+  } catch (error) {
+    if (error instanceof Refused) throw error;
+    logFailure('A membership could not be switched at the sign-in service:', error, req);
+    throw new Refused(502, UNREACHABLE);
+  }
+}
+
+/**
+ * Switches somebody off here: their membership, and their account too when they belong nowhere else.
+ * Another organization that switches the account on again later doesn't bring them back here.
+ */
+async function switchOffHere(req, existingUser, { data = {}, include } = {}) {
+  const { organizationId, workosOrgId, userId } = req.orgContext;
+  if (existingUser.workos_user_id && existingUser.workos_user_id === userId) throw new Refused(400, YOURSELF);
+  const user = await changePerson(prisma, existingUser.id, organizationId, {
+    isOn: false,
+    change: async (person, tx) => {
+      if (await isLastAdmin(tx, person, organizationId)) throw new Refused(409, LAST_ADMIN);
+      return person.workos_user_id && belongsElsewhere(person, organizationId) ? data : { ...data, ...switchedOff(person) };
+    },
+    atService: () => switchAtService(req, existingUser, false),
+    include
+  });
+  if (existingUser.workos_user_id) await invalidateClaimsCache(existingUser.workos_user_id);
+  await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
+  return user;
+}
+
+/** Answers with why something isn't possible */
+const answering = (method) => async (req, res) => {
+  try {
+    return await method(req, res);
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return res.status(error.status).json(error.body);
+  }
+};
 
 export default createHandler({
   scope: 'admin',
@@ -92,8 +131,8 @@ export default createHandler({
     });
   },
 
-  PUT: async (req, res) => {
-    const { organizationId, subOrganizationIds, workosOrgId } = req.orgContext;
+  PUT: answering(async (req, res) => {
+    const { organizationId, subOrganizationIds } = req.orgContext;
     const { id } = req.query;
 
     const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
@@ -146,31 +185,31 @@ export default createHandler({
       updateData.sub_organizationId = sub_organizationId;
     }
 
+    // A name belongs to the account, and so to every organization of theirs. The form sends none for them
+    if ([firstName, lastName, name].some((given) => given !== undefined) && (isPlacedElsewhere || belongsElsewhere(existingUser, organizationId))) {
+      return res.status(409).json(NAME_LOCKED);
+    }
     if (firstName !== undefined) updateData.firstName = firstName;
     if (lastName !== undefined) updateData.lastName = lastName;
     if (name !== undefined) updateData.name = name;
 
-    // Switched on or off here, or undefined when the membership stays as it is
-    const isMembershipOff = existingUser.organization_memberships.some(({ status, organization }) => organization.id === organizationId && status === 'inactive');
-    let isOn;
-    if (isSwitchedOff && isOnlyHere(existingUser, organizationId)) isOn = false;
-    if (isActive === true && isMembershipOff) isOn = true;
-    const isAccountOff = isSwitchedOff && isOn === undefined;
-
-    const refused = isOn === undefined ? null : await refusedAtService(req, existingUser, isOn);
-    if (refused) return res.status(refused.status).json(refused.body);
-    const updatedUser = await changePerson(prisma, id, organizationId, {
-      isOn,
-      change: (person) => {
-        if (isActive === true) return isOffByPlatform(person) ? null : { ...updateData, ...switchedOn(person) };
-        return isAccountOff ? { ...updateData, ...switchedOff(person) } : updateData;
-      },
-      include: { sub_organization: { select: { id: true, title: true } } }
-    });
+    const include = { sub_organization: { select: { id: true, title: true } } };
+    const wasOff = isMembershipOff(existingUser, organizationId);
+    const isSwitchedOn = isActive === true && (wasOff || !existingUser.isActive);
+    const updatedUser = isSwitchedOff
+      ? await switchOffHere(req, existingUser, { data: updateData, include })
+      : await changePerson(prisma, id, organizationId, {
+        isOn: isSwitchedOn ? true : undefined,
+        change: (person) => {
+          if (isActive !== true) return updateData;
+          return isOffByPlatform(person) ? null : { ...updateData, ...switchedOn(person) };
+        },
+        atService: () => switchAtService(req, existingUser, true),
+        include
+      });
     // Switched off in the owner console at the same moment
     if (!updatedUser) return res.status(403).json({ error: OFF_BY_PLATFORM });
-    if (isOn !== undefined) await invalidateClaimsCache(existingUser.workos_user_id);
-    if (isAccountOff) await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
+    if (isSwitchedOn && existingUser.workos_user_id) await invalidateClaimsCache(existingUser.workos_user_id);
 
     return res.status(200).json({
       success: true,
@@ -180,14 +219,13 @@ export default createHandler({
         email: updatedUser.email,
         firstName: updatedUser.firstName,
         lastName: updatedUser.lastName,
-        isActive: updatedUser.isActive && (isOn ?? !isMembershipOff),
+        isActive: updatedUser.isActive && (isSwitchedOn || !(isSwitchedOff || wasOff)),
         sub_organization: subOrganizationIds.includes(updatedUser.sub_organizationId) ? updatedUser.sub_organization : null
       }
     });
-  },
+  }),
 
-  DELETE: async (req, res) => {
-    const { organizationId, workosOrgId } = req.orgContext;
+  DELETE: answering(async (req, res) => {
     const { id } = req.query;
 
     const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
@@ -205,17 +243,12 @@ export default createHandler({
       return res.status(403).json({ error: 'This account cannot be deactivated here' });
     }
 
-    const onlyHere = isOnlyHere(existingUser, organizationId);
-    const refused = onlyHere ? await refusedAtService(req, existingUser, false) : null;
-    if (refused) return res.status(refused.status).json(refused.body);
-    await changePerson(prisma, id, organizationId, onlyHere ? { isOn: false } : { change: (person) => switchedOff(person) });
-    if (onlyHere) await invalidateClaimsCache(existingUser.workos_user_id);
-    else await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
+    await switchOffHere(req, existingUser);
 
     return res.status(200).json({
       success: true,
       message: 'User deactivated successfully',
       user: { id: existingUser.id, email: existingUser.email, isActive: false }
     });
-  }
+  })
 });

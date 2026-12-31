@@ -605,6 +605,12 @@ for (const path of Object.keys(SWITCHES)) {
     await invite();
     Object.assign(named('sam@two.test'), { workos_user_id: 'w-1', isActive: true });
     const { info } = named('sam@two.test');
+    // An organization switches their membership off too, and that is at the sign-in service
+    if (!path.startsWith('internal')) {
+      const { status } = await call('PUT', path, { query: { id: named('sam@two.test').id }, body: { isActive: false } });
+      assert.deepEqual([status, named('sam@two.test').isActive, named('sam@two.test').info], [502, true, info]);
+      answer = () => list([]);
+    }
     await switching(path, false);
     const { switchedOffAt, switchedOffBy, ...rest } = named('sam@two.test').info;
     assert.deepEqual([rest, named('sam@two.test').isActive], [info, false]);
