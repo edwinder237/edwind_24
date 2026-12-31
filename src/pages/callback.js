@@ -11,10 +11,16 @@ import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearSta
 import { startSignIn } from '../lib/auth/signInStart.js';
 import { addressToKeep } from '../lib/users/addresses.js';
 import { createUserAtSignIn, invitationService, LIMITS, reasonOf, wasDeleted } from '../lib/users/newUsers.js';
-import { isInvited, isLinked, isOrganizationOff, recordAtSignIn } from '../lib/users/signInRecord.js';
+import { isInvited, isLinked, isOrganizationOff, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
+
+// No session is issued: clear any session cookies and land on the home page with the notice
+const refuseInactive = (res) => {
+  res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
+  return { redirect: { destination: '/?error=account_inactive', permanent: false } };
+};
 
 // Initialize WorkOS only when needed to avoid build-time errors
 let workos;
@@ -160,15 +166,7 @@ export async function getServerSideProps(context) {
         ? (existingUser.isActive === false && !isPendingInvite) || await isOrganizationOff(prisma, existingUser)
         : await wasDeleted(prisma, user);
       if (isOut) {
-        // No session is issued: clear any session cookies and land on the home page with the notice.
-        context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
-
-        return {
-          redirect: {
-            destination: '/?error=account_inactive',
-            permanent: false,
-          },
-        };
+        return refuseInactive(context.res);
       }
 
       if (!existingUser) {
@@ -234,59 +232,11 @@ export async function getServerSideProps(context) {
     }
 
     // Build organization cookie
-    // Priority: 1) WorkOS selection from auth, 2) User's sub-organization, 3) First membership
     let orgCookie = null;
-    let selectedOrg = null;
 
     try {
-      // 1. Try to get org from WorkOS auth result
-      if (workosOrgId) {
-        selectedOrg = await prisma.organizations.findFirst({
-          where: { workos_org_id: workosOrgId },
-          select: {
-            id: true,
-            workos_org_id: true,
-            title: true
-          }
-        });
-      }
-
-      // 2. If no org from WorkOS, try to get from user's sub_organization
-      if (!selectedOrg) {
-        const dbUser = await prisma.user.findFirst({
-          where: { workos_user_id: user.id },
-          select: {
-            sub_organization: {
-              select: {
-                organization: {
-                  select: {
-                    id: true,
-                    workos_org_id: true,
-                    title: true
-                  }
-                }
-              }
-            }
-          }
-        });
-
-        if (dbUser?.sub_organization?.organization) {
-          selectedOrg = dbUser.sub_organization.organization;
-        }
-      }
-
-      // 3. If still no org, try first membership
-      if (!selectedOrg && memberships.length > 0) {
-        const firstMembershipOrgId = memberships[0].organizationId;
-        selectedOrg = await prisma.organizations.findFirst({
-          where: { workos_org_id: firstMembershipOrgId },
-          select: {
-            id: true,
-            workos_org_id: true,
-            title: true
-          }
-        });
-      }
+      const { organization: selectedOrg, areAllOff } = await organizationAtSignIn(prisma, user.id, memberships, workosOrgId);
+      if (areAllOff) return refuseInactive(context.res);
 
       // Create the cookie if we found an organization
       if (selectedOrg) {

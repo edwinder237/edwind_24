@@ -13,32 +13,6 @@ import { logFailure } from '../../../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
-/**
- * Revoke all WorkOS sessions for a user (non-blocking on failure)
- */
-async function revokeUserSessions(workosUserId) {
-  if (!workosUserId) return;
-
-  try {
-    if (typeof workos.userManagement.listSessions !== 'function') return;
-
-    const sessionsResponse = await workos.userManagement.listSessions({
-      userId: workosUserId
-    });
-
-    const sessions = sessionsResponse.data || [];
-    for (const session of sessions) {
-      try {
-        await workos.userManagement.revokeSession(session.id);
-      } catch (revokeError) {
-        logFailure('   Failed to revoke session:', revokeError);
-      }
-    }
-  } catch (error) {
-    logFailure('Error revoking user sessions:', error);
-  }
-}
-
 // ── PUT — Edit user fields ──
 async function handlePut(req, res) {
   const { id: orgId, userId } = req.query;
@@ -93,11 +67,6 @@ async function handlePut(req, res) {
   if (isSwitchedOff) Object.assign(updateData, switchedOff(user));
   if (sub_organizationId !== undefined) {
     updateData.sub_organizationId = sub_organizationId || null;
-  }
-
-  // If deactivating, revoke sessions
-  if (isSwitchedOff && user.workos_user_id) {
-    await revokeUserSessions(user.workos_user_id);
   }
 
   const updated = await prisma.user.update({
@@ -171,10 +140,8 @@ async function handleDelete(req, res) {
     }
   }
 
-  // 2. Revoke WorkOS sessions + delete from WorkOS
+  // 2. Delete from WorkOS
   if (workosUserId) {
-    await revokeUserSessions(workosUserId);
-
     try {
       await workos.userManagement.deleteUser(workosUserId);
     } catch (deleteError) {

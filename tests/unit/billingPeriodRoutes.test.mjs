@@ -51,7 +51,7 @@ function setup(shape, { row = true, priceFails = false, attached = true, afterCh
   const stripe = getStripe();
   stripe.subscriptions.retrieve = async () => structuredClone(subscription);
   stripe.subscriptions.list = async () => ({ data: [structuredClone(subscription)] });
-  stripe.subscriptions.update = async () => structuredClone({ ...subscription, ...afterChange });
+  stripe.subscriptions.update = async () => structuredClone(Object.assign(subscription, afterChange));
   stripe.checkout.sessions.retrieve = async () => ({ status: 'complete', metadata: { organizationId: 'org-a' }, customer: 'cus_1', subscription: structuredClone(subscription) });
   stripe.customers.search = async () => ({ data: [{ id: 'cus_1', metadata: { organizationId: 'org-a' } }] });
   stripe.prices.retrieve = async () => {
@@ -315,7 +315,7 @@ test('the check on page load follows the shared rule: Stripe\'s own end date, an
   let row = await storedRow();
   assert.deepEqual([row.status, row.stripeSubscriptionId, row.canceledAt.toISOString()], ['canceled', null, iso(START)]);
   const [entry] = await store.db.subscription_history.findMany({});
-  assert.deepEqual([entry.eventType, entry.changedBy, entry.metadata], ['canceled', 'auto_sync', { source: 'page_load_check' }]);
+  assert.deepEqual([entry.eventType, entry.changedBy, entry.metadata], ['canceled', 'auto_sync', { source: 'page_load_check', previousSubscriptionId: 'sub_x' }]);
 
   setup({ ...NEWER, status: 'past_due' });
   await load();

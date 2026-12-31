@@ -14,6 +14,7 @@ import { makeSchedulePdf, PDF_BUDGET_MS } from '../../../lib/projects/schedulePd
 import { ownLogoAsData } from '../../../lib/projects/pdfImages';
 import { safeTimeZone } from '../../../lib/email/safeHtml';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { DEFAULT_TIME_ZONE } from '../../../lib/constants.js';
 
 // Most addresses one schedule email may go to (To, CC and BCC together)
 const MAX_SCHEDULE_RECIPIENTS = 20;
@@ -118,7 +119,7 @@ async function buildSchedule(req, emptyMessage) {
     showLogo: showLogo !== false,
     showFocusOfDay: showFocusOfDay !== false,
     showTimezone: showTimezone !== false,
-    timezone: safeTimeZone(req.body.timezone, 'America/Edmonton'),
+    timezone: safeTimeZone(req.body.timezone, DEFAULT_TIME_ZONE),
     language: SCHEDULE_LANGUAGES.includes(req.body.language) ? req.body.language : 'en'
   };
 

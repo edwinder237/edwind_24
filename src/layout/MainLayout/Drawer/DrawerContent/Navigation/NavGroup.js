@@ -25,6 +25,7 @@ import { FormattedMessage } from 'react-intl';
 // project import
 import NavItem from './NavItem';
 import NavCollapse from './NavCollapse';
+import { isGroupHidden } from './groupAccess';
 import Transitions from 'components/@extended/Transitions';
 
 import useConfig from 'hooks/useConfig';
@@ -80,35 +81,13 @@ const NavGroup = ({ item, lastItem, remItems, lastItemId, setSelectedItems, sele
   const adminRoles = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
   const isAdminRole = adminRoles.includes(userRole);
 
-  // Permission check
-  // Owner-only items: platform admins only (no role opens them, admin does not bypass)
-  if (item.permission === 'owner' && user?.isPlatformAdmin !== true) {
-    return null;
-  }
-
-  if (item.permission && item.permission !== 'owner' && !isAdminRole) {
-    let hasPermission;
-    if (item.permission.endsWith(':*')) {
-      const prefix = item.permission.slice(0, -1);
-      hasPermission = userPermissions.some(p => p.startsWith(prefix));
-    } else {
-      hasPermission = userPermissions.includes(item.permission);
-    }
-    if (!hasPermission) return null;
-  }
-
-  // Organization subscription plan tier check
-  if (item.featureBadge && !isAdminRole) {
-    const TIER_ORDER = { essential: 0, professional: 1, enterprise: 2 };
-    const BADGE_TO_PLAN = { pro: 'professional', enterprise: 'enterprise' };
-    const requiredPlan = BADGE_TO_PLAN[item.featureBadge];
-    const orgPlan = user?.subscription?.planId || 'essential';
-    if ((TIER_ORDER[orgPlan] || 0) < (TIER_ORDER[requiredPlan] || 0)) {
-      return null;
-    }
-  }
+  // Whether this group is hidden from this person. It is worked out before the hooks and the group
+  // returns nothing only after them: a group can appear or go while the menu stays on screen, and
+  // React needs the same hooks in every render.
+  const hidden = isGroupHidden({ item, user, userPermissions, isAdminRole });
 
   useEffect(() => {
+    if (hidden) return;
     if (lastItem) {
       if (item.id === lastItemId) {
         const localItem = { ...item };
@@ -120,7 +99,7 @@ const NavGroup = ({ item, lastItem, remItems, lastItemId, setSelectedItems, sele
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item, lastItem, downLG]);
+  }, [item, lastItem, downLG, hidden]);
 
   const checkOpenForParent = (child, id) => {
     child.forEach((ele) => {
@@ -145,10 +124,13 @@ const NavGroup = ({ item, lastItem, remItems, lastItemId, setSelectedItems, sele
   };
 
   useEffect(() => {
+    if (hidden) return;
     checkSelectedOnload(currentItem);
     if (openMini) setAnchorEl(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asPath, currentItem]);
+  }, [asPath, currentItem, hidden]);
+
+  if (hidden) return null;
 
   const handleClick = (event) => {
     if (!openMini) {

@@ -25,8 +25,9 @@ const CurriculmWidget = ({ courses }) => {
       <Grid container spacing={0} sx={{ '& .Mui-checked + span': { textDecoration: 'line-through' } }}>
         <Grid item xs={12}>
           <List dense={true}>
-            {courses.map((course) => (
+            {courses.map((course, index) => (
               <ListItem
+                key={course.id ?? index}
                 secondaryAction={
                   <IconButton edge="end" aria-label="delete">
                     <DeleteOutlined />

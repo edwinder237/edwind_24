@@ -77,8 +77,7 @@ test('a platform admin\'s account is not switched off by mistake or from a custo
   const consoleRoute = withoutComments(read('src/pages/api/internal/organizations/[id]/users/[userId].js'));
   const selfGuard = consoleRoute.indexOf('if (asksToDeactivate(isActive) && userId === req.platformAdmin.accountId) {');
   assert.ok(selfGuard > 0, 'the edit call refuses to deactivate the caller');
-  assert.ok(selfGuard < consoleRoute.indexOf('revokeUserSessions(user.workos_user_id)'), 'before any session is revoked');
-  assert.ok(selfGuard < consoleRoute.indexOf('prisma.user.update('), 'and before anything is written');
+  assert.ok(selfGuard < consoleRoute.indexOf('prisma.user.update('), 'before anything is written');
   // ...nor delete it.
   assert.match(consoleRoute, /if \(userId === req\.platformAdmin\.accountId\) \{\s*return res\.status\(400\)\.json\(\{ error: 'Cannot delete yourself' \}\);/);
 
@@ -88,10 +87,10 @@ test('a platform admin\'s account is not switched off by mistake or from a custo
   const removeGuard = customerRoute.indexOf('if (isPlatformAdmin(existingUser.workos_user_id)) {');
   assert.ok(editGuard > 0 && removeGuard > editGuard, 'both the edit and the remove call have the check');
 
-  const revokes = [...customerRoute.matchAll(/revokeUserSessions\(existingUser\.workos_user_id\)/g)].map((match) => match.index);
-  assert.equal(revokes.length, 2, 'the two places that end an account\'s sessions');
-  assert.ok(editGuard < revokes[0], 'edit: checked before sessions are revoked');
-  assert.ok(removeGuard < revokes[1] && removeGuard > revokes[0], 'remove: checked before sessions are revoked');
+  const writes = [...customerRoute.matchAll(/prisma\.user\.update\(/g)].map((match) => match.index);
+  assert.equal(writes.length, 2, 'the two places that write an account');
+  assert.ok(editGuard < writes[0], 'edit: checked before anything is written');
+  assert.ok(removeGuard < writes[1] && removeGuard > writes[0], 'remove: checked before anything is written');
   assert.doesNotMatch(customerRoute, /isActive: false/, 'no other place in this route switches an account off');
   assert.equal((customerRoute.match(/switchedOff\(existingUser\)/g) || []).length, 2, 'the edit and the remove call');
 });
@@ -152,13 +151,17 @@ test('console pages and the menu show the console by the flag, not by a role', (
   }
 
   for (const file of [
-    'src/layout/MainLayout/Drawer/DrawerContent/Navigation/NavGroup.js',
     'src/layout/MainLayout/Drawer/DrawerContent/Navigation/NavItem.js'
   ]) {
     const source = read(file);
     assert.match(source, /if \(item\.permission === 'owner' && user\?\.isPlatformAdmin !== true\) \{\s*return null;/, `${file}: owner-only items follow the flag`);
     assert.doesNotMatch(source, /item\.permission === 'owner' && userRole/, `${file}: not by role`);
   }
+  // A menu group decides in groupAccess.js, before its hooks
+  const groupAccess = read('src/layout/MainLayout/Drawer/DrawerContent/Navigation/groupAccess.js');
+  assert.match(groupAccess, /if \(item\.permission === 'owner' && user\?\.isPlatformAdmin !== true\) return true;/, 'owner-only groups follow the flag');
+  assert.doesNotMatch(groupAccess, /item\.permission === 'owner' && userRole/);
+  assert.match(read('src/layout/MainLayout/Drawer/DrawerContent/Navigation/NavGroup.js'), /const hidden = isGroupHidden\(\{ item, user, userPermissions, isAdminRole \}\);/);
 });
 
 test('the route lint knows the platform scope', () => {

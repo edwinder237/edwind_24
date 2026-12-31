@@ -327,9 +327,9 @@ const InternalOrganizationsPage = () => {
       setSnackbar({
         open: true,
         message: action === 'deactivate'
-          ? `"${org.title}" deactivated. ${response.data.affectedUsers} user(s) affected.`
+          ? [`"${org.title}" deactivated. ${response.data.affectedUsers} user(s) affected.`, response.data.warning].filter(Boolean).join(' ')
           : `"${org.title}" reactivated. Users remain deactivated.`,
-        severity: 'success'
+        severity: response.data.warning && action === 'deactivate' ? 'warning' : 'success'
       });
 
       fetchOrganizations({ countRoles: true });
@@ -781,7 +781,6 @@ const InternalOrganizationsPage = () => {
                   This will:
                   <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
                     <li>Deactivate ALL {statusDialog.org?.stats?.members || 0} members - they will lose app access immediately</li>
-                    <li>Revoke all active sessions (forced logout)</li>
                     <li>Cancel the Stripe subscription immediately</li>
                   </ul>
                 </Alert>

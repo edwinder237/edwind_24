@@ -30,13 +30,15 @@
  * - requireAdmin: false - Require admin role
  * - skipSubscriptionCheck: false - Skip subscription status validation (for billing routes)
  * - newcomers: false - Let through somebody who never belonged to an organization (for the onboarding)
+ * - switching: false - Let through somebody who can't work in the selected organization but has another (to select it)
  */
 
 import { WorkOS } from '@workos-inc/node';
 import { getCachedClaims } from '../auth/claimsCache.js';
-import { getCurrentOrganization, getOrganizationContext } from '../session/organizationSession.js';
+import { areAllOff, getCurrentOrganization, getOrganizationContext } from '../session/organizationSession.js';
 import { normalizeRole, isAdmin } from '../auth/roleNormalization.js';
 import { isPlatformOwnerRole } from '../auth/assignableRoles.js';
+import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { isNewcomer } from '../onboarding/newcomers.js';
 import { getUserPermissions } from '../auth/permissionService.js';
 import { buildClearSessionCookies, getVerifiedUserId } from '../auth/sessionIdentity.js';
@@ -47,6 +49,7 @@ import {
   AdminRequiredError,
   UnauthorizedError,
   AccountInactiveError,
+  OrganizationInactiveError,
   errorHandler
 } from '../errors/index.js';
 
@@ -73,7 +76,8 @@ export function withOrgScope(handler, options = {}) {
     requireAdmin = false,
     allowPublic = false,
     skipSubscriptionCheck = false,
-    newcomers = false
+    newcomers = false,
+    switching = false
   } = options;
 
   return async (req, res) => {
@@ -127,10 +131,12 @@ export function withOrgScope(handler, options = {}) {
         throw new UnauthorizedError('Invalid or expired session');
       }
 
+      if (allowPublic) {
+        // No organization is needed, so its state can't stand in the way of signing out
+        return await handler(req, res);
+      }
+
       if (!claims.organizations || claims.organizations.length === 0) {
-        if (allowPublic) {
-          return await handler(req, res);
-        }
         if (newcomers && await isNewcomer(prisma, workosUserId)) {
           req.orgContext = null;
           return await handler(req, res);
@@ -147,28 +153,39 @@ export function withOrgScope(handler, options = {}) {
         throw new NoOrganizationError('No organization selected');
       }
 
-      if (!currentOrgId) {
-        // Optional org, proceed without context
-        req.orgContext = null;
-        return await handler(req, res);
-      }
-
       // ============================================
-      // 4. Validate Organization Membership
+      // 4. Validate Organization Membership and State
       // ============================================
-      const orgContext = await getOrganizationContext(currentOrgId);
-
-      if (!orgContext) {
-        throw new NoOrganizationError('Selected organization not found');
-      }
+      const orgContext = currentOrgId ? await getOrganizationContext(currentOrgId) : null;
 
       // Check user has access to this organization
-      const userOrg = claims.organizations.find(
+      const userOrg = orgContext && claims.organizations.find(
         org => org.workos_org_id === orgContext.workosOrgId
       );
 
-      if (!userOrg) {
-        throw new OrganizationAccessDeniedError('You do not have access to this organization');
+      let refusal = null;
+      if (currentOrgId && !orgContext) {
+        refusal = new NoOrganizationError('Selected organization not found');
+      } else if (currentOrgId && !userOrg) {
+        refusal = new OrganizationAccessDeniedError('You do not have access to this organization');
+      } else if (orgContext?.isOff && !isPlatformAdmin(workosUserId)) {
+        refusal = new OrganizationInactiveError();
+      }
+
+      // Without an organization to work in, the state of all of the person's counts
+      if ((!currentOrgId || refusal) && !isPlatformAdmin(workosUserId) && await areAllOff(claims)) {
+        res.setHeader('Set-Cookie', buildClearSessionCookies());
+        throw new OrganizationInactiveError();
+      }
+
+      if (refusal && !switching) {
+        throw refusal;
+      }
+
+      if (!currentOrgId || refusal) {
+        // Optional org, proceed without context
+        req.orgContext = null;
+        return await handler(req, res);
       }
 
       // ============================================
@@ -280,10 +297,11 @@ export function withAdminScopeSkipSubCheck(handler) {
  * @param {Function} handler - API route handler
  * @param {Object} [options]
  * @param {boolean} [options.newcomers=false] - Also somebody who never belonged to an org
+ * @param {boolean} [options.switching=false] - Also somebody who can't work in the selected org but has another
  * @returns {Function} Wrapped handler with optional org
  */
-export function withOptionalOrgScope(handler, { newcomers = false } = {}) {
-  return withOrgScope(handler, { requireOrg: false, skipSubscriptionCheck: true, newcomers });
+export function withOptionalOrgScope(handler, { newcomers = false, switching = false } = {}) {
+  return withOrgScope(handler, { requireOrg: false, skipSubscriptionCheck: true, newcomers, switching });
 }
 
 /**

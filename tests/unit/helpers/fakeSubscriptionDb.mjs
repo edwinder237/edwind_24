@@ -1,10 +1,12 @@
 // In-memory stand-in for the database calls the webhook processor makes.
 // No network, no real database.
 
-export function createFakeDb({ rows = [], history = [] } = {}) {
+/** `organizations`: only the ones that are not simply active, e.g. `{ 'org-1': 'inactive' }` */
+export function createFakeDb({ rows = [], history = [], organizations = {} } = {}) {
   const state = {
     rows: rows.map(row => ({ updatedAt: new Date('2026-01-01T00:00:00Z'), ...row })),
     history: history.map(entry => ({ ...entry })),
+    organizations,
     failNextWrite: null
   };
   let tick = 0;
@@ -20,7 +22,17 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
 
   const copyOf = row => (row ? { ...row } : null);
 
+  // The code asks only for organizations that are open
+  const isOpen = ({ id, deletedAt, OR }) => {
+    if (deletedAt !== null || JSON.stringify(OR) !== '[{"status":null},{"status":{"not":"inactive"}}]') throw new Error('another question about organizations');
+    return state.organizations[id] !== 'inactive';
+  };
+
   const api = {
+    organizations: {
+      findFirst: async ({ where }) => (isOpen(where) ? { id: where.id } : null),
+      updateMany: async ({ where }) => ({ count: isOpen(where) ? 1 : 0 })
+    },
     subscriptions: {
       // A read gives a copy, as a database does: later changes do not show in it
       findFirst: async ({ where }) => copyOf(state.rows.find(row => matches(row, where))),

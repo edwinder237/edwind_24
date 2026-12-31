@@ -340,7 +340,7 @@ const AdminRolesPage = () => {
                   onChange={() => handleToggleCategory(category)}
                   variant="outlined"
                 >
-                  <AccordionSummary expandIcon={<DownOutlined />}>
+                  <AccordionSummary component="div" expandIcon={<DownOutlined />}>
                     <Stack direction="row" spacing={2} alignItems="center" sx={{ width: '100%', mr: 1 }}>
                       <Typography variant="body1" sx={{ flex: 1 }}>
                         {CATEGORY_CONFIG[category]?.icon} {CATEGORY_CONFIG[category]?.label || category}

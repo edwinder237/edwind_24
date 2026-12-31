@@ -166,6 +166,16 @@ export class AccountInactiveError extends UnauthorizedError {
 }
 
 /**
+ * The organization somebody works in is switched off
+ */
+export class OrganizationInactiveError extends UnauthorizedError {
+  constructor(message = 'Your organization has been deactivated') {
+    super(message);
+    this.code = 'ORGANIZATION_INACTIVE';
+  }
+}
+
+/**
  * How a failure is logged. This file is also loaded in the browser, so it
  * holds no server code: the route wrapper (createHandler) registers the
  * server's logger, which logs only the facts of an error (errorLog.js).
@@ -292,6 +302,7 @@ export default {
   InvalidSubOrganizationError,
   AdminRequiredError,
   AccountInactiveError,
+  OrganizationInactiveError,
   errorHandler,
   setFailureLogger,
   asyncHandler,

@@ -79,21 +79,6 @@ export function rowIsScheduledToEnd(row) {
 }
 
 /**
- * The billing period as columns to store. A date Stripe does not give is left
- * out, never made up, so what is stored stays.
- *
- * @param {Object} subscription - Stripe subscription
- * @returns {{ currentPeriodStart?: Date, currentPeriodEnd?: Date }}
- */
-export function periodToStore(subscription) {
-  const { start, end } = subscriptionPeriod(subscription);
-  return {
-    ...(start && { currentPeriodStart: start }),
-    ...(end && { currentPeriodEnd: end })
-  };
-}
-
-/**
  * Price and product of a subscription's first item.
  *
  * @param {Object} subscription - Stripe subscription

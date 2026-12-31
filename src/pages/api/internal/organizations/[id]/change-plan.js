@@ -14,7 +14,7 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
 import { getStripe, getPriceIdForPlan } from '../../../../../lib/stripe/stripeService';
-import { periodToStore } from '../../../../../lib/stripe/stripeShapes';
+import { organizationSync } from '../../../../../lib/stripe/webhookHandlers.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
@@ -128,40 +128,26 @@ export default createHandler({
         }
       );
 
-      // The billing period Stripe gives; without one, the stored dates stay
-      const periodDates = periodToStore(updatedSubscription);
-      const currentPeriodEnd = periodDates.currentPeriodEnd ?? currentSubscription.currentPeriodEnd;
-
-      // Update database
-      await prisma.subscriptions.update({
-        where: { id: currentSubscription.id },
-        data: {
-          planId: targetPlan.planId,
-          stripePriceId: newPriceId,
-          status: updatedSubscription.status,
-          ...periodDates,
-          updatedAt: new Date()
-        }
-      });
-
-      // Record in history
-      await prisma.subscription_history.create({
-        data: {
-          subscriptionId: currentSubscription.id,
-          eventType: isUpgrade ? 'upgraded' : 'downgraded',
-          fromPlanId: currentSubscription.planId,
-          toPlanId: targetPlan.planId,
-          fromStatus: currentSubscription.status,
-          toStatus: updatedSubscription.status,
-          reason: `Platform owner ${isUpgrade ? 'upgraded' : 'downgraded'} to ${targetPlan.name} (${billingInterval})`,
+      // Store what Stripe has now, by the webhook's rules; the history says who changed it
+      let stored = null;
+      try {
+        stored = await organizationSync.storePlanChange({
+          organizationId: orgId,
+          subscriptionId: currentSubscription.stripeSubscriptionId,
           changedBy: userId,
           changedByRole: 'owner',
-          metadata: {
-            newPriceId,
-            interval: billingInterval
+          entry: {
+            eventType: isUpgrade ? 'upgraded' : 'downgraded',
+            fromPlanId: currentSubscription.planId,
+            toPlanId: targetPlan.planId,
+            reason: `Platform owner ${isUpgrade ? 'upgraded' : 'downgraded'} to ${targetPlan.name} (${billingInterval})`,
+            metadata: { newPriceId, interval: billingInterval }
           }
-        }
-      });
+        });
+      } catch (error) {
+        // Stripe has already changed the plan: that is the answer. The webhook, or "Sync from Stripe", stores it
+        logFailure('Plan changed at Stripe but not stored:', error, req);
+      }
 
       // Invalidate cache
       invalidateSubscriptionCache(orgId);
@@ -175,9 +161,9 @@ export default createHandler({
         subscription: {
           planId,
           planName: targetPlan.name,
-          status: updatedSubscription.status,
+          status: stored?.status ?? updatedSubscription.status,
           billingInterval,
-          currentPeriodEnd: currentPeriodEnd?.toISOString() ?? null
+          currentPeriodEnd: (stored ?? currentSubscription).currentPeriodEnd?.toISOString() ?? null
         }
       });
     } catch (err) {

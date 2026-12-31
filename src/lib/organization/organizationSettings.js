@@ -9,6 +9,8 @@
  * tests run without either.
  */
 
+import { changeOrganization } from './changeOrganization.js';
+
 const SUB_ORGANIZATION_FIELDS = Object.freeze({ id: true, title: true, organizationId: true });
 
 /** Database fields read for the settings screens. */
@@ -133,27 +135,16 @@ export async function updateOwnOrganizationSettings({ db, orgContext, body, now 
   const contact = contactDetailsFrom(body);
   if (!contact) return INVALID_CONTACT;
 
-  const existing = await db.organizations.findUnique({
-    where: { id: organizationId },
-    select: { info: true }
-  });
-  if (!existing) return NOT_FOUND;
-
   const { organizationName, subOrganizationName, description } = body || {};
-  const storedInfo = existing.info && typeof existing.info === 'object' && !Array.isArray(existing.info) ? existing.info : {};
-
-  await db.organizations.update({
-    where: { id: organizationId },
-    data: {
-      title: organizationName,
-      description,
-      // Other keys stored in info are kept
-      info: { ...storedInfo, ...contact },
-      lastUpdated: now(),
-      updatedby: orgContext.userId
-    },
-    select: { id: true }
-  });
+  const isStored = await changeOrganization(db, { id: organizationId }, ({ info }) => ({
+    title: organizationName,
+    description,
+    // Other keys stored in info are kept
+    info: { ...info, ...contact },
+    lastUpdated: now(),
+    updatedby: orgContext.userId
+  }));
+  if (!isStored) return NOT_FOUND;
 
   if (subOrganizationName) {
     await db.sub_organizations.updateMany({

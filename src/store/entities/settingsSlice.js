@@ -226,7 +226,8 @@ const settingsSlice = createSlice({
             projectId: projectId,
             // Project info
             title: response.project.title,
-            summary: response.project.summary,
+            // The project's description is not kept here: `summary` below (the counts) always replaced it,
+            // and the screens read the description from the project's own settings store
             status: response.project.status,
             trainingRecipientId: response.project.trainingRecipientId,
 

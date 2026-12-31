@@ -13,9 +13,10 @@
 
 import { escapeHtml, safeHttpUrl } from '../email/safeHtml.js';
 import { isOwnLogoKey } from '../organization/organizationSettings.js';
+import { STORAGE_PUBLIC_BASE } from '../constants.js';
 
 /** Where uploaded logos are served from. */
-export const LOGO_STORAGE_BASE = 'https://pub-34f9e757e51b451ea7060249e757957c.r2.dev';
+export const LOGO_STORAGE_BASE = STORAGE_PUBLIC_BASE;
 
 /** Largest image placed in a PDF. */
 export const MAX_PDF_IMAGE_BYTES = 512 * 1024;

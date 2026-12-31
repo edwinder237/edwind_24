@@ -69,7 +69,7 @@ test('canceled is stored only when Stripe says that very subscription ended', as
     assert.equal((await s.syncOrganization('org-1', CALLER)).outcome, 'ended');
     assert.deepEqual([s.row().status, s.row().stripeSubscriptionId], ['canceled', null]);
     assert.equal(s.state.history.length, 1);
-    assert.deepEqual([s.state.history[0].changedBy, s.state.history[0].changedByRole, s.state.history[0].metadata], ['user-1', 'admin', { source: 'sync' }]);
+    assert.deepEqual([s.state.history[0].changedBy, s.state.history[0].changedByRole, s.state.history[0].metadata], ['user-1', 'admin', { source: 'sync', previousSubscriptionId: 'sub_x' }]);
   }
 });
 

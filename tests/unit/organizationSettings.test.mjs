@@ -70,6 +70,11 @@ function setup() {
         const row = state.organizations.find(candidate => candidate.id === where.id);
         return row ? pick(row, select) : null;
       },
+      // Holds the row: it writes the id over itself
+      updateMany: async ({ where, data }) => {
+        assert.deepEqual(data, { id: where.id });
+        return { count: state.organizations.filter(candidate => candidate.id === where.id).length };
+      },
       update: async ({ where, data, select }) => {
         const row = state.organizations.find(candidate => candidate.id === where.id);
         if (!row) throw new Error('row not found');
@@ -89,6 +94,8 @@ function setup() {
       }
     }
   };
+
+  db.$transaction = work => work(db);
 
   const storage = {
     publicUrlBase: STORAGE_BASE,

@@ -12,6 +12,7 @@ import {
   Typography,
   List,
   ListItem,
+  ListItemButton,
   ListItemText,
   Chip,
   IconButton,
@@ -275,8 +276,7 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
             ) : (
               filteredEvents.map((event) => (
                 <React.Fragment key={event.id}>
-                  <ListItem
-                    button
+                  <ListItemButton
                     onClick={() => toggleDetails(event.id)}
                     sx={{
                       borderBottom: '1px solid',
@@ -308,7 +308,7 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
                     <IconButton size="small">
                       {showDetails[event.id] ? <ExpandLessIcon /> : <ExpandMoreIcon />}
                     </IconButton>
-                  </ListItem>
+                  </ListItemButton>
                   
                   <Collapse in={showDetails[event.id]}>
                     <Box sx={{ p: 2, backgroundColor: 'grey.50', borderBottom: '1px solid', borderColor: 'divider' }}>

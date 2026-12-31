@@ -185,6 +185,58 @@ const PlanBadge = ({ planId, planName }) => {
 
 // ==============================|| STATUS BADGE ||============================== //
 
+/** What Stripe may still be charging a deactivated organization for, or null. */
+const stripeWarning = ({ status, subscription }) => {
+  if (status !== 'inactive' || !subscription) return null;
+  if (subscription.stripeSubscriptionId) {
+    return `The subscription ${subscription.stripeSubscriptionId} was not ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.`;
+  }
+  const paid = subscription.history?.find((entry) => entry.eventType === 'paid_while_deactivated');
+  return paid
+    ? `On ${new Date(paid.changedAt).toLocaleString()} a payment for this deactivated organization arrived at Stripe (${paid.metadata?.stripeSubscriptionId}). If it is still running there, cancel and refund it, or reactivate the organization.`
+    : null;
+};
+
+/** What a deactivation that stopped halfway left undone, in words. Empty when it was finished. */
+const leftToDeactivate = ({ status, info, subscription, members = [] }) => {
+  if (status !== 'inactive' || info?.deactivationFinishedAt) return [];
+  // Somebody without a membership was invited and never came in: a deactivation doesn't touch them
+  const active = members.filter((member) => member.isActive && member.status !== 'no_membership').length;
+  const left = [
+    subscription?.stripeSubscriptionId && 'the subscription was not ended',
+    active > 0 && `${active} ${active === 1 ? 'person is' : 'people are'} still switched on`
+  ].filter(Boolean);
+  // Started and not finished, with nothing else to see: only the payment pages are left
+  return left.length === 0 && info?.deactivationFinishedAt === null ? ['payment pages may still be open at Stripe'] : left;
+};
+
+/** What the button below does, in words: it changes the status here and nothing at Stripe. */
+const reactivationEffect = ({ status, subscription }) => [
+  'Sets the status here to active. Nothing is started or charged at Stripe.',
+  subscription.stripeSubscriptionId
+    ? 'The status then follows the subscription at Stripe again.'
+    : 'There is no subscription at Stripe, so members are still sent to the payment page.',
+  status === 'inactive' && 'The organization itself stays deactivated.'
+].filter(Boolean).join(' ');
+
+const ReactivateSubscription = ({ org, busy, onReactivate }) => (
+  ['canceled', 'suspended'].includes(org.subscription.status) && (
+    <Box sx={{ mt: 2 }}>
+      <Button
+        variant="contained"
+        color="success"
+        size="small"
+        onClick={onReactivate}
+        disabled={busy}
+        startIcon={busy ? <CircularProgress size={16} /> : <CheckCircleOutlined />}
+      >
+        {busy ? 'Reactivating...' : 'Reactivate Subscription'}
+      </Button>
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>{reactivationEffect(org)}</Typography>
+    </Box>
+  )
+);
+
 const StatusBadge = ({ status }) => {
   if (status === 'active' || !status) {
     return <Chip size="small" label="Active" color="success" icon={<CheckCircleOutlined />} variant="outlined" />;
@@ -216,6 +268,7 @@ const OrganizationDetailPage = () => {
   const [actionLoading, setActionLoading] = useState(null);
   const [actionError, setActionError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
+  const [finishing, setFinishing] = useState(false);
   const [reactivatingSubscription, setReactivatingSubscription] = useState(false);
   const [changePlanDialogOpen, setChangePlanDialogOpen] = useState(false);
   const [plans, setPlans] = useState([]);
@@ -339,12 +392,35 @@ const OrganizationDetailPage = () => {
         const data = await res.json();
         throw new Error(data.error || 'Failed to reactivate subscription');
       }
-      setActionSuccess('Subscription reactivated successfully');
+      setActionSuccess('The status here is active again. Nothing was changed at Stripe.');
       await fetchOrg();
     } catch (err) {
       setActionError(err.message);
     } finally {
       setReactivatingSubscription(false);
+    }
+  };
+
+  // ── Finish a deactivation that stopped halfway: it goes on where it stopped ──
+  const handleFinishDeactivation = async () => {
+    setFinishing(true);
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const res = await fetch(`/api/internal/organizations/${id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: false, finish: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setActionError(data.error || 'The deactivation could not be finished. Please try again.');
+      else if (data.warning) setActionError(data.warning);
+      else setActionSuccess('The deactivation is finished.');
+      await fetchOrg();
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setFinishing(false);
     }
   };
 
@@ -616,6 +692,36 @@ const OrganizationDetailPage = () => {
                             <strong>Reactivated:</strong> {new Date(org.info.reactivatedAt).toLocaleString()}
                           </Typography>
                         )}
+                        <Typography variant="body2" sx={{ mt: 0.5 }}>
+                          Reactivating an organization does not switch its people back on. Switch them on one by one on the Users tab.
+                        </Typography>
+                      </Alert>
+                    )}
+
+                    {actionError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setActionError('')}>{actionError}</Alert>}
+                    {actionSuccess && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setActionSuccess('')}>{actionSuccess}</Alert>}
+
+                    {leftToDeactivate(org).length > 0 && (
+                      <Alert severity="warning" sx={{ mb: 2 }}>
+                        <Typography variant="body2" sx={{ mb: 1 }}>
+                          This deactivation is not finished: {leftToDeactivate(org).join(' and ')}.
+                        </Typography>
+                        <Button
+                          variant="contained"
+                          color="warning"
+                          size="small"
+                          onClick={handleFinishDeactivation}
+                          disabled={finishing}
+                          startIcon={finishing ? <CircularProgress size={16} /> : null}
+                        >
+                          {finishing ? 'Finishing...' : 'Finish the deactivation'}
+                        </Button>
+                      </Alert>
+                    )}
+
+                    {stripeWarning(org) && (
+                      <Alert severity="error" sx={{ mb: 2 }}>
+                        <Typography variant="body2">{stripeWarning(org)}</Typography>
                       </Alert>
                     )}
 
@@ -653,19 +759,7 @@ const OrganizationDetailPage = () => {
                             <Typography variant="body2" color="error">{new Date(org.subscription.canceledAt).toLocaleString()}</Typography>
                           </Stack>
                         )}
-                        {['canceled', 'suspended'].includes(org.subscription.status) && (
-                          <Button
-                            variant="contained"
-                            color="success"
-                            size="small"
-                            onClick={handleReactivateSubscription}
-                            disabled={reactivatingSubscription}
-                            startIcon={reactivatingSubscription ? <CircularProgress size={16} /> : <CheckCircleOutlined />}
-                            sx={{ mt: 2 }}
-                          >
-                            {reactivatingSubscription ? 'Reactivating...' : 'Reactivate Subscription'}
-                          </Button>
-                        )}
+                        <ReactivateSubscription org={org} busy={reactivatingSubscription} onReactivate={handleReactivateSubscription} />
                       </>
                     )}
                   </Grid>
@@ -859,19 +953,7 @@ const OrganizationDetailPage = () => {
                             </Typography>
                           </Stack>
                         )}
-                        {['canceled', 'suspended'].includes(org.subscription.status) && (
-                          <Button
-                            variant="contained"
-                            color="success"
-                            size="small"
-                            onClick={handleReactivateSubscription}
-                            disabled={reactivatingSubscription}
-                            startIcon={reactivatingSubscription ? <CircularProgress size={16} /> : <CheckCircleOutlined />}
-                            sx={{ mt: 2 }}
-                          >
-                            {reactivatingSubscription ? 'Reactivating...' : 'Reactivate Subscription'}
-                          </Button>
-                        )}
+                        <ReactivateSubscription org={org} busy={reactivatingSubscription} onReactivate={handleReactivateSubscription} />
                         {['active', 'trialing'].includes(org.subscription.status) && (
                           <Button
                             variant="outlined"

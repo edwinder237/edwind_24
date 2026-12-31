@@ -1,12 +1,18 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useLayoutEffect } from 'react';
+
+// Before the browser paints; on the server React only warns about layout effects
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // ==============================|| LOCAL STORAGE ||============================== //
 
 export default function useLocalStorage(key, defaultValue) {
-  const [value, setValue] = useState(() => {
-    const storedValue = typeof window !== 'undefined' ? localStorage.getItem(key) : null;
-    return storedValue === null ? defaultValue : JSON.parse(storedValue);
-  });
+  // The server can't read what is stored here and renders the default: start with the same, then switch
+  const [value, setValue] = useState(defaultValue);
+
+  useBeforePaint(() => {
+    const storedValue = localStorage.getItem(key);
+    if (storedValue !== null) setValue(JSON.parse(storedValue));
+  }, [key]);
 
   useEffect(() => {
     const listener = (e) => {

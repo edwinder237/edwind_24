@@ -194,6 +194,14 @@ export function createSchemaDb(tables = {}) {
     return row;
   }
 
+  /** As the real client: a field marked @updatedAt moves by itself, unless the write sets it */
+  let changes = 0;
+  function touch(model, row, data) {
+    for (const { name, isUpdatedAt } of MODELS.get(model).fields) {
+      if (isUpdatedAt && data[name] === undefined) row[name] = new Date(Date.now() + (changes += 1));
+    }
+  }
+
   function insert(model, data) {
     const row = assign(model, defaults(model), data);
     const { uniqueFields = [], primaryKey, fields } = MODELS.get(model);
@@ -233,6 +241,11 @@ export function createSchemaDb(tables = {}) {
         return rows.slice(0, args.take ?? rows.length).map((row) => shaped(model, row, args));
       },
       count: async (args = {}) => find(args.where).length,
+      groupBy: async ({ by: [field, ...more], where, _count, ...rest }) => {
+        if (more.length || Object.keys(rest).length || JSON.stringify(_count) !== '{"_all":true}') throw new Error('unsupported groupBy');
+        const rows = find(where);
+        return [...new Set(rows.map((row) => row[field]))].map((value) => ({ [field]: value, _count: { _all: rows.filter((row) => row[field] === value).length } }));
+      },
       aggregate: async ({ where, ...totals }) => Object.fromEntries(Object.entries(totals).map(([name, fields]) => {
         const rows = find(where);
         if (name === '_count') return [name, fields === true ? rows.length : Object.fromEntries(Object.keys(fields).map((f) => [f, rows.filter((row) => f === '_all' || (row[f] ?? null) !== null).length]))];
@@ -249,27 +262,39 @@ export function createSchemaDb(tables = {}) {
         return { count };
       },
       createManyAndReturn: async (args) => { wrote('createManyAndReturn', args); return [args.data].flat().map((data) => shaped(model, insert(model, data), args)); },
-      update: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('update', args); assign(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
-      updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => assign(model, row, args.data)); return { count: rows.length }; },
+      update: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('update', args); assign(model, row, args.data); touch(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
+      updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => { assign(model, row, args.data); touch(model, row, args.data); }); return { count: rows.length }; },
       upsert: async (args) => {
         wrote('upsert', args);
         const row = find(pointsAtOne(model, args.where))[0];
         return shaped(model, row ? assign(model, row, args.update) : insert(model, args.create), args);
       },
       delete: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('delete', args); remove([row]); return shaped(model, row, args); },
-      deleteMany: async (args = {}) => { wrote('deleteMany', args); const rows = find(args.where); remove(rows); return { count: rows.length }; }
+      deleteMany: async (args = {}) => { wrote('deleteMany', args); const rows = find(args.where).slice(0, args.limit); remove(rows); return { count: rows.length }; }
     };
   }
 
   const db = Object.fromEntries([...MODELS.keys()].map((name) => [name, table(name)]));
   // All or nothing: when a step throws, every table goes back to what it was
+  const locks = new Set();
   db.$transaction = async (work) => {
     const before = structuredClone(tables);
+    const held = [];
+    // The one raw query it knows: locks that nobody waits for, held until this transaction ends
+    const $queryRaw = async (parts, ...values) => {
+      const text = parts.join('?');
+      if (text !== 'SELECT set_config(\'statement_timeout\', \'2000\', true), bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(?::text[]) AS action') throw new Error(`unsupported query "${text}"`);
+      const free = values[0].filter((name) => !locks.has(name));
+      for (const name of free) { locks.add(name); held.push(name); }
+      return [{ free: free.length === values[0].length }];
+    };
     try {
-      return typeof work === 'function' ? await work(db) : await Promise.all(work);
+      return typeof work === 'function' ? await work(Object.assign(Object.create(db), { $queryRaw })) : await Promise.all(work);
     } catch (error) {
       for (const name of Object.keys(tables)) tables[name] = before[name] ?? [];
       throw error;
+    } finally {
+      for (const name of held) locks.delete(name);
     }
   };
   return { db, tables, writes, read };

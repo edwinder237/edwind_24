@@ -102,7 +102,8 @@ const CookiePreferencesPage = () => {
 
           {Object.entries(cookieDescriptions).map(([category, details]) => (
             <Accordion key={category} defaultExpanded>
-              <AccordionSummary 
+              <AccordionSummary
+                component="div"
                 expandIcon={<ExpandMore />}
                 sx={{ 
                   '& .MuiAccordionSummary-content': { 

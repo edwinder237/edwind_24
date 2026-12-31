@@ -8,6 +8,7 @@
 
 import { formatInTimeZone } from 'date-fns-tz';
 import { escapeHtml, escapeHtmlWithBreaks, safeHttpUrl } from '../email/safeHtml.js';
+import { DEFAULT_TIME_ZONE } from '../constants.js';
 
 /** Longest text kept for one day's focus. */
 export const DAILY_FOCUS_MAX_LENGTH = 2000;
@@ -396,7 +397,7 @@ export function scheduleGroupsOf(projectGroups = []) {
  * @param {Object} [params.dailyFocusData] - Focus text per day (yyyy-MM-dd), from the sender
  * @returns {string}
  */
-export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], organizationLogoUrl = null, events, dailyFocusData = {}, showLogo = true, showFocusOfDay = true, showTimezone = true, timezone = 'America/Edmonton', language = 'en' }) {
+export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], organizationLogoUrl = null, events, dailyFocusData = {}, showLogo = true, showFocusOfDay = true, showTimezone = true, timezone = DEFAULT_TIME_ZONE, language = 'en' }) {
   let processedTemplate = getDefaultProfessionalTemplate();
   const t = getTranslations(language);
   const logoUrl = safeHttpUrl(organizationLogoUrl);
