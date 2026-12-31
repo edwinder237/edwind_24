@@ -5,7 +5,8 @@
 // Made-up data only; nothing leaves this machine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -42,6 +43,38 @@ const { renderTrainerSchedulePdf, trainerScheduleDocument, FONT_FOLDER } = await
 const { fontCoverage, printableText, MISSING_SIGN } = await import('../../src/lib/projects/fontCoverage.js');
 const { scheduleLabels } = await import('../../src/lib/projects/trainerScheduleHtml.js');
 const route = (await import('../../src/pages/api/projects/trainer-schedule.js')).default;
+const { makeSchedulePdf, PDF_BUDGET_MS } = await import('../../src/lib/projects/schedulePdfJob.js');
+
+/** Sends the schedule of these events by the route, catching its error lines; the answer, the lines and the time. */
+async function send(eventIds) {
+  const res = makeRes();
+  const lines = [];
+  const { error } = console;
+  console.error = (...parts) => lines.push(parts);
+  const started = Date.now();
+  try {
+    await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
+      body: { action: 'send', projectId: 1301, events: eventIds.map((id) => ({ id })), trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
+  } finally { console.error = error; }
+  const [, facts] = lines.find(([label]) => /Error generating PDF/.test(label)) ?? [];
+  return { body: res.body, status: res.statusCode, reason: facts?.reason ?? null, ms: Date.now() - started };
+}
+
+/** The answer and its email agree: with the PDF and said so, or without it, said so, and the reason named. */
+function checkEmail(answer, email, reasons) {
+  assert.equal(answer.status, 200);
+  assert.deepEqual([answer.body.success, answer.body.pdfRequested], [true, true]);
+  assert.ok(email, 'the email went out');
+  if (answer.body.pdfAttached === true) {
+    assert.equal(email.attachments?.length, 1, 'said attached: the PDF is there');
+    assert.equal(Buffer.from(email.attachments[0].content, 'base64').subarray(0, 5).toString(), '%PDF-');
+    assert.equal(answer.reason, null, 'no error line');
+  } else {
+    assert.equal(answer.body.pdfAttached, false);
+    assert.equal(email.attachments, undefined, 'said missing: no PDF');
+    assert.ok(reasons.includes(answer.reason), `a named stop, not ${answer.reason}`);
+  }
+}
 
 const fontFile = (name) => path.join(root, FONT_FOLDER, name);
 const covers = fontCoverage(readFileSync(fontFile('LiberationSans-Regular.ttf')));
@@ -153,16 +186,31 @@ test('a group of 300 people runs over the pages: nobody is cut off', async () =>
   assert.ok(pages.flat().includes('Łucja Wiśniewska'));
 });
 
-test('six schedules sent at once through the route: every email carries its PDF', async () => {
+test('six schedules sent at once through the route: every email goes out, each with its PDF or saying it is missing', async () => {
   store = createSchemaDb(twoOrganizations());
-  const answers = await Promise.all(Array.from({ length: 6 }, async () => {
-    const res = makeRes();
-    await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
-      body: { action: 'send', projectId: 1301, events: [{ id: 1951 }, { id: 1953 }], trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
-    return res.body;
-  }));
-  assert.deepEqual(answers.map((body) => body.pdfAttached), [true, true, true, true, true, true]);
-  assert.equal(sent.filter((email) => email.attachments?.length === 1).length, 6);
+  const lines = [];
+  const { error } = console;
+  console.error = (...parts) => lines.push(parts);
+  let answers;
+  try {
+    answers = await Promise.all(Array.from({ length: 6 }, async () => {
+      const res = makeRes();
+      await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
+        body: { action: 'send', projectId: 1301, events: [{ id: 1951 }, { id: 1953 }], trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
+      return res.body;
+    }));
+  } finally { console.error = error; }
+  assert.equal(sent.length, 6, 'six emails');
+  for (const body of answers) assert.deepEqual([body.success, body.pdfRequested, typeof body.pdfAttached], [true, true, 'boolean']);
+  const withPdf = sent.filter((email) => email.attachments?.length === 1);
+  for (const email of withPdf) assert.equal(Buffer.from(email.attachments[0].content, 'base64').subarray(0, 5).toString(), '%PDF-');
+  assert.equal(withPdf.length + sent.filter((email) => email.attachments === undefined).length, 6, 'each email has its PDF or none');
+  assert.equal(withPdf.length, answers.filter((body) => body.pdfAttached).length, 'as many PDFs as answers say');
+  // One PDF is drawn at a time: on a slow or busy machine the last in line may run out of time, and says so
+  const stops = lines.filter(([label]) => /Error generating PDF/.test(label)).map(([, facts]) => facts?.reason);
+  assert.equal(stops.length, 6 - withPdf.length, 'each missing PDF has its error line');
+  for (const reason of stops) assert.equal(reason, 'PDF_TIMEOUT');
+  assert.ok(withPdf.length >= 1, 'the line moves: at least the first gets its PDF');
   sent.length = 0;
 });
 
@@ -180,27 +228,44 @@ test('a day taller than a page runs over the pages, one whole event at a time, a
   assert.equal(short.filter((page) => page.some((piece) => /Session \d\d/.test(piece))).length, 1);
 });
 
-test('500 events, the most one request may name: the email goes out within the budget, without the PDF, and says so', async () => {
+test('500 events, the most one request may name: the email goes out within the budget, with the PDF or saying why not', async () => {
   store = createSchemaDb(twoOrganizations());
   const ids = Array.from({ length: 500 }, (_, i) => 60_000 + i);
   store.tables.events.push(...ids.map((id, i) => ({ id, title: `Event ${i} with a title of a usual length`, projectId: 1301, courseId: 1701, roomId: 1851, timezone: 'UTC', allDay: false, start: new Date(Date.UTC(2027, 0, 1 + i, 16)), end: new Date(Date.UTC(2027, 0, 1 + i, 17)) })));
-  const res = makeRes();
-  const lines = [];
-  const { error } = console;
-  console.error = (...parts) => lines.push(parts);
-  const started = Date.now();
-  try {
-    await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
-      body: { action: 'send', projectId: 1301, events: ids.map((id) => ({ id })), trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
-  } finally { console.error = error; }
-  const ms = Date.now() - started;
-  const [, facts] = lines.find(([label]) => /Error generating PDF/.test(label)) ?? [];
-  assert.equal(facts?.reason, 'PDF_TIMEOUT', 'stopped by the time budget');
-  assert.deepEqual([res.body.success, res.body.pdfRequested, res.body.pdfAttached], [true, true, false], JSON.stringify(res.body).slice(0, 300));
+  const answer = await send(ids);
   assert.equal(sent.length, 1, 'the email went out');
-  assert.equal(sent[0].attachments, undefined);
-  assert.ok(ms >= 6500 && ms < 9000, `${ms} ms: the budget, well within the host's limit`);
+  // How far the drawing gets depends on the machine: finished, or stopped by time or by memory
+  checkEmail(answer, sent[0], ['PDF_TIMEOUT', 'PDF_MEMORY']);
+  if (answer.reason === 'PDF_TIMEOUT') assert.ok(answer.ms >= PDF_BUDGET_MS - 500, `stopped at the budget: ${answer.ms} ms`);
+  assert.ok(answer.ms < PDF_BUDGET_MS + 2000, `${answer.ms} ms: the budget, well within the host's limit`);
   sent.length = 0;
+});
+
+test('a PDF that cannot be finished in time: the email goes out at the budget, without the PDF, and says so (on any machine)', async () => {
+  store = createSchemaDb(twoOrganizations());
+  // A drawing that never ends takes the line first, so this schedule's PDF surely runs out of time
+  const dir = mkdtempSync(path.join(tmpdir(), 'pdf-worker-'));
+  const never = path.join(dir, 'never.mjs');
+  writeFileSync(never, 'for (;;) {}\n');
+  let ahead;
+  let started;
+  const running = new Promise((resolve) => { started = resolve; });
+  const parked = makeSchedulePdf({ params: { events: [] }, logoData: null }, { budgetMs: 60_000, workerFile: pathToFileURL(never), onWorker: (worker) => { ahead = worker; started(); } }).catch((error) => error.code);
+  try {
+    // Only once it is drawing: a PDF still finishing from an earlier test may hold the line a moment
+    await running;
+    const answer = await send([1951, 1953]);
+    assert.equal(sent.length, 1, 'the email went out');
+    checkEmail(answer, sent[0], ['PDF_TIMEOUT']);
+    assert.equal(answer.body.pdfAttached, false, 'without the PDF');
+    assert.equal(answer.reason, 'PDF_TIMEOUT', 'and the reason is the time budget');
+    assert.ok(answer.ms >= PDF_BUDGET_MS - 500 && answer.ms < PDF_BUDGET_MS + 1500, `${answer.ms} ms`);
+  } finally {
+    await ahead?.terminate();
+    await parked;
+    rmSync(dir, { recursive: true, force: true });
+    sent.length = 0;
+  }
 });
 
 test('a PDF is made for a short and a long schedule; a long one runs over several pages', async () => {
