@@ -1,5 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -47,7 +48,7 @@ export default createHandler({
       if (error.code === 'P2002') {
         return res.status(409).json({ error: 'A tool with this name already exists in this organization' });
       }
-      console.error('Error creating organization tool:', error);
+      logFailure('Error creating organization tool:', error, req);
       return res.status(500).json({ error: 'Failed to create organization tool' });
     }
   }

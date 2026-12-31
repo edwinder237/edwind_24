@@ -7,6 +7,7 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'auth',
@@ -43,7 +44,7 @@ export default createHandler({
 
       res.status(200).json({ integrations });
     } catch (error) {
-      console.error('[CALENDAR_INTEGRATIONS] List error:', error.message);
+      logFailure('[CALENDAR_INTEGRATIONS] List error:', error, req);
       res.status(500).json({ error: 'Failed to fetch calendar integrations' });
     }
   }

@@ -15,6 +15,7 @@
 
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -65,7 +66,7 @@ export default createHandler({
       maxSubOrganizations = limits.maxSubOrganizations || 1;
     }
   } catch (error) {
-    console.error('Error fetching subscription limits:', error);
+    logFailure('Error fetching subscription limits:', error, req);
   }
 
   return res.status(200).json({

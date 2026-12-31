@@ -8,6 +8,7 @@ import { createAuditLog } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -105,7 +106,7 @@ export default createHandler({
     // Calendar sync (non-blocking, fire-and-forget)
     if (calendarSyncTriggered) {
       syncEventToCalendars(createdEvent.id, 'create', dbUser.id, { subOrganizationIds: req.orgContext.subOrganizationIds }).catch(err =>
-        console.error('[CALENDAR_SYNC] Create sync failed:', err.message)
+        logFailure('[CALENDAR_SYNC] Create sync failed:', err, req)
       );
     }
   }

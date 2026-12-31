@@ -7,6 +7,7 @@
 import prisma from '../prisma';
 import { headerToken } from './safeHtml.js';
 import { ADMIN_EMAIL } from './resendClient';
+import { logFailure } from '../errors/errorLog.js';
 
 /**
  * Generate a unique message ID to prevent Gmail from collapsing similar emails
@@ -50,7 +51,7 @@ export async function fetchOrganizationLogo(organizationId) {
     });
     return org?.logo_url || null;
   } catch (error) {
-    console.error('Error fetching organization logo:', error);
+    logFailure('Error fetching organization logo:', error);
     return null;
   }
 }
@@ -74,7 +75,7 @@ export async function fetchOrganizationDetails(organizationId) {
     });
     return org;
   } catch (error) {
-    console.error('Error fetching organization details:', error);
+    logFailure('Error fetching organization details:', error);
     return null;
   }
 }

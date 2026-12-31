@@ -10,6 +10,7 @@ import { getAuthUrl } from '../../../../lib/calendar/microsoftCalendarService';
 import { encrypt } from '../../../../lib/calendar/encryption';
 import { startConnect, appendCookie } from '../../../../lib/calendar/connectState';
 import prisma from '../../../../lib/prisma';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'auth',
@@ -35,7 +36,7 @@ export default createHandler({
       appendCookie(res, cookie);
       res.redirect(authUrl);
     } catch (error) {
-      console.error('[MICROSOFT_CALENDAR] Connect error:', error.message);
+      logFailure('[MICROSOFT_CALENDAR] Connect error:', error, req);
       res.status(500).json({ error: 'Failed to initiate Microsoft Calendar connection' });
     }
   }

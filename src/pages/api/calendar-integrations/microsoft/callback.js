@@ -9,6 +9,7 @@ import {
   withQuery,
   DEFAULT_RETURN_PATH,
 } from '../../../../lib/calendar/connectState';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'public',
@@ -44,7 +45,7 @@ export default createHandler({
 
       res.redirect(withQuery(checked.returnPath, 'success', 'microsoft_connected'));
     } catch (error) {
-      console.error('[MICROSOFT_CALENDAR] Callback error:', error.message);
+      logFailure('[MICROSOFT_CALENDAR] Callback error:', error, req);
       res.redirect(`${DEFAULT_RETURN_PATH}?error=microsoft_failed`);
     }
   }

@@ -11,6 +11,7 @@
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -107,7 +108,7 @@ export default createHandler({
         }
       };
     } catch (workosError) {
-      console.error('WorkOS usage could not be read:', workosError);
+      logFailure('WorkOS usage could not be read:', workosError, req);
       workosData.error = 'WorkOS could not be reached. The figures come from our own database.';
     }
 

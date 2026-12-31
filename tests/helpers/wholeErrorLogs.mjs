@@ -1,6 +1,8 @@
 // Finds server code that logs a whole error object: console.error/warn/log/info
 // whose last argument is an error variable (error, err, e, fooError...).
 // A whole error can carry a database's or provider's values in its message.
+// Also finds logs of an error's message or stack (error.message,
+// err?.stack...): the stack's first line repeats the message.
 import { readdir, readFile } from 'node:fs/promises';
 
 export const SERVER_FOLDERS = ['src/pages/api', 'src/lib', 'src/services'];
@@ -23,8 +25,19 @@ function lastArgument(args) {
   return args.slice(start).trim();
 }
 
+const ERROR_TEXT = /(?<![\w$.])(e|ex|err|error|exception|[A-Za-z_$][\w$]*(Error|Err|error|err))\??\.(message|stack)\b/;
+
 /** { 'src/…/file.js': count } for every server file that logs a whole error. */
-export async function findWholeErrorLogs(root) {
+export function findWholeErrorLogs(root) {
+  return countLogs(root, (args) => ERROR_NAME.test(lastArgument(args)));
+}
+
+/** { 'src/…/file.js': count } for every server file that logs an error's message or stack. */
+export function findErrorMessageLogs(root) {
+  return countLogs(root, (args) => ERROR_TEXT.test(args));
+}
+
+async function countLogs(root, matches) {
   const found = {};
   for (const folder of SERVER_FOLDERS) {
     let names = [];
@@ -35,7 +48,7 @@ export async function findWholeErrorLogs(root) {
       const text = await readFile(new URL(path, root), 'utf8');
       let count = 0;
       for (const match of text.matchAll(CALL)) {
-        if (ERROR_NAME.test(lastArgument(match[2]))) count += 1;
+        if (matches(match[2])) count += 1;
       }
       if (count > 0) found[path] = count;
     }

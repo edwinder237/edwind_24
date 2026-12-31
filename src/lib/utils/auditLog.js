@@ -4,6 +4,8 @@
  * Functions to log changes to courses, modules, and activities.
  */
 
+import { logFailure } from '../errors/errorLog.js';
+
 /**
  * Create an audit log entry
  *
@@ -55,7 +57,7 @@ export async function createAuditLog(prisma, params) {
     });
   } catch (error) {
     // Log but don't fail the main operation
-    console.error('Failed to create audit log:', error);
+    logFailure('Failed to create audit log:', error);
   }
 }
 

@@ -1,6 +1,7 @@
 import prisma from '../../../lib/prisma';
 import Stripe from 'stripe';
 import { createHandler } from '../../../lib/api/createHandler';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
@@ -61,7 +62,7 @@ export default createHandler({
             monthlyPrice = stripePrice.unit_amount / 100;
             currency = stripePrice.currency.toUpperCase();
           } catch (err) {
-            console.error(`Failed to fetch Stripe price for ${plan.planId}:`, err.message);
+            logFailure(`Failed to fetch Stripe price for ${plan.planId}:`, err, req);
           }
         }
 

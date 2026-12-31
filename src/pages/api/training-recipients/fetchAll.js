@@ -9,6 +9,7 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -55,7 +56,7 @@ export default createHandler({
           ? JSON.parse(recipient.location)
           : recipient.location;
       } catch (error) {
-        console.error(`Error parsing location JSON for recipient ${recipient.id}:`, error);
+        logFailure(`Error parsing location JSON for recipient ${recipient.id}:`, error, req);
       }
     }
 

@@ -14,6 +14,7 @@ import {
   groupMembersToAddWhere,
   groupMembersToRemoveWhere,
 } from '../../../lib/calendar/eventLinks';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -226,7 +227,7 @@ export default createHandler({
     // Calendar sync (non-blocking, fire-and-forget)
     if (calendarSyncTriggered) {
       syncEventToCalendars(parsedEventId, 'update', dbUser.id, { subOrganizationIds: req.orgContext.subOrganizationIds }).catch(err =>
-        console.error('[CALENDAR_SYNC] Update sync failed:', err.message)
+        logFailure('[CALENDAR_SYNC] Update sync failed:', err, req)
       );
     }
   }

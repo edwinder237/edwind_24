@@ -3,6 +3,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -52,7 +53,7 @@ export default createHandler({
         organizationName = memberships[0].organizationName || memberships[0].organization?.name || '';
       }
     } catch (membershipError) {
-      console.error('Error fetching memberships:', membershipError);
+      logFailure('Error fetching memberships:', membershipError, req);
     }
 
     let currentOrgId = null;
@@ -79,7 +80,7 @@ export default createHandler({
         }
       }
     } catch (orgError) {
-      console.error('Error fetching current organization:', orgError);
+      logFailure('Error fetching current organization:', orgError, req);
     }
 
     let subscription = null;
@@ -90,7 +91,7 @@ export default createHandler({
         subscription = await getOrgSubscription(currentOrgId);
         usage = await getResourceUsage(currentOrgId);
       } catch (subError) {
-        console.error('Error fetching subscription:', subError);
+        logFailure('Error fetching subscription:', subError, req);
       }
     }
 
@@ -180,7 +181,7 @@ export default createHandler({
           await workos.userManagement.updateUser(updateOptions);
         }
       } catch (workosError) {
-        console.error('Error updating WorkOS user:', workosError);
+        logFailure('Error updating WorkOS user:', workosError, req);
       }
     }
 

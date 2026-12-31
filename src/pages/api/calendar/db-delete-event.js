@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -51,7 +52,7 @@ export default createHandler({
     // Calendar sync — delete from external calendars (non-blocking, fire-and-forget)
     if (calendarSyncTriggered) {
       syncEventToCalendars(id, 'delete', dbUser.id, { preDeleteMappings: mappings }).catch(err =>
-        console.error('[CALENDAR_SYNC] Delete sync failed:', err.message)
+        logFailure('[CALENDAR_SYNC] Delete sync failed:', err, req)
       );
     }
   }

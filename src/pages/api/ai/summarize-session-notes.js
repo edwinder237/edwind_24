@@ -11,6 +11,7 @@ import { WorkOS } from '@workos-inc/node';
 import { logUsage, PROVIDERS, getOrgIdFromUser } from '../../../lib/usage/usageLogger';
 import { enforceResourceLimit, getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { RESOURCES, hasResourceCapacity } from '../../../lib/features/featureAccess';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -111,7 +112,7 @@ export default createHandler({
       });
 
     } catch (error) {
-      console.error('[AI Summarization] Error:', error);
+      logFailure('[AI Summarization] Error:', error, req);
 
       // Log failed usage (organizationId may not be available in error case)
       logUsage({

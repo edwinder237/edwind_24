@@ -13,6 +13,7 @@ import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../../lib/errors/index.js';
 import { invalidateClaimsCache, warmClaimsCache } from '../../../../lib/auth/claimsCache.js';
+import { logFailure } from '../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -173,7 +174,7 @@ async function handleDelete(req, res) {
       await invalidateClaimsCache(workosUserId);
       await warmClaimsCache(req, workos);
     } catch (cacheError) {
-      console.error('Error refreshing claims cache:', cacheError);
+      logFailure('Error refreshing claims cache:', cacheError, req);
       // Don't fail the request if cache refresh fails
     }
   }

@@ -42,7 +42,8 @@ async function call(path, method, values) {
   const res = makeRes();
   const { log, error, warn } = console;
   const lines = [];
-  const note = (...words) => { lines.push(words.map((word) => word?.stack ?? String(word)).join(' ')); };
+  // An error shows its stack (message included); the facts a log gives in its place show as they are
+  const note = (...words) => { lines.push(words.map((word) => (word && typeof word === 'object' && !(word instanceof Error) ? JSON.stringify(word) : word?.stack ?? String(word))).join(' ')); };
   Object.assign(console, { log: note, error: note, warn: note });
   try {
     await route[method]({ method, url: '/', query: values, body: values, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: { workos_user_id: OWN_CONTEXT.userId }, db: createScopedDb(OWN_CONTEXT) }, res);
@@ -159,11 +160,11 @@ const failsAt = (path, status = 500, body = {}) => (url) => {
 };
 const INVITE = { email: 'new@example.test', firstName: 'N', lastName: 'N', role: 'member', sub_organizationId: 1001 };
 const NOT_SENT = 'The invitation could not be sent. Try again in a few minutes.';
-// What the log keeps: the reason. About an invitation only a status or a code, because the words can name the person.
+// What the log keeps: the reason. About an invitation or a role only a status or a code, because the words can name the person.
 const SIGN_IN_SERVICE = [
   ['admin/users/invite', 'POST', INVITE, failsAt('/invitations'), 500, NOT_SENT, /^[^@]*error: 500$/],
   ['admin/users/invite', 'POST', INVITE, failsAt('/invitations', 422), 400, 'The invitation could not be sent. Check the email address and the role.', /^[^@]*error: 422$/],
-  ['admin/users/[id]/role', 'PUT', { id: 'own-user-2', role: 'admin' }, failsAt('/organization_memberships/m-1'), 500, 'The role could not be changed. Try again in a few minutes.'],
+  ['admin/users/[id]/role', 'PUT', { id: 'own-user-2', role: 'admin' }, failsAt('/organization_memberships/m-1'), 500, 'The role could not be changed. Try again in a few minutes.', /^(?![\s\S]*words of the service)WorkOS role update error: .*"reason":"500"/],
   ['auth/password-reset', 'POST', {}, failsAt('/password_reset'), 500, 'The email to reset your password could not be sent. Try again in a few minutes.'],
 ];
 for (const [path, method, values, failure, status, text, kept = /words of the service/] of SIGN_IN_SERVICE) {

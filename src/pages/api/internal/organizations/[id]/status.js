@@ -12,6 +12,7 @@ import prisma from '../../../../../lib/prisma';
 import { WorkOS } from '@workos-inc/node';
 import { cancelSubscription as cancelStripeSubscription } from '../../../../../lib/stripe/stripeService';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
+import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -33,11 +34,11 @@ async function revokeUserSessions(workosUserId) {
       try {
         await workos.userManagement.revokeSession(session.id);
       } catch (revokeError) {
-        console.error(`   Failed to revoke session ${session.id}:`, revokeError.message);
+        logFailure('   Failed to revoke session:', revokeError);
       }
     }
   } catch (error) {
-    console.error('Error revoking user sessions:', error.message);
+    logFailure('Error revoking user sessions:', error);
   }
 }
 
@@ -131,7 +132,7 @@ export default createHandler({
 
           subscriptionCanceled = true;
         } catch (stripeError) {
-          console.error('⚠️ Failed to cancel Stripe subscription:', stripeError.message);
+          logFailure('⚠️ Failed to cancel Stripe subscription:', stripeError, req);
         }
       }
 

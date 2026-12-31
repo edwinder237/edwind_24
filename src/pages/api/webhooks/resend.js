@@ -2,6 +2,7 @@ import { buffer } from 'micro';
 import { Webhook } from 'svix';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // Disable Next.js body parsing — raw body needed for signature verification
 export const config = {
@@ -50,7 +51,7 @@ export default createHandler({
       const wh = new Webhook(secret);
       event = wh.verify(rawBody.toString(), headers);
     } catch (error) {
-      console.error('[RESEND WEBHOOK] Signature verification failed:', error.message);
+      logFailure('[RESEND WEBHOOK] Signature verification failed:', error, req);
       return res.status(400).json({ error: 'Webhook signature verification failed' });
     }
 
@@ -84,7 +85,7 @@ export default createHandler({
             }
           }
         } catch (error) {
-          console.error('[RESEND WEBHOOK] Error processing event:', error);
+          logFailure('[RESEND WEBHOOK] Error processing event:', error, req);
         }
       }
     }

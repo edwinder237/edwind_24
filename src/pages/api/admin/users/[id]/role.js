@@ -3,6 +3,7 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole, isPlatformOwnerRole } from '../../../../../lib/auth/assignableRoles';
 import { findMembershipForOrganization, anyMembershipIsPlatformOwner } from '../../../../../lib/auth/workosMemberships';
+import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 let workos;
 const getWorkOS = () => {
@@ -75,7 +76,7 @@ export default createHandler({
       });
       memberships = response.data || [];
     } catch (err) {
-      console.error('Error fetching WorkOS memberships:', err);
+      logFailure('Error fetching WorkOS memberships:', err, req);
       return res.status(500).json({
         error: 'Failed to fetch user memberships from WorkOS'
       });
@@ -101,7 +102,7 @@ export default createHandler({
         { roleSlug: newRole }
       );
     } catch (workosError) {
-      console.error('WorkOS role update error:', workosError);
+      logFailure('WorkOS role update error:', workosError, req);
       return res.status(500).json({
         error: 'The role could not be changed. Try again in a few minutes.'
       });
