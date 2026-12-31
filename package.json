@@ -31,7 +31,7 @@
     "@mui/lab": "5.0.0-alpha.143",
     "@mui/material": "^5.18.0",
     "@mui/system": "^5.18.0",
-    "@mui/x-date-pickers": "^6.11.0",
+    "@mui/x-date-pickers": "^7.29.4",
     "@next/bundle-analyzer": "^13.4.16",
     "@paralleldrive/cuid2": "^2.2.2",
     "@prisma/client": "^6.11.1",
