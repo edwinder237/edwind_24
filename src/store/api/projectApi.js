@@ -999,9 +999,8 @@ export const projectApi = createApi({
             throw new Error(data.message || data.error || 'Failed to add participant');
           }
         } catch (error) {
+          // The caller gets the error itself; thrown again here, nobody would catch it
           console.error('Failed to add participant:', error);
-          // Re-throw to let calling components handle the error
-          throw error;
         }
       },
     }),
