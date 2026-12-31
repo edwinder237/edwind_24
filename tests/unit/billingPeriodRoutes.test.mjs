@@ -51,7 +51,7 @@ function setup(shape, { row = true, priceFails = false, attached = true, afterCh
   const stripe = getStripe();
   stripe.subscriptions.retrieve = async () => structuredClone(subscription);
   stripe.subscriptions.list = async () => ({ data: [structuredClone(subscription)] });
-  stripe.subscriptions.update = async () => structuredClone({ ...subscription, ...afterChange });
+  stripe.subscriptions.update = async () => structuredClone(Object.assign(subscription, afterChange));
   stripe.checkout.sessions.retrieve = async () => ({ status: 'complete', metadata: { organizationId: 'org-a' }, customer: 'cus_1', subscription: structuredClone(subscription) });
   stripe.customers.search = async () => ({ data: [{ id: 'cus_1', metadata: { organizationId: 'org-a' } }] });
   stripe.prices.retrieve = async () => {

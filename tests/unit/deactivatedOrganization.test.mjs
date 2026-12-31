@@ -197,6 +197,8 @@ function routes({ organization = {}, row = {}, stripe = {}, cancelFails } = {}) 
     return structuredClone(stripe[id]);
   };
   client.subscriptions.list = async () => ({ data: [] });
+  client.customers.search = async () => ({ data: [] });
+  client.checkout.sessions.list = async () => ({ data: [] });
   client.subscriptions.cancel = async (id, params, options) => {
     seen.orgAtCancel = store.tables.organizations[0].status;
     seen.usersAtCancel = store.tables.user.map(({ isActive }) => isActive);
@@ -284,6 +286,7 @@ test('when Stripe does not end it, the organization is closed all the same and t
   const { status, body, log } = await setActive(false);
   assert.deepEqual([status, body.subscriptionCanceled], [200, false]);
   assert.match(body.warning, /could not be ended at Stripe and may still be charged/);
+  assert.equal(store.tables.organizations[0].info.deactivationFinishedAt, null);
   assert.deepEqual([store.tables.organizations[0].status, store.tables.subscriptions[0].stripeSubscriptionId], ['inactive', 'sub_x']);
   assert.doesNotMatch(log + JSON.stringify(body), /secret detail/);
 });
@@ -294,6 +297,7 @@ test('a second call goes on where the first one stopped, and keeps its date', as
   store.db.user.updateMany = async () => { throw new Error('cut off'); };
   await assert.rejects(async () => { const { status, body } = await setActive(false); if (status !== 200) throw body; });
   const [{ status, info }] = store.tables.organizations;
+  assert.equal(info.deactivationFinishedAt, null);
   assert.deepEqual([status, store.tables.subscriptions[0].stripeSubscriptionId, store.tables.user[0].isActive], ['inactive', 'sub_x', true]);
 
   store.db.user.updateMany = updateMany;
@@ -303,6 +307,8 @@ test('a second call goes on where the first one stopped, and keeps its date', as
   const [organization] = store.tables.organizations;
   assert.deepEqual([organization.info.deactivatedAt, organization.info.deactivatedUserCount], [info.deactivatedAt, 1]);
   assert.deepEqual([store.tables.subscriptions[0].stripeSubscriptionId, store.tables.user[0].isActive], [null, false]);
+
+  assert.ok(organization.info.deactivationFinishedAt);
 
   // A third one finds nothing left to do
   const third = await setActive(false);

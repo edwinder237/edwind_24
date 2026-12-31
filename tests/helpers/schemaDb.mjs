@@ -194,6 +194,14 @@ export function createSchemaDb(tables = {}) {
     return row;
   }
 
+  /** As the real client: a field marked @updatedAt moves by itself, unless the write sets it */
+  let changes = 0;
+  function touch(model, row, data) {
+    for (const { name, isUpdatedAt } of MODELS.get(model).fields) {
+      if (isUpdatedAt && data[name] === undefined) row[name] = new Date(Date.now() + (changes += 1));
+    }
+  }
+
   function insert(model, data) {
     const row = assign(model, defaults(model), data);
     const { uniqueFields = [], primaryKey, fields } = MODELS.get(model);
@@ -254,8 +262,8 @@ export function createSchemaDb(tables = {}) {
         return { count };
       },
       createManyAndReturn: async (args) => { wrote('createManyAndReturn', args); return [args.data].flat().map((data) => shaped(model, insert(model, data), args)); },
-      update: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('update', args); assign(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
-      updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => assign(model, row, args.data)); return { count: rows.length }; },
+      update: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('update', args); assign(model, row, args.data); touch(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
+      updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => { assign(model, row, args.data); touch(model, row, args.data); }); return { count: rows.length }; },
       upsert: async (args) => {
         wrote('upsert', args);
         const row = find(pointsAtOne(model, args.where))[0];

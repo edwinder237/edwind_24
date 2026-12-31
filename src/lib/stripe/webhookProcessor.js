@@ -305,7 +305,8 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
    * Brings the row of one subscription in line with Stripe. The row first, then
    * Stripe: a change after our read shows up as a changed row when we write.
    *
-   * @param {Object} event - A Stripe event, or `{ type, changedBy, changedByRole }` for another caller
+   * @param {Object} event - A Stripe event, or `{ type, changedBy, changedByRole }` for another caller;
+   *   `entry` is the history entry of a change that the caller already made at Stripe
    * @param {string} subscriptionId
    * @param {string|null} [organizationIdFallback] - From the checkout session, used only when the
    *   subscription at Stripe names no organization
@@ -347,6 +348,10 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
 
     const next = { ...nextRowState(row, subscription, plan, clock()), ...takenOver };
     let history = historyFor(row, next, event.type);
+    if (event.entry) {
+      // What a person did is always in the history, also when an event stored the change first
+      history = { fromStatus: row.status ?? null, toStatus: next.status ?? row.status, ...event.entry };
+    }
     if (takenOver) {
       // Always in the history, with what the row held before
       history = {

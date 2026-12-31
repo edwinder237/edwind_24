@@ -1,12 +1,14 @@
 /**
  * PUT /api/internal/organizations/[id]/reactivate-subscription
  *
- * Reactivates a canceled/suspended subscription (Owner only).
- * Sets subscription status back to 'active' and records in history.
+ * Sets a canceled/suspended subscription back to 'active' here (Owner only) and
+ * records it in the history. Nothing is started at Stripe: without a
+ * subscription there, the organization's members are still asked to pay.
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
+import { writeSubscription } from '../../../../../lib/billing/writeSubscription.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 
 export default createHandler({
@@ -22,6 +24,7 @@ export default createHandler({
         id: true,
         status: true,
         planId: true,
+        updatedAt: true,
         organization: { select: { title: true } }
       }
     });
@@ -34,25 +37,17 @@ export default createHandler({
       return res.status(400).json({ error: 'Subscription is already active' });
     }
 
-    // Reactivate subscription
-    await prisma.subscriptions.update({
-      where: { id: subscription.id },
-      data: {
-        status: 'active',
-        canceledAt: null,
-        cancelAt: null,
-        history: {
-          create: {
-            eventType: 'reactivated',
-            fromStatus: subscription.status,
-            toStatus: 'active',
-            reason: 'Reactivated by platform owner',
-            changedBy: userId,
-            changedByRole: 'owner'
-          }
-        }
-      }
+    const written = await writeSubscription(prisma, subscription, { status: 'active', canceledAt: null, cancelAt: null }, {
+      eventType: 'reactivated',
+      fromStatus: subscription.status,
+      toStatus: 'active',
+      reason: 'Reactivated by platform owner',
+      changedBy: userId,
+      changedByRole: 'owner'
     });
+    if (!written) {
+      return res.status(409).json({ error: 'This subscription changed in the meantime, so nothing was done. Reload the page and look again.' });
+    }
 
     invalidateSubscriptionCache(orgId);
 
