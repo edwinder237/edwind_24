@@ -12,6 +12,7 @@ import { generateLearningSummary } from '../../../lib/ai/gemini';
 import { WorkOS } from '@workos-inc/node';
 import { ownLogoAddress, ownLogoAsData } from '../../../lib/projects/pdfImages';
 import { safeHttpUrl } from '../../../lib/email/safeHtml';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
@@ -188,7 +189,7 @@ export default createHandler({
         learningSummary = result.learningSummary || [];
       }
     } catch (e) {
-      console.error('[Training Report] Learning summary generation failed:', e.message);
+      logFailure('[Training Report] Learning summary generation failed:', e, req);
       // Non-fatal: report will render without AI summary
     }
 

@@ -24,6 +24,7 @@ import { scopedFindFirst, scopedFindUnique } from '../../../lib/prisma/scopedQue
 import { fieldWritingElsewhere, projectWhere, readSubOrganizationIds, toRecordId, withOwn } from '../../../lib/prisma/tenancy.js';
 import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // The id of a record named in the request, when it is one of the caller's organization; null
 // when none is named. Anything else is "not found".
@@ -186,7 +187,7 @@ export default createHandler({
       }
     });
     } catch (error) {
-      console.error('Error updating project:', error);
+      logFailure('Error updating project:', error, req);
       throw error;
     }
   }

@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { v4 as uuidv4 } from 'uuid';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // In-memory job tracking (in production, use Redis or database)
 const jobStore = new Map();
@@ -99,7 +100,7 @@ export default createHandler({
       subOrganizationIds: req.orgContext.subOrganizationIds,
       jobId
     }).catch(error => {
-      console.error('Import agenda error:', error);
+      logFailure('Import agenda error:', error, req);
       const job = jobStore.get(jobId);
       if (job) {
         job.status = 'failed';
@@ -469,7 +470,7 @@ async function processImportAgenda(options) {
           }
 
           } catch (itemError) {
-            console.error(`Error processing course ${courseId}:`, itemError);
+            logFailure(`Error processing course ${courseId}:`, itemError);
             warnings.push(`The course "${itemInfo.title}" could not be imported. Add it to the agenda by hand.`);
             job.processed++;
             jobStore.set(jobId, job);
@@ -532,7 +533,7 @@ async function processImportAgenda(options) {
             jobStore.set(jobId, job);
 
           } catch (itemError) {
-            console.error(`Error processing support activity:`, itemError);
+            logFailure('Error processing support activity:', itemError);
             warnings.push(`The support activity "${itemInfo.title}" could not be imported. Add it to the agenda by hand.`);
             job.processed++;
             jobStore.set(jobId, job);
@@ -563,7 +564,7 @@ async function processImportAgenda(options) {
             }
           }
         } catch (lunchError) {
-          console.error(`Error creating lunch break for day ${planDay.dayNumber}:`, lunchError);
+          logFailure(`Error creating lunch break for day ${planDay.dayNumber}:`, lunchError);
           warnings.push(`The lunch break of day ${planDay.dayNumber} could not be created. Add it to the agenda by hand.`);
         }
       }
@@ -579,7 +580,7 @@ async function processImportAgenda(options) {
     jobStore.set(jobId, job);
 
   } catch (error) {
-    console.error('Import agenda processing error:', error);
+    logFailure('Import agenda processing error:', error);
     job.status = 'failed';
     job.error = 'The import stopped because of an unexpected error. Check what is in the agenda, then import again.';
     job.completedAt = new Date().toISOString();

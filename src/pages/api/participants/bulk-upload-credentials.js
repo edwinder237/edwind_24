@@ -12,6 +12,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -204,7 +205,7 @@ export default createHandler({
         errors.push(...batchResult.batchErrors);
 
       } catch (batchError) {
-        console.error('Error processing credential batch:', batchError);
+        logFailure('Error processing credential batch:', batchError, req);
         batch.forEach(cred => {
           errors.push({
             email: cred.email || cred.externalId || 'unknown',

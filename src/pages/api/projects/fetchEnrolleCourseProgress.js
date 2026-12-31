@@ -13,6 +13,7 @@ import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -64,7 +65,7 @@ export default createHandler({
 
     res.status(200).json(enrollees);
     } catch (error) {
-      console.error('Error fetching course progress:', error);
+      logFailure('Error fetching course progress:', error, req);
       throw error;
     }
   }

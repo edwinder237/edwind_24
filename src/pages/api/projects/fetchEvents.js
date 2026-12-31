@@ -21,6 +21,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -99,7 +100,7 @@ export default createHandler({
 
     res.status(200).json({ events: projectAnswer(events, ids) });
     } catch (error) {
-      console.error('[fetchEvents] Error:', error);
+      logFailure('[fetchEvents] Error:', error, req);
       throw error;
     }
   }

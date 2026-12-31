@@ -20,6 +20,7 @@ import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ITEM_MODULE, withOwnModule } from '../../../lib/learning/ownRecords';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // GET - Fetch checklist progress for a project (both course and curriculum items)
 async function handleGet(req, res) {
@@ -296,7 +297,7 @@ async function handleGet(req, res) {
                   completedBy: 'auto-system',
                   createdBy: 'auto-system'
                 }
-              }).catch(error => console.error('Error auto-updating checklist item:', error));
+              }).catch(error => logFailure('Error auto-updating checklist item:', error, req));
             }
 
             isCompleted = allParticipantsCompleted;
@@ -321,7 +322,7 @@ async function handleGet(req, res) {
 
     return res.status(200).json(checklistItems);
   } catch (error) {
-    console.error('Error fetching project checklist progress:', error);
+    logFailure('Error fetching project checklist progress:', error, req);
     return res.status(500).json({ 
       message: 'Error fetching checklist progress'
     });
@@ -455,7 +456,7 @@ async function handlePost(req, res) {
       progress: { ...progress, checklistItem: withOwnModule(progress.checklistItem, subOrganizationIds) }
     });
   } catch (error) {
-    console.error('Error updating checklist progress:', error);
+    logFailure('Error updating checklist progress:', error, req);
     return res.status(500).json({
       message: 'Error updating checklist progress'
     });
@@ -514,7 +515,7 @@ async function handlePut(req, res) {
       progress: { ...progress, checklistItem: withOwnModule(progress.checklistItem, subOrganizationIds) }
     });
   } catch (error) {
-    console.error('Error updating checklist progress:', error);
+    logFailure('Error updating checklist progress:', error, req);
     return res.status(500).json({ 
       message: 'Error updating checklist progress'
     });
@@ -556,7 +557,7 @@ async function handleDelete(req, res) {
       message: 'Checklist progress deleted successfully'
     });
   } catch (error) {
-    console.error('Error deleting checklist progress:', error);
+    logFailure('Error deleting checklist progress:', error, req);
     return res.status(500).json({
       message: 'Error deleting checklist progress'
     });

@@ -2,6 +2,7 @@ import prisma from "../../../../../lib/prisma";
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { scopedFindFirst, scopedUpdate } from '../../../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../../../lib/prisma/tenancy.js';
+import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -118,7 +119,7 @@ export default createHandler({
         }
       });
     } catch (error) {
-      console.error('Error updating project topic:', error);
+      logFailure('Error updating project topic:', error, req);
       res.status(500).json({
         success: false,
         error: 'Failed to update topic'
@@ -185,7 +186,7 @@ export default createHandler({
         message: 'Topic removed from project successfully'
       });
     } catch (error) {
-      console.error('Error deleting project topic:', error);
+      logFailure('Error deleting project topic:', error, req);
       res.status(500).json({
         success: false,
         error: 'Failed to remove topic from project'

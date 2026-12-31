@@ -22,6 +22,7 @@ const CLEAN = [
   'src/pages/api/curriculum-surveys/', 'src/pages/api/internal/', 'src/pages/api/maps/', 'src/pages/api/organization/',
   'src/pages/api/organization-tools/', 'src/pages/api/public/', 'src/pages/api/training-recipients/',
   'src/pages/api/user/', 'src/pages/api/webhooks/',
+  'src/pages/api/events/', 'src/pages/api/groups/', 'src/pages/api/participants/', 'src/pages/api/projects/',
 ];
 
 test('no new place in server code logs a whole error', async () => {

@@ -11,6 +11,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -170,7 +171,7 @@ export default createHandler({
                   } else {
                   }
                 } catch (toolAccessError) {
-                  console.error('Error creating tool access for participant:', participant.email, toolAccessError);
+                  logFailure('Error creating tool access for participant:', toolAccessError, req);
                   // Don't fail the entire participant creation if tool access fails
                 }
               }
@@ -213,7 +214,7 @@ export default createHandler({
               });
 
             } catch (error) {
-              console.error('Error processing participant:', participantData.email, error);
+              logFailure('Error processing participant:', error, req);
               batchErrors.push({
                 email: participantData.email,
                 error: 'This person could not be imported. Check the row and try again.'
@@ -231,7 +232,7 @@ export default createHandler({
         errors.push(...batchResult.batchErrors);
         
       } catch (batchError) {
-        console.error('Error processing batch:', batchError);
+        logFailure('Error processing batch:', batchError, req);
         // If the entire batch fails, add all participants to errors
         batch.forEach(participantData => {
           errors.push({

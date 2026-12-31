@@ -4,6 +4,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -79,7 +80,7 @@ export default createHandler({
           });
           results.push({ type: 'activity', data: activityProgress });
         } catch (error) {
-          console.error(`Error saving activity progress for activity ${activityId}:`, error);
+          logFailure(`Error saving activity progress for activity ${activityId}:`, error, req);
         }
       }
     }
@@ -153,7 +154,7 @@ export default createHandler({
         await syncCourseProgressForEvent(event.id, moduleProgress.module.courseId, completionTime);
         results.push({ type: 'courseProgressSync', success: true });
       } catch (syncError) {
-        console.error('Error syncing course progress:', syncError);
+        logFailure('Error syncing course progress:', syncError, req);
         results.push({ type: 'courseProgressSync', success: false, error: 'The course progress could not be updated. Save the module again.' });
       }
     }
@@ -273,7 +274,7 @@ async function syncCourseProgressForEvent(eventId, courseId, completionTime) {
         });
       }
     } catch (enrolleeError) {
-      console.error(`Error updating progress for enrollee ${enrolleeId}:`, enrolleeError);
+      logFailure('Error updating progress:', enrolleeError);
     }
   }
 }

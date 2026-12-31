@@ -11,6 +11,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -124,7 +125,7 @@ export default createHandler({
     });
 
     } catch (error) {
-      console.error('Error removing participant from event:', error);
+      logFailure('Error removing participant from event:', error, req);
       throw error;
     }
   }

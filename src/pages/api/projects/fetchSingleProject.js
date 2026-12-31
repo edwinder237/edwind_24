@@ -20,6 +20,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -186,7 +187,7 @@ export default createHandler({
 
       res.status(200).json({ project: projectAnswer(project, ids) });
     } catch (error) {
-      console.error('Error fetching single project:', error);
+      logFailure('Error fetching single project:', error, req);
       throw error;
     }
   }

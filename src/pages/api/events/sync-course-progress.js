@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
 import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 /**
  * API endpoint to force-sync course progress for an event
@@ -125,7 +126,7 @@ export default createHandler({
           results.push({ enrolleeId, action: 'created', completed: isFullyCompleted });
         }
       } catch (enrolleeError) {
-        console.error(`Error updating progress for enrollee ${enrolleeId}:`, enrolleeError);
+        logFailure('Error updating progress:', enrolleeError, req);
         results.push({ enrolleeId, action: 'error', error: 'Progress could not be saved. Try again.' });
       }
     }

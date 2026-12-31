@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from "../../../lib/prisma";
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -116,7 +117,7 @@ export default createHandler({
     });
 
   } catch (error) {
-    console.error('Error updating project settings:', error);
+    logFailure('Error updating project settings:', error, req);
 
     // Handle Prisma-specific errors
     if (error.code === 'P2002') {

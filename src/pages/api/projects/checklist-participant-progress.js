@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { ownOrNull, ownsRecord, toRecordId } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -141,7 +142,7 @@ export default createHandler({
         participants: participantProgress
       });
     } catch (error) {
-      console.error('Error fetching participant checklist progress:', error);
+      logFailure('Error fetching participant checklist progress:', error, req);
       return res.status(500).json({
         message: 'Error fetching participant progress'
       });

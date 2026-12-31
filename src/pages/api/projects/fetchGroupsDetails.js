@@ -26,6 +26,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // Helper function to calculate individual participant progress
 async function calculateIndividualParticipantProgress(participantId, projectParticipantId, groupId, projectId) {
@@ -105,7 +106,7 @@ async function calculateIndividualParticipantProgress(participantId, projectPart
     return progress;
 
   } catch (error) {
-    console.error('Error calculating individual participant progress:', participantId, error);
+    logFailure('Error calculating individual participant progress:', error);
     return 0;
   }
 }
@@ -203,7 +204,7 @@ async function calculateGroupCurriculumProgress(groupId, projectId) {
     return progress;
 
   } catch (error) {
-    console.error('Error calculating curriculum progress for group:', groupId, error);
+    logFailure(`Error calculating curriculum progress for group ${groupId}:`, error);
     return 0;
   }
 }
@@ -302,7 +303,7 @@ export default createHandler({
 
     res.status(200).json(optimizedGroups);
     } catch (error) {
-      console.error('[fetchGroupsDetails] Error:', error);
+      logFailure('[fetchGroupsDetails] Error:', error, req);
       throw error;
     }
   }

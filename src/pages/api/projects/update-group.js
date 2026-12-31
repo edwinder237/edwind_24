@@ -11,6 +11,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -102,7 +103,7 @@ export default createHandler({
 
     res.status(200).json(result);
     } catch (error) {
-      console.error('Error updating group:', error);
+      logFailure('Error updating group:', error, req);
       throw error;
     }
   }

@@ -12,6 +12,7 @@ import { PROJECT_STATUS } from '../../../constants';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -59,7 +60,7 @@ export default createHandler({
     });
 
     } catch (error) {
-      console.error('Error updating project status:', error);
+      logFailure('Error updating project status:', error, req);
       throw error;
     }
   }

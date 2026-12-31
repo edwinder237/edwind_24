@@ -4,6 +4,7 @@ import { enforceResourceLimit } from "../../../lib/features/subscriptionService"
 import { RESOURCES } from "../../../lib/features/featureAccess";
 import { readParticipantText, withOwnLinks } from "../../../lib/participants/toolAccessScope";
 import { ownContent } from "../../../lib/prisma/tenancy.js";
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
@@ -225,7 +226,7 @@ export default createHandler({
         });
 
       } catch (groupError) {
-        console.error('Error assigning participant to group:', groupError);
+        logFailure('Error assigning participant to group:', groupError, req);
         // Don't fail the entire operation if group assignment fails
         // The participant is still created successfully
       }
@@ -240,7 +241,7 @@ export default createHandler({
     });
 
   } catch (error) {
-    console.error("Error creating participant:", error);
+    logFailure("Error creating participant:", error, req);
 
     // Handle specific Prisma errors
     if (error.code === 'P2002') {
