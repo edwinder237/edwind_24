@@ -1056,6 +1056,25 @@ test('the database is asked for its time at most once a minute, and again after 
   t.mock.timers.tick(61 * SECONDS); // the next test starts anew
 });
 
+test('a slow answer about the time is not trusted: the database is asked again', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 120 * MINUTES });
+  const { onDatabaseClock } = await import('../../src/lib/prisma/databaseClock.js');
+  let asked = 0;
+  // Each answer takes its time before the database reads its clock, and nothing after
+  const taking = (...times) => ({ $queryRaw: async () => { t.mock.timers.tick(times[asked]); asked += 1; return [{ now: new Date(Date.now() + 90 * SECONDS) }]; } });
+  const offBy = async (db) => { asked = 0; const time = await onDatabaseClock(db); return time - Date.now() - 90 * SECONDS; };
+  // The moment that is asked about is the one before the question, so what passed since is taken off
+  const wrongBy = async (...times) => (await offBy(taking(...times))) + times.slice(0, asked).reduce((sum, time) => sum + time, 0);
+  assert.deepEqual([await wrongBy(500), asked], [250, 1]);
+  t.mock.timers.tick(61 * SECONDS);
+  assert.deepEqual([await wrongBy(8 * SECONDS, 20), asked], [10, 2], 'a new connection');
+  assert.deepEqual([await wrongBy(20), asked], [10, 0], 'kept');
+  t.mock.timers.tick(61 * SECONDS);
+  assert.deepEqual([await wrongBy(8 * SECONDS, 3 * SECONDS, 6 * SECONDS), asked], [1.5 * SECONDS, 3], 'the best of three');
+  assert.deepEqual([await wrongBy(20), asked], [10, 1], 'and that is not kept');
+  t.mock.timers.tick(61 * SECONDS); // the next test starts anew
+});
+
 test('the refresh is for who is signed in, whatever a cookie says', async () => {
   const { default: refreshUser } = await import('../../src/pages/api/auth/refresh-user.js');
   await people('member', 'member');
