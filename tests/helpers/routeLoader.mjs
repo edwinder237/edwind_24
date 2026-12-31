@@ -8,7 +8,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const HOISTED_STORE = new URL('../../node_modules/.pnpm/node_modules/', import.meta.url).href;
 const STUB_HANDLER = new URL('./stubCreateHandler.mjs', import.meta.url).href;
 
 export async function resolve(specifier, context, nextResolve) {
@@ -30,9 +29,6 @@ export async function resolve(specifier, context, nextResolve) {
   } catch (error) {
     // The bundler accepts a package's folder (date-fns/locale); Node wants its index file
     if (error?.code === 'ERR_UNSUPPORTED_DIR_IMPORT' && !/^[./]/.test(specifier)) return nextResolve(`${specifier}/index.js`, context);
-    // A few packages reach the app only through pnpm's hoisted store, which the
-    // bundler searches and Node does not; look there before giving up.
-    if (error?.code !== 'ERR_MODULE_NOT_FOUND' || /^[./]/.test(specifier) || specifier.startsWith('node:')) throw error;
-    return nextResolve(specifier, { ...context, parentURL: HOISTED_STORE });
+    throw error;
   }
 }
