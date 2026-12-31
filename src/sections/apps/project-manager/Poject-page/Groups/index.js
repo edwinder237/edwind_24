@@ -516,6 +516,13 @@ const Groups = React.memo(({ index }) => {
     handleClearProgressCache: crudOperations.handleClearProgressCache,
   }), [crudOperations, handleDeleteClick]);
 
+  // The group manager adds or removes one person, by their enrolment in the project
+  const handleGroupMember = useCallback((groupId, action, enrolmentId) => (
+    action === 'remove'
+      ? handleCRUD.handleRemoveParticipantFromGroup(groupId, enrolmentId)
+      : handleCRUD.handleAddParticipantToGroup(groupId, enrolmentId)
+  ), [handleCRUD]);
+
   // Error Display Component
   const ErrorDisplay = useCallback(() => (
     <Box sx={{ p: 4, textAlign: 'center' }}>
@@ -812,7 +819,7 @@ const Groups = React.memo(({ index }) => {
                 ...p.participant // spread rest of participant data
               };
             }).filter(Boolean)} // Filter out null entries
-            onUpdateGroup={handleCRUD.handleAddParticipantToGroup}
+            onUpdateGroup={handleGroupMember}
             error={error}
             onRetry={forceRefresh}
             loading={loading}

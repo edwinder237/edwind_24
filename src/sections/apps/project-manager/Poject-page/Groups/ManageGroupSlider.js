@@ -35,6 +35,7 @@ import {
 
 // project imports
 import MainCard from 'components/MainCard';
+import { enrolmentIdOf, unassignedParticipants } from './groupMembers';
 
 const ManageGroupSlider = ({ 
   open, 
@@ -63,31 +64,13 @@ const ManageGroupSlider = ({
       
       setSelectedGroupData(group);
       
-      // Get participants not in ANY group (to prevent multiple group assignments)
-      const allGroupParticipantIds = groups.reduce((acc, g) => {
-        if (g && g.participants) {
-          const participantIds = g.participants.map(p => p.participantId);
-          return [...acc, ...participantIds];
-        }
-        return acc;
-      }, []);
-      
-      const available = participants.filter(p => !allGroupParticipantIds.includes(p.projectParticipantId));
-      setAvailableParticipants(available);
+      // Only people in no group yet can be added (one group per person)
+      setAvailableParticipants(unassignedParticipants(groups, participants));
     } else {
       setSelectedGroupData(null);
       
       // Even when no group is selected, only show participants not in any group
-      const allGroupParticipantIds = groups.reduce((acc, g) => {
-        if (g && g.participants) {
-          const participantIds = g.participants.map(p => p.participantId);
-          return [...acc, ...participantIds];
-        }
-        return acc;
-      }, []);
-      
-      const unassignedParticipants = participants.filter(p => !allGroupParticipantIds.includes(p.projectParticipantId));
-      setAvailableParticipants(unassignedParticipants || []);
+      setAvailableParticipants(unassignedParticipants(groups, participants));
     }
   }, [selectedGroup, groups, participants]);
 
@@ -375,7 +358,7 @@ const ManageGroupSlider = ({
                                 edge="end"
                                 size="small"
                                 color="error"
-                                onClick={() => handleRemoveParticipant(groupParticipant.participantId)}
+                                onClick={() => handleRemoveParticipant(enrolmentIdOf(groupParticipant))}
                               >
                                 <DeleteOutlined />
                               </IconButton>
