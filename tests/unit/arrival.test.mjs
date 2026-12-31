@@ -1,6 +1,6 @@
 // Run with: node --test tests/unit/arrival.test.mjs
-// A first sign-in with an address that isn't verified: an invited person proves it with a code from an
-// email and comes in; everybody else gets the same words, after the same time, and learns nothing. The
+// A first sign-in that doesn't prove the address: an invited person proves it with a code from an email
+// and comes in; everybody else gets the same words, after the same time, and learns nothing. The
 // sign-in service and the mail service are imitated here; the tests read the code in the email.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,20 +113,22 @@ const settle = async () => { for (let i = 0; i < 400; i += 1) await new Promise(
 
 function browser(caller = '192.0.2.1') {
   const jar = new Map();
+  const fromElsewhere = new Set(); // the cookies that also go along on the way back from another website
   const keep = (lines) => {
     for (const line of [lines ?? []].flat()) {
       const [, name, value] = line.match(/^([^=]+)=([^;]*)/);
+      if (/SameSite=Lax/i.test(line)) fromElsewhere.add(name); else fromElsewhere.delete(name);
       if (/Max-Age=0|Expires=Thu, 01 Jan 1970/i.test(line)) jar.delete(name); else jar.set(name, value);
     }
   };
-  const cookies = () => [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
+  const cookies = (isFromElsewhere = false) => [...jar].filter(([name]) => !isFromElsewhere || fromElsewhere.has(name)).map(([name, value]) => `${name}=${value}`).join('; ');
   /** Comes back from the sign-in service: where to, and whether there is a session */
   const signIn = async (id = 'w-1') => {
     const state = createSignInState();
     const before = service.instead;
     service.sessions.push({ object: 'session', id: 's-now', user_id: id, status: 'active' });
     service.instead = (what, body) => (what === 'POST /user_management/authenticate' ? { user: account(id), authentication_method: service.method, access_token: token, refresh_token: 'r' } : before?.(what, body));
-    const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => keep(value) } });
+    const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}; ${cookies(true)}` } }, res: { setHeader: (_, value) => keep(value) } });
     service.instead = before;
     return [redirect.destination, jar.has('edbahn_session')];
   };
@@ -157,7 +159,7 @@ test('an invited person: a code from the email, one more sign-in, and they are i
   assert.match(mails()[0].text, /^Type this code on the sign-in page\. It works for 10 minutes\.$/m);
   assert.deepEqual([(await one.confirm(t, wrong())).body.reason, account('w-1').email_verified], ['wrong', false]);
   assert.deepEqual((await one.confirm(t, codeFor())).body, { confirmed: true });
-  assert.deepEqual([account('w-1').email_verified, account('w-1').password, one.jar.size], [true, 'typed in', 0], 'proven, the password stays, and nobody is signed in by it');
+  assert.deepEqual([account('w-1').email_verified, account('w-1').password, one.jar.size], [true, 'typed in', 1], 'proven, the password stays, and nobody is signed in by it');
   assert.deepEqual(everything(), before, 'nothing was made or changed here');
 
   assert.deepEqual(await one.signIn(), ['/projects', true]);
@@ -189,11 +191,18 @@ const PEOPLE = [
   ['the invitation was taken back', () => invitation({ state: 'revoked' }), false],
   ['invited with another address', () => invitation({ email: 'pat@two.test' }), false],
 ];
+// With an address that the service calls verified, and only the password of an older account: these are told
+// before the page, as at any sign-in, that they can't come in
+const REFUSED = { 'a record of somebody else\'s account': '/?error=authentication_failed', 'switched off before they came': '/?error=account_inactive', deleted: '/?error=account_inactive', 'invited to an organization that is off': '/?error=account_inactive', 'invited to one that was deleted': '/?error=account_inactive' };
+/** Everybody of PEOPLE, with an address that isn't verified and with one that is */
+const everybody = [false, true].flatMap((isVerified) => PEOPLE.filter(([who]) => !isVerified || !REFUSED[who])
+  .map(([who, prepare, isExpected]) => [`${who}, ${isVerified ? '' : 'not '}verified`, prepare, isExpected || (isVerified && who === 'a record without an organization'), isVerified]));
 test('the page, the words and the time are the same for everybody; only the email tells', async (t) => {
   const seen = new Set();
-  for (const [what, prepare, isExpected] of PEOPLE) {
+  for (const [what, prepare, isExpected, isVerified] of everybody) {
     t.mock.timers.tick(24 * 60 * 60 * 1000);
     begin();
+    account('w-1').email_verified = isVerified;
     await prepare();
     const before = everything();
     const one = browser();
@@ -207,7 +216,7 @@ test('the page, the words and the time are the same for everybody; only the emai
     }
     assert.equal(mails().length, isExpected ? 2 : 0, what);
     assert.deepEqual(everything(), before, `${what}: nothing is made or changed`);
-    assert.equal(account('w-1').email_verified, false, what);
+    assert.equal(account('w-1').email_verified, isVerified, what);
     seen.add(JSON.stringify([said, sizes]));
     assert.deepEqual(records(), Array(isExpected ? 2 : 0).fill([1, true, null]), `${what}: only what goes out counts for everybody together`);
   }
@@ -285,7 +294,7 @@ test('after half an hour, or when the account was changed since: they sign in ag
     ['too late', () => t.mock.timers.tick(ARRIVAL_SECONDS * 1000)],
     ['too late, with a newer code', async (one) => { t.mock.timers.tick(ARRIVAL_SECONDS * 1000 - 60 * 1000); await one.ask(t, true); t.mock.timers.tick(60 * 1000); }],
     ['another address', () => { account('w-1').email = 'pat@two.test'; }],
-    ['verified since', () => { account('w-1').email_verified = true; }],
+    ['in with another browser since', async () => { await person({ email: 'x@two.test', workos_user_id: 'w-1', isActive: true }); service.sessions.push({ object: 'session', id: 's-1', user_id: 'w-1', status: 'active' }); }],
     ['the account is gone', () => { service.accounts = []; }],
     ['the service doesn\'t answer', () => { service.instead = () => refusal(503); }, [503, 'unavailable', 'We can\'t check the code right now. Please try again in a moment.']],
   ]) {
@@ -300,7 +309,15 @@ test('after half an hour, or when the account was changed since: they sign in ag
     for (const { status, body } of [await one.ask(t, true), await one.confirm(t, code)]) assert.deepEqual([status, body.reason, body.error], expected, what);
     assert.equal(mails().length, count, what);
     assert.equal(asked('PUT').length, 0, what);
+    assert.ok(service.sessions.every(({ id, status }) => id !== 's-1' || status === 'active'), `${what}: and nothing of theirs ends`);
   }
+  begin();
+  await invite();
+  const one = browser();
+  await one.signIn();
+  await one.ask(t);
+  account('w-1').email_verified = true;
+  assert.deepEqual([(await one.confirm(t, codeFor())).body, await one.signIn()], [{ confirmed: true }, ['/projects', true]], 'verified since, but not in yet: the code still counts');
 });
 
 test('whoever made the account before them keeps nothing: every session ends, every second factor goes, and a password that wasn\'t typed in now stops working', async (t) => {
@@ -354,6 +371,263 @@ test('whichever step fails, the address stays unverified, and the same code work
     assert.ok(!service.sessions.some((session) => session.status === 'active') && service.factors.length === 0, what);
   }
   service.instead = undefined;
+});
+
+/** An account that is verified at the service since `age` milliseconds, with what somebody else could still have of it */
+function madeBefore({ method = 'GoogleOAuth', age = 60 * 60 * 1000, ...values } = {}) {
+  begin({ method });
+  Object.assign(account('w-1'), { email_verified: true, password: 'chosen by a stranger', created_at: new Date(Date.now() - age).toISOString(), ...values });
+  service.sessions.push({ object: 'session', id: 's-1', user_id: 'w-1', status: 'active' }, { object: 'session', id: 's-other', user_id: 'w-2', status: 'active' });
+  service.factors = [{ object: 'authentication_factor', id: 'f-1', type: 'totp', user_id: 'w-1' }];
+}
+const open = () => service.sessions.filter(({ status }) => status === 'active').map(({ id }) => id);
+const CLEARS = /^PUT |^DELETE |\/w-1\/sessions$|auth_factors|revoke$/;
+const cleared = () => service.asked.map(([what]) => what).filter((what) => CLEARS.test(what));
+
+test('in for the first time with an address that was proven at the service: nothing of the account stays with anybody else', async () => {
+  for (const [what, given] of [
+    ['with Google', {}], ['with single sign-on', { method: 'SSO' }], ['with a link from the service', { method: 'MagicAuth' }],
+    ['made half a minute ago', { age: 30000 }], ['the service doesn\'t say since when', { created_at: undefined }],
+  ]) {
+    for (const isKnown of [true, false]) { // with a record, or only with an invitation at the service
+      madeBefore(given);
+      await (isKnown ? invite() : invitation());
+      const linked = [];
+      service.instead = (request) => { if (CLEARS.test(request)) linked.push(named(SAM)?.workos_user_id ?? null, service.invitations[0].state); };
+      const one = browser();
+      assert.equal((await one.signIn())[1], true, what);
+      assert.match(account('w-1').password, /^Aa1-[\w-]{43}$/, what);
+      assert.deepEqual([open(), service.factors], [['s-other', 's-now'], []], `${what}: only the session of this sign-in stays`);
+      assert.deepEqual([...new Set(linked)], [null, 'pending'], `${what}: before anything lets them in`);
+      assert.deepEqual([named(SAM).workos_user_id, service.invitations[0].state], ['w-1', 'accepted'], what);
+      // The next time nothing is asked or changed
+      service.asked = [];
+      service.instead = undefined;
+      assert.equal((await one.signIn())[1], true, what);
+      assert.deepEqual(cleared(), [], `${what}: only the first time`);
+    }
+  }
+});
+
+test('nothing is asked and nothing changes: for an account that was just made, and for somebody who may not come in', async () => {
+  for (const [what, given, prepare = invite, goesIn = true] of [
+    ['made in this sign-in', { age: 3000 }],
+    ['made in this sign-in, with a password', { age: 9000, method: 'Password' }],
+    ['made from the link in the invitation, a while after that was sent', { age: 9000, method: 'Password', email_verified: false }, async () => { await person(); invitation({ state: 'accepted', accepted_user_id: 'w-1' }); }],
+    ['switched off', {}, () => person({ info: { switchedOffAt: '2030-01-01' } }), false],
+    ['the record of somebody else', {}, async () => { service.accounts.push({ ...account('w-1'), id: 'w-7' }); await person({ workos_user_id: 'w-7', isActive: true }); }, false],
+  ]) {
+    madeBefore(given);
+    await prepare();
+    assert.equal((await browser().signIn())[1], goesIn, what);
+    assert.deepEqual([cleared(), account('w-1').password], [[], 'chosen by a stranger'], what);
+  }
+});
+
+test('whichever step of that fails: they are told to try again, nothing is linked, and the next sign-in does it all', async () => {
+  for (const [what, fails] of [
+    ['the password', (request) => request.startsWith('PUT')],
+    ['the list of sessions', (request) => request.endsWith('/w-1/sessions')],
+    ['the end of a session', (request) => request.endsWith('/sessions/revoke')],
+    ['the list of second factors', (request) => request.endsWith('/w-1/auth_factors')],
+    ['the end of a second factor', (request) => request.startsWith('DELETE /auth/factors/')],
+  ]) {
+    for (const answer of [refusal(500), refusal(400), refusal('down')]) {
+      madeBefore();
+      await invite();
+      const before = everything();
+      const one = browser();
+      service.instead = (request) => (fails(request) ? answer : undefined);
+      assert.deepEqual(await one.signIn(), ['/?error=authentication_failed', false], what);
+      assert.deepEqual([everything(), service.invitations[0].state], [before, 'pending'], what);
+      service.instead = undefined;
+      assert.equal((await one.signIn())[1], true, what);
+      assert.deepEqual([open().includes('s-1'), service.factors, account('w-1').password.length], [false, [], 47], what);
+    }
+  }
+  assert.doesNotMatch(logged().join(), /sam|two\.test|stranger/);
+});
+
+/** Those who can come in with the password of an older account, once the address is proven */
+const WITH_A_PASSWORD = [
+  ['invited, and came without the link', invite],
+  ['invited again, never in', async () => { await person(); invitation({ state: 'revoked' }); invitation(); }],
+  ['invited, with an account they already had', async () => { await person(); invitation({ state: 'accepted', accepted_user_id: 'w-1' }); }],
+  ['invited at the service only', () => invitation(), '/onboarding'],
+  ['a record from before accounts had a number', () => person({ isActive: true, info: { onboardingComplete: true } })],
+  ['a record without an organization', () => person({ isActive: true, sub_organizationId: null }), '/onboarding'],
+  ['another account since', () => person({ isActive: true, workos_user_id: 'w-gone' })],
+];
+test('the password of an older account isn\'t enough the first time: a code, once, and then they are in', async (t) => {
+  for (const [what, prepare, goesTo = '/projects'] of WITH_A_PASSWORD) {
+    for (const [method, keeps] of [['Password', true], ['Passkey', false], [null, false]]) {
+      t.mock.timers.tick(24 * 60 * 60 * 1000);
+      madeBefore({ method });
+      await prepare();
+      const before = everything();
+      const [one, other] = [browser(), browser('198.51.100.1')];
+      assert.deepEqual(await one.signIn(), PAGE, what);
+      assert.deepEqual([everything(), account('w-1').password, service.factors.length, open()], [before, 'chosen by a stranger', 1, ['s-1', 's-other']], `${what}: nothing is linked or taken away, and this session ended`);
+      assert.deepEqual(await one.signIn(), PAGE, `${what}: signing in again isn't enough`);
+      await one.ask(t);
+      assert.deepEqual(await one.signIn(), PAGE, `${what}: nor is it that a code was sent`);
+      await one.ask(t);
+      assert.deepEqual((await one.confirm(t, codeFor())).body, { confirmed: true }, what);
+      assert.deepEqual([everything(), account('w-1').password === 'chosen by a stranger', service.factors, open()], [before, keeps, [], ['s-other']], `${what}: only a password that was typed in stays`);
+      assert.deepEqual(await other.signIn(), PAGE, `${what}: another browser doesn't know that the code was right`);
+      const count = mails().length;
+      assert.deepEqual(await one.signIn(), [goesTo, true], what);
+      assert.equal(named(SAM).workos_user_id, 'w-1', what);
+      service.asked = [];
+      for (const again of [one, other, browser()]) assert.deepEqual(await again.signIn(), [goesTo, true], `${what}: never again`);
+      assert.deepEqual([cleared(), mails().length === 0, one.jar.has('edbahn_arrival'), count], [[], true, false, 2], what);
+    }
+  }
+});
+
+test('a stranger with the password is never first, whenever they come', async (t) => {
+  // The person comes in with Google. At each question that is asked meanwhile the stranger signs in too
+  madeBefore();
+  await invite();
+  await browser().signIn();
+  const steps = service.asked.length;
+  assert.ok(steps > 8, String(steps));
+  for (let at = 1; at <= steps; at += 1) {
+    madeBefore();
+    await invite();
+    const stranger = browser('198.51.100.1');
+    let count = 0;
+    let came;
+    service.instead = async (request) => {
+      if (request.endsWith('/authenticate') || came || (count += 1) < at) return;
+      came = [];
+      service.method = 'Password';
+      const { instead } = service;
+      came = [await stranger.signIn(), named(SAM).workos_user_id ?? null];
+      service.instead = instead;
+      service.method = 'GoogleOAuth';
+    };
+    const [, isIn] = await browser().signIn();
+    if (!came) continue; // no more questions than this
+    const [answer, linked] = came;
+    assert.deepEqual(answer, linked ? ['/projects', true] : PAGE, `at question ${at}`);
+    assert.equal(isIn, true, `at question ${at}`);
+    if (linked) assert.match(account('w-1').password, /^Aa1-/, 'by then the password they had no longer works');
+  }
+  t.mock.timers.tick(1);
+});
+
+test('that the code was right is only good for this account, with this address, for half an hour, and until they are in', async (t) => {
+  const proven = async () => {
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    madeBefore({ method: 'Password' });
+    await invite();
+    const one = browser();
+    await one.signIn();
+    await one.ask(t);
+    await one.confirm(t, codeFor());
+    return one;
+  };
+  const again = [403, 'again'];
+  let one = await proven();
+  const value = one.jar.get('edbahn_arrival');
+  const pass = readArrival({ headers: { cookie: `edbahn_arrival=${value}` } });
+  assert.deepEqual(Object.keys(pass).sort(), ['address', 'ends', 'isProven', 'use', 'userId']);
+  assert.doesNotMatch(JSON.stringify(pass), /sam|two\.test/);
+  for (const { status, body } of [await one.ask(t), await one.confirm(t, codeFor())]) assert.deepEqual([status, body.reason], again, 'no second code with it');
+  assert.deepEqual(await one.signIn(), ['/projects', true]);
+  // Kept by somebody, and used again
+  one.jar.set('edbahn_arrival', value);
+  service.asked = [];
+  for (const { status, body } of [await one.ask(t), await one.confirm(t, '123456')]) assert.deepEqual([status, body.reason], again);
+  assert.deepEqual(cleared(), []);
+
+  one = await proven();
+  service.accounts.push({ ...account('w-1'), id: 'w-7' });
+  assert.deepEqual(await one.signIn('w-7'), PAGE, 'another account with the same address');
+  one = await proven();
+  account('w-1').email = 'pat@two.test';
+  await person({ email: 'pat@two.test' });
+  assert.deepEqual(await one.signIn(), PAGE, 'the same account with another address');
+  one = await proven();
+  t.mock.timers.tick(ARRIVAL_SECONDS * 1000);
+  assert.deepEqual(await one.signIn(), PAGE, 'later');
+  one = await proven();
+  named(SAM).info = { switchedOffAt: '2030-01-01' };
+  assert.deepEqual(await one.signIn(), ['/?error=account_inactive', false], 'switched off since');
+});
+
+test('a code right after an accepted invitation: the log says how old the account is, and nothing of whom', async () => {
+  const minutes = (count) => new Date(Date.now() - count * 60 * 1000).toISOString();
+  for (const [what, values, isNoted] of [
+    ['just accepted', { accepted_at: minutes(1) }, true], ['long ago', { accepted_at: minutes(16) }, false],
+    ['by another account', { accepted_at: minutes(1), accepted_user_id: 'w-2' }, false], ['not accepted', { state: 'pending', accepted_user_id: null }, false],
+  ]) {
+    madeBefore({ method: 'Password', age: 14000 });
+    await person();
+    invitation({ state: 'accepted', accepted_user_id: 'w-1', ...values });
+    for (const name of LOGS) console[name].mock.resetCalls();
+    assert.deepEqual(await browser().signIn(), PAGE, what);
+    assert.deepEqual(logged(), [...(isNoted ? ['[sign-in] A code is asked for right after an invitation was accepted. The account is 14 seconds old.'] : []), '[sign-in] No session: the address is not proven yet.'], what);
+  }
+  madeBefore({ method: 'Password' });
+  await invite();
+  service.instead = (request) => (request.endsWith('/invitations') ? refusal(500) : undefined);
+  assert.deepEqual(await browser().signIn(), PAGE, 'the page comes whatever the service says about that');
+});
+
+test('with a verified address and only a password, somebody who may not come in gets the same answer as with Google', async () => {
+  for (const [what, prepare] of PEOPLE.filter(([who]) => REFUSED[who])) {
+    for (const method of ['Password', 'GoogleOAuth']) {
+      madeBefore({ method });
+      await prepare();
+      const before = everything();
+      assert.deepEqual(await browser().signIn(), [REFUSED[what], false], `${what}, ${method}`);
+      assert.deepEqual([everything(), cleared()], [before, []], `${what}, ${method}`);
+    }
+  }
+});
+
+test('somebody of the sign-in service who looks in as a person: only when that person is linked already', async () => {
+  for (const [what, given, prepare] of [
+    ['invited', {}, invite], ['invited, just made', { age: 0 }, invite], ['not verified', { email_verified: false }, invite], ['nobody knows them', {}, () => {}],
+  ]) {
+    madeBefore({ method: 'Impersonation', ...given });
+    await prepare();
+    const before = [everything(), structuredClone([service.accounts, service.invitations, service.memberships, service.factors])];
+    const one = browser();
+    assert.deepEqual([await one.signIn(), one.jar.size], [['/?error=authentication_failed', false], 0], what);
+    assert.deepEqual([everything(), [service.accounts, service.invitations, service.memberships, service.factors]], before, what);
+    assert.deepEqual(cleared(), [], `${what}: nothing is asked for or taken away`);
+  }
+  madeBefore();
+  await invite();
+  await browser().signIn();
+  service.method = 'Impersonation';
+  assert.deepEqual(await browser().signIn(), ['/projects', true], 'linked');
+});
+
+test('each question of the clean-up has a time limit, and all of it together too; the log says what it was', async (t) => {
+  const limits = [];
+  t.mock.method(AbortSignal, 'timeout', (ms) => { const one = new AbortController(); limits.push([ms, one]); return one.signal; });
+  const { fetch } = globalThis;
+  t.mock.method(globalThis, 'fetch', (url, options) => Promise.race([fetch(url, options), new Promise((_, reject) => { options?.signal?.addEventListener('abort', () => reject(options.signal.reason)); })]));
+  for (const runsOut of [5000, 8000]) {
+    limits.length = 0;
+    for (const name of LOGS) console[name].mock.resetCalls();
+    madeBefore();
+    await invite();
+    const before = everything();
+    // The service answers the first question of the clean-up and then no more
+    service.instead = (request) => (request.endsWith('/w-1/sessions') ? new Promise(() => {}) : undefined);
+    const going = browser().signIn();
+    await settle();
+    const [whole, ...more] = limits.filter(([ms]) => ms === 8000);
+    assert.deepEqual([more.length, limits.at(-1)[0], limits.indexOf(whole) < limits.length - 2], [0, 5000, true], String(limits.map(([ms]) => ms)));
+    limits.findLast(([ms]) => ms === runsOut)[1].abort(new DOMException('', 'TimeoutError'));
+    assert.deepEqual([await going, everything()], [['/?error=authentication_failed', false], before], String(runsOut));
+    assert.deepEqual(logged().filter((line) => /could not|error/i.test(line)).map((line) => line.replace(/:[^:]*$/, '')), ['[sign-in] No session: what was on the account before could not be taken away'], String(runsOut));
+  }
 });
 
 test('the service was told that the address is verified, but doesn\'t say so: not confirmed', async (t) => {
@@ -464,7 +738,10 @@ test('the cookie is no session, signs nobody up, and tells nothing', async (t) =
   const value = one.jar.get('edbahn_arrival');
   const pass = readArrival({ headers: { cookie: `edbahn_arrival=${value}` } });
   assert.deepEqual(Object.keys(pass).sort(), ['address', 'emailId', 'ends', 'isByPassword', 'seal', 'until', 'use', 'userId']);
-  assert.doesNotMatch(JSON.stringify(pass), new RegExp(`sam|two\\.test|${codeFor()}`));
+  // Not in the fingerprint itself: that is random text, which can hold any three letters by chance
+  const { seal, ...rest } = pass;
+  assert.doesNotMatch(JSON.stringify(rest), new RegExp(`sam|two\\.test|${codeFor()}`));
+  assert.match(seal, /^[\w-]{43}$/, 'neither the code nor the address');
   // The other way round too: the cookie of a sign-up is none for this
   const { readSignupPass, signupPassCookie } = await import('../../src/lib/signup/signupPass.js');
   assert.equal(readSignupPass({ headers: { cookie: `edbahn_signup=${value}` } }, SAM), null);
@@ -477,7 +754,8 @@ test('the cookie is no session, signs nobody up, and tells nothing', async (t) =
 
 // Coming in without the link in the invitation, with an address the service calls verified by itself
 test('a first sign-in accepts the open invitations of organizations here that are on, and no others', async () => {
-  account('w-1').email_verified = true;
+  Object.assign(account('w-1'), { email_verified: true });
+  service.method = 'GoogleOAuth';
   await person();
   store.tables.organizations.push({ id: 'off-org', title: 'Off', workos_org_id: 'off-workos-org', status: 'inactive' });
   const theirs = [invitation(), invitation({ organization_id: 'off-workos-org' }), invitation({ organization_id: 'their-own' }), invitation({ email: 'pat@two.test' }), invitation({ state: 'expired', organization_id: 'foreign-workos-org' })];
@@ -492,7 +770,8 @@ test('a first sign-in accepts the open invitations of organizations here that ar
 });
 
 test('an invitation that can\'t be accepted: not in yet, and the next sign-in tries again', async () => {
-  account('w-1').email_verified = true;
+  Object.assign(account('w-1'), { email_verified: true });
+  service.method = 'GoogleOAuth';
   await invite();
   for (const what of ['GET /user_management/invitations', 'POST /user_management/invitations/i-1/accept']) {
     service.instead = (request) => (request === what ? refusal(500) : undefined);

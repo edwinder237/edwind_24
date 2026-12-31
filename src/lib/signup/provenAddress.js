@@ -1,23 +1,32 @@
 /**
  * Telling the sign-in service that an address was proven with a code of ours. Whatever its own
  * settings for verifying addresses are, it then has an account and says that its address is verified.
+ * And seeing to it that an account belongs to the person with the address alone, before they come in.
  */
 import { randomBytes } from 'node:crypto';
 import { WorkOS } from '@workos-inc/node';
 import { isSameAddress, toAddress } from '../users/addresses.js';
 import { reasonOf } from '../users/newUsers.js';
 
+/** For one question, and for all that is taken away together, in milliseconds. A request can count on 15 seconds */
 const TIME_LIMIT = 5000;
+const CLEAN_UP_LIMIT = 8000;
+/** From making an account to the way back here takes the service a moment, in milliseconds */
+const JUST_MADE = 10000;
+/** The ways to sign in that say themselves whose address it is. Not a password, and not what we don't know */
+const PROVES_ADDRESS = /OAuth$|^SSO$|^MagicAuth$/;
 let service;
 
 /** A password that nobody knows */
 const unknownPassword = () => `Aa1-${randomBytes(32).toString('base64url')}`;
 
+const withLimits = (...whole) => new WorkOS(process.env.WORKOS_API_KEY, {
+  fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.any([AbortSignal.timeout(TIME_LIMIT), ...whole]) }),
+});
+
 /** The sign-in service, with a time limit: its package has none of its own */
 export function signInService() {
-  service ??= new WorkOS(process.env.WORKOS_API_KEY, {
-    fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(TIME_LIMIT) }),
-  });
+  service ??= withLimits();
   return service;
 }
 
@@ -40,8 +49,8 @@ async function find(workos, email) {
 }
 
 /** What the service answers is what counts, not what it was told */
-async function verified(workos, account, email, more = {}) {
-  const user = isProven(account, email) ? account : await workos.userManagement.updateUser({ userId: account.id, emailVerified: true, ...more });
+async function verified(workos, account, email) {
+  const user = isProven(account, email) ? account : await workos.userManagement.updateUser({ userId: account.id, emailVerified: true });
   if (isProven(user, email)) return { account: user };
   console.error('The sign-in service was told that an address is verified, but does not say so');
   return { refused: 'unavailable' };
@@ -52,30 +61,6 @@ async function verified(workos, account, email, more = {}) {
  * @returns {Promise<{ account: Object|null }|{ refused: 'unavailable' }>}
  */
 export const accountFor = (workos, email) => ask(async () => ({ account: await find(workos, email) }));
-
-/**
- * Makes the address of a sign-up a verified one: of the account that is there, or of a new one, which
- * has no password yet. If the account that is there was never verified, somebody else may have made it:
- * its password is replaced by one that nobody knows, until the last step sets their own.
- * @returns {Promise<{ account: Object }|{ refused: 'unavailable' }>}
- */
-export const proveAccount = (workos, email, known) => ask(async () => {
-  const account = known ?? await workos.userManagement.createUser({ email: toAddress(email), emailVerified: true }).catch(async (error) => {
-    const made = await find(workos, email); // by another request, just now
-    if (made) return made;
-    throw error;
-  });
-  return verified(workos, account, email, { password: unknownPassword() });
-});
-
-/**
- * The same for somebody who is signed in, only when it is the address of their own account.
- * @returns {Promise<{ account: Object }|{ refused: 'account'|'unavailable' }>}
- */
-export const proveOwnAccount = (workos, userId, email) => ask(async () => {
-  const account = await workos.userManagement.getUser(userId);
-  return isSameAddress(account.email, email) ? verified(workos, account, email) : { refused: 'account' };
-});
 
 /** All of one kind that the service has for an account. Its package has no call that lists the sessions */
 async function listOf(workos, userId, kind) {
@@ -89,8 +74,8 @@ async function listOf(workos, userId, kind) {
   return found;
 }
 
-async function endSessions(workos, userId) {
-  const open = (await listOf(workos, userId, 'sessions')).filter(({ status }) => status === 'active');
+async function endSessions(workos, userId, ownId) {
+  const open = (await listOf(workos, userId, 'sessions')).filter(({ id, status }) => status === 'active' && id !== ownId);
   await Promise.all(open.map(({ id }) => workos.userManagement.revokeSession({ sessionId: id })));
 }
 
@@ -101,17 +86,81 @@ async function removeFactors(workos, userId) {
 }
 
 /**
- * The same for somebody who came to their first sign-in here. Anybody can have made that account before
- * them, so what they could still have is taken away first: a password, unless it was just typed in, every
- * session, and then the second factors, which nobody can add any more without a session. Those would let
- * a stranger in, or keep the person out. When one of these steps fails the address stays unverified, and
- * it can be tried again.
+ * Anybody can have made an account before the person whose address it has. What they could still have is
+ * taken away: the password, every session, and then the second factors, which nobody can add any more
+ * without a session. Those would let a stranger in, or keep the person out. Throws at the first step
+ * that fails, or when all of it takes too long, so call it before anything that lets the person in; it
+ * can be done again.
+ * @param {{ keepsPassword?: boolean, sessionId?: string }} [own] - What the person just used themselves
+ */
+async function takeAway(userId, { keepsPassword = false, sessionId } = {}) {
+  const workos = withLimits(AbortSignal.timeout(CLEAN_UP_LIMIT));
+  if (!keepsPassword) await workos.userManagement.updateUser({ userId, password: unknownPassword() });
+  await endSessions(workos, userId, sessionId);
+  await removeFactors(workos, userId);
+}
+
+/**
+ * Makes the address of a sign-up a verified one: of the account that is there, or of a new one, which
+ * has no password yet. Somebody else may have made the one that is there: nothing of it stays, and the
+ * last step of the sign-up sets their own password.
+ * @returns {Promise<{ account: Object }|{ refused: 'unavailable' }>}
+ */
+export const proveAccount = (workos, email, known) => ask(async () => {
+  const account = known ?? await workos.userManagement.createUser({ email: toAddress(email), emailVerified: true }).catch(async (error) => {
+    const made = await find(workos, email); // by another request, just now
+    if (made) return made;
+    throw error;
+  });
+  if (known || !isProven(account, email)) await takeAway(account.id);
+  return verified(workos, account, email);
+});
+
+/**
+ * The same for somebody who is signed in, only when it is the address of their own account.
+ * @returns {Promise<{ account: Object }|{ refused: 'account'|'unavailable' }>}
+ */
+export const proveOwnAccount = (workos, userId, email) => ask(async () => {
+  const account = await workos.userManagement.getUser(userId);
+  return isSameAddress(account.email, email) ? verified(workos, account, email) : { refused: 'account' };
+});
+
+/**
+ * The same for somebody who came to their first sign-in here. They keep a password that they just typed
+ * in. When a step fails the address stays unverified, and it can be tried again.
  * @param {Object} pass - As read from the cookie (arrivalPass.js)
  * @returns {Promise<{ account: Object }|{ refused: 'unavailable' }>}
  */
 export const proveArrival = (workos, { userId, isByPassword }, account) => ask(async () => {
-  if (!isByPassword) await workos.userManagement.updateUser({ userId, password: unknownPassword() });
-  await endSessions(workos, userId);
-  await removeFactors(workos, userId);
+  await takeAway(userId, { keepsPassword: isByPassword });
   return verified(workos, account, account.email);
 });
+
+/** Whether an account was made in this very sign-in: then nobody else can have anything of it */
+const isJustMade = (user) => Date.now() - Date.parse(user.createdAt) < JUST_MADE;
+
+/**
+ * Whether somebody who comes in for the first time first needs a code (arrival.js), although the service
+ * calls their address verified. A password may be the one of whoever made the account; until it is taken
+ * away, below, that one could come in before the person with the address does.
+ * @param {Object} user - As the sign-in service describes the person
+ * @param {string} [method] - How they signed in
+ */
+export const needsCode = (user, method) => !PROVES_ADDRESS.test(method) && !isJustMade(user);
+
+/**
+ * Before an account is linked to a record here for the first time. When its address was proven at the
+ * sign-in service, and not with a code of ours, what somebody else could have had is still there.
+ * @param {string|null} sessionId - Of the sign-in that just happened
+ * @returns {Promise<boolean>} Whether it is theirs alone now. If not the account may not be linked, and the
+ *   next sign-in tries again
+ */
+export async function clearBeforeLinking(user, sessionId) {
+  try {
+    if (!isJustMade(user)) await takeAway(user.id, { sessionId });
+    return true;
+  } catch (error) {
+    console.error('[sign-in] No session: what was on the account before could not be taken away:', reasonOf(error));
+    return false;
+  }
+}

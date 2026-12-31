@@ -36,6 +36,7 @@ const answers = {
   'POST /organizations': ({ name }) => ({ object: 'organization', id: 'new-workos-org', name, domains: [] }),
   'POST /user_management/organization_memberships': (body) => { service.memberships.push({ object: 'organization_membership', id: 'm-9', ...body, status: 'active', role: { slug: 'admin' } }); return service.memberships.at(-1); },
   'GET /user_management/organization_memberships': () => list(service.memberships),
+  'POST /user_management/sessions/revoke': ({ session_id: id }) => { service.sessions.find((one) => one.id === id).status = 'ended'; return {}; },
   'POST /user_management/invitations': ({ email }) => ({ object: 'invitation', id: 'i-1', email, state: 'pending', expires_at: '2030-01-01T00:00:00Z' }),
 };
 globalThis.fetch = async (request, options = {}) => {
@@ -45,9 +46,11 @@ globalThis.fetch = async (request, options = {}) => {
   const method = options.method ?? 'GET';
   const what = `${method} ${pathname}`;
   service.asked.push([what, body]);
-  const id = pathname.match(/^\/user_management\/users\/(.+)$/)?.[1];
+  const [, id, more] = pathname.match(/^\/user_management\/users\/([^/]+)(?:\/(sessions|auth_factors))?$/) ?? [];
   const account = id && service.accounts.find((one) => one.id === id);
   let given = service.instead?.(what, body) ?? answers[what]?.(body, searchParams);
+  if (!given && more) given = list(structuredClone((more === 'sessions' ? service.sessions : service.factors).filter(({ user_id: whose }) => whose === id)));
+  if (what.startsWith('DELETE /auth/factors/') && !given) { service.factors = service.factors.filter((one) => !pathname.endsWith(`/${one.id}`)); return new Response(null, { status: 204 }); }
   if (!given && id) given = account ? (method === 'PUT' ? Object.assign(account, body) : account) : refusal(404, 'entity_not_found');
   const { http = 200, ...answer } = given ?? list([]);
   if (http === 'down') throw new Error('Their words about sam@two.test');
@@ -73,7 +76,7 @@ let clock = Date.now(); // each test starts hours after the last one, when nobod
 test.beforeEach((t) => {
   t.mock.timers.enable({ apis: ['Date'], now: clock += 3 * 60 * 60 * 1000 });
   store = createSchemaDb(twoOrganizations());
-  service = { accounts: [], memberships: [], asked: [] };
+  service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
   payment = async ({ line_items: [{ price }] }) => ({ url: `https://pay.test/${price}` });
   globalThis.pauseSignups?.(false);
   for (const name of LOGS) t.mock.method(console, name, () => {});
@@ -308,18 +311,66 @@ test('the sign-in service can not confirm the address: the same code works again
   assert.equal((await one.complete()).status, 200);
 });
 
-test('an account that is there already: verified by the code, and a password from before stops working', async () => {
-  newAccount({ email: SAM, password: 'chosen by a stranger' });
-  const one = await proven();
-  const { password, email_verified: isVerified } = accountOf(SAM);
-  assert.deepEqual([isVerified, service.accounts.length], [true, 1]);
-  assert.ok(password !== 'chosen by a stranger' && password.length > 40, 'right away: the last step may never come');
-  assert.equal((await one.complete()).status, 200);
-  assert.equal(accountOf(SAM).password, SIGN_UP.password);
+/** What somebody can have who made the account before: a password, an open session and a second factor */
+const madeBefore = (values) => {
+  const { id } = newAccount({ email: SAM, password: 'chosen by a stranger', ...values });
+  service.sessions.push({ object: 'session', id: `s-${id}`, user_id: id, status: 'active' });
+  service.factors.push({ object: 'authentication_factor', id: `f-${id}`, type: 'totp', user_id: id });
+  return id;
+};
+const isOpen = (id) => [service.sessions.some((one) => one.user_id === id && one.status === 'active'), service.factors.some((one) => one.user_id === id)];
 
-  newAccount({ email: 'verified@two.test', email_verified: true, password: 'their own' });
-  await proven('verified@two.test');
-  assert.equal(accountOf('verified@two.test').password, 'their own', 'one that was proven before keeps it until the last step');
+test('an account that is there already: verified by the code, and nothing from before works any more', async () => {
+  const other = madeBefore({ email: 'other@two.test' });
+  for (const [email, isVerified] of [[SAM, false], ['verified@two.test', true]]) {
+    const count = service.accounts.length;
+    const id = madeBefore({ email, email_verified: isVerified });
+    const one = await proven(email);
+    const { password } = accountOf(email);
+    assert.deepEqual([accountOf(email).email_verified, service.accounts.length], [true, count + 1], email);
+    assert.match(password, /^Aa1-[\w-]{43}$/, 'right away: the last step may never come');
+    assert.deepEqual(isOpen(id), [false, false], email);
+    if (email === SAM) assert.equal((await one.complete()).status, 200);
+  }
+  assert.equal(accountOf(SAM).password, SIGN_UP.password);
+  assert.deepEqual([accountOf('other@two.test').password, isOpen(other)], ['chosen by a stranger', [true, true]], 'nobody else\'s');
+});
+
+test('whichever step fails, an account that was there isn\'t verified, and the same code works a moment later', async () => {
+  for (const [what, fails] of [
+    ['the password', (request, body) => request.startsWith('PUT') && body.password],
+    ['the sessions', (request) => request.endsWith('/sessions')],
+    ['the end of a session', (request) => request.endsWith('/sessions/revoke')],
+    ['the second factors', (request) => request.endsWith('/auth_factors')],
+    ['the end of a second factor', (request) => request.startsWith('DELETE /auth/factors/')],
+    ['the address', (request, body) => request.startsWith('PUT') && body.email_verified],
+  ]) {
+    anHourLater();
+    Object.assign(service, { accounts: [], sessions: [], factors: [] });
+    const id = madeBefore();
+    const one = browser();
+    await one.code();
+    service.instead = (request, body) => (fails(request, body) ? refusal(500, 'x') : undefined);
+    const { status, body } = await one.confirm(codeFor());
+    assert.deepEqual([status, body.reason, accountOf(SAM).email_verified], [503, 'unavailable', false], what);
+    service.instead = undefined;
+    assert.deepEqual((await one.confirm(codeFor())).body, { confirmed: true }, what);
+    assert.deepEqual([accountOf(SAM).email_verified, isOpen(id)], [true, [false, false]], what);
+  }
+});
+
+test('a stranger makes the account in the moment before we do: nothing of theirs stays either', async () => {
+  const one = browser();
+  await one.code();
+  let id;
+  service.instead = (what) => { if (what === 'POST /user_management/users' && !id) { id = madeBefore(); return refusal(422, 'user_creation_error'); } return undefined; };
+  assert.equal((await one.confirm(codeFor())).status, 200);
+  assert.deepEqual([accountOf(SAM).email_verified, accountOf(SAM).password === 'chosen by a stranger', isOpen(id)], [true, false, [false, false]]);
+});
+
+test('a new account has nothing yet: nothing more is asked about it', async () => {
+  await proven();
+  assert.deepEqual(service.asked.map(([what]) => what).filter((what) => /PUT|session|factor/.test(what)), []);
 });
 
 test('sending a code says the same to everybody; only the email tells who has an account', async () => {
@@ -454,7 +505,7 @@ test('a database error in any step: a plain answer, and only its code in the log
     ['user', 'findMany', 'confirm'], ['user', 'findMany', 'complete'], ['organizations', 'create', 'complete'], ['sub_organizations', 'create', 'complete'], ['subscriptions', 'create', 'complete'], ['organization_memberships', 'upsert', 'complete'],
   ]) {
     store = createSchemaDb(twoOrganizations());
-    service = { accounts: [], memberships: [], asked: [] };
+    service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
     const one = browser();
     await one.code();
     if (path === 'complete') await one.confirm(codeFor());
@@ -525,7 +576,7 @@ test('whichever step of the sign-up fails: the same browser sends it again and i
     ['the membership here', broken('organization_memberships', 'upsert'), 500],
   ]) {
     store = createSchemaDb(twoOrganizations());
-    service = { accounts: [], memberships: [], asked: [] };
+    service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
     const one = await proven();
     const repair = fail();
     const { status, body } = await one.complete();
@@ -578,7 +629,7 @@ test('no step starts after eight and a half seconds, so that there is an answer 
     ['an onboarding', async () => { await person({ workos_user_id: 'w-1', isActive: true }); newAccount({ email: SAM, email_verified: true }); return browser('w-1'); }, (one) => one.post('onboarding/complete', { organizationName: 'New', selectedPlan: 'essential' })],
   ]) {
     store = createSchemaDb(twoOrganizations());
-    service = { accounts: [], memberships: [], asked: [] };
+    service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
     const one = await prepare();
     service.instead = (request) => void (request === 'POST /organizations' && t.mock.timers.tick(8501));
     assert.equal((await send(one)).status, 503, what);
@@ -592,7 +643,7 @@ test('no step starts after eight and a half seconds, so that there is an answer 
 test('only the two plans that somebody can choose by themselves', async () => {
   for (const [given, expected] of [['enterprise', 'essential'], [{ not: 'a plan' }, 'essential'], [undefined, 'essential'], ['professional', 'professional']]) {
     store = createSchemaDb(twoOrganizations());
-    service = { accounts: [], memberships: [], asked: [] };
+    service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
     const { status, body } = await (await proven()).complete({ selectedPlan: given });
     assert.deepEqual([status, body.selectedPlan, store.tables.subscriptions.find((row) => row.organizationId === body.organization.id)?.planId], [200, expected, expected], inspect(given));
   }
@@ -607,7 +658,7 @@ test('an invitation that comes in while the sign-up is running: a plain answer, 
     ['at the same moment', () => { const { create } = store.db.user; store.db.user.create = async (args) => { store.db.user.create = create; await invited(); return create(args); }; }],
   ]) {
     store = createSchemaDb(twoOrganizations());
-    service = { accounts: [], memberships: [], asked: [] };
+    service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
     const one = await proven();
     when();
     const { status, body } = await one.complete();
@@ -660,7 +711,9 @@ test('no code, address, password or text of the service in a log, an answer or a
   seen.push(...LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments.map((part) => (part instanceof Error ? part.stack : String(part))).join(' '))));
   const all = seen.join('\n');
   assert.ok(seen.length > 12);
-  for (const secret of [code, SAM, 'sam%40', SIGN_UP.password, 'Their words']) assert.ok(!all.includes(secret), `${secret} in: ${seen.find((text) => text.includes(secret))}`);
+  for (const secret of [SAM, 'sam%40', SIGN_UP.password, 'Their words']) assert.ok(!all.includes(secret), `${secret} in: ${seen.find((text) => text.includes(secret))}`);
+  // Standing by itself: an encrypted cookie can hold any six digits by chance
+  assert.doesNotMatch(all, new RegExp(`(?<![\\w-])${code}(?![\\w-])`));
   for (const file of ['pages/api/onboarding/complete.js', 'pages/api/signup/complete.js', 'lib/onboarding/onboardingFlow.js', 'lib/onboarding/onboardingAnswer.js', 'lib/onboarding/onboardingFinish.js', 'lib/signup/provenAddress.js']) {
     const logs = readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8').match(/console\.\w+\(.*/g);
     assert.deepEqual(logs.filter((log) => /['`], /.test(log) && !/, reasonOf\(\w+\)\)/.test(log)), [], `${file}: a status or a code`);
@@ -672,7 +725,10 @@ test('no code, address, password or text of the service in a log, an answer or a
   ]) {
     const pass = readSignupPass({ headers: { cookie: line.split(';')[0] } }, SAM);
     assert.deepEqual(Object.keys(pass).sort(), fields);
-    assert.doesNotMatch(JSON.stringify(pass), /sam|two|012345/i);
+    // Not in the fingerprint itself: that is random text, which can hold any three letters by chance
+    const { seal, ...rest } = pass;
+    assert.doesNotMatch(JSON.stringify(rest), /sam|two|012345/i);
+    if (fields.includes('seal')) assert.match(seal, /^[\w-]{43}$/, 'neither the code nor the address');
     for (const part of ['HttpOnly', 'SameSite=Strict', 'Path=/', `Max-Age=${seconds}`]) assert.ok(line.includes(part), part);
   }
 });

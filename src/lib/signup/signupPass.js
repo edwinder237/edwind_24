@@ -16,12 +16,13 @@ export const SIGNUP_PASS_SECONDS = 30 * 60;
 
 /**
  * An encrypted cookie for one use, which is written in it too: that tells it apart from the others that
- * are encrypted with the same key.
+ * are encrypted with the same key. With 'lax' the browser also sends it on the way back from the sign-in
+ * service, and still not with what another website asks here.
  */
-export function passCookie(use) {
+export function passCookie(use, sameSite = 'strict') {
   const name = () => `${process.env.NODE_ENV === 'production' ? '__Host-' : ''}edbahn_${use}`;
   const cookie = (value, maxAge) => serialize(name(), value, {
-    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/', maxAge,
+    httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite, path: '/', maxAge,
   });
   return {
     write: (pass, seconds) => cookie(encrypt({ use, ...pass }), seconds),

@@ -1,14 +1,15 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { appendSetCookie } from '../../../lib/auth/sessionIdentity.js';
 import { arrivalOf } from '../../../lib/signup/arrival.js';
-import { clearArrival, hasCode } from '../../../lib/signup/arrivalPass.js';
+import { arrivalProvenCookie, hasCode } from '../../../lib/signup/arrivalPass.js';
 import { checkCode, refuseCode, signupStep } from '../../../lib/signup/codeStep.js';
 import { proveArrival, signInService } from '../../../lib/signup/provenAddress.js';
 import { SIGN_IN } from '../../../lib/signup/signupLimits.js';
 
 /**
  * Checks the code of a first sign-in. With the right one the sign-in service says that the address is
- * verified, and they sign in once more. Nothing is made here, and nobody is signed in by it.
+ * verified, and they sign in once more. Nothing is made here, and nobody is signed in by it: this
+ * browser only remembers for that sign-in that the code was right.
  */
 export default createHandler({
   scope: 'public',
@@ -22,7 +23,7 @@ export default createHandler({
     const proven = await proveArrival(signInService(), pass, account);
     if (proven.refused) return refuseCode(res, proven);
 
-    appendSetCookie(res, [clearArrival()]);
+    appendSetCookie(res, [arrivalProvenCookie(pass)]);
     return res.status(200).json({ confirmed: true });
   })
 });
