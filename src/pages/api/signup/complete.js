@@ -7,26 +7,22 @@ import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/st
 import { appendSetCookie, buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
 import { createUser, hasRecord, invitationService, inviteTeam, reasonOf } from '../../../lib/users/newUsers.js';
 import { isPausedFor, signupStep } from '../../../lib/signup/codeStep.js';
-import { endSession, isProven, signInService } from '../../../lib/signup/emailCode.js';
+import { isProven, signInService } from '../../../lib/signup/provenAddress.js';
 import { answerPaused } from '../../../lib/signup/signupPause.js';
-import { clearSignupPass, heldSignupPass, readSignupPass } from '../../../lib/signup/signupPass.js';
+import { clearSignupPass, readSignupPass } from '../../../lib/signup/signupPass.js';
 
 /**
  * The last step of a sign-up: sets the password and creates the record and the organisation. Only for
  * an address that was proven with a code (signup/code, signup/confirm). When a step fails the pass
  * stays, so the person can try again without a new code.
  */
-const NOT_CONFIRMED = [403, { code: 'EMAIL_NOT_CONFIRMED', error: 'Please confirm your email address first.' }];
-const HAS_ACCOUNT = [409, { error: 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.' }];
+const notConfirmed = (res) => res.status(403).json({ code: 'EMAIL_NOT_CONFIRMED', error: 'Please confirm your email address first.' });
+const hasAccount = (res) => res.status(409).json({ error: 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.' });
 
-/** The sign-up can't go on with the pass of this browser: that ends, and the session in it */
-async function refuse(req, res, [status, answer]) {
-  const held = heldSignupPass(req);
-  if (held?.userId) {
-    await endSession(signInService(), held.sessionId);
-    appendSetCookie(res, [clearSignupPass()]);
-  }
-  return res.status(status).json(answer);
+/** The sign-up can't go on with the pass of this browser, so that ends */
+function refuse(res, answer) {
+  appendSetCookie(res, [clearSignupPass()]);
+  return answer(res);
 }
 
 export default createHandler({
@@ -74,7 +70,7 @@ export default createHandler({
     }
 
     const pass = readSignupPass(req, email);
-    if (!pass?.userId) return refuse(req, res, NOT_CONFIRMED);
+    if (!pass?.userId) return notConfirmed(res);
 
     const workosInstance = signInService();
 
@@ -84,12 +80,12 @@ export default createHandler({
       workosUser = await workosInstance.userManagement.getUser(pass.userId);
     } catch (workosError) {
       console.error('WorkOS getUser error:', reasonOf(workosError));
-      if (workosError?.status === 404) return refuse(req, res, NOT_CONFIRMED);
+      if (workosError?.status === 404) return refuse(res, notConfirmed);
       return res.status(503).json({ error: 'We can\'t finish your sign-up right now. Please try again in a moment.' });
     }
-    if (!isProven(workosUser, email)) return refuse(req, res, NOT_CONFIRMED);
+    if (!isProven(workosUser, email)) return refuse(res, notConfirmed);
     // Before anything changes: nobody may have a record, or have had one, for the account or the address
-    if (await hasRecord(prisma, workosUser)) return refuse(req, res, HAS_ACCOUNT);
+    if (await hasRecord(prisma, workosUser)) return refuse(res, hasAccount);
 
     // 2. Its password. An older one, whoever chose it, stops working
     try {
@@ -326,7 +322,7 @@ export default createHandler({
 
     const cookies = [
       // The signed session, issued the same way as at sign-in
-      buildSessionCookie({ userId: workosUser.id, sessionId: pass.sessionId, permissions: [] }),
+      buildSessionCookie({ userId: workosUser.id, permissions: [] }),
       ...buildClearLegacyCookies(),
       clearSignupPass(),
       serialize('edwind_current_org', encryptedOrgData, {

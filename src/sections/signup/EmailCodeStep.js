@@ -59,7 +59,7 @@ const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => 
   const handleNewCode = () => run(async () => {
     await sendCode(email);
     setCode('');
-    setMessage({ severity: 'success', text: 'We sent a new code. The older one no longer works.' });
+    setMessage({ severity: 'success', text: 'We sent a new email. The code from an older one no longer works.' });
   });
 
   return (
@@ -68,7 +68,8 @@ const EmailCodeStep = ({ email, confirmPath, onConfirmed, onChangeAddress }) => 
         Confirm Your Email
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
-        We sent a 6-digit code to <strong>{email}</strong>. It works for 10 minutes. Can&apos;t find it? Look in your spam folder.
+        We sent an email to <strong>{email}</strong>. Type in the 6-digit code from it. The code works for 10 minutes. Can&apos;t find the
+        email? Look in your spam folder.
       </Typography>
 
       {message && (
