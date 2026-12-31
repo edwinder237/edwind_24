@@ -57,6 +57,7 @@ import { format, differenceInDays, addDays, startOfMonth, endOfMonth, startOfWee
 import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
+import ExampleNotice from 'components/ExampleNotice';
 import FeatureGate from 'components/FeatureGate';
 import ReportCard from 'components/cards/statistics/ReportCard';
 import { mockProjects, mockInstructors, mockRooms, projectionTypes } from 'data/mockData';
@@ -428,6 +429,7 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
   return (
     <FeatureGate featureKey="timeline" pageTitle="Projects Timeline">
     <Page title="Projects Timeline">
+      <ExampleNotice />
       <Stack spacing={3}>
         {/* Header Section */}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -9,6 +9,7 @@ import { Box, Tab, Tabs } from '@mui/material';
 // project import
 import Layout from 'layout';
 import Page from 'components/Page';
+import ExampleNotice from 'components/ExampleNotice';
 import MainCard from 'components/MainCard';
 import TabProfile from 'sections/apps/profiles/account/TabProfile';
 import TabPersonal from 'sections/apps/profiles/account/TabPersonal';
@@ -35,6 +36,7 @@ const AccountProfile = () => {
 
   return (
     <Page title="Account Profile">
+      <ExampleNotice what="The details" />
       <MainCard border={false} boxShadow>
         <Box sx={{ borderBottom: 1, borderColor: 'divider', width: '100%' }}>
           <Tabs value={value} onChange={handleChange} variant="scrollable" scrollButtons="auto" aria-label="account profile tab">

@@ -29,6 +29,7 @@ import { Download, Refresh, FilterList } from '@mui/icons-material';
 import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
+import ExampleNotice from 'components/ExampleNotice';
 import FeatureGate from 'components/FeatureGate';
 import useUser from 'hooks/useUser';
 import { useGetCurriculumsQuery } from 'store/api/projectApi';
@@ -231,6 +232,7 @@ const Kirkpatrick = () => {
   return (
     <FeatureGate featureKey="kirkpatrick" pageTitle="Kirkpatrick Model Analytics">
     <Page title="Kirkpatrick Model Analytics">
+      <ExampleNotice what="The numbers and the advice" />
       <Grid container spacing={3}>
         {/* Training Effectiveness Dashboard */}
         <Grid item xs={12}>

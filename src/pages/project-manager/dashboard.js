@@ -10,6 +10,7 @@ import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
+import ExampleNotice from 'components/ExampleNotice';
 import FeatureGate from 'components/FeatureGate';
 import useUser from 'hooks/useUser';
 import AnalyticsDataCard from 'components/cards/statistics/AnalyticsDataCard';
@@ -38,6 +39,7 @@ const ProjectManagerDashboard = () => {
     <FeatureGate featureKey="dashboard" pageTitle="Project Manager Dashboard">
     <LocalizationProvider dateAdapter={AdapterDateFns}>
       <Page title="Project Manager Dashboard">
+        <ExampleNotice />
         <Grid container spacing={3}>
           {/* Header Section */}
           <Grid item xs={12}>
