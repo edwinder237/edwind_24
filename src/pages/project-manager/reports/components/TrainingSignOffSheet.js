@@ -46,6 +46,9 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
               <Typography variant="h6" color="text.secondary" sx={{ mt: 1 }}>
                 Training Sign-off Sheet
               </Typography>
+              {data?.note && (
+                <Typography variant="body2" sx={{ mt: 1 }}>{data.note}</Typography>
+              )}
             </Box>
             
             <Divider sx={{ mb: 3 }} />

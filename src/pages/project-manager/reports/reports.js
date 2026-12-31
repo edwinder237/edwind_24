@@ -34,6 +34,8 @@ import {
   getGroupedResults,
   getColumnOrder,
   getSummaryStats,
+  isPartOf,
+  describeRecords,
   generateSignOffSheetData,
   exportToCSV
 } from 'sections/apps/project-manager/analytics/utils/dataProcessing';
@@ -71,6 +73,7 @@ const Reports = () => {
   // Database integration - organization scoping is handled by the API middleware
   const {
     trainingRecords,
+    totalRecords,
     filterOptions,
     loading: dataLoading,
     error,
@@ -104,9 +107,13 @@ const Reports = () => {
     return getSummaryStats(sortedResults);
   }, [sortedResults]);
 
+  // Said wherever the records go; what leaves the app carries it only when records are missing
+  const recordCount = describeRecords(sortedResults.length, totalRecords);
+  const missingNote = isPartOf(sortedResults.length, totalRecords) ? recordCount : null;
+
   // Handle sign-off sheet generation
   const generateSignOffSheet = (courseId) => {
-    const signOffData = generateSignOffSheetData(sortedResults, courseId);
+    const signOffData = generateSignOffSheetData(sortedResults, courseId, missingNote);
     if (signOffData) {
       setSelectedSignOffData(signOffData);
       setSignOffDialogOpen(true);
@@ -128,7 +135,7 @@ const Reports = () => {
         {/* Header */}
         <ReportHeader
           showResults={showResults}
-          filteredResults={sortedResults}
+          recordCount={recordCount}
           getActiveFilterCount={getActiveFilterCount}
           filtersExpanded={filtersExpanded}
           setFiltersExpanded={setFiltersExpanded}
@@ -175,7 +182,7 @@ const Reports = () => {
                             Training Results
                           </Typography>
                           <Typography variant="body2" color="text.secondary">
-                            {sortedResults.length} records • {groupBy !== 'none' ? `Grouped by ${groupBy}` : 'Detailed view'}
+                            {recordCount} • {groupBy !== 'none' ? `Grouped by ${groupBy}` : 'Detailed view'}
                           </Typography>
                         </Box>
                       </Stack>
@@ -187,7 +194,7 @@ const Reports = () => {
                         size="medium"
                         sx={{ width: { xs: '100%', sm: 'auto' } }}
                         disabled={sortedResults.length === 0}
-                        onClick={() => exportToCSV(sortedResults, 'training-report')}
+                        onClick={() => exportToCSV(sortedResults, 'training-report', missingNote)}
                       >
                         Export CSV
                       </Button>

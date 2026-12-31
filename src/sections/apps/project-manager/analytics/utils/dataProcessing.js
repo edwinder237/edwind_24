@@ -1,3 +1,10 @@
+/** True when a report holds only the newest of its records */
+export const isPartOf = (shown, total) => shown < total;
+
+/** How many records a report holds, in words. The screen, the export and the sign-off sheet say the same. */
+export const describeRecords = (shown, total) =>
+  (isPartOf(shown, total) ? `Newest ${shown} of ${total} records` : `${shown} ${shown === 1 ? 'record' : 'records'}`);
+
 // Apply sorting to training records (filtering is handled by API)
 export const applySorting = (trainingRecords, sortBy, sortOrder) => {
   if (!trainingRecords || trainingRecords.length === 0) {
@@ -314,8 +321,8 @@ export const getSummaryStats = (filteredResults) => {
   };
 };
 
-// Generate sign-off sheet data
-export const generateSignOffSheetData = (filteredResults, courseId) => {
+// Generate sign-off sheet data. The note says how many of all records it is made from, when that is not all
+export const generateSignOffSheetData = (filteredResults, courseId, note = null) => {
   const courseResults = filteredResults.filter(r => r.courseId === courseId);
   
   if (courseResults.length === 0) {
@@ -325,6 +332,7 @@ export const generateSignOffSheetData = (filteredResults, courseId) => {
   const firstRecord = courseResults[0];
 
   return {
+    note,
     courseName: firstRecord.courseName,
     duration: firstRecord.duration,
     instructor: firstRecord.instructorName,
@@ -341,12 +349,8 @@ export const generateSignOffSheetData = (filteredResults, courseId) => {
   };
 };
 
-// Export data to CSV
-export const exportToCSV = (data, filename = 'training-report') => {
-  if (!data || data.length === 0) {
-    return;
-  }
-
+// The text of a CSV file. A note about the file as a whole is its first line
+export const toCSV = (data, note = null) => {
   // Define column headers based on the data structure
   const headers = [
     'PARTICIPANT',
@@ -368,7 +372,8 @@ export const exportToCSV = (data, filename = 'training-report') => {
   ];
 
   // Convert data to CSV format
-  const csvContent = [
+  return [
+    ...(note ? [note] : []),
     headers.join(','),
     ...data.map(row => {
       const values = [
@@ -402,9 +407,16 @@ export const exportToCSV = (data, filename = 'training-report') => {
       return escapedValues.join(',');
     })
   ].join('\n');
+};
+
+// Export data to CSV
+export const exportToCSV = (data, filename = 'training-report', note = null) => {
+  if (!data || data.length === 0) {
+    return;
+  }
 
   // Create a blob and download
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob([toCSV(data, note)], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');
   const url = URL.createObjectURL(blob);
   

@@ -45,6 +45,7 @@ const NEW_EVENT = { title: 'N', allDay: false, start: DAY, end: DAY };
 /**
  * 'METHOD path': the request, or [the request, options].
  *   unused: ids that are not read, or only narrow a list. Swapped, they give a normal answer, without the other organization.
+ *   names: filters that are not ids, left out together with the ids in "unused" when an older link is followed.
  *   left: ids the route can read, but that are not asked about here.
  *   outside: the request is accepted and then reaches for an outside service, which is where a test stops.
  */
@@ -347,7 +348,7 @@ const REQUESTS = {
   'GET training-recipients/fetchTrainingRecipients': {},
   'PUT training-recipients/update': { id: 1101, name: 'X' },
   'GET training-records/filter-options': [{ projectId: '1301' }, { unused: ['projectId'] }],
-  'GET training-records/index': [{ projectId: '1301', projects: '1301', participants: 'own-person', courses: '1701', instructors: '1501', trainingRecipients: '1101', topics: '1601' }, { unused: ['projectId', 'projects', 'participants', 'courses', 'instructors', 'trainingRecipients', 'topics'] }]
+  'GET training-records/index': [{ projectId: '1301', projects: '1301', participants: 'own-person', courses: '1701', instructors: '1501', assessments: '1761', trainingRecipients: 'Own recipient', companies: 'Own recipient', topics: 'Own topic', status: 'Scheduled' }, { unused: ['projectId', 'projects', 'participants', 'courses', 'instructors', 'assessments'], names: ['trainingRecipients', 'companies', 'topics', 'status'] }]
 };
 
 /** Routes that are not asked here, by the reason why */
@@ -519,17 +520,22 @@ const nameOrEmail = (words) => !/foreign/i.test(words.replace(/^Foreign$|Foreign
 
 /** Per request: its normal answer, with a link that is empty in the test data led to an own record */
 const normalAnswers = new Map();
-async function normalAnswer(name, { table, field, ownTarget }) {
+async function normalAnswer(name, request, { table, field, ownTarget }) {
   const isEmpty = ownRows(table).some((row) => (row[field] ?? null) === null);
-  const key = isEmpty ? `${name} ${table}.${field}` : name;
+  const key = [name, JSON.stringify(request), isEmpty ? `${table}.${field}` : ''].join(' ');
   const filled = (rows) => { for (const row of ownRows(table, rows)) row[field] ??= ownTarget; return rows; };
-  if (!normalAnswers.has(key)) normalAnswers.set(key, readJson((await send(name, requestOf(REQUESTS[name]), undefined, isEmpty ? filled : undefined)).text));
+  if (!normalAnswers.has(key)) normalAnswers.set(key, readJson((await send(name, request, undefined, isEmpty ? filled : undefined)).text));
   return normalAnswers.get(key);
 }
-/** The same request, and when it names the link itself also without it: then the older link stays */
-function* bothWays(name, field) {
+/**
+ * The same request; when it names the link itself also without it: then the older link stays; and
+ * without its filters, because a filter on the link leaves out the very record that has it
+ */
+function* everyWay(name, field) {
   const request = requestOf(REQUESTS[name]);
   yield request;
+  const { unused = [], names = [] } = REQUESTS[name][1] ?? {};
+  if (unused.length > 0) yield Object.fromEntries(Object.entries(request).filter(([key]) => ![...unused, ...names].includes(key)));
   const copy = structuredClone(request);
   const holder = [copy, copy.event, copy.updates].find((part) => part && typeof part === 'object' && field in part);
   if (!holder) return;
@@ -552,12 +558,12 @@ for (const link of LINKS) {
     };
     for (const [name, read] of await readTables()) {
       if (!read.has(table)) continue;
-      for (const request of bothWays(name, field)) {
+      for (const request of everyWay(name, field)) {
         const answer = await send(name, request, undefined, olderLink).catch((error) => assert.fail(`${name}: ${error.message}`));
         const words = [answer.text, ...answer.outside].flatMap((text) => shown(text, request)).filter((text) => !nameOrEmail(text));
         assert.deepEqual(words, [], `${name} shows it. A list: filter it with ownContent; one record: ownOrNull (src/lib/prisma/tenancy.js)`);
         const ids = ownRows(table, olderLink(twoOrganizations())).map((row) => row[field]);
-        assert.deepEqual(idsLeft(readJson(answer.text), await normalAnswer(name, link), ids), [], `${name} leaves the record out but still gives its id`);
+        assert.deepEqual(idsLeft(readJson(answer.text), await normalAnswer(name, request, link), ids), [], `${name} leaves the record out but still gives its id`);
       }
     }
   });
@@ -579,7 +585,7 @@ const SINGLE = ['events.courseId', 'events.supportActivityId', 'events.roomId', 
   'project_participants.trainingRecipientId', 'course_checklist_items.moduleId', 'curriculum_surveys.triggerCourseId', 'course_participant_roles.roleId', 'module_participant_roles.roleId'];
 const UNASKED = 1999;
 /** Lists of roles and clients, and of the events of a client: these count or choose by the link itself */
-const BY_THE_LINK = ['GET participant-roles/index', 'GET training-recipients/fetchAll', 'GET events/fetchBySubOrganization'];
+const BY_THE_LINK = ['GET participant-roles/index', 'GET training-recipients/fetchAll', 'GET training-recipients/fetchTrainingRecipients', 'GET events/fetchBySubOrganization'];
 /** Somebody was at every event, so that the percentages are not all 0 */
 const attended = (rows) => { rows.event_attendees = ownRows('events', rows).map(({ id }, i) => ({ id: 1960 + i, eventsId: id, enrolleeId: 1401, attendance_status: 'present' })); return rows; };
 for (const name of SINGLE) {
@@ -642,7 +648,8 @@ const STAYS = {
   'POST projects/reassign': [['Own recipient']],
   // One person of the client itself, one of another client in a project of this one
   'GET training-recipients/fetch-participants': [[...PERSON, 'Own unused recipient'], (rows) => Object.assign(ownRows('participants', rows)[0], { trainingRecipientId: 1102 }) && rows],
-  'GET training-records/filter-options': [[...PERSON, 'Own topic']]
+  'GET training-records/filter-options': [[...PERSON, 'Own topic']],
+  'GET training-records/index': [[...PERSON, 'Own course', 'Own topic', 'Own instructor', 'Own project']]
 };
 for (const [name, [words, prepare]] of Object.entries(STAYS)) {
   test(`${name}: what is the organization's own stays in the answer`, async () => {
