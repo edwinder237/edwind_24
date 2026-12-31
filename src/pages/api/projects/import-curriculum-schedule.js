@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
+import { requireWorkingHours } from '../../../lib/projects/importSchedule.js';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 
 export default createHandler({
@@ -52,12 +53,10 @@ export default createHandler({
     }
 
 
-    // Parse project settings
-    const startOfDay = parseInt(projectSettings.startOfDayTime.split(':')[0]);
-    const endOfDay = parseInt(projectSettings.endOfDayTime.split(':')[0]);
-    const [lunchStart, lunchEnd] = projectSettings.lunchTime.split('-').map(time => parseInt(time.split(':')[0]));
-    const workingDays = projectSettings.workingDays || ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
-    
+    // Hours in which nothing can be planned end here, before anything is written. This import counts in whole hours.
+    const { start, end, lunch, workingDays } = requireWorkingHours(projectSettings);
+    const [startOfDay, endOfDay, lunchStart, lunchEnd] = [start, end, lunch?.start, lunch?.end].map((minute) => Math.floor(minute / 60));
+
     // Use dates from project_settings, not the main project table
     const projectEndDate = new Date(projectSettings.endDate);
     const projectStartDate = new Date(projectSettings.startDate);
@@ -263,7 +262,7 @@ export default createHandler({
 
         // Check if we need to create a lunch event for this day
         const eventDate = eventStart.toDateString();
-        if (!lunchDatesCreated.has(eventDate)) {
+        if (lunch && !lunchDatesCreated.has(eventDate)) {
           
           // Create lunch event based on project settings time
           const lunchDate = new Date(eventStart);
