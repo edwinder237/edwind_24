@@ -5,6 +5,7 @@ import { createSlice } from "@reduxjs/toolkit";
 import axios from "utils/axios";
 import { dispatch } from "../index";
 import { openSnackbar } from "./snackbar";
+import { courseVersionChanged } from "../api/courseApi";
 
 // Utility function to extract error message
 const getErrorMessage = (error, defaultMessage = 'An error occurred') => {
@@ -16,7 +17,6 @@ const getErrorMessage = (error, defaultMessage = 'An error occurred') => {
 const initialState = {
   error: null,
   response: null,
-  courses: [],
   curriculums: [],
   columnsOrder: [],
   comments: [],
@@ -214,11 +214,6 @@ const slice = createSlice({
       state.userStoryOrder = action.payload.userStoryOrder;
     },
 
-    // GET COURSES
-    getCoursesSuccess(state, action) {
-      state.courses = action.payload;
-    },
-
     // GET COLUMNS ORDER
     getColumnsOrderSuccess(state, action) {
       state.columnsOrder = action.payload;
@@ -271,55 +266,6 @@ const slice = createSlice({
       );
       if (index !== -1) {
         state.curriculums[index] = action.payload;
-      }
-    },
-
-    // COURSE ACTIONS
-    addCourseSuccess(state, action) {
-      state.courses.push(action.payload);
-    },
-
-    updateCourseSuccess(state, action) {
-      const index = state.courses.findIndex(
-        course => course.id === action.payload.id
-      );
-      if (index !== -1) {
-        state.courses[index] = action.payload;
-      }
-    },
-
-    // UPDATE COURSE VERSION (for real-time version updates without reload)
-    updateCourseVersionSuccess(state, action) {
-      const { courseId, version } = action.payload;
-      const index = state.courses.findIndex(
-        course => course.id === courseId
-      );
-      if (index !== -1) {
-        state.courses[index] = { ...state.courses[index], version };
-      }
-    },
-
-    deleteCourseSuccess(state, action) {
-      state.courses = state.courses.filter(
-        course => course.id !== action.payload
-      );
-    },
-
-    deactivateCourseSuccess(state, action) {
-      const index = state.courses.findIndex(
-        course => course.id === action.payload.id
-      );
-      if (index !== -1) {
-        state.courses[index] = action.payload;
-      }
-    },
-
-    activateCourseSuccess(state, action) {
-      const index = state.courses.findIndex(
-        course => course.id === action.payload.id
-      );
-      if (index !== -1) {
-        state.courses[index] = action.payload;
       }
     },
 
@@ -487,17 +433,6 @@ const slice = createSlice({
 // Reducer
 export default slice.reducer;
 
-export function getCourses() {
-  return async () => {
-    try {
-      const response = await axios.get("/api/courses/fetchCourses");
-      dispatch(slice.actions.getCoursesSuccess(response.data));
-    } catch (error) {
-      dispatch(slice.actions.hasError(getErrorMessage(error)));
-    }
-  };
-}
-
 /// In USE //
 export function getModules(courseId) {
   return async () => {
@@ -535,7 +470,7 @@ export function addModule(modules, module) {
 
       // Update course version in state for real-time UI update
       if (serverResponse.data.courseVersion) {
-        dispatch(slice.actions.updateCourseVersionSuccess({
+        dispatch(courseVersionChanged({
           courseId: parseInt(module.courseId),
           version: serverResponse.data.courseVersion
         }));
@@ -679,7 +614,7 @@ export function editModule(editedModule, moduleId, modules) {
 
       // Update course version in state for real-time UI update
       if (serverResponse.data.courseVersion && editedModule.courseId) {
-        dispatch(slice.actions.updateCourseVersionSuccess({
+        dispatch(courseVersionChanged({
           courseId: parseInt(editedModule.courseId),
           version: serverResponse.data.courseVersion
         }));
@@ -733,7 +668,7 @@ export function deleteItem(moduleId, modules) {
 
       // Update course version in state for real-time UI update
       if (serverResponse.data.courseVersion && serverResponse.data.courseId) {
-        dispatch(slice.actions.updateCourseVersionSuccess({
+        dispatch(courseVersionChanged({
           courseId: serverResponse.data.courseId,
           version: serverResponse.data.courseVersion
         }));
@@ -1144,131 +1079,6 @@ export function updateCurriculum(curriculumData) {
   };
 }
 
-// COURSE FUNCTIONS
-export function createCourse(courseData) {
-  return async () => {
-    try {
-      const response = await axios.post("/api/courses/createCourse", courseData);
-      dispatch(slice.actions.addCourseSuccess(response.data.course));
-      dispatch(slice.actions.hasResponse(response.data));
-      
-      // Return the course ID for redirect purposes
-      return {
-        success: true,
-        courseId: response.data.courseId,
-        message: response.data.message
-      };
-    } catch (error) {
-      dispatch(slice.actions.hasError(getErrorMessage(error)));
-      return {
-        success: false,
-        error: getErrorMessage(error)
-      };
-    }
-  };
-}
-
-export function updateCourse(courseData) {
-  return async () => {
-    try {
-      const response = await axios.put("/api/courses/updateCourse", courseData);
-      dispatch(slice.actions.updateCourseSuccess(response.data.course));
-      dispatch(slice.actions.hasResponse(response.data));
-
-      // Show success snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Course updated successfully',
-        variant: 'alert',
-        alert: {
-          color: 'success',
-          variant: 'filled'
-        }
-      }));
-    } catch (error) {
-      const isVersionLocked = error?.response?.status === 403 && error?.response?.data?.error === 'Version locked';
-      const errorMessage = isVersionLocked
-        ? error.response.data.message
-        : getErrorMessage(error, 'Failed to update course');
-      dispatch(slice.actions.hasError(errorMessage));
-
-      // Show error snackbar
-      dispatch(openSnackbar({
-        open: true,
-        message: errorMessage,
-        variant: 'alert',
-        alert: {
-          color: 'error',
-          variant: 'filled'
-        }
-      }));
-    }
-  };
-}
-
-export function deleteCourse(courseId) {
-  return async () => {
-    try {
-      const response = await axios.delete(`/api/courses/deleteCourse?id=${courseId}`);
-      
-      // Check if the response indicates success
-      if (response.data && response.data.success === false) {
-        const errorMessage = response.data.message || 'Failed to delete course';
-        dispatch(slice.actions.hasError(errorMessage));
-        throw new Error(errorMessage);
-      }
-      
-      dispatch(slice.actions.deleteCourseSuccess(courseId));
-      dispatch(slice.actions.hasResponse(response.data));
-    } catch (error) {
-      // Handle both axios errors and API errors
-      let errorMessage;
-      
-      if (error.response && error.response.data) {
-        // This is an axios error with response data
-        errorMessage = error.response.data.message || 'Failed to delete course';
-      } else if (error.message) {
-        // This is a thrown error with a message
-        errorMessage = error.message;
-      } else {
-        // Fallback error message
-        errorMessage = 'Failed to delete course';
-      }
-      
-      dispatch(slice.actions.hasError(errorMessage));
-      throw new Error(errorMessage);
-    }
-  };
-}
-
-export function deactivateCourse(courseId) {
-  return async () => {
-    try {
-      const response = await axios.put(`/api/courses/deactivateCourse?id=${courseId}`);
-      dispatch(slice.actions.deactivateCourseSuccess(response.data.course));
-      dispatch(slice.actions.hasResponse(response.data));
-    } catch (error) {
-      const errorMessage = getErrorMessage(error);
-      dispatch(slice.actions.hasError(errorMessage));
-      throw new Error(errorMessage);
-    }
-  };
-}
-
-export function activateCourse(courseId) {
-  return async () => {
-    try {
-      const response = await axios.put(`/api/courses/activateCourse?id=${courseId}`);
-      dispatch(slice.actions.activateCourseSuccess(response.data.course));
-      dispatch(slice.actions.hasResponse(response.data));
-    } catch (error) {
-      const errorMessage = getErrorMessage(error);
-      dispatch(slice.actions.hasError(errorMessage));
-      throw new Error(errorMessage);
-    }
-  };
-}
-
 // ACTIVITY FUNCTIONS
 export function createActivity(activityData) {
   return async () => {
@@ -1283,7 +1093,7 @@ export function createActivity(activityData) {
 
       // Update course version in state for real-time UI update
       if (response.data.courseVersion && response.data.courseId) {
-        dispatch(slice.actions.updateCourseVersionSuccess({
+        dispatch(courseVersionChanged({
           courseId: response.data.courseId,
           version: response.data.courseVersion
         }));
@@ -1337,7 +1147,7 @@ export function updateActivity(activityId, activityData) {
 
       // Update course version in state for real-time UI update
       if (response.data.courseVersion && response.data.courseId) {
-        dispatch(slice.actions.updateCourseVersionSuccess({
+        dispatch(courseVersionChanged({
           courseId: response.data.courseId,
           version: response.data.courseVersion
         }));
@@ -1390,7 +1200,7 @@ export function deleteActivity(activityId) {
 
       // Update course version in state for real-time UI update
       if (response.data.courseVersion && response.data.courseId) {
-        dispatch(slice.actions.updateCourseVersionSuccess({
+        dispatch(courseVersionChanged({
           courseId: response.data.courseId,
           version: response.data.courseVersion
         }));

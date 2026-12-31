@@ -1,7 +1,7 @@
 import PropTypes from "prop-types";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useDispatch, useSelector } from "store";
-import { getCourses, deleteCourse, deactivateCourse, activateCourse } from "store/reducers/courses";
+import { useDispatch } from "store";
+import { useGetCoursesQuery, deleteCourse, deactivateCourse, activateCourse, coursesAdded } from "store/api/courseApi";
 import { openSnackbar } from "store/reducers/snackbar";
 
 // next
@@ -250,10 +250,13 @@ ActionsCell.propTypes = {
   duplicatingId: PropTypes.number,
 };
 
+const NO_COURSES = [];
+
 const CoursesTable = () => {
   const dispatch = useDispatch();
 
-  const { courses, modules, response } = useSelector((store) => store.courses);
+  // The page asked for the list when it opened; every change below refreshes it by itself
+  const { data: courses = NO_COURSES } = useGetCoursesQuery();
 
   const [data, setData] = useState([{ name: "name" }]);
   const [open, setOpen] = useState(false);
@@ -266,10 +269,6 @@ const CoursesTable = () => {
   const [showInactive, setShowInactive] = useState(false);
 
   useEffect(() => {
-    dispatch(getCourses());
-  }, [dispatch]);
-
-  useEffect(() => {
     // Filter courses based on showInactive toggle
     const filteredCourses = showInactive 
       ? courses 
@@ -277,11 +276,6 @@ const CoursesTable = () => {
     setData(filteredCourses);
   }, [courses, showInactive]);
 
-  useEffect(() => {
-    if (response && response.success) {
-        dispatch(getCourses()); // Refresh courses list after any successful operation
-    }
-  }, [response, dispatch]);
 
   const theme = useTheme();
 
@@ -316,7 +310,7 @@ const CoursesTable = () => {
         }));
         
         // Refresh courses list
-        dispatch(getCourses());
+        dispatch(coursesAdded());
       } else {
         throw new Error(result.message || 'Failed to duplicate course');
       }
@@ -385,8 +379,6 @@ const CoursesTable = () => {
         }));
       }
 
-      // Refresh courses list
-      dispatch(getCourses());
     } catch (error) {
       console.error('Error deleting courses:', error);
       dispatch(openSnackbar({
@@ -450,8 +442,6 @@ const CoursesTable = () => {
         }));
       }
 
-      // Refresh courses list
-      dispatch(getCourses());
     } catch (error) {
       console.error('Error activating courses:', error);
       dispatch(openSnackbar({
@@ -515,8 +505,6 @@ const CoursesTable = () => {
         }));
       }
 
-      // Refresh courses list
-      dispatch(getCourses());
     } catch (error) {
       console.error('Error deactivating courses:', error);
       dispatch(openSnackbar({
@@ -590,7 +578,7 @@ const CoursesTable = () => {
       }
 
       // Refresh courses list
-      dispatch(getCourses());
+      dispatch(coursesAdded());
     } catch (error) {
       console.error('Error duplicating courses:', error);
       dispatch(openSnackbar({

@@ -1,5 +1,5 @@
 // Run with: node --test tests/unit/apiCallsMatchRoutes.test.mjs
-// Every call in the app's data layer (store/api/projectApi.js) goes to a route that exists
+// Every call in the app's data layer (store/api/projectApi.js and the parts added to it) goes to a route that exists
 // and accepts its method. A call that does not is refused before the route runs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,7 +34,7 @@ function routeFile(url) {
   return null;
 }
 
-const source = readFileSync(`${SRC}store/api/projectApi.js`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const source = ['projectApi.js', 'courseApi.js'].map((file) => readFileSync(`${SRC}store/api/${file}`, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const calls = [...source.matchAll(/(\w+): builder\.(?:query|mutation)\(\{([\s\S]*?)(?=\n    \w+: builder\.|\n  \}\),?\n)/g)].map(([, name, body]) => ({
   name,
   custom: /queryFn/.test(body),
