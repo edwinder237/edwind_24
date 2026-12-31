@@ -21,24 +21,21 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { withForeignParticipantsReduced } from '../../../lib/participants/toolAccessScope';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { projectId } = req.body;
+    const projectId = requireId(req.body.projectId, 'The project\'s number');
     const { orgContext } = req;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
 
     // Verify project ownership
     const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
+      where: { id: projectId }
     });
 
     if (!projectOwnership) {
@@ -48,7 +45,7 @@ export default createHandler({
     try {
     const projectParticipants = await prisma.project_participants.findMany({
       where: {
-        projectId: parseInt(projectId),
+        projectId,
         status: { not: "removed" } // Only fetch active participants
       },
       include: {

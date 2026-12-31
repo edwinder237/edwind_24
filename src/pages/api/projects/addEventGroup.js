@@ -9,6 +9,7 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -19,15 +20,12 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
-    const { eventId, groupId } = req.body;
-
-    if (!eventId || !groupId) {
-      throw new ValidationError('Event ID and group ID are required');
-    }
+    const eventId = requireId(req.body.eventId, 'The event\'s number');
+    const groupId = requireId(req.body.groupId, 'The group\'s number');
 
     // Get event and verify it belongs to a project in user's org
     const event = await prisma.events.findUnique({
-      where: { id: parseInt(eventId) },
+      where: { id: eventId },
       select: { id: true, projectId: true }
     });
 
@@ -47,7 +45,7 @@ export default createHandler({
     // Verify group belongs to the same project
     const group = await prisma.groups.findFirst({
       where: {
-        id: parseInt(groupId),
+        id: groupId,
         projectId: event.projectId
       }
     });
@@ -59,8 +57,8 @@ export default createHandler({
     // Check if group is already added to this event
     const existingEventGroup = await prisma.event_groups.findFirst({
       where: {
-        eventsId: parseInt(eventId),
-        groupId: parseInt(groupId)
+        eventsId: eventId,
+        groupId
       }
     });
 
@@ -73,8 +71,8 @@ export default createHandler({
     try {
       newEventGroup = await prisma.event_groups.create({
         data: {
-          eventsId: parseInt(eventId),
-          groupId: parseInt(groupId)
+          eventsId: eventId,
+          groupId
         }
       });
     } catch (error) {
@@ -88,7 +86,7 @@ export default createHandler({
     // Get all participants in this group and add them as attendees
     const groupParticipants = await prisma.group_participants.findMany({
       where: {
-        groupId: parseInt(groupId)
+        groupId
       },
       include: {
         participant: true
@@ -99,7 +97,7 @@ export default createHandler({
     const attendeePromises = groupParticipants.map(async (groupParticipant) => {
       const existingAttendee = await prisma.event_attendees.findFirst({
         where: {
-          eventsId: parseInt(eventId),
+          eventsId: eventId,
           enrolleeId: groupParticipant.participantId
         }
       });
@@ -107,7 +105,7 @@ export default createHandler({
       if (!existingAttendee) {
         return prisma.event_attendees.create({
           data: {
-            eventsId: parseInt(eventId),
+            eventsId: eventId,
             enrolleeId: groupParticipant.participantId,
             attendanceType: 'group',
             attendance_status: 'scheduled',

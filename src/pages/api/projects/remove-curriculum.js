@@ -9,8 +9,9 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -19,15 +20,12 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
-    const { projectId, curriculumId } = req.body;
-
-    if (!projectId || !curriculumId) {
-      throw new ValidationError('Project ID and Curriculum ID are required');
-    }
+    const projectId = requireId(req.body.projectId, 'The project\'s number');
+    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
 
     // Verify project ownership
     const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
+      where: { id: projectId }
     });
 
     if (!project) {
@@ -39,8 +37,8 @@ export default createHandler({
       // Check if the relationship exists and delete it in one query
       const deletedRelation = await tx.project_curriculums.deleteMany({
         where: {
-          projectId: parseInt(projectId),
-          curriculumId: parseInt(curriculumId)
+          projectId,
+          curriculumId
         }
       });
 
@@ -51,9 +49,9 @@ export default createHandler({
       // Remove the curriculum from all groups in this project (single optimized query)
       await tx.group_curriculums.deleteMany({
         where: {
-          curriculumId: parseInt(curriculumId),
+          curriculumId,
           group: {
-            projectId: parseInt(projectId)
+            projectId
           }
         }
       });
