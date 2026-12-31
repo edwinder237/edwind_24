@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Paper,
   Typography,
@@ -19,7 +19,6 @@ import {
   DialogContent,
   DialogActions,
   TextareaAutosize,
-  Alert,
   Tooltip,
   Grid,
   Collapse,
@@ -269,10 +268,9 @@ const DailyNotes = ({ project }) => {
 
   const [selectedNote, setSelectedNote] = useState(null);
   const [anchorEl, setAnchorEl] = useState(null);
-  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const editWhenMenuCloses = useRef(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deleteDailyNote, { isLoading: isDeleting }] = useDeleteDailyTrainingNotesMutation();
-  const [newNoteDialogOpen, setNewNoteDialogOpen] = useState(false);
   const [currentNoteIndex, setCurrentNoteIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isCopying, setIsCopying] = useState(false);
@@ -472,9 +470,19 @@ const DailyNotes = ({ project }) => {
     }
   }, [notes.length, currentNoteIndex]);
 
+  // An open field belongs to the day it was opened on: left open, it would save over the next day's text
+  const currentDate = notes[currentNoteIndex]?.date;
+  useEffect(() => {
+    setEditingHighlight(null);
+    setEditingChallenge(null);
+  }, [currentDate]);
+
   // Keyboard navigation (matches visual direction: left=older, right=newer)
   useEffect(() => {
     const handleKeyDown = (event) => {
+      // In a text field, the arrows move the cursor
+      if (event.target.closest?.('input, textarea')) return;
+
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         goToNextNote(); // Left goes to older (higher index)
@@ -523,8 +531,29 @@ const DailyNotes = ({ project }) => {
   };
 
   const handleEdit = () => {
-    setEditDialogOpen(true);
+    editWhenMenuCloses.current = true;
     handleMenuClose();
+  };
+
+  // The highlights and challenges are edited right on the page: open the first one, or an empty highlight.
+  // The menu hands the focus back as it closes, so this waits for that to be over.
+  const handleMenuClosed = () => {
+    if (!editWhenMenuCloses.current) return;
+    editWhenMenuCloses.current = false;
+
+    // Keep what someone is already typing
+    if (editingHighlight !== null || editingChallenge !== null) return;
+
+    if (currentNote.keyHighlights.length > 0) {
+      setEditHighlightValue(currentNote.keyHighlights[0]);
+      setEditingHighlight(0);
+    } else if (currentNote.challenges.length > 0) {
+      setEditChallengeValue(currentNote.challenges[0]);
+      setEditingChallenge(0);
+    } else {
+      setNewHighlightValue('');
+      setEditingHighlight('new');
+    }
   };
 
   const handleDeleteClick = () => {
@@ -890,14 +919,6 @@ const DailyNotes = ({ project }) => {
               {isCopying ? 'Copying...' : 'Copy'}
             </Button>
           </Tooltip>
-          <Button
-            startIcon={<Add />}
-            variant="contained"
-            size="small"
-            onClick={() => setNewNoteDialogOpen(true)}
-          >
-            Add Note
-          </Button>
         </Stack>
       </Stack>
 
@@ -1861,6 +1882,7 @@ const DailyNotes = ({ project }) => {
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
         onClose={handleMenuClose}
+        TransitionProps={{ onExited: handleMenuClosed }}
       >
         <MenuItem onClick={() => { copyNoteToClipboard(selectedNote); handleMenuClose(); }}>
           <ContentCopy fontSize="small" sx={{ mr: 1 }} />
@@ -1875,34 +1897,6 @@ const DailyNotes = ({ project }) => {
           Delete
         </MenuItem>
       </Menu>
-
-      {/* Edit Dialog */}
-      <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>Edit Daily Note</DialogTitle>
-        <DialogContent>
-          <Alert severity="info" sx={{ mt: 2 }}>
-            Edit functionality would be implemented here with form fields for updating the note.
-          </Alert>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditDialogOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => setEditDialogOpen(false)}>Save Changes</Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* New Note Dialog */}
-      <Dialog open={newNoteDialogOpen} onClose={() => setNewNoteDialogOpen(false)} maxWidth="md" fullWidth>
-        <DialogTitle>Add Daily Training Note</DialogTitle>
-        <DialogContent>
-          <Alert severity="info" sx={{ mt: 2 }}>
-            Form for adding new daily notes would be implemented here.
-          </Alert>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setNewNoteDialogOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => setNewNoteDialogOpen(false)}>Add Note</Button>
-        </DialogActions>
-      </Dialog>
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onClose={() => setDeleteDialogOpen(false)} maxWidth="xs" fullWidth>
