@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import { Send, Email, Business } from '@mui/icons-material';
 import Animation from './Animation';
-import { ADMIN_EMAIL } from '../../lib/email/resendClient';
+import { SUPPORT_EMAIL } from 'lib/constants';
 
 const ContactBlock = () => {
   const theme = useTheme();
@@ -138,7 +138,7 @@ const ContactBlock = () => {
                         <FormattedMessage id="landing.contact.emailUs" />
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
-                        {ADMIN_EMAIL}
+                        {SUPPORT_EMAIL}
                       </Typography>
                     </Box>
                   </Box>
