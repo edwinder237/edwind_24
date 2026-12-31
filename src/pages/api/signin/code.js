@@ -19,14 +19,14 @@ export default createHandler({
     if (refused) return refuseCode(res, { refused });
     if (req.body?.again !== true && hasCode(pass)) return res.status(200).json({ asked: true });
 
-    // The limits come first, and are the same for every address. Not counted is not sent.
-    const counted = await countOnce(prisma, 'send', { email: account.email, req, use: SIGN_IN });
-    if (counted.refused) return refuseToSend(res, counted.refused);
+    // The limits come first, and count every request, whoever it is for. Not counted is not sent.
+    const { emailId, refused: isOver } = await countOnce(prisma, 'send', { email: account.email, req, use: SIGN_IN });
+    if (isOver) return refuseToSend(res, isOver);
 
-    const sent = { code: makeCode(), emailId: counted.emailId };
-    await sendArrivalCode(account, sent);
+    const code = makeCode();
+    await sendArrivalCode(account, code);
     // Without an email too: a code that nobody was told, so that each one they try is wrong
-    appendSetCookie(res, [arrivalCodeCookie(pass, sent)]);
+    appendSetCookie(res, [arrivalCodeCookie(pass, { code, emailId })]);
     return res.status(200).json({ asked: true });
   })
 });

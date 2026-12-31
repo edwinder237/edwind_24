@@ -42,7 +42,7 @@ globalThis.fetch = async (request, options = {}) => {
 };
 useAsSharedClient(() => store);
 const { codeSentCookie } = await import('../../src/lib/signup/signupPass.js');
-const { callerOf, countOnce, LIMIT_ROWS_KEPT, LIMIT_ROWS_PER_RUN, LIMIT_WINDOW, LIMITS, mailboxOf, MOST_REMEMBERED, SIGN_IN, SIGN_UP, TRIES_ROWS_KEPT, TRIES_WINDOW } = await import('../../src/lib/signup/signupLimits.js');
+const { callerOf, countOnce, LIMIT_ROWS_KEPT, LIMIT_ROWS_PER_RUN, LIMIT_WINDOW, LIMITS, mailboxOf, MOST_REMEMBERED, reserveEmail, SIGN_IN, SIGN_UP, TRIES_ROWS_KEPT, TRIES_WINDOW } = await import('../../src/lib/signup/signupLimits.js');
 const { LONGEST_WAIT, MOST_WAITING, TURNS_AT_ONCE } = await import('../../src/lib/signup/turns.js');
 const { onlyUsage } = await import('../../src/lib/usage/limitRows.js');
 
@@ -122,12 +122,12 @@ for (const [what, path, most, status] of [
 
   test(`${what}: when it can't be counted, nothing is sent or tried`, async () => {
     const { usage_logs: table } = store.db;
-    const { $transaction, usage_logs: { groupBy, createMany } } = store.db;
+    const { $transaction, usage_logs: { groupBy, createManyAndReturn } } = store.db;
     const down = async () => { throw Object.assign(new Error('Their words about sam@two.test'), { code: 'P1001' }); };
     for (const [why, before, after] of [
       ['no database', () => { store.db.$transaction = down; }, () => { store.db.$transaction = $transaction; }],
       ['no count', () => { table.groupBy = down; }, () => { table.groupBy = groupBy; }],
-      ['nothing written', () => { table.createMany = down; }, () => { table.createMany = createMany; }],
+      ['nothing written', () => { table.createManyAndReturn = down; }, () => { table.createManyAndReturn = createManyAndReturn; }],
     ]) {
       before();
       const { statusCode, body } = await ask(path, 'sam@two.test', { code: CODE });
@@ -400,14 +400,16 @@ test('the codes of a sign-up and of a first sign-in are counted apart', async ()
       assert.deepEqual(answers, [...times(most, 'counted'), 'limit'], `${what}, ${use.name}`);
     }
   }
-  assert.deepEqual(['signup_code', 'signin_code'].map((action) => emails().filter((row) => row.action === action).length), [5, 5]);
+  assert.deepEqual(['signup_code', 'signin_code'].map((action) => emails().filter((row) => row.action === action).length), [5, 0], 'at a first sign-in only an email that goes out is recorded');
   // For everybody together too: sign-ups that used up theirs leave the other one as it is
   store.tables.usage_logs = [];
   for (let i = 0; i < SIGN_UP.most.hour; i += 1) assert.equal(await one('send', SIGN_UP, i, `a-${i}@two.test`), 'counted');
   assert.deepEqual([await one('send', SIGN_UP, 90, 'b@two.test'), await one('send', SIGN_IN, 90, 'b@two.test')], ['full', 'counted']);
-  for (let i = 1; i < SIGN_IN.most.hour; i += 1) assert.equal(await one('send', SIGN_IN, i, `a-${i}@two.test`), 'counted');
-  assert.equal(await one('send', SIGN_IN, 91, 'c@two.test'), 'full');
+  const reserved = [];
+  for (let i = 0; i <= SIGN_IN.most.hour; i += 1) reserved.push(await reserveEmail(store.db, SIGN_IN));
+  assert.deepEqual([reserved.slice(0, -1).includes(null), reserved.at(-1)], [false, null]);
   assert.match(logged.at(-1), /^The sign-in sent 20 emails in an hour and 20 in a day/);
+  assert.equal(await one('send', SIGN_IN, 91, 'c@two.test'), 'counted', 'nobody is told');
   assert.ok(SIGN_UP.most.day + SIGN_IN.most.day <= 80, 'the other emails need the rest');
   assert.ok(LIMITS.send.caller <= SIGN_IN.most.hour / 2 && LIMITS.send.network <= SIGN_IN.most.hour * 0.8, 'nobody can use it up alone');
 });

@@ -15,7 +15,7 @@ import { invitationService, reasonOf } from '../users/newUsers.js';
 import { isExpected } from '../users/signInRecord.js';
 import { readArrival } from './arrivalPass.js';
 import { signInService } from './provenAddress.js';
-import { cleanUpLimits, SIGN_IN } from './signupLimits.js';
+import { cleanUpLimits, reserveEmail, SIGN_IN } from './signupLimits.js';
 import { sendSignupMail } from './signupMail.js';
 
 /** When the answer goes out after a code was asked for, in milliseconds, whatever was done until then */
@@ -40,20 +40,21 @@ export async function arrivalOf(req) {
   }
 }
 
-/** Sends the code, if an organization here waits for this person. Nobody is told whether it did */
-async function sendIfExpected(account, { code, emailId }) {
-  let sent = { outcome: 'not expected', reason: 'NOT_EXPECTED' };
+/** Sends the code, if an organization here waits for this person and there is room. Nobody is told whether it did */
+async function sendIfExpected(account, code) {
   try {
-    if (await isExpected(prisma, invitationService(), account)) sent = await sendSignupMail(account.email, code, SIGN_IN.name);
+    if (!await isExpected(prisma, invitationService(), account)) return;
+    const id = await reserveEmail(prisma, SIGN_IN);
+    if (id === null) return;
+    const { reason } = await sendSignupMail(account.email, code, SIGN_IN.name);
+    if (reason) await finishEmailUsage({ db: prisma, id, emailsSent: 0, errorCode: reason });
   } catch (error) {
-    console.error('Whether somebody is invited could not be looked up:', reasonOf(error));
-    sent.reason = 'NOT_LOOKED_UP';
+    console.error('Whether somebody gets a code could not be looked up:', reasonOf(error));
   }
-  if (sent.reason) await finishEmailUsage({ db: prisma, id: emailId, emailsSent: 0, errorCode: sent.reason });
 }
 
 /** Does all that, and is ready after the same time for everybody: nobody waits for what takes longer */
-export async function sendArrivalCode(account, sent) {
-  Promise.all([sendIfExpected(account, sent), cleanUpLimits(prisma)]); // what fails is written down there
+export async function sendArrivalCode(account, code) {
+  Promise.all([sendIfExpected(account, code), cleanUpLimits(prisma)]); // what fails is written down there
   await new Promise((resolve) => { setTimeout(resolve, ANSWER_AFTER); });
 }

@@ -61,13 +61,13 @@ const ConfirmEmailPage = () => {
               <EmailCodeStep
                 intro={
                   <>
-                    Your email address isn&apos;t confirmed yet. If you were invited, we sent a 6-digit code to it. Type it in here. If you
-                    are new here, please <Link href="/signup">sign up</Link>.
+                    Your email address isn&apos;t confirmed yet. If you were invited, you should get an email with a 6-digit code. Type it in
+                    here. If no email comes, please try again later. If you are new here, please <Link href="/signup">sign up</Link>.
                   </>
                 }
                 confirmPath="/api/signin/confirm"
                 askAgain={() => askForCode(true)}
-                sentAgain="If you were invited, we sent a new code. An older one no longer works."
+                sentAgain="If you were invited, you should get a new code. An older one no longer works."
                 onConfirmed={() => setStage('confirmed')}
               />
             )}

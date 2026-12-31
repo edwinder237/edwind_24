@@ -28,11 +28,18 @@ let store;
 let service; // the sign-in service: what it knows, what it was asked, and what it answers instead
 const list = (data, after = null) => ({ object: 'list', data, list_metadata: { before: null, after } });
 const refusal = (http, code = 'x') => ({ http, code, statusCode: http, name: code, message: `Their words about ${SAM}` });
+/** One page of a list, as the service gives it */
+function pageOf(all, query) {
+  const from = query.get('after') ? all.findIndex((one) => one.id === query.get('after')) + 1 : 0;
+  const page = all.slice(from, from + Number(query.get('limit')));
+  return list(structuredClone(page), from + page.length < all.length ? page.at(-1).id : null);
+}
 const account = (id) => service.accounts.find((one) => one.id === id);
 const answers = {
   'POST /emails': () => ({ id: 'mail-1' }),
   'GET /user_management/invitations': (_, query) => list(service.invitations.filter(({ email }) => email.toLowerCase() === query.get('email').toLowerCase())),
   'GET /user_management/organization_memberships': (_, query) => list(service.memberships.filter(({ user_id: id }) => id === query.get('user_id'))),
+  'GET /user_management/users/w-1/auth_factors': (_, query) => pageOf(service.factors, query),
   'POST /user_management/sessions/revoke': ({ session_id: id }) => { const one = service.sessions.find((session) => session.id === id && session.status === 'active'); if (!one) return refusal(400); one.status = 'ended'; return {}; },
 };
 globalThis.fetch = async (request, options = {}) => {
@@ -43,14 +50,10 @@ globalThis.fetch = async (request, options = {}) => {
   service.asked.push([what, body]);
   let given = await service.instead?.(what, body);
   const [, id, more] = pathname.match(/^\/user_management\/users\/([^/]+)(\/sessions)?$/) ?? [];
-  if (!given && more) {
-    const after = searchParams.get('after');
-    const all = service.sessions.filter(({ user_id: whose }) => whose === id);
-    const from = after ? all.findIndex((one) => one.id === after) + 1 : 0;
-    const page = all.slice(from, from + Number(searchParams.get('limit')));
-    given = list(structuredClone(page), from + page.length < all.length ? page.at(-1).id : null);
-  }
-  if (!given && id) given = account(id) ? (options.method === 'PUT' ? Object.assign(account(id), body) : account(id)) : refusal(404, 'entity_not_found');
+  if (!given && more) given = pageOf(service.sessions.filter(({ user_id: whose }) => whose === id), searchParams);
+  const factor = what.match(/^DELETE \/auth\/factors\/([^/]+)$/)?.[1];
+  if (!given && factor) { service.factors = service.factors.filter((one) => one.id !== factor); return new Response(null, { status: 204 }); }
+  if (!given && id && !more) given = account(id) ? (options.method === 'PUT' ? Object.assign(account(id), body) : account(id)) : refusal(404, 'entity_not_found');
   const accepts = pathname.match(/^\/user_management\/invitations\/([^/]+)\/accept$/)?.[1];
   if (!given && accepts) {
     const invitation = service.invitations.find((one) => one.id === accepts);
@@ -70,7 +73,7 @@ const { ANSWER_AFTER } = await import('../../src/lib/signup/arrival.js');
 const { ARRIVAL_SECONDS, readArrival } = await import('../../src/lib/signup/arrivalPass.js');
 const { createUser } = await import('../../src/lib/users/newUsers.js');
 const { LIMIT_PROVIDER } = await import('../../src/lib/usage/limitRows.js');
-const { LIMITS } = await import('../../src/lib/signup/signupLimits.js');
+const { LIMITS, SIGN_IN } = await import('../../src/lib/signup/signupLimits.js');
 
 const LOGS = ['log', 'info', 'warn', 'error'];
 let clock = Date.now(); // each test starts a day after the last one, when nobody is over a limit any more
@@ -82,7 +85,7 @@ test.beforeEach((t) => {
 /** Nobody but the two organizations; and somebody who made an account with this address, and a password */
 function begin({ email = SAM, method = 'Password' } = {}) {
   store = createSchemaDb(twoOrganizations());
-  service = { accounts: [{ object: 'user', id: 'w-1', email, email_verified: false, password: 'typed in' }], invitations: [], memberships: [], sessions: [], asked: [], method };
+  service = { accounts: [{ object: 'user', id: 'w-1', email, email_verified: false, password: 'typed in' }], invitations: [], memberships: [], sessions: [], factors: [], asked: [], method };
 }
 const asked = (what) => service.asked.filter(([one]) => one.startsWith(what));
 const mails = () => asked('POST /emails').map(([, mail]) => mail);
@@ -102,6 +105,8 @@ function hideDeleted() {
 }
 /** All that is in the database, without what is counted */
 const everything = () => { const { usage_logs: _, ...rest } = structuredClone(store.tables); return rest; };
+/** The emails with a code, as they are recorded */
+const records = () => store.tables.usage_logs.filter(({ action }) => action === 'signin_code').map(({ inputSize, success, errorCode }) => [inputSize, success, errorCode ?? null]);
 const logged = () => LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments.map((part) => (typeof part === 'string' ? part : inspect(part))).join(' ')));
 /** Lets everything happen that waits for nothing but an answer */
 const settle = async () => { for (let i = 0; i < 400; i += 1) await new Promise(setImmediate); };
@@ -204,8 +209,7 @@ test('the page, the words and the time are the same for everybody; only the emai
     assert.deepEqual(everything(), before, `${what}: nothing is made or changed`);
     assert.equal(account('w-1').email_verified, false, what);
     seen.add(JSON.stringify([said, sizes]));
-    // The emails that didn't go out don't count as sent
-    assert.deepEqual(store.tables.usage_logs.filter(({ action }) => action === 'signin_code').map(({ inputSize, success, errorCode }) => [inputSize, success, errorCode ?? null]), Array(2).fill(isExpected ? [1, true, null] : [0, false, 'NOT_EXPECTED']), what);
+    assert.deepEqual(records(), Array(isExpected ? 2 : 0).fill([1, true, null]), `${what}: only what goes out counts for everybody together`);
   }
   assert.equal(seen.size, 1, [...seen].join('\n'));
   const [[page, first, second, again, noCode, wrongCode]] = JSON.parse([...seen][0]);
@@ -216,13 +220,14 @@ test('the page, the words and the time are the same for everybody; only the emai
 
 test('the answer comes after three seconds, whatever the mail service and the sign-in service do', async (t) => {
   const { default: route } = await import('../../src/pages/api/signin/code.js');
-  for (const [what, instead, line] of [
+  // The record at the end: without an answer the email may have gone out, so it stays counted
+  for (const [what, instead, line, recorded = [[1, true, null]]] of [
     ['quick', undefined, null],
     ['the mail service never answers', (request) => (request === 'POST /emails' ? new Promise(() => {}) : undefined), null],
     ['the mail service is down', (request) => (request === 'POST /emails' ? refusal('down') : undefined), /^An email of the sign-up could not be sent/],
-    ['the mail service says no', (request) => (request === 'POST /emails' ? refusal(422) : undefined), /^An email of the sign-up could not be sent: 422/],
-    ['the invitations can\'t be looked up', (request) => (request.endsWith('/organization_memberships') ? refusal(400) : undefined), /^Whether somebody is invited could not be looked up: 400/],
-    ['nobody answers about the invitations', (request) => (request.endsWith('/invitations') ? new Promise(() => {}) : undefined), null],
+    ['the mail service says no', (request) => (request === 'POST /emails' ? refusal(422) : undefined), /^An email of the sign-up could not be sent: 422/, [[0, false, '422 x']]],
+    ['the invitations can\'t be looked up', (request) => (request.endsWith('/organization_memberships') ? refusal(400) : undefined), /^Whether somebody gets a code could not be looked up: 400/, []],
+    ['nobody answers about the invitations', (request) => (request.endsWith('/invitations') ? new Promise(() => {}) : undefined), null, []],
   ]) {
     t.mock.timers.tick(24 * 60 * 60 * 1000);
     begin();
@@ -245,6 +250,7 @@ test('the answer comes after three seconds, whatever the mail service and the si
     assert.deepEqual([res.statusCode, res.body], [200, ASKED], what);
     if (line) assert.ok(logged().some((words) => line.test(words)), `${what}: ${logged()}`);
     assert.doesNotMatch(logged().join(), /sam|two\.test/, what);
+    assert.deepEqual(records(), recorded, what);
   }
 });
 
@@ -297,22 +303,29 @@ test('after half an hour, or when the account was changed since: they sign in ag
   }
 });
 
-test('whoever made the account before them keeps nothing: every session ends, and a password that wasn\'t typed in now stops working', async (t) => {
+test('whoever made the account before them keeps nothing: every session ends, every second factor goes, and a password that wasn\'t typed in now stops working', async (t) => {
   for (const [method, keeps] of [['Password', true], ['MicrosoftOAuth', false], [null, false]]) {
     t.mock.timers.tick(24 * 60 * 60 * 1000);
     begin({ method });
     await invite();
     service.sessions = Array.from({ length: 150 }, (_, i) => ({ object: 'session', id: `s-${i}`, user_id: 'w-1', status: i % 3 ? 'active' : 'ended' }));
     service.sessions.push({ object: 'session', id: 's-other', user_id: 'w-2', status: 'active' });
+    service.factors = Array.from({ length: 101 }, (_, i) => ({ object: 'authentication_factor', id: `f-${i}`, type: 'totp', user_id: 'w-1' }));
     const one = browser();
     await one.signIn();
     await one.ask(t);
+    assert.equal(service.factors.length, 101, 'nothing changes before the right code');
     assert.equal(account('w-1').password, 'typed in', 'nothing changes before the right code');
     assert.ok(service.sessions.some(({ id, status }) => id === 's-1' && status === 'active'));
     await one.confirm(t, codeFor());
     assert.deepEqual([account('w-1').email_verified, account('w-1').password === 'typed in'], [true, keeps], String(method));
     if (!keeps) assert.match(account('w-1').password, /^Aa1-[\w-]{43}$/);
     assert.deepEqual(service.sessions.filter(({ status }) => status === 'active').map(({ id }) => id), ['s-other'], String(method));
+    assert.deepEqual(service.factors, [], String(method));
+    // In this order: nobody can put a password, a session or a factor back in between
+    const order = service.asked.map(([what, body]) => (what.startsWith('PUT') ? Object.keys(body).join() : what.split('/').at(what.startsWith('DELETE') ? -2 : -1)));
+    const last = ['password', 'revoke', 'auth_factors', 'factors', 'email_verified'].filter((what) => what !== 'password' || !keeps).map((what) => order.lastIndexOf(what));
+    assert.deepEqual([last.includes(-1), last], [false, last.toSorted((a, b) => a - b)], String(method));
   }
 });
 
@@ -321,6 +334,8 @@ test('whichever step fails, the address stays unverified, and the same code work
     ['the password', (request, body) => request.startsWith('PUT') && body.password],
     ['the list of sessions', (request) => request.endsWith('/w-1/sessions')],
     ['the end of a session', (request) => request.endsWith('/sessions/revoke')],
+    ['the list of second factors', (request) => request.endsWith('/w-1/auth_factors')],
+    ['the end of a second factor', (request) => request.startsWith('DELETE /auth/factors/')],
     ['the address', (request, body) => request.startsWith('PUT') && body.email_verified],
   ]) {
     t.mock.timers.tick(24 * 60 * 60 * 1000);
@@ -329,13 +344,14 @@ test('whichever step fails, the address stays unverified, and the same code work
     const one = browser();
     await one.signIn();
     service.sessions.push({ object: 'session', id: 's-1', user_id: 'w-1', status: 'active' });
+    service.factors = [{ object: 'authentication_factor', id: 'f-1', type: 'totp', user_id: 'w-1' }];
     await one.ask(t);
     service.instead = (request, body) => (fails(request, body) ? refusal(500) : undefined);
     const { status, body } = await one.confirm(t, codeFor());
     assert.deepEqual([status, body.reason, account('w-1').email_verified], [503, 'unavailable', false], what);
     service.instead = undefined;
     assert.deepEqual((await one.confirm(t, codeFor())).body, { confirmed: true }, what);
-    assert.ok(!service.sessions.some((session) => session.status === 'active'), what);
+    assert.ok(!service.sessions.some((session) => session.status === 'active') && service.factors.length === 0, what);
   }
   service.instead = undefined;
 });
@@ -364,6 +380,71 @@ test('the limits: codes sent, and codes tried, also with the page opened again a
   const { status, body } = await one.confirm(t, codeFor());
   assert.deepEqual([status, body.reason, account('w-1').email_verified], [429, 'limit', false], 'not even the right one');
   for (const row of store.tables.usage_logs) assert.doesNotMatch(JSON.stringify(row), /sam|two\.test|w-1|192\.0/);
+});
+
+/** Emails with a code that went out to others a moment ago */
+const sentToOthers = (count) => { for (let i = 0; i < count; i += 1) (store.tables.usage_logs ??= []).push({ id: 5000 + i, provider: 'resend', action: 'signin_code', inputSize: 1, success: true, createdAt: new Date() }); };
+
+test('no more room for everybody together: nobody is told, only the log says so', async (t) => {
+  const seen = new Set();
+  for (const [what, prepare, others, goesOut] of [
+    ['expected, room', invite, SIGN_IN.most.hour - 1, true],
+    ['expected, no room', invite, SIGN_IN.most.hour, false],
+    ['not expected, room', () => {}, SIGN_IN.most.hour - 1, false],
+    ['not expected, no room', () => {}, SIGN_IN.most.hour, false],
+  ]) {
+    t.mock.timers.tick(24 * 60 * 60 * 1000);
+    begin();
+    await prepare();
+    sentToOthers(others);
+    const one = browser();
+    await one.signIn();
+    for (const name of LOGS) console[name].mock.resetCalls();
+    const begun = Date.now();
+    const { status, body, headers } = await one.ask(t);
+    seen.add(JSON.stringify([status, body, Object.keys(headers), Date.now() - begun, one.jar.get('edbahn_arrival').length]));
+    assert.equal((await one.confirm(t, goesOut ? wrong() : '123456')).body.reason, 'wrong', what);
+    const isFull = what === 'expected, no room';
+    assert.deepEqual([mails().length, records().slice(others)], [goesOut ? 1 : 0, goesOut ? [[1, true, null]] : isFull ? [[0, false, 'NO_ROOM']] : []], what);
+    assert.deepEqual(logged(), isFull ? [`The sign-in sent ${others} emails in an hour and ${others} in a day: no more for now`] : [], what);
+  }
+  assert.equal(seen.size, 1, [...seen].join('\n'));
+});
+
+test('strangers can\'t use up the room of invited people, and many at once don\'t get more than there is', async (t) => {
+  // Each from another network, with an address that nobody waits for
+  for (let i = 0; i < SIGN_IN.most.day + 5; i += 1) {
+    service.accounts.push({ object: 'user', id: `w-x${i}`, email: `x-${i}@two.test`, email_verified: false });
+    const stranger = browser(`198.51.100.${i}`);
+    await stranger.signIn(`w-x${i}`);
+    assert.equal((await stranger.ask(t)).status, 200);
+  }
+  await invite();
+  const one = browser();
+  await one.signIn();
+  await one.ask(t);
+  assert.equal(mails().length, 1);
+
+  store.tables.usage_logs = [];
+  const { reserveEmail } = await import('../../src/lib/signup/signupLimits.js');
+  const reserved = [];
+  for (let i = 0; i < 3; i += 1) reserved.push(...await Promise.all(Array.from({ length: SIGN_IN.most.hour / 2 }, () => reserveEmail(store.db, SIGN_IN))));
+  assert.equal(reserved.filter((id) => id !== null).length, SIGN_IN.most.hour);
+  assert.equal(records().filter(([, success]) => success).length, SIGN_IN.most.hour);
+});
+
+test('an email that can\'t be recorded isn\'t sent, and nobody is told', async (t) => {
+  await invite();
+  const one = browser();
+  await one.signIn();
+  const { create } = store.db.usage_logs;
+  store.db.usage_logs.create = async () => { throw Object.assign(new Error(`Their words about ${SAM}`), { code: 'P1001' }); };
+  assert.deepEqual((await one.ask(t)).body, ASKED);
+  assert.equal(mails().length, 0);
+  assert.ok(logged().some((line) => line.startsWith('Whether somebody gets a code could not be looked up: P1001')), logged().join());
+  store.db.usage_logs.create = create;
+  await one.ask(t, true);
+  assert.equal(mails().length, 1);
 });
 
 test('what the limits no longer need is deleted at the next code', async (t) => {

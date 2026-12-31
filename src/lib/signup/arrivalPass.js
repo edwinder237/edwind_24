@@ -18,7 +18,7 @@ export const arrivalCookie = ({ userId, email, isByPassword }, now = Date.now())
   address: hash(toAddress(email)), userId, isByPassword, ends: now + ARRIVAL_SECONDS * 1000,
 }, ARRIVAL_SECONDS);
 
-/** The same with a code. `emailId` says with which email it was sent (signupLimits.js) */
+/** The same with a code. `emailId` is the number it was given when it was counted (signupLimits.js) */
 export function arrivalCodeCookie({ address, userId, isByPassword, ends }, { code, emailId }, now = Date.now()) {
   const pass = { address, userId, isByPassword, ends, until: now + CODE_SECONDS * 1000, emailId };
   return write({ ...pass, seal: sealOf(code, pass) }, Math.ceil((ends - now) / 1000));

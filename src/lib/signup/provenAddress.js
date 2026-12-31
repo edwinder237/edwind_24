@@ -77,26 +77,41 @@ export const proveOwnAccount = (workos, userId, email) => ask(async () => {
   return isSameAddress(account.email, email) ? verified(workos, account, email) : { refused: 'account' };
 });
 
-/** Ends every session of an account at the service. Its package has no call that lists them */
-async function endSessions(workos, userId) {
-  const path = `/user_management/users/${encodeURIComponent(userId)}/sessions`;
+/** All of one kind that the service has for an account. Its package has no call that lists the sessions */
+async function listOf(workos, userId, kind) {
+  const path = `/user_management/users/${encodeURIComponent(userId)}/${kind}`;
+  const found = [];
   for (let after; after !== null;) {
     const { data: { data, list_metadata: more } } = await workos.get(path, { query: { limit: 100, ...(after && { after }) } });
-    const open = data.filter(({ status }) => status === 'active');
-    await Promise.all(open.map(({ id }) => workos.userManagement.revokeSession({ sessionId: id })));
+    found.push(...data);
     after = more?.after ?? null;
   }
+  return found;
+}
+
+async function endSessions(workos, userId) {
+  const open = (await listOf(workos, userId, 'sessions')).filter(({ status }) => status === 'active');
+  await Promise.all(open.map(({ id }) => workos.userManagement.revokeSession({ sessionId: id })));
+}
+
+/** A second factor is an app that shows codes, for example */
+async function removeFactors(workos, userId) {
+  const factors = await listOf(workos, userId, 'auth_factors');
+  await Promise.all(factors.map(({ id }) => workos.mfa.deleteFactor(id)));
 }
 
 /**
  * The same for somebody who came to their first sign-in here. Anybody can have made that account before
- * them, so what they could still have is taken away first: a password, unless it was just typed in, and
- * every session. When one of these steps fails the address stays unverified, and it can be tried again.
+ * them, so what they could still have is taken away first: a password, unless it was just typed in, every
+ * session, and then the second factors, which nobody can add any more without a session. Those would let
+ * a stranger in, or keep the person out. When one of these steps fails the address stays unverified, and
+ * it can be tried again.
  * @param {Object} pass - As read from the cookie (arrivalPass.js)
  * @returns {Promise<{ account: Object }|{ refused: 'unavailable' }>}
  */
 export const proveArrival = (workos, { userId, isByPassword }, account) => ask(async () => {
   if (!isByPassword) await workos.userManagement.updateUser({ userId, password: unknownPassword() });
   await endSessions(workos, userId);
+  await removeFactors(workos, userId);
   return verified(workos, account, account.email);
 });
