@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml, mailtoLink } from '../safeHtml.js';
+import { replyAddress } from '../validators.js';
 
 /**
  * High priority subjects that get a badge
@@ -157,7 +158,7 @@ export function generateContactAdminTemplate(formData) {
           <div class="footer">
             <p>This email was sent from the EDBAHN contact form.</p>
             <p>
-              <strong>Reply directly to this email</strong> to respond to ${escapeHtml(formData.name)} at
+              ${replyAddress(formData.email) ? '<strong>Reply directly to this email</strong> to respond to' : 'Write to'} ${escapeHtml(formData.name)} at
               <a href="${escapeHtml(mailtoLink(formData.email))}" style="color: #1976d2;">${escapeHtml(formData.email)}</a>
             </p>
           </div>

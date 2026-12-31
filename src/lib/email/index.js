@@ -66,7 +66,7 @@ export * from './templates';
 // ============================================
 
 import { getResendClient, EMAIL_SENDERS, ADMIN_EMAIL } from './resendClient';
-import { isValidEmail, cleanEmail, validateEmailList } from './validators';
+import { isValidEmail, cleanEmail, replyAddress, validateEmailList } from './validators';
 import { sendWithRetry, sendBatch as sendBatchEmails, delay } from './rateLimiter';
 import { generateSingleEventICS, createICSAttachment } from './icsGenerator';
 import { createAntiCollapseHeaders, formatRecipientName } from './helpers';
@@ -393,7 +393,8 @@ export async function sendContactForm(formData) {
     to: process.env.RESEND_TO_EMAIL || ADMIN_EMAIL,
     subject: oneLine(`EDBAHN Contact Form: ${formData.subject}`),
     html: generateContactAdminTemplate(formData),
-    from: process.env.RESEND_FROM_EMAIL || EMAIL_SENDERS.default
+    from: process.env.RESEND_FROM_EMAIL || EMAIL_SENDERS.default,
+    replyTo: replyAddress(formData.email)
   });
 }
 

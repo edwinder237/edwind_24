@@ -33,7 +33,7 @@ const { default: contact } = await import('../../src/pages/api/contact.js');
 const { default: feedback } = await import('../../src/pages/api/feedback/index.js');
 const { CONTACT_FORM, SIGN_IN, SIGN_UP } = await import('../../src/lib/signup/signupLimits.js');
 const { sendContactForm, sendFeedback } = await import('../../src/lib/email/index.js');
-const { CONTACT_FIELDS, readContactForm } = await import('../../src/lib/email/validators.js');
+const { CONTACT_FIELDS, readContactForm, replyAddress } = await import('../../src/lib/email/validators.js');
 const { SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
 const { createSessionToken } = await import('../../src/lib/auth/sessionToken.js');
 
@@ -64,8 +64,8 @@ test('a message goes to the team in one mail, and nothing to who wrote it', asyn
   assert.deepEqual([status, body], [200, { success: true, message: 'Message sent successfully. We\'ll get back to you soon!', id: 'made-up' }]);
   assert.equal(mails.length, 1);
   const { html, ...mail } = mails[0];
-  assert.deepEqual(mail, { from: 'EDBAHN <hello@edbahn.test>', to: [TEAM], subject: 'EDBAHN Contact Form: Product Demo' }, 'and no other header');
-  for (const shown of ['Sam Rivers', 'href="mailto:sam@one.test"', '>One<', 'High Priority', 'Could you show us\nthe agenda?']) assert.ok(html.includes(shown), shown);
+  assert.deepEqual(mail, { from: 'EDBAHN <hello@edbahn.test>', to: [TEAM], subject: 'EDBAHN Contact Form: Product Demo', reply_to: 'sam@one.test' }, 'and no other header');
+  for (const shown of ['Sam Rivers', 'href="mailto:sam@one.test"', '>One<', 'High Priority', 'Reply directly to this email', 'Could you show us\nthe agenda?']) assert.ok(html.includes(shown), shown);
 });
 
 test('what was typed stays text, in both mails', async () => {
@@ -94,6 +94,18 @@ test('each step keeps to one line and to its length by itself', async () => {
   // What comes along with a feedback is cut, not refused: nobody typed it
   await send(feedback, { ...FEEDBACK, organizationName: 'o'.repeat(5000) }, signedIn());
   assert.equal(Math.max(...mails[2].html.match(/o{20,}/g).map((run) => run.length)), 150);
+});
+
+test('an answer goes to the one address that was typed; when that isn\'t an ordinary one, the mail goes without it', async () => {
+  for (const email of ['sam@one.test', 'sam.rivers+app@mail.one.test', "s_o'neil-1@one-two.test", `${'a'.repeat(64)}@one.test`, 'sam@one.xn--p1ai']) assert.equal(replyAddress(email), email);
+  for (const email of [undefined, null, 5, ['sam@one.test'], '', 'sam', 'sam@one', 'no-email-1@no-email.invalid', 'a@one.test,b@one.test', 'a@one.test;b@one.test', 'a@one.test b@one.test', 'a@one.test\n', 'a@one.test\r\nBcc: b@one.test', 'Sam <a@one.test>', '"a"@one.test', 'a@b@one.test',
+    'a..b@one.test', '.a@one.test', 'a.@one.test', 'sam?bcc=kim%40one.test@one.test', 'a\u0000@one.test', 'jos\u00e9@one.test', 'sam@\u00f6ne.test', 'sam@one..test', 'sam@one.test-', `${'a'.repeat(65)}@one.test`, `sam@${'one.'.repeat(70)}test`]) assert.equal(replyAddress(email), undefined, JSON.stringify(email));
+  assert.equal((await send(contact, { ...FORM, email: 'jos\u00e9@one.test' })).status, 200);
+  await sendContactForm({ ...FORM, email: 'a@one.test\r\nBcc: b@one.test' });
+  for (const { html, ...mail } of mails) {
+    assert.deepEqual(Object.keys(mail).sort(), ['from', 'subject', 'to']);
+    assert.ok(html.includes('Write to Sam Rivers at') && !html.includes('Reply directly'));
+  }
 });
 
 test('something missing, too long, or no text: a sentence for each, and no mail', async () => {
