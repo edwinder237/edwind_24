@@ -273,6 +273,8 @@ const DailyNotes = ({ project }) => {
   const [deleteDailyNote, { isLoading: isDeleting }] = useDeleteDailyTrainingNotesMutation();
   const [currentNoteIndex, setCurrentNoteIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
+  const isLeavingDay = useRef(false);
+  const runningSaves = useRef({});
   const [isCopying, setIsCopying] = useState(false);
   const [editingHighlight, setEditingHighlight] = useState(null);
   const [editingChallenge, setEditingChallenge] = useState(null);
@@ -494,7 +496,7 @@ const DailyNotes = ({ project }) => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }); // No list: the handler needs the current days and the text that is open
 
   const getMoodIcon = (mood) => {
     switch(mood) {
@@ -582,34 +584,95 @@ const DailyNotes = ({ project }) => {
     setDeleteDialogOpen(false);
   };
 
-  const goToNextNote = () => {
-    if (isTransitioning || notes.length <= 1) return;
-    
+  // Enter, the save button and changing the day can come right after each other: they share one save
+  const saveOnce = (field, save) => {
+    if (!runningSaves.current[field]) {
+      runningSaves.current[field] = save().finally(() => {
+        runningSaves.current[field] = null;
+      });
+    }
+    return runningSaves.current[field];
+  };
+
+  // Saves the open highlight and closes its field. An empty or unchanged one just closes.
+  // Resolves to false when the save failed: the field then stays open with its text.
+  const saveHighlight = () =>
+    saveOnce('highlight', async () => {
+      if (editingHighlight === null) return true;
+
+      const isNew = editingHighlight === 'new';
+      const text = (isNew ? newHighlightValue : editHighlightValue).trim();
+      const day = { projectId: project.id, date: currentNote.date };
+      try {
+        if (text && isNew) {
+          await dispatch(addKeyHighlight({ ...day, highlight: text })).unwrap();
+        } else if (text && text !== currentNote.keyHighlights[editingHighlight]) {
+          await dispatch(updateKeyHighlight({ ...day, index: editingHighlight, newText: text })).unwrap();
+        }
+      } catch (error) {
+        console.error('Failed to save key highlight:', error);
+        return false;
+      }
+      setEditingHighlight(null);
+      setNewHighlightValue('');
+      setEditHighlightValue('');
+      return true;
+    });
+
+  // The same for the open challenge
+  const saveChallenge = () =>
+    saveOnce('challenge', async () => {
+      if (editingChallenge === null) return true;
+
+      const isNew = editingChallenge === 'new';
+      const text = (isNew ? newChallengeValue : editChallengeValue).trim();
+      const day = { projectId: project.id, date: currentNote.date };
+      try {
+        if (text && isNew) {
+          await dispatch(addChallenge({ ...day, challenge: text })).unwrap();
+        } else if (text && text !== currentNote.challenges[editingChallenge]) {
+          await dispatch(updateChallenge({ ...day, index: editingChallenge, newText: text })).unwrap();
+        }
+      } catch (error) {
+        console.error('Failed to save challenge:', error);
+        return false;
+      }
+      setEditingChallenge(null);
+      setNewChallengeValue('');
+      setEditChallengeValue('');
+      return true;
+    });
+
+  // Text still open belongs to this day: save it here first, and stay if that fails.
+  // One after the other, because each save sends the whole day.
+  const changeDay = async (nextIndex) => {
+    if (isTransitioning || isLeavingDay.current) return;
+
+    isLeavingDay.current = true;
+    const saved = (await saveHighlight()) && (await saveChallenge());
+    isLeavingDay.current = false;
+    if (!saved) return;
+
     setIsTransitioning(true);
     setTimeout(() => {
-      setCurrentNoteIndex((prev) => (prev + 1) % notes.length);
+      setCurrentNoteIndex(nextIndex);
       setIsTransitioning(false);
     }, 150);
+  };
+
+  const goToNextNote = () => {
+    if (notes.length <= 1) return;
+    changeDay((prev) => (prev + 1) % notes.length);
   };
 
   const goToPreviousNote = () => {
-    if (isTransitioning || notes.length <= 1) return;
-    
-    setIsTransitioning(true);
-    setTimeout(() => {
-      setCurrentNoteIndex((prev) => (prev - 1 + notes.length) % notes.length);
-      setIsTransitioning(false);
-    }, 150);
+    if (notes.length <= 1) return;
+    changeDay((prev) => (prev - 1 + notes.length) % notes.length);
   };
 
   const goToSpecificNote = (index) => {
-    if (isTransitioning || index === currentNoteIndex) return;
-
-    setIsTransitioning(true);
-    setTimeout(() => {
-      setCurrentNoteIndex(index);
-      setIsTransitioning(false);
-    }, 150);
+    if (index === currentNoteIndex) return;
+    changeDay(index);
   };
 
   // Go to today's note
@@ -1092,20 +1155,9 @@ const DailyNotes = ({ project }) => {
                                 autoFocus
                                 value={editHighlightValue}
                                 onChange={(e) => setEditHighlightValue(e.target.value)}
-                                onKeyDown={async (e) => {
+                                onKeyDown={(e) => {
                                   if (e.key === 'Enter' && editHighlightValue.trim()) {
-                                    try {
-                                      await dispatch(updateKeyHighlight({
-                                        projectId: project.id,
-                                        date: currentNote.date,
-                                        index,
-                                        newText: editHighlightValue.trim()
-                                      })).unwrap();
-                                      setEditingHighlight(null);
-                                      setEditHighlightValue('');
-                                    } catch (error) {
-                                      console.error('Failed to update key highlight:', error);
-                                    }
+                                    saveHighlight();
                                   } else if (e.key === 'Escape') {
                                     setEditingHighlight(null);
                                     setEditHighlightValue('');
@@ -1120,22 +1172,7 @@ const DailyNotes = ({ project }) => {
                                     size="small"
                                     color="success"
                                     disabled={!editHighlightValue.trim()}
-                                    onClick={async () => {
-                                      if (editHighlightValue.trim()) {
-                                        try {
-                                          await dispatch(updateKeyHighlight({
-                                            projectId: project.id,
-                                            date: currentNote.date,
-                                            index,
-                                            newText: editHighlightValue.trim()
-                                          })).unwrap();
-                                          setEditingHighlight(null);
-                                          setEditHighlightValue('');
-                                        } catch (error) {
-                                          console.error('Failed to update key highlight:', error);
-                                        }
-                                      }
-                                    }}
+                                    onClick={saveHighlight}
                                   >
                                     <CheckCircle sx={{ fontSize: 16 }} />
                                   </IconButton>
@@ -1202,19 +1239,9 @@ const DailyNotes = ({ project }) => {
                             autoFocus
                             value={newHighlightValue}
                             onChange={(e) => setNewHighlightValue(e.target.value)}
-                            onKeyDown={async (e) => {
+                            onKeyDown={(e) => {
                               if (e.key === 'Enter' && newHighlightValue.trim()) {
-                                try {
-                                  await dispatch(addKeyHighlight({
-                                    projectId: project.id,
-                                    date: currentNote.date,
-                                    highlight: newHighlightValue.trim()
-                                  })).unwrap();
-                                  setEditingHighlight(null);
-                                  setNewHighlightValue('');
-                                } catch (error) {
-                                  console.error('Failed to add key highlight:', error);
-                                }
+                                saveHighlight();
                               } else if (e.key === 'Escape') {
                                 setEditingHighlight(null);
                                 setNewHighlightValue('');
@@ -1229,21 +1256,7 @@ const DailyNotes = ({ project }) => {
                                 size="small"
                                 color="success"
                                 disabled={!newHighlightValue.trim()}
-                                onClick={async () => {
-                                  if (newHighlightValue.trim()) {
-                                    try {
-                                      await dispatch(addKeyHighlight({
-                                        projectId: project.id,
-                                        date: currentNote.date,
-                                        highlight: newHighlightValue.trim()
-                                      })).unwrap();
-                                      setEditingHighlight(null);
-                                      setNewHighlightValue('');
-                                    } catch (error) {
-                                      console.error('Failed to add key highlight:', error);
-                                    }
-                                  }
-                                }}
+                                onClick={saveHighlight}
                               >
                                 <CheckCircle sx={{ fontSize: 18 }} />
                               </IconButton>
@@ -1295,20 +1308,9 @@ const DailyNotes = ({ project }) => {
                                 autoFocus
                                 value={editChallengeValue}
                                 onChange={(e) => setEditChallengeValue(e.target.value)}
-                                onKeyDown={async (e) => {
+                                onKeyDown={(e) => {
                                   if (e.key === 'Enter' && editChallengeValue.trim()) {
-                                    try {
-                                      await dispatch(updateChallenge({
-                                        projectId: project.id,
-                                        date: currentNote.date,
-                                        index,
-                                        newText: editChallengeValue.trim()
-                                      })).unwrap();
-                                      setEditingChallenge(null);
-                                      setEditChallengeValue('');
-                                    } catch (error) {
-                                      console.error('Failed to update challenge:', error);
-                                    }
+                                    saveChallenge();
                                   } else if (e.key === 'Escape') {
                                     setEditingChallenge(null);
                                     setEditChallengeValue('');
@@ -1323,22 +1325,7 @@ const DailyNotes = ({ project }) => {
                                     size="small"
                                     color="success"
                                     disabled={!editChallengeValue.trim()}
-                                    onClick={async () => {
-                                      if (editChallengeValue.trim()) {
-                                        try {
-                                          await dispatch(updateChallenge({
-                                            projectId: project.id,
-                                            date: currentNote.date,
-                                            index,
-                                            newText: editChallengeValue.trim()
-                                          })).unwrap();
-                                          setEditingChallenge(null);
-                                          setEditChallengeValue('');
-                                        } catch (error) {
-                                          console.error('Failed to update challenge:', error);
-                                        }
-                                      }
-                                    }}
+                                    onClick={saveChallenge}
                                   >
                                     <CheckCircle sx={{ fontSize: 16 }} />
                                   </IconButton>
@@ -1405,19 +1392,9 @@ const DailyNotes = ({ project }) => {
                             autoFocus
                             value={newChallengeValue}
                             onChange={(e) => setNewChallengeValue(e.target.value)}
-                            onKeyDown={async (e) => {
+                            onKeyDown={(e) => {
                               if (e.key === 'Enter' && newChallengeValue.trim()) {
-                                try {
-                                  await dispatch(addChallenge({
-                                    projectId: project.id,
-                                    date: currentNote.date,
-                                    challenge: newChallengeValue.trim()
-                                  })).unwrap();
-                                  setEditingChallenge(null);
-                                  setNewChallengeValue('');
-                                } catch (error) {
-                                  console.error('Failed to add challenge:', error);
-                                }
+                                saveChallenge();
                               } else if (e.key === 'Escape') {
                                 setEditingChallenge(null);
                                 setNewChallengeValue('');
@@ -1432,21 +1409,7 @@ const DailyNotes = ({ project }) => {
                                 size="small"
                                 color="success"
                                 disabled={!newChallengeValue.trim()}
-                                onClick={async () => {
-                                  if (newChallengeValue.trim()) {
-                                    try {
-                                      await dispatch(addChallenge({
-                                        projectId: project.id,
-                                        date: currentNote.date,
-                                        challenge: newChallengeValue.trim()
-                                      })).unwrap();
-                                      setEditingChallenge(null);
-                                      setNewChallengeValue('');
-                                    } catch (error) {
-                                      console.error('Failed to add challenge:', error);
-                                    }
-                                  }
-                                }}
+                                onClick={saveChallenge}
                               >
                                 <CheckCircle sx={{ fontSize: 18 }} />
                               </IconButton>

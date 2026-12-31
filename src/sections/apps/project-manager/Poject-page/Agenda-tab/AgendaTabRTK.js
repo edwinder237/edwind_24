@@ -314,7 +314,7 @@ const AgendaTabRTK = React.memo(() => {
   // The Today button needs the same days, with the same numbers, as the agenda itself
   const eventsByDay = useMemo(
     () => (events?.length ? groupEventsByDay(project, events) : []),
-    [events, project?.project_settings]
+    [events, project?.startDate, project?.endDate, project?.duration, project?.project_settings]
   );
 
   // Handler for Today button
