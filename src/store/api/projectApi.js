@@ -1,6 +1,5 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { setAgendaData } from '../reducers/project/agenda';
-import { setDashboardData } from '../reducers/project/dashboard';
 import { setSettingsData } from '../reducers/project/settings';
 import {
   participantsReceived,
@@ -46,6 +45,13 @@ const members = (projectId) => [...sessions(projectId), ...of(projectId, 'Projec
 
 /** Who is in the project */
 const people = (projectId) => [...members(projectId), ...of(projectId, 'ProjectAssessments')];
+
+/**
+ * HOW OLD AN ANSWER MAY BE
+ * A change made on this screen refreshes what shows it (above). What a colleague changed is seen when
+ * a tab is opened: an answer older than this, in seconds, is then asked for again, a newer one is not.
+ */
+export const TAB_ASKS_AFTER = 60;
 
 /**
  * RTK Query API for Project Management
@@ -133,36 +139,6 @@ export const projectApi = createApi({
         }
       },
       // Cache for 5 minutes
-      keepUnusedDataFor: 300,
-    }),
-
-    /**
-     * Fetch project dashboard data
-     */
-    getProjectDashboard: builder.query({
-      query: (projectId) => ({
-        url: 'projects/fetchProjectDashboard',
-        method: 'POST',
-        body: { projectId }
-      }),
-      providesTags: (_, __, projectId) => of(projectId, 'Project'),
-      transformResponse: (response) => {
-        if (response.success) {
-          return response.data;
-        }
-        throw new Error(response.error || 'Failed to fetch project dashboard');
-      },
-      async onQueryStarted(projectId, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          if (data) {
-            // Sync to Redux store for components that still read from there
-            dispatch(setDashboardData(data));
-          }
-        } catch (error) {
-          console.error('Failed to fetch project dashboard:', error);
-        }
-      },
       keepUnusedDataFor: 300,
     }),
 
@@ -1252,11 +1228,6 @@ export const projectApi = createApi({
       },
       // Cache for 5 minutes - checklist data doesn't change frequently
       keepUnusedDataFor: 300,
-      // Refetch when component mounts or when switching tabs
-      // This ensures fresh data when user switches to Checklist tab after adding participants
-      refetchOnMountOrArgChange: true,
-      // Refetch when window regains focus (e.g., switching back from another tab/window)
-      refetchOnFocus: true,
     }),
 
     /**
@@ -1808,6 +1779,12 @@ export const refreshAnswers = (...tags) => (dispatch) => {
   dispatch(projectApi.util.invalidateTags(tags));
 };
 
+/** The same for the instructors of a project */
+export const refreshInstructors = (projectId) => refreshAnswers(...of(projectId, 'ProjectAgenda'));
+
+/** The same for what is taught in a project: its curriculums, with their checklists and assessments */
+export const refreshCurriculums = (projectId) => refreshAnswers(...of(projectId, 'ProjectAgenda', 'Checklist', 'ProjectAssessments', 'Attendance'));
+
 /** The same for a change to the sessions, or who is in them. Done when the new agenda is there */
 export const refreshSessions = (projectId) => async (dispatch) => {
   dispatch(refreshAnswers(...of(projectId, 'ChecklistProgress', 'Attendance')));
@@ -1818,7 +1795,6 @@ export const refreshSessions = (projectId) => async (dispatch) => {
 export const {
   // Queries
   useGetProjectAgendaQuery,
-  useGetProjectDashboardQuery,
   useGetProjectSettingsQuery,
   useGetProjectParticipantsQuery,
   useGetTrainingRecipientParticipantsQuery,

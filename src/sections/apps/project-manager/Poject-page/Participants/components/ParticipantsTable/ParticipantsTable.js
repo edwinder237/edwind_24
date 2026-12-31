@@ -2,7 +2,7 @@ import React, { useCallback, useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { useSelector, useDispatch } from 'store';
 import { Box, Button, Typography, Dialog, Alert } from '@mui/material';
-import { useGetProjectParticipantsQuery, useGetAvailableRolesQuery, projectApi, refreshAnswers } from 'store/api/projectApi';
+import { useGetProjectParticipantsQuery, useGetAvailableRolesQuery, projectApi, refreshAnswers, TAB_ASKS_AFTER } from 'store/api/projectApi';
 
 // Project imports
 import MainCard from 'components/MainCard';
@@ -49,7 +49,8 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
     isFetching: refreshingParticipants,
     error: participantsError
   } = useGetProjectParticipantsQuery(projectId, {
-    skip: !projectId
+    skip: !projectId,
+    refetchOnMountOrArgChange: TAB_ASKS_AFTER
   });
 
   // Fetch available roles for bulk assignment

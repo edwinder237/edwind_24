@@ -46,6 +46,7 @@ export const useProjectSettings = (projectId) => {
   } = useGetProjectSettingsQuery(projectId, {
     skip: !projectId,
     pollingInterval: 0, // Disable polling, use manual refresh
+    // Always, also when the last answer is new: the form is saved as a whole, so it starts from what is there now
     refetchOnMountOrArgChange: true,
     refetchOnFocus: true,
     refetchOnReconnect: true
