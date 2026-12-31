@@ -5,7 +5,7 @@ import { answerPaused, NEW_SIGNUPS_PAUSED } from '../../../lib/signup/signupPaus
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
-import { signInService } from '../../../lib/signup/emailCode.js';
+import { signInService } from '../../../lib/signup/provenAddress.js';
 import { invitationService, reasonOf } from '../../../lib/users/newUsers.js';
 import { createStartingSubscription, sendTeamInvitationsOnce } from '../../../lib/onboarding/onboardingFinish.js';
 import {

@@ -1,7 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { appendSetCookie, getVerifiedUserId } from '../../../lib/auth/sessionIdentity.js';
-import { checkCode, refuseCode, signupStep } from '../../../lib/signup/codeStep.js';
-import { endSession, signInService } from '../../../lib/signup/emailCode.js';
+import { addressIn, checkCode, refuseCode, signupStep } from '../../../lib/signup/codeStep.js';
+import { proveOwnAccount, signInService } from '../../../lib/signup/provenAddress.js';
 import { answerPaused, NEW_SIGNUPS_PAUSED } from '../../../lib/signup/signupPause.js';
 import { clearSignupPass } from '../../../lib/signup/signupPass.js';
 
@@ -15,11 +15,11 @@ export default createHandler({
   POST: signupStep(async (req, res) => {
     if (NEW_SIGNUPS_PAUSED) return answerPaused(res);
 
-    const { user, sessionId, refused } = await checkCode(req);
-    if (refused) return refuseCode(res, refused);
+    const checked = await checkCode(req);
+    if (checked.refused) return refuseCode(res, checked.refused);
 
-    await endSession(signInService(), sessionId); // they have one already
-    if (user.id !== getVerifiedUserId(req)) return refuseCode(res, 'account');
+    const { refused } = await proveOwnAccount(signInService(), getVerifiedUserId(req), addressIn(req));
+    if (refused) return refuseCode(res, refused);
 
     appendSetCookie(res, [clearSignupPass()]);
     return res.status(200).json({ confirmed: true });

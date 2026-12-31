@@ -6,15 +6,13 @@ import prisma from '../prisma.js';
 import { reasonOf } from '../users/newUsers.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { getVerifiedUserId } from '../auth/sessionIdentity.js';
-import { acceptCode, signInService, toCode } from './emailCode.js';
 import { countOnce } from './signupLimits.js';
 import { NEW_SIGNUPS_PAUSED } from './signupPause.js';
-import { readSignupPass } from './signupPass.js';
+import { isCodeOf, readSignupPass } from './signupPass.js';
 
 const REFUSED = {
   wrong: [400, 'This isn\'t the right code. Please check the newest email and try again.'],
   old: [400, 'This code is too old. Please ask for a new one.'],
-  locked: [400, 'Too many tries with this code. Please ask for a new one.'],
   wait: [429, 'Too many tries in a short time. Please wait a minute, then try again.'],
   limit: [429, 'Too many codes were tried. Please try again in an hour.'],
   unavailable: [503, 'We can\'t check the code right now. Please try again in a moment.'],
@@ -37,19 +35,26 @@ export const signupStep = (step) => async (req, res) => {
 /** The email address in a request, or an empty text */
 export const addressIn = (req) => (typeof req.body?.email === 'string' ? req.body.email.trim() : '');
 
+/** Six digits, however they were typed or pasted; null for anything else */
+function toCode(given) {
+  const code = typeof given === 'string' ? given.replace(/[\s-]/g, '') : '';
+  return /^[0-9]{6}$/.test(code) ? code : null;
+}
+
 /**
- * Checks the code in a request, only for the address this browser had a code sent to. Otherwise the
- * answers about a code from earlier would tell who has an account. Each try counts for the limits.
- * @returns {Promise<{ user: Object, sessionId: string|null }|{ refused: string }>}
+ * Checks the code in a request against the one that was sent for this browser and this address. Each
+ * try is counted first, per address: another cookie or a newer code gives no extra ones.
+ * @returns {Promise<{ refused?: 'wrong'|'old'|'limit'|'wait'|'unavailable' }>} Empty: the code is right
  */
 export async function checkCode(req) {
   const code = toCode(req.body?.code);
   const email = addressIn(req);
   if (!code) return { refused: 'wrong' };
-  if (!readSignupPass(req, email)) return { refused: 'old' };
-  const counted = await countOnce(prisma, 'try', { email, req });
-  if (counted !== 'counted') return { refused: counted };
-  return acceptCode(signInService(), { email, code });
+  const pass = readSignupPass(req, email);
+  if (!pass?.seal) return { refused: 'old' };
+  const { refused } = await countOnce(prisma, 'try', { email, req });
+  if (refused) return { refused };
+  return isCodeOf(pass, code) ? {} : { refused: 'wrong' };
 }
 
 export function refuseCode(res, reason) {

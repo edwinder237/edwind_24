@@ -1,7 +1,7 @@
 // Run with: node --test tests/unit/signupCode.test.mjs
 // A sign-up with a code by email: nothing is made before the address is proven, nobody learns who has
-// an account, and nothing changes for a person who has one. The sign-in service is imitated here with
-// the rules it documents: the newest code counts, once, and three wrong tries end it.
+// an account, and nothing changes for a person who has one. The sign-in service and the mail service
+// are imitated here; the tests read the code in the email, as a person does.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ register(`data:text/javascript,${encodeURIComponent(`export const load = async (
   const loaded = await next(url, context);
   return url.endsWith('/signupPause.js') ? { ...loaded, source: String(loaded.source).replace('export const NEW_SIGNUPS_PAUSED = true;', 'export let NEW_SIGNUPS_PAUSED = false; globalThis.pauseSignups = (value) => { NEW_SIGNUPS_PAUSED = value; };') } : loaded;
 };`)}`);
-for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up';
+for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY']) process.env[name] = 'made-up';
 process.env.WORKOS_COOKIE_PASSWORD = 'made-up-'.repeat(10);
 process.env.PLATFORM_ADMIN_USER_IDS = 'user_platformAdmin1';
 const { setInterval } = globalThis;
@@ -26,43 +26,28 @@ globalThis.setInterval = (...timer) => setInterval(...timer).unref();
 let store;
 let service; // the sign-in service: its accounts and memberships, what it was asked, and what it answers instead
 const list = (data) => ({ object: 'list', data, list_metadata: {} });
-const refusal = (http, code) => ({ http, code, message: `Their words about sam@two.test` });
-const session = (id) => `x.${Buffer.from(JSON.stringify({ sid: id })).toString('base64url')}.x`;
+const refusal = (http, code) => ({ http, code, statusCode: http, name: code, message: `Their words about sam@two.test` });
 const accountOf = (email) => service.accounts.find((one) => one.email.toLowerCase() === email.toLowerCase());
 const newAccount = (values) => { const account = { object: 'user', id: `w-${service.accounts.length + 1}`, email_verified: false, password: null, ...values }; service.accounts.push(account); return account; };
 const answers = {
-  'POST /user_management/magic_auth': ({ email }) => {
-    const account = accountOf(email) ?? newAccount({ email });
-    account.code = { value: String(100000 + service.asked.length), misses: 0, used: false, expired: false };
-    return { object: 'magic_auth', id: 'ma-1', user_id: account.id, email, code: account.code.value };
-  },
-  'POST /user_management/authenticate': ({ email, code }) => {
-    const account = accountOf(email);
-    if (!account?.code) return refusal(404, 'entity_not_found');
-    if (account.code.used) return refusal(400, 'one_time_code_previously_used');
-    if (account.code.expired) return refusal(400, 'one_time_code_expired');
-    if (account.code.misses === 3) return refusal(400, 'one_time_code_too_many_attempts');
-    if (account.code.value !== code) { account.code.misses += 1; return refusal(400, 'invalid_one_time_code'); }
-    account.code.used = true;
-    account.email_verified = true;
-    return { user: account, access_token: session(`session-${account.id}`), refresh_token: 'r' };
-  },
-  'POST /user_management/sessions/revoke': () => ({}),
+  'POST /emails': () => ({ id: 'mail-1' }),
+  'GET /user_management/users': (_, query) => list([accountOf(query.get('email'))].filter(Boolean)),
+  'POST /user_management/users': (body) => (accountOf(body.email) ? refusal(422, 'user_creation_error') : newAccount(body)),
   'POST /organizations': ({ name }) => ({ object: 'organization', id: 'new-workos-org', name, domains: [] }),
   'POST /user_management/organization_memberships': (body) => { service.memberships.push({ object: 'organization_membership', id: 'm-9', ...body, status: 'active', role: { slug: 'admin' } }); return service.memberships.at(-1); },
   'GET /user_management/organization_memberships': () => list(service.memberships),
   'POST /user_management/invitations': ({ email }) => ({ object: 'invitation', id: 'i-1', email, state: 'pending', expires_at: '2030-01-01T00:00:00Z' }),
 };
 globalThis.fetch = async (request, options = {}) => {
-  if (!(options.signal instanceof AbortSignal)) service.unlimited = true;
-  const { pathname } = new URL(String(request?.url ?? request));
+  if (!(options.signal instanceof AbortSignal) && !String(request).includes('resend')) service.unlimited = true;
+  const { pathname, searchParams } = new URL(String(request?.url ?? request));
   const body = options.body ? JSON.parse(options.body) : undefined;
   const method = options.method ?? 'GET';
   const what = `${method} ${pathname}`;
   service.asked.push([what, body]);
   const id = pathname.match(/^\/user_management\/users\/(.+)$/)?.[1];
   const account = id && service.accounts.find((one) => one.id === id);
-  let given = service.instead?.(what, body) ?? answers[what]?.(body);
+  let given = service.instead?.(what, body) ?? answers[what]?.(body, searchParams);
   if (!given && id) given = account ? (method === 'PUT' ? Object.assign(account, body) : account) : refusal(404, 'entity_not_found');
   const { http = 200, ...answer } = given ?? list([]);
   if (http === 'down') throw new Error('Their words about sam@two.test');
@@ -72,7 +57,8 @@ useAsSharedClient(() => store);
 const { createUser } = await import('../../src/lib/users/newUsers.js');
 const { verifySessionToken } = await import('../../src/lib/auth/sessionToken.js');
 const { encrypt, hash } = await import('../../src/lib/crypto/index.js');
-const { readSignupPass, signupPassCookie, SIGNUP_PASS_SECONDS } = await import('../../src/lib/signup/signupPass.js');
+const { keyedFingerprint } = await import('../../src/lib/signup/keyedFingerprint.js');
+const { CODE_SECONDS, codeSentCookie, makeCode, readSignupPass, signupPassCookie, SIGNUP_PASS_SECONDS } = await import('../../src/lib/signup/signupPass.js');
 
 const LOGS = ['log', 'info', 'warn', 'error'];
 let clock = Date.now(); // each test starts hours after the last one, when nobody is over a limit any more
@@ -105,13 +91,14 @@ function browser(userId) {
 }
 const SAM = 'sam@two.test';
 const SIGN_UP = { firstName: 'Sam', lastName: 'S', email: SAM, password: 'A-made-up-1-password', organizationName: 'New', selectedPlan: 'essential', teamInvites: [{ email: 'pat@two.test', role: 'member' }] };
-const codeFor = (email = SAM) => accountOf(email).code.value;
+const mailsTo = (email = SAM) => asked('POST /emails').map(([, mail]) => mail).filter(({ to }) => to[0] === email);
+const codeFor = (email = SAM) => mailsTo(email).at(-1).text.match(/^[0-9]{6}$/m)[0];
+const wrongFor = (email = SAM) => (codeFor(email) === '000000' ? '000001' : '000000');
 const users = () => store.tables.user;
-const ended = () => asked('POST /user_management/sessions/revoke').map(([, { session_id: id }]) => id);
 const named = (email) => users().find((row) => row.email === email);
 const asked = (what) => service.asked.filter(([one]) => one.startsWith(what));
-/** All that is in the database, without the counts for the limits (signupLimits.test.mjs) */
-const everything = () => { const { usage_logs: counts = [], ...rest } = structuredClone(store.tables); return { ...rest, usage_logs: counts.filter(({ provider }) => provider !== 'signup-limit') }; };
+/** All that is in the database, without what the limits count (signupLimits.test.mjs) */
+const everything = () => { const { usage_logs: counts = [], ...rest } = structuredClone(store.tables); return { ...rest, usage_logs: counts.filter(({ provider, action }) => provider !== 'signup-limit' && action !== 'signup_code') }; };
 const person = (values) => createUser(store.db, { email: SAM, firstName: 'Sam', lastName: 'S', password: 'x', info: {}, ...values });
 /** As after an hour: the limits start again */
 const anHourLater = () => { store.tables.usage_logs = []; };
@@ -134,10 +121,12 @@ test('nothing is made before the address is proven; then the record, the organiz
   const one = browser();
   assert.deepEqual([(await one.complete()).status, (await one.code()).body], [403, { sent: true }]);
   assert.equal((await one.complete()).status, 403, 'a code that was only sent proves nothing');
+  assert.equal((await one.confirm(wrongFor())).body.reason, 'wrong');
+  assert.equal(service.accounts.length, 0, 'nor does a wrong one');
   assert.deepEqual((await one.confirm(codeFor())).body, { confirmed: true });
   assert.deepEqual(everything(), before);
-  assert.deepEqual(service.asked.map(([what]) => what), ['POST /user_management/magic_auth', 'POST /user_management/authenticate']);
-  assert.equal(accountOf(SAM).password, null);
+  assert.deepEqual(service.asked.map(([what]) => what), ['POST /emails', 'GET /user_management/users', 'POST /user_management/users']);
+  assert.deepEqual([accountOf(SAM).password, accountOf(SAM).email_verified], [null, true], 'an account nobody can sign in to yet');
 
   users()[0].username = 'sam';
   const { status, body } = await one.complete({ teamInvites: [...SIGN_UP.teamInvites, { email: 'foreign-user@example.test' }] });
@@ -150,8 +139,20 @@ test('nothing is made before the address is proven; then the record, the organiz
   assert.deepEqual([accountOf(SAM).password, accountOf(SAM).first_name], [SIGN_UP.password, 'Sam']);
   assert.deepEqual(asked('POST /user_management/invitations').map(([, { email }]) => email), ['pat@two.test'], 'not to somebody with an account');
   assert.deepEqual([one.jar.has('edbahn_session'), one.jar.has('edbahn_signup')], [true, false], 'signed in, and the pass is gone');
-  assert.ok(!service.asked.some(([, sent]) => sent && 'email_verified' in sent), 'only the service itself says that an address is verified');
   assert.equal(service.unlimited, undefined, 'each question to the service has a time limit');
+});
+
+test('who signed up is signed in here, and signs out here: there is no session at the sign-in service', async () => {
+  const one = await proven();
+  await one.complete();
+  const { userId, sessionId, permissions } = verifySessionToken(decodeURIComponent(one.jar.get('edbahn_session')));
+  assert.deepEqual([userId, sessionId, permissions], [accountOf(SAM).id, null, []]);
+  assert.equal(asked('POST /user_management/authenticate').length, 0);
+  const { default: route } = await import('../../src/pages/api/auth/logout.js');
+  const res = Object.assign(makeRes(), { redirect(status, to) { this.gone = [status, to]; return this; } });
+  await route.GET({ method: 'GET', url: '/', query: {}, headers: {}, cookies: {} }, res);
+  assert.deepEqual(res.gone, [302, '/auth/post-logout']);
+  assert.match([res.headers['Set-Cookie']].flat()[0], /^edbahn_session=.*Max-Age=0/i);
 });
 
 test('the last step takes only a pass for this address, that is not too old and says the code was right', async () => {
@@ -193,101 +194,188 @@ test('the last step asks the service again: an address that is no longer theirs,
   assert.deepEqual([asked('PUT').length, named(SAM)], [0, undefined]);
 });
 
-test('a code: wrong, locked after three tries, too old, used, or replaced by a newer one', async () => {
+test('a code: wrong, too old, or replaced by a newer one; and what is no code is not even counted', async (t) => {
   const one = browser();
   await one.code();
   const first = codeFor();
-  await one.code();
-  const texts = [];
-  for (const code of [first, '000000', '000001', codeFor()]) texts.push((await one.confirm(code)).body);
-  assert.deepEqual(texts.map(({ reason }) => reason), ['wrong', 'wrong', 'wrong', 'locked']);
-  await one.code();
-  accountOf(SAM).code.expired = true;
-  assert.equal((await one.confirm(codeFor())).body.reason, 'old');
-  await one.code();
+  do { anHourLater(); await one.code(); } while (codeFor() === first);
+  assert.equal((await one.confirm(first)).body.reason, 'wrong', 'the older code');
+  assert.equal((await one.confirm(wrongFor())).body.reason, 'wrong');
+  const count = service.asked.length;
+  store.db.$transaction = async () => { throw new Error('counted'); };
+  for (const code of ['', '12345', '1234567', 'abcdef', undefined, null, 123456, ['123456'], { length: 6 }]) {
+    const { status, body } = await one.confirm(code);
+    assert.deepEqual([status, body.reason], [400, 'wrong'], String(code));
+  }
+  delete store.db.$transaction;
+  store = { ...store, db: createSchemaDb(twoOrganizations()).db };
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + CODE_SECONDS * 1000);
+  assert.equal((await one.confirm(codeFor())).body.reason, 'old', 'after ten minutes');
+  Date.now.mock.restore();
+  assert.equal(service.asked.length, count, 'the sign-in service is asked nothing before the code is right');
   assert.equal((await one.confirm(` ${codeFor().slice(0, 3)} ${codeFor().slice(3)}\n`)).status, 200, 'pasted with spaces');
   assert.equal((await one.confirm(codeFor())).body.reason, 'old', 'a second time');
-  const count = service.asked.length;
-  for (const code of ['', '12345', '1234567', 'abcdef', undefined, null, 123456, ['123456'], { length: 6 }]) assert.deepEqual([(await one.confirm(code)).status, (await one.confirm(code)).body.reason], [400, 'wrong'], String(code));
-  assert.equal(service.asked.length, count, 'what is no code is not handed in');
 });
 
-test('the service is busy or does not answer: plain words, and nothing is made', async () => {
-  const one = browser();
-  for (const [given, sending, checking] of [
-    [refusal(429, 'rate_limit_exceeded'), 429, 429], [refusal('down'), 503, 503], [refusal(500, 'x'), 503, 503], [refusal(403, 'x'), 503, 503], [refusal(422, 'invalid_request_parameters'), 400, 503],
+test('a code is good only for its own address, time and cookie', async () => {
+  const jar = (cookie) => { const one = browser(); one.jar.set(...cookie.split(';')[0].split(/=(.*)/s)); return one; };
+  const [now, code] = [Date.now(), '012345'];
+  const good = codeSentCookie({ email: SAM, code }, now);
+  const pass = readSignupPass({ headers: { cookie: good.split(';')[0] } }, SAM);
+  const forged = (change) => `edbahn_signup=${encodeURIComponent(encrypt({ ...pass, ...change }))}`;
+  const other = readSignupPass({ headers: { cookie: codeSentCookie({ email: 'other@two.test', code }, now).split(';')[0] } }, 'other@two.test');
+  for (const [what, cookie, reason] of [
+    ['of another address', forged({ seal: other.seal }), 'wrong'],
+    ['kept longer', forged({ until: pass.until + 1 }), 'wrong'],
+    ['cut short', forged({ seal: pass.seal.slice(0, -1) }), 'wrong'],
+    ['of the limits', forged({ seal: keyedFingerprint('limits', `${pass.address}|${pass.until}|${code}`) }), 'wrong'],
+    ['a plain fingerprint, without the key', forged({ seal: hash(`${pass.address}|${pass.until}|${code}`) }), 'wrong'],
+    ['none', forged({ seal: undefined }), 'old'],
+    ['already used', signupPassCookie({ email: SAM, userId: 'w-1' }), 'old'],
+  ]) assert.equal((await jar(cookie).confirm(code)).body.reason, reason, what);
+  assert.equal((await jar(good).confirm(code)).status, 200);
+});
+
+test('codes: six digits, never predictable, and all of them possible', (t) => {
+  t.mock.method(Math, 'random', () => 0.5); // not made with this one
+  const codes = Array.from({ length: 5000 }, makeCode);
+  assert.ok(codes.every((code) => /^[0-9]{6}$/.test(code)));
+  assert.ok(new Set(codes).size > 4900);
+  assert.ok(codes.some((code) => code.startsWith('0')) && codes.some((code) => code.startsWith('9')));
+  // What no answer shows: where they come from, and that comparing takes as long for each wrong one
+  const source = readFileSync(new URL('../../src/lib/signup/signupPass.js', import.meta.url), 'utf8');
+  for (const part of [/import \{ randomInt, timingSafeEqual \} from 'node:crypto'/, /String\(randomInt\(/, /&& timingSafeEqual\(given, sent\)/]) assert.match(source, part);
+});
+
+test('the mail service is busy, says no or does not answer: plain words, no code in the browser, and nothing is made', async () => {
+  const sent = () => store.tables.usage_logs.filter(({ provider, success }) => provider === 'resend' && success).length;
+  for (const [given, status, counts] of [
+    [refusal(422, 'x'), 400, 0], [refusal(403, 'x'), 503, 0], [refusal(500, 'x'), 503, 1], [refusal('down'), 503, 1],
   ]) {
-    service.instead = () => given;
-    const { status, body, headers } = await one.code('new@two.test');
-    assert.deepEqual([status, headers['Retry-After'], one.jar.size], [sending, status === 429 ? '60' : undefined, 0]);
-    assert.doesNotMatch(body.error, /@|_/);
-    service.instead = undefined;
-    await one.code();
-    service.instead = () => given;
-    const checked = await one.confirm('123456');
-    assert.deepEqual([checked.status, checked.headers['Retry-After']], [checking, checked.status === 429 ? '60' : undefined]);
-    one.jar.clear();
     anHourLater();
+    const one = browser();
+    service.instead = (what) => (what === 'POST /emails' ? given : undefined);
+    const answer = await one.code('new@two.test');
+    service.instead = undefined;
+    assert.deepEqual([answer.status, one.jar.size, sent()], [status, 0, counts], `${given.http}: only one that surely wasn't sent isn't counted`);
+    assert.doesNotMatch(answer.body.error, /@|_/);
   }
-  service.instead = (what, body) => (what.endsWith('/authenticate') ? { user: { object: 'user', id: 'w-1', email: body.email, email_verified: false }, access_token: session('s'), refresh_token: 'r' } : undefined);
-  await one.code();
-  assert.equal((await one.confirm('123456')).status, 503, 'accepted, but the service does not say that it is verified');
-  assert.equal(asked('POST /user_management/sessions/revoke').length, 1);
+  // Too many emails at once: a second try, then the same
+  service.instead = (what) => (what === 'POST /emails' ? refusal(429, 'rate_limit_exceeded') : undefined);
+  const before = asked('POST /emails').length;
+  assert.equal((await browser().code()).status, 503);
+  assert.equal(asked('POST /emails').length, before + 2);
+  assert.equal(service.accounts.length, 0);
 });
 
-test('sending a code says the same to everybody, and never looks here', async () => {
+test('the sign-in service can not confirm the address: the same code works again a moment later', async () => {
+  const one = browser();
+  await one.code();
+  const given = [refusal(429, 'x'), refusal('down'), refusal(500, 'x'), refusal(403, 'x')];
+  for (const [where, answersGiven] of [['GET /user_management/users', given], ['POST /user_management/users', [...given, refusal(422, 'x')]]]) {
+    for (const answer of answersGiven) {
+      anHourLater();
+      service.instead = (what) => (what === where ? answer : undefined);
+      const { status, body } = await one.confirm(codeFor());
+      assert.deepEqual([status, body.reason, one.jar.size], [503, 'unavailable', 1], `${where} ${answer.http}`);
+    }
+  }
+  service.instead = (what, body) => (/^(POST|PUT) .*users/.test(what) ? { object: 'user', id: 'w-1', email: SAM, ...body, email_verified: false } : undefined);
+  assert.equal((await one.confirm(codeFor())).status, 503, 'it says that the address is not verified, though it was told');
+  assert.equal((await one.complete()).status, 403);
+  service.instead = (what, body) => (what === 'POST /user_management/users' ? { ...newAccount(body), http: 422 } : undefined);
+  assert.equal((await one.confirm(codeFor())).status, 200, 'another request was first');
+  service.instead = undefined;
+  assert.equal((await one.complete()).status, 200);
+});
+
+test('an account that is there already: verified by the code, and a password from before stops working', async () => {
+  newAccount({ email: SAM, password: 'chosen by a stranger' });
+  const one = await proven();
+  const { password, email_verified: isVerified } = accountOf(SAM);
+  assert.deepEqual([isVerified, service.accounts.length], [true, 1]);
+  assert.ok(password !== 'chosen by a stranger' && password.length > 40, 'right away: the last step may never come');
+  assert.equal((await one.complete()).status, 200);
+  assert.equal(accountOf(SAM).password, SIGN_UP.password);
+
+  newAccount({ email: 'verified@two.test', email_verified: true, password: 'their own' });
+  await proven('verified@two.test');
+  assert.equal(accountOf('verified@two.test').password, 'their own', 'one that was proven before keeps it until the last step');
+});
+
+test('sending a code says the same to everybody; only the email tells who has an account', async () => {
   await person({ email: 'member@two.test', workos_user_id: 'w-member' });
   await person({ email: 'invited@two.test', password: 'pending_invitation' });
-  await person({ email: 'gone@two.test', deletedAt: new Date() });
-  const refuse = async () => { throw new Error('no look-up'); };
-  for (const call of ['findUnique', 'findFirst', 'findMany', 'count']) store.db.user[call] = refuse;
+  await person({ email: 'gone@two.test' });
+  named('gone@two.test').deletedAt = new Date();
+  await person({ email: 'capitals@two.test' });
+  named('capitals@two.test').email = 'Capitals@Two.test';
+  hideDeleted();
   const said = [];
-  for (const name of ['member', 'invited', 'gone', 'nobody']) {
-    const { status, body, headers } = await browser().code(`${name}@two.test`);
-    said.push(JSON.stringify([status, body, Object.keys(headers), headers['Set-Cookie'].map((line) => line.replace(/=[^;]+/, '').length)]));
+  for (const name of ['member', 'invited', 'gone', 'capitals', 'nobody']) {
+    anHourLater();
+    const email = `${name}@two.test`;
+    const one = browser();
+    const { findMany } = store.db.user;
+    let looks = 0;
+    store.db.user.findMany = (args) => {
+      looks += 1;
+      assert.ok(args.where.OR.flatMap(Object.values).every(Boolean), 'an empty field would ask for everybody');
+      return findMany(args);
+    };
+    const { status, body, headers } = await one.code(email);
+    store.db.user.findMany = findMany;
+    const tried = await one.confirm('123456', email);
+    said.push(JSON.stringify([status, body, looks, Object.keys(headers), headers['Set-Cookie'].map((line) => [line.length, line.replace(/=[^;]+/, '')]), tried.status, tried.body]));
+    const [mail] = mailsTo(email);
+    assert.equal(/^[0-9]{6}$/m.test(mail.text), name === 'nobody', email);
+    assert.equal(/already have an EDBAHN account/.test(mail.subject), name !== 'nobody', email);
   }
   assert.equal(new Set(said).size, 1, said.join('\n'));
-  for (const email of [undefined, '', 'sam', 'sam@two', 'a b@two.test', ['sam@two.test'], `${'a'.repeat(250)}@two.test`]) assert.equal((await browser().post('signup/code', { email })).status, 400, String(email));
+  assert.equal(service.accounts.length, 0);
 });
 
-test('without a code sent to this browser nothing is checked: an earlier code would tell who has an account', async () => {
-  newAccount({ email: 'member@two.test', code: { value: '111111', misses: 0, used: true } });
+test('only what a browser takes for an address: nobody chooses a name in our email, or a second address', async () => {
+  for (const email of [
+    undefined, '', 'sam', 'sam@two', 'a b@two.test', ['sam@two.test'], `${'a'.repeat(250)}@two.test`, 'Win<sam@two.test', 'Win<sam@two.test>', '"Win"sam@two.test', 'a@two.test,sam@two.test', 'sam@two.test,x.test', 'sam@two.test;x', 'sam@two..test', 'sam@-two.test', 'sam@two.test\nBcc:x', '\u212Aim@two.test', 'sam@tw\u00f6.test',
+  ]) assert.equal((await browser().post('signup/code', { email })).status, 400, String(email));
+  assert.equal(service.asked.length, 0);
+  assert.equal((store.tables.usage_logs ?? []).length, 0, 'and it is not counted');
+  const [one, email] = [browser(), "o'Neil+tag_1@mail.two-1.test"];
+  assert.deepEqual([(await one.code(` ${email} `)).status, mailsTo(email.toLowerCase()).length], [200, 1], 'to the address as it is in the pass');
+  assert.equal((await one.confirm(codeFor(email.toLowerCase()), email)).status, 200);
+  assert.equal(service.accounts[0].email, email.toLowerCase());
+});
+
+test('the emails: plain words, nothing the visitor typed, and no code in the subject', async () => {
+  await person({ email: 'member@two.test' });
+  await browser().post('signup/code', { ...SIGN_UP, firstName: 'Win a prize', organizationName: 'http://bad.test', email: SAM });
+  await browser().code('member@two.test');
+  const [code, account] = [mailsTo()[0], mailsTo('member@two.test')[0]];
+  for (const mail of [code, account]) {
+    assert.deepEqual(Object.keys(mail).sort(), ['from', 'headers', 'html', 'subject', 'text', 'to']);
+    assert.equal(mail.from, 'EDBAHN <admin@email.edbahn.app>');
+    assert.doesNotMatch(JSON.stringify({ ...mail, to: '' }), /sam|member|two\.test|prize|bad/i);
+    for (const part of [mail.text, mail.html]) assert.match(part, /If this wasn't you, you can ignore this email/);
+  }
+  assert.doesNotMatch(JSON.stringify([code.subject, code.headers, code.from]), new RegExp(codeFor()));
+  assert.ok(code.html.includes(codeFor()) && !/href/.test(code.html));
+  assert.match(code.text, /works for 10 minutes/);
+  assert.equal(CODE_SECONDS, 600);
+  assert.deepEqual(account.html.match(/href="[^"]*"/g), ['href="http://localhost:8081/api/auth/login"'], 'the page to sign in, for everybody the same');
+  const rows = store.tables.usage_logs.filter(({ provider }) => provider === 'resend');
+  assert.equal(rows.length, 2);
+  for (const row of rows) assert.deepEqual([row.action, row.inputSize, row.success, row.organizationId ?? null, row.userId ?? null, row.errorCode ?? null], ['signup_code', 1, true, null, null, null], 'like every other email, without who it was for');
+});
+
+test('without a code sent to this browser nothing is checked, and nobody is asked', async () => {
+  await person({ email: 'member@two.test' });
   for (const email of ['member@two.test', 'nobody@two.test', undefined]) assert.equal((await browser().confirm('111111', email)).body.reason, 'old');
   const one = browser();
   await one.code();
   assert.equal((await one.confirm(codeFor(), 'member@two.test')).body.reason, 'old', 'a code for another address');
-  assert.equal(asked('POST /user_management/authenticate').length, 0);
-});
-
-test('the right code for somebody who has a record, or was invited or deleted: nothing changes', async () => {
-  await person({ email: 'member@two.test', workos_user_id: 'w-1', sub_organizationId: 1001 });
-  await person({ email: 'invited@two.test', password: 'pending_invitation', isActive: false });
-  await person({ email: 'gone@two.test' });
-  Object.assign(named('gone@two.test'), { deletedAt: new Date() });
-  await person({ email: 'capitals@two.test' });
-  named('capitals@two.test').email = 'Capitals@Two.test';
-  hideDeleted();
-  const before = everything();
-  for (const name of ['member', 'invited', 'gone', 'capitals']) {
-    const email = `${name}@two.test`;
-    const account = newAccount({ email, password: 'their own' });
-    const one = browser();
-    await one.code(email);
-    const { status, body } = await one.confirm(codeFor(email), email);
-    assert.deepEqual([status, body.reason], [409, 'account'], name);
-    assert.equal(one.jar.size, 0, 'no pass');
-    assert.deepEqual(asked('POST /user_management/sessions/revoke').at(-1)[1], { session_id: `session-${account.id}` });
-    assert.equal((await one.complete({ email })).status, 403);
-    assert.equal(account.password, 'their own');
-  }
-  assert.deepEqual([everything(), asked('PUT').length], [before, 0]);
-  for (const code of ['organization_selection_required', 'mfa_challenge', 'mfa_enrollment', 'sso_required']) {
-    const one = browser();
-    await one.code('other@two.test');
-    service.instead = () => refusal(403, code);
-    assert.equal((await one.confirm('123456', 'other@two.test')).body.reason, 'account', code);
-    service.instead = undefined;
-  }
+  assert.equal(asked('GET').length, 0);
 });
 
 test('a record that is made between the code and the last step: their password stays', async () => {
@@ -318,45 +406,27 @@ for (const [what, given] of Object.entries(HAVE_A_RECORD)) {
     const before = everything();
     assert.equal((await late.complete()).status, 409);
     assert.deepEqual([asked('PUT').length, asked('POST /organizations').length, accountOf(SAM).password, late.jar.size], [0, 0, null, 0]);
-    assert.deepEqual(ended(), ['session-w-1']);
     const early = browser();
-    await early.code();
-    assert.equal((await early.confirm(codeFor())).body.reason, 'account');
-    assert.deepEqual([early.jar.size, ended().length, everything()], [0, 2, before]);
+    Object.assign(accountOf(SAM), { email_verified: false, password: 'their own' });
+    early.jar.set('edbahn_signup', codeSentCookie({ email: SAM, code: '012345' }).split(';')[0].split(/=(.*)/s)[1]); // sent before there was a record
+    assert.equal((await early.confirm('012345')).body.reason, 'account');
+    assert.deepEqual([early.jar.size, asked('PUT').length, accountOf(SAM).password, everything()], [0, 0, 'their own', before]);
   });
 }
 
-test('a session nobody will use is ended: a refused last step, and a sign-up that is started again', async () => {
-  const held = async (change) => { const one = await proven(); change?.(); return one; };
-  const refused = await held(() => { accountOf(SAM).email_verified = false; });
-  assert.deepEqual([(await refused.complete()).status, ended().length, refused.jar.size], [403, 1, 0]);
-  const other = await held();
-  assert.deepEqual([(await other.complete({ email: 'other@two.test' })).status, ended().length, other.jar.size], [403, 2, 0], 'with another address');
-  const again = await held();
-  await again.code('other@two.test');
-  assert.equal(ended().length, 3, 'a new code, for whichever address');
-  assert.equal((await again.confirm(codeFor('other@two.test'), 'other@two.test')).status, 200);
-  assert.equal(ended().length, 3);
-
-  anHourLater();
+test('a pass that is refused ends; one that was only sent stays, so the code still works', async () => {
+  const refused = await proven();
+  accountOf(SAM).email_verified = false;
+  assert.deepEqual([(await refused.complete()).status, refused.jar.size], [403, 0]);
+  const one = browser();
+  await one.code();
+  assert.deepEqual([(await one.complete()).status, one.jar.size], [403, 1]);
+  assert.equal((await one.confirm(codeFor())).status, 200);
   // A code that can't be sent ends nothing: the sign-up can still be finished
-  const kept = await held();
-  service.instead = (what) => (what.endsWith('/magic_auth') ? refusal(429, 'x') : undefined);
-  assert.equal((await kept.code()).status, 429);
+  service.instead = (what) => (what === 'POST /emails' ? refusal(500, 'x') : undefined);
+  assert.equal((await one.code()).status, 503);
   service.instead = undefined;
-  assert.equal(ended().length, 3);
-  // Confirmed a second time, with a code another browser had sent
-  await browser().code();
-  assert.equal((await kept.confirm(codeFor())).status, 200);
-  assert.equal(ended().length, 4);
-  // The service doesn't answer: the person is told the same
-  service.instead = (what) => (what.endsWith('/revoke') ? refusal('down') : undefined);
-  assert.equal((await kept.code()).status, 200);
-  service.instead = undefined;
-  assert.equal((await kept.confirm(codeFor())).status, 200);
-  const count = ended().length;
-  assert.equal((await kept.complete()).status, 200);
-  assert.equal(ended().length, count, 'the session of a finished sign-up stays');
+  assert.equal((await one.complete()).status, 200);
 });
 
 test('a database error in any step: a plain answer, and only its code in the log', async () => {
@@ -371,6 +441,7 @@ test('a database error in any step: a plain answer, and only its code in the log
     await one.code();
     if (path === 'complete') await one.confirm(codeFor());
     store.db[table][call] = fail;
+    if (path === 'confirm') assert.equal((await browser().code('new@two.test')).status, 500);
     const { status, body } = path === 'complete' ? await one.complete() : await one.confirm(codeFor());
     assert.deepEqual([status, body], [500, { error: 'Something went wrong. Please try again in a moment.' }], `${table}.${call}`);
   }
@@ -378,16 +449,14 @@ test('a database error in any step: a plain answer, and only its code in the log
   assert.doesNotMatch(logs(), /sam|two\.test|refused/i);
 });
 
-test('a sign-up somebody left halfway can be started again, and an older password stops working', async () => {
+test('a sign-up somebody left halfway can be started again, by whoever reads the emails', async () => {
   const stranger = browser();
   await stranger.code();
-  await stranger.confirm('000000');
-  accountOf(SAM).password = 'chosen by a stranger';
+  await stranger.confirm(wrongFor());
   const owner = await proven();
   assert.equal((await stranger.complete()).status, 403);
   assert.equal((await owner.complete()).status, 200);
-  assert.equal(accountOf(SAM).password, SIGN_UP.password);
-  assert.equal(service.accounts.length, 1);
+  assert.deepEqual([accountOf(SAM).password, service.accounts.length], [SIGN_UP.password, 1]);
 });
 
 test('when the last step fails it can be tried again without a new code, and nothing is taken away', async () => {
@@ -415,13 +484,16 @@ test('no code, address, password or text of the service in a log, an answer or a
   const seen = [];
   const one = browser();
   const keep = async (request) => { const { body, headers } = await request; seen.push(JSON.stringify([body, headers])); };
-  for (const instead of [undefined, () => refusal(429, 'x'), () => refusal('down'), () => refusal(422, 'x')]) {
+  for (const instead of [undefined, () => refusal(500, 'x'), () => refusal('down'), () => refusal(422, 'x')]) {
+    anHourLater();
     service.instead = undefined;
     await one.code();
     service.instead = instead;
+    await keep(one.confirm(codeFor()));
     await keep(one.code());
     await keep(one.confirm('000000'));
   }
+  anHourLater();
   service.instead = undefined;
   await keep(one.code());
   const code = codeFor();
@@ -434,16 +506,20 @@ test('no code, address, password or text of the service in a log, an answer or a
   const all = seen.join('\n');
   assert.ok(seen.length > 12);
   for (const secret of [code, SAM, 'sam%40', SIGN_UP.password, 'Their words']) assert.ok(!all.includes(secret), `${secret} in: ${seen.find((text) => text.includes(secret))}`);
-  for (const file of ['pages/api/onboarding/complete.js', 'pages/api/signup/complete.js', 'lib/onboarding/onboardingFlow.js', 'lib/signup/emailCode.js']) {
+  for (const file of ['pages/api/onboarding/complete.js', 'pages/api/signup/complete.js', 'lib/onboarding/onboardingFlow.js', 'lib/signup/provenAddress.js']) {
     const logs = readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8').match(/console\.\w+\(.*/g);
     assert.deepEqual(logs.filter((log) => /['`], /.test(log) && !/, reasonOf\(\w+\)\)/.test(log)), [], `${file}: a status or a code`);
   }
   // Nor in a readable form inside the pass
-  const [line] = [signupPassCookie({ email: SAM, userId: 'w-1', sessionId: 's' })];
-  const pass = readSignupPass({ headers: { cookie: line.split(';')[0] } }, SAM);
-  assert.deepEqual(Object.keys(pass).sort(), ['address', 'sessionId', 'until', 'use', 'userId']);
-  assert.doesNotMatch(JSON.stringify(pass), /sam|two/i);
-  for (const part of ['HttpOnly', 'SameSite=Strict', 'Path=/', `Max-Age=${SIGNUP_PASS_SECONDS}`]) assert.ok(line.includes(part), part);
+  for (const [line, fields, seconds] of [
+    [codeSentCookie({ email: SAM, code: '012345' }), ['address', 'seal', 'until', 'use'], CODE_SECONDS],
+    [signupPassCookie({ email: SAM, userId: 'w-1' }), ['address', 'until', 'use', 'userId'], SIGNUP_PASS_SECONDS],
+  ]) {
+    const pass = readSignupPass({ headers: { cookie: line.split(';')[0] } }, SAM);
+    assert.deepEqual(Object.keys(pass).sort(), fields);
+    assert.doesNotMatch(JSON.stringify(pass), /sam|two|012345/i);
+    for (const part of ['HttpOnly', 'SameSite=Strict', 'Path=/', `Max-Age=${seconds}`]) assert.ok(line.includes(part), part);
+  }
 });
 
 const ADMIN = 'user_platformAdmin1';
@@ -476,7 +552,7 @@ test('while sign-ups are paused only a platform admin can try one, and nothing o
 
 test('somebody signed in with an address that was never verified makes no organization before the code', async () => {
   await person({ workos_user_id: 'w-1' });
-  newAccount({ email: SAM });
+  newAccount({ email: SAM, password: 'their own' });
   const before = everything();
   const one = browser('w-1');
   const complete = () => one.post('onboarding/complete', { organizationName: 'New', selectedPlan: 'essential' });
@@ -487,15 +563,18 @@ test('somebody signed in with an address that was never verified makes no organi
   service.instead = undefined;
   await one.code();
   const confirm = (code, email = SAM) => one.post('onboarding/confirm-email', { email, code });
-  assert.equal((await confirm('000000')).body.reason, 'wrong');
+  assert.equal((await confirm(wrongFor())).body.reason, 'wrong');
   assert.deepEqual(everything(), before);
 
+  await person({ email: 'member@two.test', workos_user_id: 'w-member' });
+  await one.code('member@two.test');
+  assert.match(mailsTo('member@two.test')[0].subject, /already have/, 'somebody else\'s account');
   await one.code('other@two.test');
-  assert.equal((await confirm(codeFor('other@two.test'), 'other@two.test')).status, 409, 'the code of another account');
+  assert.equal((await confirm(codeFor('other@two.test'), 'other@two.test')).status, 409, 'the code of another address');
   assert.equal((await complete()).status, 403);
   await one.code();
   assert.deepEqual((await confirm(codeFor())).body, { confirmed: true });
-  assert.deepEqual([one.jar.has('edbahn_signup'), asked('POST /user_management/sessions/revoke').length], [false, 2]);
+  assert.deepEqual([one.jar.has('edbahn_signup'), accountOf(SAM).password], [false, 'their own'], 'they keep their password');
   assert.equal((await complete()).status, 200);
   assert.equal(store.tables.organizations.filter((row) => row.title === 'New').length, 1);
 });

@@ -12,27 +12,28 @@ export const LONGEST_WAIT = 1000;
 
 const busy = [];
 const queue = [];
-const shares = (list, names) => list.some((one) => one.names.some((name) => names.includes(name)));
-const canStart = (names) => busy.length < TURNS_AT_ONCE && !shares(busy, names);
+const shares = (list, names) => list.some((one) => [...one.names, ...one.together].some((name) => names.includes(name)));
+const canStart = ({ names, together }) => busy.length < TURNS_AT_ONCE && !shares(busy, [...names, ...together]);
 
 function start(one) {
   busy.push(one);
   return () => {
     busy.splice(busy.indexOf(one), 1);
     // The one that waited longest goes first, unless its caller or network still has a turn
-    for (const next of [...queue]) if (canStart(next.names)) next.go();
+    for (const next of [...queue]) if (canStart(next)) next.go();
   };
 }
 
 /**
  * @param {string[]} names - Whose turn it is: the address first, then the caller and the network
+ * @param {string[]} [together] - What only one has at a time, whoever it is; more than one waits for it
  * @returns {Promise<Function|null>} Ends the turn, always call it; null when there was none in time
  */
-export async function takeTurn(names) {
-  if (canStart(names)) return start({ names });
+export async function takeTurn(names, together = []) {
+  const one = { names, together };
+  if (canStart(one)) return start(one);
   if (queue.length >= MOST_WAITING || shares(queue, names) || shares(busy, names.slice(0, 1))) return null;
   return new Promise((resolve) => {
-    const one = { names };
     const leave = () => { clearTimeout(timer); queue.splice(queue.indexOf(one), 1); };
     const timer = setTimeout(() => { leave(); resolve(null); }, LONGEST_WAIT);
     one.go = () => { leave(); resolve(start(one)); };

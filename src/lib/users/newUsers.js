@@ -83,24 +83,29 @@ export async function createUserAtSignIn(db, user) {
 }
 
 /** Whether this person had a record that was deleted. The other look-ups leave deleted records out. */
-export async function wasDeleted(db, user) {
+export async function wasDeleted(db, { id, email }) {
   const records = await db.user.findMany({
-    where: { deletedAt: { not: null }, OR: [{ workos_user_id: user.id }, { email: inAnyCapitals(user.email) }] },
+    where: { deletedAt: { not: null }, OR: [...(id ? [{ workos_user_id: id }] : []), { email: inAnyCapitals(email) }] },
     select: { workos_user_id: true, email: true },
   });
-  return records.some((record) => record.workos_user_id === user.id || isSameAddress(record.email, user.email));
+  return records.some((record) => (id && record.workos_user_id === id) || isSameAddress(record.email, email));
 }
 
 /**
  * Whether there is, or was, a record for this account or its address, also when several differ only in
  * capitals. A sign-up is for people without one.
- * @param {Object} user - As the sign-in service describes the person
+ * @param {{ id?: string, email: string }} user - As the sign-in service describes the person, or only
+ *   an address when it has no account for it
  */
-export async function hasRecord(db, user) {
-  const who = { OR: [{ id: user.id }, { workos_user_id: user.id }, { email: inAnyCapitals(user.email) }] };
-  const records = await db.user.findMany({ where: who, select: { id: true, workos_user_id: true, email: true } });
-  const isTheirs = (record) => [record.id, record.workos_user_id].includes(user.id) || isSameAddress(record.email, user.email);
-  return records.some(isTheirs) || wasDeleted(db, user);
+export async function hasRecord(db, { id, email }) {
+  const who = { OR: [...(id ? [{ id }, { workos_user_id: id }] : []), { email: inAnyCapitals(email) }] };
+  const isTheirs = (record) => (id && [record.id, record.workos_user_id].includes(id)) || isSameAddress(record.email, email);
+  // Both at the same time: the answer takes as long for somebody with a record as for everybody else
+  const [records, isDeleted] = await Promise.all([
+    db.user.findMany({ where: who, select: { id: true, workos_user_id: true, email: true } }),
+    wasDeleted(db, { id, email }),
+  ]);
+  return isDeleted || records.some(isTheirs);
 }
 
 /** The sign-in service did not send an invitation. `cause` is its answer. */
