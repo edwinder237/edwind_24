@@ -56,10 +56,10 @@ const signupRoute = await load('signup/complete.js');
 const onboardingRoute = await load('onboarding/complete.js');
 globalThis.setInterval = setIntervalBefore;
 
-async function post(route, { cookie = '', body = {} } = {}) {
+async function post(route, { userId, body = {} } = {}) {
   const res = makeRes();
   try {
-    await route.POST({ method: 'POST', query: {}, body, headers: { cookie }, cookies: {} }, res);
+    await route.POST({ method: 'POST', query: {}, body, headers: {}, cookies: {}, auth: userId ? { userId } : null }, res);
   } catch (error) {
     if (error instanceof ReachedCreate) {
       res.reached = error.message;
@@ -95,7 +95,7 @@ test('a new sign-up is answered 503 and nothing is created', async () => {
 });
 
 test('onboarding without an organisation is answered 503 and nothing is created', async () => {
-  const res = await post(onboardingRoute, { cookie: 'workos_user_id=user_new', body: { organizationName: 'Example' } });
+  const res = await post(onboardingRoute, { userId: 'user_new', body: { organizationName: 'Example' } });
   assert.equal(res.statusCode, 503);
   assert.equal(res.headers['Retry-After'], '3600');
   assert.equal(res.body.paused, true);
@@ -105,9 +105,9 @@ test('onboarding without an organisation is answered 503 and nothing is created'
 });
 
 test('onboarding: a person who already has an organisation, or an invited person, is refused (409), paused or not; nothing is created', async () => {
-  for (const cookie of ['workos_user_id=user_invited', 'workos_user_id=user_member']) {
-    const res = await post(onboardingRoute, { cookie, body: { organizationName: 'Example' } });
-    assert.equal(res.statusCode, 409, cookie);
+  for (const userId of ['user_invited', 'user_member']) {
+    const res = await post(onboardingRoute, { userId, body: { organizationName: 'Example' } });
+    assert.equal(res.statusCode, 409, userId);
     assert.equal(res.body.error, 'You already belong to an organisation');
     assert.equal(res.reached, undefined, 'stopped before creating anything');
   }
@@ -131,6 +131,6 @@ test('invited people and people with an organisation never reach the pause: sign
 
 test('the checks before the pause keep their answers', async () => {
   assert.equal((await post(onboardingRoute, { body: { organizationName: 'Example' } })).statusCode, 401);
-  assert.equal((await post(onboardingRoute, { cookie: 'workos_user_id=user_new', body: {} })).statusCode, 400);
-  assert.equal((await post(onboardingRoute, { cookie: 'workos_user_id=nobody', body: { organizationName: 'Example' } })).statusCode, 404);
+  assert.equal((await post(onboardingRoute, { userId: 'user_new', body: {} })).statusCode, 400);
+  assert.equal((await post(onboardingRoute, { userId: 'nobody', body: { organizationName: 'Example' } })).statusCode, 404);
 });

@@ -141,6 +141,7 @@ export function withOrgScope(handler, options = {}) {
       if (!claims.organizations || claims.organizations.length === 0) {
         if (newcomers && await isNewcomer(prisma, workosUserId)) {
           req.orgContext = null;
+          req.isNewcomer = true;
           return await handler(req, res);
         }
         if (!isPlatformAdmin(workosUserId) && await hasLeft(prisma, workosUserId)) {

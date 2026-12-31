@@ -3,13 +3,16 @@
  *
  * The person's row (users.info.onboarding) records the onboarding that runs
  * for them:
- *   { claimId, attemptId, state: 'creating' | 'done', startedAt,
- *     workosOrgId?, organizationId?, subOrganizationId? }
+ *   { claimId, attemptId, state: 'waiting' | 'creating' | 'done', startedAt,
+ *     workosOrgId?, organizationId?, subOrganizationId?, signup?, invited? }
+ * 'waiting' is what a sign-up leaves when it makes the person ('signup' says
+ * which one), and 'invited' the first team (firstTeam.js).
  * A claim is taken with a compare-and-set on the row's updatedAt, so of two
  * requests at the same moment exactly one wins. A claim left 'creating' for
  * longer than CLAIM_STALE_MS can be taken over the same way; the takeover
  * keeps the attemptId (used for the sign-in provider's idempotency key) and
- * the recorded ids. Every write of the record is conditional the same way,
+ * the recorded ids. A claim whose request failed is let go, so that a retry
+ * doesn't have to wait. Every write of the record is conditional the same way,
  * and is refused when the claim is no longer the caller's.
  *
  * Nothing outside onboarding writes info.onboarding: the other routes that
@@ -19,11 +22,13 @@
 
 import { randomUUID } from 'node:crypto';
 import { ConflictError } from '../errors/index.js';
+import { reasonOf } from '../users/newUsers.js';
 
 export const CLAIM_STALE_MS = 2 * 60 * 1000;
 const MAX_WRITE_TRIES = 3;
 
 export const ALREADY_MEMBER_MESSAGE = 'You already belong to an organisation';
+export const NOT_RESUMABLE_MESSAGE = 'This onboarding cannot be continued. Please contact support.';
 export const IN_PROGRESS_MESSAGE = 'Onboarding is already in progress. Please try again in a moment.';
 
 /** The onboarding record of a person row, or null. */
@@ -66,15 +71,15 @@ export async function claimOnboarding(db, userId, { now = Date.now() } = {}) {
     const row = await readRow(db, userId);
     if (!row) throw new ConflictError('User not found');
     const previous = onboardingOf(row);
-    // After a finished onboarding a new one may start, only for a person
-    // with no sub-organisation (the caller checks memberships)
-    if (previous?.state === 'done' && row.sub_organizationId) throw new ConflictError(ALREADY_MEMBER_MESSAGE);
+    // One onboarding per person: who left the organisation, or whose
+    // organisation is gone, doesn't start another by themselves
+    if (previous?.state === 'done') throw new ConflictError(row.sub_organizationId ? ALREADY_MEMBER_MESSAGE : NOT_RESUMABLE_MESSAGE);
     if (isFresh(previous, now)) throw new ConflictError(IN_PROGRESS_MESSAGE);
 
     const record = {
-      ...(previous?.state === 'creating' ? previous : {}),
+      ...previous,
       claimId: randomUUID(),
-      attemptId: previous?.state === 'creating' && previous.attemptId ? previous.attemptId : randomUUID(),
+      attemptId: previous?.attemptId ?? randomUUID(),
       state: 'creating',
       startedAt: new Date(now).toISOString(),
     };
@@ -114,4 +119,13 @@ export async function recordProgress(db, userId, claimId, patch, infoPatch = {})
     if (count === 1) return;
   }
   throw new ClaimLostError();
+}
+
+/** Lets go of the claim after a failure: the next try can go on at once, with everything recorded so far. */
+export async function releaseClaim(db, userId, claimId) {
+  try {
+    await recordProgress(db, userId, claimId, { startedAt: new Date(0).toISOString() });
+  } catch (error) {
+    if (!(error instanceof ClaimLostError)) console.error('An onboarding claim could not be let go:', reasonOf(error));
+  }
 }

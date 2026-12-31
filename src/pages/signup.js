@@ -48,6 +48,7 @@ import {
 // project import
 import Layout from 'layout';
 import axios from 'utils/axios';
+import { inviteFirstTeam } from 'utils/firstTeam';
 import useUser from 'hooks/useUser';
 import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
 import { SUPPORT_EMAIL_EDWIND } from 'lib/constants';
@@ -290,7 +291,7 @@ const SignupForm = () => {
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async ({ team = formData.selectedPlan === 'professional' ? formData.teamInvites : [] } = {}) => {
     const resolvedOrgName = formData.isIndividual
       ? `${formData.firstName} ${formData.lastName}`.trim()
       : formData.organizationName.trim();
@@ -304,8 +305,6 @@ const SignupForm = () => {
     setError('');
 
     try {
-      const validInvites = formData.teamInvites.filter(i => i.email && i.email.trim());
-
       const response = await axios.post('/api/signup/complete', {
         firstName: formData.firstName.trim(),
         lastName: formData.lastName.trim(),
@@ -316,15 +315,15 @@ const SignupForm = () => {
         organizationName: resolvedOrgName,
         industry: formData.industry,
         teamSize: formData.isIndividual ? '1' : formData.teamSize,
-        contactEmail: formData.contactEmail,
-        teamInvites: validInvites
+        contactEmail: formData.contactEmail
       });
 
       if (response.data.success) {
+        await inviteFirstTeam(team);
         if (response.data.checkoutUrl) {
           window.location.href = response.data.checkoutUrl;
         } else {
-          // Fallback: ensure payment is completed before app access
+          // The payment service didn't answer: our own page tries again
           window.location.href = '/checkout-required';
         }
       } else {
@@ -350,9 +349,7 @@ const SignupForm = () => {
     }
   };
 
-  const handleSkipInvites = () => {
-    handleSubmit();
-  };
+  const handleSkipInvites = () => handleSubmit({ team: [] });
 
   // ==============================|| STEP RENDERERS ||============================== //
 

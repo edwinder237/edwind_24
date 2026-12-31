@@ -34,7 +34,8 @@ export default createHandler({
     let organizationName = '';
 
     try {
-      memberships = await listActiveMemberships(workos, workosUser.id);
+      // The session check found none for a newcomer, a moment ago
+      memberships = req.isNewcomer ? [] : await listActiveMemberships(workos, workosUser.id);
 
       if (memberships.length > 0) {
         const primaryMembership = memberships[0];

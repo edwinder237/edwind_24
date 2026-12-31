@@ -1,11 +1,14 @@
 /**
- * Creating a person's first organisation (onboarding), safe against two
- * requests at once and resumable after stopping halfway.
+ * Creating a person's first organisation, safe against two requests at once
+ * and resumable after stopping halfway. The same steps for both ways in: a
+ * sign-up (signup/complete) and somebody who is signed in without an
+ * organisation (onboarding/complete).
  *
  *   checkCanOnboard        refuses a person who belongs to an organisation
  *   checkProviderMemberships  the same at the sign-in provider
- *   completeOnboarding     claims the onboarding, then runs only the steps
- *                          not yet done, checking the claim before each one
+ *   completeOnboarding     claims the onboarding, checks both, then runs only
+ *                          the steps not yet done, checking the claim before
+ *                          each one. Only the last step marks it as done
  *
  * A retry may continue only an organisation this person's onboarding made:
  * found through the record on the person's row or the marker on the
@@ -20,11 +23,13 @@ import {
   ALREADY_MEMBER_MESSAGE,
   assertClaim,
   claimOnboarding,
+  NOT_RESUMABLE_MESSAGE,
   onboardingOf,
   recordProgress,
+  releaseClaim,
 } from './onboardingClaim.js';
-
-export const NOT_RESUMABLE_MESSAGE = 'This onboarding cannot be continued. Please contact support.';
+import { changeOrganization } from '../organization/changeOrganization.js';
+import { createStartingSubscription } from './onboardingFinish.js';
 
 /** 503: the sign-in provider could not be asked. */
 export class ProviderUnavailableError extends AppError {
@@ -47,7 +52,7 @@ const markerOf = (organization) => {
  */
 export async function findOwnOnboardingOrganization(db, user) {
   const record = onboardingOf(user);
-  // A finished onboarding is never continued: a new one starts afresh
+  // A finished onboarding is never continued
   if (record?.state === 'done') return null;
   let organization = null;
 
@@ -56,10 +61,12 @@ export async function findOwnOnboardingOrganization(db, user) {
     if (!organization) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
   } else {
     // The record may be missing (another write put back an older info):
-    // look for an organisation marked as made by this person's onboarding
+    // look for an organisation marked as made by this person's onboarding.
+    // A finished one is not opened again this way, and there is no second one
     const made = (await db.organizations.findMany({ where: { createdBy: user.id } }))
       .filter((org) => markerOf(org)?.userId === user.id);
     if (made.length === 0) return null;
+    if (made.some((org) => markerOf(org).finished)) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
     const sameAttempt = made.filter((org) => record?.attemptId && markerOf(org).attemptId === record.attemptId);
     organization = sameAttempt[0] ?? (made.length === 1 ? made[0] : null);
     if (!organization) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
@@ -94,53 +101,51 @@ export async function findOwnOnboardingOrganization(db, user) {
 }
 
 /**
- * Refuses (409) a person who belongs to an organisation, by real
+ * Refuses (409) a person who belongs to an organisation, or did, by real
  * membership: their own unfinished onboarding is the only exception.
  */
 export async function checkCanOnboard(db, user, own) {
-  // A finished onboarding alone does not refuse: a person whose organisation
-  // is gone or who left it, with no membership anywhere, may start again
   if (user.sub_organizationId && user.sub_organizationId !== own?.subOrganization?.id) {
     throw new ConflictError(ALREADY_MEMBER_MESSAGE);
   }
-  const memberships = await db.organization_memberships.findMany({
-    where: { userId: user.id, status: 'active' },
-    select: { organizationId: true },
-  });
-  if (memberships.some((m) => m.organizationId !== own?.organization?.id)) {
-    throw new ConflictError(ALREADY_MEMBER_MESSAGE);
-  }
+  const elsewhere = (await db.organization_memberships.findMany({
+    where: { userId: user.id },
+    select: { organizationId: true, status: true },
+  })).filter((m) => m.organizationId !== own?.organization?.id);
+  refuseMemberships(elsewhere);
+}
+
+/** An active membership refuses, and so does one that was ended: who was removed doesn't start again by themselves */
+function refuseMemberships(elsewhere) {
+  if (elsewhere.some((m) => m.status === 'active')) throw new ConflictError(ALREADY_MEMBER_MESSAGE);
+  if (elsewhere.some((m) => m.status === 'inactive')) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
 }
 
 /**
- * The same at the sign-in provider: any membership there, other than in
- * this onboarding's own organisation, refuses. If the provider cannot be
- * asked, refuse rather than create (503).
+ * The same at the sign-in provider. An open invitation there (pending) does
+ * not refuse. If the provider cannot be asked, refuse rather than create (503).
  */
-export async function checkProviderMemberships(workos, workosUserId, own) {
+export async function checkProviderMemberships(workos, workosUserId, ownProviderId) {
   let memberships;
   try {
     memberships = await listMemberships(workos, workosUserId);
-  } catch {
+  } catch (error) {
+    console.error('WorkOS membership look-up error:', reasonOf(error));
     throw new ProviderUnavailableError();
   }
-  const ownProviderId = own?.organization?.workos_org_id ?? null;
-  // Only an active membership elsewhere refuses; an open invitation
-  // (pending) or a past one (inactive) does not
-  if (memberships.some((m) => m.status === 'active' && m.organizationId !== ownProviderId)) {
-    throw new ConflictError(ALREADY_MEMBER_MESSAGE);
-  }
+  refuseMemberships(memberships.filter((m) => m.organizationId !== ownProviderId));
   return memberships;
 }
 
 /**
- * The person's active membership in the new provider organisation: an
- * active one is used, an inactive one reactivated, none created. A pending
- * one is not ready yet (the caller answers 503; a retry finishes).
+ * The person's active membership in their new provider organisation: the
+ * one from an earlier try, or a new one. One that was ended there, or taken
+ * away (`known`: we have a row of it, the provider has none) is never given
+ * back. The provider decides: our row only follows it.
  */
-async function activeMembership(workos, workosUserId, workosOrgId, step) {
-  const listed = await listMemberships(workos, workosUserId);
-  let membership = listed.find((m) => m.organizationId === workosOrgId) ?? null;
+async function activeMembership({ workos, workosUserId, workosOrgId, listed, known, step }) {
+  let membership = listed.find((m) => m.organizationId === workosOrgId);
+  if (membership ? membership.status !== 'active' : known) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
   if (!membership) {
     await step();
     membership = await workos.userManagement.createOrganizationMembership({
@@ -148,9 +153,6 @@ async function activeMembership(workos, workosUserId, workosOrgId, step) {
       organizationId: workosOrgId,
       roleSlug: 'admin',
     });
-  } else if (membership.status === 'inactive') {
-    await step();
-    membership = await workos.userManagement.reactivateOrganizationMembership(membership.id);
   }
   if (membership?.status !== 'active') throw new Error('Membership not active yet');
   return membership;
@@ -163,19 +165,35 @@ async function activeMembership(workos, workosUserId, workosOrgId, step) {
  * @param {Object} args.workos - WorkOS client
  * @param {Object} args.user - The person's row
  * @param {string} args.workosUserId
- * @param {Object} args.input - { organizationName, industry, teamSize, contactEmail, selectedPlan }
+ * @param {Object} args.input - { organizationName, isIndividual, industry, teamSize, contactEmail, planId }
+ * @param {string} args.reason - What the subscription's history says
  * @param {Function} [args.buildClaims] - (workosUserId, memberships) => Promise
+ * @param {number} [args.until] - No step starts after this moment: the person can try again, and it goes on from there
  * @returns {Promise<{ organization: Object, subOrganization: Object, workosOrgId: string|null, membership: Object|null }>}
  */
-export async function completeOnboarding({ db, workos, user, workosUserId, input, buildClaims, now = Date.now() }) {
-  const { claimId, attemptId } = await claimOnboarding(db, user.id, { now });
-  const step = () => assertClaim(db, user.id, claimId);
+export async function completeOnboarding({ db, user, now = Date.now(), ...args }) {
+  const claim = await claimOnboarding(db, user.id, { now });
+  try {
+    return await runSteps({ db, user, now, ...args, ...claim });
+  } catch (error) {
+    await releaseClaim(db, user.id, claim.claimId);
+    throw error;
+  }
+}
+
+async function runSteps({ db, workos, user, workosUserId, input, reason, buildClaims, now, until = Infinity, claimId, attemptId }) {
+  const step = () => {
+    if (Date.now() > until) throw new ProviderUnavailableError();
+    return assertClaim(db, user.id, claimId);
+  };
   const record = (patch, infoPatch) => recordProgress(db, user.id, claimId, patch, infoPatch);
 
-  // Read again after the claim, and check what may be continued
+  // Read after the claim, so that nothing changes in between: what may be
+  // continued, and that the person belongs nowhere else
   const { row } = await step();
   const own = await findOwnOnboardingOrganization(db, { ...user, ...row });
   await checkCanOnboard(db, { ...user, ...row }, own);
+  const listed = await checkProviderMemberships(workos, workosUserId, own?.organization?.workos_org_id ?? null);
   const name = input.organizationName.trim();
 
   // 1. The organisation at the sign-in provider (one per attempt: the key
@@ -208,13 +226,14 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
         updatedby: user.id,
         published: true,
         status: 'active',
-        type: 'primary',
+        type: input.isIndividual ? 'individual' : 'primary',
         info: {
           industry: input.industry || null,
           contactEmail: input.contactEmail || user.email || null,
-          teamSize: input.teamSize || null,
+          teamSize: input.isIndividual ? '1' : (input.teamSize || null),
           onboardedAt: new Date(now).toISOString(),
-          selectedPlan: input.selectedPlan || 'essential',
+          selectedPlan: input.planId,
+          isIndividual: Boolean(input.isIndividual),
           createdByOnboarding: { userId: user.id, attemptId },
         },
       },
@@ -261,7 +280,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
       });
     }
   } catch (roleCreationError) {
-    if (roleCreationError instanceof ConflictError) throw roleCreationError;
+    if (roleCreationError instanceof AppError) throw roleCreationError;
     console.error('Error creating default participant role:', reasonOf(roleCreationError));
   }
 
@@ -281,18 +300,23 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
       }
     }
   } catch (roleError) {
-    if (roleError instanceof ConflictError) throw roleError;
+    if (roleError instanceof AppError) throw roleError;
     console.error('Error assigning app role:', reasonOf(roleError));
   }
 
-  // 6. An active membership at the provider, and its row here. Without it
+  // 6. The starting subscription, one per organisation
+  await step();
+  await createStartingSubscription(db, { organizationId: organization.id, planId: input.planId, userId: user.id, reason, now });
+
+  // 7. An active membership at the provider, and its row here. Without it
   //    the person is not linked: the answer is 503 and a retry finishes it.
   if (!workosOrgId) throw new ProviderUnavailableError();
+  const known = await db.organization_memberships.count({ where: { userId: user.id, organizationId: organization.id } }) > 0;
   let membership;
   try {
-    membership = await activeMembership(workos, workosUserId, workosOrgId, step);
+    membership = await activeMembership({ workos, workosUserId, workosOrgId, listed, known, step });
   } catch (membershipError) {
-    if (membershipError instanceof ConflictError) throw membershipError;
+    if (membershipError instanceof AppError) throw membershipError;
     console.error('WorkOS membership creation error:', reasonOf(membershipError));
     throw new ProviderUnavailableError();
   }
@@ -310,16 +334,23 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
     update: { workos_membership_id: membership.id, status: 'active', cached_at: new Date(now) },
   });
 
-  // 7. Claims for the new membership
+  // 8. Claims for the new membership
   if (buildClaims) {
     try {
-      await buildClaims(workosUserId, await listMemberships(workos, workosUserId));
+      await buildClaims(workosUserId, [...listed.filter((m) => m.id !== membership.id), membership]);
     } catch (claimsError) {
       console.error('Error rebuilding claims:', reasonOf(claimsError));
     }
   }
 
-  // 8. Link the person, only from no sub-organisation (or this one), and
+  // 9. The organisation says itself that it is finished
+  await step();
+  const isMarked = await changeOrganization(db, { id: organization.id }, ({ info }) => ({
+    info: { ...info, createdByOnboarding: { ...info.createdByOnboarding, finished: true } },
+  }));
+  if (!isMarked) throw new ConflictError(NOT_RESUMABLE_MESSAGE);
+
+  // 10. Link the person, only from no sub-organisation (or this one), and
   //    mark the onboarding done in the same write
   for (let attempt = 0; ; attempt += 1) {
     const { row: current, record: currentRecord } = await step();

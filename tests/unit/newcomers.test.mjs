@@ -199,13 +199,55 @@ test('only scope auth takes newcomers, and only where the route says so', async 
   assert.deepEqual(await call(createHandler({ scope: 'auth', newcomers: true, GET }), somebody()), { status: 200, body: { context: null, db: undefined } });
 });
 
-test('a member gets the same as before, and a new membership counts at once', async () => {
-  const GET = (req, res) => res.status(200).json({ context: req.orgContext && req.orgContext.organizationId });
-  const route = createHandler({ scope: 'auth', newcomers: true, GET });
+const membershipOf = (person) => ({ object: 'organization_membership', id: 'm-new', user_id: person.workosUserId, organization_id: 'own-workos-org', status: 'active', role: { slug: 'admin' } });
+const context = (req, res) => res.status(200).json({ context: req.orgContext && req.orgContext.organizationId });
+const lookUps = () => asked.filter((what) => what.endsWith('/organization_memberships')).length;
+
+test('a member gets the same as before, and a new membership counts at once, whichever instance finished the onboarding', async () => {
+  const route = createHandler({ scope: 'auth', newcomers: true, GET: context });
   const person = somebody();
   assert.deepEqual((await call(route, person)).body, { context: null });
-  // The onboarding is done, a moment later
-  memberships = [{ object: 'organization_membership', id: 'm-new', user_id: person.workosUserId, organization_id: 'own-workos-org', status: 'active', role: { slug: 'admin' } }];
+  // The onboarding is done a moment later, on another instance: here only the records say so
+  memberships = [membershipOf(person)];
+  const { id } = store.tables.user.find((row) => row.workos_user_id === person.workosUserId);
+  await store.db.organization_memberships.create({ data: { userId: id, organizationId: 'own-org', workos_membership_id: 'm-new', workos_role: 'admin', status: 'active', updatedAt: new Date() } });
   assert.deepEqual((await call(route, person, { cookies: [chosen('own-org')] })).body, { context: 'own-org' });
   assert.equal((await call(route, person, { cookies: [chosen('foreign-org')] })).status, 403, 'an organization of others');
+});
+
+test('without an organization the sign-in service is asked once in thirty seconds, not at every request', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const route = createHandler({ scope: 'auth', newcomers: true, GET: context });
+  for (const [who, given, status, elsewhere] of [['new', {}, 200, 403], ['removed', { rows: [['own-org', 'inactive']] }, 401, 401]]) {
+    const person = somebody(given);
+    for (const row of store.tables.organization_memberships) row.updatedAt = new Date(Date.now() - 60_000);
+    for (let i = 0; i < 4; i += 1) assert.equal((await call(route, person)).status, status, who);
+    assert.deepEqual([(await call('user/profile', person)).status, (await call('user', person)).status], [elsewhere, status]);
+    assert.equal(lookUps(), 1, who);
+    t.mock.timers.tick(31_000);
+    memberships = [membershipOf(person)]; // made at the service itself, so no record here says so
+    assert.deepEqual((await call(route, person, { cookies: [chosen('own-org')] })).body, { context: 'own-org' }, who);
+    assert.equal(lookUps(), 2, who);
+  }
+});
+
+test('a membership of an organization that is deleted doesn\'t bring the question back at every request', async () => {
+  const route = createHandler({ scope: 'auth', newcomers: true, GET: context });
+  const person = somebody({ rows: [['gone', 'active']], listed: ['w-gone'] });
+  store.tables.organizations.push({ id: 'gone', workos_org_id: 'w-gone', title: 'Gone', createdBy: 'ada', updatedby: 'ada', status: 'active', deletedAt: new Date(), info: {} });
+  for (let i = 0; i < 4; i += 1) assert.equal((await call(route, person)).status, 403);
+  assert.equal(lookUps(), 1);
+});
+
+test('an organization that could not be read is not taken for none', async () => {
+  const route = createHandler({ scope: 'auth', newcomers: true, GET: context });
+  for (const [table, method] of [['organizations', 'findUnique'], ['sub_organizations', 'findMany']]) {
+    const person = somebody();
+    memberships = [membershipOf(person)];
+    const works = store.db[table][method];
+    store.db[table][method] = async () => { throw new Error('no answer'); };
+    assert.notEqual((await call(route, person, { cookies: [chosen('own-org')] })).status, 200, table);
+    store.db[table][method] = works;
+    assert.deepEqual((await call(route, person, { cookies: [chosen('own-org')] })).body, { context: 'own-org' }, `${table}: at the next request`);
+  }
 });

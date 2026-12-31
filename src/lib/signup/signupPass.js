@@ -3,7 +3,7 @@
  * read. First it says to which address a code was sent, with a fingerprint of the code; then, with
  * `userId` in place of that, that the code was right. Neither the address nor the code is in it.
  */
-import { randomInt, timingSafeEqual } from 'node:crypto';
+import { randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { parse, serialize } from 'cookie';
 import { decrypt, encrypt, hash } from '../crypto/index.js';
 import { toAddress } from '../users/addresses.js';
@@ -34,9 +34,12 @@ export function codeSentCookie({ email, code, emailId }, now = Date.now()) {
   return cookie(encrypt({ ...pass, seal: sealOf(code, pass) }), CODE_SECONDS);
 }
 
-/** For the browser that gave the right one. `userId` is the account at the sign-in service. */
+/**
+ * For the browser that gave the right one. `userId` is the account at the sign-in service; `id` is only
+ * of this sign-up, so that what it made can be told from anything else (signupRecord.js).
+ */
 export function signupPassCookie({ email, userId }, now = Date.now()) {
-  const pass = { use: USE, address: hash(toAddress(email)), until: now + SIGNUP_PASS_SECONDS * 1000, userId };
+  const pass = { use: USE, address: hash(toAddress(email)), until: now + SIGNUP_PASS_SECONDS * 1000, userId, id: randomUUID() };
   return cookie(encrypt(pass), SIGNUP_PASS_SECONDS);
 }
 

@@ -1,68 +1,49 @@
 /**
- * The last parts of an onboarding, run once it is done: the starting
- * subscription (one per organisation) and the team invitations (sent once
- * per organisation). The database client and the sign-in provider are
+ * The starting subscription of an organisation that is made in an onboarding. The database client is
  * passed in, for tests.
  */
+import { reasonOf } from '../users/newUsers.js';
 
-import { inviteTeam } from '../users/newUsers.js';
+const DAY = 24 * 60 * 60 * 1000;
 
 /**
- * The organisation's starting subscription: the existing one, or a new one
- * for the chosen plan. Never a second one.
+ * One per organisation, for the plan that was chosen. At a retry the one there is stays; when another
+ * plan was chosen since, and nothing was paid, it becomes that one.
  * @returns {Promise<Object|null>}
  */
-export async function createStartingSubscription(db, { organizationId, planId, userId, now = Date.now() }) {
+export async function createStartingSubscription(db, { organizationId, planId, userId, reason = 'Onboarding', now = Date.now() }) {
   const existing = await db.subscriptions.findUnique({ where: { organizationId } });
-  if (existing) return existing;
+  if (existing && (existing.planId === planId || existing.stripeSubscriptionId)) return existing;
   const plan = await db.subscription_plans.findUnique({ where: { planId } });
-  if (!plan) return null;
+  if (!plan) return existing ?? null;
 
+  const isTrial = planId === 'professional';
+  const trialEnd = isTrial ? new Date(now + 14 * DAY) : null;
   const data = {
-    organizationId,
     planId,
+    status: isTrial ? 'trialing' : 'active',
     currentPeriodStart: new Date(now),
-    currentPeriodEnd: new Date(now + 365 * 24 * 60 * 60 * 1000),
+    currentPeriodEnd: trialEnd ?? new Date(now + 365 * DAY),
+    trialStart: isTrial ? new Date(now) : null,
+    trialEnd,
   };
-  if (planId === 'professional') {
-    data.status = 'trialing';
-    data.trialStart = new Date(now);
-    data.trialEnd = new Date(now + 14 * 24 * 60 * 60 * 1000);
-    data.currentPeriodEnd = data.trialEnd;
-  } else {
-    data.status = 'active';
+  const subscription = existing
+    ? await db.subscriptions.update({ where: { id: existing.id }, data })
+    : await db.subscriptions.create({ data: { organizationId, ...data } });
+  try {
+    await db.subscription_history.create({
+      data: {
+        subscriptionId: subscription.id,
+        eventType: existing ? 'plan_changed' : isTrial ? 'trial_started' : 'created',
+        ...(existing && { fromPlanId: existing.planId, fromStatus: existing.status }),
+        toPlanId: planId,
+        toStatus: data.status,
+        reason,
+        changedBy: userId,
+      },
+    });
+  } catch (error) {
+    console.error('The history of a subscription could not be written:', reasonOf(error));
   }
-
-  const created = await db.subscriptions.create({ data });
-  await db.subscription_history.create({
-    data: {
-      subscriptionId: created.id,
-      eventType: planId === 'professional' ? 'trial_started' : 'created',
-      toPlanId: planId,
-      toStatus: data.status,
-      reason: 'Onboarding',
-      changedBy: userId,
-    },
-  });
-  return created;
-}
-
-/**
- * Sends the team invitations once per organisation: the organisation is
- * marked before anything is sent, so a retry sends nothing again.
- * @returns {Promise<number>} How many were sent
- */
-export async function sendTeamInvitationsOnce({ db, workos, organization, subOrganization, user, workosUserId, workosOrgId, teamInvites }) {
-  if (!workosOrgId || !Array.isArray(teamInvites) || teamInvites.length === 0) return 0;
-  const current = await db.organizations.findUnique({ where: { id: organization.id } });
-  if (current?.info?.invitationsSentAt) return 0;
-  await db.organizations.update({
-    where: { id: organization.id },
-    data: { info: { ...(current?.info || {}), invitationsSentAt: new Date().toISOString() } },
-  });
-
-  return inviteTeam({
-    db, workos, teamInvites, organizationId: organization.id, workosOrgId,
-    subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId,
-  });
+  return subscription;
 }
