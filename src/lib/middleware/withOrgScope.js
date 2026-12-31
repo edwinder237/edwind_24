@@ -39,7 +39,7 @@ import { areAllOff, getCurrentOrganization, getOrganizationContext } from '../se
 import { normalizeRole, isAdmin } from '../auth/roleNormalization.js';
 import { isPlatformOwnerRole } from '../auth/assignableRoles.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
-import { isNewcomer } from '../onboarding/newcomers.js';
+import { hasLeft, isNewcomer } from '../onboarding/newcomers.js';
 import { getUserPermissions } from '../auth/permissionService.js';
 import { buildClearSessionCookies, forgetIdentity, getVerifiedUserId } from '../auth/sessionIdentity.js';
 import prisma from '../prisma.js';
@@ -142,6 +142,10 @@ export function withOrgScope(handler, options = {}) {
         if (newcomers && await isNewcomer(prisma, workosUserId)) {
           req.orgContext = null;
           return await handler(req, res);
+        }
+        if (!isPlatformAdmin(workosUserId) && await hasLeft(prisma, workosUserId)) {
+          res.setHeader('Set-Cookie', buildClearSessionCookies());
+          throw new AccountInactiveError();
         }
         throw new OrganizationAccessDeniedError('No organization membership found');
       }

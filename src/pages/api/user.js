@@ -7,6 +7,7 @@ import { getUserPermissions } from '../../lib/auth/permissionService';
 import { isPlatformOwnerRole } from '../../lib/auth/assignableRoles';
 import { isPlatformAdmin } from '../../lib/auth/platformAdmins.js';
 import { buildClearSessionCookies, getSessionPermissions } from '../../lib/auth/sessionIdentity.js';
+import { listActiveMemberships } from '../../lib/auth/workosMemberships.js';
 import { publicUserInfo } from '../../lib/onboarding/onboardingClaim.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
@@ -35,10 +36,7 @@ export default createHandler({
     let organizationName = '';
 
     try {
-      const membershipResponse = await workos.userManagement.listOrganizationMemberships({
-        userId: workosUser.id
-      });
-      memberships = membershipResponse.data || [];
+      memberships = await listActiveMemberships(workos, workosUser.id);
 
       if (memberships.length > 0) {
         const primaryMembership = memberships[0];

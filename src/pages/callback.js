@@ -9,6 +9,7 @@ import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
+import { isNewcomer } from '../lib/onboarding/newcomers.js';
 import { addressToKeep } from '../lib/users/addresses.js';
 import { createUserAtSignIn, invitationService, LIMITS, reasonOf, wasDeleted } from '../lib/users/newUsers.js';
 import { isInvited, isLinked, isOrganizationOff, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
@@ -146,15 +147,16 @@ export async function getServerSideProps(context) {
     }
 
     // Fetch user's organization memberships from WorkOS
-    let memberships = [];
+    let memberships = null;
     try {
       const membershipResponse = await workosInstance.userManagement.listOrganizationMemberships({
-        userId: user.id
+        userId: user.id,
+        limit: 100 // 10 without it, and the others would count as ended
       });
       memberships = membershipResponse.data || [];
     } catch (membershipError) {
       console.error('Error fetching memberships:', membershipError);
-      // Continue without memberships - will be handled during sync
+      // Goes on with our own records. The first request asks again
     }
 
     // Sync user with database
@@ -237,9 +239,9 @@ export async function getServerSideProps(context) {
       return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
     }
 
-    // Build and cache permission claims with JWT permissions
+    // Build and cache permission claims with JWT permissions. No answer doesn't mean that they have none
     try {
-      await buildAndCacheClaims(user.id, memberships, jwtPermissions);
+      if (memberships) await buildAndCacheClaims(user.id, memberships, jwtPermissions);
     } catch (claimsError) {
       console.error('Error building claims:', claimsError);
       // Continue with authentication even if claims building fails
@@ -249,8 +251,8 @@ export async function getServerSideProps(context) {
     let orgCookie = null;
 
     try {
-      const { organization: selectedOrg, areAllOff } = await organizationAtSignIn(prisma, user.id, memberships, workosOrgId);
-      if (areAllOff) return refuseInactive(context.res);
+      const { organization: selectedOrg, isOut } = await organizationAtSignIn(prisma, user.id, memberships ?? [], workosOrgId);
+      if (isOut && !await isNewcomer(prisma, user.id)) return refuseInactive(context.res);
 
       // Create the cookie if we found an organization
       if (selectedOrg) {

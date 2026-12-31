@@ -4,6 +4,7 @@ import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { getSessionPermissions } from '../../../lib/auth/sessionIdentity.js';
 import { isPlatformAdmin } from '../../../lib/auth/platformAdmins.js';
+import { isActiveMembership } from '../../../lib/auth/workosMemberships.js';
 import { addressToKeep } from '../../../lib/users/addresses.js';
 
 let workos;
@@ -37,7 +38,7 @@ export default createHandler({
       });
     }
 
-    const { data: memberships } = await workosClient.userManagement.listOrganizationMemberships({
+    const { data: listed } = await workosClient.userManagement.listOrganizationMemberships({
       userId: workosUserId,
       limit: 100
     });
@@ -71,9 +72,10 @@ export default createHandler({
     const jwtPermissions = getSessionPermissions(req);
 
     await invalidateClaims(workosUserId);
-    await buildAndCacheClaims(workosUserId, memberships, jwtPermissions);
+    await buildAndCacheClaims(workosUserId, listed, jwtPermissions);
 
-    const primaryMembership = memberships.find(m => m.status === 'active') || memberships[0];
+    const memberships = listed.filter(isActiveMembership);
+    const primaryMembership = memberships[0];
     const primaryRole = primaryMembership?.role?.slug || 'member';
     const organizationName = primaryMembership?.organizationName || primaryMembership?.organization?.name || 'Unknown Organization';
 

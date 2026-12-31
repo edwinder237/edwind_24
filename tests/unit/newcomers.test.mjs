@@ -39,6 +39,7 @@ const { SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity
 const { encrypt } = await import('../../src/lib/crypto/index.js');
 
 const REFUSAL = { error: 'No organization membership found', code: 'ORGANIZATION_ACCESS_DENIED', statusCode: 403 };
+const HAS_LEFT = { error: 'Your account has been deactivated', code: 'ACCOUNT_INACTIVE', statusCode: 401 }; // signed out, with the notice for it
 const PAGES = new URL('../../src/pages/api/', import.meta.url);
 
 let number = 0;
@@ -48,7 +49,7 @@ function somebody({ user = {}, rows = [], organizations = [], listed = [] } = {}
   const id = `person-${number}`;
   const tables = twoOrganizations();
   tables.user.push({ id, workos_user_id: `w-${number}`, email: 'sam@two.test', username: id, name: 'Sam S', firstName: 'Sam', lastName: 'S', password: 'x', isActive: true, deletedAt: null, sub_organizationId: null, info: { onboardingComplete: false }, updatedAt: new Date(0), ...user });
-  rows.forEach(([organizationId, status], index) => tables.organization_memberships.push({ id: `${id}-${index}`, userId: id, organizationId, workos_membership_id: `m-${id}-${index}`, workos_role: 'admin', status }));
+  rows.forEach(([organizationId, status], index) => tables.organization_memberships.push({ id: `${id}-${index}`, userId: id, organizationId, workos_membership_id: `m-${id}-${index}`, workos_role: 'admin', status, updatedAt: new Date(0) }));
   organizations.forEach((row, index) => tables.organizations.push({ id: `${id}-org-${index}`, title: 'Made', workos_org_id: `w-${id}-org-${index}`, createdBy: id, updatedby: id, status: 'active', deletedAt: null, info: {}, ...row }));
   store = createSchemaDb(tables);
   // As the shared client does: a deleted record is found only when asked for
@@ -160,7 +161,8 @@ test('nobody else without an organization gets through on any of the routes', as
       const person = somebody(given);
       const people = structuredClone(store.tables.user);
       const { status, body } = await call(route, person, { method, ...request, cookies: [chosen('own-org')] });
-      assert.deepEqual([status, body], [403, REFUSAL], `${who}: ${route}`);
+      const refusal = given.rows ? HAS_LEFT : REFUSAL;
+      assert.deepEqual([status, body], [refusal.statusCode, refusal], `${who}: ${route}`);
       assert.deepEqual(store.tables.user, people);
       assert.ok(!asked.some((what) => !what.startsWith('GET')), 'nothing is changed at the sign-in service');
     }

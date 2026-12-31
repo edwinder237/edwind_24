@@ -10,12 +10,12 @@ function organization(shift, who) {
   const n = (id) => id + shift;
   const text = (words) => `${who} ${words}`;
   const key = (name) => `${who.toLowerCase()}-${name}`;
-  const at = (time) => new Date(`${DAY}T${time}:00Z`);
+  const at = (time, day = DAY) => new Date(`${day}T${time}:00Z`);
   const main = { sub_organizationId: n(1001) };
   const by = { createdBy: key('user'), updatedBy: key('user') };
   const user = (name, sub, role) => ({
     user: { id: key(name), workos_user_id: key(`workos-${name}`), firstName: who, lastName: name, name: text(name), email: `${key(name)}@example.test`, sub_organizationId: n(sub), info: {}, isActive: true },
-    membership: { id: key(`member-${name}`), userId: key(name), organizationId: key('org'), workos_membership_id: key(`workos-member-${name}`), workos_role: role }
+    membership: { id: key(`member-${name}`), userId: key(name), organizationId: key('org'), workos_membership_id: key(`workos-member-${name}`), workos_role: role, status: 'active', updatedAt: at('00:00', '2026-01-05') }
   });
   const users = [user('user', 1001, 'admin'), user('user-2', 1001, 'member')];
   const person = (name, extra = {}) => ({ id: key(name), firstName: who, lastName: name, email: `${key(name)}@example.test`, notes: text('note'), participantStatus: 'active', credentials: { login: text('login') }, profilePrefs: {}, sub_organization: n(1001), roleId: n(1201), trainingRecipientId: n(1101), ...extra });

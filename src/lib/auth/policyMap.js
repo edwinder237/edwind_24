@@ -5,6 +5,8 @@
  * Permissions use the format: "resource:action" (e.g., "projects:create")
  * Wildcard "*" grants all actions for a resource (e.g., "projects:*")
  */
+import { isPlatformOwnerRole } from './assignableRoles.js';
+import { FULL_PERMISSION_ROLES, isAdmin } from './roleNormalization.js';
 
 /**
  * Role-based permission mappings
@@ -268,6 +270,24 @@ export function hasPermission(permissions, requiredPermission) {
  */
 export function getRoleHierarchyLevel(role) {
   return ROLE_HIERARCHY[policyRoleOf(role)];
+}
+
+/** How much a role may do, whatever its spelling: the lower the number, the more */
+function rankOf(role) {
+  if (isPlatformOwnerRole(role)) return 0;
+  if (isAdmin(role)) return 1;
+  if (FULL_PERMISSION_ROLES.includes(role.toLowerCase())) return 2; // everything but the administrator routes
+  return 3 + getRoleHierarchyLevel(role);
+}
+
+/**
+ * The role of the two that may do less
+ * @param {string} role
+ * @param {string|null} other - Without one, or when both may do the same, it is the first
+ * @returns {string}
+ */
+export function lowerRole(role, other) {
+  return other && rankOf(other) > rankOf(role) ? other : role;
 }
 
 /**
