@@ -193,7 +193,7 @@ const REQUESTS = {
   'DELETE organization/sub-organizations/[id]': { id: '1002' },
   'GET organization/sub-organizations/index': {},
   'POST organization/update-organization': { organizationId: 'own-org', organizationName: 'X', subOrganizationId: 1001, subOrganizationName: 'X' },
-  'POST organization/upload-logo': { organizationId: 'own-org', imageData: 'aGk=', contentType: 'image/png' },
+  'POST organization/upload-logo': { organizationId: 'own-org', imageData: 'iVBORw0KGgoAAAANSUhEUg==', contentType: 'image/png' },
   'GET organization/users': {},
   'GET participant-roles/[id]': { id: '1201' },
   'PUT participant-roles/[id]': { id: '1201', title: 'X' },

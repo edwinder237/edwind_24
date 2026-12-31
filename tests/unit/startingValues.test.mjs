@@ -84,7 +84,7 @@ test('files are stored at the storage provider\'s address for the bucket', async
   assert.deepEqual(calls.map(({ method, url }) => `${method} ${url}`), [`PUT ${bucket}/objects/${key}`]);
 
   calls.length = 0;
-  const { statusCode, body } = await callRoute(await load('organization/upload-logo'), 'POST', { body: { organizationId: 'org-a', imageData: 'iVBORw0KGgo=', contentType: 'image/png' }, orgContext: { ...CONTEXT, role: 'admin' } });
+  const { statusCode, body } = await callRoute(await load('organization/upload-logo'), 'POST', { body: { organizationId: 'org-a', imageData: 'iVBORw0KGgoAAAANSUhEUg==' }, orgContext: { ...CONTEXT, role: 'admin' } });
   assert.equal(statusCode, 200, JSON.stringify(body));
   const [logo] = calls.filter(({ method }) => method === 'PUT');
   assert.match(logo.url, new RegExp(`^${bucket}/objects/organizations/org-a_\\d+\\.png$`));
