@@ -26,9 +26,14 @@ const Locales = ({ children }) => {
   const [messages, setMessages] = useState();
 
   useEffect(() => {
+    let current = true;
     loadLocaleData(i18n).then((d) => {
-      setMessages(d.default);
+      // The file of an earlier language can arrive last
+      if (current) setMessages(d.default);
     });
+    return () => {
+      current = false;
+    };
   }, [i18n]);
 
   return (

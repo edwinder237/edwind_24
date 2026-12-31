@@ -137,7 +137,8 @@ const CookiePreferencesModal = () => {
         <Box sx={{ mb: 3 }}>
           {Object.entries(cookieDescriptions).map(([category, details]) => (
             <Accordion key={category} defaultExpanded={category === cookieCategories.ESSENTIAL}>
-              <AccordionSummary 
+              <AccordionSummary
+                component="div"
                 expandIcon={<ExpandMore />}
                 sx={{ 
                   '& .MuiAccordionSummary-content': { 
