@@ -91,6 +91,23 @@ test('the database may give the new sessions back in any order', async () => {
   assert.deepEqual(agenda(), WHOLE_DAY);
 });
 
+test('it ends before the host stops it after 15 seconds, and frees the project when it is frozen halfway', async () => {
+  reset();
+  const { $transaction } = db;
+  let options;
+  let perQuestion;
+  let idle;
+  db.$transaction = (work, ...rest) => {
+    [options] = rest;
+    return $transaction((tx) => work(Object.assign(Object.create(tx), { $queryRaw: (parts, ...values) => { [perQuestion, idle] = values.map(Number); return tx.$queryRaw(parts, ...values); } })));
+  };
+  assert.equal((await ask()).statusCode, 200);
+  // The wait for a connection, the work, and the question that runs when the time is over
+  assert.ok(options.maxWait + options.timeout + perQuestion <= 13000, JSON.stringify({ options, perQuestion }));
+  assert.ok(perQuestion >= 2000 && options.timeout >= 8000, 'and a large import has its time');
+  assert.ok(idle >= options.timeout && idle <= 12000, `the database ends a frozen import after ${idle} ms`);
+});
+
 test('only for the groups that were chosen, and with roles only for the people who have one', async () => {
   reset();
   await ask({ selectedGroups: [22] });
@@ -128,6 +145,11 @@ test('a day goes around what the days before left in it, and only a day with ses
   store.tables.training_plan_modules = [{ id: 1, trainingPlanDayId: 1, courseId: 5, moduleOrder: 1 }, { id: 2, trainingPlanDayId: 3, courseId: 6, moduleOrder: 1 }];
   await ask();
   assert.deepEqual(agenda().map(([session]) => session), ['Course five - Group 1 4 09:00-10:00', 'Lunch Break 4 12:00-13:00', 'Course six - Group 1 6 09:00-10:00', 'Lunch Break 6 12:00-13:00']);
+  // When the sessions that are there don't count, neither do the import's own from the day before
+  reset({ days: 2, groups: [[501]], settings: { lunchTime: null } });
+  store.tables.training_plan_modules = [{ id: 1, trainingPlanDayId: 1, courseId: 5, customDuration: 600, moduleOrder: 1 }, { id: 2, trainingPlanDayId: 2, courseId: 6, customDuration: 60, moduleOrder: 1 }];
+  await ask({ preserveExistingEvents: false });
+  assert.deepEqual(agenda().map(([session]) => session), ['Course five - Group 1 4 09:00-17:00', 'Course five - Group 1 5 09:00-11:00', 'Course six - Group 1 5 09:00-10:00']);
   // A session that began the day before doesn't count as something at lunch time
   reset({ groups: [[501]], events: [{ id: 1, title: 'Long', projectId: 10, start: at(3, '10:00'), end: at(4, '14:00'), allDay: false }] });
   await ask();

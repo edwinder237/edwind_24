@@ -9,8 +9,10 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
 import { requireImportHours } from '../../../lib/projects/importSchedule.js';
 import { planImport, readGroups, readTrainingPlan, saveSessions } from '../../../lib/projects/agendaImport.js';
 
-// The host stops a request after 15 seconds. This ends before it, so that the person still gets an answer.
-const MOST_TIME = { maxWait: 2000, timeout: 11000 };
+// The host stops a request after 15 seconds. The import ends before it, so that the person still gets an answer: after
+// 2 seconds without a connection, or 8 of work and at most 3 for the question that is with the database at that moment.
+const MOST_TIME = { maxWait: 2000, timeout: 8000 };
+const MOST_TIME_PER_QUESTION = 3000;
 
 // For a window that was opened before the import answered with its result: it asks for the progress of this number.
 const FINISHED = 'finished';
@@ -55,8 +57,9 @@ export default createHandler({
 
     try {
       const { sessions, warnings, total } = await prisma.$transaction(async (tx) => {
-        // One import into a project at a time, also when the button is clicked twice. The lock ends with this step.
-        const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', '10000', true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
+        // One import into a project at a time, also when the button is clicked twice. The lock ends with this step, and
+        // when the host freezes this code halfway, the database ends the step itself.
+        const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(MOST_TIME_PER_QUESTION)}, true), set_config('idle_in_transaction_session_timeout', ${String(MOST_TIME.timeout)}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
         if (!free) throw new ConflictError('An import into this project is already running. Wait a moment, then look at the agenda.');
 
         const plan = planId === null ? null : await readTrainingPlan(tx, planId, req.orgContext.subOrganizationIds);
