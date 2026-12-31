@@ -82,6 +82,7 @@
     "redux-persist": "^6.0.0",
     "regenerator-runtime": "^0.14.1",
     "resend": "^4.7.0",
+    "sharp": "0.34.3",
     "simplebar": "^5.3.8",
     "simplebar-react": "^2.4.1",
     "stripe": "^20.3.0",

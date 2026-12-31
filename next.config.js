@@ -16,6 +16,11 @@ const nextConfig = {
   outputFileTracingIncludes: {
     '/api/projects/trainer-schedule': ['./src/lib/projects/fonts/**']
   },
+  // sharp (the schedule's WebP logo) brings its image library for every Linux; the host runs glibc,
+  // so the musl one is left out of that route
+  outputFileTracingExcludes: {
+    '/api/projects/trainer-schedule': ['**/node_modules/@img/sharp-linuxmusl-*/**', '**/node_modules/@img/sharp-libvips-linuxmusl-*/**']
+  },
   async headers() {
     return [
       {

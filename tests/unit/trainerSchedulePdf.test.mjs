@@ -21,9 +21,11 @@ const root = process.cwd();
 
 // The email service, as this machine sees it: every email it is asked to send is kept here
 const sent = [];
+const stored = new Map(); // the organization's own storage: address → picture
 globalThis.fetch = async (request, options) => {
   const url = String(request?.url ?? request);
   if (/resend/.test(url)) { sent.push(JSON.parse(options.body)); return Response.json({ id: 'made-up-email' }); }
+  if (stored.has(url)) return new Response(stored.get(url).bytes, { status: 200, headers: { 'content-type': stored.get(url).type } });
   throw new Error(`no test reaches ${url}`);
 };
 const refuse = () => { throw new Error('no test reaches the network'); };
@@ -119,6 +121,25 @@ test('the email carries its PDF', async () => {
   assert.equal(Buffer.from(attachment.content, 'base64').subarray(0, 5).toString(), '%PDF-');
   assert.match(sent[0].html, /<html/, 'the email itself is the schedule, as before');
   sent.length = 0;
+});
+
+test('a WebP logo from the organization\'s own storage is in the PDF, as a picture', async () => {
+  const { LOGO_STORAGE_BASE } = await import('../../src/lib/projects/pdfImages.js');
+  const { default: sharp } = await import('sharp');
+  const address = `${LOGO_STORAGE_BASE}/organizations/${OWN_CONTEXT.organizationId}_1700000000000.webp`;
+  stored.set(address, { type: 'image/webp', bytes: await sharp({ create: { width: 300, height: 100, channels: 3, background: '#1d4f91' } }).webp().toBuffer() });
+  try {
+    for (const [showLogo, images] of [[true, 1], [false, 0]]) {
+      store = createSchemaDb(twoOrganizations());
+      store.tables.organizations.find((row) => row.id === OWN_CONTEXT.organizationId).logo_url = address;
+      const res = makeRes();
+      await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
+        body: { action: 'send', projectId: 1301, events: [{ id: 1951 }], trainerEmails: ['trainer@example.test'], includePdf: true, showLogo } }, res);
+      assert.equal(res.body.pdfAttached, true, JSON.stringify(res.body));
+      const pdf = Buffer.from(sent.at(-1).attachments[0].content, 'base64').toString('latin1');
+      assert.equal((pdf.match(/\/Subtype \/Image/g) || []).length, images, showLogo ? 'the logo is in the PDF' : 'no logo asked for');
+    }
+  } finally { stored.clear(); sent.length = 0; }
 });
 
 test('a PDF is made for a short and a long schedule; a long one runs over several pages', async () => {

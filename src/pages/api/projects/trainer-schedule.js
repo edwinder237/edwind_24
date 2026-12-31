@@ -12,6 +12,7 @@ import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
 import { renderTrainerSchedulePdf, PDF_TIMEOUT_MS } from '../../../lib/projects/trainerSchedulePdf';
 import { ownLogoAsData } from '../../../lib/projects/pdfImages';
+import { placeableLogo } from '../../../lib/projects/pdfLogo';
 import { safeTimeZone } from '../../../lib/email/safeHtml';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -235,10 +236,11 @@ async function handleSend(req, res) {
     if (includePdf) {
       try {
         // The PDF loads nothing itself: the organization's own logo is fetched here, from its own
-        // storage, and placed in the PDF as data. A logo that is not ours, or cannot be fetched, is left out.
+        // storage, and placed in the PDF as data (a WebP logo as a PNG). A logo that is not ours, or that
+        // cannot be fetched or changed, is left out.
         const { organizationLogoUrl, ...pdfParams } = schedule.params;
         const logoData = pdfParams.showLogo
-          ? await ownLogoAsData({ logoUrl: organizationLogoUrl, organizationId: req.orgContext.organizationId })
+          ? await placeableLogo(await ownLogoAsData({ logoUrl: organizationLogoUrl, organizationId: req.orgContext.organizationId }))
           : null;
         const pdfBuffer = await withinTime(renderTrainerSchedulePdf({ ...pdfParams, logoData }), PDF_TIMEOUT_MS);
         pdfAttachment = {
