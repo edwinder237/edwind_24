@@ -93,6 +93,18 @@ export function validateRecipients(recipients, emailField = 'email') {
   return { valid, invalid };
 }
 
+// One ordinary address: no spaces, quotes, name or list
+const PLAIN_ADDRESS = /^(?=[^@]{1,64}@)[a-z0-9_'+-]+(?:\.[a-z0-9_'+-]+)*@(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*[a-z0-9]$/i;
+
+/**
+ * The address an answer to a mail goes to.
+ * @param {unknown} email
+ * @returns {string|undefined} Nothing when it isn't one ordinary address: the mail then goes without it
+ */
+export function replyAddress(email) {
+  return isValidEmail(email) && email.length <= 254 && PLAIN_ADDRESS.test(email) ? email : undefined;
+}
+
 /** The most characters in each field of the contact form */
 export const CONTACT_FIELDS = Object.freeze({ name: 100, email: 254, company: 150, subject: 150, message: 2000 });
 

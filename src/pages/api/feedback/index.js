@@ -14,6 +14,7 @@ import {
 } from '../../../lib/email';
 import { oneLine } from '../../../lib/email/safeHtml.js';
 import { createHandler } from '../../../lib/api/createHandler';
+import prisma from '../../../lib/prisma';
 
 export default createHandler({
   scope: 'public',
@@ -35,7 +36,7 @@ export default createHandler({
       return; // Response already sent by checkRateLimit
     }
 
-    const { type, message, userName, userEmail, organizationName } = req.body ?? {};
+    const { type, message, organizationName } = req.body ?? {};
 
     // Validate required fields
     if (!type || !message || typeof type !== 'string' || typeof message !== 'string') {
@@ -54,12 +55,18 @@ export default createHandler({
       return res.status(400).json({ error: 'Message must be less than 2000 characters' });
     }
 
+    // Who writes comes from their own record
+    const sender = await prisma.user.findUnique({
+      where: { workos_user_id: userId },
+      select: { firstName: true, lastName: true, email: true }
+    });
+
     // Send feedback email using centralized service
     const result = await sendFeedback({
       type,
       message: message.trim(),
-      userName: oneLine(userName, 100) || 'Unknown User',
-      userEmail: oneLine(userEmail, 254) || 'unknown@unknown.com',
+      userName: oneLine([sender?.firstName, sender?.lastName].filter(Boolean).join(' '), 100) || 'Unknown User',
+      userEmail: sender?.email || 'unknown@unknown.com',
       organizationName: oneLine(organizationName, 150) || 'N/A'
     });
 

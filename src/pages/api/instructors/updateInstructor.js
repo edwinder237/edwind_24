@@ -8,16 +8,17 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { readAmount, requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { withAddress } from '../../../lib/instructors/address.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   PUT: async (req, res) => {
     const { orgContext } = req;
+    const id = requireId(req.body.id, 'The instructor\'s number');
     const {
-      id,
       firstName,
       lastName,
       email,
@@ -32,13 +33,9 @@ export default createHandler({
       availability
     } = req.body;
 
-    if (!id) {
-      throw new ValidationError('Instructor ID is required');
-    }
-
     // Verify instructor ownership
     const existingInstructor = await scopedFindUnique(orgContext, 'instructors', {
-      where: { id: parseInt(id) }
+      where: { id }
     });
 
     if (!existingInstructor) {
@@ -61,11 +58,11 @@ export default createHandler({
     if (status !== undefined) updateData.status = status;
     if (profileImage !== undefined) updateData.profileImage = profileImage;
     if (qualifications !== undefined) updateData.qualifications = qualifications;
-    if (hourlyRate !== undefined) updateData.hourlyRate = hourlyRate ? parseFloat(hourlyRate) : null;
+    if (hourlyRate !== undefined) updateData.hourlyRate = readAmount(hourlyRate, 'The hourly rate') || null;
     if (availability !== undefined) updateData.availability = availability;
 
     const instructor = await withAddress(() => scopedUpdate(orgContext, 'instructors', {
-      where: { id: parseInt(id) },
+      where: { id },
       data: updateData,
       select: {
         id: true,

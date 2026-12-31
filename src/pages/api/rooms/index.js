@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { readAmount, requireId } from '../../../lib/api/requestFields.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
@@ -24,15 +25,14 @@ export default createHandler({
   },
   POST: async (req, res) => {
     const { orgContext } = req;
-    const { name, location, capacity, type, roomType, status, equipment, notes, trainingRecipientId } = req.body;
+    const { name, location, capacity, type, roomType, status, equipment, notes } = req.body;
 
-    if (!name?.trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'Room name is required' });
     }
 
-    if (!trainingRecipientId) {
-      return res.status(400).json({ error: 'Training recipient is required' });
-    }
+    const trainingRecipientId = requireId(req.body.trainingRecipientId, 'The training recipient\'s number');
+    const seats = readAmount(capacity, 'The capacity');
 
     // Verify training recipient belongs to user's sub-organizations
     const trainingRecipient = await prisma.training_recipients.findFirst({
@@ -50,7 +50,7 @@ export default createHandler({
       data: {
         name: name.trim(),
         location: location || null,
-        capacity: capacity ? parseInt(capacity) : null,
+        capacity: Math.trunc(seats) || null,
         type: type || 'Physical',
         roomType: roomType || 'Conference',
         status: status || 'Available',

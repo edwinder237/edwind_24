@@ -37,6 +37,14 @@ export function requireId(value, what) {
   return id;
 }
 
+/** An amount that may be left out, for example a capacity: null without one. */
+export function readAmount(value, what) {
+  if (value === undefined || value === null || value === '') return null;
+  const amount = typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN;
+  if (!(Math.abs(amount) <= LARGEST)) throw new ValidationError(`${what} isn't a number`);
+  return amount;
+}
+
 const DAY = /^(20\d\d-\d\d-\d\d)(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d))?$/;
 
 /**
