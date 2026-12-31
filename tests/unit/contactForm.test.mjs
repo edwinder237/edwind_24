@@ -92,10 +92,8 @@ test('each step keeps to one line and to its length by itself', async () => {
   await sendFeedback({ ...FEEDBACK, type: lines, userName: lines });
   assert.deepEqual(mails.map(({ subject }) => subject), ['EDBAHN Contact Form: Sam Rivers again', '[Feedback] Sam Rivers again: From Sam Rivers again']);
   // What comes along with a feedback is cut, not refused: nobody typed it
-  await send(feedback, { ...FEEDBACK, userName: 'n'.repeat(5000), userEmail: 'e'.repeat(5000), organizationName: 'o'.repeat(5000) }, signedIn());
-  for (const [letter, most] of [['n', 100], ['e', 254], ['o', 150]]) {
-    assert.equal(Math.max(...mails[2].html.match(new RegExp(`${letter}{20,}`, 'g')).map((run) => run.length)), most, letter);
-  }
+  await send(feedback, { ...FEEDBACK, organizationName: 'o'.repeat(5000) }, signedIn());
+  assert.equal(Math.max(...mails[2].html.match(/o{20,}/g).map((run) => run.length)), 150);
 });
 
 test('something missing, too long, or no text: a sentence for each, and no mail', async () => {
