@@ -9,6 +9,9 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { AI_MODEL } from '../constants.js';
 import { logFailure } from '../errors/errorLog.js';
 
+/** The report waits so long for its summary, in ms: the host stops the whole report after 15 seconds */
+const LONGEST_SUMMARY = 10000;
+
 /** An error whose message is written for the person who asked */
 export class AiError extends Error {}
 
@@ -318,7 +321,7 @@ Guidelines:
 - Be specific — reference actual activities, tools, and outcomes mentioned in the notes
 - Do NOT invent content that isn't in the notes`;
 
-    const result = await model.generateContent(prompt);
+    const result = await model.generateContent(prompt, { timeout: LONGEST_SUMMARY });
     const response = await result.response;
     const text = response.text();
 
