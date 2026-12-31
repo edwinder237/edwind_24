@@ -354,3 +354,26 @@ export function failingAt(db, at, error, counted = { calls: 0 }) {
     }
   });
 }
+
+/**
+ * What each transaction from now on asks of the database, step by step: [[what, args], …] for each. A write is noted when
+ * it is done, some time after it was asked for: what isn't waited for comes too late in here, as it would in the real one.
+ */
+export function stepsOfTransactions(db) {
+  const all = [];
+  const real = db.$transaction;
+  db.$transaction = (work, options) => real(async (tx) => {
+    const steps = [];
+    all.push(steps);
+    return work(new Proxy(tx, {
+      get: (client, model) => (typeof client[model] !== 'object' ? client[model] : new Proxy(client[model], {
+        get: (table, op) => async (args) => {
+          if (/^(update|delete|create|upsert)/.test(op)) await new Promise((resolve) => { setTimeout(resolve, 5); });
+          steps.push([`${model}.${op}`, args]);
+          return table[op](args);
+        }
+      }))
+    }));
+  }, options);
+  return all;
+}

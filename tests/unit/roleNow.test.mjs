@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
 import { register } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { twoOrganizations } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -136,6 +136,16 @@ test('the last admin who is on stays an admin', async () => {
     store.db.$transaction = async (...args) => { store.db.$transaction = real; Object.assign(rowOf('sam'), gone); return real(...args); };
     assert.deepEqual([(await demote('ada', 'sam')).status, rowOf('ada').workos_role, service.find((one) => one.id === 'm-ada-own-org').role.slug], [409, 'admin', 'admin']);
   }
+});
+
+test('a role that may do less: the organization is held before anything is read, so that two admins take turns', async () => {
+  await people('admin', 'admin');
+  const transactions = stepsOfTransactions(store.db);
+  assert.equal((await call(changeRole, 'user_ADA', { method: 'PUT', query: { id: 'sam' }, body: { role: 'member' } })).status, 200);
+  const [[first, ...rest], ...others] = transactions.filter((steps) => steps.some(([what]) => what === 'organization_memberships.updateMany'));
+  assert.deepEqual(first, ['organizations.updateMany', { where: { id: 'own-org' }, data: { id: 'own-org' } }]);
+  assert.ok(rest.length > 2);
+  assert.deepEqual([others, rowOf('sam').workos_role], [[], 'member']);
 });
 
 test('only who is the owner of the platform now gets past an organization that is not paid', async () => {

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -459,6 +459,21 @@ test('two admins switch each other off at the same moment: one of them stays', a
     const answers = await Promise.all([off('sam', 'ada'), off('ada', 'sam')]);
     assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 409]);
     assert.deepEqual([statusOf('ada'), statusOf('sam')].sort(), ['active', 'inactive']);
+  }
+});
+
+test('switching off, and undoing it: the organization is held before anything is read, so that two admins take turns', async () => {
+  const hold = ['organizations.updateMany', { where: { id: HERE }, data: { id: HERE } }];
+  for (const off of [OFF, REMOVE]) {
+    for (const down of [false, true]) {
+      await people({ sam: { [HERE]: 'admin' } });
+      const transactions = stepsOfTransactions(store.db);
+      isDown = down ? 'changes' : null;
+      assert.equal((await off('sam', 'ada')).status === 200, !down);
+      const changing = transactions.filter((steps) => steps.some(([what]) => what === 'organization_memberships.updateMany'));
+      assert.deepEqual(changing.map(([first]) => first), down ? [hold, hold] : [hold]);
+      assert.equal(statusOf('sam'), down ? 'active' : 'inactive');
+    }
   }
 });
 
