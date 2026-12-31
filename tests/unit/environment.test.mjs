@@ -8,7 +8,7 @@ import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
-const { SETTINGS } = await import('../../src/lib/environment.js');
+const { SETTINGS, describeSettings, missingSettings } = await import('../../src/lib/environment.js');
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (file) => readFileSync(`${ROOT}${file}`, 'utf8');
@@ -93,6 +93,53 @@ test('the list itself is complete and holds no value', () => {
     assert.ok(use?.length > 5 && ['always', 'part', 'optional'].includes(needed), name);
     for (const mark of [secret, browser, unread]) assert.ok(mark === undefined || mark === true, name);
     assert.ok(setBy === undefined || setBy === 'host', name);
+    // Nobody has to set these, so a build never says that one is missing
+    if (setBy || unread) assert.equal(needed, 'optional', name);
     assert.deepEqual(other, {}, name);
   }
+});
+
+const FULL = Object.fromEntries(names.map((name) => [name, `value-of-${name}`]));
+test('what is missing is told by name: what the app needs, and what a part of it needs', () => {
+  assert.deepEqual(missingSettings(FULL), { always: [], part: [] });
+  const without = (...gone) => missingSettings(Object.fromEntries(Object.entries(FULL).filter(([name]) => !gone.includes(name))));
+  assert.deepEqual(without('DATABASE_URL', 'RESEND_API_KEY'), { always: ['DATABASE_URL'], part: ['RESEND_API_KEY'] });
+  assert.deepEqual(missingSettings({ ...FULL, DATABASE_URL: '', WORKOS_API_KEY: ' ' }).always, ['DATABASE_URL', 'WORKOS_API_KEY']);
+  // Optional, set by the host, or read by nobody
+  assert.deepEqual(without('ENCRYPTION_SECRET', 'NODE_ENV', 'RESEND_SUPPORT_EMAIL'), { always: [], part: [] });
+  assert.deepEqual(missingSettings({}).always, ['DATABASE_URL', 'NEXT_PUBLIC_APP_URL', 'WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'NEXT_PUBLIC_WORKOS_REDIRECT_URI', 'STRIPE_SECRET_KEY']);
+});
+
+test('the text for the build log has names in it, never a value', () => {
+  assert.equal(describeSettings(FULL), 'Settings: everything the app needs is there');
+  const { DATABASE_URL, WORKOS_API_KEY, RESEND_API_KEY, ...rest } = FULL;
+  const text = describeSettings(rest);
+  assert.equal(text, 'Settings: MISSING, and the app needs it: DATABASE_URL, WORKOS_API_KEY\nSettings: RESEND_API_KEY is missing. Without it this stops: Every email the app sends');
+  assert.doesNotMatch(text, /value-of/);
+});
+
+test('only a build on the host writes it, once, and the build goes on when that fails', async (t) => {
+  const { default: config } = await import('../../next.config.js');
+  const { VERCEL_ENV } = process.env;
+  t.after(() => { if (VERCEL_ENV === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = VERCEL_ENV; });
+  const written = [];
+  const log = t.mock.method(console, 'log', (text) => written.push(text));
+  /** The three parts of a build, as Next.js asks for them */
+  const build = (dev = false) => {
+    written.length = 0;
+    for (const nextRuntime of ['nodejs', 'edge', undefined]) {
+      const parts = { plugins: [], resolve: {} };
+      assert.equal(config.webpack(parts, { isServer: Boolean(nextRuntime), nextRuntime, dev, webpack: { IgnorePlugin: class {} } }), parts);
+    }
+    return written.filter((text) => text.startsWith('Settings:')).length;
+  };
+  for (const [host, dev, times] of [['production', false, 1], ['production', true, 0], ['preview', false, 0], [undefined, false, 0]]) {
+    if (host) process.env.VERCEL_ENV = host; else delete process.env.VERCEL_ENV;
+    assert.equal(build(dev), times, `${host} ${dev}`);
+  }
+  process.env.VERCEL_ENV = 'production';
+  let calls = 0;
+  log.mock.mockImplementation((text) => { calls += 1; if (calls === 1) throw new Error('no log'); written.push(text); });
+  build();
+  assert.deepEqual(written, ['Settings: could not be checked']);
 });

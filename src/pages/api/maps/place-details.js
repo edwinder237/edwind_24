@@ -8,6 +8,7 @@
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { createHandler } from '../../../lib/api/createHandler';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { PLACES_API } from '../../../lib/constants.js';
 
 export default createHandler({
   scope: 'org',
@@ -44,7 +45,7 @@ export default createHandler({
       }
 
       const response = await fetch(
-        `https://maps.googleapis.com/maps/api/place/details/json?${params.toString()}`
+        `${PLACES_API}/details/json?${params.toString()}`
       );
 
       const data = await response.json();

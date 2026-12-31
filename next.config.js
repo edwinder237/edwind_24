@@ -1,3 +1,13 @@
+// On the host, the build says which settings are missing, by name. It goes on, also when this fails
+function writeMissingSettings() {
+  try {
+    const { describeSettings } = require('./src/lib/environment.js');
+    console.log(describeSettings(process.env));
+  } catch (error) {
+    console.log('Settings: could not be checked');
+  }
+}
+
 /**
  * @type {import('next').NextConfig}
  */
@@ -91,7 +101,10 @@ const nextConfig = {
     REACT_APP_VERSION: process.env.REACT_APP_VERSION,
     GOOGLE_MAPS_API_KEY: process.env.GOOGLE_MAPS_API_KEY,
   },
-  webpack: (config, { isServer, webpack }) => {
+  webpack: (config, { isServer, webpack, dev, nextRuntime }) => {
+    // Called for each part of a build; the server's part is there once
+    if (!dev && nextRuntime === 'nodejs' && process.env.VERCEL_ENV === 'production') writeMissingSettings();
+
     // Exclude WorkOS node package from client bundle
     if (!isServer) {
       config.externals = config.externals || [];

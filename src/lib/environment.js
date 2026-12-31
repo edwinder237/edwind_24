@@ -6,7 +6,7 @@
  *
  * needed   'always': without it the app does not work online
  *          'part':   without it only the part named in `use` stops
- *          'optional': there is a default, or nothing depends on it
+ *          'optional': there is a default, or nothing depends on it. So is what the host sets, or nothing reads
  * secret   true: never sent to a browser, a log, an issue or a chat
  * browser  true: its value is visible to everyone who opens the site
  * setBy    'host': the host or the command that starts the app sets it, nobody types it in
@@ -17,7 +17,7 @@ export const SETTINGS = {
   DATABASE_URL: { use: 'The database', needed: 'always', secret: true },
   NEXT_PUBLIC_APP_URL: { use: "The app's own address, in links, emails and the return from a payment. Default: this computer", needed: 'always', browser: true },
   ENCRYPTION_SECRET: { use: 'Encrypts the cookie with the chosen organization. A change makes the app forget the choice', needed: 'optional', secret: true },
-  PLATFORM_ADMIN_USER_IDS: { use: 'The accounts allowed into the owner console', needed: 'part', unread: true },
+  PLATFORM_ADMIN_USER_IDS: { use: 'The accounts allowed into the owner console', needed: 'part' },
   REACT_APP_VERSION: { use: 'A version number for screens. No screen shows it', needed: 'optional', browser: true },
   NODE_ENV: { use: 'Production, or on a developer\'s computer', needed: 'optional', setBy: 'host' },
   VERCEL_ENV: { use: 'Which environment this is: written on what the app makes at Stripe. Missing in production: counts as production', needed: 'optional', setBy: 'host' },
@@ -76,3 +76,28 @@ export const SETTINGS = {
   NEON_BRANCH_LIMIT: { use: 'Usage page: branches included', needed: 'optional' },
   NEON_NETWORK_LIMIT: { use: 'Usage page: network transfer included', needed: 'optional' },
 };
+
+/**
+ * The settings that are missing or empty, by name. Not the optional ones.
+ * @param {Object} env - process.env
+ * @returns {{ always: string[], part: string[] }}
+ */
+export function missingSettings(env) {
+  const missing = Object.keys(SETTINGS).filter((name) => !env[name]?.trim());
+  const only = (needed) => missing.filter((name) => SETTINGS[name].needed === needed);
+  return { always: only('always'), part: only('part') };
+}
+
+/**
+ * What the build on the host writes in its log about the settings. Names only, never a value.
+ * @param {Object} env - process.env
+ * @returns {string}
+ */
+export function describeSettings(env) {
+  const { always, part } = missingSettings(env);
+  const lines = [
+    `Settings: ${always.length === 0 ? 'everything the app needs is there' : `MISSING, and the app needs it: ${always.join(', ')}`}`,
+    ...part.map((name) => `Settings: ${name} is missing. Without it this stops: ${SETTINGS[name].use}`)
+  ];
+  return lines.join('\n');
+}

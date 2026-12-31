@@ -155,7 +155,7 @@ export async function sendCalendarInvite(options) {
   // Send email
   const result = await sendEmail({
     to: cleanedEmail,
-    subject: oneLine(`Training Survey: ${event.title} | ${projectTitle}`),
+    subject: oneLine(`Training Session: ${event.title} | ${projectTitle}`),
     html,
     from: EMAIL_SENDERS.training,
     attachments: [createICSAttachment(icsContent, event.title)]

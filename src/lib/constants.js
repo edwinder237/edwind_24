@@ -52,5 +52,12 @@ export const NEW_PROJECT_SETTINGS = Object.freeze({
 /** The time zone the trainer schedule uses when none is given. */
 export const DEFAULT_TIME_ZONE = 'America/Edmonton';
 
+/** The senders of the app's emails, when the environment names no others. */
+export const DEFAULT_SENDER = 'admin@email.edbahn.app';
+export const DEFAULT_SECURITY_SENDER = 'security@email.edbahn.app';
+
+/** Google's service for places: address search, details and photos. */
+export const PLACES_API = 'https://maps.googleapis.com/maps/api/place';
+
 /** The address people write to for help, on every screen and in every email. No email is sent from it. */
 export const SUPPORT_EMAIL = 'support@edbahn.app';

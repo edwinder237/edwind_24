@@ -6,6 +6,7 @@
  */
 
 import { Resend } from 'resend';
+import { DEFAULT_SECURITY_SENDER, DEFAULT_SENDER } from '../constants.js';
 
 let resendInstance = null;
 
@@ -39,10 +40,10 @@ export function isEmailServiceConfigured() {
 /**
  * Email address configuration — reads from .env, falls back to defaults
  */
-const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'admin@email.edbahn.app';
+const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || DEFAULT_SENDER;
 export const ADMIN_EMAIL = FROM_EMAIL;
 export const DEFAULT_FROM_EMAIL = `EDBAHN <${FROM_EMAIL}>`;
-export const SECURITY_EMAIL = process.env.RESEND_SECURITY_EMAIL || 'security@email.edbahn.app';
+export const SECURITY_EMAIL = process.env.RESEND_SECURITY_EMAIL || DEFAULT_SECURITY_SENDER;
 
 /**
  * Email sender presets for different types of emails
