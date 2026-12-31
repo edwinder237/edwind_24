@@ -14,7 +14,8 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
-import { createBillingPortalSession, getOrCreateCustomer } from '../../../lib/stripe/stripeService.js';
+import { CUSTOMER_UNKNOWN, NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from '../../../lib/stripe/stripeEnvironment.js';
+import { createBillingPortalSession, getOrCreateCustomer, getStripe } from '../../../lib/stripe/stripeService.js';
 import prisma from '../../../lib/prisma.js';
 
 export default createHandler({
@@ -36,6 +37,18 @@ export default createHandler({
     // Create Stripe customer (function handles finding org details and admin email)
     const customer = await getOrCreateCustomer(orgContext.organizationId);
     customerId = customer.id;
+  } else {
+    // The page at Stripe can cancel and change everything of this customer
+    const customer = await getStripe().customers.retrieve(customerId).catch((error) => {
+      if (error?.code === 'resource_missing') return null;
+      throw error;
+    });
+    if (!customer || customer.deleted) {
+      return res.status(409).json({ success: false, message: CUSTOMER_UNKNOWN });
+    }
+    if (namesSomebodyElse(customer.metadata, orgContext.organizationId)) {
+      return res.status(409).json({ success: false, message: NOT_THIS_ORGANIZATIONS });
+    }
   }
 
   // Build return URL

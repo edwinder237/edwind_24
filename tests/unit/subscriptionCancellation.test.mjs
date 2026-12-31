@@ -9,6 +9,10 @@ import { createWebhookProcessor } from '../../src/lib/stripe/webhookProcessor.js
 import { rowIsScheduledToEnd, scheduledCancellation } from '../../src/lib/stripe/stripeShapes.js';
 import { createFakeDb, stripeSubscription, subscriptionRow } from './helpers/fakeSubscriptionDb.mjs';
 
+// What carries no environment at Stripe is production's
+process.env.NODE_ENV = 'production';
+process.env.VERCEL_ENV = 'production';
+
 const PERIOD_END = 1769904000;
 const END = new Date(PERIOD_END * 1000);
 const WHO = { organizationId: 'org-1', userId: 'user-1' };
@@ -61,6 +65,19 @@ const quiet = async run => {
     console.error = original;
   }
 };
+
+test('a subscription that is marked as somebody else\'s is neither ended nor taken up again', async () => {
+  for (const metadata of [{ organizationId: 'org-2' }, { organizationId: 'org-1', environment: 'preview' }]) {
+    for (const [step, scheduled] of [['schedule', {}], ['undo', { cancel_at_period_end: true, cancel_at: PERIOD_END }]]) {
+      const { service, state, stripe } = setup({ stripe: { metadata, ...scheduled }, row: { cancelAt: scheduled.cancel_at ? END : null } });
+      const before = structuredClone(state.rows);
+      const { status, body } = await service[step](WHO);
+      assert.deepEqual([status, body.success, stripe.updates, state.history], [409, false, [], []], step);
+      assert.match(body.message, /marked as another organization's or another environment's\. Nothing was changed/);
+      assert.deepEqual(state.rows, before);
+    }
+  }
+});
 
 test('cancel: Stripe is asked, the date is stored, one history entry says who asked', async () => {
   const { service, state, stripe, refreshed } = setup();

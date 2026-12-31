@@ -11,7 +11,7 @@
 import Stripe from 'stripe';
 import { AppError } from '../errors/index.js';
 import { logFailure } from '../errors/errorLog.js';
-import { belongsToOrganization, madeHere, namesOrganization, stripeMetadata } from './stripeEnvironment.js';
+import { belongsToOrganization, namesOrganization, namesSomebodyElse, stripeMetadata } from './stripeEnvironment.js';
 import { LIVE_SUBSCRIPTION_STATUSES, STRIPE_READ_LIMITS } from './stripeShapes.js';
 import prisma from '../prisma.js';
 
@@ -116,8 +116,8 @@ export async function getOrCreateCustomer(organizationId) {
   if (subscription?.stripeCustomerId) {
     try {
       const customer = await stripe.customers.retrieve(subscription.stripeCustomerId);
-      // A copy of the database can hold another environment's customer: a new checkout does not use it
-      if (!customer.deleted && (subscription.stripeSubscriptionId || madeHere(customer.metadata))) {
+      // One marked as somebody else's is not used: whoever pays on it would pay for them
+      if (!customer.deleted && !namesSomebodyElse(customer.metadata, organizationId)) {
         return customer;
       }
     } catch (error) {

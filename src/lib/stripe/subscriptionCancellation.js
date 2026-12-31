@@ -11,6 +11,7 @@
  * network.
  */
 
+import { NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from './stripeEnvironment.js';
 import { ENDED_SUBSCRIPTION_STATUSES, scheduledCancellation } from './stripeShapes.js';
 import { logFailure } from '../errors/errorLog.js';
 
@@ -59,6 +60,9 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
       return { refusal: answer(502, { message: `Stripe could not be reached. Nothing was changed. ${TRY_AGAIN}` }) };
     }
 
+    if (namesSomebodyElse(subscription.metadata, organizationId)) {
+      return { refusal: answer(409, { message: NOT_THIS_ORGANIZATIONS }) };
+    }
     if (ENDED_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
       return { refusal: answer(409, { message: 'This subscription has already ended. Choose a plan to subscribe again.' }) };
     }

@@ -27,6 +27,7 @@ const list = (await import('../../src/pages/api/subscriptions/index.js')).defaul
 const sync = (await import('../../src/pages/api/subscriptions/sync.js')).default;
 const changePlan = (await import('../../src/pages/api/subscriptions/change-plan.js')).default;
 const platformChangePlan = (await import('../../src/pages/api/internal/organizations/[id]/change-plan.js')).default;
+const portal = (await import('../../src/pages/api/subscriptions/billing-portal.js')).default;
 const verify = (await import('../../src/pages/api/subscriptions/verify-checkout.js')).default;
 
 // The billing period sits on the item in Stripe's newer versions, on the subscription in older ones
@@ -366,4 +367,41 @@ test('the sync route looks at every customer of the organization, not only the f
     const row = await storedRow();
     assert.deepEqual([row.stripeCustomerId, row.stripeSubscriptionId], ['cus_paid', 'sub_x']);
   }
+});
+
+test('nobody changes a plan or opens the billing page of what is marked as somebody else\'s', async () => {
+  const input = { query: { id: 'org-a' }, body: { planId: 'professional', interval: 'annual' } };
+  for (const [metadata, isOurs] of [[{ organizationId: 'org-b' }, false], [{ organizationId: 'org-a', environment: 'preview' }, false], [{}, true]]) {
+    setup({ ...monthly, metadata });
+    const stripe = getStripe();
+    const calls = [];
+    const { update } = stripe.subscriptions;
+    stripe.subscriptions.update = async (...args) => { calls.push('update'); return update(...args); };
+    stripe.customers.retrieve = async id => ({ id, metadata });
+    stripe.billingPortal.sessions.create = async () => { calls.push('portal'); return { url: 'https://billing.example' }; };
+    const before = structuredClone(store.tables.subscriptions);
+
+    const answers = [await call(changePlan, 'POST', input), await call(platformChangePlan, 'PUT', input), await call(portal, 'POST')];
+    assert.deepEqual(answers.map(({ statusCode }) => statusCode), isOurs ? [200, 200, 200] : [409, 409, 409]);
+    assert.deepEqual(calls, isOurs ? ['update', 'update', 'portal'] : []);
+    if (isOurs) continue;
+    for (const { body } of answers) assert.match(body.message ?? body.error, /marked as another organization's.*Nothing was changed/);
+    assert.deepEqual(store.tables.subscriptions, before);
+  }
+});
+
+test('the billing page of a customer that Stripe does not know is a plain sentence, and any other failure stays one', async () => {
+  const gone = async () => { throw Object.assign(new Error('secret detail'), { code: 'resource_missing' }); };
+  for (const retrieve of [gone, async id => ({ id, deleted: true })]) {
+    setup(monthly);
+    const stripe = getStripe();
+    stripe.customers.retrieve = retrieve;
+    stripe.billingPortal.sessions.create = async () => assert.fail('no page is made');
+    const { statusCode, body } = await call(portal, 'POST');
+    assert.deepEqual([statusCode, body.success], [409, false]);
+    assert.match(body.message, /^Stripe doesn't know the customer stored for this organization.*contact support\.$/);
+  }
+  setup(monthly);
+  getStripe().customers.retrieve = async () => { throw new Error('down'); };
+  await assert.rejects(call(portal, 'POST'), /down/);
 });

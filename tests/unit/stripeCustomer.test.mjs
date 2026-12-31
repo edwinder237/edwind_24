@@ -25,7 +25,7 @@ function setup({ stored, found = [], live = {}, searchFails = false } = {}) {
   });
   const made = [];
   const stripe = getStripe();
-  stripe.customers.retrieve = async id => (id === 'cus_deleted' ? { id, deleted: true } : { id, ...(id === 'cus_preview' && { metadata: { environment: 'preview' } }) });
+  stripe.customers.retrieve = async id => (id === 'cus_deleted' ? { id, deleted: true } : { id, ...(id === 'cus_preview' && { metadata: { environment: 'preview' } }), ...(id === 'cus_theirs' && { metadata: { organizationId: 'org-b', environment: 'production' } }) });
   stripe.customers.search = async () => {
     if (searchFails) throw Object.assign(new Error('down'), { type: 'StripeConnectionError' });
     return { data: found };
@@ -190,15 +190,19 @@ test('a customer is used again only in the environment that made it; one without
   }
 });
 
-test('a copied row\'s customer is not used by another environment, unless a subscription hangs on it', async () => {
+test('a stored customer marked as somebody else\'s is not paid on: a checkout gets one of its own, and stores it', async () => {
   setup({ stored: 'cus_stored' });
   assert.equal(await inEnvironment('preview', chosen), 'cus_new');
   setup({ stored: 'cus_preview' });
   assert.equal(await chosen(), 'cus_new');
-  setup({ stored: 'cus_stored' });
-  await store.db.subscriptions.update({ where: { id: 1 }, data: { stripeSubscriptionId: 'sub_1' } });
-  assert.equal(await inEnvironment('preview', chosen), 'cus_stored');
-  assert.equal(await storedCustomer(), 'cus_stored');
+  // Another organization's, in the very same environment
+  const { made, sessions } = checkoutSetup({ stored: 'cus_theirs' });
+  await start();
+  assert.deepEqual([made.length, made[0].metadata.organizationId, sessions[0].customer, await storedCustomer()], [1, 'org-a', 'cus_new', 'cus_new']);
+  // The one made for this organization at an earlier attempt comes before a new one
+  const again = checkoutSetup({ stored: 'cus_theirs', found: [customer('cus_1', 1)] });
+  await start();
+  assert.deepEqual([again.made.length, again.sessions[0].customer, await storedCustomer()], [0, 'cus_1', 'cus_1']);
 });
 
 test('what a checkout makes carries its environment, and only a live subscription from here stops it', async () => {
