@@ -42,11 +42,16 @@ export const generateSignOffSheetData = (records, total = records.length) => {
   };
 };
 
-/** One value of a CSV file. A text that a spreadsheet would run as a formula gets a ' in front; a number stays a number */
+/**
+ * One value of a CSV file. A text that a spreadsheet would run as a formula gets a ' in front; a number stays a number.
+ * Excel in French starts a new cell at a ";", others at a tab, also inside our quotes: what comes after those is
+ * looked at in the same way.
+ */
 const toCell = (value) => {
   const text = String(value ?? '');
-  const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
-  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  const first = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
+  const safe = first.replace(/([;\t\r\n][\s"]*)(?=[=+\-@])/g, "$1'");
+  return /[",;\t\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
 /** The text of a CSV file. A note about the file as a whole is its first line */

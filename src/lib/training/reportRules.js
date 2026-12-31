@@ -10,6 +10,10 @@ export const RECORDS_ON_SCREEN = 100;
 export const MAX_EXPORTED = 10000;
 export const MAX_ON_SHEET = 1000;
 
+/** Most records whose totals, groups and order by another column than the date are made in one request: about 3 seconds */
+export const MAX_COUNTED = 100000;
+export const TOO_MANY = `Totals, groups and sorting by other columns than the date work for up to ${MAX_COUNTED.toLocaleString('en')} records. Choose a shorter period between the start and end date.`;
+
 /** What a report can be grouped by, and the column that shows it */
 export const COLUMN_OF_GROUP = Object.freeze({
   instructors: 'instructorName',

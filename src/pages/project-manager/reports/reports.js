@@ -39,7 +39,7 @@ import {
   generateSignOffSheetData,
   exportToCSV
 } from 'sections/apps/project-manager/analytics/utils/dataProcessing';
-import { MAX_EXPORTED, MAX_ON_SHEET, RECORDS_ON_SCREEN } from 'lib/training/reportRules';
+import { MAX_EXPORTED, MAX_ON_SHEET, RECORDS_ON_SCREEN, TOO_MANY } from 'lib/training/reportRules';
 
 // ==============================|| REPORTS ||============================== //
 
@@ -194,9 +194,12 @@ const Reports = () => {
                   </Stack>
                 </Box>
 
+                {summary.tooMany && (
+                  <Alert severity="warning" sx={{ mb: 2 }}>{TOO_MANY}</Alert>
+                )}
                 {isPartOf(MAX_EXPORTED, total) && (
                   <Alert severity="info" sx={{ mb: 2 }}>
-                    The totals and groups cover all {total} records. An export holds the newest {MAX_EXPORTED}: use the filters for a smaller report.
+                    {!summary.tooMany && `The totals and groups cover all ${total} records. `}An export holds the newest {MAX_EXPORTED}: use the filters for a smaller report.
                   </Alert>
                 )}
 
@@ -230,9 +233,9 @@ const Reports = () => {
                       sortOrder={sortOrder}
                       handleSort={handleSort}
                       groupBy={summary.groupBy}
-                      summaryStats={summary.totals}
+                      summaryStats={summary.tooMany ? null : summary.totals}
                     />
-                    {!isGrouped && records.pagination.total > RECORDS_ON_SCREEN && (
+                    {!isGrouped && !records.tooMany && records.pagination.total > RECORDS_ON_SCREEN && (
                       <TablePagination
                         component="div"
                         count={records.pagination.total}

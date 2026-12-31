@@ -13,8 +13,8 @@ let store;
 useAsSharedClient(() => store);
 const { default: route } = await import('../../src/pages/api/training-records/index.js');
 const { default: summaryRoute } = await import('../../src/pages/api/training-records/summary.js');
-const { COLUMNS, COLUMN_OF_GROUP, MAX_RECORDS, RECORDS_ON_SCREEN } = await import('../../src/lib/training/reportRules.js');
-const { RECORDS_PER_PART } = await import('../../src/lib/training/trainingRecords.js');
+const { COLUMNS, COLUMN_OF_GROUP, MAX_COUNTED, MAX_RECORDS, RECORDS_ON_SCREEN, TOO_MANY } = await import('../../src/lib/training/reportRules.js');
+const { READ_AT_A_TIME } = await import('../../src/lib/training/trainingRecords.js');
 const { describeRecords, generateSignOffSheetData, getColumnOrder, isPartOf, sortRecords, toCSV } = await import('../../src/sections/apps/project-manager/analytics/utils/dataProcessing.js');
 
 const at = (day, hour) => new Date(`2027-01-0${day}T${hour}:00:00Z`);
@@ -237,7 +237,10 @@ test('a report is sorted over all its records, page by page; what is blank comes
     for (const sortOrder of ['asc', 'desc']) {
       const seen = [];
       for (const page of [1, 2, 3, 4]) seen.push(...(await ask({ assessments: '1761', sortBy, sortOrder, page, limit: 2 }, varied())).data);
-      assert.deepEqual(seen.map(({ id }) => id), sortRecords(everything, sortBy, sortOrder).map(({ id }) => id), `${sortBy} ${sortOrder}`);
+      // By date the database puts them in order, within a day by the hour they ended; else those with the same value stay the newest first
+      const [byHour, others] = [['1960-1969', '1952-1966', '1951-1965'], ['1953-1968', '1952-1967', '1951-1957']];
+      if (sortBy === 'completionDate') assert.deepEqual(seen.map(({ id }) => id), [...(sortOrder === 'desc' ? byHour : byHour.toReversed()), ...others]);
+      else assert.deepEqual(seen.map(({ id }) => id), sortRecords(everything, sortBy, sortOrder).map(({ id }) => id), `${sortBy} ${sortOrder}`);
       const blank = seen.map((record) => record[sortBy] === null);
       assert.deepEqual(blank, [...blank].sort(), `${sortBy} ${sortOrder}: blank last`);
     }
@@ -256,6 +259,11 @@ test('the totals are of every record that matches, whatever page is shown', asyn
   const minutes = all.reduce((sum, { duration }) => sum + (duration ?? 0), 0);
   assert.ok(minutes > 0);
   assert.deepEqual(totals, { totalRecords: 6, totalDuration: minutes, averageScore: 70, uniqueParticipants: 3, uniqueCompanies: 2, uniqueCourses: 2 });
+  // Two who completed one event of an hour: its time counts for each
+  const both = records();
+  both.event_attendees.find(({ id }) => id === 1957).attendance_status = 'late';
+  const one = { projectId: '1301', instructors: '1501' };
+  assert.deepEqual([(await summary(one, both)).totals.totalDuration, (await summary({ ...one, groupBy: 'projects' }, both)).groups[0].duration], [120, 120]);
   assert.deepEqual((await summary({ projectId: '1302' })).totals, { totalRecords: 1, totalDuration: 120, averageScore: null, uniqueParticipants: 1, uniqueCompanies: 1, uniqueCourses: 1 });
   assert.deepEqual((await summary({ status: 'Nonsense' })).totals, { totalRecords: 0, totalDuration: 0, averageScore: null, uniqueParticipants: 0, uniqueCompanies: 0, uniqueCourses: 0 });
 });
@@ -293,25 +301,100 @@ test('two people, projects or courses with one name are two', async () => {
   assert.deepEqual([completed.status, completed.participantName, completed.projectName, completed.courseName], ['Completed', '3 Participants', '2 Projects', '2 Courses']);
 });
 
-test('all records are read in parts, and none twice or left out', async () => {
-  const rows = records();
-  for (let i = 0; i < RECORDS_PER_PART; i += 1) rows.event_attendees.push({ ...rows.event_attendees.find(({ id }) => id === 1957), id: 100000 + i });
+/** Which questions about the attendees a request asks the database: [what, how many it takes, which fields it wants] */
+async function questions(query, handler, rows = records()) {
   store = createSchemaDb(rows);
-  const { findMany } = store.db.event_attendees;
-  const takes = [];
-  store.db.event_attendees.findMany = async (args) => {
-    takes.push(args.take);
-    // The stand-in looks at every link of every row; what is asked for is what the real one gives
-    const after = args.where.AND[1].id.gt;
-    const wanted = rows.event_attendees.filter(({ id }) => id > after && (id < SHIFT || id >= 100000)).sort((a, b) => a.id - b.id).slice(0, args.take);
-    return wanted.map(({ id, eventsId, enrolleeId, attendance_status, createdAt, lastUpdated }) => ({ id, eventsId, enrolleeId, attendance_status, createdAt, lastUpdated }));
+  const asked = [];
+  const table = store.db.event_attendees;
+  for (const what of ['findMany', 'groupBy', 'count']) {
+    const real = table[what];
+    table[what] = (args) => { asked.push([what, args.take ?? args.by?.join() ?? args.where.id?.in.length, Object.keys(args.select ?? {}).length]); return real(args); };
+  }
+  const res = makeRes();
+  await handler.GET({ query, orgContext: { subOrganizationIds: [1001, 1002] } }, res);
+  return { asked, body: res.body };
+}
+
+test('by date the database gives one page; the totals are counted there; only groups and other columns read all, in short', async () => {
+  const page = { limit: '4' };
+  const ofPage = async (query) => (await questions({ ...page, ...query }, route)).asked;
+  assert.deepEqual(await ofPage({}), [['count', undefined, 0], ['findMany', 4, 6]]);
+  assert.deepEqual(await ofPage({ sortBy: 'completionDate' }), [['count', undefined, 0], ['count', undefined, 0], ['findMany', 3, 6], ['findMany', 1, 6]]);
+  assert.deepEqual(await ofPage({ sortBy: 'completionDate', page: '2' }), [['count', undefined, 0], ['count', undefined, 0], ['findMany', 2, 6]]);
+  assert.deepEqual(await ofPage({ sortBy: 'completionDate', page: '3' }), [['count', undefined, 0], ['count', undefined, 0]]);
+  assert.deepEqual(await ofPage({ sortBy: 'participantName' }), [['count', undefined, 0], ['findMany', undefined, 4], ['findMany', 4, 6]]);
+  assert.deepEqual((await questions({}, summaryRoute)).asked, [['count', undefined, 0], ['groupBy', 'eventsId,attendance_status', 0], ['groupBy', 'enrolleeId', 0]]);
+  assert.deepEqual((await questions({ groupBy: 'roles' }, summaryRoute)).asked, [['count', undefined, 0], ['findMany', undefined, 4]]);
+});
+
+test('above the limit there are no numbers, and the answer says so; by date the report goes on', async () => {
+  const withCount = async (count, query, handler) => {
+    store = createSchemaDb(records());
+    const { count: real, findMany, groupBy } = store.db.event_attendees;
+    let reads = 0;
+    Object.assign(store.db.event_attendees, {
+      count: async (args) => (JSON.stringify(args.where).includes('attendance_status') ? real(args) : count),
+      findMany: (args) => { reads += 1; return findMany(args); },
+      groupBy: (args) => { reads += 1; return groupBy(args); }
+    });
+    const res = makeRes();
+    await handler.GET({ query, orgContext: { subOrganizationIds: [1001, 1002] } }, res);
+    return { ...res.body, reads };
   };
-  assert.ok(findMany);
+  for (const query of [{}, { groupBy: 'courses' }]) {
+    assert.deepEqual(await withCount(MAX_COUNTED + 1, query, summaryRoute), { success: true, tooMany: true, totals: { totalRecords: MAX_COUNTED + 1 }, groups: [], reads: 0 });
+    const atLimit = await withCount(MAX_COUNTED, query, summaryRoute);
+    assert.deepEqual([atLimit.tooMany, atLimit.totals.totalRecords], [undefined, 6]);
+  }
+  for (const { key: sortBy } of COLUMNS) {
+    const { data, tooMany, pagination, reads } = await withCount(MAX_COUNTED + 1, { sortBy }, route);
+    if (sortBy === 'completionDate') assert.deepEqual([data.length, tooMany], [6, undefined]);
+    else assert.deepEqual([data, tooMany, pagination.total, reads], [[], true, MAX_COUNTED + 1, 0], sortBy);
+    assert.equal((await withCount(MAX_COUNTED, { sortBy }, route)).data.length, 6, sortBy);
+  }
+  assert.match(TOO_MANY, /up to 100,000 records\. Choose a shorter period/);
+});
+
+test('something that is deleted while the totals are made: they are made once more, or not at all', async () => {
+  for (const [groupBy, name] of [[undefined, 'groupBy'], ['courses', 'findMany']]) {
+    for (const times of [1, 2]) {
+      store = createSchemaDb(records());
+      const { events, event_attendees: attendees } = store.db;
+      const real = events.findMany;
+      let left = times;
+      events.findMany = async (args) => { const found = await real(args); if (left > 0) { left -= 1; return found.slice(1); } return found; };
+      assert.ok(attendees[name]);
+      const res = makeRes();
+      const asked = summaryRoute.GET({ query: { groupBy }, orgContext: { subOrganizationIds: [1001, 1002] } }, res);
+      if (times === 2) await assert.rejects(asked, { statusCode: 409, message: 'Records were changed while the report was read. Please try again.' });
+      else { await asked; assert.equal(res.body.totals.totalRecords, 6); }
+    }
+  }
+});
+
+test('many events and people are read some thousands at a time, and none is left out', async () => {
+  const rows = records();
+  const many = READ_AT_A_TIME + 5;
+  for (let i = 0; i < many; i += 1) rows.event_attendees.push({ ...rows.event_attendees.find(({ id }) => id === 1957), id: 100000 + i, enrolleeId: 100000 + i });
+  store = createSchemaDb(rows);
+  const mine = rows.event_attendees.filter(({ id }) => id < SHIFT);
+  // The stand-in looks at every link of every row: what is asked for here is what the real one gives
+  store.db.event_attendees.count = async () => mine.length;
+  store.db.event_attendees.findMany = async () => mine;
+  const parts = [];
+  store.db.project_participants.findMany = async ({ where, select }) => {
+    parts.push(where.id.in.length);
+    return where.id.in.map((id) => ({ id, participantId: `p-${id}`, ...(select.participant && { participant: { id: `p-${id}`, firstName: 'F', lastName: String(id), sub_organization: 1001, role: null, training_recipient: null } }) }));
+  };
   const res = makeRes();
   await summaryRoute.GET({ query: { groupBy: 'status' }, orgContext: { subOrganizationIds: [1001, 1002] } }, res);
-  const own = rows.event_attendees.filter(({ id }) => id < SHIFT || id >= 100000).length;
-  assert.deepEqual([res.body.totals.totalRecords, takes], [own, [RECORDS_PER_PART, RECORDS_PER_PART]]);
-  assert.equal(res.body.groups.reduce((sum, { recordCount }) => sum + recordCount, 0), own);
+  assert.deepEqual([res.body.totals.totalRecords, res.body.totals.uniqueParticipants], [mine.length, many + 3]);
+  assert.deepEqual(parts, [READ_AT_A_TIME, 8, READ_AT_A_TIME, 8]);
+  assert.equal(res.body.groups.reduce((sum, { recordCount }) => sum + recordCount, 0), mine.length);
+});
+
+test('no address of a person leaves the server with a report', async () => {
+  assert.doesNotMatch(JSON.stringify([await ask(), await summary({ groupBy: 'courses' })]), /@|mail/i);
 });
 
 test('an export or a sheet that holds only the newest records says so', async () => {
@@ -333,11 +416,22 @@ test('a value of the export is text or a number, never a formula', async () => {
   const [record] = (await ask()).data;
   const exported = (change) => toCSV([{ ...record, ...change }]).split('\n').slice(1).join('\n');
   for (const [given, expected] of [
-    ['=1+1', "'=1+1"], ['+1 555', "'+1 555"], ['-cmd', "'-cmd"], ['@sum', "'@sum"], ['\t=1', "'\t=1"], ['-5', '-5'], ['-5.25', '-5.25'], ['-5+1', "'-5+1"],
+    ['=1+1', "'=1+1"], ['+1 555', "'+1 555"], ['-cmd', "'-cmd"], ['@sum', "'@sum"], ['\t=1', '"\'\t\'=1"'], ['-5', '-5'], ['-5.25', '-5.25'], ['-5+1', "'-5+1"],
     ['a=b', 'a=b'], ['=a,"b"', '"\'=a,""b"""'], ['a,b', '"a,b"'], ['a\nb', '"a\nb"'], ['', ''], [null, '']
   ]) {
     assert.ok(exported({ participantName: given }).startsWith(`${expected},Second client,`), JSON.stringify(given));
     assert.ok(exported({ assessmentDate: given }).endsWith(`,${expected}`), JSON.stringify(given));
+  }
+  // A program that starts a new cell at a ";" or a tab, as Excel in French does: a quote counts only where a cell starts
+  const cellsAt = (separator, line) => line.match(new RegExp(`(?:^|${separator})(?:"(?:[^"]|"")*"|[^${separator}]*)`, 'g')).map((cell, i) => (i > 0 ? cell.slice(1) : cell).replace(/^"/, ''));
+  for (const [given, expected] of [
+    ['a;b', '"a;b"'], ['a\tb', '"a\tb"'], ['a;=1+1', '"a;\'=1+1"'], ['a\t=1+1', '"a\t\'=1+1"'], ['a; "@sum', '"a; ""\'@sum"'], ['=a;+b;-c', '"\'=a;\'+b;\'-c"'], ['a\n=1', '"a\n\'=1"']
+  ]) {
+    for (const column of ['participantName', 'courseName', 'assessmentDate']) {
+      const line = exported({ [column]: given });
+      assert.ok(line.includes(expected), `${column} ${JSON.stringify(given)}: ${line}`);
+      for (const separator of [';', '\t']) for (const cell of cellsAt(separator, line)) assert.doesNotMatch(cell, /^\s*[=+\-@]/, `${column} ${JSON.stringify(given)}`);
+    }
   }
   const cells = exported({ score: 0, duration: null }).split(',');
   assert.deepEqual([cells[9], cells[11], cells[13]], ['0', '2027-01-06', '0'], 'the day as the report shows it, and a score of 0');

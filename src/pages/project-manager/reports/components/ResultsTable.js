@@ -92,7 +92,7 @@ const ResultsTable = ({
             </TableRow>
           ))}
         </TableBody>
-        <TableFooter>
+        {summaryStats && <TableFooter>
           <TableRow sx={{ 
             backgroundColor: 'primary.50',
             '& .MuiTableCell-root': {
@@ -109,7 +109,7 @@ const ResultsTable = ({
               </TableCell>
             ))}
           </TableRow>
-        </TableFooter>
+        </TableFooter>}
       </Table>
     </TableContainer>
   );
