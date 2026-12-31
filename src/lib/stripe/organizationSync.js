@@ -11,7 +11,7 @@
 
 import { belongsToOrganization } from './stripeEnvironment.js';
 import { LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
-import { retryWhenOvertaken } from './webhookProcessor.js';
+import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
 
 /**
  * @param {Object} deps
@@ -19,8 +19,9 @@ import { retryWhenOvertaken } from './webhookProcessor.js';
  * @param {Object} deps.processor - From createWebhookProcessor
  * @param {(customerId: string) => Promise<Object[]>} deps.listSubscriptions - A customer's subscriptions, not the ended ones
  * @param {(organizationId: string) => Promise<string[]>} deps.findCustomerIds - Every Stripe customer that names the organization
+ * @param {(subscriptionId: string) => Promise<Object>} deps.cancelSubscription - Ends a subscription at Stripe at once
  */
-export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds }) {
+export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds, cancelSubscription }) {
   const rowOf = organizationId => db.subscriptions.findUnique({ where: { organizationId } });
 
   async function subscriptionsOf(customerId) {
@@ -104,16 +105,9 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
    */
   async function attachFromCheckout({ organizationId, subscriptionId, caller }) {
     const row = await rowOf(organizationId);
-    let result;
-    if (!row) {
-      result = await processor.createRow(caller, subscriptionId, organizationId);
-    } else {
-      // An earlier subscription that ended makes room; one that is still running stays
-      if (row.stripeSubscriptionId && row.stripeSubscriptionId !== subscriptionId) {
-        await processor.syncSubscription(caller, row.stripeSubscriptionId, null);
-      }
-      result = await processor.syncSubscription(caller, subscriptionId, organizationId);
-    }
+    const result = row
+      ? await processor.syncSubscription(caller, subscriptionId, organizationId)
+      : await processor.createRow(caller, subscriptionId, organizationId);
 
     const stored = await rowOf(organizationId);
     return stored?.stripeSubscriptionId === subscriptionId
@@ -121,7 +115,44 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
       : { attached: false, reason: result.reason };
   }
 
+  /**
+   * Before a checkout: a stored subscription that ended, or that Stripe does
+   * not know, makes room for a new one.
+   *
+   * @returns {Promise<boolean>} False when the stored one is still running
+   */
+  async function makeRoomForCheckout(organizationId, caller) {
+    const row = await rowOf(organizationId);
+    if (!row?.stripeSubscriptionId) return true;
+    const { reason } = await processor.syncSubscription(caller, row.stripeSubscriptionId, null);
+    if (reason === 'subscription_not_found_in_stripe') await processor.forgetUnknown(caller, row);
+    return !(await rowOf(organizationId))?.stripeSubscriptionId;
+  }
+
+  /**
+   * After the platform owner closed the organization: ends its subscription at
+   * Stripe and clears it here. From then on nothing is attached any more, and
+   * what was attached just before is in the row, so it is ended too.
+   *
+   * @param {string} organizationId - Already marked as deactivated
+   * @param {{ changedBy: string, changedByRole: string }} author
+   * @returns {Promise<{ canceled: boolean }>} Throws when a subscription may still be running
+   */
+  async function endForDeactivation(organizationId, author) {
+    const subscriptionId = (await rowOf(organizationId))?.stripeSubscriptionId;
+    if (!subscriptionId) return { canceled: false };
+
+    // Stripe also refuses to end one that has ended already: what the row holds afterwards decides
+    let refused = null;
+    await cancelSubscription(subscriptionId).catch(error => { refused = error; });
+    await retryWhenOvertaken(() => processor.syncSubscription({ ...author, type: DEACTIVATION }, subscriptionId, null));
+    if ((await rowOf(organizationId))?.stripeSubscriptionId) throw refused ?? new Error('The subscription is still running at Stripe');
+    return { canceled: true };
+  }
+
   return {
+    endForDeactivation,
+    makeRoomForCheckout: (...args) => retryWhenOvertaken(() => makeRoomForCheckout(...args)),
     syncOrganization: (...args) => retryWhenOvertaken(() => syncOrganization(...args)),
     attachFromCheckout: (...args) => retryWhenOvertaken(() => attachFromCheckout(...args))
   };

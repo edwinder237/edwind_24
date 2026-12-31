@@ -180,6 +180,24 @@ async function subscriptionsOfCustomer(customer) {
   }
 }
 
+/** The answer when Stripe can't be asked before a checkout. */
+export const checkoutUnavailable = () => new AppError(
+  'The payment cannot be started right now, and nothing was charged. Please try again in a few minutes.',
+  503,
+  'CHECKOUT_UNAVAILABLE'
+);
+
+/** No payment page for an organization that the platform owner closed: it would stay closed after paying. */
+export async function assertNotDeactivated(organizationId) {
+  const organization = await prisma.organizations.findUnique({ where: { id: organizationId }, select: { status: true } });
+  if (organization?.status !== 'inactive') return;
+  throw new AppError(
+    'This organization is deactivated, so no payment was started and nothing was charged. Please contact support.',
+    403,
+    'ORGANIZATION_DEACTIVATED'
+  );
+}
+
 /**
  * Stops a checkout for an organization that already has a live subscription at
  * Stripe, whatever is stored here. When Stripe cannot answer, there is no
@@ -205,11 +223,7 @@ async function assertNoLiveSubscription(organizationId) {
     );
   } catch (error) {
     logFailure('Checking for a live subscription failed:', error);
-    throw new AppError(
-      'The payment cannot be started right now, and nothing was charged. Please try again in a few minutes.',
-      503,
-      'CHECKOUT_UNAVAILABLE'
-    );
+    throw checkoutUnavailable();
   }
 
   if (live) {
@@ -242,6 +256,7 @@ export async function createCheckoutSession({
   trialDays = 0
 }) {
   try {
+    await assertNotDeactivated(organizationId);
     await assertNoLiveSubscription(organizationId);
 
     // Get or create customer

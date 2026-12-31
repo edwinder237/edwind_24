@@ -1,0 +1,317 @@
+// Run with: node --test tests/unit/deactivatedOrganization.test.mjs
+// What a deactivation by the platform owner does to the subscription, and how a stored
+// subscription that ended makes room for a new one. In memory: no network, no database.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { makeRes } from '../helpers/stubDb.mjs';
+import { createOrganizationSync } from '../../src/lib/stripe/organizationSync.js';
+import { createWebhookProcessor } from '../../src/lib/stripe/webhookProcessor.js';
+import { createFakeDb, stripeSubscription, subscriptionRow } from './helpers/fakeSubscriptionDb.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+Object.assign(process.env, { NODE_ENV: 'production', VERCEL_ENV: 'production', STRIPE_SECRET_KEY: 'sk_test_placeholder', WORKOS_API_KEY: 'made_up' });
+globalThis.fetch = async () => { throw new Error('no network in tests'); };
+
+let store;
+useAsSharedClient(() => store);
+const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
+const { default: checkout } = await import('../../src/pages/api/subscriptions/checkout.js');
+const { default: statusRoute } = await import('../../src/pages/api/internal/organizations/[id]/status.js');
+
+const missing = () => Object.assign(new Error('No such object'), { code: 'resource_missing' });
+const down = () => Object.assign(new Error('secret detail'), { type: 'StripeConnectionError' });
+const ended = id => stripeSubscription({ id, status: 'canceled', canceled_at: 1767225600 });
+const OWNER = { changedBy: 'owner-1', changedByRole: 'owner' };
+const PAID = { type: 'checkout.session.completed', changedBy: 'checkout_return', changedByRole: 'system' };
+const BUTTON = { type: 'sync', changedBy: 'user-1', changedByRole: 'admin' };
+
+function setup({ rows = [subscriptionRow({ status: 'canceled', stripeSubscriptionId: 'sub_old' })], stripe = {}, organizations = {}, cancelFails, history } = {}) {
+  const { db, state } = createFakeDb({ rows, organizations, history });
+  const errors = [];
+  const canceled = [];
+  const read = id => {
+    if (stripe[id] instanceof Error) throw stripe[id];
+    if (!stripe[id]) throw missing();
+    return structuredClone(stripe[id]);
+  };
+  const processor = createWebhookProcessor({
+    db,
+    fetchSubscription: async id => read(id),
+    getPlanFromPriceId: async () => ({ planId: 'professional' }),
+    now: () => new Date('2026-06-01T00:00:00Z'),
+    log: { error: (...parts) => errors.push(parts) }
+  });
+  const sync = createOrganizationSync({
+    db,
+    processor,
+    listSubscriptions: async customer => Object.values(stripe).filter(s => s.customer === customer && s.status !== 'canceled'),
+    findCustomerIds: async () => ['cus_1'],
+    cancelSubscription: async id => {
+      if (cancelFails) throw cancelFails;
+      if (read(id).status === 'canceled') throw new Error('already ended');
+      canceled.push(id);
+      stripe[id].status = 'canceled';
+    }
+  });
+  const webhook = (type, object) => processor.processEvent({ id: 'evt_1', type, data: { object } });
+  const paid = (id = 'sub_new') => webhook('checkout.session.completed', { subscription: id, metadata: { organizationId: 'org-1' } });
+  return { ...sync, db, state, stripe, errors, canceled, webhook, paid, row: () => state.rows[0] };
+}
+
+// ── A stored subscription that ended makes room ──
+
+test('a new subscription is attached by the webhook once Stripe says the stored one ended', async () => {
+  const s = setup({ stripe: { sub_old: ended('sub_old'), sub_new: stripeSubscription({ id: 'sub_new' }) } });
+  assert.equal((await s.paid()).outcome, 'updated');
+  assert.deepEqual([s.row().status, s.row().stripeSubscriptionId], ['active', 'sub_new']);
+  assert.deepEqual(s.state.history.map(entry => entry.metadata.previousSubscriptionId), ['sub_old', undefined]);
+  // The same event again, and an old event of the ended one, change nothing
+  await s.paid();
+  await s.webhook('customer.subscription.updated', { id: 'sub_old' });
+  await s.webhook('customer.subscription.deleted', { id: 'sub_old' });
+  assert.deepEqual([s.row().status, s.row().stripeSubscriptionId, s.state.history.length], ['active', 'sub_new', 2]);
+});
+
+test('while the stored one is not over, it stays', async () => {
+  for (const status of ['active', 'trialing', 'past_due', 'unpaid', 'paused', 'incomplete']) {
+    const s = setup({ stripe: { sub_old: stripeSubscription({ id: 'sub_old', status }), sub_new: stripeSubscription({ id: 'sub_new' }) } });
+    assert.deepEqual(await s.paid(), { outcome: 'ignored', reason: 'row_holds_another_subscription' }, status);
+    assert.equal(s.row().stripeSubscriptionId, 'sub_old', status);
+  }
+});
+
+test('when Stripe does not know the stored one, times out or refuses, nothing is cleared and the event fails', async () => {
+  for (const [answer, reason] of [[undefined, 'held_subscription_unknown'], [down(), 'stripe_request_failed'], [Object.assign(new Error('no'), { type: 'StripeAuthenticationError' }), 'stripe_request_failed']]) {
+    const s = setup({ stripe: { sub_new: stripeSubscription({ id: 'sub_new' }), ...(answer && { sub_old: answer }) } });
+    await assert.rejects(s.paid(), { name: 'RetryableWebhookError', reason });
+    assert.deepEqual([s.row().status, s.row().stripeSubscriptionId, s.state.history.length], ['canceled', 'sub_old', 0]);
+  }
+});
+
+test('a subscription of another organization or customer makes no room, and the stored one is not even looked at', async () => {
+  for (const [other, reason] of [
+    [{ customer: 'cus_2' }, 'customer_mismatch'],
+    [{ metadata: { organizationId: 'org-2' } }, 'no_matching_row'],
+    [{ status: 'canceled' }, 'subscription_not_live']
+  ]) {
+    const s = setup({ stripe: { sub_old: down(), sub_new: stripeSubscription({ id: 'sub_new', ...other }) } });
+    assert.deepEqual(await s.paid(), { outcome: 'ignored', reason });
+    assert.equal(s.row().stripeSubscriptionId, 'sub_old');
+  }
+});
+
+// ── Deactivated by the platform owner ──
+
+test('nothing is attached to a deactivated organization, whoever asks', async () => {
+  for (const stored of ['sub_old', null]) {
+    const s = setup({
+      rows: [subscriptionRow({ status: 'canceled', stripeSubscriptionId: stored })],
+      stripe: { sub_old: ended('sub_old'), sub_new: stripeSubscription({ id: 'sub_new' }) },
+      organizations: { 'org-1': 'inactive' }
+    });
+    assert.equal((await s.paid()).reason, 'organization_deactivated');
+    await s.webhook('customer.subscription.updated', { id: 'sub_new' });
+    await s.webhook('invoice.paid', { subscription: 'sub_new' });
+    assert.deepEqual(await s.attachFromCheckout({ organizationId: 'org-1', subscriptionId: 'sub_new', caller: PAID }), { attached: false, reason: 'organization_deactivated' });
+    await s.syncOrganization('org-1', BUTTON);
+    await s.syncOrganization('org-1', BUTTON, { everyCustomer: true });
+    assert.deepEqual([s.row().status, s.row().stripeSubscriptionId], ['canceled', null]);
+
+    // Logged each time, with ids only, and once in the history that the owner console shows
+    assert.ok(s.errors.length >= 5);
+    assert.deepEqual(s.errors[0][1], { organizationId: 'org-1', subscriptionId: 'sub_new' });
+    const notes = s.state.history.filter(entry => entry.eventType === 'paid_while_deactivated');
+    assert.deepEqual(notes.map(entry => [entry.toStatus, entry.metadata.stripeSubscriptionId]), [['canceled', 'sub_new']]);
+
+    // Reactivated: the check on page load attaches it
+    delete s.state.organizations['org-1'];
+    await s.syncOrganization('org-1', { type: 'page_load_check' });
+    assert.deepEqual([s.row().status, s.row().stripeSubscriptionId], ['active', 'sub_new']);
+  }
+});
+
+test('a deactivated organization gets no first row and no takeover either', async () => {
+  const none = setup({ rows: [], stripe: { sub_new: stripeSubscription({ id: 'sub_new' }) }, organizations: { 'org-1': 'inactive' } });
+  assert.equal((await none.attachFromCheckout({ organizationId: 'org-1', subscriptionId: 'sub_new', caller: PAID })).reason, 'organization_deactivated');
+  await none.syncOrganization('org-1', BUTTON, { everyCustomer: true });
+  assert.deepEqual([none.state.rows.length, none.errors.length], [0, 2]);
+
+  const other = setup({ rows: [subscriptionRow({ status: 'canceled', stripeSubscriptionId: null, stripeCustomerId: 'cus_0' })], stripe: { sub_new: stripeSubscription({ id: 'sub_new' }) }, organizations: { 'org-1': 'inactive' } });
+  await other.syncOrganization('org-1', BUTTON, { everyCustomer: true });
+  assert.deepEqual([other.row().stripeSubscriptionId, other.row().stripeCustomerId], [null, 'cus_0']);
+});
+
+test('a deactivation at the very moment of attaching wins', async () => {
+  for (const rows of [[subscriptionRow({ status: 'canceled', stripeSubscriptionId: null })], []]) {
+    const s = setup({ rows, stripe: { sub_new: stripeSubscription({ id: 'sub_new' }) } });
+    const { $transaction } = s.db;
+    s.db.$transaction = work => { s.state.organizations['org-1'] = 'inactive'; return $transaction(work); };
+    assert.equal((await s.attachFromCheckout({ organizationId: 'org-1', subscriptionId: 'sub_new', caller: PAID })).attached, false);
+    assert.equal(s.row()?.stripeSubscriptionId ?? null, null);
+  }
+});
+
+test('a deactivation ends the subscription at Stripe and clears it here, with who did it', async () => {
+  const s = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription() }, organizations: { 'org-1': 'inactive' } });
+  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: true });
+  assert.deepEqual([s.canceled, s.row().status, s.row().stripeSubscriptionId], [['sub_x'], 'canceled', null]);
+  const [entry] = s.state.history;
+  assert.deepEqual([entry.eventType, entry.reason, entry.changedBy, entry.changedByRole, entry.metadata.previousSubscriptionId],
+    ['canceled', 'Organization deactivated by platform owner', 'owner-1', 'owner', 'sub_x']);
+  // Nothing left to end
+  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: false });
+  assert.deepEqual(await setup({ rows: [] }).endForDeactivation('org-1', OWNER), { canceled: false });
+});
+
+test('one that had already ended is cleared; one that may still run is an error and stays visible', async () => {
+  const over = setup({ stripe: { sub_old: ended('sub_old') } });
+  assert.deepEqual(await over.endForDeactivation('org-1', OWNER), { canceled: true });
+  assert.equal(over.row().stripeSubscriptionId, null);
+
+  const refused = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
+  await assert.rejects(refused.endForDeactivation('org-1', OWNER), { type: 'StripeConnectionError' });
+  assert.deepEqual([refused.row().status, refused.row().stripeSubscriptionId], ['active', 'sub_x']);
+
+  const unknown = setup({ stripe: {} });
+  await assert.rejects(unknown.endForDeactivation('org-1', OWNER), { code: 'resource_missing' });
+  assert.equal(unknown.row().stripeSubscriptionId, 'sub_old');
+});
+
+// ── The two routes ──
+
+function routes({ organization = {}, row = {}, stripe = {}, cancelFails } = {}) {
+  store = createSchemaDb({
+    organizations: [{ id: 'org-1', title: 'Company a', status: null, info: { note: 'kept' }, ...organization }],
+    user: [{ id: 'u1', workos_user_id: 'w1', isActive: true }, { id: 'u2', workos_user_id: 'w2', isActive: true }],
+    organization_memberships: [{ id: 1, organizationId: 'org-1', userId: 'u1' }, { id: 2, organizationId: 'org-2', userId: 'u2' }],
+    subscription_plans: [{ id: 1, planId: 'professional', name: 'P', stripePriceId: 'price_pro' }],
+    subscriptions: row ? [subscriptionRow({ updatedAt: new Date(0), ...row })] : []
+  });
+  const seen = { sessions: [], orgAtCancel: null };
+  const client = getStripe();
+  client.subscriptions.retrieve = async id => {
+    if (stripe[id] instanceof Error) throw stripe[id];
+    if (!stripe[id]) throw missing();
+    return structuredClone(stripe[id]);
+  };
+  client.subscriptions.list = async () => ({ data: [] });
+  client.subscriptions.cancel = async (id, params, options) => {
+    seen.orgAtCancel = store.tables.organizations[0].status;
+    seen.usersAtCancel = store.tables.user.map(({ isActive }) => isActive);
+    assert.deepEqual([options.timeout, options.maxNetworkRetries], [5000, 0]);
+    if (cancelFails) throw cancelFails;
+    stripe[id].status = 'canceled';
+    return stripe[id];
+  };
+  client.customers.search = async () => ({ data: [] });
+  client.customers.retrieve = async id => ({ id });
+  client.checkout.sessions.create = async config => { seen.sessions.push(config); return { id: 'cs_1', url: 'https://pay.example' }; };
+  return seen;
+}
+
+async function call(route, method, req) {
+  const res = makeRes();
+  const { error } = console;
+  const lines = [];
+  console.error = (...parts) => lines.push(JSON.stringify(parts));
+  try {
+    await route[method]({ method, url: '/', headers: {}, cookies: {}, ...req }, res);
+  } catch (thrown) {
+    return { status: thrown.statusCode, body: thrown.toJSON?.() ?? thrown, log: lines.join() };
+  } finally { console.error = error; }
+  return { status: res.statusCode, body: res.body, log: lines.join() };
+}
+const pay = () => call(checkout, 'POST', { query: {}, body: { planId: 'professional' }, orgContext: { organizationId: 'org-1', userId: 'u1' } });
+const setActive = isActive => call(statusRoute, 'PUT', { query: { id: 'org-1' }, body: { isActive }, platformAdmin: { userId: 'owner-1' }, user: { id: 'owner-1' } });
+
+test('checkout: an ended or unknown subscription makes room, whatever the stored status', async () => {
+  for (const status of ['active', 'canceled', 'trialing', 'past_due']) {
+    for (const stripe of [{ sub_x: ended('sub_x') }, {}]) {
+      const seen = routes({ row: { status }, stripe });
+      assert.equal((await pay()).status, 200, status);
+      assert.equal(seen.sessions.length, 1);
+      assert.equal(store.tables.subscriptions[0].stripeSubscriptionId, null);
+      assert.equal(store.tables.subscription_history.at(-1).metadata.previousSubscriptionId, 'sub_x');
+    }
+  }
+});
+
+test('checkout: one that is still running leads to the billing portal, and a silent Stripe to "try again"', async () => {
+  for (const status of ['active', 'trialing', 'past_due', 'unpaid']) {
+    const seen = routes({ stripe: { sub_x: stripeSubscription({ status }) } });
+    const { status: code, body } = await pay();
+    assert.deepEqual([code, body.action, body.currentPlan, seen.sessions.length], [400, 'use_billing_portal', 'professional', 0]);
+  }
+  const seen = routes({ stripe: { sub_x: down() } });
+  const { status, body } = await pay();
+  assert.deepEqual([status, body.code, seen.sessions.length], [503, 'CHECKOUT_UNAVAILABLE', 0]);
+  assert.doesNotMatch(body.error, /secret/);
+  assert.equal(store.tables.subscriptions[0].stripeSubscriptionId, 'sub_x');
+});
+
+test('checkout: no payment page for a deactivated organization, in a plain sentence', async () => {
+  for (const row of [{ status: 'canceled', stripeSubscriptionId: null }, { status: 'canceled' }, null]) {
+    const seen = routes({ organization: { status: 'inactive' }, row, stripe: { sub_x: ended('sub_x') } });
+    const before = store.tables.subscriptions.map(({ stripeSubscriptionId }) => stripeSubscriptionId);
+    const { status, body } = await pay();
+    assert.deepEqual([status, body.code, seen.sessions.length], [403, 'ORGANIZATION_DEACTIVATED', 0]);
+    assert.match(body.error, /deactivated, so no payment was started and nothing was charged/);
+    // What it still holds stays, so the owner console goes on showing it
+    assert.deepEqual(store.tables.subscriptions.map(({ stripeSubscriptionId }) => stripeSubscriptionId), before);
+  }
+});
+
+test('the route closes the organization, then ends the subscription, then switches off its people', async () => {
+  const seen = routes({ stripe: { sub_x: stripeSubscription() } });
+  const { status, body } = await setActive(false);
+  assert.deepEqual([status, body.subscriptionCanceled, body.affectedUsers, 'warning' in body], [200, true, 1, false]);
+  assert.equal(seen.orgAtCancel, 'inactive');
+  assert.deepEqual(seen.usersAtCancel, [true, true]);
+  const [organization] = store.tables.organizations;
+  assert.deepEqual([organization.status, organization.info.note, organization.info.deactivatedBy], ['inactive', 'kept', 'owner-1']);
+  assert.equal(organization.info.deactivatedUserCount, 1);
+  assert.deepEqual([store.tables.subscriptions[0].status, store.tables.subscriptions[0].stripeSubscriptionId], ['canceled', null]);
+  assert.deepEqual(store.tables.user.map(({ isActive }) => isActive), [false, true]);
+
+  await setActive(true);
+  assert.equal(store.tables.organizations[0].status, 'active');
+});
+
+test('when Stripe does not end it, the organization is closed all the same and the owner is told', async () => {
+  routes({ stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
+  const { status, body, log } = await setActive(false);
+  assert.deepEqual([status, body.subscriptionCanceled], [200, false]);
+  assert.match(body.warning, /could not be ended at Stripe and may still be charged/);
+  assert.deepEqual([store.tables.organizations[0].status, store.tables.subscriptions[0].stripeSubscriptionId], ['inactive', 'sub_x']);
+  assert.doesNotMatch(log + JSON.stringify(body), /secret detail/);
+});
+
+test('a second call goes on where the first one stopped, and keeps its date', async () => {
+  routes({ stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
+  const { updateMany } = store.db.user;
+  store.db.user.updateMany = async () => { throw new Error('cut off'); };
+  await assert.rejects(async () => { const { status, body } = await setActive(false); if (status !== 200) throw body; });
+  const [{ status, info }] = store.tables.organizations;
+  assert.deepEqual([status, store.tables.subscriptions[0].stripeSubscriptionId, store.tables.user[0].isActive], ['inactive', 'sub_x', true]);
+
+  store.db.user.updateMany = updateMany;
+  getStripe().subscriptions.cancel = async () => { getStripe().subscriptions.retrieve = async () => ended('sub_x'); };
+  const { body } = await setActive(false);
+  assert.deepEqual([body.subscriptionCanceled, body.affectedUsers, 'warning' in body], [true, 1, false]);
+  const [organization] = store.tables.organizations;
+  assert.deepEqual([organization.info.deactivatedAt, organization.info.deactivatedUserCount], [info.deactivatedAt, 1]);
+  assert.deepEqual([store.tables.subscriptions[0].stripeSubscriptionId, store.tables.user[0].isActive], [null, false]);
+
+  // A third one finds nothing left to do
+  const third = await setActive(false);
+  assert.deepEqual([third.body.subscriptionCanceled, third.body.affectedUsers, store.tables.organizations[0].info.deactivatedUserCount], [false, 0, 1]);
+});
+
+test('while the subscription still runs, the history says what changed and not that it was canceled', async () => {
+  const s = setup({ rows: [subscriptionRow({ status: 'trialing' })], stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
+  await assert.rejects(s.endForDeactivation('org-1', OWNER));
+  assert.deepEqual(s.state.history.map(entry => [entry.eventType, entry.toStatus]), [['trial_ended', 'active']]);
+  assert.equal(s.row().stripeSubscriptionId, 'sub_x');
+});

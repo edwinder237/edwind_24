@@ -32,7 +32,7 @@ const DECLINE_CODE = /^[a-z_]{1,40}$/;
  * Our own short reasons for a failure, fixed words that say nothing about a
  * person (RetryableWebhookError's reason). Only these words are logged.
  */
-export const OWN_REASONS = Object.freeze(['stripe_request_failed', 'row_changed_meanwhile']);
+export const OWN_REASONS = Object.freeze(['stripe_request_failed', 'row_changed_meanwhile', 'held_subscription_unknown']);
 // A frame as the engine writes it, under the header: "    at fn (place)" or "    at place"
 const FRAME = /^ {4}at (\S.{0,300})$/;
 // The function's name as code writes it: Object.<anonymous>, async Promise.all, new Foo, a.b [as c]

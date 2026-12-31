@@ -31,7 +31,8 @@ export const organizationSync = createOrganizationSync({
   processor,
   // Without a status, Stripe lists every subscription that has not been canceled
   listSubscriptions: async customer => (await getStripe().subscriptions.list({ customer, limit: 100 }, READ_OPTIONS)).data,
-  findCustomerIds: async organizationId => (await findOrganizationCustomers(organizationId, READ_OPTIONS)).map(({ id }) => id)
+  findCustomerIds: async organizationId => (await findOrganizationCustomers(organizationId, READ_OPTIONS)).map(({ id }) => id),
+  cancelSubscription: stripeSubscriptionId => getStripe().subscriptions.cancel(stripeSubscriptionId, {}, READ_OPTIONS)
 });
 
 /**

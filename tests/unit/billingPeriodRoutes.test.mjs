@@ -315,7 +315,7 @@ test('the check on page load follows the shared rule: Stripe\'s own end date, an
   let row = await storedRow();
   assert.deepEqual([row.status, row.stripeSubscriptionId, row.canceledAt.toISOString()], ['canceled', null, iso(START)]);
   const [entry] = await store.db.subscription_history.findMany({});
-  assert.deepEqual([entry.eventType, entry.changedBy, entry.metadata], ['canceled', 'auto_sync', { source: 'page_load_check' }]);
+  assert.deepEqual([entry.eventType, entry.changedBy, entry.metadata], ['canceled', 'auto_sync', { source: 'page_load_check', previousSubscriptionId: 'sub_x' }]);
 
   setup({ ...NEWER, status: 'past_due' });
   await load();

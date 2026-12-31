@@ -185,6 +185,18 @@ const PlanBadge = ({ planId, planName }) => {
 
 // ==============================|| STATUS BADGE ||============================== //
 
+/** What Stripe may still be charging a deactivated organization for, or null. */
+const stripeWarning = ({ status, subscription }) => {
+  if (status !== 'inactive' || !subscription) return null;
+  if (subscription.stripeSubscriptionId) {
+    return `The subscription ${subscription.stripeSubscriptionId} was not ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.`;
+  }
+  const paid = subscription.history?.find((entry) => entry.eventType === 'paid_while_deactivated');
+  return paid
+    ? `On ${new Date(paid.changedAt).toLocaleString()} a payment for this deactivated organization arrived at Stripe (${paid.metadata?.stripeSubscriptionId}). If it is still running there, cancel and refund it, or reactivate the organization.`
+    : null;
+};
+
 const StatusBadge = ({ status }) => {
   if (status === 'active' || !status) {
     return <Chip size="small" label="Active" color="success" icon={<CheckCircleOutlined />} variant="outlined" />;
@@ -616,6 +628,12 @@ const OrganizationDetailPage = () => {
                             <strong>Reactivated:</strong> {new Date(org.info.reactivatedAt).toLocaleString()}
                           </Typography>
                         )}
+                      </Alert>
+                    )}
+
+                    {stripeWarning(org) && (
+                      <Alert severity="error" sx={{ mb: 2 }}>
+                        <Typography variant="body2">{stripeWarning(org)}</Typography>
                       </Alert>
                     )}
 
