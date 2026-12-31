@@ -18,9 +18,11 @@ test('both warnings ask the person not to pay again, and neither claims success'
   for (const nothing of [null, undefined, '', 'success']) assert.equal(checkoutNoticeText(nothing), null);
 });
 
-test('only an unchecked payment keeps the billing tab open, and never for a suspended organization', () => {
-  for (const status of ['active', 'trialing', 'canceled', undefined]) assert.equal(keepsBillingTabOpen('unchecked', status), true);
-  assert.equal(keepsBillingTabOpen('unchecked', 'suspended'), false);
+test('only a payment not checked or not set up yet keeps the billing tab open, and never for a suspended organization', () => {
+  for (const checkout of [UNCHECKED, UNFINISHED]) {
+    for (const status of ['active', 'trialing', 'canceled', undefined]) assert.equal(keepsBillingTabOpen(checkout, status), true);
+    assert.equal(keepsBillingTabOpen(checkout, 'suspended'), false);
+  }
   for (const checkout of ['success', undefined, '', ['unchecked']]) assert.equal(keepsBillingTabOpen(checkout, 'canceled'), false);
 });
 
@@ -31,13 +33,17 @@ test('both gates ask before they send a person away', () => {
   assert.ok(asked[0] < away[0] && away[0] < asked[1] && asked[1] < away[1]);
 });
 
-test('the billing tab shows the warning with and without a stored subscription, and syncs only on request when unchecked', () => {
+test('opening the billing tab never syncs, whatever its address says; the button does', () => {
   const card = read('src/sections/apps/organization/SubscriptionCard.js');
-  assert.match(card, /if \(checkoutStatus === 'success'\) \{[\s\S]{0,120}finishCheckout\(\);/);
-  const unchecked = card.slice(card.indexOf('checkoutStatus === UNCHECKED'), card.indexOf('} else {', card.indexOf('checkoutStatus === UNCHECKED')));
-  assert.match(unchecked, /setCheckoutNotice\(UNCHECKED\);/);
-  assert.doesNotMatch(unchecked, /finishCheckout|syncSubscription/);
+  const onOpen = card.slice(card.indexOf('useEffect(() => {'), card.indexOf('}, []);'));
+  assert.match(onOpen, /setCheckoutNotice\(checkoutStatus\);/);
+  assert.match(onOpen, /fetchSubscription\(\);/);
+  assert.doesNotMatch(onOpen, /finishCheckout|syncSubscription|subscriptions\/sync/);
   assert.match(card, /onClick=\{finishCheckout\}/);
+});
+
+test('the warning shows with and without a stored subscription', () => {
+  const card = read('src/sections/apps/organization/SubscriptionCard.js');
   assert.match(card, /\{checkoutWarning \|\| \(/);
   assert.match(card, /\{checkoutWarning\}/);
 });

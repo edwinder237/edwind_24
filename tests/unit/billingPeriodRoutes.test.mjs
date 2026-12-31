@@ -45,10 +45,10 @@ function setup(shape, { row = true, priceFails = false, attached = true, afterCh
   // The month's email count, which the list also returns; the stand-in has no aggregates
   store.db.usage_logs.aggregate = async () => ({ _sum: { inputSize: null }, _count: { _all: 0, inputSize: 0 } });
   invalidateSubscriptionCache('org-a');
-  const subscription = { id: 'sub_x', customer: 'cus_1', status: 'active', cancel_at: null, cancel_at_period_end: false, trial_start: null, trial_end: null, latest_invoice: null, ...shape };
+  const subscription = { id: 'sub_x', customer: 'cus_1', status: 'active', metadata: { organizationId: 'org-a' }, cancel_at: null, cancel_at_period_end: false, trial_start: null, trial_end: null, latest_invoice: null, ...shape };
   const stripe = getStripe();
   stripe.subscriptions.retrieve = async () => structuredClone(subscription);
-  stripe.subscriptions.list = async ({ status }) => ({ data: status === 'active' ? [structuredClone(subscription)] : [] });
+  stripe.subscriptions.list = async () => ({ data: [structuredClone(subscription)] });
   stripe.subscriptions.update = async () => structuredClone({ ...subscription, ...afterChange });
   stripe.checkout.sessions.retrieve = async () => ({ status: 'complete', metadata: { organizationId: 'org-a' }, customer: 'cus_1', subscription: structuredClone(subscription) });
   stripe.customers.search = async () => ({ data: [{ id: 'cus_1' }] });
@@ -195,8 +195,8 @@ test('after a checkout without a period, stored dates stay and none is made up',
   setup(NONE, { row: false });
   const res = await call(verify, 'GET', { query: { session_id: 'cs_1' } });
   assert.equal(await storedRow(), null);
-  // The billing tab, which syncs by itself when it is opened this way
-  assert.equal(res.redirectedTo, '/organization-settings?tab=billing&checkout=success');
+  // The billing tab, which says that the subscription is not set up yet
+  assert.equal(res.redirectedTo, '/organization-settings?tab=billing&checkout=unfinished');
 });
 
 test('a plan Stripe has changed is answered as changed, even with no date anywhere', async () => {
@@ -243,10 +243,54 @@ test('a checkout that could not be checked never lands on a success page', async
   assert.equal(await storedRow(), null);
 
   setup(NEWER, { row: false });
-  store.db.subscriptions.upsert = async () => { throw new Error('database down'); };
+  store.db.subscriptions.findUnique = async () => { throw new Error('database down'); };
   assert.equal((await visit()).redirectedTo, UNCHECKED_PAGE);
 
   setup(NEWER);
   session(() => ({ status: 'open' }));
   assert.equal((await visit()).redirectedTo, '/checkout-required');
+});
+
+test('the sync route says that nothing was found and leaves the row as it is', async () => {
+  setup(NEWER);
+  const before = await storedRow();
+  getStripe().subscriptions.retrieve = async () => { throw Object.assign(new Error('none'), { code: 'resource_missing' }); };
+  const res = await call(sync, 'POST');
+  assert.deepEqual([res.statusCode, res.body.success, res.body.canceled], [200, false, undefined]);
+  assert.match(res.body.message, /Nothing was changed/);
+  assert.deepEqual(await storedRow(), before);
+});
+
+test('the sync route answers 502 when Stripe fails, without its details, and leaves the row as it is', async () => {
+  setup(NEWER);
+  const before = await storedRow();
+  getStripe().subscriptions.retrieve = async () => { throw Object.assign(new Error('secret detail'), { type: 'StripeConnectionError' }); };
+  const res = await call(sync, 'POST');
+  assert.equal(res.statusCode, 502);
+  assert.doesNotMatch(JSON.stringify(res.body), /secret detail/);
+  assert.deepEqual(await storedRow(), before);
+});
+
+test('no route changes a suspended organization\'s status, and a late payment stays one', async () => {
+  const visits = [() => call(sync, 'POST'), () => call(verify, 'GET', { query: { session_id: 'cs_1' } }), () => call(list, 'GET')];
+  for (const visit of visits) {
+    for (const attached of [true, false]) {
+      setup(NEWER, { attached });
+      await store.db.subscriptions.update({ where: { organizationId: 'org-a' }, data: { status: 'suspended' } });
+      invalidateSubscriptionCache('org-a');
+      await visit();
+      assert.equal((await storedRow()).status, 'suspended');
+    }
+    setup({ ...NEWER, status: 'past_due' });
+    await visit();
+    assert.deepEqual([(await storedRow()).status, (await storedRow()).stripeSubscriptionId], ['past_due', 'sub_x']);
+  }
+});
+
+test('the sync, the return from a checkout and the check on page load store a scheduled end', async () => {
+  for (const visit of [() => call(sync, 'POST'), () => call(verify, 'GET', { query: { session_id: 'cs_1' } }), () => call(list, 'GET')]) {
+    setup({ ...NEWER, cancel_at: END }, { attached: false });
+    await visit();
+    assert.equal((await storedRow()).cancelAt?.toISOString(), iso(END));
+  }
 });

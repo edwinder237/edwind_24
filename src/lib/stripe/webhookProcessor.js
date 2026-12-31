@@ -6,6 +6,9 @@
  * copy inside the event is never written, so a repeated, retried or late
  * event ends in the same state as a single on-time one.
  *
+ * "Sync from Stripe", the return from a checkout and the check on page load use
+ * the same step (see organizationSync.js), so they follow the same rules.
+ *
  * This module has no direct dependency on the database or on Stripe: both are
  * passed in, which is what lets the tests run without a network.
  */
@@ -155,7 +158,7 @@ function historyFor(row, next, eventType) {
  * @param {(priceId: string) => Promise<Object|null>} deps.getPlanFromPriceId
  * @param {(organizationId: string) => void} [deps.onOrganizationChanged] - Called after a committed change
  * @param {() => Date} [deps.now]
- * @returns {{ processEvent: (event: Object) => Promise<{ outcome: string, reason?: string, note?: string }> }}
+ * @returns {{ processEvent: Function, syncSubscription: Function, createRow: Function }}
  */
 export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPriceId, onOrganizationChanged, now }) {
   const clock = now || (() => new Date());
@@ -197,6 +200,13 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     return { row: candidate };
   }
 
+  // Who and what a history entry names: the webhook's event, or the person or step that asked
+  const author = event => ({
+    changedBy: event.changedBy || 'stripe_webhook',
+    changedByRole: event.changedByRole || 'system'
+  });
+  const origin = event => (event.id ? { stripeEventId: event.id, stripeEventType: event.type } : { source: event.type });
+
   async function writeChange(row, next, history, event) {
     const changedFields = Object.keys(next).filter(key => TRACKED_FIELDS.includes(key) && !sameValue(row[key], next[key]));
     if (changedFields.length === 0 && !history) return false;
@@ -220,13 +230,8 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
           data: {
             subscriptionId: row.id,
             ...history,
-            changedBy: 'stripe_webhook',
-            changedByRole: 'system',
-            metadata: {
-              stripeEventId: event.id,
-              stripeEventType: event.type,
-              ...(history.metadata || {})
-            }
+            ...author(event),
+            metadata: { ...origin(event), ...(history.metadata || {}) }
           }
         });
       }
@@ -236,6 +241,14 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     return true;
   }
 
+  /**
+   * Brings the row of one subscription in line with Stripe.
+   *
+   * @param {Object} event - A Stripe event, or `{ type, changedBy, changedByRole }` for another caller
+   * @param {string} subscriptionId
+   * @param {string|null} [organizationIdFallback] - See findRow
+   * @returns {Promise<{ outcome: string, reason?: string, note?: string, periodMissing?: boolean }>}
+   */
   async function syncSubscription(event, subscriptionId, organizationIdFallback) {
     const subscription = await currentSubscription(subscriptionId);
     if (!subscription) return ignored('subscription_not_found_in_stripe');
@@ -275,7 +288,46 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     const result = { outcome: changed ? 'updated' : 'unchanged' };
     // A price no plan is linked to: the plan is left as it is
     if (priceId && !plan) result.note = 'unknown_price';
+    if (!ENDED_SUBSCRIPTION_STATUSES.includes(subscription.status)) {
+      const period = subscriptionPeriod(subscription);
+      if (!period.start || !period.end) result.periodMissing = true;
+    }
     return result;
+  }
+
+  /**
+   * First row of an organization that has none, for a live subscription that
+   * names it. The webhook never creates a row; the return from a checkout and
+   * the "Sync from Stripe" button do.
+   */
+  async function createRow(event, subscriptionId, organizationId) {
+    const subscription = await currentSubscription(subscriptionId);
+    if (!subscription) return ignored('subscription_not_found_in_stripe');
+    if (subscription.metadata?.organizationId !== organizationId) return ignored('names_another_organization');
+    if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) return ignored('subscription_not_live');
+
+    const { priceId } = subscriptionPrice(subscription);
+    const plan = priceId ? await getPlanFromPriceId(priceId) : null;
+    if (!plan) return ignored('unknown_price');
+
+    const data = nextRowState({}, subscription, plan, clock());
+    if (!data.currentPeriodStart || !data.currentPeriodEnd) return ignored('period_missing');
+
+    await db.$transaction(async tx => {
+      const row = await tx.subscriptions.create({
+        data: { organizationId, stripeCustomerId: stripeId(subscription.customer), ...data }
+      });
+      await tx.subscription_history.create({
+        data: {
+          subscriptionId: row.id,
+          ...historyFor({}, data, event.type),
+          ...author(event),
+          metadata: origin(event)
+        }
+      });
+    });
+    if (onOrganizationChanged) onOrganizationChanged(organizationId);
+    return { outcome: 'updated' };
   }
 
   async function processEvent(event) {
@@ -303,5 +355,5 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     return ignored('unhandled_event_type');
   }
 
-  return { processEvent };
+  return { processEvent, syncSubscription, createRow };
 }

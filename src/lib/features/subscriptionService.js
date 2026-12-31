@@ -10,7 +10,7 @@
 import prisma from '../prisma.js';
 import { PLAN_IDS, RESOURCES, hasResourceCapacity } from './featureAccess';
 import { getStripe, getPlanFromPriceId } from '../stripe/stripeService.js';
-import { periodToStore, scheduledCancellation } from '../stripe/stripeShapes.js';
+import { organizationSync } from '../stripe/webhookHandlers.js';
 import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart as startOfMonth } from '../usage/emailCount.js';
 import { reserveEmailSend as reserveEmailSendIn } from '../usage/emailUsage.js';
 
@@ -57,60 +57,13 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
       !subscription.stripeSubscriptionId
     ) {
       try {
-        const stripe = getStripe();
-
-        // Look up active or trialing subscriptions for this customer
-        let stripeSubscriptions = await stripe.subscriptions.list({
-          customer: subscription.stripeCustomerId,
-          status: 'active',
-          limit: 1
+        // The webhook's rules: an administrator's suspension stays, and nothing found changes nothing
+        const { outcome } = await organizationSync.syncOrganization(organizationId, {
+          type: 'missed_webhook',
+          changedBy: 'auto_sync'
         });
-
-        if (stripeSubscriptions.data.length === 0) {
-          stripeSubscriptions = await stripe.subscriptions.list({
-            customer: subscription.stripeCustomerId,
-            status: 'trialing',
-            limit: 1
-          });
-        }
-
-        if (stripeSubscriptions.data.length > 0) {
-          const stripeSub = stripeSubscriptions.data[0];
-          const priceId = stripeSub.items.data[0]?.price?.id;
-          const plan = await getPlanFromPriceId(priceId);
-
-          const updateData = {
-            stripeSubscriptionId: stripeSub.id,
-            stripeProductId: stripeSub.items.data[0]?.price?.product,
-            stripePriceId: priceId,
-            status: stripeSub.status,
-            cancelAt: scheduledCancellation(stripeSub),
-            ...(plan && { planId: plan.planId }),
-            ...periodToStore(stripeSub),
-            ...(stripeSub.trial_start && { trialStart: new Date(stripeSub.trial_start * 1000) }),
-            ...(stripeSub.trial_end && { trialEnd: new Date(stripeSub.trial_end * 1000) }),
-            // Clear trialEnd if Stripe says no trial (trial already ended)
-            ...(!stripeSub.trial_end && subscription.trialEnd && { trialEnd: null })
-          };
-
-          await prisma.subscriptions.update({
-            where: { id: subscription.id },
-            data: updateData
-          });
-
-          await prisma.subscription_history.create({
-            data: {
-              subscriptionId: subscription.id,
-              eventType: 'synced',
-              fromPlanId: subscription.planId,
-              toPlanId: plan?.planId || subscription.planId,
-              fromStatus: subscription.status,
-              toStatus: stripeSub.status,
-              reason: 'Auto-synced from Stripe (missed webhook recovery)'
-            }
-          });
-
-          // Invalidate cache and re-fetch with fresh data
+        if (outcome === 'updated') {
+          // Re-fetch with fresh data
           subscriptionCache.delete(organizationId);
           return getOrgSubscription(organizationId, true);
         }

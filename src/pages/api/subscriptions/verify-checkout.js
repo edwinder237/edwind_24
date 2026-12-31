@@ -1,12 +1,18 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import { getStripe, getPlanFromPriceId } from '../../../lib/stripe/stripeService.js';
-import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
-import prisma from '../../../lib/prisma.js';
-import { periodToStore, scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
+import { getStripe } from '../../../lib/stripe/stripeService.js';
+import { stripeId } from '../../../lib/stripe/stripeShapes.js';
+import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
 
-// The billing tab says that the payment could not be checked yet, never that it succeeded
+// Both open the billing tab, which says what is the case and never that it succeeded
 const NOT_CHECKED = '/organization-settings?tab=billing&checkout=unchecked';
+const NOT_FINISHED = '/organization-settings?tab=billing&checkout=unfinished';
 
+/**
+ * GET /api/subscriptions/verify-checkout
+ *
+ * Where Stripe sends a person after paying. Attaches the paid subscription by
+ * the same rules as the webhook, then continues to the projects.
+ */
 export default createHandler({
   scope: 'public',
   GET: async (req, res) => {
@@ -17,75 +23,32 @@ export default createHandler({
     }
 
     try {
-      const stripe = getStripe();
-
-      const session = await stripe.checkout.sessions.retrieve(session_id, {
-        expand: ['subscription']
-      });
+      const session = await getStripe().checkout.sessions.retrieve(session_id);
 
       if (session.status !== 'complete') {
         return res.redirect('/checkout-required');
       }
 
       const organizationId = session.metadata?.organizationId;
-      const stripeSubscription = session.subscription;
-      const stripeCustomerId = session.customer;
+      const subscriptionId = stripeId(session.subscription);
 
-      if (!organizationId || !stripeSubscription) {
+      if (!organizationId || !subscriptionId) {
         console.error('[VERIFY] Missing organizationId or subscription in session');
         return res.redirect(NOT_CHECKED);
       }
 
-      const stripeSubscriptionId = typeof stripeSubscription === 'string'
-        ? stripeSubscription
-        : stripeSubscription.id;
+      const result = await organizationSync.attachFromCheckout({
+        organizationId,
+        subscriptionId,
+        caller: { type: 'checkout.session.completed', changedBy: 'checkout_return', changedByRole: 'system' }
+      });
 
-      const sub = typeof stripeSubscription === 'string'
-        ? await stripe.subscriptions.retrieve(stripeSubscription)
-        : stripeSubscription;
-
-      const item = sub.items.data[0];
-      const priceId = item?.price?.id;
-      const plan = await getPlanFromPriceId(priceId);
-
-      // The billing period as Stripe gives it; a missing date is never made up
-      const periodDates = periodToStore(sub);
-      const data = {
-        stripeCustomerId,
-        stripeSubscriptionId,
-        stripeProductId: item?.price?.product,
-        stripePriceId: priceId,
-        planId: plan?.planId || 'professional',
-        status: sub.status,
-        ...periodDates,
-        cancelAt: scheduledCancellation(sub),
-        trialStart: sub.trial_start ? new Date(sub.trial_start * 1000) : null,
-        trialEnd: sub.trial_end ? new Date(sub.trial_end * 1000) : null
-      };
-
-      if (periodDates.currentPeriodStart && periodDates.currentPeriodEnd) {
-        await prisma.subscriptions.upsert({
-          where: { organizationId },
-          create: { organizationId, ...data },
-          update: data
-        });
-      } else {
-        // An organization's stored dates stay; without a stored subscription there is nothing to keep them in
-        const updated = await prisma.subscriptions.updateMany({ where: { organizationId }, data });
-        console.error(
-          updated.count > 0
-            ? '[VERIFY] Stripe gave no complete billing period: the stored dates were kept'
-            : '[VERIFY] Stripe gave no complete billing period: the subscription was not saved'
-        );
-        // Paid, but not set up here: the billing tab syncs by itself, and says so if it cannot finish yet
-        if (updated.count === 0) return res.redirect('/organization-settings?tab=billing&checkout=success');
+      if (!result.attached) {
+        console.error('[VERIFY] Paid subscription not attached:', result.reason || 'unknown');
+        return res.redirect(NOT_FINISHED);
       }
 
-      invalidateSubscriptionCache(organizationId);
-
-      const resolvedPlanId = plan?.planId || 'essential';
-      return res.redirect(`/projects?welcome=${resolvedPlanId}&checkout=success`);
-
+      return res.redirect(`/projects?welcome=${result.planId}&checkout=success`);
     } catch (error) {
       console.error('[VERIFY] Error verifying checkout:', error?.code || error?.type || error?.name || 'unknown');
       return res.redirect(NOT_CHECKED);
