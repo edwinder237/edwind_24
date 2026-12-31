@@ -263,27 +263,25 @@ export function createSchemaDb(tables = {}) {
 
   const db = Object.fromEntries([...MODELS.keys()].map((name) => [name, table(name)]));
   // All or nothing: when a step throws, every table goes back to what it was
-  const locks = new Map();
+  const locks = new Set();
   db.$transaction = async (work) => {
     const before = structuredClone(tables);
     const held = [];
-    // The one raw query it knows: a lock that others wait for until this transaction ends
-    const $executeRaw = async (parts, ...values) => {
+    // The one raw query it knows: locks that nobody waits for, held until this transaction ends
+    const $queryRaw = async (parts, ...values) => {
       const text = parts.join('?');
-      if (text.startsWith('SET LOCAL lock_timeout')) return 0;
-      if (text !== 'SELECT pg_advisory_xact_lock(hashtextextended(?, 0))') throw new Error(`unsupported query "${text}"`);
-      const earlier = locks.get(values[0]);
-      locks.set(values[0], new Promise((release) => { held.push(release); }));
-      await earlier;
-      return 1;
+      if (text !== 'SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(?::text[]) AS action') throw new Error(`unsupported query "${text}"`);
+      const free = values[0].filter((name) => !locks.has(name));
+      for (const name of free) { locks.add(name); held.push(name); }
+      return [{ free: free.length === values[0].length }];
     };
     try {
-      return typeof work === 'function' ? await work(Object.assign(Object.create(db), { $executeRaw })) : await Promise.all(work);
+      return typeof work === 'function' ? await work(Object.assign(Object.create(db), { $queryRaw })) : await Promise.all(work);
     } catch (error) {
       for (const name of Object.keys(tables)) tables[name] = before[name] ?? [];
       throw error;
     } finally {
-      for (const release of held) release();
+      for (const name of held) locks.delete(name);
     }
   };
   return { db, tables, writes, read };

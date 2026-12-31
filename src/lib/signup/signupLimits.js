@@ -1,16 +1,15 @@
 /**
- * How often a code can be asked for and tried, per email address and per caller.
+ * How often a code can be asked for and tried, per email address, per caller and per network.
  *
- * Each time is one row for the address and one for the caller in usage_logs. A row has no address in
- * it, only a fingerprint made with a key, and it is deleted as soon as the limits no longer need it:
- * at the next code somebody asks for, and by a run every eight hours (vercel.json), so that the last
- * ones go too when nobody comes.
+ * Each time is one row for each of them in usage_logs. A row has no address in it, only a fingerprint
+ * made with a key, and it is deleted as soon as the limits no longer need it: at the next code somebody
+ * asks for, and by a run every eight hours (vercel.json), so that the last ones go too when nobody
+ * comes.
  */
 import { createHmac, hkdfSync } from 'node:crypto';
 import { isIPv4, isIPv6 } from 'node:net';
 import { resolveSessionSecret } from '../auth/sessionToken.js';
 import { LIMIT_PROVIDER } from '../usage/limitRows.js';
-import { toAddress } from '../users/addresses.js';
 import { reasonOf } from '../users/newUsers.js';
 
 /** How far back the limits look, in milliseconds (an hour) */
@@ -22,9 +21,21 @@ export const LIMIT_ROWS_PER_RUN = 5000;
 
 /** The most in an hour: codes sent, and codes tried */
 export const LIMITS = {
-  send: { address: 5, caller: 20 },
-  try: { address: 10, caller: 40 },
+  send: { address: 5, caller: 20, network: 60 },
+  try: { address: 10, caller: 40, network: 120 },
 };
+
+const IGNORES_DOTS = ['gmail.com', 'googlemail.com'];
+
+/**
+ * One mailbox, however its address is written: in other letters, with a "+tag", or with dots where the
+ * provider ignores them. Only to count with; an email goes to the address as it was typed.
+ */
+export function mailboxOf(email) {
+  const [, name, domain] = email.trim().normalize('NFKC').toLowerCase().match(/^(.*)@(.*?)\.*$/s) ?? [, email, ''];
+  const base = name.replace(/(?<=.)\+.*$/s, '');
+  return IGNORES_DOTS.includes(domain) ? `${base.replaceAll('.', '')}@gmail.com` : `${base}@${domain}`;
+}
 
 /**
  * The network address of whoever sent a request. On the host only from the header that the host
@@ -55,34 +66,63 @@ function fingerprint(kind, value) {
 }
 
 /**
- * Counts one time and says whether it is still within the limits. Both in one step: requests for the
- * same address or from the same caller wait for each other, so many at once can't all pass. One that
- * is refused isn't counted.
+ * The larger network of an IPv6 caller: one customer can have all 65,536 callers in it. Others share
+ * it, so its limit is higher.
+ */
+const networkOf = (caller) => (caller.endsWith('::/64') ? `${caller.split(':').slice(0, 3).join(':')}::/48` : null);
+
+/** What is counted for one request, always in this order */
+function rowsFor(what, { email, req }) {
+  const caller = callerOf(req);
+  return Object.entries({ address: mailboxOf(email), caller, network: networkOf(caller) })
+    .filter(([, value]) => value)
+    .map(([by, value]) => ({ action: fingerprint(`${what}:${by}`, value), most: LIMITS[what][by] }));
+}
+
+// What this machine is counting right now, and for how many requests
+const counting = new Set();
+let requests = 0;
+/** The most requests at the same moment: each one needs a connection to the database, and there are few */
+export const COUNTED_AT_ONCE = 2;
+
+/**
+ * Counts one time and says whether it is still within the limits. Both in one step, and one request at
+ * a time for each address, caller and network, so many at once can't all pass. Nobody waits for their
+ * turn: a flood would take the connections that the rest of the app needs. On this machine the others
+ * are refused before they reach the database; on another one, by a lock there. One that is refused
+ * isn't counted.
  *
  * @param {Object} db - Prisma client
  * @param {'send'|'try'} what
  * @param {{ email: string, req: Object }} whose
- * @returns {Promise<'counted'|'limit'|'unavailable'>} When it can't be counted, nothing may be sent or tried
+ * @returns {Promise<'counted'|'limit'|'wait'|'unavailable'>} 'wait': another request is being counted.
+ *   When it can't be counted, nothing may be sent or tried.
  */
-export async function countOnce(db, what, { email, req }, now = new Date()) {
+export async function countOnce(db, what, whose, now = new Date()) {
+  let mine;
   try {
-    const rows = [
-      { action: fingerprint(`${what}:address`, toAddress(email)), most: LIMITS[what].address },
-      { action: fingerprint(`${what}:caller`, callerOf(req)), most: LIMITS[what].caller },
-    ]; // always the address first, so that two requests never wait for each other
+    const rows = rowsFor(what, whose);
+    const actions = rows.map(({ action }) => action);
+    if (requests >= COUNTED_AT_ONCE || actions.some((action) => counting.has(action))) return 'wait';
+    mine = actions;
+    requests += 1;
+    for (const action of mine) counting.add(action);
     return await db.$transaction(async (tx) => {
-      await tx.$executeRaw`SET LOCAL lock_timeout = '2s'`;
-      for (const { action } of rows) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${action}, 0))`;
+      const [{ free }] = await tx.$queryRaw`SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(${actions}::text[]) AS action`;
+      if (!free) return 'wait';
       for (const { action, most } of rows) {
         const count = await tx.usage_logs.count({ where: { provider: LIMIT_PROVIDER, action, createdAt: { gt: new Date(now.getTime() - LIMIT_WINDOW) } } });
         if (count >= most) return 'limit';
       }
-      await tx.usage_logs.createMany({ data: rows.map(({ action }) => ({ provider: LIMIT_PROVIDER, action, createdAt: now })) });
+      await tx.usage_logs.createMany({ data: actions.map((action) => ({ provider: LIMIT_PROVIDER, action, createdAt: now })) });
       return 'counted';
-    }, { maxWait: 2000, timeout: 5000 });
+    }, { maxWait: 1000, timeout: 5000 });
   } catch (error) {
     console.error('A sign-up limit could not be counted:', reasonOf(error));
     return 'unavailable';
+  } finally {
+    if (mine) requests -= 1;
+    for (const action of mine ?? []) counting.delete(action);
   }
 }
 
