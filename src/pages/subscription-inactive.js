@@ -23,6 +23,7 @@ import { StopOutlined } from '@ant-design/icons';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import { lockedPage } from 'utils/billingGates';
+import { tellOtherTabs } from 'store/sessionWatch';
 import { SUPPORT_EMAIL } from 'lib/constants';
 
 const SubscriptionInactivePage = () => {
@@ -73,7 +74,8 @@ const SubscriptionInactivePage = () => {
       });
       const data = await response.json();
       if (data.success) {
-        // A full load, so that nothing of the previous organization stays
+        // A full load, so that nothing of the previous organization stays; other open tabs check who they show
+        tellOtherTabs();
         window.location.href = '/projects';
         return;
       }
