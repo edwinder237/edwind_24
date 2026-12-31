@@ -37,7 +37,7 @@ const WRITERS = [
   ['courses/db-update-module', 'POST', { moduleId: 51, editedModule: { title: 'Renamed', summary: 'Changed' } }],
   ['courses/db-delete-module', 'POST', { moduleId: 51 }],
   ['courses/updateCourse', 'POST', { id: 5, title: 'Renamed' }],
-  ['calendar/db-create-event', 'POST', { projectId: 10, newEvent: { title: 'New', courseId: 5, start: new Date(1), end: new Date(2) } }],
+  ['calendar/db-create-event', 'POST', { projectId: 10, newEvent: { title: 'New', courseId: 5, start: '2027-01-06T14:00:00.000Z', end: '2027-01-06T15:00:00.000Z' } }],
   ['events/duplicate', 'POST', { eventId: 101, start: '2027-01-06', end: '2027-01-06' }],
   ['events/save-module-progress', 'POST', { eventId: 101, moduleId: 51 }]
 ];

@@ -8,12 +8,12 @@ import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
-process.env.WORKOS_API_KEY = 'made-up'; // not a real one, and nothing leaves this machine
+process.env.WORKOS_API_KEY = process.env.STRIPE_SECRET_KEY = 'made-up'; // not a real one, and nothing leaves this machine
 globalThis.fetch = async (url) => { throw new Error(`no test reaches the network: ${url}`); };
 
 let store;
 useAsSharedClient(() => store);
-const { requireDate, requireId, requireList, requireRecords } = await import('../../src/lib/api/requestFields.js');
+const { readAmount, requireDate, requireId, requireList, requireRecords } = await import('../../src/lib/api/requestFields.js');
 
 test.beforeEach((t) => { t.mock.method(console, 'error', () => {}); t.mock.method(console, 'log', () => {}); });
 
@@ -115,10 +115,12 @@ function twoProjects() {
     project_curriculums: [{ id: 900, projectId: 10, curriculumId: 11 }],
     curriculum_courses: [{ id: 910, curriculumId: 17, courseId: 12 }],
     training_recipients: both.map(({ id, own }) => ({ id: id + 8, name: `R${id}`, sub_organizationId: own })),
-    notifications: [{ id: 19, title: 'N', isRead: false }]
+    notifications: [{ id: 19, title: 'N', isRead: false }],
+    instructors: both.map(({ id, own }) => ({ id: id + 10, firstName: 'I', lastName: `${id}`, email: `i${id}@one.test`, sub_organizationId: own })),
+    rooms: both.map(({ id }) => ({ id: id + 11, name: `Room ${id}`, trainingRecipientId: id + 8, capacity: 5 }))
   });
 }
-const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number' };
+const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number', instructor: 'The instructor\'s number', room: 'The room\'s number' };
 // Which route, how it is asked, what it is asked in full, the name of each number in it, and what it makes itself
 const NUMBERS = [
   ['projects/add-curriculum', 'POST', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }, 'project_curriculums'],
@@ -148,7 +150,15 @@ const NUMBERS = [
   ['training-recipients/fetchSingle', 'GET', { query: { id: 18 } }, { id: N.recipient }],
   ['training-recipients/fetchActivity', 'GET', { query: { id: 18 } }, { id: N.recipient }],
   ['training-recipients/fetch-participants', 'GET', { query: { trainingRecipientId: 18 } }, { trainingRecipientId: N.recipient }],
-  ['training-recipients/update', 'PUT', { body: { id: 18, name: 'New' } }, { id: N.recipient }]
+  ['training-recipients/update', 'PUT', { body: { id: 18, name: 'New' } }, { id: N.recipient }],
+  ['instructors/deleteInstructor', 'DELETE', { query: { id: 20 } }, { id: N.instructor }],
+  ['instructors/updateInstructor', 'PUT', { body: { id: 20, bio: 'New', hourlyRate: '25.5' } }, { id: N.instructor }],
+  ['participants/bulk-assign-group', 'POST', { body: { participantIds: [15], groupId: 13, projectId: 10 } }, { projectId: N.project }, 'group_participants'],
+  ['calendar/db-create-event', 'POST', { body: { projectId: 10, newEvent: { title: 'New', start: '2026-12-31T10:00:00.000Z', end: '2026-12-31T11:00:00.000Z', allDay: false } } }, { projectId: N.project }],
+  ['rooms/index', 'POST', { body: { name: 'New', trainingRecipientId: 18, capacity: '12' } }, { trainingRecipientId: N.recipient }],
+  ['rooms/[id]', 'GET', { query: { id: 21 } }, { id: N.room }],
+  ['rooms/[id]', 'PUT', { query: { id: 21 }, body: { name: 'New', capacity: 12, trainingRecipientId: 18 } }, { id: N.room }],
+  ['rooms/[id]', 'DELETE', { query: { id: 21 } }, { id: N.room }]
 ];
 /** The same question with something else in one place */
 const withValue = (asked, field, value) => Object.fromEntries(Object.entries(asked).map(([part, given]) => [part, field in given ? { ...given, [field]: value } : given]));
@@ -197,7 +207,7 @@ test('somebody else\'s record gets the same answer as one that doesn\'t exist', 
         assert.deepEqual([rows(), JSON.stringify(store.tables.groups), JSON.stringify(store.tables.projects)], before, `${method} ${name} ${field} ${value}`);
       }
       assert.deepEqual(answers[0], answers[1], `${method} ${name} ${field}`);
-      assert.equal(answers[0][0], 404, `${method} ${name} ${field}`);
+      assert.equal(answers[0][0], name.startsWith('rooms') && field === 'trainingRecipientId' ? 403 : 404, `${method} ${name} ${field}`);
     }
   }
 });
@@ -272,6 +282,57 @@ test('a notification is read by its number, or all of them; a filter without a p
   assert.deepEqual([await names('999'), await names('made-up'), await names('10x')], [[], `${N.project} is missing, or isn't a number`, `${N.project} is missing, or isn't a number`]);
 });
 
+/** What these three keep, with one thing said differently */
+const roomWith = async (body, before) => { twoProjects(); before?.(); const { status, body: answer, says } = await ask('rooms/[id]', { method: 'PUT', query: { id: '21' }, body: { name: 'New', ...body } }); const { name, capacity, trainingRecipientId } = store.tables.rooms[0]; return { status, says: says ?? answer.error, name, capacity, trainingRecipientId }; };
+test('a room: how many it holds, and whose it is', async () => {
+  const same = { name: 'Room 10', capacity: 5, trainingRecipientId: 18 };
+  for (const [capacity, kept] of [[undefined, null], [null, null], ['', null], ['0', null], [12, 12], ['12', 12], ['12.5', 12]]) assert.deepEqual(await roomWith({ capacity }), { status: 200, says: undefined, name: 'New', capacity: kept, trainingRecipientId: 18 }, String(capacity));
+  for (const capacity of ['many', '12 people', 2 ** 31, [], {}, true]) assert.deepEqual(await roomWith({ capacity }), { status: 400, says: 'The capacity isn\'t a number', ...same }, JSON.stringify(capacity));
+  const second = () => store.tables.training_recipients.push({ id: 28, name: 'Second', sub_organizationId: 1 });
+  for (const trainingRecipientId of [28, '28']) assert.equal((await roomWith({ trainingRecipientId }, second)).trainingRecipientId, 28);
+  assert.equal((await roomWith({ trainingRecipientId: '18' })).status, 200);
+  assert.deepEqual(await roomWith({ trainingRecipientId: 98 }), { status: 403, says: 'Invalid training recipient', ...same });
+  assert.deepEqual(await roomWith({ trainingRecipientId: '18x' }), { status: 400, says: `${N.recipient} is missing, or isn't a number`, ...same });
+  for (const name of [undefined, null, '', '  ', 5]) assert.deepEqual(await roomWith({ name }), { status: 400, says: 'Room name is required', ...same }, String(name));
+
+  twoProjects();
+  for (const [body, status, says] of [[{ name: 5, trainingRecipientId: 18 }, 400], [{ name: 'New', trainingRecipientId: 18, capacity: 'many' }, 400, 'The capacity isn\'t a number'], [{ name: 'New', trainingRecipientId: 98 }, 403]]) {
+    const answer = await ask('rooms/index', { body });
+    assert.deepEqual([answer.status, says ? answer.says : undefined], [status, says], JSON.stringify(body));
+  }
+  assert.equal(store.tables.rooms.length, 2);
+});
+
+test('an instructor\'s hourly rate', async () => {
+  const at = async (hourlyRate) => { twoProjects(); store.tables.instructors[0].hourlyRate = 9; const { status, says } = await ask('instructors/updateInstructor', { method: 'PUT', body: { id: 20, hourlyRate } }); return [status, says, store.tables.instructors[0].hourlyRate]; };
+  for (const [rate, kept] of [[undefined, 9], [null, null], ['', null], [0, null], ['25.5', 25.5], [30, 30]]) assert.deepEqual(await at(rate), [200, undefined, kept], String(rate));
+  for (const rate of ['a lot', '25 dollars', [1], NaN]) assert.deepEqual(await at(rate), [400, 'The hourly rate isn\'t a number', 9], String(rate));
+});
+
+test('many people into a group, or out of all of them', async () => {
+  const at = async (body) => { twoProjects(); store.tables.project_participants.push({ id: 25, projectId: 10, participantId: 'x', status: 'active' }); const { status, says, body: answer } = await ask('participants/bulk-assign-group', { body: { participantIds: [15, '25'], groupId: 13, projectId: 10, ...body } }); return [status, says ?? [answer.assignedCount, answer.removedCount], store.tables.group_participants.map((one) => `${one.groupId} ${one.participantId}`)]; };
+  assert.deepEqual(await at({}), [200, [1, 0], ['13 15', '13 25']]);
+  assert.deepEqual(await at({ groupId: null }), [200, [0, 1], []]);
+  for (const [body, says] of [[{ groupId: undefined }, `${N.group} is missing, or isn't a number`], [{ participantIds: [] }, 'participantIds array is required and must not be empty'], [{ participantIds: '15' }, 'participantIds array is required and must not be empty'], ...[null, 'made-up', '15x', 2 ** 31].map((id) => [{ participantIds: [15, id] }, 'A participant\'s number is missing, or isn\'t a number'])]) assert.deepEqual(await at(body), [400, says, ['13 15']], JSON.stringify(body));
+  for (const [body, says] of [[{ participantIds: [15, 95] }, 'Project participants not found: 95'], [{ groupId: 93 }, 'Group not found or does not belong to this project'], [{ projectId: 90 }, 'Project not found or not accessible']]) assert.deepEqual(await at(body), [404, says, ['13 15']], JSON.stringify(body));
+});
+
+test('a new event needs a title, a start and an end', async () => {
+  const whole = { title: 'New', start: '2026-12-31T10:00:00.000Z', end: '2026-12-31T11:00:00.000Z', allDay: true };
+  const at = (newEvent) => ask('calendar/db-create-event', { body: { projectId: 10, newEvent } });
+  twoProjects();
+  for (const newEvent of [undefined, null, 'New']) assert.deepEqual(await at(newEvent), { status: 400, says: 'The event is missing' });
+  for (const title of [undefined, null, 5]) assert.deepEqual(await at({ ...whole, title }), { status: 400, says: 'The title is missing' });
+  for (const [part, says] of [['start', 'The start'], ['end', 'The end']]) for (const value of [undefined, null, '', 'soon']) assert.deepEqual(await at({ ...whole, [part]: value }), { status: 400, says: `${says} is missing, or can't be read` });
+  assert.equal(store.tables.events.length, 2);
+  for (const [given, kept] of [[true, true], [false, false], [undefined, false], ['true', false]]) {
+    twoProjects();
+    assert.equal((await at({ ...whole, allDay: given })).status, 200);
+    const { title, start, end, allDay, projectId } = store.tables.events.at(-1);
+    assert.deepEqual([title, start, end, allDay, projectId], ['New', new Date(whole.start), new Date(whole.end), kept, 10], String(given));
+  }
+});
+
 test('the address to sign out at needs a session', async () => {
   const at = (cookies) => ask('auth/signout-url', { method: 'GET', cookies });
   assert.deepEqual(await at({}), { status: 400, says: 'You aren\'t signed in, so there is nothing to sign out of' });
@@ -287,4 +348,5 @@ test('the helpers', () => {
   assert.deepEqual([kind(requireId, 2 ** 31 - 1), kind(requireId, 2 ** 31)], [2147483647, 'It is missing, or isn\'t a number']);
   for (const [given, kept] of [['2026-12-31', '2026-12-31T00:00:00.000Z'], ['2028-02-29', '2028-02-29T00:00:00.000Z'], ['2026-12-31T10:00:00.000Z', '2026-12-31T10:00:00.000Z'], ['2026-12-31T10:00:00-05:00', '2026-12-31T15:00:00.000Z'], ['2026-12-31T23:30-05:00', '2027-01-01T04:30:00.000Z']]) assert.deepEqual(kind(requireDate, given), new Date(kept), given);
   for (const value of [undefined, null, '', 'x', '0', 0, 5, true, {}, ['2026-12-31'], new Date(), '2026', '2026-1-1', '2025-02-30', '2027-02-29', '2025-02-30T10:00:00Z', '2026-13-01', '2026-12-31T25:00:00Z', '2026-12-31T10:00:00', '2026-12-31 10:00', '99999-01-01', '0001-01-01', '1999-12-31', '2100-01-01', ' 2026-12-31', '2026-12-31x']) assert.equal(kind(requireDate, value), 'It is missing, or can\'t be read', String(value));
+  assert.deepEqual([kind(readAmount, '-2.5'), kind(readAmount, 0), kind(readAmount, ''), kind(readAmount, 'x'), kind(readAmount, Infinity)], [-2.5, 0, null, 'It isn\'t a number', 'It isn\'t a number']);
 });

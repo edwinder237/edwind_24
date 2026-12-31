@@ -8,22 +8,19 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique, scopedDelete } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   DELETE: async (req, res) => {
     const { orgContext } = req;
-    const { id } = req.query;
-
-    if (!id) {
-      throw new ValidationError('Instructor ID is required');
-    }
+    const id = requireId(req.query.id, 'The instructor\'s number');
 
     // Verify instructor exists and belongs to user's organization
     const existingInstructor = await scopedFindUnique(orgContext, 'instructors', {
-      where: { id: parseInt(id) }
+      where: { id }
     });
 
     if (!existingInstructor) {
@@ -31,9 +28,7 @@ export default createHandler({
     }
 
     // Delete the instructor
-    await scopedDelete(orgContext, 'instructors', {
-      id: parseInt(id)
-    });
+    await scopedDelete(orgContext, 'instructors', { id });
 
     res.status(200).json({
       success: true,

@@ -1,16 +1,12 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { readAmount, requireId } from '../../../lib/api/requestFields.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
-    const { id } = req.query;
     const { orgContext } = req;
-    const roomId = parseInt(id);
-
-    if (isNaN(roomId)) {
-      return res.status(400).json({ error: 'Invalid room ID' });
-    }
+    const roomId = requireId(req.query.id, 'The room\'s number');
 
     // Verify room belongs to a training recipient in user's sub-organizations
     const room = await prisma.rooms.findFirst({
@@ -34,13 +30,8 @@ export default createHandler({
     return res.json(room);
   },
   PUT: async (req, res) => {
-    const { id } = req.query;
     const { orgContext } = req;
-    const roomId = parseInt(id);
-
-    if (isNaN(roomId)) {
-      return res.status(400).json({ error: 'Invalid room ID' });
-    }
+    const roomId = requireId(req.query.id, 'The room\'s number');
 
     // Verify room belongs to a training recipient in user's sub-organizations
     const room = await prisma.rooms.findFirst({
@@ -61,14 +52,17 @@ export default createHandler({
       return res.status(404).json({ error: 'Room not found' });
     }
 
-    const { name, location, capacity, type, roomType, status, equipment, notes, trainingRecipientId } = req.body;
+    const { name, location, capacity, type, roomType, status, equipment, notes } = req.body;
 
-    if (!name?.trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'Room name is required' });
     }
 
+    const seats = readAmount(capacity, 'The capacity');
+    const trainingRecipientId = req.body.trainingRecipientId ? requireId(req.body.trainingRecipientId, 'The training recipient\'s number') : room.trainingRecipientId;
+
     // If changing training recipient, verify access
-    if (trainingRecipientId && trainingRecipientId !== room.trainingRecipientId) {
+    if (trainingRecipientId !== room.trainingRecipientId) {
       const newRecipient = await prisma.training_recipients.findFirst({
         where: {
           id: trainingRecipientId,
@@ -85,13 +79,13 @@ export default createHandler({
       data: {
         name: name.trim(),
         location: location || null,
-        capacity: capacity ? parseInt(capacity) : null,
+        capacity: Math.trunc(seats) || null,
         type: type || 'Physical',
         roomType: roomType || 'Conference',
         status: status || 'Available',
         equipment: equipment || [],
         notes: notes || null,
-        trainingRecipientId: trainingRecipientId || room.trainingRecipientId,
+        trainingRecipientId,
         updatedBy: orgContext.userId
       },
       include: {
@@ -103,13 +97,8 @@ export default createHandler({
     return res.json(updated);
   },
   DELETE: async (req, res) => {
-    const { id } = req.query;
     const { orgContext } = req;
-    const roomId = parseInt(id);
-
-    if (isNaN(roomId)) {
-      return res.status(400).json({ error: 'Invalid room ID' });
-    }
+    const roomId = requireId(req.query.id, 'The room\'s number');
 
     // Verify room belongs to a training recipient in user's sub-organizations
     const room = await prisma.rooms.findFirst({

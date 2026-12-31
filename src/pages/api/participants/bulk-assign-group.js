@@ -21,25 +21,27 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
   const { orgContext } = req;
-  const { participantIds, groupId, projectId } = req.body;
 
-  if (!participantIds || !Array.isArray(participantIds) || participantIds.length === 0) {
+  if (!Array.isArray(req.body.participantIds) || req.body.participantIds.length === 0) {
     throw new ValidationError('participantIds array is required and must not be empty');
   }
 
-  if (!projectId) {
-    throw new ValidationError('projectId is required');
-  }
+  const participantIds = req.body.participantIds.map((id) => requireId(id, 'A participant\'s number'));
+  const projectId = requireId(req.body.projectId, 'The project\'s number');
+  // Without a group on purpose: out of all of them
+  const groupId = req.body.groupId === null ? null : requireId(req.body.groupId, 'The group\'s number');
+
     // Verify the project belongs to the user's organization
     const project = await prisma.projects.findFirst({
       where: {
-        id: parseInt(projectId),
+        id: projectId,
         sub_organizationId: {
           in: orgContext.subOrganizationIds
         }
@@ -55,9 +57,9 @@ export default createHandler({
     const existingParticipants = await prisma.project_participants.findMany({
       where: {
         id: {
-          in: participantIds.map(id => parseInt(id))
+          in: participantIds
         },
-        projectId: parseInt(projectId)
+        projectId
       },
       select: {
         id: true
@@ -65,7 +67,7 @@ export default createHandler({
     });
 
     const foundIds = existingParticipants.map(p => p.id);
-    const missingIds = participantIds.filter(id => !foundIds.includes(parseInt(id)));
+    const missingIds = participantIds.filter(id => !foundIds.includes(id));
 
     if (missingIds.length > 0) {
       throw new NotFoundError(`Project participants not found: ${missingIds.join(', ')}`);
@@ -78,7 +80,7 @@ export default createHandler({
       const deleteResult = await prisma.group_participants.deleteMany({
         where: {
           participantId: {
-            in: participantIds.map(id => parseInt(id))
+            in: participantIds
           }
         }
       });
@@ -87,8 +89,8 @@ export default createHandler({
       // Verify the group exists and belongs to the project
       const group = await prisma.groups.findFirst({
         where: {
-          id: parseInt(groupId),
-          projectId: parseInt(projectId)
+          id: groupId,
+          projectId
         },
         select: { id: true, groupName: true }
       });
@@ -100,24 +102,22 @@ export default createHandler({
       // Get existing group assignments to avoid duplicates
       const existingAssignments = await prisma.group_participants.findMany({
         where: {
-          groupId: parseInt(groupId),
+          groupId,
           participantId: {
-            in: participantIds.map(id => parseInt(id))
+            in: participantIds
           }
         },
         select: { participantId: true }
       });
 
       const alreadyAssignedIds = new Set(existingAssignments.map(a => a.participantId));
-      const newAssignments = participantIds
-        .map(id => parseInt(id))
-        .filter(id => !alreadyAssignedIds.has(id));
+      const newAssignments = participantIds.filter(id => !alreadyAssignedIds.has(id));
 
       if (newAssignments.length > 0) {
         // Create new group assignments
         await prisma.group_participants.createMany({
           data: newAssignments.map(participantId => ({
-            groupId: parseInt(groupId),
+            groupId,
             participantId
           })),
           skipDuplicates: true

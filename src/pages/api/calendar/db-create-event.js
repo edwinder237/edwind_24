@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireDate, requireId } from '../../../lib/api/requestFields.js';
 import { NotFoundError, ValidationError, ForbiddenError } from '../../../lib/errors/index.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
@@ -12,15 +13,15 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   POST: async (req, res) => {
-    const { newEvent, events, projectId } = req.body;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
+    const { newEvent } = req.body;
+    const projectId = requireId(req.body.projectId, 'The project\'s number');
+    if (newEvent === null || typeof newEvent !== 'object') throw new ValidationError('The event is missing');
+    if (typeof newEvent.title !== 'string') throw new ValidationError('The title is missing');
+    const [start, end] = [requireDate(newEvent.start, 'The start'), requireDate(newEvent.end, 'The end')];
 
     // Verify the project belongs to the user's organization
     const project = await scopedFindUnique(req.orgContext, 'projects', {
-      where: { id: parseInt(projectId) },
+      where: { id: projectId },
     });
 
     if (!project) {
@@ -47,9 +48,9 @@ export default createHandler({
       title: newEvent.title,
       description: newEvent.description,
       eventType: newEvent.eventType || 'other',
-      start: newEvent.start,
-      end: newEvent.end,
-      allDay: newEvent.allDay,
+      start,
+      end,
+      allDay: newEvent.allDay === true,
       color: newEvent.color,
       textColor: newEvent.textColor,
       backgroundColor: '#4285F4',
@@ -60,7 +61,7 @@ export default createHandler({
       deliveryMode: newEvent.deliveryMode || 'in_person',
       meetingLink: newEvent.meetingLink || null,
       extendedProps: {},
-      project: { connect: { id: parseInt(projectId) } },
+      project: { connect: { id: projectId } },
       ...(links.courseId && { course: { connect: { id: links.courseId } } }),
       ...(links.supportActivityId && { supportActivity: { connect: { id: links.supportActivityId } } }),
       ...(links.roomId && { room: { connect: { id: links.roomId } } })
@@ -82,7 +83,7 @@ export default createHandler({
           eventType: newEvent.eventType || 'other',
           start: newEvent.start,
           end: newEvent.end,
-          projectId: parseInt(projectId),
+          projectId,
           projectTitle: project.title || 'Unknown Project',
           deliveryMode: newEvent.deliveryMode || 'in_person',
         },
