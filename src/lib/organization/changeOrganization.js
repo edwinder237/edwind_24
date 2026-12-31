@@ -6,9 +6,10 @@
  * @param {Object} db - Prisma client (or a stand-in with the same calls)
  * @param {Object} where - The organization by its id, and what it must still be
  * @param {(organization: { status: string|null, info: Object }) => Object} change - What to store
+ * @param {(tx: Object) => Promise<void>} [also] - What belongs to the change; when it fails, nothing is stored
  * @returns {Promise<boolean>} False when there is no such organization any more; nothing is stored then
  */
-export function changeOrganization(db, where, change) {
+export function changeOrganization(db, where, change, also) {
   const { id } = where;
   return db.$transaction(async (tx) => {
     const { count } = await tx.organizations.updateMany({ where, data: { id } });
@@ -17,6 +18,7 @@ export function changeOrganization(db, where, change) {
     const { status, info } = organization;
     const isObject = info && typeof info === 'object' && !Array.isArray(info);
     await tx.organizations.update({ where: { id }, data: change({ status, info: isObject ? info : {} }), select: { id: true } });
+    if (also) await also(tx);
     return true;
   });
 }

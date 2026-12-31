@@ -202,6 +202,7 @@ const OrganizationFormTab = ({ inputRef }) => {
               body: JSON.stringify({
                 organizationId: organization?.id,
                 organizationName: values.organizationName,
+                subOrganizationId: organization?.sub_organizations?.[0]?.id,
                 subOrganizationName: values.subOrganizationName,
                 description: values.description,
                 address: values.address,
@@ -408,6 +409,11 @@ const OrganizationFormTab = ({ inputRef }) => {
                       onChange={handleChange}
                       placeholder="Sub-Organization Name"
                     />
+                    {organization?.sub_organizations?.length > 1 && (
+                      <FormHelperText>
+                        {`This is "${organization.sub_organizations[0].title}". Your other sub-organizations keep their names.`}
+                      </FormHelperText>
+                    )}
                     {touched.subOrganizationName && errors.subOrganizationName && (
                       <FormHelperText error id="sub-org-name-helper">
                         {errors.subOrganizationName}
