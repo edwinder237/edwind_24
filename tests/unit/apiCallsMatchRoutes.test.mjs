@@ -34,7 +34,7 @@ function routeFile(url) {
   return null;
 }
 
-const source = ['projectApi.js', 'courseApi.js', 'courseContentApi.js', 'courseObjectivesApi.js'].map((file) => readFileSync(`${SRC}store/api/${file}`, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+const source = ['projectApi.js', 'courseApi.js', 'courseContentApi.js', 'courseObjectivesApi.js', 'trainingPlansApi.js'].map((file) => readFileSync(`${SRC}store/api/${file}`, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const calls = [...source.matchAll(/(\w+): builder\.(?:query|mutation)\(\{([\s\S]*?)(?=\n    \w+: builder\.|\n  \}\),?\n)/g)].map(([, name, body]) => ({
   name,
   custom: /queryFn/.test(body),
