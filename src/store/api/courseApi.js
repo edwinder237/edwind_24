@@ -17,7 +17,7 @@ const course = (id) => ({ type: 'Course', id: Number(id) });
 export const SHOWN_IN_PROJECTS = Object.freeze(['Project', 'GroupCurriculum', 'Curriculum']);
 
 /** A course's own details changed: its name, its state, or whether it is there at all */
-const courseChanged = (id) => [LIST, course(id), ...SHOWN_IN_PROJECTS];
+export const courseChanged = (id) => [LIST, course(id), ...SHOWN_IN_PROJECTS];
 
 /** Show the saved course at once, as the old store did, until the new list is there */
 const showSaved = (change) => async (arg, { dispatch, queryFulfilled }) => {
@@ -90,7 +90,7 @@ export const useCoursesOnOpen = () => {
 //
 // The screens call these as they called the old store's actions: the same answers, messages and errors.
 
-const errorMessage = (error, fallback = 'An error occurred') =>
+export const errorMessage = (error, fallback = 'An error occurred') =>
   error?.data?.message || error?.data?.error || error?.error || fallback;
 
 const change = (endpoint, arg) => (dispatch) => dispatch(courseApi.endpoints[endpoint].initiate(arg)).unwrap();

@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef, forwardRef } from "react";
 import Loader from "components/Loader";
 import {
-  getModules,
   getChecklistItems,
   createChecklistItem,
   updateChecklistItem,
   deleteChecklistItem,
 } from "store/reducers/courses";
 import { useGetCoursesQuery, updateCourse } from "store/api/courseApi";
+import { useCourseModulesOnOpen } from "store/api/courseContentApi";
 import { useDispatch, useSelector } from "store";
 
 
@@ -167,7 +167,6 @@ function renderAnalytics() {
 const CourseEditPage = ({ courseId }) => {
   const dispatch = useDispatch();
   const theme = useTheme();
-  const [loading, setLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedModuleId, setSelectedModuleId] = useState(false);
   const [JSON, setJSON] = useState();
@@ -183,7 +182,8 @@ const CourseEditPage = ({ courseId }) => {
   const lastRoleAssignmentTabVisit = useRef(0);
   const [itemToDelete, setItemToDelete] = useState(null);
   const textEditorRef = useRef(null);
-  const { modules, checklistItems, checklistLoading } = useSelector((state) => state.courses);
+  const { checklistItems, checklistLoading } = useSelector((state) => state.courses);
+  const { modules, loading } = useCourseModulesOnOpen(courseId);
   const { data: courses = NO_COURSES } = useGetCoursesQuery();
 
   const course = courses.find(
@@ -201,12 +201,6 @@ const CourseEditPage = ({ courseId }) => {
     return duration;
   }, [modules, course]);
   
-  useEffect(() => {
-    const modules = dispatch(getModules(courseId));
-    Promise.all([modules]).then(() => setLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseId]);
-
   // Move Editor component outside to prevent recreation on every render
   const Editor = React.memo(forwardRef(({ ...props }, ref) => {
     return <TextEditor {...props} ref={ref} />;
