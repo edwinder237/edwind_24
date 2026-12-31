@@ -306,7 +306,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
       if (!result.error) {
         return {
           success: true,
-          data: result.payload
+          data: result.payload.data
         };
       }
       return { success: false, error: result.error };
