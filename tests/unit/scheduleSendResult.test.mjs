@@ -28,8 +28,8 @@ test('the route tells the screen whether the PDF was asked for and whether it wa
   const route = readFileSync(`${root}src/pages/api/projects/trainer-schedule.js`, 'utf8');
   assert.match(route, /pdfRequested: Boolean\(includePdf\),\s*pdfAttached: Boolean\(pdfAttachment\)/);
   // the attachment is only set after the PDF was really made
-  assert.ok(route.indexOf('const pdfBuffer = await renderPdf(pdfHtml);') < route.indexOf('pdfAttachment = {'));
-  assert.match(route, /\} catch \(pdfError\) \{[^}]*\/\/ Continue without attachment if PDF generation fails\s*\}/);
+  assert.ok(route.indexOf('const pdfBuffer = await withinTime(renderTrainerSchedulePdf(') < route.indexOf('pdfAttachment = {'));
+  assert.match(route, /\} catch \(pdfError\) \{[^}]*\/\/ The email goes out without the PDF, and the answer says so \(pdfAttached: false\)\s*\}/);
 });
 
 test('the screen builds its message from the answer', () => {

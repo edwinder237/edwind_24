@@ -12,6 +12,15 @@ const nextConfig = {
   },
   // Keep Prisma external to prevent HMR connection issues
   serverExternalPackages: ['@prisma/client', 'prisma'],
+  // The trainer schedule's PDF reads its font from disk: ship the files with that route
+  outputFileTracingIncludes: {
+    '/api/projects/trainer-schedule': ['./src/lib/projects/fonts/**', './.next/server/chunks/schedule-pdf-worker.js']
+  },
+  // sharp (the schedule's WebP logo) brings its image library for every Linux; the host runs glibc,
+  // so the musl one is left out of that route
+  outputFileTracingExcludes: {
+    '/api/projects/trainer-schedule': ['**/node_modules/@img/sharp-linuxmusl-*/**', '**/node_modules/@img/sharp-libvips-linuxmusl-*/**']
+  },
   async headers() {
     return [
       {

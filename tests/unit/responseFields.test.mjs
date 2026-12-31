@@ -55,13 +55,20 @@ test('an organisation travelling inside another record is an id and a title', ()
 });
 
 test('the two project answers name the fields they send for the user and the organisation', () => {
-  for (const file of ['src/pages/api/projects/fetchProjects.js', 'src/pages/api/projects/updateProject.js']) {
+  for (const file of ['src/pages/api/projects/updateProject.js']) {
     const source = read(file);
     assert.match(source, /user: \{ select: PERSON_SUMMARY_FIELDS \},/, `${file}: the user by named fields`);
     assert.match(source, /organization: \{ select: ORGANIZATION_SUMMARY_FIELDS \}/, `${file}: the organisation by named fields`);
     assert.doesNotMatch(source, /\buser:\s*true\b/, `${file}: never the whole user row`);
     assert.doesNotMatch(source, /\borganization:\s*true\b/, `${file}: never the whole organisation row`);
   }
+});
+
+test('the projects list names fewer fields still: the user\'s id and name, the organisation\'s title', () => {
+  const source = read('src/pages/api/projects/fetchProjects.js');
+  assert.match(source, /user: \{ select: \{ id: true, name: true \} \},/);
+  assert.match(source, /organization: \{ select: \{ title: true \} \}/);
+  assert.doesNotMatch(source, /\b(user|organization|curriculum|instructor|training_recipient|project_settings):\s*true\b/);
 });
 
 // The line that opens the object a given line sits in, or -1.

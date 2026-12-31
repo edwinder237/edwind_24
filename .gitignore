@@ -36,3 +36,6 @@ yarn-error.log*
 
 # Local database backups (personal data): never committed
 backups/
+
+# Pictures of the key screens (tests/pictures)
+/tests/pictures/out/

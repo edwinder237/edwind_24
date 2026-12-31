@@ -862,6 +862,7 @@ async function main() {
   
   const curriculum1 = await prisma.curriculums.create({
     data: {
+      sub_organizationId: subOrganization.id,
       title: 'Web Development Foundation Track',
       description: 'A comprehensive curriculum covering the fundamentals of web development, from basic programming to UI/UX design principles.',
       curriculum_courses: {
@@ -875,6 +876,7 @@ async function main() {
 
   const curriculum2 = await prisma.curriculums.create({
     data: {
+      sub_organizationId: subOrganization.id,
       title: 'Executive Leadership & Technology Track',
       description: 'An advanced curriculum designed for executives and senior leaders focusing on leadership excellence, business strategy, and modern technology adoption.',
       curriculum_courses: {
@@ -890,6 +892,7 @@ async function main() {
   // Create a third curriculum for testing
   const curriculum3 = await prisma.curriculums.create({
     data: {
+      sub_organizationId: subOrganization.id,
       title: 'Full Stack Development Bootcamp',
       description: 'Complete full-stack development training covering programming, design, business strategy, and cloud technologies.',
       curriculum_courses: {

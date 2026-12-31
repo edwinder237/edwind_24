@@ -12,8 +12,9 @@ function futureDate(daysFromNow, hour = 9, minute = 0) {
 }
 
 // ── Existing IDs to link to ──────────────────────────────────
-const ORG_ID = 'a62716e3-dd9c-402c-a457-a6ba45f9fb83';
-const SUB_ORG_ID = 29;
+// Others: node prisma/seed-corporate.js <organization id> <sub-organization id>
+const ORG_ID = process.argv[2] || 'a62716e3-dd9c-402c-a457-a6ba45f9fb83';
+const SUB_ORG_ID = Number(process.argv[3]) || 29;
 
 async function main() {
   console.log('🏢 Starting corporate training seed...');

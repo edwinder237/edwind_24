@@ -169,6 +169,7 @@ export default createHandler({
         description: org.description,
         workosOrgId: org.workos_org_id,
         status: org.status,
+        isDeletionStarted: Boolean(org.info?.deletionStartedAt),
         type: org.type,
         logoUrl: org.logo_url,
         createdAt: org.createdAt,
