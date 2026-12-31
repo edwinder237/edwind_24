@@ -1,20 +1,23 @@
 /**
  * The training report: one record for every person at every course event.
  *
- * The records are filtered, sorted and counted in the database, and one page of them is read.
- * An event belongs to the organization of its project. What an event or a person is linked to is
+ * The records are filtered, counted and put in the order of their dates in the database. Several columns are made here
+ * and not stored: to group a report or to sort it by one of them, four short fields of every record are read, and each
+ * event and person once. That has a limit, MAX_COUNTED, and above it the answer says so in place of numbers. An event belongs to the organization of its project. What an event or a person is linked to is
  * shown only when it is the organization's own (src/lib/prisma/tenancy.js).
  */
 
-import { ValidationError } from '../errors/index.js';
+import { ConflictError, ValidationError } from '../errors/index.js';
 import { withForeignParticipantsReduced } from '../participants/toolAccessScope.js';
 import { ownContent, ownOrNull, toRecordId } from '../prisma/tenancy.js';
+import { COLUMNS, COLUMN_OF_GROUP, MAX_COUNTED, MAX_RECORDS, RECORDS_ON_SCREEN, compareValues } from './reportRules.js';
 
-/** Most records one request reads */
-export const MAX_RECORDS = 100;
+/** How many events or people are read at a time */
+export const READ_AT_A_TIME = 10000;
 
 /** The report's word for each attendance; anything else is "Not Started" */
 const STATUS_OF = Object.freeze({ present: 'Completed', late: 'Completed', absent: 'Not Completed', scheduled: 'Scheduled' });
+const COMPLETED = Object.keys(STATUS_OF).filter((attendance) => STATUS_OF[attendance] === 'Completed');
 const statusOf = (attendance) => (Object.hasOwn(STATUS_OF, attendance) ? STATUS_OF[attendance] : 'Not Started');
 
 /** A filter from the address, which axios writes as `name[]`: its values, none when it is not given */
@@ -36,6 +39,21 @@ function dateOf(query, name) {
   const date = new Date(query[name]);
   if (Number.isNaN(date.getTime())) throw new ValidationError(`Invalid ${name}`);
   return date;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The end of a filter. A day counts as a whole: the same day that the report prints, in UTC */
+function untilOf(query) {
+  const date = dateOf(query, 'endDate');
+  if (!date) return undefined;
+  return /^\d{4}-\d{2}-\d{2}$/.test(query.endDate) ? { lt: new Date(date.getTime() + DAY) } : { lte: date };
+}
+
+function oneOf(query, name, allowed) {
+  if (!query[name]) return undefined;
+  if (!allowed.includes(query[name])) throw new ValidationError(`Invalid ${name}`);
+  return query[name];
 }
 
 function wholeNumberOf(query, name, fallback) {
@@ -65,7 +83,7 @@ export function recordsWhere(query, subOrganizationIds) {
   const topics = valuesOf(query, 'topics');
   const participants = valuesOf(query, 'participants');
   const statuses = valuesOf(query, 'status');
-  const [from, until] = [dateOf(query, 'startDate'), dateOf(query, 'endDate')];
+  const [from, until] = [dateOf(query, 'startDate'), untilOf(query)];
   // A company is a training recipient by another name: a person has to match both filters
   const clients = ['companies', 'trainingRecipients'].map((name) => valuesOf(query, name)).filter((names) => names.length > 0);
 
@@ -76,10 +94,13 @@ export function recordsWhere(query, subOrganizationIds) {
       courseId: courses.length > 0 ? { in: courses } : { not: null },
       project: own,
       ...(projects.length > 0 && { projectId: { in: projects } }),
-      ...(instructors.length > 0 && { event_instructors: { some: { instructorId: { in: instructors } } } }),
-      ...(topics.length > 0 && { course: { ...own, course_topics: { some: { topic: { ...own, title: { in: topics } } } } } }),
+      // An own event can be linked to a course or an instructor of another organization: that is no way to find it
+      ...(instructors.length > 0 && { event_instructors: { some: { instructorId: { in: instructors }, instructor: own } } }),
+      ...((courses.length > 0 || topics.length > 0) && {
+        course: { ...own, ...(topics.length > 0 && { course_topics: { some: { topic: { ...own, title: { in: topics } } } } }) }
+      }),
       ...(from && { start: { gte: from } }),
-      ...(until && { end: { lte: until } })
+      ...(until && { end: until })
     },
     AND: [
       ...(participants.length > 0 ? [{ enrollee: { participantId: { in: participants } } }] : []),
@@ -91,54 +112,43 @@ export function recordsWhere(query, subOrganizationIds) {
   };
 }
 
-const recordFields = (own) => ({
+const ATTENDEE = { id: true, eventsId: true, enrolleeId: true, attendance_status: true, createdAt: true, lastUpdated: true };
+/** Of every record, when all are needed */
+const SHORT = { id: true, eventsId: true, enrolleeId: true, attendance_status: true };
+
+// The `short` fields are those that a group or a sorted column can show
+const personFields = ({ isShort }) => ({
   id: true,
-  attendance_status: true,
-  createdAt: true,
-  lastUpdated: true,
-  enrollee: {
+  firstName: true,
+  lastName: true,
+  externalId: true,
+  tag: true,
+  sub_organization: true,
+  role: { select: { title: true, sub_organizationId: true } },
+  training_recipient: { select: { name: true, sub_organizationId: true } },
+  ...(!isShort && { derpartement: true })
+});
+
+const eventFields = (own, { isShort }) => ({
+  id: true,
+  title: true,
+  start: true,
+  end: true,
+  courseId: true,
+  projectId: true,
+  project: { select: { title: true } },
+  course: {
     select: {
-      id: true,
-      participant: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          email: true,
-          derpartement: true,
-          externalId: true,
-          tag: true,
-          sub_organization: true,
-          role: { select: { title: true, sub_organizationId: true } },
-          training_recipient: { select: { name: true, sub_organizationId: true } }
-        }
-      }
+      title: true,
+      version: true,
+      sub_organizationId: true,
+      ...(!isShort && { course_topics: { where: { topic: own }, select: { topic: { select: { title: true } } } } })
     }
   },
-  event: {
-    select: {
-      id: true,
-      title: true,
-      description: true,
-      start: true,
-      end: true,
-      courseId: true,
-      projectId: true,
-      project: { select: { title: true } },
-      course: {
-        select: {
-          title: true,
-          version: true,
-          sub_organizationId: true,
-          course_topics: { where: { topic: own }, select: { topic: { select: { title: true } } } }
-        }
-      },
-      event_instructors: {
-        where: { instructor: own },
-        orderBy: { id: 'asc' },
-        select: { instructorId: true, instructor: { select: { firstName: true, lastName: true, expertise: true } } }
-      }
-    }
+  event_instructors: {
+    where: { instructor: own },
+    orderBy: { id: 'asc' },
+    select: { instructorId: true, instructor: { select: { firstName: true, lastName: true, ...(!isShort && { expertise: true }) } } }
   }
 });
 
@@ -153,103 +163,383 @@ function assessmentOf(score) {
     scoreMaximum: score.scoreMaximum,
     passed: score.passed,
     attemptNumber: score.attemptNumber,
-    assessmentDate: dayOf(score.assessmentDate),
-    feedback: score.feedback
+    assessmentDate: dayOf(score.assessmentDate)
   };
 }
 
-function toRecord({ event, enrollee: { participant }, ...attendee }, score, subOrganizationIds) {
+/** What a record says of its event */
+function ofEvent(event, subOrganizationIds) {
   const course = ownOrNull(event.course, subOrganizationIds);
   const [lead] = event.event_instructors;
-  const client = participant.training_recipient?.name || 'Unknown';
-  const status = statusOf(attendee.attendance_status);
-  const isCompleted = status === 'Completed';
-  const assessment = score ? assessmentOf(score) : null;
   return {
-    id: `${event.id}-${attendee.id}`,
-    participantId: participant.id,
-    participantName: `${participant.firstName} ${participant.lastName}`,
-    participantEmail: participant.email,
-    participantDepartment: participant.derpartement ?? null,
-    participantCompany: client,
-    participantRole: participant.role?.title || 'No Role',
-    participantTrainingRecipient: client,
     courseId: course ? event.courseId : null,
     courseName: course?.title || event.title,
     courseVersion: course?.version || null,
-    participantExternalId: participant.externalId || null,
-    participantTag: participant.tag || null,
-    courseTopics: course?.course_topics.map(({ topic }) => topic.title) ?? [],
+    courseTopics: course?.course_topics?.map(({ topic }) => topic.title) ?? [],
     instructorId: lead?.instructorId ?? null,
     instructorName: lead ? `${lead.instructor.firstName} ${lead.instructor.lastName}` : 'No Instructor',
     instructorSpecialization: lead?.instructor.expertise ?? [],
     eventId: event.id,
     projectId: event.projectId,
     projectName: event.project?.title || `Project ${event.projectId}`,
-    completionDate: isCompleted ? dayOf(event.end) : null,
-    startedDate: dayOf(event.start),
-    duration: isCompleted ? Math.round((event.end - event.start) / 60000) : null, // minutes
+    startedDate: dayOf(event.start)
+  };
+}
+
+/** What a record says of its person */
+function ofPerson({ participant }) {
+  const client = participant.training_recipient?.name || 'Unknown';
+  return {
+    participantId: participant.id,
+    participantName: `${participant.firstName} ${participant.lastName}`,
+    participantDepartment: participant.derpartement ?? null,
+    participantCompany: client,
+    participantRole: participant.role?.title || 'No Role',
+    participantTrainingRecipient: client,
+    participantExternalId: participant.externalId || null,
+    participantTag: participant.tag || null
+  };
+}
+
+/** What a record says of how the event went for the person */
+function ofAttendance(attendance, event) {
+  const status = statusOf(attendance);
+  const isCompleted = status === 'Completed';
+  return {
     status,
-    attendanceStatus: attendee.attendance_status,
-    score: assessment?.score || null,
-    passed: assessment ? assessment.passed : isCompleted,
+    completionDate: isCompleted ? dayOf(event.end) : null,
+    duration: isCompleted ? Math.round((event.end - event.start) / 60000) : null // minutes
+  };
+}
+
+/** What a record says of the score */
+function ofScore(score) {
+  const assessment = score ? assessmentOf(score) : null;
+  return {
+    score: assessment?.score ?? null,
     assessmentAttempts: assessment?.attemptNumber || null,
     assessmentDate: assessment?.assessmentDate || null,
-    certificateIssued: false,
-    certificateUrl: null,
-    notes: event.description || null,
-    createdAt: attendee.createdAt,
-    updatedAt: attendee.lastUpdated,
     assessment
   };
 }
 
+function toRecord(attendee, event, enrollee, score, subOrganizationIds) {
+  const attendance = ofAttendance(attendee.attendance_status, event);
+  return {
+    id: `${event.id}-${attendee.id}`,
+    ...ofPerson(enrollee),
+    ...ofEvent(event, subOrganizationIds),
+    ...attendance,
+    ...ofScore(score),
+    attendanceStatus: attendee.attendance_status,
+    passed: score ? score.passed : attendance.status === 'Completed',
+    certificateIssued: false,
+    certificateUrl: null,
+    createdAt: attendee.createdAt,
+    updatedAt: attendee.lastUpdated
+  };
+}
+
 /** Per enrolment: its current score for one assessment of the organization */
-async function currentScores(db, attendees, assessmentId, subOrganizationIds) {
-  if (assessmentId === undefined || attendees.length === 0) return new Map();
-  const scores = await db.participant_assessment_scores.findMany({
+function currentScores(db, enrolleeIds, { assessmentId, subOrganizationIds }) {
+  return db.participant_assessment_scores.findMany({
     where: {
-      participantId: { in: attendees.map(({ enrollee }) => enrollee.id) },
+      participantId: { in: enrolleeIds },
       courseAssessmentId: assessmentId,
       courseAssessment: { course: ownContent(subOrganizationIds) },
       isCurrent: true
     },
     include: { courseAssessment: { select: { title: true } } },
-    orderBy: { assessmentDate: 'asc' } // when there are several, the newest stays
+    orderBy: [{ assessmentDate: 'asc' }, { id: 'asc' }] // when somebody has several, the newest is shown
   });
-  return new Map(scores.map((score) => [score.participantId, score]));
+}
+
+/** Reads the rows of these ids, some thousands at a time */
+async function readById(ids, read) {
+  const unique = [...new Set(ids)];
+  const parts = Array.from({ length: Math.ceil(unique.length / READ_AT_A_TIME) }, (_, i) => unique.slice(i * READ_AT_A_TIME, (i + 1) * READ_AT_A_TIME));
+  return (await Promise.all(parts.map(read))).flat();
+}
+
+const readEvents = async (db, ids, { subOrganizationIds }, how = { isShort: true }) =>
+  new Map((await readById(ids, (part) => db.events.findMany({ where: { id: { in: part } }, select: eventFields(ownContent(subOrganizationIds), how) }))).map((event) => [event.id, event]));
+
+/**
+ * Enrolments with their person. Somebody can be enrolled in many projects, and is read once: with the first of them, not
+ * on their own, because the shared client leaves out deleted people then, and their records count.
+ */
+async function readEnrollees(db, ids, { subOrganizationIds }, how = { isShort: true }) {
+  const enrollees = await readById(ids, (part) => db.project_participants.findMany({ where: { id: { in: part } }, select: { id: true, participantId: true } }));
+  const firsts = new Map(enrollees.map(({ id, participantId }) => [participantId, id]));
+  const people = new Map((await readById([...firsts.values()], (part) => db.project_participants.findMany({ where: { id: { in: part } }, select: { participantId: true, participant: { select: personFields(how) } } })))
+    .map(({ participantId, participant }) => [participantId, participant]));
+  const found = enrollees.filter(({ participantId }) => people.has(participantId)).map(({ id, participantId }) => ({ id, participant: people.get(participantId) }));
+  return new Map(withForeignParticipantsReduced(found, subOrganizationIds).map((enrollee) => [enrollee.id, enrollee]));
+}
+
+const readScores = async (db, ids, report) =>
+  new Map(report.assessmentId === undefined ? [] : (await readById(ids, (part) => currentScores(db, part, report))).map((score) => [score.participantId, score]));
+
+/** The records of a page of attendees, in full */
+async function recordsOf(db, attendees, report) {
+  const [eventIds, enrolleeIds] = [attendees.map(({ eventsId }) => eventsId), attendees.map(({ enrolleeId }) => enrolleeId)];
+  const [events, enrollees, scores] = await Promise.all([
+    readEvents(db, eventIds, report, { isShort: false }), readEnrollees(db, enrolleeIds, report, { isShort: false }), readScores(db, enrolleeIds, report)
+  ]);
+  return attendees.flatMap((attendee) => {
+    const [event, enrollee] = [events.get(attendee.eventsId), enrollees.get(attendee.enrolleeId)];
+    if (!event || !enrollee) return []; // deleted between the two questions
+    return [toRecord(attendee, event, enrollee, scores.get(enrollee.id), report.subOrganizationIds)];
+  });
+}
+
+/** What was asked, as every reader below needs it */
+const reportOf = (query, subOrganizationIds) => ({
+  subOrganizationIds,
+  where: recordsWhere(query, subOrganizationIds),
+  assessmentId: idsOf(query, 'assessments')[0] // several can be chosen; a record shows the first
+});
+
+// Many events start at the same time: the ids keep every record on one page
+const NEWEST_FIRST = [{ event: { start: 'desc' } }, { eventsId: 'desc' }, { id: 'asc' }];
+
+/** Where a column gets its value from: what has to be read for it, by which id of an attendee, and what makes it */
+const FROM_PERSON = [readEnrollees, 'enrolleeId', (enrollee) => ofPerson(enrollee)];
+const FROM_EVENT = [readEvents, 'eventsId', (event, { subOrganizationIds }) => ofEvent(event, subOrganizationIds)];
+const FROM_SCORE = [readScores, 'enrolleeId', (score) => ofScore(score)];
+const SOURCE_OF = Object.freeze({
+  participantName: FROM_PERSON, participantCompany: FROM_PERSON, participantRole: FROM_PERSON, participantTrainingRecipient: FROM_PERSON,
+  participantTag: FROM_PERSON, participantExternalId: FROM_PERSON,
+  projectName: FROM_EVENT, courseName: FROM_EVENT, courseVersion: FROM_EVENT, instructorName: FROM_EVENT,
+  score: FROM_SCORE, assessmentAttempts: FROM_SCORE, assessmentDate: FROM_SCORE
+});
+
+/** For each attendee its value of one column */
+async function valuesOfColumn(db, report, attendees, column) {
+  if (column === 'status') return attendees.map(({ attendance_status: attendance }) => statusOf(attendance));
+  if (column === 'duration') {
+    const events = await readEvents(db, attendees.map(({ eventsId }) => eventsId), report);
+    return attendees.map(({ eventsId, attendance_status: attendance }) => (events.has(eventsId) ? ofAttendance(attendance, events.get(eventsId)).duration : null));
+  }
+  const [read, idName, make] = SOURCE_OF[column];
+  const found = await read(db, attendees.map((attendee) => attendee[idName]), report);
+  const values = new Map([...found].map(([id, row]) => [id, make(row, report)[column]]));
+  return attendees.map((attendee) => values.get(attendee[idName]) ?? null);
+}
+
+/** One page of the attendees by a column that is made here: all are put in its order. Those with the same value stay the newest first */
+async function sortedPage(db, report, { sortBy, sortOrder, skip, limit }) {
+  const total = await db.event_attendees.count({ where: report.where });
+  if (total > MAX_COUNTED) return { total, attendees: [], tooMany: true };
+  if (skip >= total) return { total, attendees: [] };
+  const all = await db.event_attendees.findMany({ where: report.where, select: SHORT, orderBy: NEWEST_FIRST });
+  const values = await valuesOfColumn(db, report, all, sortBy);
+  const byValue = new Map();
+  all.forEach(({ id }, i) => { if (byValue.has(values[i])) byValue.get(values[i]).push(id); else byValue.set(values[i], [id]); });
+  const ids = [...byValue.keys()].sort((a, b) => compareValues(a, b, sortOrder)).flatMap((value) => byValue.get(value)).slice(skip, skip + limit);
+  const found = await db.event_attendees.findMany({ where: { id: { in: ids } }, select: ATTENDEE });
+  const byId = new Map(found.map((attendee) => [attendee.id, attendee]));
+  return { total: all.length, attendees: ids.map((id) => byId.get(id)).filter(Boolean) };
+}
+
+/** One page of the attendees by the date they completed the event. The others have none: they come last, the newest first */
+async function pageByCompletion(db, { where }, { sortOrder, skip, limit }) {
+  const [done, open] = [{ AND: [where, { attendance_status: { in: COMPLETED } }] }, { AND: [where, { attendance_status: { notIn: COMPLETED } }] }];
+  const [completed, others] = await Promise.all([done, open].map((part) => db.event_attendees.count({ where: part })));
+  const pageOf = (part, orderBy, from, take) => (take > 0 ? db.event_attendees.findMany({ where: part, select: ATTENDEE, orderBy, skip: from, take }) : []);
+  const ofDone = Math.min(limit, Math.max(0, completed - skip));
+  const from = Math.max(0, skip - completed);
+  const pages = await Promise.all([
+    pageOf(done, [{ event: { end: sortOrder } }, ...NEWEST_FIRST], skip, ofDone),
+    pageOf(open, NEWEST_FIRST, from, Math.min(limit - ofDone, Math.max(0, others - from)))
+  ]);
+  return { total: completed + others, attendees: pages.flat() };
+}
+
+/** One page of the attendees, the newest events first */
+async function newestPage(db, { where }, { skip, limit }) {
+  const total = await db.event_attendees.count({ where });
+  if (skip >= total) return { total, attendees: [] };
+  const attendees = await db.event_attendees.findMany({
+    where,
+    select: ATTENDEE,
+    orderBy: NEWEST_FIRST,
+    skip,
+    take: limit
+  });
+  return { total, attendees };
 }
 
 /**
- * One page of a report, the newest events first, and how many records there are in all.
+ * One page of a report and how many records there are in all. The newest events come first, unless `sortBy` names a column.
+ * By its date a report of any size is sorted. By another column it is up to MAX_COUNTED records: above that the
+ * answer has no records and says `tooMany`.
  * @param {Object} db - Prisma client
- * @param {Object} query - The filters, `page` and `limit`, as they come in the address
+ * @param {Object} query - The filters, `page`, `limit`, `sortBy` and `sortOrder`, as they come in the address
  * @param {number[]} subOrganizationIds - The caller's own
  */
 export async function readTrainingRecords(db, query, subOrganizationIds) {
-  const where = recordsWhere(query, subOrganizationIds);
-  // Several assessments can be chosen; a record shows the first
-  const [assessmentId] = idsOf(query, 'assessments');
+  const report = reportOf(query, subOrganizationIds);
   const page = wholeNumberOf(query, 'page', 1);
-  const limit = Math.min(wholeNumberOf(query, 'limit', MAX_RECORDS), MAX_RECORDS);
-
-  const total = await db.event_attendees.count({ where });
+  const limit = Math.min(wholeNumberOf(query, 'limit', RECORDS_ON_SCREEN), MAX_RECORDS);
+  const sortBy = oneOf(query, 'sortBy', COLUMNS.map(({ key }) => key));
+  const sortOrder = oneOf(query, 'sortOrder', ['asc', 'desc']) ?? 'desc';
   const skip = (page - 1) * limit;
-  const attendees = skip < total
-    ? await db.event_attendees.findMany({
-      where,
-      select: recordFields(ownContent(subOrganizationIds)),
-      // Many events start at the same time: the ids keep every record on one page
-      orderBy: [{ event: { start: 'desc' } }, { eventsId: 'desc' }, { id: 'asc' }],
-      skip,
-      take: limit
-    })
-    : [];
-  const enrollees = withForeignParticipantsReduced(attendees.map(({ enrollee }) => enrollee), subOrganizationIds);
-  const scores = await currentScores(db, attendees, assessmentId, subOrganizationIds);
 
+  const readPage = !sortBy ? newestPage : sortBy === 'completionDate' ? pageByCompletion : sortedPage;
+  const { total, attendees, tooMany } = await readPage(db, report, { sortBy, sortOrder, skip, limit });
   return {
-    data: attendees.map((attendee, i) => toRecord({ ...attendee, enrollee: enrollees[i] }, scores.get(attendee.enrollee.id), subOrganizationIds)),
-    pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+    data: await recordsOf(db, attendees, report),
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    ...(tooMany && { tooMany })
   };
+}
+
+/** What a group counts: the column, what tells two of them apart, and the word for several */
+const COUNTED = Object.freeze([
+  ['participantName', (record) => record.participantId, 'Participants'],
+  ['participantCompany', (record) => record.participantCompany, 'Companies'],
+  ['participantRole', (record) => record.participantRole, 'Roles'],
+  ['participantTrainingRecipient', (record) => record.participantTrainingRecipient, 'Recipients'],
+  ['projectName', (record) => record.projectId, 'Projects'],
+  ['courseName', (record) => record.courseId ?? record.courseName, 'Courses'],
+  ['instructorName', (record) => record.instructorId ?? record.instructorName, 'Instructors'],
+  ['status', (record) => record.status, 'Statuses']
+]);
+
+const COUNTED_OF_EVENT = new Set(['projectName', 'courseName', 'instructorName']);
+
+/** Counts records by their event and status, and by their person: what the totals need of them, whoever counted */
+function newCounts() {
+  const [events, people] = [new Map(), new Map()];
+  return {
+    events,
+    people,
+    addEvent(eventsId, attendance, count) {
+      const status = statusOf(attendance);
+      if (!events.has(eventsId)) events.set(eventsId, {});
+      events.get(eventsId)[status] = (events.get(eventsId)[status] ?? 0) + count;
+    },
+    addPerson(enrolleeId, count) { people.set(enrolleeId, (people.get(enrolleeId) ?? 0) + count); }
+  };
+}
+
+/** The numbers of some records, from their counts and what was read of the events and people */
+function tallyOf(counts, facts) {
+  const names = COUNTED.map(() => new Map());
+  const note = (of, isWanted) => COUNTED.forEach(([column, keyOf], i) => { if (isWanted(column)) names[i].set(keyOf(of), of[column]); });
+  let [records, duration, scores, scored] = [0, 0, 0, 0];
+  for (const [id, byStatus] of counts.events) {
+    const { minutes, record } = facts.events.get(id);
+    note(record, (column) => COUNTED_OF_EVENT.has(column));
+    for (const [status, count] of Object.entries(byStatus)) {
+      records += count;
+      if (status === 'Completed') duration += count * minutes;
+      note({ status }, (column) => column === 'status');
+    }
+  }
+  for (const [id, count] of counts.people) {
+    const { score, record } = facts.people.get(id);
+    note(record, (column) => column !== 'status' && !COUNTED_OF_EVENT.has(column));
+    if (score !== null) { scores += count * score; scored += count; }
+  }
+  return { records, duration, score: scored > 0 ? Math.round(scores / scored) : null, names };
+}
+
+/** What the tallies need of every event and person. Null when one of them was deleted since the count */
+async function factsFor(db, counts, report) {
+  const [eventIds, enrolleeIds] = [[...counts.events.keys()], [...counts.people.keys()]];
+  const [events, enrollees, scores] = await Promise.all([readEvents(db, eventIds, report), readEnrollees(db, enrolleeIds, report), readScores(db, enrolleeIds, report)]);
+  if (events.size < eventIds.length || enrollees.size < enrolleeIds.length) return null;
+  return {
+    events: new Map([...events].map(([id, event]) => [id, { minutes: ofAttendance('present', event).duration, record: ofEvent(event, report.subOrganizationIds) }])),
+    people: new Map([...enrollees].map(([id, enrollee]) => [id, { score: ofScore(scores.get(id)).score, record: ofPerson(enrollee) }]))
+  };
+}
+
+/** The row of one group: the only one there is by its name, several as a number */
+function groupRow(name, column, tally) {
+  const { records, duration, score, names } = tally;
+  const shown = COUNTED.map(([key, , several], i) => [key, names[i].size === 1 ? [...names[i].values()][0] : `${names[i].size} ${several}`]);
+  return {
+    id: `group-${name}`,
+    isGroupRow: true,
+    recordCount: records,
+    completionDate: `${records} ${records === 1 ? 'Record' : 'Records'}`,
+    duration,
+    score,
+    ...Object.fromEntries(shown),
+    [column]: name
+  };
+}
+
+/** The counts of all records, made by the database, both at the same moment */
+async function countAll(db, { where }) {
+  const all = newCounts();
+  const [byEvent, byPerson] = await db.$transaction([
+    db.event_attendees.groupBy({ by: ['eventsId', 'attendance_status'], where, _count: { _all: true } }),
+    db.event_attendees.groupBy({ by: ['enrolleeId'], where, _count: { _all: true } })
+  ], { isolationLevel: 'RepeatableRead' });
+  for (const { eventsId, attendance_status: attendance, _count } of byEvent) all.addEvent(eventsId, attendance, _count._all);
+  for (const { enrolleeId, _count } of byPerson) all.addPerson(enrolleeId, _count._all);
+  return all;
+}
+
+function countEach(attendees) {
+  const counts = newCounts();
+  for (const { eventsId, enrolleeId, attendance_status: attendance } of attendees) {
+    counts.addEvent(eventsId, attendance, 1);
+    counts.addPerson(enrolleeId, 1);
+  }
+  return counts;
+}
+
+/** The attendees of each group, by its name */
+function groupsOf(attendees, column, facts) {
+  const nameOf = column === 'status' ? ({ attendance_status: attendance }) => statusOf(attendance)
+    : COUNTED_OF_EVENT.has(column) ? ({ eventsId }) => facts.events.get(eventsId).record[column]
+      : ({ enrolleeId }) => facts.people.get(enrolleeId).record[column];
+  const groups = new Map();
+  for (const attendee of attendees) {
+    const name = nameOf(attendee);
+    if (groups.has(name)) groups.get(name).push(attendee); else groups.set(name, [attendee]);
+  }
+  return groups;
+}
+
+/**
+ * The totals of a report and, with `groupBy`, its groups. Made from every record that matches the filters. Above
+ * MAX_COUNTED records there are none: the answer says `tooMany`, and how many records there are.
+ * @param {Object} db - Prisma client
+ * @param {Object} query - The filters and `groupBy`, as they come in the address
+ * @param {number[]} subOrganizationIds - The caller's own
+ */
+export async function readTrainingSummary(db, query, subOrganizationIds) {
+  const report = reportOf(query, subOrganizationIds);
+  const column = COLUMN_OF_GROUP[oneOf(query, 'groupBy', Object.keys(COLUMN_OF_GROUP))];
+  const total = await db.event_attendees.count({ where: report.where });
+  if (total > MAX_COUNTED) return { tooMany: true, totals: { totalRecords: total }, groups: [] };
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    // How many people a group has can't be counted by the database, which doesn't know the groups: for that all are read
+    const attendees = column ? await db.event_attendees.findMany({ where: report.where, select: SHORT }) : null;
+    const all = attendees ? countEach(attendees) : await countAll(db, report);
+    const facts = await factsFor(db, all, report);
+    if (!facts) continue; // something was deleted on the way: once more
+    const { records, duration, score, names } = tallyOf(all, facts);
+    const groups = attendees ? [...groupsOf(attendees, column, facts)] : [];
+    const countOf = (key) => names[COUNTED.findIndex(([name]) => name === key)].size;
+    return {
+      totals: {
+        totalRecords: records,
+        totalDuration: duration,
+        averageScore: score,
+        uniqueParticipants: countOf('participantName'),
+        uniqueCompanies: countOf('participantCompany'),
+        uniqueCourses: countOf('courseName')
+      },
+      groups: groups.map(([name, own]) => groupRow(name, column, tallyOf(countEach(own), facts))).sort((a, b) => compareValues(a[column], b[column], 'asc'))
+    };
+  }
+  throw new ConflictError('Records were changed while the report was read. Please try again.');
 }

@@ -99,14 +99,14 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {data?.participants?.map((participant, index) => (
-                    <TableRow key={index}>
+                  {data?.participants?.map((participant) => (
+                    <TableRow key={participant.id}>
                       <TableCell>{participant.name}</TableCell>
                       <TableCell>{participant.company}</TableCell>
                       <TableCell>{participant.role}</TableCell>
                       <TableCell>{participant.trainingRecipient}</TableCell>
                       <TableCell>{participant.department}</TableCell>
-                      <TableCell>{participant.score || 'N/A'}</TableCell>
+                      <TableCell>{participant.score ?? 'N/A'}</TableCell>
                       <TableCell>
                         <Chip 
                           label={participant.status} 

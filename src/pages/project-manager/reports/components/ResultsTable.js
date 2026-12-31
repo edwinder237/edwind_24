@@ -63,7 +63,7 @@ const ResultsTable = ({
           </TableRow>
         </TableHead>
         <TableBody>
-          {groupedResults.map((result, index) => (
+          {groupedResults.map((result) => (
             <TableRow 
               key={result.id} 
               sx={{ 
@@ -92,7 +92,7 @@ const ResultsTable = ({
             </TableRow>
           ))}
         </TableBody>
-        <TableFooter>
+        {summaryStats && <TableFooter>
           <TableRow sx={{ 
             backgroundColor: 'primary.50',
             '& .MuiTableCell-root': {
@@ -109,7 +109,7 @@ const ResultsTable = ({
               </TableCell>
             ))}
           </TableRow>
-        </TableFooter>
+        </TableFooter>}
       </Table>
     </TableContainer>
   );
@@ -135,13 +135,13 @@ const ResultsTableCell = ({ value, column, result, groupBy }) => {
   
   // Special handling for score column
   if (column.key === 'score') {
-    const scoreValue = value ? `${value}%` : 'N/A';
+    const hasScore = value !== null && value !== undefined;
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <Typography variant="body2" fontWeight="bold">
-          {scoreValue}
+          {hasScore ? `${value}%` : 'N/A'}
         </Typography>
-        {value && (
+        {hasScore && (
           <Box
             sx={{
               width: 8,
@@ -179,6 +179,7 @@ const ResultsTableCell = ({ value, column, result, groupBy }) => {
     (groupBy === 'participants' && column.key === 'participantName') ||
     (groupBy === 'companies' && column.key === 'participantCompany') ||
     (groupBy === 'instructors' && column.key === 'instructorName') ||
+    (groupBy === 'projects' && column.key === 'projectName') ||
     (groupBy === 'courses' && column.key === 'courseName') ||
     (groupBy === 'roles' && column.key === 'participantRole') ||
     (groupBy === 'trainingRecipients' && column.key === 'participantTrainingRecipient') ||
@@ -239,7 +240,7 @@ const FooterCell = ({ column, summaryStats }) => {
       return (
         <Stack direction="row" alignItems="center" spacing={1}>
           <Typography variant="body2" fontWeight="bold" color="primary.main">
-            {Math.round(summaryStats.totalDuration / 60)}h {summaryStats.totalDuration % 60}m
+            {Math.floor(summaryStats.totalDuration / 60)}h {summaryStats.totalDuration % 60}m
           </Typography>
         </Stack>
       );
@@ -247,7 +248,7 @@ const FooterCell = ({ column, summaryStats }) => {
       return (
         <Stack direction="row" alignItems="center" spacing={1}>
           <Typography variant="body2" fontWeight="bold" color="primary.main">
-            {summaryStats.averageScore > 0 ? `${summaryStats.averageScore}%` : 'N/A'}
+            {summaryStats.averageScore === null ? 'N/A' : `${summaryStats.averageScore}%`}
           </Typography>
           <Typography variant="caption" color="text.secondary">
             Avg

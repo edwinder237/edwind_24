@@ -349,7 +349,8 @@ const REQUESTS = {
   'GET training-recipients/fetchTrainingRecipients': {},
   'PUT training-recipients/update': { id: 1101, name: 'X' },
   'GET training-records/filter-options': [{ projectId: '1301' }, { unused: ['projectId'] }],
-  'GET training-records/index': [{ projectId: '1301', projects: '1301', participants: 'own-person', courses: '1701', instructors: '1501', assessments: '1761', trainingRecipients: 'Own recipient', companies: 'Own recipient', topics: 'Own topic', status: 'Scheduled' }, { unused: ['projectId', 'projects', 'participants', 'courses', 'instructors', 'assessments'], names: ['trainingRecipients', 'companies', 'topics', 'status'] }]
+  'GET training-records/index': [{ projectId: '1301', projects: '1301', participants: 'own-person', courses: '1701', instructors: '1501', assessments: '1761', trainingRecipients: 'Own recipient', companies: 'Own recipient', topics: 'Own topic', status: 'Scheduled' }, { unused: ['projectId', 'projects', 'participants', 'courses', 'instructors', 'assessments'], names: ['trainingRecipients', 'companies', 'topics', 'status'] }],
+  'GET training-records/summary': [{ projectId: '1301', projects: '1301', participants: 'own-person', courses: '1701', instructors: '1501', assessments: '1761', trainingRecipients: 'Own recipient', companies: 'Own recipient', topics: 'Own topic', status: 'Scheduled', groupBy: 'courses' }, { unused: ['projectId', 'projects', 'participants', 'courses', 'instructors', 'assessments'], names: ['trainingRecipients', 'companies', 'topics', 'status'] }]
 };
 
 /** Routes that are not asked here, by the reason why */
@@ -651,7 +652,8 @@ const STAYS = {
   // One person of the client itself, one of another client in a project of this one
   'GET training-recipients/fetch-participants': [[...PERSON, 'Own unused recipient'], (rows) => Object.assign(ownRows('participants', rows)[0], { trainingRecipientId: 1102 }) && rows],
   'GET training-records/filter-options': [[...PERSON, 'Own topic']],
-  'GET training-records/index': [[...PERSON, 'Own course', 'Own topic', 'Own instructor', 'Own project']]
+  'GET training-records/index': [[...PERSON, 'Own course', 'Own topic', 'Own instructor', 'Own project']],
+  'GET training-records/summary': [['Own recipient', 'Own course', 'Own instructor', 'Own project']]
 };
 for (const [name, [words, prepare]] of Object.entries(STAYS)) {
   test(`${name}: what is the organization's own stays in the answer`, async () => {
