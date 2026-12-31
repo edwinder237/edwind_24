@@ -184,7 +184,7 @@ async function runImport() {
 
 for (const [name, route, body] of [['import-agenda', importAgenda, { projectId: 10, trainingPlanId: 201 }], ['import-curriculum-schedule', importCurriculum, { projectId: 10 }]]) {
   test(`${name}: refuses hours in which nothing can be planned, and writes nothing`, async () => {
-    for (const [settings, message] of REFUSED) {
+    for (const [settings, message] of [...REFUSED, [{ startDate: null }, "Set the project's start date first"]]) {
       reset({ settings });
       const before = structuredClone(store.tables);
       const res = await callRoute(route, 'POST', { body, orgContext: CONTEXT });
@@ -278,6 +278,7 @@ test('the settings: other hours are saved, and other settings whatever the hours
 
   reset({ settings: { endOfDayTime: '05:00' } });
   store.tables.events.push({ id: 1, projectId: 10, title: 'Session', start: at(4, '09:00'), end: at(4, '10:00'), timezone: 'UTC' });
+  assert.equal((await save({ startDate: null })).statusCode, 200);
   const res = await save({ timezone: 'America/Toronto', startDate: '2027-01-11' });
   assert.deepEqual([res.statusCode, res.body.affectedEvents], [200, 1]);
   assert.deepEqual([store.tables.project_settings[0].timezone, store.tables.project_settings[0].endOfDayTime], ['America/Toronto', '05:00']);

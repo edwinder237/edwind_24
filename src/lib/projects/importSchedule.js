@@ -63,6 +63,15 @@ export function requireWorkingHours(settings) {
   return hours;
 }
 
+/**
+ * The same for an import, which plans from the project's start date on.
+ * @throws {ValidationError} When there is no start date either
+ */
+export function requireImportHours(settings) {
+  if (!settings.startDate) throw new ValidationError("Set the project's start date first");
+  return requireWorkingHours(settings);
+}
+
 const minuteOfDay = (date) => date.getHours() * 60 + date.getMinutes();
 
 function atMinute(date, minute) {

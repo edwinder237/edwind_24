@@ -4,7 +4,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { v4 as uuidv4 } from 'uuid';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-import { createPlaces, readWorkingHours, requireWorkingHours, toWorkingDay } from '../../../lib/projects/importSchedule.js';
+import { createPlaces, readWorkingHours, requireImportHours, toWorkingDay } from '../../../lib/projects/importSchedule.js';
 
 // In-memory job tracking (in production, use Redis or database)
 const jobStore = new Map();
@@ -63,9 +63,9 @@ export default createHandler({
       });
     }
 
-    // Hours in which nothing can be planned: say so before anything is written. A project
-    // without settings gets the usual ones.
-    if (project.project_settings) requireWorkingHours(project.project_settings);
+    // No start date, or hours in which nothing can be planned: say so before anything is written.
+    // A project without settings gets the usual ones.
+    if (project.project_settings) requireImportHours(project.project_settings);
 
     // Create job ID for progress tracking
     const jobId = uuidv4();
