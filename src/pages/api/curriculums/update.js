@@ -8,6 +8,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 
@@ -15,13 +16,12 @@ export default createHandler({
   scope: 'org',
   PUT: async (req, res) => {
     const { orgContext } = req;
-    const { id, title, description } = req.body;
+    const { title, description } = req.body;
+    const curriculumId = requireId(req.body.id, 'The curriculum\'s number');
 
-    if (!id || !title || !title.trim()) {
-      throw new ValidationError('ID and title are required');
+    if (typeof title !== 'string' || !title.trim()) {
+      throw new ValidationError('The title is missing');
     }
-
-    const curriculumId = parseInt(id);
 
     // Update with org scoping - scopedUpdate verifies ownership first
     const updatedCurriculum = await scopedUpdate(orgContext, 'curriculums',

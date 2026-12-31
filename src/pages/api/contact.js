@@ -1,11 +1,15 @@
 import {
   isEmailServiceConfigured,
   checkRateLimit,
-  validateContactForm,
-  sendContactForm,
-  isValidEmail
+  readContactForm,
+  sendContactForm
 } from '../../lib/email';
 import { createHandler } from '../../lib/api/createHandler';
+import { SUPPORT_EMAIL } from '../../lib/constants.js';
+import { logFailure } from '../../lib/errors/errorLog.js';
+import prisma from '../../lib/prisma';
+import { CONTACT_FORM, reserveOpenEmail } from '../../lib/signup/signupLimits.js';
+import { finishEmailUsage } from '../../lib/usage/emailUsage.js';
 
 const innerHandler = createHandler({
   scope: 'public',
@@ -21,38 +25,25 @@ const innerHandler = createHandler({
       return;
     }
 
-    const formData = req.body;
-
-    if (!formData || typeof formData !== 'object') {
-      return res.status(400).json({ error: 'Invalid request body' });
+    const { data, errors } = readContactForm(req.body);
+    if (errors.length > 0) {
+      return res.status(400).json({ error: `${errors.join('. ')}.`, details: errors });
     }
 
-    const sanitizedData = {
-      name: formData.name?.trim() || '',
-      email: formData.email?.trim().toLowerCase() || '',
-      company: formData.company?.trim() || '',
-      subject: formData.subject?.trim() || '',
-      message: formData.message?.trim() || ''
-    };
-
-    const validation = validateContactForm(sanitizedData);
-    if (!validation.isValid) {
-      return res.status(400).json({
-        error: 'Validation failed',
-        details: validation.errors
-      });
+    // Counted first: a message that can't be counted isn't sent either
+    const id = await reserveOpenEmail(prisma, CONTACT_FORM).catch((error) => {
+      logFailure('[contact] The message could not be counted:', error, req);
+      return null;
+    });
+    if (id === null) {
+      return res.status(503).json({ error: `We can't take messages here right now. Please write to ${SUPPORT_EMAIL}.` });
     }
 
-    if (!isValidEmail(sanitizedData.email)) {
-      return res.status(400).json({
-        error: 'Please provide a valid email address'
-      });
-    }
+    const result = await sendContactForm(data);
 
-    const result = await sendContactForm(sanitizedData);
-
-    if (result.adminNotification?.error) {
-      console.error('[contact] Failed to send admin notification:', result.adminNotification.error);
+    if (result.error) {
+      console.error('[contact] Failed to send the message to the team:', result.error);
+      await finishEmailUsage({ db: prisma, id, emailsSent: 0 });
       return res.status(500).json({
         error: 'Failed to send message. Please try again later.'
       });
@@ -61,7 +52,7 @@ const innerHandler = createHandler({
     return res.status(200).json({
       success: true,
       message: "Message sent successfully. We'll get back to you soon!",
-      id: result.adminNotification?.data?.id
+      id: result.data?.id
     });
   }
 });

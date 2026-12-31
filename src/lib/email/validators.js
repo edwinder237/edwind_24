@@ -5,6 +5,7 @@
  */
 
 import { isPlaceholderEmail } from '../../utils/placeholderEmail.js';
+import { oneLine } from './safeHtml.js';
 
 /**
  * Basic email regex pattern for validation
@@ -92,32 +93,31 @@ export function validateRecipients(recipients, emailField = 'email') {
   return { valid, invalid };
 }
 
+/** The most characters in each field of the contact form */
+export const CONTACT_FIELDS = Object.freeze({ name: 100, email: 254, company: 150, subject: 150, message: 2000 });
+
 /**
- * Validate contact form data
- * @param {Object} data - Contact form data
- * @returns {{ isValid: boolean, errors: string[] }}
+ * What somebody typed in the contact form: trimmed text, and all but the message on one line.
+ * @param {unknown} body - The request's body
+ * @returns {{ data: Object, errors: string[] }} `errors`: a sentence for each thing that is wrong
  */
-export function validateContactForm(data) {
+export function readContactForm(body) {
+  const data = {};
   const errors = [];
 
-  if (!data.name || data.name.trim().length < 2) {
-    errors.push('Name must be at least 2 characters');
+  for (const [field, most] of Object.entries(CONTACT_FIELDS)) {
+    const value = body?.[field] ?? '';
+    const label = field[0].toUpperCase() + field.slice(1);
+    data[field] = typeof value !== 'string' ? '' : field === 'message' ? value.trim() : oneLine(value, Infinity);
+    if (typeof value !== 'string') errors.push(`${label} must be text`);
+    if (data[field].length > most) errors.push(`${label} must be at most ${most} characters`);
   }
+  data.email = data.email.toLowerCase();
 
-  if (!isValidEmail(data.email)) {
-    errors.push('Invalid email address');
-  }
+  if (data.name.length < 2) errors.push('Name must be at least 2 characters');
+  // One address, without a name or a second one next to it
+  if (!isValidEmail(data.email) || /[,;:<>()[\]\\"]/.test(data.email)) errors.push('Please provide a valid email address');
+  if (data.message.length < 10) errors.push('Message must be at least 10 characters');
 
-  if (!data.message || data.message.trim().length < 10) {
-    errors.push('Message must be at least 10 characters');
-  }
-
-  if (data.message && data.message.length > 2000) {
-    errors.push('Message must be less than 2000 characters');
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors
-  };
+  return { data, errors };
 }

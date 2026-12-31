@@ -10,23 +10,20 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique, scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { orgContext } = req;
-    const { id } = req.body;
-
-    if (!id) {
-      throw new ValidationError('Curriculum ID is required');
-    }
+    const id = requireId(req.body.id, 'The curriculum\'s number');
 
     // Fetch the original curriculum with all related data (with org scoping)
     const originalCurriculum = await scopedFindUnique(orgContext, 'curriculums', {
-      where: { id: parseInt(id) },
+      where: { id },
       include: {
         curriculum_courses: {
           where: { course: { sub_organizationId: { in: readSubOrganizationIds(orgContext) } } }

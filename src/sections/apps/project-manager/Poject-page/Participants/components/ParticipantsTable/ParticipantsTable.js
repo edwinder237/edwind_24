@@ -22,6 +22,7 @@ import { useSendSatisfactionSurvey } from './hooks/useSendSatisfactionSurvey';
 import ReactTable from './components/ReactTable';
 import EmailAccessDialog from 'components/EmailAccessDialog';
 import SatisfactionSurveyDialog from 'components/SatisfactionSurveyDialog';
+import DeleteCard from 'components/cards/DeleteCard';
 import ParticipantDetailsDrawer from '../../../Participant-Dialog/ParticipantDetailsDrawer';
 import AddParticipantOptionsDialog from './AddParticipantOptionsDialog';
 import BulkCredentialUploadDialog from './BulkCredentialUploadDialog';
@@ -89,6 +90,8 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
   const [selectedParticipants, setSelectedParticipants] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
   const [editableRowIndex, setEditableRowIndex] = useState(null);
+  const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
+  const [peopleToRemove, setPeopleToRemove] = useState({ ids: [], who: '' });
 
   // Dialog handlers
   const handleAdd = useCallback(() => {
@@ -324,25 +327,50 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
     }));
   }, [dispatch, projectId, index, participants, groups]);
 
-  const handleRemoveParticipant = useCallback(async (participantId) => {
-    await dispatch(participantCommands.removeParticipant({
-      participantId,
-      projectId
-    }));
-  }, [dispatch, projectId]);
+  // Taking people out of the project asks first
+  const askBeforeRemoving = useCallback((ids) => {
+    const person = participants.find((p) => p.id === ids[0])?.participant;
+    const name = [person?.firstName, person?.lastName].filter(Boolean).join(' ') || person?.email;
+    setPeopleToRemove({ ids, who: ids.length === 1 ? (name ? `"${name}"` : 'this person') : `these ${ids.length} people` });
+    setRemoveDialogOpen(true);
+  }, [participants]);
+
+  const handleRemoveParticipant = useCallback((participantId) => {
+    askBeforeRemoving([participantId]);
+  }, [askBeforeRemoving]);
 
   // Handler for bulk delete from Actions dropdown
-  const handleRemoveMultipleParticipants = useCallback(async (participantIds) => {
+  const handleRemoveMultipleParticipants = useCallback((participantIds) => {
     // Validate input
     if (!participantIds || participantIds.length === 0) {
       return;
     }
 
-    await dispatch(participantCommands.removeMultipleParticipants({
-      participantIds,
-      projectId
-    }));
-  }, [dispatch, projectId]);
+    askBeforeRemoving(participantIds);
+  }, [askBeforeRemoving]);
+
+  const handleCancelRemove = useCallback(() => {
+    setRemoveDialogOpen(false);
+  }, []);
+
+  const handleConfirmRemove = useCallback(async () => {
+    // A second click while the question closes does nothing
+    if (!removeDialogOpen) return;
+    setRemoveDialogOpen(false);
+
+    const { ids } = peopleToRemove;
+    if (ids.length === 1) {
+      await dispatch(participantCommands.removeParticipant({
+        participantId: ids[0],
+        projectId
+      }));
+    } else {
+      await dispatch(participantCommands.removeMultipleParticipants({
+        participantIds: ids,
+        projectId
+      }));
+    }
+  }, [dispatch, projectId, removeDialogOpen, peopleToRemove]);
 
   // Handler for bulk role assignment from Actions dropdown
   const handleBulkAssignRole = useCallback(async (roleId, participantIds) => {
@@ -519,6 +547,16 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
         projectId={projectId}
         projectTitle={projectTitle}
         onComplete={handleCredentialUploadComplete}
+      />
+
+      {/* Asks before people are removed */}
+      <DeleteCard
+        open={removeDialogOpen}
+        onClose={handleCancelRemove}
+        onDelete={handleConfirmRemove}
+        title={peopleToRemove.ids.length === 1 ? 'Remove Participant' : 'Remove Participants'}
+        message={`Are you sure you want to remove ${peopleToRemove.who} from this project? This also takes them out of its groups and sessions, with their attendance.`}
+        deleteLabel="Remove"
       />
 
       {/* Participant Drawer */}

@@ -50,18 +50,22 @@ const useRefusalShown = (error, fallback) => {
   useEffect(() => { if (error) dispatch(refused(errorMessage(error, fallback))); }, [error, fallback, dispatch]);
 };
 
+// `currentData`, not `data`: when another course or module is chosen, `data` is still the one before it
+// until the new answer is there, and stays it when that answer fails. An edit or a delete there would go
+// out with the wrong one. The objectives shown are always those of the course or module chosen, or none.
+
 /** A course's objectives, asked for each time the syllabus opens or shows another course, as before */
 export const useCourseObjectives = (courseId) => {
-  const { data = NO_OBJECTIVES, error } = courseObjectivesApi.useGetCourseObjectivesQuery(Number(courseId), { skip: !courseId, refetchOnMountOrArgChange: true });
+  const { currentData = NO_OBJECTIVES, error } = courseObjectivesApi.useGetCourseObjectivesQuery(Number(courseId), { skip: !courseId, refetchOnMountOrArgChange: true });
   useRefusalShown(error, 'Failed to fetch course objectives');
-  return data;
+  return currentData;
 };
 
 /** A module's objectives, asked for the first time the module is chosen, as before */
 export const useModuleObjectives = (moduleId) => {
-  const { data = NO_OBJECTIVES, error } = courseObjectivesApi.useGetModuleObjectivesQuery(Number(moduleId), { skip: !moduleId });
+  const { currentData = NO_OBJECTIVES, error } = courseObjectivesApi.useGetModuleObjectivesQuery(Number(moduleId), { skip: !moduleId });
   useRefusalShown(error, 'Failed to fetch module objectives');
-  return data;
+  return currentData;
 };
 
 // ==============================|| FOR THE SCREENS ||============================== //

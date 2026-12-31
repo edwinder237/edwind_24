@@ -99,10 +99,10 @@ const ProjectsList = () => {
   // Organization users for admin filter
   const [orgUsers, setOrgUsers] = useState([]);
 
-  const fetchProjects = async () => {
+  const fetchProjects = async (forceRefresh = false) => {
     try {
       setLocalError(null);
-      await dispatch(getProjects());
+      await dispatch(getProjects(forceRefresh));
     } catch (err) {
       setLocalError('Failed to load projects. Please try again.');
       console.error('Error fetching projects:', err);
@@ -500,7 +500,7 @@ const ProjectsList = () => {
             <Button
               color="inherit"
               size="small"
-              onClick={fetchProjects}
+              onClick={() => fetchProjects(true)}
               startIcon={loading ? <CircularProgress size={16} color="inherit" /> : <ReloadOutlined />}
               disabled={loading}
             >

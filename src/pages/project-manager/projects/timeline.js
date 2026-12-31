@@ -51,7 +51,7 @@ import {
   EyeOutlined,
   EyeInvisibleOutlined
 } from '@ant-design/icons';
-import { format, differenceInDays, addDays, startOfMonth, endOfMonth, startOfWeek, endOfWeek, isWithinInterval, parseISO } from 'date-fns';
+import { format, differenceInDays, addDays, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfDay, endOfDay, isValid, isWithinInterval, parseISO } from 'date-fns';
 
 // Project imports
 import Layout from 'layout';
@@ -117,6 +117,11 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
     setTimeout(loadData, 500);
   }, []);
 
+  // The date filter counts whole days. It waits while a date is missing or half typed, or the end is before the start.
+  const { start: filterStartDate, end: filterEndDate } = filters.dateRange;
+  const bothDatesValid = Boolean(filterStartDate && filterEndDate) && isValid(filterStartDate) && isValid(filterEndDate);
+  const endBeforeStart = bothDatesValid && endOfDay(filterEndDate) < startOfDay(filterStartDate);
+
   // Filter projects based on current filters
   const filteredProjects = useMemo(() => {
     let result = [...projects];
@@ -134,12 +139,12 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
     }
 
     // Filter by date range
-    if (filters.dateRange.start && filters.dateRange.end) {
+    if (bothDatesValid && !endBeforeStart) {
       result = result.filter(project => {
         const projectStart = parseISO(project.startDate);
         const projectEnd = parseISO(project.endDate);
-        const filterStart = filters.dateRange.start;
-        const filterEnd = filters.dateRange.end;
+        const filterStart = startOfDay(filterStartDate);
+        const filterEnd = endOfDay(filterEndDate);
         
         return (
           isWithinInterval(projectStart, { start: filterStart, end: filterEnd }) ||
@@ -159,7 +164,7 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
     }
 
     return result;
-  }, [projects, filters]);
+  }, [projects, filters, filterStartDate, filterEndDate, bothDatesValid, endBeforeStart]);
 
   // Get available instructors for a date range
   const getAvailableInstructors = useCallback((startDate, endDate, excludeProjectId = null) => {
@@ -629,7 +634,8 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                           slotProps={{
                             textField: {
                               fullWidth: true,
-                              size: 'small'
+                              size: 'small',
+                              ...(endBeforeStart && { error: true, helperText: 'The end is before the start' })
                             }
                           }}
                         />

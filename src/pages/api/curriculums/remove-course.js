@@ -9,23 +9,21 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   DELETE: async (req, res) => {
     const { orgContext } = req;
 
-    const { curriculumId, courseId } = req.body;
-
-    if (!curriculumId || !courseId) {
-      throw new ValidationError('Curriculum ID and Course ID are required');
-    }
+    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
+    const courseId = requireId(req.body.courseId, 'The course\'s number');
 
     // Verify curriculum ownership
     const curriculum = await scopedFindUnique(orgContext, 'curriculums', {
-      where: { id: parseInt(curriculumId) }
+      where: { id: curriculumId }
     });
 
     if (!curriculum) {
@@ -35,8 +33,8 @@ export default createHandler({
     // Check if relationship exists
     const existingRelation = await prisma.curriculum_courses.findFirst({
       where: {
-        curriculumId: parseInt(curriculumId),
-        courseId: parseInt(courseId)
+        curriculumId,
+        courseId
       }
     });
 

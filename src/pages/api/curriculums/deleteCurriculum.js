@@ -9,21 +9,16 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   DELETE: async (req, res) => {
     const { orgContext } = req;
 
-    const { id } = req.query;
-
-    if (!id) {
-      throw new ValidationError('Curriculum ID is required');
-    }
-
-    const curriculumId = parseInt(id);
+    const curriculumId = requireId(req.query.id, 'The curriculum\'s number');
 
     // Verify curriculum ownership
     const curriculum = await scopedFindUnique(orgContext, 'curriculums', {

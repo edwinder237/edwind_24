@@ -82,6 +82,16 @@ export function oneLine(value, maxLength = 250) {
 }
 
 /**
+ * A link that writes to one address: nothing in it adds another one, a subject or a text.
+ *
+ * @param {unknown} email
+ * @returns {string} Goes into an href through escapeHtml, like every other value
+ */
+export function mailtoLink(email) {
+  return `mailto:${String(email ?? '').replace(/[\x00-\x20?&#%"'<>,;\\]/g, character => `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`)}`;
+}
+
+/**
  * A value placed inside an email header such as Message-ID: letters, digits,
  * dot, dash and underscore only, capped.
  *

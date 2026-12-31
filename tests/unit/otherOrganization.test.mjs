@@ -651,7 +651,8 @@ const STAYS = {
   'POST projects/reassign': [['Own recipient']],
   // One person of the client itself, one of another client in a project of this one
   'GET training-recipients/fetch-participants': [[...PERSON, 'Own unused recipient'], (rows) => Object.assign(ownRows('participants', rows)[0], { trainingRecipientId: 1102 }) && rows],
-  'GET training-records/filter-options': [[...PERSON, 'Own topic']],
+  // The people filter has only a person's name and department (issue #209); the companies list has the recipient
+  'GET training-records/filter-options': [['Own recipient', 'Own topic']],
   'GET training-records/index': [[...PERSON, 'Own course', 'Own topic', 'Own instructor', 'Own project']],
   'GET training-records/summary': [['Own recipient', 'Own course', 'Own instructor', 'Own project']]
 };

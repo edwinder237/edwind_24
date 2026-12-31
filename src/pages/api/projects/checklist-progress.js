@@ -16,24 +16,21 @@
 import prisma from "../../../lib/prisma";
 import { Prisma } from "@prisma/client";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ITEM_MODULE, withOwnModule } from '../../../lib/learning/ownRecords';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // GET - Fetch checklist progress for a project (both course and curriculum items)
 async function handleGet(req, res) {
-  const { projectId } = req.query;
+  const projectId = requireId(req.query.projectId, 'The project\'s number');
   const { orgContext } = req;
-
-  if (!projectId) {
-    throw new ValidationError('Project ID is required');
-  }
 
   // Verify project ownership
   const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: parseInt(projectId) }
+    where: { id: projectId }
   });
 
   if (!projectOwnership) {
@@ -45,7 +42,7 @@ async function handleGet(req, res) {
     // Only fetch fields that are actually needed for the response
     const ownContent = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
     const project = await prisma.projects.findUnique({
-      where: { id: parseInt(projectId) },
+      where: { id: projectId },
       select: {
         id: true,
         // Only curriculums and courses of the caller's organization
@@ -124,14 +121,14 @@ async function handleGet(req, res) {
       // Get progress records for COURSE checklist items
       prisma.project_course_checklist_progress.findMany({
         where: {
-          projectId: parseInt(projectId),
+          projectId,
           checklistItemId: { in: courseChecklistItemIds }
         }
       }),
       // Get progress records for CURRICULUM checklist items
       prisma.project_curriculum_checklist_progress.findMany({
         where: {
-          projectId: parseInt(projectId),
+          projectId,
           checklistItemId: { in: curriculumChecklistItemIds }
         }
       })
@@ -165,7 +162,7 @@ async function handleGet(req, res) {
     // Get active participant data for participant-only items
     const participantProgress = await prisma.project_participants_course_checklist_progress.findMany({
       where: {
-        projectId: parseInt(projectId),
+        projectId,
         checklistItemId: { in: participantOnlyItemIds },
         participant: { status: 'active' }
       }
@@ -206,8 +203,8 @@ async function handleGet(req, res) {
           LEFT JOIN event_attendees ea ON ea."eventsId" = e.id
           LEFT JOIN project_participants pp ON (
             pp.id = gp."participantId" OR pp.id = ea."enrolleeId"
-          ) AND pp.status = 'active' AND pp."projectId" = ${parseInt(projectId)}
-          WHERE e."projectId" = ${parseInt(projectId)}
+          ) AND pp.status = 'active' AND pp."projectId" = ${projectId}
+          WHERE e."projectId" = ${projectId}
             AND e."courseId" = ANY(${uniqueCourseIds})
           GROUP BY e."courseId"
         `
@@ -279,7 +276,7 @@ async function handleGet(req, res) {
               prisma.project_course_checklist_progress.upsert({
                 where: {
                   projectId_checklistItemId: {
-                    projectId: parseInt(projectId),
+                    projectId,
                     checklistItemId: item.id
                   }
                 },
@@ -290,7 +287,7 @@ async function handleGet(req, res) {
                   updatedAt: new Date()
                 },
                 create: {
-                  projectId: parseInt(projectId),
+                  projectId,
                   checklistItemId: item.id,
                   completed: true,
                   completedAt: new Date(),
@@ -337,16 +334,14 @@ function whoCompleted(completed, before, orgContext) {
 
 // POST - Create or update checklist progress
 async function handlePost(req, res) {
-  const { projectId, checklistItemId, completed, notes, itemType } = req.body;
+  const projectId = requireId(req.body.projectId, 'The project\'s number');
+  const itemId = requireId(req.body.checklistItemId, 'The checklist item\'s number');
+  const { completed, notes, itemType } = req.body;
   const { orgContext } = req;
-
-  if (!projectId || !checklistItemId) {
-    throw new ValidationError('Project ID and checklist item ID are required');
-  }
 
   // Verify project ownership
   const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: parseInt(projectId) }
+    where: { id: projectId }
   });
 
   if (!projectOwnership) {
@@ -355,8 +350,7 @@ async function handlePost(req, res) {
 
   // The checklist item must belong to a course or a curriculum of the caller's organization
   const subOrganizationIds = readSubOrganizationIds(orgContext);
-  const itemId = toRecordId(checklistItemId);
-  const ownItem = itemId === null || !subOrganizationIds
+  const ownItem = !subOrganizationIds
     ? null
     : itemType === 'curriculum'
       ? await prisma.curriculum_checklist_items.findFirst({
@@ -379,7 +373,7 @@ async function handlePost(req, res) {
       ? prisma.project_curriculum_checklist_progress
       : prisma.project_course_checklist_progress;
     const before = await progressTable.findUnique({
-      where: { projectId_checklistItemId: { projectId: parseInt(projectId), checklistItemId: itemId } },
+      where: { projectId_checklistItemId: { projectId, checklistItemId: itemId } },
       select: { completed: true, completedBy: true }
     });
     const completedBy = whoCompleted(completed, before, orgContext);
@@ -390,8 +384,8 @@ async function handlePost(req, res) {
       progress = await prisma.project_curriculum_checklist_progress.upsert({
         where: {
           projectId_checklistItemId: {
-            projectId: parseInt(projectId),
-            checklistItemId: parseInt(checklistItemId)
+            projectId,
+            checklistItemId: itemId
           }
         },
         update: {
@@ -403,8 +397,8 @@ async function handlePost(req, res) {
           updatedAt: new Date()
         },
         create: {
-          projectId: parseInt(projectId),
-          checklistItemId: parseInt(checklistItemId),
+          projectId,
+          checklistItemId: itemId,
           completed: completed || false,
           completedAt: completed ? new Date() : null,
           notes: notes || null,
@@ -420,8 +414,8 @@ async function handlePost(req, res) {
       progress = await prisma.project_course_checklist_progress.upsert({
         where: {
           projectId_checklistItemId: {
-            projectId: parseInt(projectId),
-            checklistItemId: parseInt(checklistItemId)
+            projectId,
+            checklistItemId: itemId
           }
         },
         update: {
@@ -432,8 +426,8 @@ async function handlePost(req, res) {
           updatedAt: new Date()
         },
         create: {
-          projectId: parseInt(projectId),
-          checklistItemId: parseInt(checklistItemId),
+          projectId,
+          checklistItemId: itemId,
           completed: completed || false,
           completedAt: completed ? new Date() : null,
           notes: notes || null,

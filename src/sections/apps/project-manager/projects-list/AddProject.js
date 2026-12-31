@@ -222,7 +222,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
   const router = useRouter();
   const isCreating = !project;
   const today = new Date();
-  const { projects,isAdding } = useSelector((state) => state.projects);
+  const { isAdding } = useSelector((state) => state.projects);
 
   // Get logged-in user from Redux store
   const { user: currentUser } = useSelector((state) => state.user);
@@ -608,7 +608,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             type: "project-creation"
           }));
           
-          const result = await dispatch(addProject(newProject, projects, isAdding));
+          const result = await dispatch(addProject(newProject, isAdding));
           
           if (result.success) {
             // Instructor is now assigned atomically in db-create-project.js API

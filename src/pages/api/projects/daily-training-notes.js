@@ -1,11 +1,12 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { requireDate, requireId } from '../../../lib/api/requestFields.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 
 async function verifyProjectAccess(orgContext, projectId) {
   const project = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: parseInt(projectId) }
+    where: { id: projectId }
   });
   if (!project) {
     throw new NotFoundError('Project not found');
@@ -15,8 +16,8 @@ async function verifyProjectAccess(orgContext, projectId) {
 
 export default createHandler({
   GET: async (req, res) => {
-    const { projectId, date } = req.query;
-    if (!projectId) throw new ValidationError('Project ID is required');
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const { date } = req.query;
 
     await verifyProjectAccess(req.orgContext, projectId);
 
@@ -24,8 +25,8 @@ export default createHandler({
       const dailyNote = await prisma.daily_training_notes.findUnique({
         where: {
           projectId_date: {
-            date: new Date(date),
-            projectId: parseInt(projectId)
+            date: requireDate(date, 'The day'),
+            projectId
           }
         }
       });
@@ -33,16 +34,15 @@ export default createHandler({
     }
 
     const dailyNotes = await prisma.daily_training_notes.findMany({
-      where: { projectId: parseInt(projectId) },
+      where: { projectId },
       orderBy: { date: 'desc' }
     });
     return res.status(200).json(dailyNotes);
   },
 
   POST: async (req, res) => {
-    const { projectId, date } = req.query;
-    if (!projectId) throw new ValidationError('Project ID is required');
-    if (!date) throw new ValidationError('Date is required');
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const day = requireDate(req.query.date, 'The day');
 
     await verifyProjectAccess(req.orgContext, projectId);
 
@@ -51,8 +51,8 @@ export default createHandler({
     const upsertedNote = await prisma.daily_training_notes.upsert({
       where: {
         projectId_date: {
-          date: new Date(date),
-          projectId: parseInt(projectId)
+          date: day,
+          projectId
         }
       },
       update: {
@@ -65,8 +65,8 @@ export default createHandler({
         updatedBy: req.orgContext.userId
       },
       create: {
-        date: new Date(date),
-        projectId: parseInt(projectId),
+        date: day,
+        projectId,
         keyHighlights: keyHighlights || [],
         challenges: challenges || [],
         sessionNotes: sessionNotes || null,
@@ -80,9 +80,8 @@ export default createHandler({
   },
 
   PUT: async (req, res) => {
-    const { projectId, date } = req.query;
-    if (!projectId) throw new ValidationError('Project ID is required');
-    if (!date) throw new ValidationError('Date is required');
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const day = requireDate(req.query.date, 'The day');
 
     await verifyProjectAccess(req.orgContext, projectId);
 
@@ -91,8 +90,8 @@ export default createHandler({
     const upsertedNote = await prisma.daily_training_notes.upsert({
       where: {
         projectId_date: {
-          date: new Date(date),
-          projectId: parseInt(projectId)
+          date: day,
+          projectId
         }
       },
       update: {
@@ -105,8 +104,8 @@ export default createHandler({
         updatedBy: req.orgContext.userId
       },
       create: {
-        date: new Date(date),
-        projectId: parseInt(projectId),
+        date: day,
+        projectId,
         keyHighlights: keyHighlights || [],
         challenges: challenges || [],
         sessionNotes: sessionNotes || null,
@@ -120,17 +119,16 @@ export default createHandler({
   },
 
   DELETE: async (req, res) => {
-    const { projectId, date } = req.query;
-    if (!projectId) throw new ValidationError('Project ID is required');
-    if (!date) throw new ValidationError('Date is required for deletion');
+    const projectId = requireId(req.query.projectId, 'The project\'s number');
+    const day = requireDate(req.query.date, 'The day');
 
     await verifyProjectAccess(req.orgContext, projectId);
 
     await prisma.daily_training_notes.delete({
       where: {
         projectId_date: {
-          date: new Date(date),
-          projectId: parseInt(projectId)
+          date: day,
+          projectId
         }
       }
     });
