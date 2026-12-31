@@ -161,6 +161,9 @@ const hasNoPlace = (person, place, organizationId) => {
   return !place || (place === person.sub_organizationId && placedAt !== organizationId && isMembershipOff(person, placedAt));
 };
 
+/** Who changes a person's app role or invites them holds the person: these take turns. Their record doesn't change by it */
+export const holdPerson = (tx, id) => tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${id} FOR UPDATE`;
+
 /** Who takes an admin away holds the organization: these take turns, and the later one sees who is left */
 const holdOrganization = (tx, id) => tx.organizations.updateMany({ where: { id }, data: { id } });
 

@@ -365,8 +365,13 @@ export function stepsOfTransactions(db) {
   db.$transaction = (work, options) => real(async (tx) => {
     const steps = [];
     all.push(steps);
+    const $queryRaw = async (parts, ...values) => {
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      steps.push([parts.join('?'), values]);
+      return tx.$queryRaw(parts, ...values);
+    };
     return work(new Proxy(tx, {
-      get: (client, model) => (typeof client[model] !== 'object' ? client[model] : new Proxy(client[model], {
+      get: (client, model) => (model === '$queryRaw' ? $queryRaw : typeof client[model] !== 'object' ? client[model] : new Proxy(client[model], {
         get: (table, op) => async (args) => {
           if (/^(update|delete|create|upsert)/.test(op)) await new Promise((resolve) => { setTimeout(resolve, 5); });
           steps.push([`${model}.${op}`, args]);

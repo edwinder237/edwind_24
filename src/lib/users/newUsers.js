@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { WorkOS } from '@workos-inc/node';
 import { toAssignableRole } from '../auth/assignableRoles.js';
+import { holdPerson } from '../organization/organizationPeople.js';
 import { findByAddress, inAnyCapitals, isSameAddress, toAddress } from './addresses.js';
 
 /** What a log says of a failure: a status or a code, never the message, which can name a person */
@@ -161,7 +162,7 @@ const POINTING = { projects: true, organization_memberships: true, role_assignme
 function takeBackRecord(db, { user, assignment, organizationId }) {
   return db.$transaction(async (tx) => {
     // From here on nobody changes it, signs in with it or makes anything that points to it
-    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${user.id} FOR UPDATE`;
+    await holdPerson(tx, user.id);
     const found = await tx.user.findUnique({ where: asLeft(user), select: { _count: { select: POINTING } } });
     if (!found) return;
     const own = assignment ? await tx.user_role_assignments.count({ where: { userId: user.id, organizationId, ...assignment } }) : 0;
@@ -170,12 +171,15 @@ function takeBackRecord(db, { user, assignment, organizationId }) {
   });
 }
 
-/** Puts a record that was there before back as it was, unless the person was changed or signed in since */
+/**
+ * Puts a record that was there before back as it was, unless the person was changed or signed in since. Their app
+ * role too, unless somebody gave or took one since: that doesn't move the record of the person, so it is looked at itself
+ */
 function putRecordBack(db, { user, before, assignment, organizationId }) {
   return db.$transaction(async (tx) => {
     const { count } = await tx.user.updateMany({ where: asLeft(user), data: { ...before.user, info: before.user.info ?? {} } });
     if (count === 0 || !assignment) return;
-    const where = { userId: user.id, organizationId };
+    const where = { userId: user.id, organizationId, ...assignment };
     if (before.assignment) await tx.user_role_assignments.updateMany({ where, data: before.assignment });
     else await tx.user_role_assignments.deleteMany({ where });
   });
@@ -195,7 +199,7 @@ function putRecordBack(db, { user, before, assignment, organizationId }) {
 export async function invitePerson({ db, workos, email: givenEmail, record, firstName = '', lastName = '', role, appRoleId, organizationId, workosOrgId, subOrganizationId, invitedBy, workosUserId }) {
   const info = { invitedBy, invitedAt: new Date().toISOString(), pendingRole: role, invitedToOrganizationId: organizationId };
   const email = record?.email ?? toAddress(givenEmail);
-  const assignment = appRoleId ? { roleId: appRoleId, assignedBy: workosUserId, isActive: true } : null;
+  const assignment = appRoleId ? { roleId: appRoleId, assignedBy: workosUserId, isActive: true, assignedAt: new Date() } : null;
   const update = (tx) => tx.user.update({
     // Only as it was read: they didn't sign in, and nobody else invited them or switched them off since
     where: asLeft(record),
@@ -206,9 +210,10 @@ export async function invitePerson({ db, workos, email: givenEmail, record, firs
     },
   });
   const write = (username) => db.$transaction(async (tx) => {
+    if (record) await holdPerson(tx, record.id); // what is kept to be put back is what is written over
     const before = record ? {
       user: await tx.user.findUnique({ where: { id: record.id }, select: { firstName: true, lastName: true, name: true, sub_organizationId: true, info: true } }),
-      assignment: await tx.user_role_assignments.findFirst({ where: { userId: record.id, organizationId }, select: { roleId: true, assignedBy: true, isActive: true } }),
+      assignment: await tx.user_role_assignments.findFirst({ where: { userId: record.id, organizationId }, select: { roleId: true, assignedBy: true, isActive: true, assignedAt: true } }),
     } : null;
     const user = record ? await update(tx) : await tx.user.create({
       data: {
@@ -251,7 +256,8 @@ export async function invitePerson({ db, workos, email: givenEmail, record, firs
   }
 
   // Somebody removed them, switched them off or changed them while the email went out: then it doesn't count
-  const noted = await db.user.updateMany({ where: asLeft(user), data: { info: { ...user.info, workos_invitation_id: invitation.id } } });
+  const noted = await db.user.updateMany({ where: asLeft(user), data: { info: { ...user.info, workos_invitation_id: invitation.id } } })
+    .catch((error) => { console.error('An invitation was sent, but not noted:', reasonOf(error)); throw error; });
   if (noted.count === 0 && !(await db.user.findUnique({ where: { id: user.id }, select: { workos_user_id: true } }))?.workos_user_id) {
     await takeBack(workos, { invitation });
     throw Object.assign(new Error('The person was changed at the same moment'), { code: 'P2025' });

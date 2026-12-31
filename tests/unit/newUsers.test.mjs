@@ -9,7 +9,7 @@ import https from 'node:https';
 import { register, syncBuiltinESMExports } from 'node:module';
 import { Prisma } from '@prisma/client';
 import { makeRes } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -53,7 +53,7 @@ globalThis.fetch = async (request, options = {}) => {
   const method = options.method ?? 'GET';
   const body = options.body ? JSON.parse(options.body) : undefined;
   sent.push([method, pathname, body, searchParams]);
-  const { status = 200, ...given } = answer?.(method, pathname, body) ?? usual(method, pathname, body, searchParams);
+  const { status = 200, ...given } = await answer?.(method, pathname, body) ?? usual(method, pathname, body, searchParams);
   return Response.json(given, { status });
 };
 useAsSharedClient(() => store);
@@ -217,10 +217,11 @@ test('a new record is taken back only by its id, while it is held, and when noth
     ['calendar_integrations', link('calendar_integrations', { provider: 'google' }), true],
     ['role_assignments', link('user_role_assignments', { organizationId: 'foreign-org', roleId: 1, assignedBy: 'someone', isActive: true }), true],
     ['another role in place of the given one', () => { store.tables.user_role_assignments.at(-1).assignedBy = 'someone'; }, true],
+    ['the role was given anew', () => { store.tables.user_role_assignments.at(-1).assignedAt = new Date(5); }, true],
   ];
   assert.deepEqual(cases.map(([what]) => what).filter((what) => lists.includes(what)).sort(), lists);
   for (const appRoleId of [1, undefined]) for (const [what, happens, stays] of cases) {
-    if (!appRoleId && what === 'another role in place of the given one') continue;
+    if (!appRoleId && / role in place|the role was/.test(what)) continue;
     store = createSchemaDb(twoOrganizations());
     const others = users().length;
     let id;
@@ -814,6 +815,64 @@ test('a new invitation that fails leaves the record as it was', async () => {
     store.db.user.update = async (args) => { Object.assign(named('sam@two.test'), meanwhile); return update(args); };
     const { status, body } = await post('admin/users/invite', AGAIN);
     assert.deepEqual([status, body.error, sent.length], [409, 'This person was changed at the same moment. Try again.', 0], 'signed in, invited or switched off meanwhile: the invitation of that moment stays');
+  }
+});
+
+test('a new invitation that fails, and somebody changed the person or their app role meanwhile: that stays', async () => {
+  const { default: appRole } = await import('../../src/pages/api/admin/users/[id]/app-role.js');
+  const give = (roleId, by = OWN_CONTEXT.userId) => async () => {
+    const res = makeRes();
+    await appRole.PUT({ method: 'PUT', query: { id: named('sam@two.test').id }, body: { roleId }, orgContext: { ...OWN_CONTEXT, userId: by } }, res);
+    assert.equal(res.statusCode, 200);
+  };
+  const long = new Date(0);
+  const change = (values) => () => { Object.assign(named('sam@two.test'), { updatedAt: new Date(Date.now() + 5000), ...values }); };
+  const theirs = () => store.tables.user_role_assignments.filter(({ userId }) => userId === named('sam@two.test').id);
+  for (const had of [2, undefined]) {
+    const before = had ? [[had, 'someone', long]] : [];
+    for (const [what, happens, roles, name] of [
+      ['nothing happened', () => {}, before, 'Sam Two'],
+      ['another role', give(3), [[3, OWN_CONTEXT.userId, 'now']], 'Sam Two'],
+      ['the same role, given by somebody else', give(1, 'other-admin'), [[1, 'other-admin', 'now']], 'Sam Two'],
+      ['the same role, given anew by who invites', give(1), [[1, OWN_CONTEXT.userId, 'now']], 'Sam Two'],
+      ['no role any more', give(null), [], 'Sam Two'],
+      ['the same role, switched off', () => { theirs().find(({ organizationId }) => organizationId === 'own-org').isActive = false; }, [[1, OWN_CONTEXT.userId, 'now']], 'Sam Two'],
+      ['the person was changed', change({ name: 'Their Own' }), [[1, OWN_CONTEXT.userId, 'now']], 'Their Own'],
+      ['the person signed in', () => { Object.assign(named('sam@two.test'), { workos_user_id: 'w-1', name: 'Their Own' }); }, [[1, OWN_CONTEXT.userId, 'now']], 'Their Own'],
+    ]) {
+      await earlier();
+      store.tables.system_roles = [1, 2, 3].map((id) => ({ id, slug: `role-${id}`, name: `Role ${id}`, isActive: true }));
+      if (had) store.tables.user_role_assignments.push({ id: 78, userId: named('sam@two.test').id, organizationId: 'own-org', roleId: had, assignedBy: 'someone', isActive: true, assignedAt: long });
+      const elsewhere = { id: 79, userId: named('sam@two.test').id, organizationId: 'foreign-org', roleId: 1, assignedBy: OWN_CONTEXT.userId, isActive: true, assignedAt: long };
+      store.tables.user_role_assignments.push({ ...elsewhere });
+      const usualAnswer = answer;
+      answer = async (method, path) => {
+        if (method !== 'POST' || path !== INVITATIONS) return usualAnswer?.(method, path);
+        assert.equal(theirs().find(({ organizationId }) => organizationId === 'own-org').roleId, 1, 'given before the email goes out');
+        await new Promise((resolve) => { setTimeout(resolve, 5); });
+        await happens();
+        return { status: 422, message: 'x' };
+      };
+      await post('admin/users/invite', { ...AGAIN, firstName: 'New', lastName: 'Name', appRoleId: 1 });
+      assert.equal(mails().length, 1);
+      assert.deepEqual(theirs().filter(({ organizationId }) => organizationId === 'own-org').map(({ roleId, assignedBy, assignedAt }) => [roleId, assignedBy, +assignedAt ? 'now' : assignedAt]), roles, `${what}, and they had ${had}`);
+      assert.deepEqual(theirs().find(({ organizationId }) => organizationId === 'foreign-org'), elsewhere);
+      assert.equal(named('sam@two.test').name, name, what);
+    }
+  }
+});
+
+test('a new invitation and a change of the app role take turns: the person is held before anything is read', async () => {
+  const { default: appRole } = await import('../../src/pages/api/admin/users/[id]/app-role.js');
+  await earlier();
+  const { id } = named('sam@two.test');
+  const transactions = stepsOfTransactions(store.db);
+  for (const roleId of [1, null]) await appRole.PUT({ method: 'PUT', query: { id }, body: { roleId }, orgContext: OWN_CONTEXT }, makeRes());
+  assert.equal((await post('admin/users/invite', { ...AGAIN, appRoleId: 1 })).status, 200);
+  assert.equal(transactions.length, 3);
+  for (const [first, ...rest] of transactions) {
+    assert.deepEqual(first, ['SELECT "id" FROM "users" WHERE "id" = ? FOR UPDATE', [id]]);
+    assert.ok(rest.some(([what]) => /^user_role_assignments\.(upsert|deleteMany)$/.test(what)));
   }
 });
 

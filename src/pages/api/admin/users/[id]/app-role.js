@@ -1,6 +1,6 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import prisma from '../../../../../lib/prisma';
-import { isOneOf } from '../../../../../lib/organization/organizationPeople.js';
+import { holdPerson, isOneOf } from '../../../../../lib/organization/organizationPeople.js';
 
 export default createHandler({
   scope: 'admin',
@@ -68,8 +68,9 @@ export default createHandler({
     const { roleId } = req.body;
 
     if (!roleId) {
-      await prisma.user_role_assignments.deleteMany({
-        where: { userId, organizationId }
+      await prisma.$transaction(async (tx) => {
+        await holdPerson(tx, userId);
+        await tx.user_role_assignments.deleteMany({ where: { userId, organizationId } });
       });
 
       return res.status(200).json({
@@ -87,36 +88,40 @@ export default createHandler({
       return res.status(400).json({ error: 'Invalid role ID' });
     }
 
-    const assignment = await prisma.user_role_assignments.upsert({
-      where: {
-        userId_organizationId: {
+    const assignment = await prisma.$transaction(async (tx) => {
+      await holdPerson(tx, userId);
+      return tx.user_role_assignments.upsert({
+        where: {
+          userId_organizationId: {
+            userId,
+            organizationId
+          }
+        },
+        update: {
+          roleId: role.id,
+          assignedBy: adminWorkosId,
+          isActive: true,
+          assignedAt: new Date() // an invitation under way sees by it that the role was given anew
+        },
+        create: {
           userId,
-          organizationId
-        }
-      },
-      update: {
-        roleId: role.id,
-        assignedBy: adminWorkosId,
-        isActive: true
-      },
-      create: {
-        userId,
-        organizationId,
-        roleId: role.id,
-        assignedBy: adminWorkosId,
-        isActive: true
-      },
-      include: {
-        role: {
-          select: {
-            id: true,
-            slug: true,
-            name: true,
-            description: true,
-            hierarchyLevel: true
+          organizationId,
+          roleId: role.id,
+          assignedBy: adminWorkosId,
+          isActive: true
+        },
+        include: {
+          role: {
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              description: true,
+              hierarchyLevel: true
+            }
           }
         }
-      }
+      });
     });
 
     return res.status(200).json({
