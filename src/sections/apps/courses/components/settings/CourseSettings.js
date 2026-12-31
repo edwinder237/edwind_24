@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
-import { getCourses } from 'store/reducers/courses';
+import { courseSaved } from 'store/api/courseApi';
 
 // material-ui
 import {
@@ -123,8 +123,8 @@ const CourseSettings = ({ course, courseId }) => {
           alert: { color: 'success' }
         }));
 
-        // Refresh courses data
-        dispatch(getCourses());
+        // Refresh what shows the course
+        dispatch(courseSaved(courseId));
       } else {
         throw new Error(result.message || 'Failed to update course settings');
       }

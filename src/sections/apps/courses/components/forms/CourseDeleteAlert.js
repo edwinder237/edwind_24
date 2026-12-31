@@ -15,7 +15,7 @@ import {
 // project import
 import Avatar from 'components/@extended/Avatar';
 import { PopupTransition } from 'components/@extended/Transitions';
-import { deleteCourse, deactivateCourse, getCourses } from 'store/reducers/courses';
+import { deleteCourse, deactivateCourse } from 'store/api/courseApi';
 import { openSnackbar } from 'store/reducers/snackbar';
 
 // assets
@@ -41,11 +41,6 @@ export default function AlertCourseDelete({ course, open, handleClose }) {
       }));
 
       handleClose(false);
-      
-      // Refresh courses list after a brief delay to ensure consistency
-      setTimeout(() => {
-        dispatch(getCourses());
-      }, 500);
     } catch (error) {
       console.error('Error deleting course:', error);
       dispatch(openSnackbar({
@@ -72,11 +67,6 @@ export default function AlertCourseDelete({ course, open, handleClose }) {
       }));
 
       handleClose(false);
-      
-      // Refresh courses list after a brief delay to ensure consistency
-      setTimeout(() => {
-        dispatch(getCourses());
-      }, 500);
     } catch (error) {
       console.error('Error deactivating course:', error);
       dispatch(openSnackbar({

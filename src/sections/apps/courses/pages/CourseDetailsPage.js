@@ -2,13 +2,12 @@ import React, { useState, useEffect, useRef, forwardRef } from "react";
 import Loader from "components/Loader";
 import {
   getModules,
-  getCourses,
   getChecklistItems,
   createChecklistItem,
   updateChecklistItem,
   deleteChecklistItem,
-  updateCourse,
 } from "store/reducers/courses";
+import { useGetCoursesQuery, updateCourse } from "store/api/courseApi";
 import { useDispatch, useSelector } from "store";
 
 
@@ -91,6 +90,8 @@ import { Person } from '@mui/icons-material';
 
 
 // avatar style
+const NO_COURSES = [];
+
 const avatarSX = {
   width: 36,
   height: 36,
@@ -182,7 +183,8 @@ const CourseEditPage = ({ courseId }) => {
   const lastRoleAssignmentTabVisit = useRef(0);
   const [itemToDelete, setItemToDelete] = useState(null);
   const textEditorRef = useRef(null);
-  const { courses, modules, checklistItems, checklistLoading } = useSelector((state) => state.courses);
+  const { modules, checklistItems, checklistLoading } = useSelector((state) => state.courses);
+  const { data: courses = NO_COURSES } = useGetCoursesQuery();
 
   const course = courses.find(
     (course) => course.id.toString() === courseId
