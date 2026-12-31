@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 
 export default createHandler({
   PATCH: async (req, res) => {
@@ -11,7 +12,7 @@ export default createHandler({
       });
     } else if (id) {
       await req.db.notifications.update({
-        where: { id: parseInt(id) },
+        where: { id: requireId(id, 'The notification\'s number') },
         data: { isRead: true, readAt: new Date() },
       });
     } else {

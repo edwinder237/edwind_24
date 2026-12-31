@@ -17,24 +17,21 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { curriculumId } = req.body;
     const { orgContext } = req;
-
-    if (!curriculumId) {
-      throw new ValidationError('Curriculum ID is required');
-    }
+    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
 
     // The curriculum must be the caller's organization's
     const own = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
     const curriculum = await scopedFindUnique(orgContext, 'curriculums', {
-      where: { id: parseInt(curriculumId) },
+      where: { id: curriculumId },
       include: {
         curriculum_courses: {
           where: { course: own },

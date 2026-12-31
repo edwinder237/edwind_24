@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import prisma from '../../../lib/prisma';
 import { ownContent } from '../../../lib/prisma/tenancy.js';
 
@@ -9,7 +10,7 @@ export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
     const { orgContext } = req;
-    const { projectId } = req.query;
+    const projectId = req.query.projectId ? requireId(req.query.projectId, 'The project\'s number') : null;
 
     // Use organization context for multi-tenant scoping
     const subOrgIds = orgContext.subOrganizationIds;
@@ -49,7 +50,7 @@ export default createHandler({
           ...(projectId ? {
             projects: {
               some: {
-                projectId: parseInt(projectId)
+                projectId
               }
             }
           } : {}),

@@ -9,21 +9,16 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   DELETE: async (req, res) => {
 
   const { orgContext } = req;
-  const { id } = req.body;
-
-  if (!id) {
-    throw new ValidationError('Training recipient ID is required');
-  }
-
-  const recipientId = parseInt(id);
+  const recipientId = requireId(req.body.id, 'The training recipient\'s number');
 
   // Check if recipient exists and belongs to org
   const existingRecipient = await scopedFindUnique(orgContext, 'training_recipients', {
