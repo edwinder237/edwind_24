@@ -2,7 +2,6 @@ import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
-import { getSessionPermissions } from '../../../lib/auth/sessionIdentity.js';
 import { isPlatformAdmin } from '../../../lib/auth/platformAdmins.js';
 import { isActiveMembership } from '../../../lib/auth/workosMemberships.js';
 import { addressToKeep } from '../../../lib/users/addresses.js';
@@ -68,11 +67,8 @@ export default createHandler({
       });
     }
 
-    // Permissions WorkOS granted at sign-in, carried by the verified session
-    const jwtPermissions = getSessionPermissions(req);
-
     await invalidateClaims(workosUserId);
-    await buildAndCacheClaims(workosUserId, listed, jwtPermissions);
+    await buildAndCacheClaims(workosUserId, listed);
 
     const memberships = listed.filter(isActiveMembership);
     const primaryMembership = memberships[0];

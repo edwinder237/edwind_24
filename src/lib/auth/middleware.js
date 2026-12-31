@@ -9,7 +9,6 @@ import { WorkOS } from '@workos-inc/node';
 import { getClaimsFromRequest } from './claimsManager';
 import { findOrganizationClaim, hasSubOrgAccess } from './claims';
 import { hasPermission } from './policyMap';
-import { getSessionPermissions } from './sessionIdentity.js';
 
 // Initialize WorkOS
 let workos;
@@ -322,60 +321,6 @@ export function isAdmin(req) {
 }
 
 /**
- * Returns the permissions WorkOS granted when the caller signed in
- *
- * @param {Object} req - Next.js request object
- * @returns {string[]} Array of JWT permissions
- */
-export function getJwtPermissions(req) {
-  // Permissions WorkOS granted at sign-in, carried by the verified session
-  return getSessionPermissions(req);
-}
-
-/**
- * Requires user to have a specific JWT permission from WorkOS
- * Returns 403 if permission denied
- *
- * @param {Object} req - Next.js request object
- * @param {Object} res - Next.js response object
- * @param {string} permission - Required JWT permission (e.g., "access-projects-dashboard")
- * @returns {Promise<boolean>} True if permission granted
- */
-export async function requireJwtPermission(req, res, permission) {
-  const isAuthenticated = await requireAuth(req, res);
-  if (!isAuthenticated) return false;
-
-  const permissions = getJwtPermissions(req);
-
-  if (!permissions.includes(permission)) {
-    res.status(403).json({
-      error: 'Forbidden',
-      message: `You do not have permission: ${permission}`
-    });
-    return false;
-  }
-
-  req.jwtPermissions = permissions;
-  return true;
-}
-
-/**
- * Helper to wrap API handlers with JWT permission checks
- * Usage:
- * export default withJwtPermission('access-projects-dashboard')(async (req, res) => { ... })
- *
- * @param {string} permission - Required JWT permission
- * @returns {Function} Wrapped handler
- */
-export function withJwtPermission(permission) {
-  return (handler) => async (req, res) => {
-    const hasPermission = await requireJwtPermission(req, res, permission);
-    if (!hasPermission) return;
-    return handler(req, res);
-  };
-}
-
-/**
  * Export all middleware functions
  */
 export default {
@@ -388,8 +333,5 @@ export default {
   withRole,
   withAuth,
   getAccessibleSubOrgs,
-  isAdmin,
-  getJwtPermissions,
-  requireJwtPermission,
-  withJwtPermission
+  isAdmin
 };

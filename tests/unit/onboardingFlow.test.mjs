@@ -278,7 +278,7 @@ test('the provider decides too: a membership there refuses; an outage refuses wi
 // ---------- the record stays on the server; nobody writes it from outside ----------
 
 test('answers that send a person\'s info leave the onboarding record out', async () => {
-  assert.deepEqual(publicUserInfo({ bio: 'b', onboarding: { claimId: 'c' } }), { bio: 'b' });
+  assert.deepEqual(publicUserInfo({ bio: 'b', onboarding: { claimId: 'c' }, endedMemberships: { m: 'now' } }), { bio: 'b' });
   const { readFile } = await import('node:fs/promises');
   for (const path of ['pages/api/user.js', 'pages/api/admin/users/[id]/index.js']) {
     const source = await readFile(new URL(`../../src/${path}`, import.meta.url), 'utf8');
@@ -291,6 +291,7 @@ test('the profile route cannot write the onboarding record and keeps it', async 
   const record = { state: 'creating', claimId: 'c1', attemptId: 'a1', organizationId: 'org-1' };
   globalThis.prisma = {
     user: model([{ id: 'u-p', workos_user_id: 'wu-p', firstName: 'A', lastName: 'B', info: { bio: 'old', onboarding: record } }]),
+    $transaction: (work) => work(globalThis.prisma),
   };
   const setIntervalBefore = globalThis.setInterval;
   globalThis.setInterval = (...args) => setIntervalBefore(...args).unref();

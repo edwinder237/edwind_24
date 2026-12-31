@@ -13,6 +13,7 @@
  * The database client and the sign-in provider are passed in, for tests.
  */
 
+import { listMemberships } from '../auth/workosMemberships.js';
 import { AppError, ConflictError } from '../errors/index.js';
 import { reasonOf } from '../users/newUsers.js';
 import {
@@ -119,7 +120,7 @@ export async function checkCanOnboard(db, user, own) {
 export async function checkProviderMemberships(workos, workosUserId, own) {
   let memberships;
   try {
-    memberships = (await workos.userManagement.listOrganizationMemberships({ userId: workosUserId }))?.data ?? [];
+    memberships = await listMemberships(workos, workosUserId);
   } catch {
     throw new ProviderUnavailableError();
   }
@@ -138,7 +139,7 @@ export async function checkProviderMemberships(workos, workosUserId, own) {
  * one is not ready yet (the caller answers 503; a retry finishes).
  */
 async function activeMembership(workos, workosUserId, workosOrgId, step) {
-  const listed = (await workos.userManagement.listOrganizationMemberships({ userId: workosUserId }))?.data ?? [];
+  const listed = await listMemberships(workos, workosUserId);
   let membership = listed.find((m) => m.organizationId === workosOrgId) ?? null;
   if (!membership) {
     await step();
@@ -312,8 +313,7 @@ export async function completeOnboarding({ db, workos, user, workosUserId, input
   // 7. Claims for the new membership
   if (buildClaims) {
     try {
-      const memberships = await workos.userManagement.listOrganizationMemberships({ userId: workosUserId });
-      await buildClaims(workosUserId, memberships.data || [], []);
+      await buildClaims(workosUserId, await listMemberships(workos, workosUserId));
     } catch (claimsError) {
       console.error('Error rebuilding claims:', reasonOf(claimsError));
     }

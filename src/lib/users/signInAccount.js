@@ -27,13 +27,17 @@ export async function deleteSignInOrganization(workos, workosOrgId) {
   if (workosOrgId) await unlessGone(workos.organizations.deleteOrganization(workosOrgId));
 }
 
-/** Ends the membership at the sign-in service too: from there it would come back at the next sign-in */
+/**
+ * Ends the membership at the sign-in service too: from there it would come back at the next sign-in
+ * @returns {Promise<string[]>} What was ended there, by its id
+ */
 export async function endMembership(workos, accountId, workosOrgId) {
-  if (!accountId || !workosOrgId) return;
+  if (!accountId || !workosOrgId) return [];
   const { data } = await workos.userManagement.listOrganizationMemberships({
     userId: accountId,
     organizationId: workosOrgId,
     statuses: ['active', 'inactive', 'pending']
   });
   for (const { id } of data) await unlessGone(workos.userManagement.deleteOrganizationMembership(id));
+  return data.map(({ id }) => id);
 }

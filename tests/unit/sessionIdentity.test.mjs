@@ -352,10 +352,25 @@ test('signing out clears the session cookie and the older ones', () => {
 test('sign-in permissions are read from the verified session only', () => {
   const signedIn = request(`${SESSION_COOKIE_NAME}=${sessionFor(ALICE)}`);
   attachVerifiedIdentity(signedIn, response(), OPTIONS);
-  assert.deepEqual(getSessionPermissions(signedIn), ['projects:read']);
+  const now = { role: 'member', organizationId: 'org_1' };
+  assert.deepEqual(getSessionPermissions(signedIn, now), ['projects:read'], 'from before the role was part of the session');
 
   const anonymous = request('workos_access_token=aaa.eyJwZXJtaXNzaW9ucyI6WyJhZG1pbiJdfQ.ccc');
   attachVerifiedIdentity(anonymous, response(), OPTIONS);
-  assert.deepEqual(getSessionPermissions(anonymous), []);
-  assert.deepEqual(getSessionPermissions(undefined), []);
+  assert.deepEqual(getSessionPermissions(anonymous, now), []);
+  assert.deepEqual(getSessionPermissions(undefined, now), []);
+});
+
+test('sign-in permissions count only for the role and in the organization they came with', () => {
+  const permissionsOf = (granted, now) => {
+    const req = request(`${SESSION_COOKIE_NAME}=${sessionFor(ALICE, granted)}`);
+    attachVerifiedIdentity(req, response(), OPTIONS);
+    return getSessionPermissions(req, now);
+  };
+  const granted = { role: 'project-manager', organizationId: 'org_1' };
+  assert.deepEqual(permissionsOf(granted, { ...granted }), ['projects:read']);
+  for (const [why, now] of [['another role', { role: 'member' }], ['no role any more', { role: null }], ['another organization', { organizationId: 'org_2' }], ['no organization', { organizationId: null }]]) {
+    assert.deepEqual(permissionsOf(granted, { ...granted, ...now }), [], why);
+  }
+  assert.deepEqual(permissionsOf({ role: null, organizationId: null }, { role: null, organizationId: null }), [], 'without a role nothing counts');
 });

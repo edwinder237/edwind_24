@@ -2,7 +2,7 @@
  * Session token: a signed, expiring statement of who is signed in.
  *
  * Format: v1.<payload>.<signature>
- *   payload   = base64url(JSON { uid, sid, iat, exp, perms })
+ *   payload   = base64url(JSON { uid, sid, iat, exp, org, role, perms }); org and role only when a role was granted
  *   signature = base64url(HMAC-SHA256(key, "v1." + payload))
  *
  * The token is issued once, at sign-in, after the identity provider has
@@ -29,6 +29,7 @@ const MAX_PERMISSIONS = 200;
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const PERMISSION_PATTERN = /^[A-Za-z0-9_:.*/-]{1,128}$/;
+const nameOrNull = (value) => (typeof value === 'string' && PERMISSION_PATTERN.test(value) ? value : null);
 
 // Binds the derived key to this one job, so the same secret used elsewhere yields a different key.
 const KEY_SALT = 'edbahn-session';
@@ -128,13 +129,15 @@ export function normalizePermissions(permissions) {
  * @param {string} identity.userId - The user's id at the identity provider
  * @param {string|null} [identity.sessionId] - The provider's session id, used at sign-out
  * @param {string[]} [identity.permissions] - Permissions the provider granted at sign-in
+ * @param {string|null} [identity.role] - The role that they came with, null for none
+ * @param {string|null} [identity.organizationId] - The organization of that role, by its id at the provider
  * @param {Object} [options]
  * @param {number} [options.now] - Current time in milliseconds (tests)
  * @param {Object} [options.env] - Environment variables (tests)
  * @returns {string} The token
  * @throws {Error} If no signing key is configured or the user id is malformed
  */
-export function createSessionToken({ userId, sessionId = null, permissions = [] } = {}, { now = Date.now(), env = process.env } = {}) {
+export function createSessionToken({ userId, sessionId = null, permissions = [], role, organizationId } = {}, { now = Date.now(), env = process.env } = {}) {
   const key = getSigningKey(env);
   if (!key) {
     throw new Error('Session signing key is not configured');
@@ -153,7 +156,8 @@ export function createSessionToken({ userId, sessionId = null, permissions = [] 
     uid: userId,
     sid: typeof sessionId === 'string' && ID_PATTERN.test(sessionId) ? sessionId : null,
     iat: issuedAt,
-    exp: issuedAt + SESSION_MAX_AGE_SECONDS
+    exp: issuedAt + SESSION_MAX_AGE_SECONDS,
+    ...(role !== undefined && { org: nameOrNull(organizationId), role: nameOrNull(role) })
   };
 
   const token = encode(key, { ...base, perms: normalizePermissions(permissions) });
@@ -175,7 +179,8 @@ export function createSessionToken({ userId, sessionId = null, permissions = [] 
  * @param {Object} [options]
  * @param {number} [options.now] - Current time in milliseconds (tests)
  * @param {Object} [options.env] - Environment variables (tests)
- * @returns {{userId: string, sessionId: string|null, permissions: string[], issuedAt: number, expiresAt: number}|null}
+ * @returns {{userId: string, sessionId: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
+ *   Without `role`: a token from before it was part of it, or one that nothing was granted in
  */
 export function verifySessionToken(token, { now = Date.now(), env = process.env } = {}) {
   if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
@@ -220,7 +225,7 @@ export function verifySessionToken(token, { now = Date.now(), env = process.env 
     return null;
   }
 
-  const { uid, sid, perms, iat, exp } = payload;
+  const { uid, sid, perms, org, role, iat, exp } = payload;
 
   if (typeof uid !== 'string' || !ID_PATTERN.test(uid)) {
     return null;
@@ -250,6 +255,7 @@ export function verifySessionToken(token, { now = Date.now(), env = process.env 
     userId: uid,
     sessionId: sid,
     permissions: perms,
+    ...(role !== undefined && { role: nameOrNull(role), organizationId: nameOrNull(org) }),
     issuedAt: iat,
     expiresAt: exp
   };

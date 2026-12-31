@@ -125,7 +125,8 @@ test('identity cookies are only ever set by the session module', () => {
 });
 
 test('sign-in and signup issue the signed session', () => {
-  assert.match(read('src/pages/callback.js'), /buildSessionCookie\(\{ userId: \w+\.id, sessionId, permissions: jwtPermissions \}\)/);
+  assert.match(read('src/pages/callback.js'), /buildSessionCookie\(\{ userId: \w+\.id, sessionId, \.\.\.granted \}\)/);
+  assert.match(read('src/pages/callback.js'), /granted = \{ permissions: payload\.permissions \|\| \[\], role: payload\.role \?\? null, organizationId: payload\.org_id \};/);
   // Our own code signs in here only, so there is no session at the provider; a new person has no permissions yet
   assert.match(read('src/pages/api/signup/complete.js'), /buildSessionCookie\(\{ userId: workosUser\.id, permissions: \[\] \}\)/);
 });

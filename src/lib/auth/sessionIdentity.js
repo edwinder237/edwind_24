@@ -95,7 +95,7 @@ function cookieAttributes(maxAgeSeconds, env) {
 /**
  * Set-Cookie value that signs a user in.
  *
- * @param {Object} identity - { userId, sessionId, permissions } as confirmed by the identity provider
+ * @param {Object} identity - { userId, sessionId, permissions, role, organizationId } as confirmed by the identity provider
  * @param {Object} [options] - { now, env } for tests
  * @returns {string}
  */
@@ -149,7 +149,7 @@ export function appendSetCookie(res, cookies) {
  * @param {Object} req - Request (API route or getServerSideProps `context.req`)
  * @param {Object} [res] - Response; when given, stale older cookies are removed from the browser
  * @param {Object} [options] - { now, env } for tests
- * @returns {{userId: string, sessionId: string|null, permissions: string[], issuedAt: number, expiresAt: number}|null}
+ * @returns {{userId: string, sessionId: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
  */
 export function attachVerifiedIdentity(req, res, options = {}) {
   if (req[IDENTITY_ATTACHED]) {
@@ -202,6 +202,8 @@ export function attachVerifiedIdentity(req, res, options = {}) {
         userId: identity.userId,
         sessionId: identity.sessionId,
         permissions: identity.permissions,
+        role: identity.role,
+        organizationId: identity.organizationId,
         issuedAt: identity.issuedAt,
         expiresAt: identity.expiresAt
       }
@@ -257,13 +259,21 @@ export function getVerifiedUserId(req) {
 }
 
 /**
- * Permissions the identity provider granted when the caller signed in.
+ * Permissions the identity provider granted when the caller signed in. They belong to the role that
+ * the caller had then, so they count in that organization only, and until that role is another one.
  * Empty when the caller is not signed in.
  *
  * @param {Object} req - Request that has been through attachVerifiedIdentity
+ * @param {{organizationId: string|null, role: string|null}} now - The organization the caller works in, by its
+ *   id at the provider, and their role there now
  * @returns {string[]}
  */
-export function getSessionPermissions(req) {
-  const permissions = req && req.auth ? req.auth.permissions : null;
-  return Array.isArray(permissions) ? [...permissions] : [];
+export function getSessionPermissions(req, now) {
+  const { permissions, organizationId, role } = (req && req.auth) || {};
+  if (!Array.isArray(permissions)) {
+    return [];
+  }
+  // A session from before the role was part of it: none is left 7 days after that
+  const isOfThatRole = role === undefined || (role !== null && role === now.role && organizationId === now.organizationId);
+  return isOfThatRole ? [...permissions] : [];
 }

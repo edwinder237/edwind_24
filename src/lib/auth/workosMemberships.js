@@ -12,16 +12,20 @@ import { isPlatformOwnerRole } from './assignableRoles.js';
 export const isActiveMembership = (membership) => membership?.status === 'active';
 
 /**
- * The memberships of one person that count. Most of the time the service leaves the others out itself.
+ * The memberships of one person, as the sign-in service lists them. It leaves out most that don't count,
+ * but not all: see isActiveMembership.
  *
  * @param {Object} workos - The sign-in service
  * @param {string} userId - The person's id there
  * @returns {Promise<Array>}
  */
-export async function listActiveMemberships(workos, userId) {
-  const { data } = await workos.userManagement.listOrganizationMemberships({ userId, limit: 100 }); // 10 without it
-  return (data || []).filter(isActiveMembership);
+export async function listMemberships(workos, userId) {
+  const answer = await workos.userManagement.listOrganizationMemberships({ userId, limit: 100 }); // 10 without it
+  return answer?.data ?? [];
 }
+
+/** The ones of them that count */
+export const listActiveMemberships = async (workos, userId) => (await listMemberships(workos, userId)).filter(isActiveMembership);
 
 /**
  * WorkOS returns a membership role as { slug } or as a plain string.

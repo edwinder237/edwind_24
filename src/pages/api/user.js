@@ -17,9 +17,7 @@ export default createHandler({
   newcomers: true,
   switching: true,
   GET: async (req, res) => {
-    // Both come from the verified session
-    const userId = req.cookies.workos_user_id;
-    const jwtPermissions = getSessionPermissions(req);
+    const userId = req.cookies.workos_user_id; // from the verified session
 
     if (!userId) {
       return res.status(401).json({ error: 'Not authenticated' });
@@ -74,6 +72,7 @@ export default createHandler({
     }
 
     let currentOrgId = null;
+    let currentWorkosOrgId = null;
     // True when an organization is selected but the user's live membership list has no entry for it
     let currentOrgMembershipMissing = false;
     let currentOrgName = organizationName;
@@ -101,6 +100,7 @@ export default createHandler({
 
         if (currentOrg) {
           currentOrgName = currentOrg.title;
+          currentWorkosOrgId = currentOrg.workos_org_id;
 
           const currentOrgMembership = currentOrg.workos_org_id
             ? memberships.find(m => m.organizationId === currentOrg.workos_org_id)
@@ -167,7 +167,8 @@ export default createHandler({
       }
     }
 
-    const allPermissions = [...new Set([...jwtPermissions, ...dbPermissions])];
+    const sessionPermissions = getSessionPermissions(req, { organizationId: currentWorkosOrgId, role: currentOrgMembershipMissing ? null : primaryRole });
+    const allPermissions = [...new Set([...sessionPermissions, ...dbPermissions])];
 
     const resolvedSubscription = subscription || (dbUnavailable
       ? { planId: 'unknown', planName: 'Unknown', status: 'unavailable', requiresCheckout: false }

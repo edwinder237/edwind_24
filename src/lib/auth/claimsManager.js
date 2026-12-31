@@ -26,10 +26,9 @@ import {
  * @param {string} workosUserId - WorkOS user ID
  * @param {Object} workosClient - WorkOS SDK client instance
  * @param {boolean} forceRefresh - Force rebuild from WorkOS (default: false)
- * @param {Object} req - Request object to extract JWT from cookies (optional)
  * @returns {Promise<UserClaims|null>} User claims or null if user not found
  */
-export async function getUserClaims(workosUserId, workosClient, forceRefresh = false, req = null) {
+export async function getUserClaims(workosUserId, workosClient, forceRefresh = false) {
 
   try {
     const cacheKey = getClaimsKey(workosUserId);
@@ -48,7 +47,7 @@ export async function getUserClaims(workosUserId, workosClient, forceRefresh = f
     }
 
     // Cache miss or expired - rebuild from WorkOS
-    const freshClaims = await rebuildClaimsFromWorkOS(workosUserId, workosClient, req);
+    const freshClaims = await rebuildClaimsFromWorkOS(workosUserId, workosClient);
 
     if (!freshClaims) {
       return null;
@@ -166,8 +165,7 @@ export async function getKeptClaims(req, workosClient) {
   }
 
   try {
-    // Pass req to getUserClaims so it can extract JWT permissions if needed
-    const claims = await getUserClaims(workosUserId, workosClient, false, req);
+    const claims = await getUserClaims(workosUserId, workosClient);
 
     // Proactively refresh if needed (background operation)
     if (claims && shouldRefreshClaims(claims)) {
@@ -189,17 +187,16 @@ export async function getKeptClaims(req, workosClient) {
  *
  * @param {string} workosUserId - WorkOS user ID
  * @param {Array} workOSMemberships - WorkOS memberships array
- * @param {Array} jwtPermissions - Permissions from JWT access token (optional)
  * @returns {Promise<UserClaims|null>} Built and cached claims
  */
-export async function buildAndCacheClaims(workosUserId, workOSMemberships, jwtPermissions = []) {
+export async function buildAndCacheClaims(workosUserId, workOSMemberships) {
 
   try {
     // Sync memberships to database first
     await syncMembershipsToDatabase(workosUserId, workOSMemberships);
 
-    // Build claims with JWT permissions
-    const claims = await buildUserClaims(workosUserId, workOSMemberships, jwtPermissions);
+    // Build claims
+    const claims = await buildUserClaims(workosUserId, workOSMemberships);
 
     if (!claims) {
       return null;

@@ -148,13 +148,14 @@ async function handleDelete(req, res) {
   // 2. Who also belongs to another organization only leaves this one
   if (what === 'leaves') {
     const organization = await prisma.organizations.findUnique({ where: { id: orgId }, select: { workos_org_id: true } });
+    let endedIds;
     try {
-      await endMembership(workos, workosUserId, organization?.workos_org_id);
+      endedIds = await endMembership(workos, workosUserId, organization?.workos_org_id);
     } catch (membershipError) {
       logFailure('Failed to end WorkOS membership:', membershipError, req);
       return res.status(502).json(UNREACHABLE);
     }
-    const hasLeft = await leaveOrganization(prisma, userId, orgId, { onlyIfElsewhere: true });
+    const hasLeft = await leaveOrganization(prisma, userId, orgId, { onlyIfElsewhere: true, endedIds });
     if (!hasLeft) {
       return res.status(409).json(CHANGED);
     }

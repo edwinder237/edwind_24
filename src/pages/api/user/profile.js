@@ -183,39 +183,45 @@ export default createHandler({
       }
     }
 
-    const existingUser = await prisma.user.findUnique({
-      where: { workos_user_id: userId }
+    const saved = await prisma.$transaction(async (tx) => {
+      // The person is held first: their info holds more than what this page changes
+      await tx.user.updateMany({ where: { workos_user_id: userId }, data: { workos_user_id: userId } });
+      const existingUser = await tx.user.findUnique({
+        where: { workos_user_id: userId }
+      });
+      if (!existingUser) return null;
+
+      const updatedInfo = {
+        ...(existingUser.info || {}),
+        ...(phone !== undefined && { phone }),
+        ...(countryCode !== undefined && { countryCode }),
+        ...(timezone !== undefined && { timezone }),
+        ...(designation !== undefined && { designation }),
+        ...(skills !== undefined && { skills }),
+        ...(bio !== undefined && { bio }),
+        ...(notificationSettings !== undefined && { notifications: notificationSettings })
+      };
+
+      await tx.user.update({
+        where: { workos_user_id: userId },
+        data: {
+          ...(firstName !== undefined && { firstName }),
+          ...(lastName !== undefined && { lastName }),
+          ...(firstName !== undefined || lastName !== undefined) && {
+            name: `${firstName || existingUser.firstName} ${lastName || existingUser.lastName}`.trim()
+          },
+          info: updatedInfo,
+          updatedAt: new Date()
+        }
+      });
+      return { existingUser, updatedInfo };
     });
 
-    if (!existingUser) {
+    if (!saved) {
       return res.status(404).json({ error: 'User not found in database' });
     }
 
-    const existingInfo = existingUser.info || {};
-    const updatedInfo = {
-      ...existingInfo,
-      ...(phone !== undefined && { phone }),
-      ...(countryCode !== undefined && { countryCode }),
-      ...(timezone !== undefined && { timezone }),
-      ...(designation !== undefined && { designation }),
-      ...(skills !== undefined && { skills }),
-      ...(bio !== undefined && { bio }),
-      ...(notificationSettings !== undefined && { notifications: notificationSettings })
-    };
-
-    const updatedUser = await prisma.user.update({
-      where: { workos_user_id: userId },
-      data: {
-        ...(firstName !== undefined && { firstName }),
-        ...(lastName !== undefined && { lastName }),
-        ...(firstName !== undefined || lastName !== undefined) && {
-          name: `${firstName || existingUser.firstName} ${lastName || existingUser.lastName}`.trim()
-        },
-        info: updatedInfo,
-        updatedAt: new Date()
-      }
-    });
-
+    const { existingUser, updatedInfo } = saved;
     return res.status(200).json({
       success: true,
       message: 'Profile updated successfully',
