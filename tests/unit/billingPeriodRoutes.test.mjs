@@ -389,3 +389,19 @@ test('nobody changes a plan or opens the billing page of what is marked as someb
     assert.deepEqual(store.tables.subscriptions, before);
   }
 });
+
+test('the billing page of a customer that Stripe does not know is a plain sentence, and any other failure stays one', async () => {
+  const gone = async () => { throw Object.assign(new Error('secret detail'), { code: 'resource_missing' }); };
+  for (const retrieve of [gone, async id => ({ id, deleted: true })]) {
+    setup(monthly);
+    const stripe = getStripe();
+    stripe.customers.retrieve = retrieve;
+    stripe.billingPortal.sessions.create = async () => assert.fail('no page is made');
+    const { statusCode, body } = await call(portal, 'POST');
+    assert.deepEqual([statusCode, body.success], [409, false]);
+    assert.match(body.message, /^Stripe doesn't know the customer stored for this organization.*contact support\.$/);
+  }
+  setup(monthly);
+  getStripe().customers.retrieve = async () => { throw new Error('down'); };
+  await assert.rejects(call(portal, 'POST'), /down/);
+});

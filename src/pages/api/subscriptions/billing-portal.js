@@ -14,7 +14,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
-import { NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from '../../../lib/stripe/stripeEnvironment.js';
+import { CUSTOMER_UNKNOWN, NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from '../../../lib/stripe/stripeEnvironment.js';
 import { createBillingPortalSession, getOrCreateCustomer, getStripe } from '../../../lib/stripe/stripeService.js';
 import prisma from '../../../lib/prisma.js';
 
@@ -39,8 +39,14 @@ export default createHandler({
     customerId = customer.id;
   } else {
     // The page at Stripe can cancel and change everything of this customer
-    const { metadata } = await getStripe().customers.retrieve(customerId);
-    if (namesSomebodyElse(metadata, orgContext.organizationId)) {
+    const customer = await getStripe().customers.retrieve(customerId).catch((error) => {
+      if (error?.code === 'resource_missing') return null;
+      throw error;
+    });
+    if (!customer || customer.deleted) {
+      return res.status(409).json({ success: false, message: CUSTOMER_UNKNOWN });
+    }
+    if (namesSomebodyElse(customer.metadata, orgContext.organizationId)) {
       return res.status(409).json({ success: false, message: NOT_THIS_ORGANIZATIONS });
     }
   }
