@@ -52,6 +52,9 @@ export function namesSomebodyElse(metadata, organizationId) {
   return !madeHere(metadata) || (Boolean(metadata?.organizationId) && metadata.organizationId !== organizationId);
 }
 
+/** The answer when a stored id turns out to be somebody else's, for whoever wanted to change something */
+export const NOT_THIS_ORGANIZATIONS = 'At Stripe, this billing account is marked as another organization\'s or another environment\'s. Nothing was changed.';
+
 /**
  * Whether a subscription is this organization's. On the customer stored for the
  * organization, one that names nobody counts too. The check before a checkout

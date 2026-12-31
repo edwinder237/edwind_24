@@ -224,7 +224,7 @@ const SubscriptionCard = () => {
       }
     } catch (err) {
       console.error('Error opening billing portal:', err);
-      alert('Failed to open billing portal');
+      alert(err.response?.data?.message || 'Failed to open billing portal');
     }
   };
 
@@ -344,6 +344,10 @@ const SubscriptionCard = () => {
           }
         } catch (portalErr) {
           console.error('Error opening billing portal:', portalErr);
+          if (portalErr.response?.status === 409) {
+            alert(portalErr.response.data?.message);
+            return;
+          }
         }
       }
 

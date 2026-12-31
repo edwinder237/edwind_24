@@ -27,6 +27,7 @@ const list = (await import('../../src/pages/api/subscriptions/index.js')).defaul
 const sync = (await import('../../src/pages/api/subscriptions/sync.js')).default;
 const changePlan = (await import('../../src/pages/api/subscriptions/change-plan.js')).default;
 const platformChangePlan = (await import('../../src/pages/api/internal/organizations/[id]/change-plan.js')).default;
+const portal = (await import('../../src/pages/api/subscriptions/billing-portal.js')).default;
 const verify = (await import('../../src/pages/api/subscriptions/verify-checkout.js')).default;
 
 // The billing period sits on the item in Stripe's newer versions, on the subscription in older ones
@@ -365,5 +366,26 @@ test('the sync route looks at every customer of the organization, not only the f
     assert.deepEqual(asked, customers);
     const row = await storedRow();
     assert.deepEqual([row.stripeCustomerId, row.stripeSubscriptionId], ['cus_paid', 'sub_x']);
+  }
+});
+
+test('nobody changes a plan or opens the billing page of what is marked as somebody else\'s', async () => {
+  const input = { query: { id: 'org-a' }, body: { planId: 'professional', interval: 'annual' } };
+  for (const [metadata, isOurs] of [[{ organizationId: 'org-b' }, false], [{ organizationId: 'org-a', environment: 'preview' }, false], [{}, true]]) {
+    setup({ ...monthly, metadata });
+    const stripe = getStripe();
+    const calls = [];
+    const { update } = stripe.subscriptions;
+    stripe.subscriptions.update = async (...args) => { calls.push('update'); return update(...args); };
+    stripe.customers.retrieve = async id => ({ id, metadata });
+    stripe.billingPortal.sessions.create = async () => { calls.push('portal'); return { url: 'https://billing.example' }; };
+    const before = structuredClone(store.tables.subscriptions);
+
+    const answers = [await call(changePlan, 'POST', input), await call(platformChangePlan, 'PUT', input), await call(portal, 'POST')];
+    assert.deepEqual(answers.map(({ statusCode }) => statusCode), isOurs ? [200, 200, 200] : [409, 409, 409]);
+    assert.deepEqual(calls, isOurs ? ['update', 'update', 'portal'] : []);
+    if (isOurs) continue;
+    for (const { body } of answers) assert.match(body.message ?? body.error, /marked as another organization's.*Nothing was changed/);
+    assert.deepEqual(store.tables.subscriptions, before);
   }
 });

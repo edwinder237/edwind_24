@@ -18,6 +18,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { getStripe, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
+import { NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from '../../../lib/stripe/stripeEnvironment.js';
 import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
 import prisma from '../../../lib/prisma.js';
 import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
@@ -99,6 +100,10 @@ export default createHandler({
   try {
     // Get the current Stripe subscription to find the item ID
     const stripeSubscription = await stripe.subscriptions.retrieve(currentSubscription.stripeSubscriptionId);
+
+    if (namesSomebodyElse(stripeSubscription?.metadata, orgContext.organizationId)) {
+      return res.status(409).json({ success: false, message: NOT_THIS_ORGANIZATIONS });
+    }
 
     if (!stripeSubscription || stripeSubscription.status === 'canceled') {
       return res.status(400).json({
