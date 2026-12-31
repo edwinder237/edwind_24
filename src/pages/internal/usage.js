@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
 
 // material-ui
@@ -2574,13 +2574,19 @@ const InternalUsagePage = () => {
   const [r2Data, r2Loading] = useServiceUsage('r2', onOpen);
   const [geminiData, geminiLoading] = useServiceUsage('gemini', onOpen);
 
-  // The counted records, asked when the page opens and each time the dates or filters change
-  const statsAnswer = useGetUsageStatsQuery({
-    startDate: startDate ? startDate.toISOString() : undefined,
-    endDate: endDate ? endDate.toISOString() : undefined,
-    provider: providerFilter || undefined,
-    organizationId: organizationFilter || undefined
-  }, onOpen);
+  // The counted records, asked when the page opens and each time the dates or filters change. A date that is
+  // half typed is not one yet: the last whole question stays, with its answer on screen, until it is.
+  const halfTyped = [startDate, endDate].some((date) => date && !date.isValid());
+  const lastWhole = useRef(null);
+  if (!halfTyped || !lastWhole.current) {
+    lastWhole.current = {
+      startDate: startDate?.isValid() ? startDate.toISOString() : undefined,
+      endDate: endDate?.isValid() ? endDate.toISOString() : undefined,
+      provider: providerFilter || undefined,
+      organizationId: organizationFilter || undefined
+    };
+  }
+  const statsAnswer = useGetUsageStatsQuery(lastWhole.current, onOpen);
   // The last answer stays while the next is asked for, as before
   const data = statsAnswer.data ?? null;
   const loading = statsAnswer.isFetching || statsAnswer.isUninitialized;
