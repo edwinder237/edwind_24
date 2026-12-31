@@ -11,6 +11,7 @@ import prisma from '../prisma.js';
 import { PLAN_IDS, RESOURCES, hasResourceCapacity } from './featureAccess';
 import { getPlanFromPriceId } from '../stripe/stripeService.js';
 import { organizationSync } from '../stripe/webhookHandlers.js';
+import { writeSubscription } from '../billing/writeSubscription.js';
 import { logFailure } from '../errors/errorLog.js';
 import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart as startOfMonth } from '../usage/emailCount.js';
 import { reserveEmailSend as reserveEmailSendIn } from '../usage/emailUsage.js';
@@ -103,23 +104,16 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
           console.error(
             `⚠️ [VERIFY] Stripe subscription ${missingStripeSubscriptionId} not found for org ${organizationId} — cleared stale ID, status left as "${subscription.status}"`
           );
-          const updated = await prisma.subscriptions.update({
-            where: { id: subscription.id },
-            data: { stripeSubscriptionId: null, stripePriceId: null },
-            include: subInclude
-          });
-          await prisma.subscription_history.create({
-            data: {
-              subscriptionId: subscription.id, eventType: 'synced',
-              fromPlanId: subscription.planId, toPlanId: subscription.planId,
-              fromStatus: subscription.status, toStatus: subscription.status,
-              reason: 'Stripe subscription not found — stale Stripe ID cleared, new checkout required',
-              changedBy: 'stripe_verify', changedByRole: 'system',
-              metadata: { missingStripeSubscriptionId }
-            }
+          await writeSubscription(prisma, subscription, { stripeSubscriptionId: null, stripePriceId: null }, {
+            eventType: 'synced',
+            fromPlanId: subscription.planId, toPlanId: subscription.planId,
+            fromStatus: subscription.status, toStatus: subscription.status,
+            reason: 'Stripe subscription not found — stale Stripe ID cleared, new checkout required',
+            changedBy: 'stripe_verify', changedByRole: 'system',
+            metadata: { missingStripeSubscriptionId }
           });
           subscriptionCache.delete(organizationId);
-          subscription = updated;
+          subscription = await prisma.subscriptions.findUnique({ where: { organizationId }, include: subInclude });
         }
       } catch (verifyError) {
         // Timeout or network error — continue with local data, don't block
@@ -135,62 +129,26 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
       subscription.trialEnd &&
       new Date(subscription.trialEnd) < new Date()
     ) {
+      const ended = { eventType: 'trial_ended', fromPlanId: subscription.planId, fromStatus: 'trialing', toStatus: 'active' };
       if (!subscription.stripeSubscriptionId) {
         // Non-Stripe trial (user skipped checkout): auto-downgrade to Essential
-
-        await prisma.subscriptions.update({
-          where: { id: subscription.id },
-          data: {
-            planId: 'essential',
-            status: 'active',
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
-          }
-        });
-
-        await prisma.subscription_history.create({
-          data: {
-            subscriptionId: subscription.id,
-            eventType: 'trial_ended',
-            fromPlanId: subscription.planId,
-            toPlanId: 'essential',
-            fromStatus: 'trialing',
-            toStatus: 'active',
-            reason: 'Trial expired without payment — auto-downgraded to Essential'
-          }
-        });
-
-        // Invalidate cache and re-fetch
-        subscriptionCache.delete(organizationId);
-        return getOrgSubscription(organizationId, true);
+        await writeSubscription(prisma, subscription, {
+          planId: 'essential',
+          status: 'active',
+          currentPeriodStart: new Date(),
+          currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+        }, { ...ended, toPlanId: 'essential', reason: 'Trial expired without payment — auto-downgraded to Essential' });
       } else {
         // Stripe-backed trial expired but webhook didn't update status yet.
         // Assume active (Stripe will charge the card on file).
         // If payment fails, the next webhook will set status to past_due.
-
-        await prisma.subscriptions.update({
-          where: { id: subscription.id },
-          data: {
-            status: 'active'
-          }
-        });
-
-        await prisma.subscription_history.create({
-          data: {
-            subscriptionId: subscription.id,
-            eventType: 'trial_ended',
-            fromPlanId: subscription.planId,
-            toPlanId: subscription.planId,
-            fromStatus: 'trialing',
-            toStatus: 'active',
-            reason: 'Stripe trial expired — local status updated (webhook fallback)'
-          }
-        });
-
-        // Invalidate cache and re-fetch
-        subscriptionCache.delete(organizationId);
-        return getOrgSubscription(organizationId, true);
+        await writeSubscription(prisma, subscription, { status: 'active' },
+          { ...ended, toPlanId: subscription.planId, reason: 'Stripe trial expired — local status updated (webhook fallback)' });
       }
+
+      // Written, or changed by something newer meanwhile: read it again either way
+      subscriptionCache.delete(organizationId);
+      return getOrgSubscription(organizationId, true);
     }
 
     // Cache the result

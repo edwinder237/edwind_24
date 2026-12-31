@@ -155,12 +155,13 @@ export async function getOrCreateCustomer(organizationId) {
     metadata: stripeMetadata(organizationId, { source: 'edwind' })
   });
 
-  // Update subscription record if it exists
+  // Store it when there is a row, and only over what was read: a second click may have stored its own
   if (subscription) {
-    await prisma.subscriptions.update({
-      where: { organizationId },
+    const { count } = await prisma.subscriptions.updateMany({
+      where: { organizationId, stripeCustomerId: subscription.stripeCustomerId, stripeSubscriptionId: subscription.stripeSubscriptionId },
       data: { stripeCustomerId: customer.id }
     });
+    if (count === 0) return getOrCreateCustomer(organizationId);
   }
 
   return customer;

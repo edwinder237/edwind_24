@@ -46,13 +46,19 @@ export default createHandler({
       // A second call keeps the first one's date and author
       const info = org.status === 'inactive' && org.info?.deactivatedAt
         ? org.info
-        : { ...(org.info || {}), deactivatedAt: new Date().toISOString(), deactivatedBy: userId, deactivatedUserCount: 0 };
+        : { ...(org.info || {}), deactivatedAt: new Date().toISOString(), deactivatedBy: userId, deactivatedUserCount: 0, deactivationFinishedAt: null };
 
       // 1. Close the organization. From here on no subscription is attached to it
       await prisma.organizations.update({ where: { id: orgId }, data: { status: 'inactive', info } });
       invalidateSubscriptionCache(orgId);
 
-      // 2. End its subscription at Stripe
+      // 2. Close the payment pages that are still open, while the rest goes on. A failure doesn't
+      //    stop the deactivation: what is paid from now on is not attached, and it is reported
+      const paymentPages = organizationSync.closePaymentPages(orgId)
+        .then(({ failed }) => failed > 0 && console.error('Some payment pages of a deactivated organization were not closed:', failed))
+        .catch(error => logFailure('Closing the payment pages of a deactivated organization failed:', error, req));
+
+      // 3. End its subscription at Stripe
       let subscriptionCanceled = false;
       let warning;
       try {
@@ -62,17 +68,24 @@ export default createHandler({
         warning = 'Its subscription could not be ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.';
       }
 
-      // 3. Switch off all its people
+      // 4. Switch off all its people
       const { count: affectedUsers } = await prisma.user.updateMany({
         where: { isActive: true, organization_memberships: { some: { organizationId: orgId } } },
         data: { isActive: false }
       });
-      if (affectedUsers > 0) {
-        await prisma.organizations.update({
-          where: { id: orgId },
-          data: { info: { ...info, deactivatedUserCount: (info.deactivatedUserCount ?? 0) + affectedUsers } }
-        });
-      }
+      await paymentPages;
+
+      // 5. Note that nothing is left to do. Until then the owner console offers to finish it
+      await prisma.organizations.update({
+        where: { id: orgId },
+        data: {
+          info: {
+            ...info,
+            deactivatedUserCount: (info.deactivatedUserCount ?? 0) + affectedUsers,
+            ...(!warning && { deactivationFinishedAt: info.deactivationFinishedAt ?? new Date().toISOString() })
+          }
+        }
+      });
 
       return res.status(200).json({
         success: true,

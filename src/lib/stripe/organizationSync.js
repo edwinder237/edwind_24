@@ -9,7 +9,7 @@
  * Everything is passed in, which lets the tests run without a network.
  */
 
-import { belongsToOrganization } from './stripeEnvironment.js';
+import { belongsToOrganization, namesOrganization } from './stripeEnvironment.js';
 import { LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
 import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
 
@@ -20,8 +20,9 @@ import { DEACTIVATION, retryWhenOvertaken } from './webhookProcessor.js';
  * @param {(customerId: string) => Promise<Object[]>} deps.listSubscriptions - A customer's subscriptions, not the ended ones
  * @param {(organizationId: string) => Promise<string[]>} deps.findCustomerIds - Every Stripe customer that names the organization
  * @param {(subscriptionId: string) => Promise<Object>} deps.cancelSubscription - Ends a subscription at Stripe at once
+ * @param {{ listOpen: Function, close: Function }} deps.paymentPages - A customer's open checkout sessions, and closing one
  */
-export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds, cancelSubscription }) {
+export function createOrganizationSync({ db, processor, listSubscriptions, findCustomerIds, cancelSubscription, paymentPages }) {
   const rowOf = organizationId => db.subscriptions.findUnique({ where: { organizationId } });
 
   async function subscriptionsOf(customerId) {
@@ -130,6 +131,35 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
   }
 
   /**
+   * After a plan was changed at Stripe: stores what Stripe has now, by the
+   * webhook's rules, with who changed it.
+   *
+   * @param {{ subscriptionId: string, organizationId: string, changedBy: string, changedByRole: string, entry: Object }} change
+   * @returns {Promise<Object|null>} The row as stored
+   */
+  async function storePlanChange({ subscriptionId, organizationId, changedBy, changedByRole, entry }) {
+    await processor.syncSubscription({ type: 'plan_change', changedBy, changedByRole, entry }, subscriptionId, null);
+    return rowOf(organizationId);
+  }
+
+  /**
+   * Closes the payment pages that are still open at Stripe, so that nobody pays
+   * for an organization that was just deactivated. Those of the stored customer
+   * and of every other customer made for the organization.
+   *
+   * @returns {Promise<{ closed: number, failed: number }>} `failed`: paid or closed at that moment, or refused
+   */
+  async function closePaymentPages(organizationId) {
+    const stored = (await rowOf(organizationId))?.stripeCustomerId;
+    const customers = [...new Set([stored, ...(await findCustomerIds(organizationId))].filter(Boolean))];
+    const pages = (await Promise.all(customers.map(customer => paymentPages.listOpen(customer)))).flat()
+      .filter(page => namesOrganization(page.metadata, organizationId));
+    const results = await Promise.allSettled(pages.map(page => paymentPages.close(page.id)));
+    const failed = results.filter(({ status }) => status === 'rejected').length;
+    return { closed: results.length - failed, failed };
+  }
+
+  /**
    * After the platform owner closed the organization: ends its subscription at
    * Stripe and clears it here. From then on nothing is attached any more, and
    * what was attached just before is in the row, so it is ended too.
@@ -152,6 +182,8 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
 
   return {
     endForDeactivation,
+    closePaymentPages,
+    storePlanChange: change => retryWhenOvertaken(() => storePlanChange(change)),
     makeRoomForCheckout: (...args) => retryWhenOvertaken(() => makeRoomForCheckout(...args)),
     syncOrganization: (...args) => retryWhenOvertaken(() => syncOrganization(...args)),
     attachFromCheckout: (...args) => retryWhenOvertaken(() => attachFromCheckout(...args))
