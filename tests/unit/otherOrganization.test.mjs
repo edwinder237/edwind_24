@@ -190,7 +190,7 @@ const REQUESTS = {
   'PUT organization/sub-organizations/[id]': { id: '1001', title: 'X' },
   'DELETE organization/sub-organizations/[id]': { id: '1002' },
   'GET organization/sub-organizations/index': {},
-  'POST organization/update-organization': { organizationId: 'own-org', title: 'X', name: 'X' },
+  'POST organization/update-organization': { organizationId: 'own-org', organizationName: 'X', subOrganizationId: 1001, subOrganizationName: 'X' },
   'POST organization/upload-logo': { organizationId: 'own-org', imageData: 'aGk=', contentType: 'image/png' },
   'GET organization/users': {},
   'GET participant-roles/[id]': { id: '1201' },

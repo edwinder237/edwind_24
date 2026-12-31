@@ -80,6 +80,37 @@ test('a reactivation keeps everything else in the info, and says when and by who
   assert.ok(Date.parse(reactivatedAt) > 0);
 });
 
+const own = (id, title) => ({ id, title, organizationId: 'org-1' });
+const names = () => store.tables.sub_organizations.map(({ title }) => title);
+const save = (body) => updateOwnOrganizationSettings({ db: store.db, orgContext: { organizationId: 'org-1', userId: 'u1' }, body: { organizationName: 'New', subOrganizationName: 'Renamed', ...body } });
+function withTeams(rows) {
+  setup();
+  store.tables.organizations.push({ id: 'org-2', title: 'Company b' });
+  (store.tables.sub_organizations ??= []).push(...structuredClone(rows), { id: 9, title: 'Of another', organizationId: 'org-2' });
+}
+
+test('the settings rename the one sub-organization the form showed, and no other', async () => {
+  withTeams([own(1, 'One'), own(2, 'Two')]);
+  assert.equal((await save({ subOrganizationId: 2 })).status, 200);
+  assert.deepEqual(names(), ['One', 'Renamed', 'Of another']);
+  // A page that doesn't say which one yet
+  withTeams([own(1, 'One'), own(2, 'Two')]);
+  assert.equal((await save({})).status, 200);
+  assert.deepEqual([names(), organization().title], [['One', 'Two', 'Of another'], 'New']);
+  withTeams([own(1, 'One')]);
+  await save({});
+  assert.deepEqual(names(), ['Renamed', 'Of another']);
+});
+
+test('the settings are stored all together or not at all', async () => {
+  for (const subOrganizationId of [9, 77, 'x', { gt: 0 }]) {
+    withTeams([own(1, 'One')]);
+    const before = structuredClone(store.tables);
+    await assert.rejects(save({ subOrganizationId }), /Sub-organization not found/);
+    assert.deepEqual(store.tables, before, JSON.stringify(subOrganizationId));
+  }
+});
+
 test('without the organization, or when it is no longer as asked, nothing is stored', async () => {
   setup();
   const before = structuredClone(store.tables);

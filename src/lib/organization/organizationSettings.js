@@ -9,6 +9,8 @@
  * tests run without either.
  */
 
+import { ValidationError } from '../errors/index.js';
+import { toRecordId } from '../prisma/tenancy.js';
 import { changeOrganization } from './changeOrganization.js';
 
 const SUB_ORGANIZATION_FIELDS = Object.freeze({ id: true, title: true, organizationId: true });
@@ -20,7 +22,8 @@ export const ORGANIZATION_SETTINGS_SELECT = Object.freeze({
   description: true,
   info: true,
   logo_url: true,
-  sub_organizations: { select: SUB_ORGANIZATION_FIELDS }
+  // The settings form shows the first one
+  sub_organizations: { select: SUB_ORGANIZATION_FIELDS, orderBy: { id: 'asc' } }
 });
 
 /** Contact fields kept in the organization's info. */
@@ -118,6 +121,19 @@ export function ownOrganizationId(orgContext, requestedId) {
   return ownId;
 }
 
+/** Renames the sub-organization the form showed. A page that doesn't say which one renames the only one. */
+async function renameSubOrganization(tx, organizationId, requestedId, data) {
+  let id = requestedId;
+  if (id === undefined || id === null) {
+    const own = await tx.sub_organizations.findMany({ where: { organizationId }, select: { id: true }, take: 2 });
+    if (own.length !== 1) return;
+    id = own[0].id;
+  }
+  const recordId = toRecordId(id);
+  const { count } = recordId === null ? { count: 0 } : await tx.sub_organizations.updateMany({ where: { id: recordId, organizationId }, data });
+  if (count === 0) throw new ValidationError('Sub-organization not found');
+}
+
 /**
  * Update the signed-in organization's settings.
  *
@@ -135,27 +151,18 @@ export async function updateOwnOrganizationSettings({ db, orgContext, body, now 
   const contact = contactDetailsFrom(body);
   if (!contact) return INVALID_CONTACT;
 
-  const { organizationName, subOrganizationName, description } = body || {};
+  const { organizationName, subOrganizationId, subOrganizationName, description } = body || {};
+  const change = { lastUpdated: now(), updatedby: orgContext.userId };
   const isStored = await changeOrganization(db, { id: organizationId }, ({ info }) => ({
     title: organizationName,
     description,
     // Other keys stored in info are kept
     info: { ...info, ...contact },
-    lastUpdated: now(),
-    updatedby: orgContext.userId
-  }));
+    ...change
+  }), async (tx) => {
+    if (subOrganizationName) await renameSubOrganization(tx, organizationId, subOrganizationId, { title: subOrganizationName, ...change });
+  });
   if (!isStored) return NOT_FOUND;
-
-  if (subOrganizationName) {
-    await db.sub_organizations.updateMany({
-      where: { organizationId },
-      data: {
-        title: subOrganizationName,
-        lastUpdated: now(),
-        updatedby: orgContext.userId
-      }
-    });
-  }
 
   const organization = await db.organizations.findUnique({
     where: { id: organizationId },

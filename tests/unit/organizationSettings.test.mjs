@@ -86,8 +86,9 @@ function setup() {
       }
     },
     sub_organizations: {
+      findMany: async ({ where }) => state.subOrganizations.filter(sub => sub.organizationId === where.organizationId),
       updateMany: async ({ where, data }) => {
-        const targets = state.subOrganizations.filter(sub => sub.organizationId === where.organizationId);
+        const targets = state.subOrganizations.filter(sub => sub.organizationId === where.organizationId && sub.id === where.id);
         state.writes.push({ table: 'sub_organizations', organizationId: where.organizationId });
         for (const sub of targets) Object.assign(sub, data);
         return { count: targets.length };
