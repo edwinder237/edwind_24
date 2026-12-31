@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState } from 'react';
 import { useDispatch } from 'react-redux';
 
 // material-ui
@@ -23,6 +23,7 @@ import { Formik } from 'formik';
 
 // project import
 import { openSnackbar } from 'store/reducers/snackbar';
+import { useGetOrganizationQuery, useUpdateOrganizationMutation, useUploadLogoMutation, useWaitingSinceOpen, refusalOf } from 'store/api/organizationApi';
 import MainCard from 'components/MainCard';
 
 // assets
@@ -33,34 +34,18 @@ import { CameraOutlined, BankOutlined } from '@ant-design/icons';
 const OrganizationFormTab = ({ inputRef }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
-  const [logoUrl, setLogoUrl] = useState(null);
   const [uploadingLogo, setUploadingLogo] = useState(false);
-  const [organization, setOrganization] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
   const fileInputRef = useRef(null);
-
-  // Fetch organization data on mount
-  useEffect(() => {
-    fetchOrganization();
-  }, []);
-
-  const fetchOrganization = async () => {
-    setIsLoading(true);
-    try {
-      const response = await fetch('/api/organization/get-organization');
-      if (response.ok) {
-        const data = await response.json();
-        if (data.organization) {
-          setOrganization(data.organization);
-          setLogoUrl(data.organization.logo_url);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching organization:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  // The organisation comes from the shared cache (store/api/organizationApi.js): what is saved here shows at
+  // once in the card on top of the page and in the header too. Asked again each time the page opens, as before
+  const organizationAnswer = useGetOrganizationQuery(undefined, { refetchOnMountOrArgChange: true });
+  const organization = organizationAnswer.currentData?.organization ?? null;
+  const isLoading = useWaitingSinceOpen(organizationAnswer);
+  const [updateOrganization] = useUpdateOrganizationMutation();
+  const [uploadLogo] = useUploadLogoMutation();
+  // "Remove Logo" only takes it off this form, as before: undefined shows the saved one
+  const [logoRemoved, setLogoRemoved] = useState(false);
+  const logoUrl = logoRemoved ? null : organization?.logo_url ?? null;
 
   const handleLogoUpload = async (file) => {
     if (!file) return;
@@ -98,49 +83,38 @@ const OrganizationFormTab = ({ inputRef }) => {
     setUploadingLogo(true);
 
     try {
-      // Convert file to base64
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64String = reader.result.split(',')[1];
-        
-        const response = await fetch('/api/organization/upload-logo', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            imageData: base64String,
-            contentType: file.type,
-            organizationId: organization?.id
-          })
-        });
+      // Convert file to base64. The upload is waited for here, so that a refused one is said, and the button
+      // shows "Uploading..." until it is done (before, both ended while the file was still being read)
+      const dataUrl = await new Promise((done, failed) => {
+        const reader = new FileReader();
+        reader.onloadend = () => done(reader.result);
+        reader.onerror = () => failed(reader.error);
+        reader.readAsDataURL(file);
+      });
+      const base64String = dataUrl.split(',')[1];
 
-        if (!response.ok) {
-          const error = await response.json();
-          throw new Error(error.error || 'Failed to upload logo');
-        }
+      await uploadLogo({
+        imageData: base64String,
+        contentType: file.type,
+        organizationId: organization?.id
+      }).unwrap();
+      setLogoRemoved(false);
 
-        const data = await response.json();
-        setLogoUrl(data.logoUrl);
-        
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Logo uploaded successfully',
-            variant: 'alert',
-            alert: { color: 'success' },
-            close: false
-          })
-        );
-      };
-      
-      reader.readAsDataURL(file);
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: 'Logo uploaded successfully',
+          variant: 'alert',
+          alert: { color: 'success' },
+          close: false
+        })
+      );
     } catch (error) {
       console.error('Error uploading logo:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: error.message || 'Failed to upload logo',
+          message: refusalOf(error, 'Failed to upload logo'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false
@@ -194,32 +168,19 @@ const OrganizationFormTab = ({ inputRef }) => {
         })}
         onSubmit={async (values, { setErrors, setStatus, setSubmitting }) => {
           try {
-            const response = await fetch('/api/organization/update-organization', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-              },
-              body: JSON.stringify({
-                organizationId: organization?.id,
-                organizationName: values.organizationName,
-                subOrganizationId: organization?.sub_organizations?.[0]?.id,
-                subOrganizationName: values.subOrganizationName,
-                description: values.description,
-                address: values.address,
-                phone: values.phone,
-                email: values.email,
-                website: values.website
-              })
-            });
+            // The saved organisation shows at once here, in the card on top and in the header
+            await updateOrganization({
+              organizationId: organization?.id,
+              organizationName: values.organizationName,
+              subOrganizationId: organization?.sub_organizations?.[0]?.id,
+              subOrganizationName: values.subOrganizationName,
+              description: values.description,
+              address: values.address,
+              phone: values.phone,
+              email: values.email,
+              website: values.website
+            }).unwrap();
 
-            if (!response.ok) {
-              const error = await response.json();
-              throw new Error(error.error || 'Failed to update organization');
-            }
-
-            const data = await response.json();
-            setOrganization(data.organization);
-            
             dispatch(
               openSnackbar({
                 open: true,
@@ -235,12 +196,13 @@ const OrganizationFormTab = ({ inputRef }) => {
             setSubmitting(false);
           } catch (err) {
             setStatus({ success: false });
-            setErrors({ submit: err.message });
+            const reason = refusalOf(err, 'Failed to update organization');
+            setErrors({ submit: reason });
             setSubmitting(false);
             dispatch(
               openSnackbar({
                 open: true,
-                message: err.message || 'Failed to update organization settings',
+                message: reason,
                 variant: 'alert',
                 alert: {
                   color: 'error'
@@ -358,7 +320,7 @@ const OrganizationFormTab = ({ inputRef }) => {
                         color="error"
                         size="small"
                         onClick={() => {
-                          setLogoUrl(null);
+                          setLogoRemoved(true);
                           // You may want to add logic to remove logo from database
                         }}
                       >

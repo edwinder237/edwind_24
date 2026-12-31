@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
-import axios from 'axios';
 
 // material-ui
 import { useTheme } from '@mui/material/styles';
@@ -51,29 +50,57 @@ import {
 // subscription components
 import { BillingPortalButton } from '../../../components/subscription';
 import useUser from 'hooks/useUser';
+import {
+  useGetSubscriptionQuery,
+  useGetPlansQuery,
+  useGetPaymentMethodQuery,
+  useGetInvoicesQuery,
+  useSyncSubscriptionMutation,
+  useCancelSubscriptionMutation,
+  useReactivateSubscriptionMutation,
+  useChangePlanMutation,
+  useStartCheckoutMutation,
+  useOpenBillingPortalMutation,
+  refusalOf,
+  isNoSubscription
+} from 'store/api/organizationApi';
 import { UNCHECKED, UNFINISHED, checkoutNoticeText, rememberCheckoutNotice } from 'utils/checkoutNotice';
+
+const NO_PLANS = [];
+const NO_INVOICES = [];
 
 // ==============================|| SUBSCRIPTION CARD ||============================== //
 
 const SubscriptionCard = () => {
   const theme = useTheme();
   const router = useRouter();
-  const [subscription, setSubscription] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  // The subscription, plans, payment method and invoices come from the shared cache (store/api/organizationApi.js):
+  // the card on top of the page and the Usage tab show the same answer. Asked again each time this tab opens, as before
+  const onOpen = { refetchOnMountOrArgChange: true };
+  const subscriptionAnswer = useGetSubscriptionQuery(undefined, onOpen);
+  const { currentData: plans = NO_PLANS, refetch: refetchPlans } = useGetPlansQuery(undefined, onOpen);
+  const { currentData: paymentMethod = null, isFetching: paymentMethodLoading } = useGetPaymentMethodQuery(undefined, onOpen);
+  const { currentData: invoices = NO_INVOICES, isFetching: invoicesLoading } = useGetInvoicesQuery(undefined, onOpen);
+  const [syncNow] = useSyncSubscriptionMutation();
+  const [cancelNow] = useCancelSubscriptionMutation();
+  const [reactivateNow] = useReactivateSubscriptionMutation();
+  const [changePlanNow] = useChangePlanMutation();
+  const [startCheckout] = useStartCheckoutMutation();
+  const [openBillingPortal] = useOpenBillingPortalMutation();
   const [plansDialogOpen, setPlansDialogOpen] = useState(false);
-  const [plans, setPlans] = useState([]);
-  const [paymentMethod, setPaymentMethod] = useState(null);
-  const [paymentMethodLoading, setPaymentMethodLoading] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [invoices, setInvoices] = useState([]);
-  const [invoicesLoading, setInvoicesLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const { user, refetchUser } = useUser();
+  const { user } = useUser();
   const [checkoutNotice, setCheckoutNotice] = useState(null); // Back from checkout, not checked or not set up here yet
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [invoicesOpen, setInvoicesOpen] = useState(false);
+
+  // No subscription to show (not an admin, or none yet) is not an error, as before
+  const noSubscription = isNoSubscription(subscriptionAnswer.error);
+  const subscription = noSubscription ? null : subscriptionAnswer.currentData?.subscription ?? null;
+  const loading = syncing || subscriptionAnswer.isFetching;
+  const error = subscriptionAnswer.isError && !noSubscription ? refusalOf(subscriptionAnswer.error, 'Failed to load subscription') : null;
 
   useEffect(() => {
     // Check if returning from Stripe checkout
@@ -87,110 +114,43 @@ const SubscriptionCard = () => {
       rememberCheckoutNotice(checkoutStatus, user?.organizationId);
       window.history.replaceState({}, '', window.location.pathname);
     }
-
-    fetchSubscription();
-    fetchPlans(); // Fetch plans on mount for the no-subscription UI
-    fetchPaymentMethod(); // Fetch payment method on mount
-    fetchInvoices(); // Fetch invoices on mount
   }, []);
 
-  // Returns whether the subscription is now set up here
+  // Returns whether the subscription is now set up here. What shows afterwards is what the server answers:
+  // the sync names the subscription, the payment method and the invoices, and the signed-in person
   const syncSubscription = async (showAlert = false) => {
     let synced = false;
     try {
       setSyncing(true);
-      setLoading(true);
+
       // Sync from Stripe
-      const syncResponse = await axios.post('/api/subscriptions/sync');
-      if (syncResponse.data.success) {
+      const answer = await syncNow().unwrap();
+
+      if (answer.success) {
         synced = true;
         setCheckoutNotice(null);
         rememberCheckoutNotice(null, user?.organizationId);
-        // Now fetch the full subscription data and payment method
-        await Promise.all([fetchSubscription(), fetchPaymentMethod(), fetchInvoices()]);
         if (showAlert) {
-          const note = syncResponse.data.message ? `\n${syncResponse.data.message}` : '';
-          alert(`Synced successfully! Current plan: ${syncResponse.data.subscription?.plan?.name || 'Unknown'}${note}`);
+          const note = answer.message ? `\n${answer.message}` : '';
+          alert(`Synced successfully! Current plan: ${answer.subscription?.plan?.name || 'Unknown'}${note}`);
         }
-      } else {
-        await Promise.all([fetchSubscription(), fetchPaymentMethod()]);
-        if (showAlert) {
-          alert(syncResponse.data.message || 'Sync completed');
-        }
+      } else if (showAlert) {
+        alert(answer.message || 'Sync completed');
       }
     } catch (err) {
       console.error('Error syncing subscription:', err);
-      await Promise.all([fetchSubscription(), fetchPaymentMethod()]);
       if (showAlert) {
         alert('Failed to sync subscription');
       }
     } finally {
       setSyncing(false);
-      // Notify other components that subscription may have changed
-      window.dispatchEvent(new CustomEvent('subscription-updated'));
     }
     return synced;
   };
 
   const finishCheckout = async () => {
-    if (await syncSubscription()) {
-      // The gates outside this tab still hold the state from before the payment
-      refetchUser();
-    } else {
+    if (!(await syncSubscription())) {
       setCheckoutNotice(UNFINISHED);
-    }
-  };
-
-  const fetchSubscription = async () => {
-    try {
-      setLoading(true);
-      const response = await axios.get('/api/subscriptions');
-      setSubscription(response.data.subscription);
-      setError(null);
-    } catch (err) {
-      // 403/401 means access issues, 404 means no subscription - don't show as error
-      if (err.response?.status === 403 || err.response?.status === 401 || err.response?.status === 404) {
-        setSubscription(null);
-        setError(null);
-      } else {
-        console.error('Error fetching subscription:', err);
-        setError(err.response?.data?.message || 'Failed to load subscription');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchPlans = async () => {
-    try {
-      const response = await axios.get('/api/subscriptions/plans');
-      setPlans(response.data.plans);
-    } catch (err) {
-      console.error('Error fetching plans:', err);
-    }
-  };
-
-  const fetchPaymentMethod = async () => {
-    try {
-      setPaymentMethodLoading(true);
-      const response = await axios.get('/api/subscriptions/payment-method');
-      setPaymentMethod(response.data.paymentMethod);
-    } catch (err) {
-      console.error('Error fetching payment method:', err);
-    } finally {
-      setPaymentMethodLoading(false);
-    }
-  };
-
-  const fetchInvoices = async () => {
-    try {
-      setInvoicesLoading(true);
-      const response = await axios.get('/api/subscriptions/invoices');
-      setInvoices(response.data.invoices || []);
-    } catch (err) {
-      console.error('Error fetching invoices:', err);
-    } finally {
-      setInvoicesLoading(false);
     }
   };
 
@@ -218,13 +178,13 @@ const SubscriptionCard = () => {
 
   const handleManagePaymentMethod = async () => {
     try {
-      const response = await axios.post('/api/subscriptions/billing-portal');
-      if (response.data.url) {
-        window.location.href = response.data.url;
+      const answer = await openBillingPortal().unwrap();
+      if (answer.url) {
+        window.location.href = answer.url;
       }
     } catch (err) {
       console.error('Error opening billing portal:', err);
-      alert(err.response?.data?.message || 'Failed to open billing portal');
+      alert(refusalOf(err, 'Failed to open billing portal'));
     }
   };
 
@@ -243,25 +203,23 @@ const SubscriptionCard = () => {
   };
 
   const handleViewPlans = async () => {
-    await fetchPlans();
+    await refetchPlans();
     setPlansDialogOpen(true);
   };
 
   const handleCancelSubscription = async () => {
     try {
       setCancelling(true);
-      const response = await axios.post('/api/subscriptions/cancel');
-      if (response.data.success) {
+      // The cancel names the subscription: what shows next is what the server has stored
+      const answer = await cancelNow().unwrap();
+      if (answer.success) {
         setCancelDialogOpen(false);
-        // Refresh subscription data
-        await fetchSubscription();
       }
     } catch (err) {
       console.error('Error cancelling subscription:', err);
-      alert(err.response?.data?.message || 'Failed to cancel subscription');
-      // Show what is really the case now
+      alert(refusalOf(err, 'Failed to cancel subscription'));
+      // Show what is really the case now: the subscription is asked for again after a refusal too
       setCancelDialogOpen(false);
-      await fetchSubscription();
     } finally {
       setCancelling(false);
     }
@@ -269,14 +227,11 @@ const SubscriptionCard = () => {
 
   const handleReactivateSubscription = async () => {
     try {
-      const response = await axios.post('/api/subscriptions/reactivate');
-      if (response.data.success) {
-        await fetchSubscription();
-      }
+      // What shows next is what the server has stored, also after a refusal
+      await reactivateNow().unwrap();
     } catch (err) {
       console.error('Error reactivating subscription:', err);
-      alert(err.response?.data?.message || 'Failed to reactivate subscription');
-      await fetchSubscription();
+      alert(refusalOf(err, 'Failed to reactivate subscription'));
     }
   };
 
@@ -284,48 +239,44 @@ const SubscriptionCard = () => {
     try {
       // If user already has a subscription, use change-plan endpoint
       if (subscription) {
-        const response = await axios.post('/api/subscriptions/change-plan', { planId, interval });
-
-        if (response.data.success) {
-          // Show success message and refresh data
+        const answer = await changePlanNow({ planId, interval }).unwrap();
+        if (answer.success) {
+          // The change names the subscription, payment method and invoices: every part of the page shows the new plan
           setPlansDialogOpen(false);
-          await Promise.all([fetchSubscription(), fetchPaymentMethod(), fetchInvoices()]);
-          // Notify other components (like OrganizationProfile) that subscription changed
-          window.dispatchEvent(new CustomEvent('subscription-updated'));
-          alert(response.data.message || 'Plan changed successfully!');
+          alert(answer.message || 'Plan changed successfully!');
         }
       } else {
         // Use Stripe Checkout for new subscriptions
-        const response = await axios.post('/api/subscriptions/checkout', { planId, interval });
+        const answer = await startCheckout({ planId, interval }).unwrap();
 
-        if (response.data.url) {
+        if (answer.url) {
           // Redirect to Stripe Checkout
-          window.location.href = response.data.url;
+          window.location.href = answer.url;
         }
       }
     } catch (err) {
       console.error('Error changing plan:', err);
 
       // If subscription is canceled in Stripe, fall back to checkout for a new subscription
-      if (err.response?.data?.action === 'use_checkout') {
+      if (err.data?.action === 'use_checkout') {
         try {
-          const checkoutResponse = await axios.post('/api/subscriptions/checkout', { planId, interval });
-          if (checkoutResponse.data?.url) {
-            window.location.href = checkoutResponse.data.url;
+          const checkout = await startCheckout({ planId, interval }).unwrap();
+          if (checkout?.url) {
+            window.location.href = checkout.url;
             return;
           }
         } catch (checkoutErr) {
           console.error('Error creating checkout session:', checkoutErr);
-          if (checkoutErr.response?.data?.code === 'SUBSCRIPTION_LIVE') setCheckoutNotice(UNFINISHED);
-          alert(checkoutErr.response?.data?.message || checkoutErr.response?.data?.error || 'Failed to create checkout session');
+          if (checkoutErr.data?.code === 'SUBSCRIPTION_LIVE') setCheckoutNotice(UNFINISHED);
+          alert(refusalOf(checkoutErr, 'Failed to create checkout session'));
           return;
         }
       }
 
       // If sync is recommended, trigger sync automatically
-      if (err.response?.data?.action === 'sync_recommended') {
+      if (err.data?.action === 'sync_recommended') {
         const shouldSync = window.confirm(
-          `${err.response?.data?.message}\n\nWould you like to sync now?`
+          `${err.data?.message}\n\nWould you like to sync now?`
         );
         if (shouldSync) {
           setPlansDialogOpen(false);
@@ -335,28 +286,27 @@ const SubscriptionCard = () => {
       }
 
       // If payment method needs update, redirect to billing portal
-      if (err.response?.data?.action === 'update_payment') {
+      if (err.data?.action === 'update_payment') {
         try {
-          const portalResponse = await axios.post('/api/subscriptions/billing-portal');
-          if (portalResponse.data.url) {
-            window.location.href = portalResponse.data.url;
+          const portal = await openBillingPortal().unwrap();
+          if (portal.url) {
+            window.location.href = portal.url;
             return;
           }
         } catch (portalErr) {
           console.error('Error opening billing portal:', portalErr);
-          if (portalErr.response?.status === 409) {
-            alert(portalErr.response.data?.message);
+          if (portalErr.status === 409) {
+            alert(portalErr.data?.message);
             return;
           }
         }
       }
 
       // Already paid at Stripe: show the sync button, also when no plan is stored here
-      if (err.response?.data?.code === 'SUBSCRIPTION_LIVE') setCheckoutNotice(UNFINISHED);
+      if (err.data?.code === 'SUBSCRIPTION_LIVE') setCheckoutNotice(UNFINISHED);
 
-      const errorMsg = err.response?.data?.message || err.response?.data?.error || err.message || 'Failed to change plan';
-      console.error('Plan change error details:', err.response?.data);
-      alert(errorMsg);
+      console.error('Plan change error details:', err.data);
+      alert(refusalOf(err, 'Failed to change plan'));
     }
   };
 
@@ -576,7 +526,7 @@ const SubscriptionCard = () => {
                       Upgrade
                     </Button>
                   )}
-                  <BillingPortalButton size="small" variant="outlined">
+                  <BillingPortalButton size="small" variant="outlined" onError={(refusal) => alert(refusal.message)}>
                     Manage Billing
                   </BillingPortalButton>
                 </Stack>

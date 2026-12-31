@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { useOpenBillingPortalMutation, refusalOf } from 'store/api/organizationApi';
 import { Button, CircularProgress } from '@mui/material';
 import { CreditCardOutlined, Settings } from '@mui/icons-material';
 
@@ -33,6 +34,7 @@ export default function BillingPortalButton({
   ...rest
 }) {
   const [loading, setLoading] = useState(false);
+  const [openBillingPortal] = useOpenBillingPortalMutation();
 
   const handleClick = async () => {
     if (loading || disabled) return;
@@ -40,26 +42,15 @@ export default function BillingPortalButton({
     setLoading(true);
 
     try {
-      const response = await fetch('/api/subscriptions/billing-portal', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        }
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || data.error || 'Failed to open billing portal');
-      }
+      const data = await openBillingPortal().unwrap();
 
       // Redirect to Stripe Customer Portal
       if (data.url) {
         window.location.href = data.url;
       }
-    } catch (error) {
-      console.error('Billing portal error:', error);
-      onError?.(error);
+    } catch (refusal) {
+      console.error('Billing portal error:', refusal);
+      onError?.(new Error(refusalOf(refusal, 'Failed to open billing portal')));
     } finally {
       setLoading(false);
     }

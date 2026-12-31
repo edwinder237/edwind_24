@@ -1,5 +1,5 @@
 import PropTypes from 'prop-types';
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 
 // material-ui
 import { useTheme } from '@mui/material/styles';
@@ -8,9 +8,12 @@ import { Box, Chip, CircularProgress, Divider, Grid, Skeleton, Stack, Typography
 // project import
 import useUser from 'hooks/useUser';
 import MainCard from 'components/MainCard';
+import { useGetOrganizationQuery, useGetSubscriptionQuery, useWaitingSinceOpen } from 'store/api/organizationApi';
 
 // assets
 import { BankOutlined, CrownOutlined, StarOutlined, RocketOutlined } from '@ant-design/icons';
+
+const NO_STATISTICS = { projects: 0, instructors: 0, participants: 0 };
 
 // ==============================|| ORGANIZATION PROFILE ||============================== //
 
@@ -18,62 +21,17 @@ const OrganizationProfile = ({ focusInput }) => {
   const theme = useTheme();
   const { user } = useUser();
 
-  const [organization, setOrganization] = useState(null);
-  const [logoUrl, setLogoUrl] = useState(null);
-  const [statistics, setStatistics] = useState({ projects: 0, instructors: 0, participants: 0 });
-  const [subscription, setSubscription] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const loadData = async () => {
-      setIsLoading(true);
-      try {
-        await Promise.all([fetchOrganization(), fetchSubscription()]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadData();
-
-    // Listen for subscription updates from SubscriptionCard
-    const handleSubscriptionUpdate = () => {
-      fetchSubscription();
-    };
-    window.addEventListener('subscription-updated', handleSubscriptionUpdate);
-    return () => {
-      window.removeEventListener('subscription-updated', handleSubscriptionUpdate);
-    };
-  }, []);
-
-  const fetchOrganization = async () => {
-    try {
-      const response = await fetch('/api/organization/get-organization');
-      if (response.ok) {
-        const data = await response.json();
-        if (data.organization) {
-          setOrganization(data.organization);
-          setLogoUrl(data.organization.logo_url);
-        }
-        if (data.statistics) {
-          setStatistics(data.statistics);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching organization:', error);
-    }
-  };
-
-  const fetchSubscription = async () => {
-    try {
-      const response = await fetch('/api/subscriptions');
-      if (response.ok) {
-        const data = await response.json();
-        setSubscription(data.subscription);
-      }
-    } catch (error) {
-      // Non-admin users will get 403, which is expected
-    }
-  };
+  // The organisation and its subscription come from the shared cache (store/api/organizationApi.js): a change
+  // on the General or Billing tab shows here at once. Asked again each time the page opens, as before
+  const onOpen = { refetchOnMountOrArgChange: true };
+  const organizationAnswer = useGetOrganizationQuery(undefined, onOpen);
+  const subscriptionAnswer = useGetSubscriptionQuery(undefined, onOpen);
+  const organization = organizationAnswer.currentData?.organization ?? null;
+  const logoUrl = organization?.logo_url ?? null;
+  const statistics = organizationAnswer.currentData?.statistics ?? NO_STATISTICS;
+  // Non-admin users get a 403 for the subscription, which is expected: no plan is shown then
+  const subscription = subscriptionAnswer.currentData?.subscription ?? null;
+  const isLoading = useWaitingSinceOpen(organizationAnswer, subscriptionAnswer);
 
   // Loading skeleton UI
   if (isLoading) {
