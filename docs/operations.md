@@ -104,7 +104,7 @@ Tried once on 2026-12-29: a sample optional column, applied to a copy of product
   node tests/pictures/compare.mjs before after
   ```
 
-  Each set takes about 3 minutes and works on a copy of the data, removed at the end. Compare only sets made from the same data: made again, some rows come in another order. Look at every difference: a picture taken a moment too early also shows as one, so take it again with `--only <screen>`. The screens are listed in `tests/pictures/screens.mjs`.
+  Each set takes about 3 minutes and works on a copy of the data, removed at the end. Compare only sets made from the same data: made again, some rows come in another order. The same build twice is not always equal to the pixel: the landing page moves by itself, and the letters on the project cards can be drawn a hair differently ("0 changes, 0 elements moved"). If another screen differs for no reason, take it again with `--only <screen>`. The screens are listed in `tests/pictures/screens.mjs`.
 
 ## Working on it locally
 

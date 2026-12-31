@@ -16,10 +16,10 @@ export default createHandler({
     if (NEW_SIGNUPS_PAUSED) return answerPaused(res);
 
     const checked = await checkCode(req);
-    if (checked.refused) return refuseCode(res, checked.refused);
+    if (checked.refused) return refuseCode(res, checked);
 
-    const { refused } = await proveOwnAccount(signInService(), getVerifiedUserId(req), addressIn(req));
-    if (refused) return refuseCode(res, refused);
+    const proven = await proveOwnAccount(signInService(), getVerifiedUserId(req), addressIn(req));
+    if (proven.refused) return refuseCode(res, proven);
 
     appendSetCookie(res, [clearSignupPass()]);
     return res.status(200).json({ confirmed: true });

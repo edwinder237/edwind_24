@@ -17,18 +17,18 @@ export default createHandler({
   POST: signupStep(async (req, res) => {
     if (await isPausedFor(req)) return answerPaused(res);
 
-    const { refused } = await checkCode(req);
-    if (refused) return refuseCode(res, refused);
+    const checked = await checkCode(req);
+    if (checked.refused) return refuseCode(res, checked);
 
     const email = addressIn(req);
     const found = await accountFor(signInService(), email);
-    if (found.refused) return refuseCode(res, found.refused);
+    if (found.refused) return refuseCode(res, found);
     if (await hasRecord(prisma, found.account ?? { email })) {
       appendSetCookie(res, [clearSignupPass()]);
-      return refuseCode(res, 'account');
+      return refuseCode(res, { refused: 'account' });
     }
     const proven = await proveAccount(signInService(), email, found.account);
-    if (proven.refused) return refuseCode(res, proven.refused);
+    if (proven.refused) return refuseCode(res, proven);
 
     appendSetCookie(res, [signupPassCookie({ email, userId: proven.account.id })]);
     return res.status(200).json({ confirmed: true });

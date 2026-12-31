@@ -14,7 +14,7 @@ const REFUSED = {
   wrong: [400, 'This isn\'t the right code. Please check the newest email and try again.'],
   old: [400, 'This code is too old. Please ask for a new one.'],
   wait: [429, 'Too many tries in a short time. Please wait a minute, then try again.'],
-  limit: [429, 'Too many codes were tried. Please try again in an hour.'],
+  limit: [429, (hours) => `Too many codes were tried. Please try again in ${hours > 1 ? `${hours} hours` : 'an hour'}.`],
   unavailable: [503, 'We can\'t check the code right now. Please try again in a moment.'],
   account: [409, 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.'],
 };
@@ -43,8 +43,10 @@ function toCode(given) {
 
 /**
  * Checks the code in a request against the one that was sent for this browser and this address. Each
- * try is counted first, per address: another cookie or a newer code gives no extra ones.
- * @returns {Promise<{ refused?: 'wrong'|'old'|'limit'|'wait'|'unavailable' }>} Empty: the code is right
+ * try is counted first, per address: another cookie or a newer code gives no extra ones. Only the
+ * newest code for an address works.
+ * @returns {Promise<{ refused?: 'wrong'|'old'|'limit'|'wait'|'unavailable', hours?: number }>} Without
+ *   `refused`: the code is right
  */
 export async function checkCode(req) {
   const code = toCode(req.body?.code);
@@ -52,15 +54,16 @@ export async function checkCode(req) {
   if (!code) return { refused: 'wrong' };
   const pass = readSignupPass(req, email);
   if (!pass?.seal) return { refused: 'old' };
-  const { refused } = await countOnce(prisma, 'try', { email, req });
-  if (refused) return { refused };
+  const counted = await countOnce(prisma, 'try', { email, req, emailId: pass.emailId });
+  if (counted.refused) return counted;
+  if (counted.isOld) return { refused: 'old' };
   return isCodeOf(pass, code) ? {} : { refused: 'wrong' };
 }
 
-export function refuseCode(res, reason) {
+export function refuseCode(res, { refused: reason, hours }) {
   const [status, error] = REFUSED[reason];
-  if (status === 429) res.setHeader('Retry-After', reason === 'limit' ? '3600' : '60');
-  return res.status(status).json({ error, reason });
+  if (status === 429) res.setHeader('Retry-After', String(reason === 'limit' ? hours * 3600 : 60));
+  return res.status(status).json({ error: typeof error === 'function' ? error(hours) : error, reason });
 }
 
 /**

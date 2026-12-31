@@ -22,6 +22,19 @@ const refuseInactive = (res) => {
   return { redirect: { destination: '/?error=account_inactive', permanent: false } };
 };
 
+// Neither for somebody whose address isn't proven. Their session at the sign-in service ends too:
+// otherwise that would bring them straight back here, also when they mistyped the address there
+const refuseUnproven = async (res, service, sessionId) => {
+  console.warn('[sign-in] No session: the address is not verified.');
+  try {
+    if (sessionId) await service.userManagement.revokeSession({ sessionId });
+  } catch (error) {
+    console.error('[sign-in] A session at the sign-in service could not be ended:', reasonOf(error));
+  }
+  res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
+  return { redirect: { destination: '/?error=email_not_confirmed', permanent: false } };
+};
+
 // Initialize WorkOS only when needed to avoid build-time errors
 let workos;
 
@@ -150,8 +163,9 @@ export async function getServerSideProps(context) {
     let hasRecord = false; // an active one that is linked to this account
 
     try {
-      if (user.emailVerified !== true) console.warn('[sign-in] Somebody arrived with an address that is not verified.');
-      const { record: existingUser, isOfAnother } = await recordAtSignIn(prisma, invitationService({ ...LIMITS, other: 3000 }), user);
+      const service = invitationService({ ...LIMITS, other: 3000 });
+      const { record: existingUser, isUnproven, isOfAnother } = await recordAtSignIn(prisma, service, user);
+      if (isUnproven) return await refuseUnproven(context.res, service, sessionId);
       if (isOfAnother) {
         console.warn('[sign-in] No session: the record with this address belongs to another account.');
         context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);

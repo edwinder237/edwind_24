@@ -36,7 +36,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch();
 const page = await browser.newPage();
 const [changes, pairs, onlyOne] = [new Map(), [], []];
-let same = 0;
+let [same, renamed] = [0, 0];
 
 for (const mode of readdirSync(path.join(OUT, before))) {
   const [old, now] = [before, after].map((label) => (existsSync(path.join(OUT, label, mode)) ? readdirSync(path.join(OUT, label, mode)).filter((file) => file.endsWith('.png')) : []));
@@ -45,6 +45,7 @@ for (const mode of readdirSync(path.join(OUT, before))) {
     const { percent, size } = await page.evaluate(comparePictures, [before, after].map((label) => `data:image/png;base64,${read(label, mode, file).toString('base64')}`));
     const found = differences(...[before, after].map((label) => JSON.parse(read(label, mode, file.replace('.png', '.json')))));
     const screen = `${mode}/${file.replace('.png', '')}`;
+    renamed += found.renamed;
     found.changes.forEach((change) => count(changes, change, screen));
     if (percent < 0.001 && !size && !found.changes.length && !found.moved) {
       same += 1;
@@ -58,6 +59,7 @@ await browser.close();
 pairs.sort((a, b) => b.percent - a.percent);
 for (const pair of pairs) console.log(pair.summary);
 console.log(`\n${same} pictures are the same, ${pairs.length} are not.`);
+if (renamed) console.log(`${renamed} elements only have other class names, as after a new version of a package.`);
 if (onlyOne.length) console.log(`Only in one set: ${onlyOne.join(', ')}`);
 for (const [change, { times, screen }] of [...changes].sort((a, b) => b[1].times - a[1].times).slice(0, 40)) console.log(`${times} × ${change}  (${screen})`);
 

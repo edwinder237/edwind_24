@@ -146,7 +146,7 @@ test('a sign-in that fails lands on a page that exists and explains it', () => {
 
   for (const destination of destinations) {
     // `url` is the identity provider's address, built by startSignIn for the one extra attempt.
-    assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'", 'url'].includes(destination), `unexpected destination ${destination}`);
+    assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'", "'/?error=email_not_confirmed'", 'url'].includes(destination), `unexpected destination ${destination}`);
   }
   assert.match(callback, /const SIGN_IN_FAILED_PATH = '\/\?error=authentication_failed';/);
   assert.match(callback, /needsOnboarding \? '\/onboarding' : '\/projects'/);
@@ -160,7 +160,7 @@ test('a sign-in that fails lands on a page that exists and explains it', () => {
   assert.match(home, /const notice = getSignInNotice\(error\);/);
   assert.ok(!/\[error\]/.test(home), 'the home page must not index an object with the value from the address');
   const notices = read('src/utils/signInNotice.js');
-  for (const code of ['account_inactive', 'authentication_failed']) {
+  for (const code of ['account_inactive', 'authentication_failed', 'email_not_confirmed']) {
     assert.match(notices, new RegExp(`${code}: '`), `there is no notice for ${code}`);
   }
 });

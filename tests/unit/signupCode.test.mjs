@@ -221,10 +221,10 @@ test('a code: wrong, too old, or replaced by a newer one; and what is no code is
 test('a code is good only for its own address, time and cookie', async () => {
   const jar = (cookie) => { const one = browser(); one.jar.set(...cookie.split(';')[0].split(/=(.*)/s)); return one; };
   const [now, code] = [Date.now(), '012345'];
-  const good = codeSentCookie({ email: SAM, code }, now);
+  const good = codeSentCookie({ email: SAM, code, emailId: 5 }, now);
   const pass = readSignupPass({ headers: { cookie: good.split(';')[0] } }, SAM);
   const forged = (change) => `edbahn_signup=${encodeURIComponent(encrypt({ ...pass, ...change }))}`;
-  const other = readSignupPass({ headers: { cookie: codeSentCookie({ email: 'other@two.test', code }, now).split(';')[0] } }, 'other@two.test');
+  const other = readSignupPass({ headers: { cookie: codeSentCookie({ email: 'other@two.test', code, emailId: 5 }, now).split(';')[0] } }, 'other@two.test');
   for (const [what, cookie, reason] of [
     ['of another address', forged({ seal: other.seal }), 'wrong'],
     ['kept longer', forged({ until: pass.until + 1 }), 'wrong'],
@@ -408,7 +408,7 @@ for (const [what, given] of Object.entries(HAVE_A_RECORD)) {
     assert.deepEqual([asked('PUT').length, asked('POST /organizations').length, accountOf(SAM).password, late.jar.size], [0, 0, null, 0]);
     const early = browser();
     Object.assign(accountOf(SAM), { email_verified: false, password: 'their own' });
-    early.jar.set('edbahn_signup', codeSentCookie({ email: SAM, code: '012345' }).split(';')[0].split(/=(.*)/s)[1]); // sent before there was a record
+    early.jar.set('edbahn_signup', codeSentCookie({ email: SAM, code: '012345', emailId: 1000 }).split(';')[0].split(/=(.*)/s)[1]); // sent before there was a record
     assert.equal((await early.confirm('012345')).body.reason, 'account');
     assert.deepEqual([early.jar.size, asked('PUT').length, accountOf(SAM).password, everything()], [0, 0, 'their own', before]);
   });
@@ -512,7 +512,7 @@ test('no code, address, password or text of the service in a log, an answer or a
   }
   // Nor in a readable form inside the pass
   for (const [line, fields, seconds] of [
-    [codeSentCookie({ email: SAM, code: '012345' }), ['address', 'seal', 'until', 'use'], CODE_SECONDS],
+    [codeSentCookie({ email: SAM, code: '012345', emailId: 5 }), ['address', 'emailId', 'seal', 'until', 'use'], CODE_SECONDS],
     [signupPassCookie({ email: SAM, userId: 'w-1' }), ['address', 'until', 'use', 'userId'], SIGNUP_PASS_SECONDS],
   ]) {
     const pass = readSignupPass({ headers: { cookie: line.split(';')[0] } }, SAM);

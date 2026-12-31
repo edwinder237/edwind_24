@@ -4,7 +4,7 @@
 
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { isOff } from '../organization/organizationState.js';
-import { findByAddress } from './addresses.js';
+import { findByAddress, isSameAddress } from './addresses.js';
 import { reasonOf, revokeOpenInvitations } from './newUsers.js';
 
 /** Whether the sign-in service says that this account no longer exists. No answer, or any other one, doesn't. */
@@ -17,28 +17,47 @@ async function isGone(workos, accountId) {
   }
 }
 
+const ORGANIZATION = { id: true, workos_org_id: true, title: true, status: true, deletedAt: true };
+
+/**
+ * Whether this very account accepted an invitation to its address, of an organization here that is on.
+ * The link is only in that email, but the service calls the address verified only when it was used
+ * within some minutes. Throws when the service doesn't answer: then nobody comes in.
+ */
+async function hasAcceptedInvitation(db, workos, { id, email }) {
+  const { data } = await workos.userManagement.listInvitations({ email, limit: 100 });
+  const theirs = data.filter((one) => one.state === 'accepted' && one.acceptedUserId === id && isSameAddress(one.email, email));
+  const ids = theirs.map((one) => one.organizationId).filter(Boolean);
+  const organizations = ids.length > 0 ? await db.organizations.findMany({ where: { workos_org_id: { in: ids } }, select: ORGANIZATION }) : [];
+  return organizations.some((one) => !isOff(one));
+}
+
 /**
  * The record of the person who signs in: the one linked to their account, or else the one with their
- * address.
- * - Linked to no account yet, as with an invitation: theirs when the address is exactly the same. In
- *   other capitals only when the service verified it.
+ * address. That one, or a new one, is only for somebody whose address is proven. This is settled before
+ * the address is looked up, so that the answer doesn't tell whether it has a record.
+ * - Linked to no account yet, as with an invitation: theirs.
  * - Linked to another account: theirs only when the address is verified and that account is gone.
  *
  * @param {Object} db - Prisma client (or a stand-in with the same calls)
  * @param {Object} workos - The sign-in service, with a time limit
  * @param {Object} user - As the sign-in service describes the person
- * @returns {Promise<{record: Object|null, isOfAnother?: boolean}>} Neither: a new person
+ * @returns {Promise<{record: Object|null, isUnproven?: boolean, isOfAnother?: boolean}>} None: a new person
  */
 export async function recordAtSignIn(db, workos, user) {
-  const own = await db.user.findUnique({ where: { workos_user_id: user.id } });
-  if (own) return { record: own };
-  const record = await findByAddress(db, user.email);
-  if (record?.workos_user_id === user.id) return { record }; // another tab of theirs was first, just now
   const isVerified = user.emailVerified === true;
-  if (record?.workos_user_id) {
-    return isVerified && await isGone(workos, record.workos_user_id) ? { record } : { record: null, isOfAnother: true };
+  const own = await db.user.findUnique({ where: { workos_user_id: user.id } });
+  if (own) {
+    if (!isVerified) console.warn('[sign-in] Somebody with a record arrived with an address that is not verified.');
+    return { record: own };
   }
-  return { record: isVerified || record?.email === user.email ? record : null };
+  if (!isVerified) {
+    if (!await hasAcceptedInvitation(db, workos, user)) return { record: null, isUnproven: true };
+    console.warn('[sign-in] Somebody arrived by their invitation, with an address that is not verified.');
+  }
+  const record = await findByAddress(db, user.email);
+  if (!record?.workos_user_id || record.workos_user_id === user.id) return { record }; // the same: another tab of theirs was first
+  return isVerified && await isGone(workos, record.workos_user_id) ? { record } : { record: null, isOfAnother: true };
 }
 
 /** Whether this account has a record that is switched on */
@@ -62,8 +81,6 @@ export async function isOrganizationOff(db, record) {
   const found = await db.sub_organizations.findUnique({ where: { id: record.sub_organizationId }, select: { organization: { select: { status: true, deletedAt: true } } } });
   return isOff(found?.organization);
 }
-
-const ORGANIZATION = { id: true, workos_org_id: true, title: true, status: true, deletedAt: true };
 
 /**
  * The organization somebody works in after signing in: the one they picked at the sign-in service, else
