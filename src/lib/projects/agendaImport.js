@@ -4,6 +4,7 @@
  * more of them than a small one.
  */
 
+import { trainingPlanWhere } from '../learning/ownLearning.js';
 import { createPlaces, readWorkingHours, toWorkingDay } from './importSchedule.js';
 
 const GREY = '#9E9E9E';
@@ -14,11 +15,24 @@ const BLUE = '#2196F3';
 const ROLES = { course_participant_roles: { select: { roleId: true } } };
 const COURSE = { select: { id: true, title: true, duration: true, ...ROLES } };
 
-/** The training plan with its days and items, or null when it isn't one of the organization. */
-export function readTrainingPlan(db, id, subOrganizationIds) {
+/**
+ * The training plans that can be imported into a project: its own, and the ones of its curriculums that
+ * weren't made for another project. The import window lists these, and the import takes no other.
+ */
+export function importablePlans(subOrganizationIds, projectId) {
+  return {
+    AND: [
+      trainingPlanWhere(subOrganizationIds),
+      { OR: [{ projectId }, { projectId: null, curriculum: { project_curriculums: { some: { projectId } } } }] }
+    ]
+  };
+}
+
+/** The training plan with its days and items, or null when it can't be imported into this project. */
+export function readTrainingPlan(db, id, subOrganizationIds, projectId) {
   const ownContent = { sub_organizationId: { in: subOrganizationIds } };
   return db.training_plans.findFirst({
-    where: { id, curriculum: ownContent },
+    where: { id, ...importablePlans(subOrganizationIds, projectId) },
     select: {
       id: true,
       title: true,

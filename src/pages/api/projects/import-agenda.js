@@ -62,7 +62,7 @@ export default createHandler({
         const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(MOST_TIME_PER_QUESTION)}, true), set_config('idle_in_transaction_session_timeout', ${String(MOST_TIME.timeout)}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
         if (!free) throw new ConflictError('An import into this project is already running. Wait a moment, then look at the agenda.');
 
-        const plan = planId === null ? null : await readTrainingPlan(tx, planId, req.orgContext.subOrganizationIds);
+        const plan = planId === null ? null : await readTrainingPlan(tx, planId, req.orgContext.subOrganizationIds, project.id);
         if (!plan) throw new NotFoundError('Training plan not found');
 
         let settings = await tx.project_settings.findUnique({ where: { projectId: project.id } });

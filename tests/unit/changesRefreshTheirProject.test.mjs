@@ -47,7 +47,8 @@ test('a change refreshes what shows it, in its own project', async (t) => {
   t.mock.method(console, 'error', () => {});
   t.mock.method(console, 'warn', () => {});
   // Some saves of the Settings tab use the other way to the server; what they are answered does not matter here
-  const saves = async () => ({ data: { success: true, data: { curriculum: {} } } });
+  let plans = []; // the training plans of the project's curriculums, as the server knows them
+  const saves = async (url) => ({ data: { success: true, data: url.endsWith('/fetchProjectSettings') ? { trainingPlans: plans } : { curriculum: {} } } });
   const axios = new URL('../../src/utils/axios.js', import.meta.url).pathname;
   require.cache[axios] = { id: axios, filename: axios, loaded: true, exports: { __esModule: true, default: { post: saves, put: saves, delete: saves } } };
   const { store } = await load('store/index.js');
@@ -136,6 +137,15 @@ test('a change refreshes what shows it, in its own project', async (t) => {
     assert.deepEqual(before.filter(([, { queryCacheKey }]) => !saved(queryCacheKey)).map(([name]) => name).sort(), [...gone].sort(), `${change}: no longer kept of the other project`);
     for (const [, question] of open) question.unsubscribe();
   }
+
+  await t.test('the training plans to import follow the curriculums of the project', async () => {
+    store.dispatch(currentProjectSet(7));
+    for (const [now, change] of [[[{ id: 201 }], () => tab.addCurriculumToProject(7, 1)], [[], () => tab.removeCurriculumFromProject(7, 1, 70)]]) {
+      plans = now;
+      await store.dispatch(change()); await rest();
+      assert.deepEqual(tab.selectTrainingPlans(store.getState()), now);
+    }
+  });
 
   await t.test('changes quickly after each other: the last answer is the one that is shown', async () => {
     store.dispatch(projectApi.util.resetApiState());

@@ -31,6 +31,7 @@ function reset({ days = 1, groups = [[501, 502], [503]], events = [], settings =
     course_participant_roles: [{ id: 1, courseId: 5, roleId: 61 }],
     modules: [{ id: 601, title: 'Module one', courseId: 6 }, { id: 602, title: 'Module two', courseId: 6 }],
     curriculums: [{ id: 41, title: 'Curriculum', sub_organizationId: 1 }],
+    project_curriculums: [{ id: 1, projectId: 10, curriculumId: 41 }, { id: 2, projectId: 11, curriculumId: 41 }],
     supportActivities: [{ id: 7, title: 'Welcome', curriculumId: 41, duration: 30 }],
     training_plans: [{ id: 201, title: 'Plan', curriculumId: 41, totalDays: days }],
     training_plan_days: Array.from({ length: days }, (_, i) => ({ id: i + 1, trainingPlanId: 201, dayNumber: i + 1 })),
@@ -307,4 +308,30 @@ test('a window from before: it closes after its own import, and stops waiting fo
   const older = await progress('0b0e7f2c-6c1c-4a52-9d6f-1f1d4bb7f0aa');
   assert.deepEqual([older.status, older.error], ['failed', "The progress of this import can't be shown any more. Look at the agenda before you import again."]);
   assert.equal((await callRoute(route, 'GET', { orgContext: CONTEXT })).statusCode, 400);
+});
+
+test('the import window lists the plans that can be imported, and no other', async () => {
+  reset({ days: 2 });
+  const { default: settings } = await import('../../src/pages/api/projects/fetchProjectSettings.js');
+  store.tables.training_plans[0].totalDays = 5; // what was planned once; the plan has two days
+  store.tables.sub_organizations = [{ id: 1, title: 'Own', organizationId: 'org-a' }, { id: 9, title: 'Other', organizationId: 'org-b' }];
+  store.tables.projects.push({ id: 90, title: 'Of another organization', sub_organizationId: 9 });
+  store.tables.curriculums.push({ id: 42, title: 'Not in the project', sub_organizationId: 1 }, { id: 49, title: 'Of another organization', sub_organizationId: 9 });
+  store.tables.project_curriculums.push({ id: 3, projectId: 10, curriculumId: 49 });
+  const plan = (id, curriculumId, projectId = null) => ({ id, title: `Plan ${id}`, curriculumId, projectId, totalDays: 1 });
+  store.tables.training_plans.push(plan(202, 41, 10), plan(203, 42, 10), plan(204, 42), plan(205, 41, 11), plan(206, 49), plan(207, 49, 10), plan(208, 41, 90));
+
+  const { statusCode, body } = await callRoute(settings, 'POST', { body: { projectId: 10 }, orgContext: CONTEXT });
+  assert.equal(statusCode, 200, JSON.stringify(body));
+  const { trainingPlans, summary } = body.data;
+  assert.deepEqual(trainingPlans.map(({ id }) => id).sort(), [201, 202, 203], 'of its curriculum, its own, and both ways once');
+  assert.equal(summary.trainingPlanCount, 3);
+  const listed = trainingPlans.find(({ id }) => id === 201);
+  assert.deepEqual([listed.curriculumTitle, listed.totalItems, listed.actualDays], ['Curriculum', 8, 2]);
+  assert.ok(!('days' in listed), 'numbers only, not the days themselves');
+
+  for (const { id } of store.tables.training_plans) {
+    const { statusCode: answer } = await ask({ trainingPlanId: id });
+    assert.equal(answer, trainingPlans.some((one) => one.id === id) ? 200 : 404, `plan ${id}`);
+  }
 });
