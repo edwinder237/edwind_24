@@ -19,7 +19,7 @@ import MainCard from 'components/MainCard';
 
 const ReportHeader = ({
   showResults,
-  filteredResults,
+  recordCount,
   getActiveFilterCount,
   filtersExpanded,
   setFiltersExpanded,
@@ -43,7 +43,7 @@ const ReportHeader = ({
             </Typography>
             {showResults && (
               <Chip 
-                label={`${filteredResults.length} records found`}
+                label={recordCount}
                 color="primary"
                 sx={{ mt: 2 }}
               />

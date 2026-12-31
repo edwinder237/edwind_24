@@ -26,6 +26,7 @@ test('select, include with where, order and counts', async () => {
   const { db } = seed();
   assert.deepEqual(await db.projects.findUnique({ where: { id: 1 }, select: { title: true, events: { where: { title: { not: 'b' } }, select: { id: true } } } }), { title: 'One', events: [{ id: 12 }] });
   assert.deepEqual((await db.projects.findFirst({ where: { id: 1 }, include: { events: { orderBy: { title: 'asc' } } } })).events.map((e) => e.title), ['a', 'b']);
+  assert.deepEqual((await db.events.findMany({ orderBy: [{ project: { title: 'desc' } }, { title: 'asc' }], select: { id: true } })).map((e) => e.id), [21, 12, 11]);
   assert.deepEqual((await db.projects.findFirst({ where: { id: 1 }, select: { _count: { select: { events: { where: { title: 'a' } } } } } }))._count, { events: 1 });
 });
 

@@ -4,7 +4,7 @@
 // description of prisma/schema.prisma, so a test cannot invent a relation.
 //
 // It understands what the routes use: where (fields, relations, some/every/none, AND/OR/NOT,
-// compound keys), select and include with their own where, _count, sums, orderBy on fields, take,
+// compound keys), select and include with their own where, _count, sums, orderBy on fields and on those of a linked record, take,
 // single-record or many-record writes of scalar fields, and new records made together with
 // their parent (a list relation's create). Anything else throws, so a test
 // never passes because a filter was silently ignored.
@@ -20,6 +20,12 @@ function fieldOf(model, name) {
   const field = MODELS.get(model).byName.get(name);
   if (!field) throw new Error(`${model} has no field "${name}"`);
   return field;
+}
+
+/** Rows as the database stores them: a field that is not given has the schema's fixed value, such as a status "active" */
+export function withDefaults(model, rows) {
+  const fixed = MODELS.get(model).fields.filter((f) => f.hasDefaultValue && !isObject(f.default)).map((f) => [f.name, f.default]);
+  return rows.map((row) => ({ ...structuredClone(Object.fromEntries(fixed)), ...row }));
 }
 
 // What PostgreSQL makes of "equal, whatever the capitals": a pattern, in which "_" and "%" are
@@ -103,11 +109,15 @@ export function createSchemaDb(tables = {}) {
   }
 
   function ordered(model, rows, orderBy) {
-    const keys = [orderBy ?? []].flat().flatMap((part) => Object.entries(part)).filter(([name]) => fieldOf(model, name).kind !== 'object');
+    const keys = [orderBy ?? []].flat().flatMap((part) => Object.entries(part)).filter(([name, direction]) => fieldOf(model, name).kind !== 'object' || (!fieldOf(model, name).isList && isObject(direction)));
+    // By a field of the record it belongs to, such as an attendee by the start of its event
+    const valueOf = (row, name, direction) => (fieldOf(model, name).kind === 'object' ? related(model, row, fieldOf(model, name))?.[Object.keys(direction)[0]] : row[name]);
+    const isDown = (direction) => (isObject(direction) ? direction.sort ?? Object.values(direction)[0] : direction) === 'desc';
     return [...rows].sort((a, b) => {
       for (const [name, direction] of keys) {
-        if (same(a[name], b[name])) continue;
-        return ((a[name] ?? '') > (b[name] ?? '') ? 1 : -1) * ((direction.sort ?? direction) === 'desc' ? -1 : 1);
+        const [one, other] = [a, b].map((row) => valueOf(row, name, direction));
+        if (same(one, other)) continue;
+        return ((one ?? '') > (other ?? '') ? 1 : -1) * (isDown(direction) ? -1 : 1);
       }
       return 0;
     });

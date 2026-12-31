@@ -3,6 +3,8 @@
 // organization has a twin for each: the number plus SHIFT, or the same text with "foreign-".
 // Every text of the other organization holds the word "foreign", so a test can find it in an answer.
 // No record of one organization is linked to a record of the other.
+import { withDefaults } from './schemaDb.mjs';
+
 export const SHIFT = 7_000_000;
 export const DAY = '2027-01-05';
 
@@ -84,7 +86,7 @@ function organization(shift, who) {
     groups: [1901, 1902].map((id) => ({ id: n(id), groupName: text(`group ${id}`), projectId: n(1301), chipColor: '#111111' })),
     group_participants: [{ id: n(1905), groupId: n(1901), participantId: n(1401) }],
     group_curriculums: [{ id: n(1906), groupId: n(1901), curriculumId: n(1801), isActive: true }],
-    events: [1951, 1952, 1953].map((id) => ({ id: n(id), title: text(`event ${id}`), projectId: n(1301), courseId: n(1701), roomId: n(1851), timezone: 'UTC', allDay: false, start: at('09:00'), end: at('10:00') })),
+    events: [1951, 1952, 1953].map((id) => ({ id: n(id), title: text(`event ${id}`), projectId: n(1301), courseId: n(1701), eventType: 'course', roomId: n(1851), timezone: 'UTC', allDay: false, start: at('09:00'), end: at('10:00') })),
     event_groups: [{ id: n(1955), eventsId: n(1951), groupId: n(1901) }, { id: n(1958), eventsId: n(1953), groupId: n(1901) }],
     event_module_progress: [{ id: n(1974), eventId: n(1953), moduleId: n(1711), completed: false }],
     event_activity_progress: [{ id: n(1975), eventId: n(1953), activityId: n(1721), completed: false }],
@@ -106,7 +108,7 @@ export function twoOrganizations() {
   const own = organization(0, 'Own');
   const foreign = organization(SHIFT, 'Foreign');
   return {
-    ...Object.fromEntries(Object.keys(own).map((table) => [table, [...own[table], ...foreign[table]]])),
+    ...Object.fromEntries(Object.keys(own).map((table) => [table, withDefaults(table, [...own[table], ...foreign[table]])])),
     subscription_plans: ['essential', 'professional', 'enterprise'].map((planId, i) => ({ id: i + 1, planId, name: planId, isActive: true, isPublic: true, features: [], resourceLimits: {}, stripeProductId: `product-${planId}`, stripePriceId: `price-${planId}`, stripeAnnualPriceId: `annual-${planId}` })),
     system_roles: [{ id: 1, slug: 'manager', name: 'Manager', hierarchyLevel: 2, isActive: true }],
     permissions: [{ id: 1, key: 'projects:read', name: 'Read', resource: 'projects', action: 'read', category: 'projects', isActive: true }]

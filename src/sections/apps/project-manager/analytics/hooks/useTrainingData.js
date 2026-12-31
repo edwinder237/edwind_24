@@ -3,6 +3,8 @@ import axios from 'utils/axios';
 
 export const useTrainingData = (projectId) => {
   const [trainingRecords, setTrainingRecords] = useState([]);
+  // How many records match the filters; the newest of them are in trainingRecords
+  const [totalRecords, setTotalRecords] = useState(0);
   const [filterOptions, setFilterOptions] = useState({
     courses: [],
     participants: [],
@@ -91,6 +93,7 @@ export const useTrainingData = (projectId) => {
 
       if (response.data.success) {
         setTrainingRecords(response.data.data);
+        setTotalRecords(response.data.pagination.total);
         return response.data.data;
       } else {
         throw new Error(response.data.message || 'Failed to fetch training records');
@@ -99,6 +102,7 @@ export const useTrainingData = (projectId) => {
       console.error('Error fetching training records:', err);
       setError(err.message || 'Failed to fetch training records');
       setTrainingRecords([]);
+      setTotalRecords(0);
       return [];
     } finally {
       setLoading(false);
@@ -112,6 +116,7 @@ export const useTrainingData = (projectId) => {
 
   return {
     trainingRecords,
+    totalRecords,
     filterOptions,
     loading,
     error,
