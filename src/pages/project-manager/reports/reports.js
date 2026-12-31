@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   Grid,
   Typography,
@@ -6,7 +6,8 @@ import {
   Stack,
   Button,
   Alert,
-  Fade
+  Fade,
+  TablePagination
 } from '@mui/material';
 import {
   DownloadOutlined,
@@ -29,118 +30,99 @@ import TrainingSignOffSheet from './components/TrainingSignOffSheet';
 // custom hooks and utilities
 import { useReportsState } from 'sections/apps/project-manager/analytics/hooks/useReportsState';
 import { useTrainingData } from 'sections/apps/project-manager/analytics/hooks/useTrainingData';
-import { 
-  applySorting,
-  getGroupedResults,
+import { readAllRecords, reasonOf } from 'sections/apps/project-manager/analytics/utils/reportRequests';
+import {
+  sortRecords,
   getColumnOrder,
-  getSummaryStats,
-  isPartOf,
   describeRecords,
+  isPartOf,
   generateSignOffSheetData,
   exportToCSV
 } from 'sections/apps/project-manager/analytics/utils/dataProcessing';
+import { MAX_EXPORTED, MAX_ON_SHEET, RECORDS_ON_SCREEN } from 'lib/training/reportRules';
 
 // ==============================|| REPORTS ||============================== //
 
 const Reports = () => {
-  // Project ID can be passed from parent component for project-specific reports
-  const projectId = null;
-
   const {
-    // State
     filters,
+    report,
+    page,
     sortBy,
     sortOrder,
-    showResults,
-    signOffDialogOpen,
-    selectedSignOffData,
     groupBy,
-    loading: uiLoading,
     filtersExpanded,
-    
-    // Actions
     handleFilterChange,
     clearFilters,
-    applyFilters,
+    runReport,
     getActiveFilterCount,
     handleSort,
-    setSignOffDialogOpen,
-    setSelectedSignOffData,
+    setPage,
     setGroupBy,
     setFiltersExpanded
   } = useReportsState();
 
-  // Database integration - organization scoping is handled by the API middleware
-  const {
-    trainingRecords,
-    totalRecords,
-    filterOptions,
-    loading: dataLoading,
-    error,
-    fetchTrainingRecords
-  } = useTrainingData(projectId);
+  // Organization scoping is handled by the API middleware
+  const { filterOptions, error, loading, updating, records, summary } = useTrainingData(report, { page, sortBy, sortOrder, groupBy });
 
-  const loading = uiLoading || dataLoading;
+  const [signOffDialogOpen, setSignOffDialogOpen] = useState(false);
+  const [selectedSignOffData, setSelectedSignOffData] = useState(null);
+  const [reading, setReading] = useState(null); // 'export' or 'sheet', while all their records are read
+  const [readingError, setReadingError] = useState(null);
 
-  // Custom apply filters function that uses the hook's applyFilters with API integration
-  const handleApplyFilters = async () => {
-    await applyFilters(() => fetchTrainingRecords(filters));
-  };
+  const total = summary?.totals.totalRecords ?? 0;
+  const recordCount = describeRecords(total, total);
+  // The table shows what was read, also while another grouping is on its way
+  const isGrouped = Boolean(summary) && summary.groupBy !== 'none';
+  const rows = isGrouped ? summary.groups : records?.data;
+  // The sheet is for one course: that of the first record on the screen
+  const sheetCourse = records?.data.find(({ courseId }) => courseId !== null)?.courseId;
 
-  // Get sorted results
-  const sortedResults = useMemo(() => {
-    return applySorting(trainingRecords, sortBy, sortOrder);
-  }, [trainingRecords, sortBy, sortOrder]);
-
-  // Group results for display
-  const groupedResults = useMemo(() => {
-    return getGroupedResults(sortedResults, groupBy);
-  }, [sortedResults, groupBy]);
-
-  // Get column order based on grouping
-  const columnOrder = useMemo(() => {
-    return getColumnOrder(groupBy);
-  }, [groupBy]);
-
-  // Calculate summary statistics
-  const summaryStats = useMemo(() => {
-    return getSummaryStats(sortedResults);
-  }, [sortedResults]);
-
-  // Said wherever the records go; what leaves the app carries it only when records are missing
-  const recordCount = describeRecords(sortedResults.length, totalRecords);
-  const missingNote = isPartOf(sortedResults.length, totalRecords) ? recordCount : null;
-
-  // Handle sign-off sheet generation
-  const generateSignOffSheet = (courseId) => {
-    const signOffData = generateSignOffSheetData(sortedResults, courseId, missingNote);
-    if (signOffData) {
-      setSelectedSignOffData(signOffData);
-      setSignOffDialogOpen(true);
+  /** Reads every record for an export or a sheet, and says so when that fails */
+  const withAllRecords = async (what, params, max, use) => {
+    setReading(what);
+    setReadingError(null);
+    try {
+      const all = await readAllRecords(params, max);
+      use(all.records, all.total);
+    } catch (failure) {
+      console.error('The records could not be read:', failure);
+      setReadingError(reasonOf(failure));
+    } finally {
+      setReading(null);
     }
   };
+
+  const handleExport = () => withAllRecords('export', report, MAX_EXPORTED, (all, count) => exportToCSV(sortRecords(all, sortBy, sortOrder), count));
+
+  const handleSignOffSheet = () => withAllRecords('sheet', { ...report, courses: [sheetCourse] }, MAX_ON_SHEET, (all, count) => {
+    const sheet = generateSignOffSheetData(sortRecords(all, sortBy, sortOrder), count);
+    if (!sheet) return;
+    setSelectedSignOffData(sheet);
+    setSignOffDialogOpen(true);
+  });
 
   return (
     <Page title="Training Reports">
       <Grid container spacing={3}>
         {/* Error Display */}
-        {error && (
+        {(error || readingError) && (
           <Grid item xs={12}>
             <Alert severity="error" sx={{ mb: 2 }}>
-              {error}
+              {error || readingError}
             </Alert>
           </Grid>
         )}
 
         {/* Header */}
         <ReportHeader
-          showResults={showResults}
+          showResults={Boolean(summary)}
           recordCount={recordCount}
           getActiveFilterCount={getActiveFilterCount}
           filtersExpanded={filtersExpanded}
           setFiltersExpanded={setFiltersExpanded}
           clearFilters={clearFilters}
-          applyFilters={handleApplyFilters}
+          applyFilters={() => { setReadingError(null); runReport(); }}
           loading={loading}
         />
 
@@ -159,8 +141,8 @@ const Reports = () => {
         {loading && <LoadingState />}
 
         {/* Results */}
-        {showResults && !loading && (
-          <Fade in={showResults}>
+        {summary && (
+          <Fade in>
             <Grid item xs={12}>
               <MainCard sx={{ overflow: 'hidden' }}>
                 <Box sx={{ 
@@ -182,7 +164,7 @@ const Reports = () => {
                             Training Results
                           </Typography>
                           <Typography variant="body2" color="text.secondary">
-                            {recordCount} • {groupBy !== 'none' ? `Grouped by ${groupBy}` : 'Detailed view'}
+                            {recordCount} • {isGrouped ? `Grouped by ${summary.groupBy}` : 'Detailed view'}
                           </Typography>
                         </Box>
                       </Stack>
@@ -193,31 +175,32 @@ const Reports = () => {
                         startIcon={<DownloadOutlined />}
                         size="medium"
                         sx={{ width: { xs: '100%', sm: 'auto' } }}
-                        disabled={sortedResults.length === 0}
-                        onClick={() => exportToCSV(sortedResults, 'training-report', missingNote)}
+                        disabled={total === 0 || reading !== null}
+                        onClick={handleExport}
                       >
-                        Export CSV
+                        {reading === 'export' ? 'Exporting...' : 'Export CSV'}
                       </Button>
                       <Button
                         variant="contained"
                         startIcon={<PrintOutlined />}
                         size="medium"
-                        onClick={() => {
-                          if (sortedResults.length > 0) {
-                            const courseId = sortedResults[0].courseId;
-                            generateSignOffSheet(courseId);
-                          }
-                        }}
+                        onClick={handleSignOffSheet}
                         sx={{ width: { xs: '100%', sm: 'auto' } }}
-                        disabled={sortedResults.length === 0}
+                        disabled={!sheetCourse || reading !== null}
                       >
-                        Sign-off Sheet
+                        {reading === 'sheet' ? 'Preparing...' : 'Sign-off Sheet'}
                       </Button>
                     </Stack>
                   </Stack>
                 </Box>
 
-                {sortedResults.length === 0 ? (
+                {isPartOf(MAX_EXPORTED, total) && (
+                  <Alert severity="info" sx={{ mb: 2 }}>
+                    The totals and groups cover all {total} records. An export holds the newest {MAX_EXPORTED}: use the filters for a smaller report.
+                  </Alert>
+                )}
+
+                {total === 0 ? (
                   <Alert 
                     severity="info" 
                     sx={{ 
@@ -239,15 +222,27 @@ const Reports = () => {
                     </Stack>
                   </Alert>
                 ) : (
-                  <ResultsTable
-                    groupedResults={groupedResults}
-                    columnOrder={columnOrder}
-                    sortBy={sortBy}
-                    sortOrder={sortOrder}
-                    handleSort={handleSort}
-                    groupBy={groupBy}
-                    summaryStats={summaryStats}
-                  />
+                  <Box sx={{ opacity: updating ? 0.5 : 1 }} aria-busy={updating}>
+                    <ResultsTable
+                      groupedResults={rows}
+                      columnOrder={getColumnOrder(summary.groupBy)}
+                      sortBy={sortBy}
+                      sortOrder={sortOrder}
+                      handleSort={handleSort}
+                      groupBy={summary.groupBy}
+                      summaryStats={summary.totals}
+                    />
+                    {!isGrouped && records.pagination.total > RECORDS_ON_SCREEN && (
+                      <TablePagination
+                        component="div"
+                        count={records.pagination.total}
+                        page={records.page - 1}
+                        onPageChange={(event, next) => setPage(next + 1)}
+                        rowsPerPage={RECORDS_ON_SCREEN}
+                        rowsPerPageOptions={[RECORDS_ON_SCREEN]}
+                      />
+                    )}
+                  </Box>
                 )}
               </MainCard>
             </Grid>
