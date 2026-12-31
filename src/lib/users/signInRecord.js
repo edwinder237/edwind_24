@@ -31,6 +31,7 @@ export async function recordAtSignIn(db, workos, user) {
   const own = await db.user.findUnique({ where: { workos_user_id: user.id } });
   if (own) return { record: own };
   const record = await findByAddress(db, user.email);
+  if (record?.workos_user_id === user.id) return { record }; // another tab of theirs was first, just now
   const isVerified = user.emailVerified === true;
   if (record?.workos_user_id) {
     return isVerified && await isGone(workos, record.workos_user_id) ? { record } : { record: null, isOfAnother: true };
@@ -51,13 +52,13 @@ export async function isLinked(db, accountId) {
 export const isInvited = (record) => record.isActive === false && !record.workos_user_id && !record.info?.switchedOffAt;
 
 /**
- * Whether the organization of somebody who never signed in is switched off. The people who did are
- * switched off with it; these have no membership yet. They can come in once it is switched on again.
+ * Whether the organization of somebody who never signed in is switched off or deleted. The people who
+ * did are switched off with it; these have no membership yet. They can come in once it is on again.
  */
 export async function isOrganizationOff(db, record) {
   if (record.workos_user_id || !record.sub_organizationId) return false;
-  const found = await db.sub_organizations.findUnique({ where: { id: record.sub_organizationId }, select: { organization: { select: { status: true } } } });
-  return found?.organization?.status === 'inactive';
+  const found = await db.sub_organizations.findUnique({ where: { id: record.sub_organizationId }, select: { organization: { select: { status: true, deletedAt: true } } } });
+  return found?.organization?.status === 'inactive' || Boolean(found?.organization?.deletedAt);
 }
 
 /** What to store when somebody is switched off. Before their first sign-in that is noted, see isInvited. */
