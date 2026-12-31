@@ -58,7 +58,6 @@
     "micro": "^10.0.1",
     "moment-timezone": "^0.6.0",
     "next": "15.5.31",
-    "notistack": "^2.0.8",
     "prop-types": "^15.8.1",
     "puppeteer": "^24.34.0",
     "react": "^18.3.1",

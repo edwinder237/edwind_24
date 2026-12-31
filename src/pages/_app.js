@@ -21,7 +21,6 @@ import Locales from 'components/Locales';
 import ScrollTop from 'components/ScrollTop';
 import RTLLayout from 'components/RTLLayout';
 import Snackbar from 'components/@extended/Snackbar';
-import Notistack from 'components/third-party/Notistack';
 import CookieConsent from 'components/CookieConsent';
 import { ConfigProvider } from 'contexts/ConfigContext';
 import { ResourceLimitProvider } from 'contexts/ResourceLimitContext';
@@ -43,12 +42,10 @@ export default function App({ Component, pageProps }) {
               <Locales>
                 <ScrollTop>
                   <CookieConsent>
-                    <Notistack>
-                      <ResourceLimitProvider>
-                        <Snackbar />
-                        {getLayout(<Component {...pageProps} />)}
-                      </ResourceLimitProvider>
-                    </Notistack>
+                    <ResourceLimitProvider>
+                      <Snackbar />
+                      {getLayout(<Component {...pageProps} />)}
+                    </ResourceLimitProvider>
                   </CookieConsent>
                 </ScrollTop>
               </Locales>
