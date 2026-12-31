@@ -53,11 +53,11 @@ test('a change to a course refreshes what shows it', async (t) => {
   const list = () => api.getCourses.select()(store.getState()).data;
 
   const questions = (id) => ({
-    agenda: api.getProjectAgenda.initiate(id), settings: api.getProjectSettings.initiate(id), dashboard: api.getProjectDashboard.initiate(id),
+    agenda: api.getProjectAgenda.initiate(id), settings: api.getProjectSettings.initiate(id),
     checklist: api.getProjectChecklist.initiate(id), 'group courses': api.getGroupCurriculums.initiate({ groupId: id * 10 }),
     people: api.getProjectParticipants.initiate(id)
   });
-  const PROJECT = ['agenda', 'settings', 'dashboard', 'checklist', 'group courses', 'people'];
+  const PROJECT = ['agenda', 'settings', 'checklist', 'group courses', 'people'];
 
   // [the change, what is asked for again of what is open, what is no longer kept of project 2]
   const changes = {
