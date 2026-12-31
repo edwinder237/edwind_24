@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';
 import { Container, Typography, Box } from '@mui/material';
+import { tellOtherTabs } from 'store/sessionWatch';
 
 const PostLogout = () => {
   const router = useRouter();
@@ -14,6 +15,8 @@ const PostLogout = () => {
       if (sessionStorage) {
         sessionStorage.clear();
       }
+      // Other open tabs check who they show: here nobody, so they load again and ask to sign in
+      tellOtherTabs();
     }
 
     // Redirect to projects after a brief delay

@@ -28,6 +28,12 @@ import {
 } from '@mui/icons-material';
 import MainCard from 'components/MainCard';
 import { PopupTransition } from 'components/@extended/Transitions';
+import { refusalText } from 'utils/refusalText';
+
+const NOT_STARTED = 'The import could not be started. Please try again.';
+const LOST_TRACK = 'We lost track of this import. Check the agenda before you import again.';
+// So many questions about the progress may go wrong in a row, one a second, before the dialog stops waiting
+const MOST_MISSES = 5;
 
 /**
  * ImportOptionsDialog component for configuring training plan import options
@@ -64,6 +70,10 @@ const ImportOptionsDialog = ({
   const [importInProgress, setImportInProgress] = useState(false);
   const [jobId, setJobId] = useState(null);
   const [progress, setProgress] = useState({ processed: 0, total: 0, status: 'idle' });
+  // Why there is no import, or why it stopped: shown in the dialog, which stays open
+  const [failure, setFailure] = useState(null);
+  // An import that is done but left something out: { message, warnings }, shown until the person closes it
+  const [outcome, setOutcome] = useState(null);
 
   // Reset form when dialog opens
   useEffect(() => {
@@ -78,17 +88,22 @@ const ImportOptionsDialog = ({
       setImportInProgress(false);
       setJobId(null);
       setProgress({ processed: 0, total: 0, status: 'idle' });
+      setFailure(null);
+      setOutcome(null);
     }
   }, [open]);
 
   // Progress polling effect
   useEffect(() => {
     let interval;
+    let misses = 0;
     if (jobId && importInProgress) {
       interval = setInterval(async () => {
         try {
           const response = await fetch(`/api/projects/import-agenda?jobId=${jobId}`);
+          if (!response.ok) throw new Error(`The progress is not known: ${response.status}`);
           const data = await response.json();
+          misses = 0;
           
           setProgress({
             processed: data.processed || 0,
@@ -105,13 +120,27 @@ const ImportOptionsDialog = ({
             if (data.status === 'completed') {
               // Notify parent component of successful completion
               onImport({ success: true, events: data.events, warnings: data.warnings });
-              onClose();
+              if (data.warningMessages?.length > 0) {
+                setOutcome({ message: data.message, warnings: data.warningMessages });
+              } else {
+                onClose();
+              }
             } else {
               console.error('Import failed:', data.error);
+              // What was imported before it stopped is in the agenda
+              onImport({ success: false, events: data.events });
+              setFailure(data.error || 'The import stopped. Check what is in the agenda, then import again.');
             }
           }
         } catch (error) {
           console.error('Error polling job status:', error);
+          misses += 1;
+          if (misses === MOST_MISSES) {
+            setImportInProgress(false);
+            clearInterval(interval);
+            onImport({ success: false });
+            setFailure(LOST_TRACK);
+          }
         }
       }, 1000); // Poll every second
     }
@@ -148,6 +177,7 @@ const ImportOptionsDialog = ({
     
     try {
       setImportInProgress(true);
+      setFailure(null);
       
       const response = await fetch('/api/projects/import-agenda', {
         method: 'POST',
@@ -163,11 +193,13 @@ const ImportOptionsDialog = ({
         setJobId(data.jobId);
         setProgress({ processed: 0, total: 0, status: 'starting', message: 'Starting import...' });
       } else {
-        console.error('Failed to start import:', data.message);
+        console.error('Failed to start import:', response.status);
+        setFailure(refusalText({ status: response.status, data }, NOT_STARTED));
         setImportInProgress(false);
       }
     } catch (error) {
       console.error('Error starting import:', error);
+      setFailure(NOT_STARTED);
       setImportInProgress(false);
     }
   };
@@ -204,6 +236,22 @@ const ImportOptionsDialog = ({
           }
         }}
       >
+        {outcome ? (
+          <Stack spacing={2}>
+            <Alert severity="warning">
+              <Typography variant="body2">{outcome.message}</Typography>
+              <Box component="ul" sx={{ m: 0, mt: 1, pl: 2.5, maxHeight: '50vh', overflowY: 'auto' }}>
+                {outcome.warnings.map((warning, index) => (
+                  <Typography key={index} component="li" variant="body2">{warning}</Typography>
+                ))}
+              </Box>
+            </Alert>
+            <Stack direction="row" justifyContent="flex-end">
+              <Button onClick={onClose} variant="contained">Close</Button>
+            </Stack>
+          </Stack>
+        ) : (
+        <>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
           Configure how the training plan schedule should be imported to this project
         </Typography>
@@ -470,6 +518,13 @@ const ImportOptionsDialog = ({
             </Grid>
           )}
 
+          {/* The server's reason, or a general sentence */}
+          {failure && (
+            <Grid item xs={12}>
+              <Alert severity="error">{failure}</Alert>
+            </Grid>
+          )}
+
           {/* Validation Alert */}
           {!isValid && !importInProgress && (
             <Grid item xs={12}>
@@ -504,6 +559,8 @@ const ImportOptionsDialog = ({
             </Stack>
           </Grid>
         </Grid>
+        </>
+        )}
       </MainCard>
     </Dialog>
   );

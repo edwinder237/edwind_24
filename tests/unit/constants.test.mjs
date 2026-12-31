@@ -13,15 +13,20 @@ const root = new URL('../../', import.meta.url);
 
 const MODULE = 'src/lib/constants.js';
 // The written-out values that only the constants module may hold
-const VALUES = ['edwindblobs', 'pub-34f9e757e51b451ea7060249e757957c.r2.dev', 'r2.cloudflarestorage.com', "'America/Edmonton'", '"America/Edmonton"', 'support@edbahn.app'];
+const VALUES = ['edwindblobs', 'pub-34f9e757e51b451ea7060249e757957c.r2.dev', 'r2.cloudflarestorage.com', 'api.cloudflare.com', 'gemini-2.5-flash-lite', "'America/Edmonton'", '"America/Edmonton"', 'support@edbahn.app'];
 // Addresses for help that the app showed before. Nobody is told to write there any more
 const OLD_SUPPORT = ['support@edwind.com', 'support@email.edbahn.app'];
 // Files that still write a value, and why. Only gets shorter.
 const EXCEPTIONS = {
+  // Shown when the server's answer names no model; the server always does
+  'src/pages/internal/usage.js': ['gemini-2.5-flash-lite'],
   // Lists of every time zone a person can pick, not a default
   'src/utils/timezone.js': ["'America/Edmonton'"],
   'src/sections/apps/project-manager/Poject-page/Settings-tab/utils/constants.js': ["'America/Edmonton'"],
 };
+
+// What only one file on the server may hold. The screens have their own copies until they move to one way of fetching (M7)
+const ON_THE_SERVER = { '12:00-13:00': MODULE, 'http://localhost': 'src/lib/appAddress.js', 'process.env.NEXT_PUBLIC_APP_URL': 'src/lib/appAddress.js' };
 
 async function sourceFiles() {
   const names = await readdir(new URL('src/', root), { recursive: true });
@@ -33,8 +38,44 @@ test('the values are today\'s', () => {
   assert.equal(constants.STORAGE_PUBLIC_BASE, 'https://pub-34f9e757e51b451ea7060249e757957c.r2.dev');
   assert.equal(constants.storageEndpoint('made-up-account'), 'https://made-up-account.r2.cloudflarestorage.com');
   assert.equal(constants.storageBucketAddress('made-up-account'), 'https://made-up-account.r2.cloudflarestorage.com/edwindblobs');
+  assert.equal(constants.storageApiAddress('made-up-account'), 'https://api.cloudflare.com/client/v4/accounts/made-up-account/r2/buckets/edwindblobs');
+  assert.equal(constants.AI_MODEL, 'gemini-2.5-flash-lite');
   assert.equal(constants.DEFAULT_TIME_ZONE, 'America/Edmonton');
   assert.equal(constants.SUPPORT_EMAIL, 'support@edbahn.app');
+});
+
+test('a project for which nobody chose hours gets the ones of the database', async () => {
+  const schema = await readFile(new URL('prisma/schema.prisma', root), 'utf8');
+  const model = schema.match(/^model project_settings \{[\s\S]*?^\}/m)[0];
+  const defaults = Object.fromEntries([...model.matchAll(/^ +(\w+) .*@default\(((?:"|\[).*)\)$/gm)].map(([, name, value]) => [name, JSON.parse(value)]));
+  assert.deepEqual({ ...constants.NEW_PROJECT_SETTINGS }, defaults);
+  assert.deepEqual(defaults, { startOfDayTime: '09:00', endOfDayTime: '17:00', lunchTime: '12:00-13:00', timezone: 'UTC', workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] });
+  // One project can't change them for the next
+  assert.throws(() => { constants.NEW_PROJECT_SETTINGS.timezone = 'Other'; }, TypeError);
+  assert.throws(() => constants.NEW_PROJECT_SETTINGS.workingDays.push('saturday'), TypeError);
+});
+
+test('the app\'s own address: the one that is set, or this computer', async (t) => {
+  const { appAddress } = await import('../../src/lib/appAddress.js');
+  const before = { NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL, PORT: process.env.PORT };
+  t.after(() => { for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
+  process.env.PORT = '3000';
+  process.env.NEXT_PUBLIC_APP_URL = 'https://app.test';
+  assert.equal(appAddress(), 'https://app.test');
+  delete process.env.NEXT_PUBLIC_APP_URL;
+  assert.equal(appAddress(), 'http://localhost:3000');
+  delete process.env.PORT;
+  assert.equal(appAddress(), 'http://localhost:8081');
+});
+
+test('on the server, one file writes these', async () => {
+  const found = [];
+  for (const file of await sourceFiles()) {
+    if (!/^src\/(lib|pages\/api|utils)\//.test(file)) continue;
+    const text = await readFile(new URL(file, root), 'utf8');
+    for (const [value, home] of Object.entries(ON_THE_SERVER)) if (text.includes(value) !== (file === home)) found.push(`${file}: ${value}`);
+  }
+  assert.deepEqual(found, []);
 });
 
 test('no other file writes these values, apart from the listed exceptions', async () => {

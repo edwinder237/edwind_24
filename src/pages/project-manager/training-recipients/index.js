@@ -75,12 +75,9 @@ import {
   useRemoveParticipantMutation,
   useUpdateParticipantMutation
 } from 'store/api/projectApi';
+import { refusalText } from 'utils/refusalText';
 
 const emptyParticipantForm = { firstName: '', lastName: '', email: '', roleId: '' };
-
-/** The server's own reason when it refused, otherwise the general text */
-const refusalText = (error, generalText) =>
-  (error?.status >= 400 && error.status < 500 && (error.data?.message || error.data?.error)) || generalText;
 
 // ==============================|| PROJECT MANAGER TRAINING RECIPIENTS ||============================== //
 

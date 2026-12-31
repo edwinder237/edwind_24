@@ -2,12 +2,12 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { replaceOwnOrganizationLogo } from '../../../lib/organization/organizationSettings';
-import { STORAGE_BUCKET, STORAGE_PUBLIC_BASE } from '../../../lib/constants.js';
+import { LOGO, readUploadedImage } from '../../../lib/images/safeImages';
+import { STORAGE_PUBLIC_BASE, storageApiAddress } from '../../../lib/constants.js';
 
 // Cloudflare R2 Configuration
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const R2_TOKEN = process.env.R2_TOKEN;
-const BUCKET_NAME = STORAGE_BUCKET;
 const PUBLIC_URL_BASE = STORAGE_PUBLIC_BASE;
 
 export default createHandler({
@@ -15,34 +15,17 @@ export default createHandler({
   POST: async (req, res) => {
     const { userId: workosUserId } = req.orgContext;
 
-    const { imageData, contentType, organizationId: requestedOrganizationId } = req.body;
-
-    if (!imageData || !contentType) {
-      return res.status(400).json({ error: 'No image data provided' });
-    }
-
-    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/svg+xml'];
-    if (!allowedTypes.includes(contentType)) {
-      return res.status(400).json({ error: 'Invalid image type. Only JPEG, PNG, WebP, and SVG are allowed.' });
-    }
-
-    const buffer = Buffer.from(imageData, 'base64');
-
-    const maxSize = 2 * 1024 * 1024;
-    if (buffer.length > maxSize) {
-      return res.status(400).json({ error: 'Image size must be less than 2MB' });
-    }
-
-    const fileExtension = contentType.split('/')[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+    // The type is read from the picture itself: what the browser says it is, isn't asked
+    const { bytes, contentType, extension } = readUploadedImage(req.body?.imageData, LOGO);
     const objectUrl = (key) =>
-      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`;
+      `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`;
 
     // Acts on the signed-in organization only; see organizationSettings.js
     const result = await replaceOwnOrganizationLogo({
       db: prisma,
       orgContext: req.orgContext,
-      requestedId: requestedOrganizationId,
-      fileExtension,
+      requestedId: req.body.organizationId,
+      fileExtension: extension,
       storage: {
         publicUrlBase: PUBLIC_URL_BASE,
         put: async (key) => {
@@ -52,7 +35,7 @@ export default createHandler({
               'Authorization': `Bearer ${R2_TOKEN}`,
               'Content-Type': contentType,
             },
-            body: buffer
+            body: bytes
           });
 
           if (!uploadResponse.ok) {
@@ -77,7 +60,7 @@ export default createHandler({
         action: 'upload_logo',
         organizationId: result.organizationId,
         userId: workosUserId,
-        inputSize: buffer.length,
+        inputSize: bytes.length,
         success: true
       });
     }

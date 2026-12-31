@@ -26,6 +26,7 @@ import {
 import MainCard from 'components/MainCard';
 import Transitions from 'components/@extended/Transitions';
 import useUser from 'hooks/useUser';
+import { tellOtherTabs } from 'store/sessionWatch';
 
 // assets
 import {
@@ -128,7 +129,8 @@ const OrganizationSwitcher = () => {
         // Close dropdown
         setOpen(false);
 
-        // Force a hard reload to ensure all cached data is cleared
+        // Force a hard reload to ensure all cached data is cleared; other open tabs check who they show
+        tellOtherTabs();
         window.location.href = window.location.href;
       } else {
         setError(data.error || 'Failed to switch sub-organization');

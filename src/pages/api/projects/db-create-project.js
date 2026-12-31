@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import prisma from "../../../lib/prisma";
 import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { subOrganizationForNew, toRecordId } from '../../../lib/prisma/tenancy.js';
@@ -126,11 +127,8 @@ export default createHandler({
           projectId: createdProject.id,
           startDate: newProject.startDate ? new Date(newProject.startDate) : null,
           endDate: newProject.endDate ? new Date(newProject.endDate) : null,
-          startOfDayTime: "09:00",
-          endOfDayTime: "17:00", 
-          lunchTime: "12:00-13:00",
-          timezone: newProject.timezone || "UTC",
-          workingDays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+          ...NEW_PROJECT_SETTINGS,
+          timezone: newProject.timezone || NEW_PROJECT_SETTINGS.timezone,
           createdBy: creator.id
         }
       });

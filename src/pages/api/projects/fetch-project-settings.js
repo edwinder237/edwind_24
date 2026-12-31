@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import prisma from "../../../lib/prisma";
 
@@ -37,11 +38,7 @@ export default createHandler({
       projectSettings = await prisma.project_settings.create({
         data: {
           projectId: verifiedProjectId,
-          startOfDayTime: '09:00',
-          endOfDayTime: '17:00',
-          lunchTime: '12:00-13:00',
-          timezone: 'UTC',
-          workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+          ...NEW_PROJECT_SETTINGS,
           createdBy: 'system'
         }
       });

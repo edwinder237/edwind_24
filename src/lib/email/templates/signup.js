@@ -2,6 +2,7 @@
  * Sign-up email templates: the code that proves an address, and what somebody gets who has an account
  * already. The code is the only thing filled in.
  */
+import { appAddress } from '../../appAddress.js';
 
 const page = (title, content) => `
     <!DOCTYPE html>
@@ -40,7 +41,7 @@ export function generateSignupCodeEmail(code, where = 'sign-up') {
 
 export function generateSignupAccountEmail() {
   const title = 'You already have an EDBAHN account';
-  const signIn = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:8081'}/api/auth/login`;
+  const signIn = `${appAddress()}/api/auth/login`;
   const why = 'Somebody asked to sign up with this email address. There already is an account or an invitation for it, so you don\'t need a new one.';
   const invited = 'Were you invited? Then use the link in your invitation.';
   return {

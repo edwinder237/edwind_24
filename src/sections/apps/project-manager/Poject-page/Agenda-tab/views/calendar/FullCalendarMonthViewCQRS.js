@@ -19,6 +19,7 @@ import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
+import { droppedEventEnd } from '../../utils/timeHelpers';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 // CQRS imports - RTK Query
@@ -144,7 +145,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
       ...event.extendedProps,
       id: event.id,
       start: event.start.toISOString(),
-      end: event.end ? event.end.toISOString() : event.start.toISOString()
+      end: droppedEventEnd(event).toISOString()
     };
 
     try {

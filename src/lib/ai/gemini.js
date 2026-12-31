@@ -6,6 +6,7 @@
  */
 
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { AI_MODEL } from '../constants.js';
 import { logFailure } from '../errors/errorLog.js';
 
 /** An error whose message is written for the person who asked */
@@ -49,7 +50,7 @@ const initGemini = () => {
 export const summarizeSessionNotes = async (sessionNotes, attendanceData = null, parkingLotItems = null, options = {}) => {
   try {
     const genAI = initGemini();
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
+    const model = genAI.getGenerativeModel({ model: AI_MODEL });
 
     // Build attendance context if available
     let attendanceContext = '';
@@ -245,7 +246,7 @@ ${hasParkingLot ? '- Include parking lot insights when relevant (e.g., "Several 
 export const generateLearningSummary = async (dailyNotes, options = {}) => {
   try {
     const genAI = initGemini();
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
+    const model = genAI.getGenerativeModel({ model: AI_MODEL });
 
     const { tone = 'executive', language = 'auto', projectTitle = '' } = options;
 
@@ -371,7 +372,7 @@ Guidelines:
 export const testGeminiConnection = async () => {
   try {
     const genAI = initGemini();
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash-lite' });
+    const model = genAI.getGenerativeModel({ model: AI_MODEL });
 
     const result = await model.generateContent('Hello, respond with "OK"');
     const response = await result.response;

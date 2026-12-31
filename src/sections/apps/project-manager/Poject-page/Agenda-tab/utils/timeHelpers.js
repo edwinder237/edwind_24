@@ -113,3 +113,9 @@ export const combineDateAndTime = (date, time) => {
     return null;
   }
 };
+
+/**
+ * The end of a session that was dragged in the calendar. The calendar gives no end for a session
+ * without a length, and shows it as one hour: that hour is what is saved.
+ */
+export const droppedEventEnd = ({ start, end, allDay }) => end ?? (allDay ? start : addMinutes(start, 60));
