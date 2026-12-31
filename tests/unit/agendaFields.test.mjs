@@ -113,3 +113,31 @@ test('an agenda event sent back whole leaves every field it does not carry as it
   assert.equal(store.tables.event_instructors.filter((row) => row.eventId === event.id).length, 1);
   assert.equal(store.tables.event_groups.filter((row) => row.eventsId === event.id).length, 1);
 });
+
+// Removed people are left out in code, not by a filter on the joined enrolment (issue #230): such a
+// filter lets PostgreSQL pick, after a statement's fifth run on a connection, a plan that walks
+// every enrolment of every organization (0.3 ms became up to 570 ms on a big made-up customer).
+test('the query reads attendees and group members by event and group, with no filter on the enrolment', async () => {
+  const { agendaFields } = await import('../../src/pages/api/projects/fetchProjectAgenda.js');
+  const fields = agendaFields({ sub_organizationId: { in: [1001] } });
+  for (const [name, list] of [['event attendees', fields.events.select.event_attendees], ['group members', fields.groups.select.participants]]) {
+    assert.equal(list.where, undefined, `${name}: no where`);
+    assert.deepEqual(list.orderBy, { id: 'asc' }, `${name}: a fixed order`);
+  }
+});
+
+test('a person taken out of the project is in no event and no group; one inactive stays', async () => {
+  store = createSchemaDb(made());
+  const t = store.tables;
+  // A second person in the group and at the event, then taken out of the project; a third only inactive
+  t.participants.push({ ...t.participants[0], id: 'own-person-removed', lastName: 'removed' }, { ...t.participants[0], id: 'own-person-inactive', lastName: 'inactive' });
+  t.project_participants.push({ id: 1490, projectId: 1301, participantId: 'own-person-removed', status: 'removed' }, { id: 1491, projectId: 1301, participantId: 'own-person-inactive', status: 'inactive' });
+  t.group_participants.push({ id: 1990, groupId: 1901, participantId: 1490 }, { id: 1991, groupId: 1901, participantId: 1491 });
+  t.event_attendees.push({ id: 1992, eventsId: 1951, enrolleeId: 1490, attendance_status: 'scheduled' }, { id: 1993, eventsId: 1951, enrolleeId: 1491, attendance_status: 'scheduled' });
+  const res = await callRoute(agendaRoute, 'POST', { body: { projectId: 1301 }, orgContext: structuredClone(OWN_CONTEXT) });
+  const event = res.body.data.events.find((row) => row.id === 1951);
+  const group = res.body.data.groups.find((row) => row.id === 1901);
+  assert.deepEqual(event.event_attendees.map((row) => row.enrolleeId), [1401, 1491], 'the removed one is left out, in id order');
+  assert.deepEqual(group.participants.map((row) => row.participant.id), [1401, 1491]);
+  assert.ok(!JSON.stringify(res.body.data.events).includes('"status"') && !JSON.stringify(res.body.data.groups).includes('"status"'), 'the enrolment status stays on the server');
+});

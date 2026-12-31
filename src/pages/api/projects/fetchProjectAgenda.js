@@ -39,11 +39,47 @@ const INSTRUCTOR_SHOWN = Object.freeze({ id: true, firstName: true, lastName: tr
 
 const notRemoved = { status: { not: 'removed' } };
 
-/** A group's members, each with their enrolment and the person. */
+/*
+ * People taken out of the project ("removed") are left out of events and groups in code, not in
+ * the query: a filter on the joined enrolment's status lets PostgreSQL choose, once a statement has
+ * run a few times on a connection, a plan that walks every enrolment of every organization.
+ * The query reads by event and group only, with each enrolment's status, which leaves the answer.
+ */
+const ENROLMENT_STATUS = Object.freeze({ status: true });
+
+/** A group's members, each with their enrolment (and its status) and the person. */
 const groupMembers = (person) => ({
-  where: { participant: notRemoved },
-  select: { id: true, participant: { select: { id: true, participant: { select: person } } } }
+  orderBy: { id: 'asc' },
+  select: { id: true, participant: { select: { id: true, ...ENROLMENT_STATUS, participant: { select: person } } } }
 });
+
+/** Only enrolments still in the project, without their status. */
+function stillEnrolled(rows, enrolmentOf, withoutStatus) {
+  return rows.filter((row) => {
+    const enrolment = enrolmentOf(row);
+    return enrolment && enrolment.status !== 'removed';
+  }).map(withoutStatus);
+}
+
+const withoutEnrolmentStatus = (enrolment) => {
+  const { status, ...shown } = enrolment;
+  return shown;
+};
+
+/** An event's attendees and a group's members: only people still in the project. */
+export function onlyEnrolled(answer) {
+  return {
+    ...answer,
+    events: answer.events.map((event) => ({
+      ...event,
+      event_attendees: stillEnrolled(event.event_attendees, (row) => row.enrollee, (row) => ({ ...row, enrollee: withoutEnrolmentStatus(row.enrollee) }))
+    })),
+    groups: answer.groups.map((group) => ({
+      ...group,
+      participants: stillEnrolled(group.participants, (row) => row.participant, (row) => ({ ...row, participant: withoutEnrolmentStatus(row.participant) }))
+    }))
+  };
+}
 
 export function agendaFields(own) {
   return {
@@ -104,12 +140,12 @@ export function agendaFields(own) {
         // Owner only: a support activity of another organization hides its id
         supportActivity: { select: { curriculum: { select: { sub_organizationId: true } } } },
         event_attendees: {
-          where: { enrollee: notRemoved },
+          orderBy: { id: 'asc' },
           select: {
             id: true,
             enrolleeId: true,
             attendance_status: true,
-            enrollee: { select: { id: true, participant: { select: PERSON_SHOWN } } }
+            enrollee: { select: { id: true, ...ENROLMENT_STATUS, participant: { select: PERSON_SHOWN } } }
           }
         },
         event_groups: {
@@ -220,7 +256,7 @@ export default createHandler({
     if (!agenda) {
       return res.status(404).json({ error: 'Project not found' });
     }
-    const agendaData = projectAnswer(agenda, ids);
+    const agendaData = onlyEnrolled(projectAnswer(agenda, ids));
 
     // Fetch available rooms based on project's training recipient
     let availableRooms = [];
