@@ -145,10 +145,11 @@ async function answerFor(participants, prepare) {
 test('an import that the plan has no room for: nobody is saved, and it says how many places there are', async () => {
   for (const [room, text] of [[3, 'room for 2 more people'], [2, 'room for 1 more person'], [1, 'room for 0 more people'], [0, 'room for 0 more people']]) {
     const { statusCode, body } = await answerFor(['ann', 'bob', 'cat'].map((name) => person(name)), () => { withRoomFor(room); enrol('known'); });
-    assert.deepEqual([statusCode, body.message], [403, `Your plan has ${text}, and this list needs 3. None of them were imported.`]);
+    assert.deepEqual([statusCode, body.message], [403, `Your plan has ${text}, and this list needs 3. None of these 3 were imported.`]);
     assert.deepEqual([body.error, body.resource, body.upgradeUrl], ['Resource limit exceeded', 'participants', '/upgrade'], 'the rest is the answer of the other ways to add people');
     assert.deepEqual(['participants', 'project_participants'].map((table) => store.tables[table].length), [1, 1]);
   }
+  assert.match((await answerFor([person('ann')], () => withRoomFor(0))).body.message, /needs 1\. This person was not imported\.$/);
   const { statusCode, body } = await answerFor(['ann', 'bob', 'cat'].map((name) => person(name)), () => { withRoomFor(4); enrol('known'); });
   assert.deepEqual([statusCode, body.data.summary.successful], [200, 3]);
 });

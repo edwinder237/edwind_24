@@ -76,7 +76,7 @@ export default createHandler({
         const left = Math.max(0, limitCheck.body.available);
         return res.status(limitCheck.status).json({
           ...limitCheck.body,
-          message: `Your plan has room for ${left} more ${left === 1 ? 'person' : 'people'}, and this list needs ${newPlaces}. None of them were imported.`
+          message: `Your plan has room for ${left} more ${left === 1 ? 'person' : 'people'}, and this list needs ${newPlaces}. ${participants.length === 1 ? 'This person was not imported.' : `None of these ${participants.length} were imported.`}`
         });
       }
     }
