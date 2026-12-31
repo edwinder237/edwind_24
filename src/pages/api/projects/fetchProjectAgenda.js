@@ -211,7 +211,7 @@ export default createHandler({
     const own = { sub_organizationId: { in: ids } };
 
     try {
-    // One query for the whole agenda, with only the fields its screens read (see AGENDA_FIELDS)
+    // One query for the whole agenda, with only the fields its screens read (see agendaFields)
     const agenda = await prisma.projects.findUnique({
       where: { id },
       select: agendaFields(own)
