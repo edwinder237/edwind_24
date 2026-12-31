@@ -4,6 +4,8 @@
  * Template for internal feedback notifications
  */
 
+import { escapeHtml, mailtoLink } from '../safeHtml.js';
+
 /**
  * Get badge color based on feedback type
  * @param {string} type - Feedback type
@@ -114,22 +116,22 @@ export function generateFeedbackTemplate({ type, message, userName, userEmail, o
 
           <div class="field">
             <span class="label">Type</span>
-            <div class="value"><span class="type-badge">${type}</span></div>
+            <div class="value"><span class="type-badge">${escapeHtml(type)}</span></div>
           </div>
 
           <div class="field">
             <span class="label">From</span>
-            <div class="value">${userName} (<a href="mailto:${userEmail}">${userEmail}</a>)</div>
+            <div class="value">${escapeHtml(userName)} (<a href="${escapeHtml(mailtoLink(userEmail))}">${escapeHtml(userEmail)}</a>)</div>
           </div>
 
           <div class="field">
             <span class="label">Organization</span>
-            <div class="value">${organizationName || 'N/A'}</div>
+            <div class="value">${escapeHtml(organizationName || 'N/A')}</div>
           </div>
 
           <div class="field">
             <span class="label">Message</span>
-            <div class="message-content">${message}</div>
+            <div class="message-content">${escapeHtml(message)}</div>
           </div>
         </div>
       </body>
