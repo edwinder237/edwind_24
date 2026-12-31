@@ -12,6 +12,10 @@ const nextConfig = {
   },
   // Keep Prisma external to prevent HMR connection issues
   serverExternalPackages: ['@prisma/client', 'prisma'],
+  // The trainer schedule's PDF reads its font from disk: ship the files with that route
+  outputFileTracingIncludes: {
+    '/api/projects/trainer-schedule': ['./src/lib/projects/fonts/**']
+  },
   async headers() {
     return [
       {

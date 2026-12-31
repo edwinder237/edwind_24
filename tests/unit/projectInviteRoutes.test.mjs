@@ -55,12 +55,14 @@ test('the events of a group invitation and of a schedule are read from the datab
   }
 });
 
-test('the schedule PDF is built by a page that runs no script and loads nothing', () => {
+test('the schedule PDF is made without a browser and loads nothing from an address', () => {
   const source = read('trainer-schedule.js');
-  assert.match(source, /await lockDownPdfPage\(page\);/);
-  assert.ok(source.indexOf('lockDownPdfPage(page)') < source.indexOf('page.setContent('), 'the page is locked down before it gets its content');
-  assert.ok(!/networkidle/.test(source), 'the page must not wait for the network');
+  assert.ok(!/puppeteer|setContent|newPage/.test(source), 'no browser');
+  assert.match(source, /renderTrainerSchedulePdf\(/);
   assert.match(source, /buildTrainerScheduleHtml\(/);
+  const pdf = readFileSync(`${root}src/lib/projects/trainerSchedulePdf.js`, 'utf8');
+  assert.ok(!/\bfetch\(|https?:\/\//.test(pdf), 'the PDF module fetches nothing and names no address');
+  assert.match(pdf, /const PLACEABLE_IMAGE = \/\^data:image/, 'only an image given as data is placed');
 });
 
 test('answers do not carry internal error text', () => {
@@ -127,10 +129,8 @@ test('subject lines are one line', () => {
   assert.match(read('trainer-schedule.js'), /customSubject\.replace\(\/\[\\r\\n\]\+\/g, ' '\)/);
 });
 
-test('the PDF browser gets the locked-down launch arguments and a time limit on each step', () => {
+test('the PDF has a time limit, and the email goes out without it when it is reached', () => {
   const source = read('trainer-schedule.js');
-  assert.match(source, /args: \[\.\.\.PDF_BROWSER_ARGS\]/);
-  assert.match(source, /page\.setContent\(pdfHtml, \{ waitUntil: 'load', timeout: PDF_STEP_TIMEOUT_MS \}\)/);
-  const pdfCall = source.slice(source.indexOf('page.pdf({'), source.indexOf('});', source.indexOf('page.pdf({')));
-  assert.match(pdfCall, /timeout: PDF_STEP_TIMEOUT_MS/);
+  assert.match(source, /await withinTime\(renderTrainerSchedulePdf\(\{ \.\.\.pdfParams, logoData \}\), PDF_TIMEOUT_MS\)/);
+  assert.match(source, /code: 'PDF_TIMEOUT'/);
 });

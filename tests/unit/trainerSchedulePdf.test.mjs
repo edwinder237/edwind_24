@@ -1,0 +1,178 @@
+// Run with: node --test tests/unit/trainerSchedulePdf.test.mjs
+// The trainer schedule's PDF is made in memory, without a browser: it shows the email's values,
+// every name keeps its letters (a letter the font lacks becomes a neutral sign), it loads nothing
+// from an address, and the email always goes out, with the PDF or saying it is missing.
+// Made-up data only; nothing leaves this machine.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import https from 'node:https';
+import { register, syncBuiltinESMExports } from 'node:module';
+import { makeRes } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+for (const name of ['RESEND_API_KEY', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up';
+const root = process.cwd();
+
+// The email service, as this machine sees it: every email it is asked to send is kept here
+const sent = [];
+globalThis.fetch = async (request, options) => {
+  const url = String(request?.url ?? request);
+  if (/resend/.test(url)) { sent.push(JSON.parse(options.body)); return Response.json({ id: 'made-up-email' }); }
+  throw new Error(`no test reaches ${url}`);
+};
+const refuse = () => { throw new Error('no test reaches the network'); };
+http.request = refuse; https.request = refuse;
+syncBuiltinESMExports();
+const { setInterval } = globalThis;
+globalThis.setInterval = (...timer) => setInterval(...timer).unref();
+
+let store;
+useAsSharedClient(() => store);
+
+const { renderTrainerSchedulePdf, trainerScheduleDocument, FONT_FOLDER } = await import('../../src/lib/projects/trainerSchedulePdf.js');
+const { fontCoverage, printableText, MISSING_SIGN } = await import('../../src/lib/projects/fontCoverage.js');
+const { scheduleLabels } = await import('../../src/lib/projects/trainerScheduleHtml.js');
+const route = (await import('../../src/pages/api/projects/trainer-schedule.js')).default;
+
+const fontFile = (name) => path.join(root, FONT_FOLDER, name);
+const covers = fontCoverage(readFileSync(fontFile('LiberationSans-Regular.ttf')));
+const coversBold = fontCoverage(readFileSync(fontFile('LiberationSans-Bold.ttf')));
+
+// Made-up schedules
+const at = (day, hour) => new Date(Date.UTC(2027, 1, day, hour + 7)).toISOString();
+const event = (title, day, from, to, groups = [], people = []) => ({
+  title, start: at(day, from), end: at(day, to),
+  event_groups: groups.map((groupName) => ({ groups: { groupName } })),
+  event_attendees: people.map(([firstName, lastName]) => ({ attendanceType: 'individual', enrollee: { participant: { firstName, lastName } } })),
+});
+const member = (firstName, lastName) => ({ participant: { participant: { firstName, lastName } } });
+const WIDE_NAMES = [['Łucja', 'Wiśniewska'], ['Şükrü', 'Yılmaz'], ['Ελένη', 'Παπαδοπούλου'], ['François', 'Lévêque'], ['Nguyễn', 'Thị'], ['Пётр', 'Иванов']];
+const SCHEDULE = {
+  projectTitle: 'Formation des équipes',
+  projectGroups: [{ groupName: 'Équipe Château', participants: WIDE_NAMES.map(([first, last]) => member(first, last)) }],
+  events: [event('Accueil', 1, 9, 10, ['Équipe Château'], WIDE_NAMES), event('Pratique 🎯 培训', 2, 9, 12)],
+  dailyFocusData: { '2027-02-01': 'Découvrir les outils' },
+  timezone: 'America/Montreal',
+  language: 'fr',
+};
+const LONG = {
+  ...SCHEDULE,
+  language: 'en',
+  events: Array.from({ length: 30 }, (_, i) => [event(`Module ${i + 1}`, 1 + (i % 28), 9, 12), event(`Workshop ${i + 1}`, 1 + (i % 28), 13, 16)]).flat(),
+};
+
+/** Every string a react-pdf element tree shows, and its images. */
+function contents(element, found = { text: [], images: [] }) {
+  if (element === null || element === undefined || element === false) return found;
+  if (typeof element === 'string' || typeof element === 'number') { found.text.push(String(element)); return found; }
+  if (Array.isArray(element)) { element.forEach((child) => contents(child, found)); return found; }
+  if (element.props?.src !== undefined) found.images.push(element.props.src);
+  contents(element.props?.children, found);
+  return found;
+}
+
+const PNG = `data:image/png;base64,${readFileSync(path.join(root, 'public', 'favicon.png')).toString('base64')}`;
+
+test('when the PDF cannot be made, the email goes out all the same and the answer says so', async () => {
+  // Without its font files the PDF cannot be made
+  const empty = mkdtempSync(path.join(tmpdir(), 'no-fonts-'));
+  process.chdir(empty);
+  try {
+    store = createSchemaDb(twoOrganizations());
+    const res = makeRes();
+    const lines = [];
+    const { error } = console;
+    console.error = (...parts) => lines.push(parts);
+    try {
+      await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
+        body: { action: 'send', projectId: 1301, events: [{ id: 1951 }], trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
+    } finally { console.error = error; }
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual([res.body.success, res.body.pdfRequested, res.body.pdfAttached], [true, true, false]);
+    assert.equal(sent.length, 1, 'the email went out');
+    assert.equal(sent[0].attachments, undefined, 'without a PDF');
+    const [label, facts] = lines.find(([label]) => /Error generating PDF/.test(label));
+    assert.match(label, /Error generating PDF/);
+    assert.equal(facts.route, '/api/projects/trainer-schedule');
+  } finally {
+    process.chdir(root);
+    rmSync(empty, { recursive: true, force: true });
+    sent.length = 0;
+  }
+});
+
+test('the email carries its PDF', async () => {
+  store = createSchemaDb(twoOrganizations());
+  const res = makeRes();
+  await route.POST({ method: 'POST', url: '/api/projects/trainer-schedule', query: {}, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {},
+    body: { action: 'send', projectId: 1301, events: [{ id: 1951 }, { id: 1953 }], trainerEmails: ['trainer@example.test'], includePdf: true } }, res);
+  assert.deepEqual([res.body.success, res.body.pdfRequested, res.body.pdfAttached], [true, true, true], JSON.stringify(res.body));
+  assert.equal(sent.length, 1);
+  const [attachment] = sent[0].attachments;
+  assert.match(attachment.filename, /_Schedule\.pdf$/);
+  assert.equal(Buffer.from(attachment.content, 'base64').subarray(0, 5).toString(), '%PDF-');
+  assert.match(sent[0].html, /<html/, 'the email itself is the schedule, as before');
+  sent.length = 0;
+});
+
+test('a PDF is made for a short and a long schedule; a long one runs over several pages', async () => {
+  const short = await renderTrainerSchedulePdf(SCHEDULE);
+  const long = await renderTrainerSchedulePdf(LONG);
+  for (const pdf of [short, long]) assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  const pages = (pdf) => pdf.toString('latin1').match(/\/Type \/Page\b/g).length;
+  assert.equal(pages(short), 1);
+  assert.ok(pages(long) >= 3, `${pages(long)} pages`);
+});
+
+test('every name keeps its letters: Polish, Turkish, Greek, French, Vietnamese, Cyrillic', () => {
+  const document = trainerScheduleDocument({ ...SCHEDULE, covers });
+  const page = [document.props.children].flat()[0];
+  assert.equal(page.props.style.fontFamily, 'Liberation Sans', 'the page is written in the font that has these letters');
+  const { text } = contents(document);
+  const shown = text.join('\n');
+  for (const [first, last] of WIDE_NAMES) {
+    assert.ok(shown.includes(`${first} ${last}`), `${first} ${last}`);
+    for (const char of `${first}${last}`) assert.ok(covers(char.codePointAt(0)) && coversBold(char.codePointAt(0)), `the font draws ${char}`);
+  }
+  for (const label of [...Object.values(scheduleLabels('fr')), ...Object.values(scheduleLabels('en'))]) {
+    assert.equal(printableText(label, covers), label, `the font draws "${label}"`);
+  }
+});
+
+test('a letter the font lacks (emoji, Chinese) becomes a neutral sign: no gap, no failure', async () => {
+  assert.ok(covers(MISSING_SIGN.codePointAt(0)) && coversBold(MISSING_SIGN.codePointAt(0)), 'the font draws the sign itself');
+  const { text } = contents(trainerScheduleDocument({ ...SCHEDULE, covers }));
+  const titles = text.join('\n');
+  assert.ok(titles.includes(`Pratique ${MISSING_SIGN} ${MISSING_SIGN}${MISSING_SIGN}`), titles);
+  assert.doesNotMatch(titles, /🎯|培|训/);
+  // One sign for one character as a reader sees it, even when it is made of several code points
+  assert.equal(printableText('a 👨‍👩‍👧 b', covers), `a ${MISSING_SIGN} b`);
+  assert.equal(printableText('café\nthé', covers), 'café\nthé', 'line breaks stay');
+  assert.equal(printableText(null, covers), '');
+  const pdf = await renderTrainerSchedulePdf({ ...SCHEDULE, projectTitle: '🎉🎉 培训 ★', dailyFocusData: { '2027-02-01': '😀\u{10FFFF}' } });
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+});
+
+test('the logo is placed only when it is given as PNG or JPEG data; an address is never placed', () => {
+  const placed = (logoData, showLogo = true) => contents(trainerScheduleDocument({ ...SCHEDULE, logoData, showLogo, covers })).images;
+  assert.deepEqual(placed(PNG), [PNG]);
+  assert.deepEqual(placed(PNG, false), [], 'the sender chose no logo');
+  for (const logoData of ['https://example.test/logo.png', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,not base64!', 'javascript:alert(1)', null, 42]) {
+    assert.deepEqual(placed(logoData), [], String(logoData));
+  }
+});
+
+test('the font is ours, on disk, with its licence next to it', () => {
+  for (const name of ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'OFL.txt']) assert.ok(existsSync(fontFile(name)), name);
+  const licence = readFileSync(fontFile('OFL.txt'), 'utf8');
+  assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1/);
+  assert.match(licence, /Copyright \(c\) 2012 Red Hat, Inc\. with Reserved Font Name Liberation\./);
+  const config = readFileSync(path.join(root, 'next.config.js'), 'utf8');
+  assert.match(config, /'\/api\/projects\/trainer-schedule': \['\.\/src\/lib\/projects\/fonts\/\*\*'\]/, 'the files ship with the route');
+});
