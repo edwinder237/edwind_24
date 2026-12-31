@@ -23,7 +23,7 @@ import {
   subscriptionPeriod,
   subscriptionPrice
 } from './stripeShapes.js';
-import { namesOrganization } from './stripeEnvironment.js';
+import { belongsToOrganization, namesOrganization } from './stripeEnvironment.js';
 
 /** A failure that is expected to pass: the caller should ask Stripe to retry. */
 export class RetryableWebhookError extends Error {
@@ -48,6 +48,7 @@ const INVOICE_EVENTS = ['invoice.paid', 'invoice.payment_failed'];
 const TRACKED_FIELDS = [
   'status',
   'planId',
+  'stripeCustomerId',
   'stripeSubscriptionId',
   'stripeProductId',
   'stripePriceId',
@@ -159,7 +160,7 @@ function historyFor(row, next, eventType) {
  * @param {(priceId: string) => Promise<Object|null>} deps.getPlanFromPriceId
  * @param {(organizationId: string) => void} [deps.onOrganizationChanged] - Called after a committed change
  * @param {() => Date} [deps.now]
- * @returns {{ processEvent: Function, syncSubscription: Function, createRow: Function }}
+ * @returns {{ processEvent: Function, syncSubscription: Function, createRow: Function, takeOver: Function }}
  */
 export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPriceId, onOrganizationChanged, now }) {
   const clock = now || (() => new Date());
@@ -256,13 +257,24 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
 
     const found = await findRow(subscription, organizationIdFallback);
     if (!found.row) return ignored(found.reason);
-    const row = found.row;
+    return bringInLine(event, found.row, subscription);
+  }
 
+  /** Writes the row as the subscription is now; `takenOver` holds what else changes with it. */
+  async function bringInLine(event, row, subscription, takenOver = null) {
     const { priceId } = subscriptionPrice(subscription);
     const plan = priceId ? await getPlanFromPriceId(priceId) : null;
 
-    const next = nextRowState(row, subscription, plan, clock());
+    const next = { ...nextRowState(row, subscription, plan, clock()), ...takenOver };
     let history = historyFor(row, next, event.type);
+    if (takenOver) {
+      // Always in the history, with what the row held before
+      history = {
+        ...(history ?? { eventType: 'synced', fromPlanId: row.planId, toPlanId: next.planId, fromStatus: row.status, toStatus: next.status }),
+        reason: 'Subscription taken over from another Stripe customer or subscription',
+        metadata: { previousCustomerId: row.stripeCustomerId ?? null, previousSubscriptionId: row.stripeSubscriptionId ?? null }
+      };
+    }
 
     // The trial reminder changes nothing by itself: keep one audit entry per trial end
     if (!history && event.type === 'customer.subscription.trial_will_end') {
@@ -331,6 +343,29 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     return { outcome: 'updated' };
   }
 
+  /**
+   * Replaces what a row holds by a live subscription of the same organization,
+   * together with its customer, in one write. Only the "Sync from Stripe"
+   * button does this, after Stripe said that the row holds no live one. The
+   * write counts only while the row is still the one that was looked at.
+   */
+  async function takeOver(event, subscriptionId, row) {
+    if (row.status === 'suspended') return ignored('suspended');
+    const subscription = await currentSubscription(subscriptionId);
+    if (!subscription) return ignored('subscription_not_found_in_stripe');
+    if (!belongsToOrganization(subscription, row.organizationId, row.stripeCustomerId)) return ignored('names_another_organization');
+    if (!LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status)) return ignored('subscription_not_live');
+
+    const stripeCustomerId = stripeId(subscription.customer);
+    const holders = await Promise.all([
+      db.subscriptions.findFirst({ where: { stripeSubscriptionId: subscription.id } }),
+      db.subscriptions.findFirst({ where: { stripeCustomerId } })
+    ]);
+    if (holders.some(holder => holder && holder.id !== row.id)) return ignored('held_by_another_organization');
+
+    return bringInLine(event, row, subscription, { stripeCustomerId });
+  }
+
   async function processEvent(event) {
     const object = event?.data?.object;
     const type = event?.type;
@@ -356,5 +391,5 @@ export function createWebhookProcessor({ db, fetchSubscription, getPlanFromPrice
     return ignored('unhandled_event_type');
   }
 
-  return { processEvent, syncSubscription, createRow };
+  return { processEvent, syncSubscription, createRow, takeOver };
 }

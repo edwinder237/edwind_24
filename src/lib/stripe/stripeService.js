@@ -10,7 +10,7 @@
 
 import Stripe from 'stripe';
 import { AppError } from '../errors/index.js';
-import { madeHere, namesOrganization, stripeMetadata } from './stripeEnvironment.js';
+import { belongsToOrganization, madeHere, namesOrganization, stripeMetadata } from './stripeEnvironment.js';
 import { LIVE_SUBSCRIPTION_STATUSES, STRIPE_READ_LIMITS } from './stripeShapes.js';
 import prisma from '../prisma.js';
 
@@ -198,13 +198,9 @@ async function assertNoLiveSubscription(organizationId) {
     const found = (await findOrganizationCustomers(organizationId)).map(({ id }) => id);
     const customers = [...new Set([stored, ...found].filter(Boolean))];
     const lists = await Promise.all(customers.map(subscriptionsOfCustomer));
-    live = lists.some((subscriptions, index) =>
-      subscriptions.some(({ status, metadata }) => {
-        if (!LIVE_SUBSCRIPTION_STATUSES.includes(status)) return false;
-        // On the stored customer, a subscription that names nobody is this organization's too
-        const namesNobody = !metadata?.organizationId && madeHere(metadata);
-        return namesOrganization(metadata, organizationId) || (namesNobody && customers[index] === stored);
-      })
+    live = lists.flat().some(
+      subscription =>
+        LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status) && belongsToOrganization(subscription, organizationId, stored)
     );
   } catch (error) {
     console.error('Checking for a live subscription failed:', error?.code || error?.type || error?.name || 'unknown');

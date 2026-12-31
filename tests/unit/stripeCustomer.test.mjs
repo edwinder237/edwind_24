@@ -6,6 +6,7 @@ import { register } from 'node:module';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
+process.env.NODE_ENV = 'production';
 process.env.VERCEL_ENV = 'production';
 process.env.STRIPE_SECRET_KEY = 'sk_test_placeholder';
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
@@ -34,10 +35,10 @@ function setup({ stored, found = [], live = {}, searchFails = false } = {}) {
   return made;
 }
 async function inEnvironment(name, run) {
-  const before = process.env.VERCEL_ENV;
-  if (name === 'local') delete process.env.VERCEL_ENV;
-  else process.env.VERCEL_ENV = name;
-  try { return await run(); } finally { process.env.VERCEL_ENV = before; }
+  const { VERCEL_ENV, NODE_ENV } = process.env;
+  process.env.VERCEL_ENV = name;
+  if (name === 'local') process.env.NODE_ENV = 'development';
+  try { return await run(); } finally { Object.assign(process.env, { VERCEL_ENV, NODE_ENV }); }
 }
 async function chosen() {
   const original = console.error;
@@ -91,7 +92,7 @@ function checkoutSetup({ stored, found = [], subscriptions = {}, searchFails, li
   stripe.subscriptions.list = async ({ customer: id }) => {
     if (listFails) throw Object.assign(new Error('secret detail'), { type: 'StripeConnectionError' });
     if (id === 'cus_deleted') throw Object.assign(new Error('none'), { code: 'resource_missing' });
-    return { data: subscriptions[id] || [] };
+    return { data: (subscriptions[id] || []).map(subscription => ({ customer: id, ...subscription })) };
   };
   stripe.checkout.sessions.create = async config => { sessions.push(config); return { id: 'cs_1', url: 'https://pay.example' }; };
   return { made, sessions };
@@ -224,4 +225,17 @@ test('every read before a checkout has the 5 second limit', async () => {
   await start();
   assert.ok(limits.length >= 3);
   assert.ok(limits.every(limit => limit === 5000));
+});
+
+test('without the host\'s value production still finds its customer and its live subscription', async () => {
+  for (const value of ['', 'something else']) {
+    setup({ stored: 'cus_stored' });
+    assert.equal(await inEnvironment(value, chosen), 'cus_stored');
+    const { sessions } = checkoutSetup({ found: [customer('cus_1', 1)], subscriptions: { cus_1: [own('active')] } });
+    await assert.rejects(inEnvironment(value, start), { code: 'SUBSCRIPTION_LIVE' });
+    assert.equal(sessions.length, 0);
+    const made = setup();
+    await inEnvironment(value, chosen);
+    assert.equal(made[0].metadata.environment, 'production');
+  }
 });

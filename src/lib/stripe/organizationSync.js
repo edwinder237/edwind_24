@@ -9,8 +9,8 @@
  * Everything is passed in, which lets the tests run without a network.
  */
 
-import { namesOrganization } from './stripeEnvironment.js';
-import { LIVE_SUBSCRIPTION_STATUSES } from './stripeShapes.js';
+import { belongsToOrganization } from './stripeEnvironment.js';
+import { LIVE_SUBSCRIPTION_STATUSES, stripeId } from './stripeShapes.js';
 
 const ATTEMPTS = 3;
 
@@ -48,7 +48,7 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
     }
   }
 
-  async function liveSubscription(customerIds, wanted = () => true) {
+  async function liveSubscription(customerIds, wanted) {
     const subscriptions = (await Promise.all(customerIds.map(subscriptionsOf))).flat().filter(wanted);
     for (const status of LIVE_SUBSCRIPTION_STATUSES) {
       const found = subscriptions.find(subscription => subscription.status === status);
@@ -60,38 +60,55 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
   /**
    * @param {string} organizationId
    * @param {Object} caller - `{ type, changedBy, changedByRole }` for the history
-   * @param {{ createMissing?: boolean }} [options] - Also set up an organization that has no row yet
+   * @param {{ everyCustomer?: boolean }} [options] - For the "Sync from Stripe" button: also look at every
+   *   other customer made for the organization. This sets up an organization without a row, and takes over a
+   *   live subscription when the row holds none. Never for an organization an administrator suspended.
    * @returns {Promise<{ outcome: 'updated'|'unchanged'|'ended'|'nothing_found', reason?: string, note?: string, periodMissing?: boolean }>}
    */
-  async function syncOrganization(organizationId, caller, { createMissing = false } = {}) {
+  async function syncOrganization(organizationId, caller, { everyCustomer = false } = {}) {
     let row = await rowOf(organizationId);
-    let ended = false;
+    // The answer when no other subscription is attached
+    let known = null;
 
     // A stored subscription is looked at by its own id, whatever its status
     if (row?.stripeSubscriptionId) {
-      const result = await processor.syncSubscription(caller, row.stripeSubscriptionId, null);
-      if (result.outcome === 'ignored') return { outcome: 'nothing_found', reason: result.reason };
+      const looked = row.stripeSubscriptionId;
+      const result = await processor.syncSubscription(caller, looked, null);
+      const unknownAtStripe = result.outcome === 'ignored';
       row = await rowOf(organizationId);
-      if (row?.stripeSubscriptionId) return result;
-      // Stripe says that very subscription ended; there may be a newer one
-      ended = true;
+
+      if (row?.stripeSubscriptionId) {
+        known = unknownAtStripe ? { outcome: 'nothing_found', reason: result.reason } : result;
+        const holdsLive =
+          LIVE_SUBSCRIPTION_STATUSES.includes(row.status) && !(unknownAtStripe && row.stripeSubscriptionId === looked);
+        if (holdsLive || !everyCustomer) return known;
+      } else {
+        // Stripe says that very subscription ended; there may be a newer one
+        known = { outcome: 'ended' };
+      }
     }
 
-    const nothing = reason => (ended ? { outcome: 'ended' } : { outcome: 'nothing_found', reason });
-    if (!row && !createMissing) return nothing('no_row');
+    const nothing = reason => known ?? { outcome: 'nothing_found', reason };
+    if (!row && !everyCustomer) return nothing('no_row');
 
-    // Without a row, any customer made for the organization can be the one that paid
-    const customerIds = row ? [row.stripeCustomerId].filter(Boolean) : await findCustomerIds(organizationId);
-    if (customerIds.length === 0) return nothing('no_customer');
+    const stored = row?.stripeCustomerId;
+    const belongs = subscription => belongsToOrganization(subscription, organizationId, stored);
+    let subscription = stored ? await liveSubscription([stored], belongs) : null;
+    let others = [];
+    if (!subscription && everyCustomer && row?.status !== 'suspended') {
+      others = (await findCustomerIds(organizationId)).filter(id => id !== stored);
+      subscription = await liveSubscription(others, belongs);
+    }
+    if (!subscription) return nothing(stored || others.length > 0 ? 'no_live_subscription' : 'no_customer');
 
-    const subscription = row
-      ? await liveSubscription(customerIds)
-      : await liveSubscription(customerIds, ({ metadata }) => namesOrganization(metadata, organizationId));
-    if (!subscription) return nothing('no_live_subscription');
-
-    const result = row
-      ? await processor.syncSubscription(caller, subscription.id, organizationId)
-      : await processor.createRow(caller, subscription.id, organizationId);
+    let result;
+    if (!row) {
+      result = await processor.createRow(caller, subscription.id, organizationId);
+    } else if (!row.stripeSubscriptionId && stripeId(subscription.customer) === stored) {
+      result = await processor.syncSubscription(caller, subscription.id, organizationId);
+    } else {
+      result = await processor.takeOver(caller, subscription.id, row);
+    }
     return result.outcome === 'ignored' ? nothing(result.reason) : result;
   }
 

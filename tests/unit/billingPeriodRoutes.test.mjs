@@ -8,6 +8,7 @@ import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
+process.env.NODE_ENV = 'production';
 process.env.VERCEL_ENV = 'production';
 process.env.STRIPE_SECRET_KEY = 'sk_test_placeholder';
 globalThis.fetch = async () => { throw new Error('no network in tests'); };
