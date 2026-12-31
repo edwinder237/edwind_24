@@ -217,6 +217,20 @@ export function attachVerifiedIdentity(req, res, options = {}) {
 }
 
 /**
+ * Lets a request go on as a visitor's, when the person of its session no longer exists. Only the id of
+ * the session stays, so that signing out still ends it at the sign-in service.
+ *
+ * @param {Object} req - A request that has been through attachVerifiedIdentity
+ */
+export function forgetIdentity(req) {
+  const isTheirs = ({ name }) => name === SESSION_COOKIE_NAME || name === LEGACY_USER_ID_COOKIE;
+  const kept = readCookiePairs(req.headers.cookie).filter((pair) => !isTheirs(pair));
+  req.headers.cookie = kept.map(({ name, value }) => `${name}=${value}`).join('; ');
+  req.cookies = toCookieObject(kept);
+  req.auth = null;
+}
+
+/**
  * Wraps a handler so the caller's identity is verified before it runs.
  *
  * @param {Function} handler - (req, res) handler

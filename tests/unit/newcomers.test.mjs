@@ -168,10 +168,10 @@ test('nobody else without an organization gets through on any of the routes', as
 });
 
 test('somebody who is switched off or deleted stays refused', async () => {
-  for (const [user, status, code] of [[{ isActive: false }, 401, 'ACCOUNT_INACTIVE'], [{ deletedAt: new Date() }, 401, 'UNAUTHORIZED']]) {
+  for (const user of [{ isActive: false }, { deletedAt: new Date() }]) {
     for (const [route, method] of Object.entries(FOR_NEWCOMERS)) {
       const answer = await call(route, somebody({ user }), { method, body: { organizationName: 'New' } });
-      assert.deepEqual([answer.status, answer.body.code], [status, code], route);
+      assert.deepEqual([answer.status, answer.body.code], [401, 'ACCOUNT_INACTIVE'], route);
     }
   }
 });

@@ -16,7 +16,7 @@ register(`data:text/javascript,${encodeURIComponent(`export const resolve = (spe
   ? { url: ${JSON.stringify(REAL_HANDLER)}, shortCircuit: true } : next(specifier, context);`)}`);
 
 // None is real, and nothing leaves this machine
-for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'WORKOS_COOKIE_PASSWORD', 'STRIPE_SECRET_KEY']) process.env[name] = 'made-up-for-this-test-'.repeat(3);
+for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'WORKOS_COOKIE_PASSWORD', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY']) process.env[name] = 'made-up-for-this-test-'.repeat(3);
 const ADMIN = 'user_PLATFORMADMIN';
 process.env.PLATFORM_ADMIN_USER_IDS = ADMIN;
 let memberships;
@@ -36,7 +36,7 @@ useAsSharedClient(() => store);
 const { createHandler } = await import('../../src/lib/api/createHandler.js');
 const { invalidateClaimsCache } = await import('../../src/lib/auth/claimsCache.js');
 const { createSessionToken } = await import('../../src/lib/auth/sessionToken.js');
-const { SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
+const { getVerifiedUserId, SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
 const { signedInProps } = await import('../../src/lib/auth/signedInProps.js');
 const { decrypt, encrypt } = await import('../../src/lib/crypto/index.js');
 
@@ -193,6 +193,57 @@ test('only the routes that select an organization, and the own details, are open
   for (const scope of [undefined, 'org', 'admin', 'public', 'platform']) assert.throws(() => createHandler({ scope, switching: true, GET }), /switching/, scope);
 });
 
+/** Two ways a record can be gone: marked as deleted, as the app does it, or really taken out */
+const GONE = {
+  'marked as deleted': (person) => Object.assign(person, { deletedAt: new Date(), isActive: false }),
+  'taken out': (person) => store.tables.user.splice(store.tables.user.indexOf(person), 1),
+};
+const sam = () => store.tables.user.find(({ id }) => id === 'sam');
+
+for (const [scope, route] of Object.entries({ ...SCOPES, 'auth, switching too': switching })) {
+  test(`scope ${scope}: somebody whose record is deleted is refused from that moment, and signed out`, async () => {
+    for (const [how, remove] of Object.entries(GONE)) {
+      const person = await somebody();
+      assert.equal((await call(route, person)).status, 200, 'and their memberships are remembered');
+      remove(sam());
+      for (const selected of ['own-org', null]) {
+        const { answer, isSignedOut } = await call(route, { ...person, selected });
+        assert.deepEqual([answer, isSignedOut], [[401, 'ACCOUNT_INACTIVE'], true], how);
+      }
+    }
+  });
+}
+
+test('a public route goes on for a deleted person as for a visitor, and signing out works', async () => {
+  const seen = createHandler({ scope: 'public', GET: (req, res) => res.status(200).json({ who: [req.auth, getVerifiedUserId(req), req.cookies.workos_user_id, req.cookies[SESSION_COOKIE_NAME]], kept: req.cookies['csrf-token'], header: req.headers.cookie }) });
+  for (const [how, remove] of Object.entries(GONE)) {
+    const person = await somebody();
+    const { body: { who } } = await call(seen, person);
+    assert.deepEqual([who[0].userId, ...who.slice(1, 3)], Array(3).fill(person.id));
+    const { body: { user } } = await call('auth/refresh-user', person, { method: 'POST' });
+    assert.equal(user.id, person.id);
+    remove(sam());
+    const { status, body, isSignedOut } = await call(seen, person);
+    assert.deepEqual([status, body.who, body.kept, isSignedOut], [200, [null, null, undefined, undefined], 'made-up', true], how);
+    assert.ok(!body.header.includes(person.id) && !body.header.includes(SESSION_COOKIE_NAME), 'nor in the header');
+    for (const route of ['auth/refresh-user', 'feedback/index']) assert.equal((await call(route, person, { method: 'POST', body: { type: 'bug', message: 'Long enough to be sent' } })).status, 401, route);
+    const out = await call('auth/logout', person);
+    assert.deepEqual([out.status, new URL(out.body).searchParams.get('session_id'), out.isSignedOut], [302, 'made-up', true], 'also at the sign-in service');
+  }
+});
+
+test('deleted in the console: the open session ends, also when it was their organization', async () => {
+  for (const [route, query] of [['internal/organizations/[id]/users/[userId]', { id: 'own-org', userId: 'sam' }], ['internal/organizations/[id]/index', { id: 'own-org' }]]) {
+    const person = await somebody();
+    store.tables.user.push({ ...sam(), id: 'boss', workos_user_id: ADMIN, email: 'boss@two.test', username: 'boss' });
+    store.tables.organization_memberships = [{ id: 'm-sam', userId: 'sam', organizationId: 'own-org', workos_membership_id: 'm-own-org', workos_role: 'admin', status: 'active' }];
+    assert.equal((await call(SCOPES.admin, person)).status, 200);
+    const { status, body } = await call(route, { id: ADMIN }, { method: 'DELETE', query, body: { confirmTitle: organization('own-org').title } });
+    assert.equal(status, 200, JSON.stringify(body));
+    for (const [scope, one] of Object.entries(SCOPES)) assert.deepEqual((await call(one, person)).answer, [401, 'ACCOUNT_INACTIVE'], `${route}, ${scope}`);
+  }
+});
+
 test('a page gets values from the server only for somebody who may work here', async () => {
   const open = async (headers) => {
     const cookies = [];
@@ -208,8 +259,19 @@ test('a page gets values from the server only for somebody who may work here', a
   assert.equal(await open(headersOf(person)), null, 'the organization is off');
   organization('own-org').status = 'active';
   assert.equal(await open(headersOf(person)), 'from the server');
-  store.tables.user.find(({ id }) => id === 'sam').isActive = false;
+  sam().isActive = false;
   assert.equal(await open(headersOf(person)), null, 'the person is switched off');
+  Object.assign(sam(), { isActive: true, deletedAt: new Date() });
+  assert.equal(await open(headersOf(person)), null, 'the person is deleted');
+});
+
+test('when the records can\'t be read nobody is told that they were deleted', async () => {
+  const person = await somebody();
+  store.db.user.findUnique = async () => { throw new Error('no answer'); };
+  for (const route of [SCOPES.org, SCOPES['auth, newcomers too'], createHandler({ scope: 'public', GET })]) {
+    const { status, isSignedOut } = await call(route, person);
+    assert.deepEqual([status, isSignedOut], [500, false]);
+  }
 });
 
 test('when the records can\'t be read nobody is told that their organization is off', async () => {

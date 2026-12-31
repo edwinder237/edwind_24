@@ -668,7 +668,7 @@ test('signing in leads to an organization that is on: the picked one, the one on
   process.env.PLATFORM_ADMIN_USER_IDS = ADMIN;
   const OWN = 'own-workos-org';
   const FOREIGN = 'foreign-workos-org';
-  for (const [what, { picked, record = null, member = [], off = [], id = known.id }, expected] of [
+  for (const [what, { picked, record = null, member = [], off = [], deleted = [], id = known.id }, expected] of [
     ['picked', { picked: FOREIGN, record: 1001, member: [OWN, FOREIGN] }, 'foreign-org'],
     ['on the record', { record: 1001, member: [FOREIGN, OWN] }, 'own-org'],
     ['the first membership', { member: [FOREIGN, OWN] }, 'foreign-org'],
@@ -678,11 +678,21 @@ test('signing in leads to an organization that is on: the picked one, the one on
     ['all are off', { picked: OWN, record: 1001, member: [OWN, FOREIGN], off: ['own-org', 'foreign-org'] }, NOBODY],
     ['the only one is off, and not a membership any more', { record: 1001, off: ['own-org'] }, NOBODY],
     ['all are off, a platform admin', { record: 1001, member: [OWN], off: ['own-org'], id: ADMIN }, 'own-org'],
+    ['the only one is deleted', { member: [OWN], deleted: ['own-org'] }, NOBODY],
+    ['the only one is deleted, and on the record', { record: 1001, member: [OWN], deleted: ['own-org'] }, NOBODY],
+    ['the picked one is deleted', { picked: OWN, member: [OWN, FOREIGN], deleted: ['own-org'] }, 'foreign-org'],
+    ['one is deleted, the other off', { member: [OWN, FOREIGN], deleted: ['own-org'], off: ['foreign-org'] }, NOBODY],
+    ['one is deleted, the other off, a platform admin', { member: [OWN, FOREIGN], deleted: ['own-org'], off: ['foreign-org'], id: ADMIN }, 'foreign-org'],
+    ['the only one is deleted, a platform admin', { member: [OWN], deleted: ['own-org'], id: ADMIN }, null],
     ['none', {}, null],
   ]) {
     store = createSchemaDb(twoOrganizations());
     Object.assign(users()[0], { workos_user_id: id, email: known.email, sub_organizationId: record, info: { onboardingComplete: true } });
     for (const one of off) store.tables.organizations.find((row) => row.id === one).status = 'inactive';
+    for (const one of deleted) store.tables.organizations.find((row) => row.id === one).deletedAt = new Date();
+    // As the shared client does: a deleted one is found only when the question names deletedAt
+    const { findMany } = store.db.organizations;
+    store.db.organizations.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
     const memberships = member.map((one) => ({ object: 'organization_membership', id: `m-${one}`, user_id: id, organization_id: one, status: 'active', role: { slug: 'admin' } }));
     pickedAtSignIn = picked;
     const [to, isSignedIn] = await signIn({ ...known, id }, (_, path) => (path.endsWith('/organization_memberships') ? list(memberships) : undefined));
