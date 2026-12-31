@@ -86,13 +86,13 @@ import {
   Poll as PollIcon,
   LocalOffer as LocalOfferIcon
 } from '@mui/icons-material';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { 
-  fetchTrainingPlan, 
+  askTrainingPlans, 
   createTrainingPlan, 
   updateTrainingPlan 
-} from 'store/reducers/courses';
+} from 'store/api/trainingPlansApi';
 
 // Custom hooks and utilities
 import { useModuleUsage } from '../../../hooks/useModuleUsage';
@@ -146,9 +146,6 @@ const CurriculumEditPage = () => {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState(null);
-  
-  // Redux selectors
-  const { currentTrainingPlan, trainingPlanLoading } = useSelector((state) => state.courses);
   
   // Training plan operations hook
   const {
@@ -617,8 +614,7 @@ const CurriculumEditPage = () => {
   
   const fetchExistingTrainingPlan = async () => {
     try {
-      const response = await fetch(`/api/training-plans/fetch?curriculumId=${id}`);
-      const data = await response.json();
+      const data = await dispatch(askTrainingPlans(id));
       if (data.success && data.data && data.data.length > 0) {
         const existingPlan = data.data[0];
         setExistingTrainingPlanId(existingPlan.id);
