@@ -6,6 +6,7 @@
  */
 
 import { toAssignableRole } from '../auth/assignableRoles.js';
+import { invitePerson } from '../users/newUsers.js';
 
 /**
  * The organisation's starting subscription: the existing one, or a new one
@@ -69,35 +70,13 @@ export async function sendTeamInvitationsOnce({ db, workos, organization, subOrg
     if (!email) continue;
     const inviteRole = toAssignableRole(invite.role) || 'member';
     try {
-      const invitation = await workos.userManagement.sendInvitation({
-        email,
-        organizationId: workosOrgId,
-        inviterUserId: workosUserId,
-        roleSlug: inviteRole,
-        expiresInDays: 7,
-      });
-      await db.user.create({
-        data: {
-          email,
-          firstName: '',
-          lastName: '',
-          name: email.split('@')[0],
-          username: email.split('@')[0],
-          password: 'pending_invitation',
-          isActive: false,
-          sub_organizationId: subOrganization.id,
-          info: {
-            invitedBy: user.id,
-            invitedAt: new Date().toISOString(),
-            workos_invitation_id: invitation.id,
-            pendingRole: inviteRole,
-            invitedToOrganizationId: organization.id,
-          },
-        },
+      await invitePerson({
+        db, workos, email, role: inviteRole, organizationId: organization.id, workosOrgId,
+        subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId,
       });
       sent += 1;
     } catch (inviteError) {
-      console.error('Failed to send a team invitation:', inviteError?.message);
+      console.error('Failed to send a team invitation:', inviteError?.cause?.message ?? inviteError?.message);
     }
   }
   return sent;

@@ -9,6 +9,7 @@ import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
+import { createUserAtSignIn } from '../lib/users/newUsers.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -181,27 +182,11 @@ export async function getServerSideProps(context) {
       if (!existingUser) {
         isNewUser = true;
 
-        // Create new user with workos_user_id (no sub_organization yet - will be set during onboarding)
-        await prisma.user.create({
-          data: {
-            id: user.id,
-            workos_user_id: user.id, // Store WorkOS user ID
-            email: user.email,
-            name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'WorkOS User',
-            firstName: user.firstName || 'WorkOS',
-            lastName: user.lastName || 'User',
-            username: user.email.split('@')[0],
-            password: 'workos_managed',
-            isActive: true,
-            info: {
-              bio: '',
-              phone: '',
-              workos_user: true,
-              onboardingComplete: false
-            },
-            sub_organizationId: null // Will be set during onboarding
-          }
-        });
+        // Without a record the person can't use the app: no session, and the notice to try again
+        if (!(await createUserAtSignIn(prisma, user))) {
+          context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
+          return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
+        }
         needsOnboarding = true;
       } else {
         // Check if this is an invited user being linked (had no workos_user_id before)

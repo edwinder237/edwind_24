@@ -62,6 +62,7 @@ function buildDb() {
     system_roles: model([{ id: 5, slug: 'training_manager' }]),
     user_role_assignments: model([]),
     organization_memberships: withUpsert(model([])),
+    $transaction(work) { return work(this); },
   };
 }
 
