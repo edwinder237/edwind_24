@@ -197,8 +197,9 @@ export async function countOnce(db, what, whose, now = new Date()) {
     endTurn = await takeTurn(actions, together);
     if (!endTurn) return { refused: 'wait' };
     return await db.$transaction(async (tx) => {
-      // With a time limit for the questions after it, so that a stuck one doesn't keep its turn
-      const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', '2000', true), bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(${[...actions, ...together]}::text[]) AS action`;
+      // With a time limit for the questions after it, so that a stuck one doesn't keep its turn, and one for the time
+      // between them: when the host freezes this code halfway, the database ends the step itself
+      const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', '2000', true), set_config('idle_in_transaction_session_timeout', '5000', true), bool_and(pg_try_advisory_xact_lock(hashtextextended(action, 0))) AS free FROM unnest(${[...actions, ...together]}::text[]) AS action`;
       if (!free) return { refused: 'wait' };
       const counts = await tx.usage_logs.groupBy({
         by: ['action'],
