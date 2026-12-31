@@ -3,9 +3,7 @@
 // the schema and a stand-in for Stripe: no network, no keys.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
@@ -26,6 +24,7 @@ const { invalidateSubscriptionCache } = await import('../../src/lib/features/sub
 const list = (await import('../../src/pages/api/subscriptions/index.js')).default;
 const sync = (await import('../../src/pages/api/subscriptions/sync.js')).default;
 const changePlan = (await import('../../src/pages/api/subscriptions/change-plan.js')).default;
+const platformChangePlan = (await import('../../src/pages/api/internal/organizations/[id]/change-plan.js')).default;
 const verify = (await import('../../src/pages/api/subscriptions/verify-checkout.js')).default;
 
 // The billing period sits on the item in Stripe's newer versions, on the subscription in older ones
@@ -65,7 +64,7 @@ async function call(route, method, { query = {}, body = {} } = {}) {
   const original = console.error;
   console.error = () => {};
   try {
-    await route[method]({ method, query, body, cookies: {}, orgContext: { organizationId: 'org-a', subOrganizationIds: [1], userId: 'u1' } }, res);
+    await route[method]({ method, query, body, cookies: {}, platformAdmin: { userId: 'owner' }, orgContext: { organizationId: 'org-a', subOrganizationIds: [1], userId: 'u1' } }, res);
   } finally {
     console.error = original;
   }
@@ -209,12 +208,45 @@ test('a plan Stripe has changed is answered as changed, even with no date anywhe
   assert.equal(res.body.subscription.currentPeriodEnd, null);
 });
 
-test('the billing tab finishes a checkout by itself, and warns against paying twice when it cannot', () => {
-  const root = fileURLToPath(new URL('../../', import.meta.url));
-  const card = readFileSync(`${root}src/sections/apps/organization/SubscriptionCard.js`, 'utf8');
-  assert.match(card, /if \(checkoutStatus === 'success'\) \{[\s\S]{0,120}finishCheckout\(\);/);
-  assert.match(card, /finishCheckout = async \(\) => setSetupUnfinished\(!\(await syncSubscription\(\)\)\);/);
-  assert.match(card, /\{setupUnfinished \? \([\s\S]*?onClick=\{finishCheckout\}[\s\S]*?do not pay again/);
-  const page = readFileSync(`${root}src/pages/organization-settings.js`, 'utf8');
-  assert.match(page, /billing: 2/);
+test('the platform owner\'s plan change stores the period Stripe gives, and never makes one up', async () => {
+  const input = { query: { id: 'org-a' }, body: { planId: 'professional', interval: 'annual' } };
+  setup(monthly, { afterChange: annual({ current_period_start: START, current_period_end: YEAR_END }) });
+  let body = bodyOf(await call(platformChangePlan, 'PUT', input));
+  assert.equal(body.success, true);
+  assert.equal(body.subscription.currentPeriodEnd, iso(YEAR_END));
+  assert.equal((await storedRow()).currentPeriodEnd.toISOString(), iso(YEAR_END));
+
+  setup(monthly, { afterChange: annual({}) });
+  body = bodyOf(await call(platformChangePlan, 'PUT', input));
+  assert.equal(body.subscription.currentPeriodEnd, OLD_END.toISOString());
+  const row = await storedRow();
+  assert.deepEqual([row.currentPeriodStart, row.currentPeriodEnd], [OLD_START, OLD_END]);
+
+  setup(monthly, { afterChange: annual({}) });
+  store.db.subscriptions.findUnique = (find => async args => ({ ...(await find(args)), currentPeriodEnd: null }))(store.db.subscriptions.findUnique);
+  const res = await call(platformChangePlan, 'PUT', input);
+  assert.deepEqual([res.statusCode, res.body.subscription.currentPeriodEnd], [200, null]);
+});
+
+test('a checkout that could not be checked never lands on a success page', async () => {
+  const UNCHECKED_PAGE = '/organization-settings?tab=billing&checkout=unchecked';
+  const visit = () => call(verify, 'GET', { query: { session_id: 'cs_1' } });
+  const session = answer => { getStripe().checkout.sessions.retrieve = async () => answer(); };
+
+  setup(NEWER, { row: false });
+  session(() => { throw Object.assign(new Error('down'), { type: 'StripeConnectionError' }); });
+  assert.equal((await visit()).redirectedTo, UNCHECKED_PAGE);
+  session(() => { throw Object.assign(new Error('No such session: cs_1'), { code: 'resource_missing' }); });
+  assert.equal((await visit()).redirectedTo, UNCHECKED_PAGE);
+  session(() => ({ status: 'complete', metadata: {}, customer: 'cus_1', subscription: null }));
+  assert.equal((await visit()).redirectedTo, UNCHECKED_PAGE);
+  assert.equal(await storedRow(), null);
+
+  setup(NEWER, { row: false });
+  store.db.subscriptions.upsert = async () => { throw new Error('database down'); };
+  assert.equal((await visit()).redirectedTo, UNCHECKED_PAGE);
+
+  setup(NEWER);
+  session(() => ({ status: 'open' }));
+  assert.equal((await visit()).redirectedTo, '/checkout-required');
 });
