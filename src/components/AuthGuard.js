@@ -1,6 +1,7 @@
 import { useRouter } from 'next/router';
 import { useEffect, useState, useRef } from 'react';
 import useUser from 'hooks/useUser';
+import { keepsBillingTabOpen } from 'utils/checkoutNotice';
 
 // material-ui
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
@@ -57,6 +58,9 @@ const AuthGuard = ({ children }) => {
     // Platform owner is never locked out by billing state (decided server-side in /api/user)
     if (subscription.ownerBypass) return;
 
+    // Back from paying, and the payment could not be checked yet: the billing tab says so
+    if (keepsBillingTabOpen(router.query.checkout, subscription.status)) return;
+
     const blockedStatuses = ['canceled', 'suspended'];
     if (blockedStatuses.includes(subscription.status)) {
       window.location.href = '/subscription-inactive';
@@ -87,6 +91,12 @@ const AuthGuard = ({ children }) => {
         hasRefetchedAfterCheckout.current = true;
         refetchUser();
       }
+      return;
+    }
+
+    // Back from paying, and the payment could not be checked yet: do not send the person to pay again
+    if (keepsBillingTabOpen(router.query.checkout, user.subscription?.status)) {
+      try { sessionStorage.setItem('checkout_completed', '1'); } catch (e) { /* ignore */ }
       return;
     }
 

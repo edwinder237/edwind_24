@@ -50,6 +50,8 @@ import {
 
 // subscription components
 import { BillingPortalButton } from '../../../components/subscription';
+import useUser from 'hooks/useUser';
+import { UNCHECKED, UNFINISHED, checkoutNoticeText } from 'utils/checkoutNotice';
 
 // ==============================|| SUBSCRIPTION CARD ||============================== //
 
@@ -68,7 +70,8 @@ const SubscriptionCard = () => {
   const [invoices, setInvoices] = useState([]);
   const [invoicesLoading, setInvoicesLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [setupUnfinished, setSetupUnfinished] = useState(false); // Back from checkout, not set up here yet
+  const { refetchUser } = useUser();
+  const [checkoutNotice, setCheckoutNotice] = useState(null); // Back from checkout, not checked or not set up here yet
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [invoicesOpen, setInvoicesOpen] = useState(false);
 
@@ -81,6 +84,11 @@ const SubscriptionCard = () => {
       // Sync subscription from Stripe after successful checkout
       finishCheckout();
       // Clean up URL
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (checkoutStatus === UNCHECKED) {
+      // The payment could not be checked: say so, and let the person start the sync
+      setCheckoutNotice(UNCHECKED);
+      fetchSubscription();
       window.history.replaceState({}, '', window.location.pathname);
     } else {
       fetchSubscription();
@@ -101,7 +109,7 @@ const SubscriptionCard = () => {
       const syncResponse = await axios.post('/api/subscriptions/sync');
       if (syncResponse.data.success) {
         synced = true;
-        setSetupUnfinished(false);
+        setCheckoutNotice(null);
         // Now fetch the full subscription data and payment method
         await Promise.all([fetchSubscription(), fetchPaymentMethod(), fetchInvoices()]);
         if (showAlert) {
@@ -128,7 +136,14 @@ const SubscriptionCard = () => {
     return synced;
   };
 
-  const finishCheckout = async () => setSetupUnfinished(!(await syncSubscription()));
+  const finishCheckout = async () => {
+    if (await syncSubscription()) {
+      // The gates outside this tab still hold the state from before the payment
+      refetchUser();
+    } else {
+      setCheckoutNotice(UNFINISHED);
+    }
+  };
 
   const fetchSubscription = async () => {
     try {
@@ -390,6 +405,19 @@ const SubscriptionCard = () => {
     );
   }
 
+  const checkoutWarning = checkoutNotice && (
+    <Alert
+      severity="warning"
+      action={
+        <Button color="inherit" size="small" onClick={finishCheckout} disabled={syncing}>
+          Sync from Stripe
+        </Button>
+      }
+    >
+      {checkoutNoticeText(checkoutNotice)}
+    </Alert>
+  );
+
   if (!subscription) {
     return (
       <Card>
@@ -402,20 +430,7 @@ const SubscriptionCard = () => {
 
             <Divider />
 
-            {setupUnfinished ? (
-              <Alert
-                severity="warning"
-                sx={{ mb: 2 }}
-                action={
-                  <Button color="inherit" size="small" onClick={finishCheckout} disabled={syncing}>
-                    Sync from Stripe
-                  </Button>
-                }
-              >
-                Your subscription could not be set up here yet. If you have just paid, please do not pay again: wait a
-                moment, then press &quot;Sync from Stripe&quot;.
-              </Alert>
-            ) : (
+            {checkoutWarning || (
               <Alert severity="info" sx={{ mb: 2 }}>
                 Choose a subscription plan to unlock all features
               </Alert>
@@ -495,6 +510,8 @@ const SubscriptionCard = () => {
   return (
     <>
       <Stack spacing={2}>
+        {checkoutWarning}
+
         {/* Cancellation warning */}
         {subscription.cancelAtPeriodEnd && (
           <Alert

@@ -4,6 +4,9 @@ import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionS
 import prisma from '../../../lib/prisma.js';
 import { periodToStore, scheduledCancellation } from '../../../lib/stripe/stripeShapes.js';
 
+// The billing tab says that the payment could not be checked yet, never that it succeeded
+const NOT_CHECKED = '/organization-settings?tab=billing&checkout=unchecked';
+
 export default createHandler({
   scope: 'public',
   GET: async (req, res) => {
@@ -30,7 +33,7 @@ export default createHandler({
 
       if (!organizationId || !stripeSubscription) {
         console.error('[VERIFY] Missing organizationId or subscription in session');
-        return res.redirect('/projects?welcome=pro&checkout=success');
+        return res.redirect(NOT_CHECKED);
       }
 
       const stripeSubscriptionId = typeof stripeSubscription === 'string'
@@ -84,8 +87,8 @@ export default createHandler({
       return res.redirect(`/projects?welcome=${resolvedPlanId}&checkout=success`);
 
     } catch (error) {
-      console.error('[VERIFY] Error verifying checkout:', error.message);
-      return res.redirect('/projects?checkout=success');
+      console.error('[VERIFY] Error verifying checkout:', error?.code || error?.type || error?.name || 'unknown');
+      return res.redirect(NOT_CHECKED);
     }
   }
 });
