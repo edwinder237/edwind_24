@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { projectApi } from './projectApi';
 import { fetchUser } from '../reducers/user';
+import { isHalfAnswer } from '../sessionWatch';
 
 // ==============================|| THE ORGANISATION AND ITS SUBSCRIPTION ||============================== //
 //
@@ -18,12 +19,14 @@ const BILLING = 'Billing'; // the subscription, the payment method and the invoi
 /**
  * The signed-in person, asked for again quietly: fetchUser itself would show the page's loader while it waits
  * (the page closes and opens again), and sign the person out if the answer fails. Here the new answer only
- * replaces the old one, and a failed one leaves it as it was.
+ * replaces the old one, and a failed one, or one without the database, leaves it as it was.
  */
 export const personRefreshed = () => async (dispatch) => {
   const question = dispatch(organizationApi.endpoints.getSignedInPerson.initiate(undefined, { forceRefetch: true }));
   try {
-    dispatch(fetchUser.fulfilled(await question.unwrap(), 'refreshed after a change'));
+    const person = await question.unwrap();
+    // Without its database the server answers only half: the person stays as they were, and the page with them
+    if (!isHalfAnswer(person)) dispatch(fetchUser.fulfilled(person, 'refreshed after a change'));
   } catch {
     // The person as they were: the next page load asks again
   } finally {
