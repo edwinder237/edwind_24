@@ -2,6 +2,8 @@ import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { findMembershipForOrganization, listMemberships } from '../../../../lib/auth/workosMemberships';
+import { isDeleted } from '../../../../lib/organization/organizationState.js';
+import { isOffByPlatform } from '../../../../lib/users/signInRecord.js';
 
 let workos;
 const getWorkOS = () => {
@@ -32,36 +34,33 @@ export default createHandler({
     const limitNum = parseInt(limit, 10);
     const skip = (pageNum - 1) * limitNum;
 
-    // Build where clause - SCOPED TO ORGANIZATION'S SUB-ORGANIZATIONS
-    const where = {
-      sub_organizationId: {
-        in: subOrganizationIds
-      }
-    };
+    // The organization's people: whoever is placed in it, and its members, also one whose membership
+    // is off or who works in another organization at the moment
+    const conditions = [{ OR: [{ sub_organizationId: { in: subOrganizationIds } }, { organization_memberships: { some: { organizationId } } }] }];
 
     if (search) {
-      where.AND = [
-        {
-          OR: [
-            { name: { contains: search, mode: 'insensitive' } },
-            { email: { contains: search, mode: 'insensitive' } },
-            { firstName: { contains: search, mode: 'insensitive' } },
-            { lastName: { contains: search, mode: 'insensitive' } }
-          ]
-        }
-      ];
+      conditions.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          { firstName: { contains: search, mode: 'insensitive' } },
+          { lastName: { contains: search, mode: 'insensitive' } }
+        ]
+      });
     }
 
-    if (isActive !== undefined) {
-      where.isActive = isActive === 'true';
-    }
+    // As in isOnIn: neither the account nor the membership here is off
+    const membershipOff = { organization_memberships: { some: { organizationId, status: 'inactive' } } };
+    if (isActive === 'true') conditions.push({ isActive: true, NOT: membershipOff });
+    else if (isActive !== undefined) conditions.push({ OR: [{ isActive: false }, membershipOff] });
 
     if (subOrgId) {
       const requestedSubOrgId = parseInt(subOrgId, 10);
       if (subOrganizationIds.includes(requestedSubOrgId)) {
-        where.sub_organizationId = requestedSubOrgId;
+        conditions.push({ sub_organizationId: requestedSubOrgId });
       }
     }
+    const where = { AND: conditions };
 
     const [users, totalCount] = await Promise.all([
       prisma.user.findMany({
@@ -103,6 +102,12 @@ export default createHandler({
       prisma.user.count({ where })
     ]);
 
+    // Who also belongs to another organization. Only that it is so is told, with their locked name
+    const elsewhere = new Set((await prisma.organization_memberships.findMany({
+      where: { userId: { in: users.map(({ id }) => id) } },
+      select: { userId: true, organization: { select: { id: true, deletedAt: true, info: true } } }
+    })).filter(({ organization }) => organization.id !== organizationId && !isDeleted(organization)).map(({ userId }) => userId));
+
     const workosInstance = getWorkOS();
     const usersWithRoles = await Promise.all(
       users.map(async (user) => {
@@ -116,7 +121,9 @@ export default createHandler({
           workosStatus = primaryMembership.status;
         }
 
-        if (user.workos_user_id) {
+        // When somebody who works elsewhere was last active isn't asked: that was there
+        const isPlacedElsewhere = user.sub_organizationId !== null && !subOrganizationIds.includes(user.sub_organizationId);
+        if (user.workos_user_id && !isPlacedElsewhere) {
           try {
             const workosUser = await workosInstance.userManagement.getUser(user.workos_user_id);
             lastActiveAt = workosUser.lastActiveAt || null;
@@ -139,16 +146,21 @@ export default createHandler({
 
         return {
           id: user.id,
-          workos_user_id: user.workos_user_id,
+          workos_user_id: isPlacedElsewhere ? null : user.workos_user_id,
+          isLinked: Boolean(user.workos_user_id),
           name: user.name,
           email: user.email,
           firstName: user.firstName,
           lastName: user.lastName,
-          isActive: user.isActive,
+          isActive: user.isActive && workosStatus !== 'inactive',
           createdAt: user.createdAt,
           updatedAt: user.updatedAt,
           lastActiveAt,
-          sub_organization: user.sub_organization,
+          // Where else they work isn't shown here
+          sub_organization: isPlacedElsewhere ? null : user.sub_organization,
+          isPlacedElsewhere,
+          isNameLocked: isPlacedElsewhere || elsewhere.has(user.id),
+          isOffByPlatform: isOffByPlatform(user),
           role: workosRole || 'member',
           workosStatus: workosStatus || 'active',
           appRole: userAppRole,

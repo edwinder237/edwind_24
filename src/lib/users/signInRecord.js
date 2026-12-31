@@ -69,9 +69,9 @@ export async function isLinked(db, accountId) {
 
 /**
  * Whether this person was invited and has not signed in yet. They are stored as inactive, like
- * somebody who was switched off; `info.switchedOffAt` tells the two apart.
+ * somebody who was switched off; `info.switchedOffAt` tells the two apart, and so does `info.switchedOffBy`.
  */
-export const isInvited = (record) => record.isActive === false && !record.workos_user_id && !record.info?.switchedOffAt;
+export const isInvited = (record) => record.isActive === false && !record.workos_user_id && !record.info?.switchedOffAt && !record.info?.switchedOffBy;
 
 /**
  * Whether the organization of somebody who never signed in is switched off or deleted. The people who
@@ -116,16 +116,27 @@ export async function organizationAtSignIn(db, accountId, memberships, pickedId)
   return { organization, isOut: known.length > 0 && !organization && !isAdmin };
 }
 
-/** What to store when somebody is switched off. Before their first sign-in that is noted, see isInvited. */
-export const switchedOff = (record) => ({
+const PLATFORM = 'platform';
+export const OFF_BY_PLATFORM = 'This account was switched off by EDWIND. Please contact support.';
+
+/**
+ * What to store when somebody is switched off. Before their first sign-in that is noted, see isInvited,
+ * and always in the owner console: then no organization switches them on again, see isOffByPlatform.
+ */
+export const switchedOff = (record, { byPlatform = false } = {}) => ({
   isActive: false,
-  ...(!record.workos_user_id && { info: { ...(record.info || {}), switchedOffAt: new Date().toISOString() } }),
+  ...((byPlatform || !record.workos_user_id) && {
+    info: { ...(record.info || {}), switchedOffAt: new Date().toISOString(), ...(byPlatform && { switchedOffBy: PLATFORM }) },
+  }),
 });
+
+/** Whether the owner console switched this account off. Only there it is switched on again */
+export const isOffByPlatform = (record) => record.isActive === false && record.info?.switchedOffBy === PLATFORM;
 
 /** What to store when somebody is switched on */
 export function switchedOn(record) {
-  const { switchedOffAt, ...info } = record.info || {};
-  return { isActive: true, ...(switchedOffAt && { info }) };
+  const { switchedOffAt, switchedOffBy, ...info } = record.info || {};
+  return { isActive: true, ...((switchedOffAt || switchedOffBy) && { info }) };
 }
 
 /**

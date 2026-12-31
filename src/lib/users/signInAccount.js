@@ -27,17 +27,43 @@ export async function deleteSignInOrganization(workos, workosOrgId) {
   if (workosOrgId) await unlessGone(workos.organizations.deleteOrganization(workosOrgId));
 }
 
+/** Every membership of an account in one organization, also one that is off or not accepted yet */
+async function membershipsAt(workos, accountId, workosOrgId) {
+  if (!accountId || !workosOrgId) return [];
+  try {
+    const { data } = await workos.userManagement.listOrganizationMemberships({
+      userId: accountId,
+      organizationId: workosOrgId,
+      statuses: ['active', 'inactive', 'pending']
+    });
+    return data;
+  } catch (error) {
+    if (error?.status === 404) return []; // the account itself is gone there
+    throw error;
+  }
+}
+
 /**
  * Ends the membership at the sign-in service too: from there it would come back at the next sign-in
  * @returns {Promise<string[]>} What was ended there, by its id
  */
 export async function endMembership(workos, accountId, workosOrgId) {
-  if (!accountId || !workosOrgId) return [];
-  const { data } = await workos.userManagement.listOrganizationMemberships({
-    userId: accountId,
-    organizationId: workosOrgId,
-    statuses: ['active', 'inactive', 'pending']
-  });
-  for (const { id } of data) await unlessGone(workos.userManagement.deleteOrganizationMembership(id));
-  return data.map(({ id }) => id);
+  const ids = (await membershipsAt(workos, accountId, workosOrgId)).map(({ id }) => id);
+  for (const id of ids) await unlessGone(workos.userManagement.deleteOrganizationMembership(id));
+  return ids;
+}
+
+/** Switches the membership off at the sign-in service, which keeps the role. One that isn't accepted yet can only be taken back */
+export async function switchMembershipOff(workos, accountId, workosOrgId) {
+  for (const { id, status } of await membershipsAt(workos, accountId, workosOrgId)) {
+    if (status === 'active') await unlessGone(workos.userManagement.deactivateOrganizationMembership(id));
+    if (status === 'pending') await unlessGone(workos.userManagement.deleteOrganizationMembership(id));
+  }
+}
+
+/** Switches it on again. @returns {Promise<boolean>} False when it has ended there: then nothing can be switched on */
+export async function switchMembershipOn(workos, accountId, workosOrgId) {
+  const known = (await membershipsAt(workos, accountId, workosOrgId)).find(({ status }) => status !== 'pending');
+  if (known?.status === 'inactive') await workos.userManagement.reactivateOrganizationMembership(known.id);
+  return Boolean(known);
 }

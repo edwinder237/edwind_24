@@ -58,7 +58,7 @@ const REQUESTS = {
   'PUT admin/users/[id]/app-role': { id: 'own-user-2', roleId: 1 },
   'GET admin/users/[id]/index': { id: 'own-user-2' },
   'PUT admin/users/[id]/index': { id: 'own-user-2', firstName: 'X', sub_organizationId: 1002 },
-  'DELETE admin/users/[id]/index': { id: 'own-user-2' },
+  'DELETE admin/users/[id]/index': [{ id: 'own-user-2' }, { outside: true }],
   'GET admin/users/[id]/permissions': { id: 'own-user-2' },
   'PUT admin/users/[id]/permissions': { id: 'own-user-2', permissionId: 1, overrides: [{ permissionId: 1, isEnabled: true }] },
   'PUT admin/users/[id]/role': [{ id: 'own-user-2', role: 'admin' }, { outside: true }],

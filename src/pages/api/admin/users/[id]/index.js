@@ -2,9 +2,86 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
 import { publicUserInfo } from '../../../../../lib/onboarding/onboardingClaim.js';
+import { MEMBERSHIPS, belongsElsewhere, changePerson, isLastAdmin, isMembershipOff, isOneOf, isOnIn } from '../../../../../lib/organization/organizationPeople.js';
+import { invalidateClaimsCache } from '../../../../../lib/auth/claimsCache.js';
+import { switchMembershipOff, switchMembershipOn } from '../../../../../lib/users/signInAccount.js';
 import { invitationService } from '../../../../../lib/users/newUsers.js';
-import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../lib/users/signInRecord.js';
+import { OFF_BY_PLATFORM, isOffByPlatform, revokeInvitationOf, switchedOff, switchedOn } from '../../../../../lib/users/signInRecord.js';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
+
+const PERSON = { id: true, email: true, sub_organizationId: true, workos_user_id: true, isActive: true, info: true, organization_memberships: MEMBERSHIPS };
+const UNREACHABLE = { error: 'The sign-in service could not be reached. Nothing was changed, please try again.' };
+const UNFINISHED = { error: 'The sign-in service could not be reached, and this person was changed meanwhile. Please look at the list again.' };
+const ENDED = { error: 'This membership has ended at the sign-in service, so it can\'t be switched on again here. Please contact support.' };
+
+const YOURSELF = { error: 'You can\'t switch yourself off. Ask another admin of your organization.' };
+const LAST_ADMIN = { error: 'This is the only admin who is on. Make somebody else an admin first.' };
+const NAME_LOCKED = { error: 'The name of this person can\'t be changed here: they also belong to another organization' };
+
+/** Why something isn't possible. Thrown inside a change, it undoes it */
+class Refused extends Error {
+  constructor(status, body) {
+    super(body.error);
+    Object.assign(this, { status, body });
+  }
+}
+
+/** Switches a membership on at the sign-in service, which comes before our records. Somebody who never signed in has none there */
+async function switchOnAtService(req, person) {
+  if (!person.workos_user_id) return;
+  const { organizationId, workosOrgId } = req.orgContext;
+  let isOn;
+  try {
+    isOn = await switchMembershipOn(invitationService(), person.workos_user_id, workosOrgId);
+  } catch (error) {
+    logFailure('A membership could not be switched on at the sign-in service:', error, req);
+    throw new Refused(502, UNREACHABLE);
+  }
+  if (!isOn && isMembershipOff(person, organizationId)) throw new Refused(409, ENDED);
+}
+
+/**
+ * Switches somebody off here: their membership, and their account too when they belong nowhere else.
+ * Another organization that switches the account on again later doesn't bring them back here.
+ *
+ * Our records come first, and count at once. When this stops halfway, the membership is off here and on at
+ * the sign-in service: a look-up more than a minute later writes that, so that the list shows it too.
+ */
+async function switchOffHere(req, existingUser, { data = {}, include } = {}) {
+  const { organizationId, workosOrgId, userId } = req.orgContext;
+  const accountId = existingUser.workos_user_id;
+  if (accountId && accountId === userId) throw new Refused(400, YOURSELF);
+  const { user, putBack } = await changePerson(prisma, existingUser.id, organizationId, {
+    isOn: false,
+    change: async (person, tx) => {
+      if (await isLastAdmin(tx, person, organizationId)) throw new Refused(409, LAST_ADMIN);
+      return person.workos_user_id && belongsElsewhere(person, organizationId) ? data : { ...data, ...switchedOff(person) };
+    },
+    include
+  });
+  if (accountId) {
+    try {
+      await switchMembershipOff(invitationService(), accountId, workosOrgId);
+    } catch (error) {
+      logFailure('A membership could not be switched off at the sign-in service:', error, req);
+      throw new Refused(502, await putBack() ? UNREACHABLE : UNFINISHED);
+    } finally {
+      await invalidateClaimsCache(accountId);
+    }
+  }
+  await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
+  return user;
+}
+
+/** Answers with why something isn't possible */
+const answering = (method) => async (req, res) => {
+  try {
+    return await method(req, res);
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return res.status(error.status).json(error.body);
+  }
+};
 
 export default createHandler({
   scope: 'admin',
@@ -34,22 +111,25 @@ export default createHandler({
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (!subOrganizationIds.includes(user.sub_organizationId)) {
+    if (!await isOneOf(prisma, user, req.orgContext)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
+    const isPlacedHere = subOrganizationIds.includes(user.sub_organizationId);
     return res.status(200).json({
       id: user.id,
-      workos_user_id: user.workos_user_id,
+      workos_user_id: isPlacedHere || user.sub_organizationId === null ? user.workos_user_id : null,
+      isLinked: Boolean(user.workos_user_id),
       name: user.name,
       email: user.email,
       firstName: user.firstName,
       lastName: user.lastName,
-      isActive: user.isActive,
+      isActive: user.isActive && !user.organization_memberships.some(({ status }) => status === 'inactive'),
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
-      sub_organization: user.sub_organization,
-      sub_organizationId: user.sub_organizationId,
+      // Where else they work isn't shown here
+      sub_organization: isPlacedHere ? user.sub_organization : null,
+      sub_organizationId: isPlacedHere ? user.sub_organizationId : null,
       // The onboarding record stays on the server
       info: publicUserInfo(user.info),
       organizations: user.organization_memberships.map(m => ({
@@ -63,20 +143,17 @@ export default createHandler({
     });
   },
 
-  PUT: async (req, res) => {
-    const { subOrganizationIds, workosOrgId } = req.orgContext;
+  PUT: answering(async (req, res) => {
+    const { organizationId, subOrganizationIds } = req.orgContext;
     const { id } = req.query;
 
-    const existingUser = await prisma.user.findUnique({
-      where: { id },
-      select: { email: true, sub_organizationId: true, workos_user_id: true, isActive: true, info: true }
-    });
+    const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
 
     if (!existingUser) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (!subOrganizationIds.includes(existingUser.sub_organizationId)) {
+    if (!await isOneOf(prisma, existingUser, req.orgContext)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
@@ -88,15 +165,24 @@ export default createHandler({
       return res.status(403).json({ error: 'This account cannot be deactivated here' });
     }
 
-    // The form sends this with every save, so only a change from on to off switches somebody off
-    const isSwitchedOff = isActive === false && existingUser.isActive === true;
-    if (isActive !== undefined) {
-      updateData.isActive = isActive;
-      if (isActive === true) Object.assign(updateData, switchedOn(existingUser));
-      if (isSwitchedOff) Object.assign(updateData, switchedOff(existingUser));
+    if (isActive !== undefined && typeof isActive !== 'boolean') {
+      return res.status(400).json({ error: 'isActive must be true or false' });
     }
 
-    if (sub_organizationId !== undefined) {
+    if (isActive === true && isOffByPlatform(existingUser)) {
+      return res.status(403).json({ error: OFF_BY_PLATFORM });
+    }
+
+    // The form sends this with every save, so only a change from on to off switches somebody off
+    const isSwitchedOff = isActive === false && isOnIn(existingUser, organizationId);
+
+    // Somebody who works in another organization at the moment stays there. The form sends none for them
+    const isPlacedElsewhere = existingUser.sub_organizationId !== null && !subOrganizationIds.includes(existingUser.sub_organizationId);
+    if (isPlacedElsewhere && sub_organizationId) {
+      return res.status(409).json({ error: 'The sub-organization of this person can\'t be changed at the moment' });
+    }
+
+    if (sub_organizationId !== undefined && !isPlacedElsewhere) {
       if (sub_organizationId !== null) {
         if (!subOrganizationIds.includes(sub_organizationId)) {
           return res.status(400).json({ error: 'Sub-organization does not belong to your organization' });
@@ -111,20 +197,35 @@ export default createHandler({
       updateData.sub_organizationId = sub_organizationId;
     }
 
+    // A name belongs to the account, and so to every organization of theirs. The form sends none for them
+    if ([firstName, lastName, name].some((given) => given !== undefined) && (isPlacedElsewhere || belongsElsewhere(existingUser, organizationId))) {
+      return res.status(409).json(NAME_LOCKED);
+    }
     if (firstName !== undefined) updateData.firstName = firstName;
     if (lastName !== undefined) updateData.lastName = lastName;
     if (name !== undefined) updateData.name = name;
 
-    const updatedUser = await prisma.user.update({
-      where: { id },
-      data: updateData,
-      include: {
-        sub_organization: {
-          select: { id: true, title: true }
-        }
-      }
-    });
-    if (isSwitchedOff) await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
+    const include = { sub_organization: { select: { id: true, title: true } } };
+    const wasOff = isMembershipOff(existingUser, organizationId);
+    const isSwitchedOn = isActive === true && (wasOff || !existingUser.isActive);
+    let updatedUser;
+    if (isSwitchedOff) {
+      updatedUser = await switchOffHere(req, existingUser, { data: updateData, include });
+    } else {
+      if (isSwitchedOn) await switchOnAtService(req, existingUser);
+      const changed = await changePerson(prisma, id, organizationId, {
+        isOn: isSwitchedOn ? true : undefined,
+        change: (person) => {
+          if (isActive !== true) return updateData;
+          return isOffByPlatform(person) ? null : { ...updateData, ...switchedOn(person) };
+        },
+        include
+      });
+      updatedUser = changed?.user;
+    }
+    // Switched off in the owner console at the same moment
+    if (!updatedUser) return res.status(403).json({ error: OFF_BY_PLATFORM });
+    if (isSwitchedOn && existingUser.workos_user_id) await invalidateClaimsCache(existingUser.workos_user_id);
 
     return res.status(200).json({
       success: true,
@@ -134,26 +235,22 @@ export default createHandler({
         email: updatedUser.email,
         firstName: updatedUser.firstName,
         lastName: updatedUser.lastName,
-        isActive: updatedUser.isActive,
-        sub_organization: updatedUser.sub_organization
+        isActive: updatedUser.isActive && (isSwitchedOn || !(isSwitchedOff || wasOff)),
+        sub_organization: subOrganizationIds.includes(updatedUser.sub_organizationId) ? updatedUser.sub_organization : null
       }
     });
-  },
+  }),
 
-  DELETE: async (req, res) => {
-    const { subOrganizationIds, workosOrgId } = req.orgContext;
+  DELETE: answering(async (req, res) => {
     const { id } = req.query;
 
-    const existingUser = await prisma.user.findUnique({
-      where: { id },
-      select: { id: true, email: true, sub_organizationId: true, workos_user_id: true, info: true }
-    });
+    const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
 
     if (!existingUser) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    if (!subOrganizationIds.includes(existingUser.sub_organizationId)) {
+    if (!await isOneOf(prisma, existingUser, req.orgContext)) {
       return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
@@ -162,20 +259,12 @@ export default createHandler({
       return res.status(403).json({ error: 'This account cannot be deactivated here' });
     }
 
-    const deactivatedUser = await prisma.user.update({
-      where: { id },
-      data: switchedOff(existingUser)
-    });
-    await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
+    await switchOffHere(req, existingUser);
 
     return res.status(200).json({
       success: true,
       message: 'User deactivated successfully',
-      user: {
-        id: deactivatedUser.id,
-        email: deactivatedUser.email,
-        isActive: deactivatedUser.isActive
-      }
+      user: { id: existingUser.id, email: existingUser.email, isActive: false }
     });
-  }
+  })
 });

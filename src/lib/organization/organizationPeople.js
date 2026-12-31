@@ -17,7 +17,7 @@ const ORGANIZATION = { select: { id: true, status: true, deletedAt: true, info: 
 export const MEMBERSHIPS = { orderBy: { createdAt: 'asc' }, select: { workos_role: true, status: true, organization: ORGANIZATION } };
 
 /**
- * The other organizations somebody is a member of; an ended membership is none. A selected
+ * The other organizations where somebody can work: their membership there is on. A selected
  * sub-organization alone doesn't count, because nobody can work there without a membership.
  */
 const otherOrganizations = (person, organizationId) => person.organization_memberships
@@ -25,13 +25,35 @@ const otherOrganizations = (person, organizationId) => person.organization_membe
   .map(({ organization }) => organization);
 
 /**
+ * Whether somebody has a membership in another organization that isn't deleted, on or off. Then their
+ * account isn't this organization's to end: where they are off, they can be switched on again.
+ * @param {Object} person - With `organization_memberships` as in MEMBERSHIPS
+ */
+export const belongsElsewhere = (person, organizationId) => person.organization_memberships
+  .some(({ organization }) => organization.id !== organizationId && !isDeleted(organization));
+
+/** Whether somebody's membership in this organization is there and off */
+export const isMembershipOff = (person, organizationId) => person.organization_memberships
+  .some(({ status, organization }) => organization.id === organizationId && status === 'inactive');
+
+/** Whether somebody can work in this organization, as far as it is up to them: neither their account nor their membership is off */
+export const isOnIn = (person, organizationId) => person.isActive === true && !isMembershipOff(person, organizationId);
+
+/** Whether somebody is one of the organization's people: a member, on or off, or placed in it */
+export async function isOneOf(db, person, { organizationId, subOrganizationIds }) {
+  return subOrganizationIds.includes(person.sub_organizationId)
+    || Boolean(await db.organization_memberships.findFirst({ where: { userId: person.id, organizationId }, select: { id: true } }));
+}
+
+/**
  * The members of an organization, each with why they would stay, or null for who goes:
  * 'elsewhere' or 'platformAdmin'.
+ * @param {string} [userId] - Only this one: none when they are no member any more
  * @returns {Promise<Array<{person: Object, whenOff: string|null, whenDeleted: string|null}>>}
  */
-export async function peopleOf(db, organizationId) {
+export async function peopleOf(db, organizationId, userId) {
   const people = await db.user.findMany({
-    where: { deletedAt: null, organization_memberships: { some: { organizationId } } },
+    where: { id: userId, deletedAt: null, organization_memberships: { some: { organizationId } } },
     select: { id: true, email: true, workos_user_id: true, isActive: true, organization_memberships: MEMBERSHIPS }
   });
   return people.map((person) => {
@@ -40,7 +62,7 @@ export async function peopleOf(db, organizationId) {
     return {
       person,
       whenOff: others.some((one) => !isOff(one) && !isDeleted(one)) ? 'elsewhere' : admin,
-      whenDeleted: others.some((one) => !isDeleted(one)) ? 'elsewhere' : admin
+      whenDeleted: belongsElsewhere(person, organizationId) ? 'elsewhere' : admin
     };
   });
 }
@@ -52,7 +74,7 @@ export async function peopleOf(db, organizationId) {
  */
 export function whenRemoved(person, organizationId) {
   if (isPlatformAdmin(person.workos_user_id)) return 'refused';
-  return otherOrganizations(person, organizationId).some((one) => !isDeleted(one)) ? 'leaves' : 'deleted';
+  return belongsElsewhere(person, organizationId) ? 'leaves' : 'deleted';
 }
 
 const count = (reasons) => ({
@@ -68,18 +90,25 @@ export const countPeople = (people) => ({
 });
 
 /**
- * Where somebody works after their organization was deleted: in the only sub-organization of another
- * one, or in the first when they manage it. Otherwise none is chosen, because that would show
- * somebody data that nobody gave them.
+ * Where somebody works in an organization: in its only sub-organization, or in the first when they
+ * manage it. Otherwise none is chosen, because that would show somebody data that nobody gave them.
  */
+async function placeIn(db, person, organizationId) {
+  const places = await db.sub_organizations.findMany({ where: { organizationId }, orderBy: { id: 'asc' }, take: 2, select: { id: true } });
+  const membership = person.organization_memberships.find(({ organization }) => organization.id === organizationId);
+  return places.length === 1 || isAdmin(membership?.workos_role) ? places[0]?.id ?? null : null;
+}
+
+/** Where somebody works who can't in this organization any more */
 async function newPlace(db, person, organizationId) {
   const others = otherOrganizations(person, organizationId).filter((one) => !isDeleted(one));
   const next = others.find((one) => !isOff(one)) ?? others[0];
-  if (!next) return null;
-  const places = await db.sub_organizations.findMany({ where: { organizationId: next.id }, orderBy: { id: 'asc' }, take: 2, select: { id: true } });
-  const membership = person.organization_memberships.find(({ organization }) => organization.id === next.id);
-  return places.length === 1 || isAdmin(membership?.workos_role) ? places[0]?.id ?? null : null;
+  return next ? placeIn(db, person, next.id) : null;
 }
+
+/** Without a sub-organization the app would take them for a newcomer */
+const at = (place, info) => ({ sub_organizationId: place, ...(place === null && { info: { ...info, onboardingComplete: true } }) });
+const PLACED = { info: true, sub_organizationId: true, sub_organization: { select: { organizationId: true } }, organization_memberships: MEMBERSHIPS };
 
 /**
  * Ends one person's membership in an organization, with their role and rights there. The rest of
@@ -93,8 +122,8 @@ async function newPlace(db, person, organizationId) {
 export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere = false, endedIds = [] } = {}) {
   return db.$transaction(async (tx) => {
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
-    const person = await tx.user.findUnique({ where: { id: userId }, select: { info: true, sub_organization: { select: { organizationId: true } }, organization_memberships: MEMBERSHIPS } });
-    if (onlyIfElsewhere && !(person && otherOrganizations(person, organizationId).some((one) => !isDeleted(one)))) return false;
+    const person = await tx.user.findUnique({ where: { id: userId }, select: PLACED });
+    if (onlyIfElsewhere && !(person && belongsElsewhere(person, organizationId))) return false;
     const there = { userId, organizationId };
     const recorded = await tx.organization_memberships.findMany({ where: there, select: { workos_membership_id: true } });
     await tx.organization_memberships.deleteMany({ where: there });
@@ -103,13 +132,91 @@ export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere 
     if (!person) return true;
     const info = withEnded(person.info, [...endedIds, ...recorded.map((one) => one.workos_membership_id)]);
     const worksThere = person.sub_organization?.organizationId === organizationId;
-    const place = worksThere ? await newPlace(tx, person, organizationId) : null;
-    await tx.user.update({
-      where: { id: userId },
-      // Without a sub-organization the app would take them for a newcomer
-      data: worksThere ? { sub_organizationId: place, info: { ...info, ...(place === null && { onboardingComplete: true }) } } : { info },
-      select: { id: true }
-    });
+    const data = worksThere ? { info, ...at(await newPlace(tx, person, organizationId), info) } : { info };
+    await tx.user.update({ where: { id: userId }, data, select: { id: true } });
     return true;
   });
 }
+
+/**
+ * Whether this person is an admin who is on, and the organization's only one. Only for who holds the
+ * organization, as in changePerson: otherwise two admins could switch each other off at the same moment.
+ */
+export async function isLastAdmin(tx, person, organizationId) {
+  const isAdminHere = person.organization_memberships.some(({ workos_role: role, organization }) => organization.id === organizationId && isAdmin(role));
+  if (!isAdminHere || !isOnIn(person, organizationId)) return false;
+  const others = await tx.organization_memberships.findMany({
+    where: { organizationId, userId: { not: person.id }, status: { not: 'inactive' }, user: { isActive: true, deletedAt: null } },
+    select: { workos_role: true }
+  });
+  return !others.some(({ workos_role: role }) => isAdmin(role));
+}
+
+/** Whether they are placed nowhere, or in another organization where their membership is off: they can't work there */
+const hasNoPlace = (person, place, organizationId) => {
+  const placedAt = person.sub_organization?.organizationId;
+  return !place || (place === person.sub_organizationId && placedAt !== organizationId && isMembershipOff(person, placedAt));
+};
+
+/** Who switches somebody off holds the organization: these take turns, and the later one sees who is left */
+const holdOrganization = (tx, id) => tx.organizations.updateMany({ where: { id }, data: { id } });
+
+const fieldsOf = (record, fields) => Object.fromEntries(Object.keys(fields).map((name) => [name, record[name]]));
+const SINCE = 'updatedAt'; // moves with every write
+
+/**
+ * Changes one of the organization's people, and switches their membership there on or off, both or
+ * neither. Their role stays. Who is switched off works in another organization of theirs from now on,
+ * and who is switched on and can work nowhere works in this one.
+ *
+ * Nothing outside is asked in here, because others wait for these rows meanwhile. Switching off comes
+ * before the sign-in service: from then on nobody gets in by the membership, whatever the service lists.
+ * When the service fails, `putBack` undoes it.
+ *
+ * @param {Object} options
+ * @param {boolean} [options.isOn] - Without it the membership stays as it is
+ * @param {(person: Object, tx: Object) => Promise<Object|null>|Object|null} [options.change] - Gets the person as they
+ *   are now, and says what else changes, or null for nothing at all. What it throws undoes everything
+ * @returns {Promise<{user: Object, putBack: () => Promise<boolean>}|null>} Null when nothing was changed. `putBack` does
+ *   nothing, and says false, when the person, their membership or their organization was changed since
+ */
+export function changePerson(db, userId, organizationId, { isOn, change = () => ({}), include }) {
+  const there = { userId, organizationId };
+  return db.$transaction(async (tx) => {
+    if (isOn === false) await holdOrganization(tx, organizationId);
+    const isMember = { where: there, select: { id: true, status: true, [SINCE]: true } };
+    await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true, workos_user_id: true, name: true, firstName: true, lastName: true, ...PLACED } });
+    const membership = await tx.organization_memberships.findFirst(isMember);
+    const data = await change(person, tx);
+    if (!data) return null;
+    if (isOn !== undefined) await tx.organization_memberships.updateMany({ where: there, data: { status: isOn ? 'active' : 'inactive' } });
+    let moved = {};
+    // Also when it is only the account that comes on: it can have gone off a moment ago
+    if (isOn || (data.isActive && !person.isActive)) {
+      const { sub_organizationId: place } = { ...person, ...data };
+      if (hasNoPlace(person, place, organizationId)) moved = at(await placeIn(tx, person, organizationId), data.info ?? person.info);
+    } else if (isOn === false && person.sub_organization?.organizationId === organizationId && otherOrganizations(person, organizationId).some((one) => !isOff(one))) {
+      moved = at(await newPlace(tx, person, organizationId), data.info ?? person.info);
+    }
+    const written = { ...data, ...moved };
+    const user = await tx.user.update({ where: { id: userId }, data: written, include });
+    const after = await tx.organization_memberships.findFirst(isMember);
+
+    const putBack = () => db.$transaction(async (later) => {
+      await holdOrganization(later, organizationId);
+      const organization = await later.organizations.findUnique({ where: { id: organizationId }, select: { status: true, deletedAt: true } });
+      if (!organization || isOff(organization)) return false;
+      const { count } = await later.user.updateMany({ where: { id: userId, [SINCE]: user[SINCE] }, data: fieldsOf(person, written) });
+      if (!count) return false;
+      if (!membership) return true;
+      const back = await later.organization_memberships.updateMany({ where: { id: membership.id, [SINCE]: after[SINCE] }, data: { status: membership.status } });
+      if (!back.count) throw new ChangedSince();
+      return true;
+    }).catch((error) => { if (error instanceof ChangedSince) return false; throw error; });
+    return { user, putBack };
+  });
+}
+
+/** Undoes the half of a put-back that was written already */
+class ChangedSince extends Error {}

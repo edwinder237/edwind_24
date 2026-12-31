@@ -104,7 +104,7 @@ test('before the click: how many go and how many stay, and why', async () => {
   setup();
   const { status, body } = await call(peopleRoute, 'GET', 'a');
   assert.equal(status, 200);
-  assert.deepEqual(body, { whenOff: { go: 5, elsewhere: 3, platformAdmins: 1 }, whenDeleted: { go: 5, elsewhere: 4, platformAdmins: 1 } });
+  assert.deepEqual(body, { whenOff: { go: 5, elsewhere: 3, platformAdmins: 1 }, whenDeleted: { go: 4, elsewhere: 5, platformAdmins: 1 } });
   assert.equal((await call(peopleRoute, 'GET', 'nope')).status, 404);
 });
 
@@ -128,9 +128,11 @@ test('deleting: who belongs to another organization keeps the account, and a pla
   setup();
   const before = structuredClone(store.tables.user);
   const { status, body } = await remove('a');
-  assert.deepEqual([status, body.deleted], [200, { members: 5, stayed: 5, subOrganizations: 1 }]);
-  assert.deepEqual(deletedAccounts, ['only', 'placed', 'ended', 'withDeleted', 'off'].map(accountOf));
-  assert.deepEqual(store.tables.user.map(({ id }) => id), ['both', 'both2', 'pending', 'withOff', 'admin', 'gone', 'invited', 'stranger']);
+  assert.deepEqual([status, body.deleted], [200, { members: 4, stayed: 6, subOrganizations: 1 }]);
+  assert.deepEqual(deletedAccounts, ['only', 'placed', 'withDeleted', 'off'].map(accountOf));
+  assert.deepEqual(store.tables.user.map(({ id }) => id), ['both', 'both2', 'pending', 'ended', 'withOff', 'admin', 'gone', 'invited', 'stranger']);
+  // Off in the other organization, and that can be switched on again there
+  assert.deepEqual([membershipsOf('ended'), row('ended').isActive, row('ended').sub_organizationId, row('ended').info.onboardingComplete], [['b'], true, null, true]);
   const plain = ({ updatedAt, info: { endedMemberships, ...info }, ...person }) => ({ ...person, info });
   for (const name of ['stranger', 'invited', 'gone', 'both2']) assert.deepEqual(plain(row(name)), before.find(({ id }) => id === name), name);
 });
@@ -246,6 +248,22 @@ test('deleting: it stops when the billing or the organization at the sign-in ser
   assert.match(copied.body.warning, /Kept at Stripe: the subscription stored for it, marked as another organization's or another environment's\.$/);
 });
 
+test('deleting: each person is looked at again right before', async () => {
+  setup({ people: { first: [['a member'], 1], joins: [['a member'], 1], loses: [['a member', 'b member'], 1], left: [['a member', 'b member'], 1] } });
+  const { deleteMany } = store.db.user;
+  store.db.user.deleteMany = async (args) => {
+    if (args.where.id === 'first') {
+      store.tables.organization_memberships.push({ id: 'new', userId: 'joins', organizationId: 'b', workos_membership_id: 'om_new', workos_role: 'member', status: 'active', createdAt: new Date() });
+      store.tables.organization_memberships = store.tables.organization_memberships.filter(({ id }) => !['loses-b', 'left-a'].includes(id));
+    }
+    return deleteMany(args);
+  };
+  const { status, body } = await remove('a');
+  assert.deepEqual([status, body.deleted.members, body.deleted.stayed], [200, 2, 2]);
+  assert.deepEqual([store.tables.user.map(({ id }) => id), deletedAccounts], [['joins', 'left'], ['first', 'loses'].map(accountOf)]);
+  assert.deepEqual([membershipsOf('joins'), membershipsOf('left')], [['b'], ['b']]);
+});
+
 test('deleting: a platform admin without an account in the record is found by address and stays', async () => {
   setup({ people: { boss: [['a member'], 1, { workos_user_id: null }], both: PEOPLE.both } });
   atWorkos.byEmail = accountOf('admin');
@@ -284,8 +302,8 @@ test('the page knows what deleting each person does', async () => {
   const { members } = (await call(organizationRoute, 'GET', 'a')).body;
   const names = (what) => members.filter(({ whenRemoved }) => whenRemoved === what).map(({ id }) => id).sort();
   assert.deepEqual(names('refused'), ['admin']);
-  assert.deepEqual(names('leaves'), ['both', 'both2', 'pending', 'withOff']);
-  assert.deepEqual(names('deleted'), ['ended', 'gone', 'invited', 'off', 'only', 'placed', 'withDeleted']);
+  assert.deepEqual(names('leaves'), ['both', 'both2', 'ended', 'pending', 'withOff']);
+  assert.deepEqual(names('deleted'), ['gone', 'invited', 'off', 'only', 'placed', 'withDeleted']);
   assert.ok(members.every((member) => !('organization_memberships' in member)), 'where else they belong stays here');
 });
 

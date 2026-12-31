@@ -18,6 +18,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   Grid,
   IconButton,
   InputLabel,
@@ -307,6 +308,7 @@ const OrganizationDetailPage = () => {
       firstName: member.firstName || '',
       lastName: member.lastName || '',
       isActive: member.isActive !== false,
+      isSwitched: false,
       sub_organizationId: member.subOrganization?.id || ''
     });
     setEditDialog({ open: true, member });
@@ -316,6 +318,7 @@ const OrganizationDetailPage = () => {
 
   const handleEditSave = async () => {
     const { member } = editDialog;
+    const { isActive, isSwitched, ...values } = editForm; // "off" is sent only when somebody switched it
     setActionLoading(member.id);
     setActionError('');
 
@@ -323,7 +326,7 @@ const OrganizationDetailPage = () => {
       const res = await fetch(`/api/internal/organizations/${id}/users/${member.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editForm)
+        body: JSON.stringify(isSwitched ? { ...values, isActive } : values)
       });
 
       if (!res.ok) {
@@ -841,6 +844,9 @@ const OrganizationDetailPage = () => {
                                 color={member.isActive ? 'success' : 'error'}
                                 variant="outlined"
                               />
+                              {member.isActive && member.status === 'inactive' && (
+                                <Chip size="small" label="Off in this organization" color="warning" variant="outlined" sx={{ ml: 0.5 }} />
+                              )}
                             </TableCell>
                             <TableCell>
                               <Typography variant="body2" color="text.secondary">
@@ -1293,12 +1299,16 @@ const OrganizationDetailPage = () => {
                   control={
                     <Switch
                       checked={editForm.isActive}
-                      onChange={(e) => setEditForm(prev => ({ ...prev, isActive: e.target.checked }))}
+                      onChange={(e) => setEditForm(prev => ({ ...prev, isActive: e.target.checked, isSwitched: true }))}
                       color="success"
                     />
                   }
                   label={editForm.isActive ? 'Active' : 'Inactive'}
                 />
+                <FormHelperText>
+                  This switches the whole account, in every organization. Once it is off, it can only be switched on again here.
+                  {editDialog.member?.status === 'inactive' && ' The membership in this organization is switched off as well; an admin of the organization can switch it on again.'}
+                </FormHelperText>
               </Grid>
             </Grid>
           </DialogContent>

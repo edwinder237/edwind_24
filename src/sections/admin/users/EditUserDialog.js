@@ -9,6 +9,7 @@ import {
   Divider,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   Grid,
   InputLabel,
   MenuItem,
@@ -28,6 +29,8 @@ import axios from 'utils/axios';
 
 // Admin roles that are determined by WorkOS (Level 0-1)
 const ADMIN_WORKOS_ROLES = ['owner', 'admin', 'organization admin', 'org admin', 'org-admin', 'administrator'];
+
+const NAME_LOCKED = "Can't be changed here: this person also belongs to another organization";
 
 // ==============================|| EDIT USER PANEL ||============================== //
 
@@ -87,9 +90,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
 
     try {
       const response = await axios.put(`/api/admin/users/${user.id}`, {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        name: `${formData.firstName} ${formData.lastName}`.trim(),
+        ...(!user.isNameLocked && {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          name: `${formData.firstName} ${formData.lastName}`.trim()
+        }),
         sub_organizationId: formData.sub_organizationId || null,
         isActive: formData.isActive
       });
@@ -99,7 +104,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
       }
     } catch (err) {
       console.error('Update error:', err);
-      setError(err.response?.data?.error || 'Failed to update user');
+      setError(err?.error || 'Failed to update user');
     } finally {
       setLoading(false);
     }
@@ -107,7 +112,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
 
   // Update role via WorkOS
   const handleSaveRole = async () => {
-    if (!user.workos_user_id) {
+    if (!user.isLinked) {
       setError('Cannot update role: User is not linked to WorkOS');
       return;
     }
@@ -126,7 +131,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
       }
     } catch (err) {
       console.error('Role update error:', err);
-      setError(err.response?.data?.error || 'Failed to update role');
+      setError(err?.error || 'Failed to update role');
     } finally {
       setRoleLoading(false);
     }
@@ -148,7 +153,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
       }
     } catch (err) {
       console.error('App role update error:', err);
-      setError(err.response?.data?.error || 'Failed to update application role');
+      setError(err?.error || 'Failed to update application role');
     } finally {
       setAppRoleLoading(false);
     }
@@ -209,8 +214,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
             label="First Name"
             value={formData.firstName}
             onChange={handleChange('firstName')}
-            disabled={loading}
+            disabled={loading || user.isNameLocked}
           />
+          {user.isNameLocked && <FormHelperText sx={{ mx: 1.75 }}>{NAME_LOCKED}</FormHelperText>}
         </Grid>
 
         {/* Last Name */}
@@ -220,7 +226,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
             label="Last Name"
             value={formData.lastName}
             onChange={handleChange('lastName')}
-            disabled={loading}
+            disabled={loading || user.isNameLocked}
           />
         </Grid>
 
@@ -232,7 +238,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
               value={formData.sub_organizationId}
               label="Sub-Organization"
               onChange={handleChange('sub_organizationId')}
-              disabled={loading}
+              disabled={loading || user.isPlacedElsewhere}
             >
               <MenuItem value="">
                 <em>None</em>
@@ -243,6 +249,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
                 </MenuItem>
               ))}
             </Select>
+            {user.isPlacedElsewhere && <FormHelperText>Can&apos;t be changed at the moment</FormHelperText>}
           </FormControl>
         </Grid>
 
@@ -254,11 +261,12 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
                 checked={formData.isActive}
                 onChange={handleChange('isActive')}
                 color="success"
-                disabled={loading}
+                disabled={loading || user.isOffByPlatform}
               />
             }
             label={formData.isActive ? 'Active' : 'Inactive'}
           />
+          {user.isOffByPlatform && <FormHelperText>Switched off by EDWIND. Please contact support.</FormHelperText>}
         </Grid>
 
         <Grid item xs={12}>
@@ -281,7 +289,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           <Typography variant="subtitle2" color="text.secondary" gutterBottom>
             Role (Managed by WorkOS)
           </Typography>
-          {!user.workos_user_id && (
+          {!user.isLinked && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               This user is not linked to WorkOS. Role cannot be changed.
             </Alert>
@@ -295,7 +303,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
               value={formData.role}
               label="Role"
               onChange={handleChange('role')}
-              disabled={roleLoading || !user.workos_user_id || isOwnerUser}
+              disabled={roleLoading || !user.isLinked || isOwnerUser}
             >
               <MenuItem value="member">Member</MenuItem>
               <MenuItem value="admin">Admin</MenuItem>
@@ -310,7 +318,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
             fullWidth
             variant="outlined"
             onClick={handleSaveRole}
-            disabled={loading || roleLoading || !user.workos_user_id || isOwnerUser}
+            disabled={loading || roleLoading || !user.isLinked || isOwnerUser}
             startIcon={roleLoading ? <CircularProgress size={16} /> : null}
             sx={{ height: '56px' }}
           >

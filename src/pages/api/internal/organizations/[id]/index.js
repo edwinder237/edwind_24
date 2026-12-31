@@ -326,10 +326,13 @@ async function handleDelete(req, res) {
   const people = await peopleOf(prisma, orgId);
   let deletedMembers = 0;
   let failed = 0;
-  for (const { person, whenDeleted } of people) {
+  for (const { person } of people) {
     try {
-      const accountId = await accountOf(workos, person);
-      if (whenDeleted !== null || isPlatformAdmin(accountId)) {
+      // Looked at again right before: they can have joined or left another organization since
+      const [now] = await peopleOf(prisma, orgId, person.id);
+      if (!now) continue;
+      const accountId = await accountOf(workos, now.person);
+      if (now.whenDeleted !== null || isPlatformAdmin(accountId)) {
         await leaveOrganization(prisma, person.id, orgId);
         if (accountId) await invalidateClaimsCache(accountId);
       } else {

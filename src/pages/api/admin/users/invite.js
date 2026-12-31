@@ -4,6 +4,7 @@ import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/aut
 import { toRecordId } from '../../../../lib/prisma/tenancy.js';
 import { findByAddress, toAddress } from '../../../../lib/users/addresses.js';
 import { InvitationNotSent, invitationService, invitePerson, isTaken, reasonOf } from '../../../../lib/users/newUsers.js';
+import { OFF_BY_PLATFORM, isOffByPlatform } from '../../../../lib/users/signInRecord.js';
 
 // The one answer for an invitation that can't be made. It says no more, because the reason can be
 // an account with another customer.
@@ -73,7 +74,7 @@ export default createHandler({
     // Last, so that no other refusal tells a known address from an unknown one
     const existingUser = await findByAddress(prisma, givenEmail, {
       select: {
-        id: true, email: true, info: true, workos_user_id: true, updatedAt: true, sub_organizationId: true,
+        id: true, email: true, isActive: true, info: true, workos_user_id: true, updatedAt: true, sub_organizationId: true,
         organization_memberships: { where: { organizationId }, select: { id: true } }
       }
     });
@@ -82,6 +83,7 @@ export default createHandler({
       if (!isOwn && existingUser.organization_memberships.length === 0) return res.status(400).json({ error: NOT_POSSIBLE });
       if (!isOwn || existingUser.workos_user_id) return res.status(400).json({ error: 'A user with this email already exists' });
       // Somebody who never signed in gets a new invitation in place of the last one
+      if (isOffByPlatform(existingUser)) return res.status(400).json({ error: OFF_BY_PLATFORM });
       if (existingUser.info?.switchedOffAt) return res.status(400).json({ error: 'This person is switched off. Switch them on first.' });
       if (Date.now() - Date.parse(existingUser.info?.invitedAt) < AGAIN_AFTER_MS) {
         return res.status(400).json({ error: 'An invitation has just been sent to this person. Wait a minute to send it again.' });
