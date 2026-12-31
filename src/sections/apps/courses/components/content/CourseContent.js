@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch } from 'react-redux';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { Box, Typography, Grid, Button, Card, CardContent, CardHeader, Avatar, IconButton, Collapse, TextField, Chip, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select, MenuItem, Stack, List, ListItem, ListItemIcon, ListItemText, ListItemSecondaryAction, Popover, Paper } from '@mui/material';
@@ -15,7 +15,7 @@ const ModuleLevelDialog = dynamic(() => import('components/ModuleLevelDialog'), 
   ssr: false,
   loading: () => null
 });
-import { getModuleObjectives, addModuleObjective, updateModuleObjective, deleteModuleObjective } from 'store/reducers/courses';
+import { useModuleObjectives, addModuleObjective, updateModuleObjective, deleteModuleObjective } from 'store/api/courseObjectivesApi';
 import { useCourseModules, updateModulesOrder, updateActivitiesOrder, addModule, editModule, createActivity, deleteItem, deleteActivity, duplicateModule, updateModuleLevel, updateActivity, saveActivityNotes } from 'store/api/courseContentApi';
 import { openSnackbar } from 'store/reducers/snackbar';
 
@@ -1042,7 +1042,6 @@ const CourseContent = ({ courseId }) => {
   const dispatch = useDispatch();
   
   // Redux state with safe defaults
-  const { moduleObjectives = {} } = useSelector((state) => state.courses || {});
   const reduxModules = useCourseModules(courseId);
   
   const [openAddActivityDialog, setOpenAddActivityDialog] = useState(false);
@@ -1474,18 +1473,9 @@ const CourseContent = ({ courseId }) => {
     }
   };
 
-  // Module learning objectives management functions
-  const getCurrentModuleObjectives = () => {
-    if (!selectedModuleId) return [];
-    return moduleObjectives[selectedModuleId] || [];
-  };
-
-  // Fetch module objectives when selectedModuleId changes
-  useEffect(() => {
-    if (selectedModuleId && !moduleObjectives[selectedModuleId]) {
-      dispatch(getModuleObjectives(selectedModuleId));
-    }
-  }, [selectedModuleId, dispatch, moduleObjectives]);
+  // Module learning objectives management functions: asked for when a module is chosen
+  const selectedModuleObjectives = useModuleObjectives(selectedModuleId);
+  const getCurrentModuleObjectives = () => (selectedModuleId ? selectedModuleObjectives : []);
 
   const handleAddObjective = () => {
     if (newObjective.trim() && selectedModuleId) {
