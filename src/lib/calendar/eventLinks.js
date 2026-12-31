@@ -111,8 +111,8 @@ export async function verifyEventLinks(db, subOrganizationIds, links) {
  * @returns {Promise<Object>}
  */
 export async function withoutHiddenLinks(db, subOrganizationIds, links, saved, event = {}) {
-  // An event without a stored kind is shown, and sent back, as "other"
-  const isOtherKind = (event.eventType ?? saved.eventType ?? 'other') !== (saved.eventType ?? 'other');
+  // An event without a stored kind is shown, and sent back, as "other". An empty text is no kind.
+  const isOtherKind = (event.eventType || saved.eventType || 'other') !== (saved.eventType || 'other');
   const becomesRemote = event.deliveryMode === 'remote' && saved.deliveryMode !== 'remote';
   const cleared = { courseId: isOtherKind, supportActivityId: isOtherKind, roomId: becomesRemote };
   const changed = { ...links };

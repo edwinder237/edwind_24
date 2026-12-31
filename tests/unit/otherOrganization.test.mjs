@@ -710,6 +710,8 @@ test('an event: a link that is not shown is cleared only by a change that is abo
     ['it was remote already', { eventType: 'course', deliveryMode: 'remote' }, { deliveryMode: 'remote' }, {}],
     ['no kind is stored, which a form shows as other', { eventType: null, deliveryMode: null }, { eventType: 'other', deliveryMode: 'in_person' }, {}],
     ['no kind is stored, and it gets one', { eventType: null }, { eventType: 'supportActivity' }, COURSE],
+    ['the kind is sent empty', COURSE_EVENT, { eventType: '', deliveryMode: 'in_person' }, {}],
+    ['an empty kind is stored, which a form shows as other', { eventType: '' }, { eventType: 'other' }, {}],
     ['the kind is not sent', COURSE_EVENT, { eventType: undefined, start: '2030-01-01T09:00:00Z' }, {}],
   ]) {
     const { stored, now } = await saveEmpty('POST calendar/db-update-event', { isForeignLink: true, saved, sent });
