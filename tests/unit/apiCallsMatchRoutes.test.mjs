@@ -45,7 +45,9 @@ const calls = [...source.matchAll(/(\w+): builder\.(?:query|mutation)\(\{([\s\S]
   method: (/method: '(\w+)'/.exec(body) || [, 'GET'])[1]
 })).concat(
   // The course content's and objectives' changes, each written as change(builder, its address under courses/, its method)
-  [...source.matchAll(/(\w+): change\(builder, '([^']+)'(?:, '(\w+)')?(?:, \w+)?\)/g)].map(([, name, url, method = 'POST']) => ({ name, url: `courses/${url}`, method }))
+  [...source.matchAll(/(\w+): change\(builder, '([^']+)'(?:, '(\w+)')?(?:, \w+)?\)/g)].map(([, name, url, method = 'POST']) => ({ name, url: `courses/${url}`, method })),
+  // The organisation's changes: change(builder, their address, what they name, …), all sent as a POST
+  [...readFileSync(`${SRC}store/api/organizationApi.js`, 'utf8').matchAll(/(\w+): change\(builder, '([^']+)', \[/g)].map(([, name, url]) => ({ name, url, method: 'POST' }))
 );
 
 test('every call has a route that accepts its method', () => {

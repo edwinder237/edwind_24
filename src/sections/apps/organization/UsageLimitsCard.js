@@ -7,8 +7,7 @@
  * Shows current usage vs plan limits with visual progress bars.
  */
 
-import { useState, useEffect } from 'react';
-import axios from 'utils/axios';
+import { useGetSubscriptionQuery, useWaitingSinceOpen, refusalOf } from 'store/api/organizationApi';
 
 // material-ui
 import {
@@ -124,29 +123,13 @@ const UsageItem = ({ icon, label, current, limit, description }) => {
 // ==============================|| USAGE LIMITS CARD ||============================== //
 
 const UsageLimitsCard = () => {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [subscription, setSubscription] = useState(null);
-  const [usage, setUsage] = useState(null);
-
-  useEffect(() => {
-    fetchUsageData();
-  }, []);
-
-  const fetchUsageData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await axios.get('/api/subscriptions');
-      setSubscription(response.data.subscription);
-      setUsage(response.data.usage);
-    } catch (err) {
-      console.error('Error fetching usage data:', err);
-      setError(err.response?.data?.message || 'Failed to load usage data');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // The subscription and its usage come from the shared cache (store/api/organizationApi.js), the same answer as
+  // the card on top of the page and the Billing tab. Asked again each time this tab opens, as before
+  const subscriptionAnswer = useGetSubscriptionQuery(undefined, { refetchOnMountOrArgChange: true });
+  const loading = useWaitingSinceOpen(subscriptionAnswer);
+  const error = subscriptionAnswer.isError ? refusalOf(subscriptionAnswer.error, 'Failed to load usage data') : null;
+  const subscription = subscriptionAnswer.currentData?.subscription ?? null;
+  const usage = subscriptionAnswer.currentData?.usage ?? null;
 
   if (loading) {
     return (

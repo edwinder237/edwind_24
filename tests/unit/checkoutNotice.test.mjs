@@ -22,7 +22,8 @@ test('opening the billing tab never syncs, whatever its address says; the button
   const card = read('src/sections/apps/organization/SubscriptionCard.js');
   const onOpen = card.slice(card.indexOf('useEffect(() => {'), card.indexOf('}, []);'));
   assert.match(onOpen, /setCheckoutNotice\(checkoutStatus\);/);
-  assert.match(onOpen, /fetchSubscription\(\);/);
+  // The subscription is asked for each time the tab opens, by the shared cache
+  assert.match(card, /const onOpen = \{ refetchOnMountOrArgChange: true \};\s+const subscriptionAnswer = useGetSubscriptionQuery\(undefined, onOpen\);/);
   assert.doesNotMatch(onOpen, /finishCheckout|syncSubscription|subscriptions\/sync/);
   assert.match(card, /onClick=\{finishCheckout\}/);
 });
