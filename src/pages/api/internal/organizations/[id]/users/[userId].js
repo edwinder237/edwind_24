@@ -1,6 +1,6 @@
 /**
  * PUT  /api/internal/organizations/[id]/users/[userId] — Edit user (Owner only)
- * DELETE /api/internal/organizations/[id]/users/[userId] — Hard delete user (Owner only)
+ * DELETE /api/internal/organizations/[id]/users/[userId] — Delete user, or only end their membership here (Owner only)
  */
 
 import { createHandler } from '../../../../../../lib/api/createHandler';
@@ -10,6 +10,9 @@ import { invitationService } from '../../../../../../lib/users/newUsers.js';
 import { revokeInvitationOf, switchedOff, switchedOn } from '../../../../../../lib/users/signInRecord.js';
 import { WorkOS } from '@workos-inc/node';
 import { logFailure } from '../../../../../../lib/errors/errorLog.js';
+import { invalidateClaimsCache } from '../../../../../../lib/auth/claimsCache.js';
+import { accountOf, deleteAccount, endMembership } from '../../../../../../lib/users/signInAccount.js';
+import { MEMBERSHIPS, leaveOrganization, whenRemoved } from '../../../../../../lib/organization/organizationPeople.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -87,7 +90,11 @@ async function handlePut(req, res) {
   return res.status(200).json({ success: true, user: updated });
 }
 
-// ── DELETE — Hard delete user from WorkOS + DB ──
+// ── DELETE — Delete a user, or end their membership here when they also belong to another organization ──
+const REFUSED = { error: 'A platform admin cannot be deleted here' };
+const UNREACHABLE = { error: 'The sign-in service could not be reached. Nothing was deleted, please try again.' };
+const CHANGED = { error: 'This person no longer belongs to another organization. Please look at the page again.' };
+
 async function handleDelete(req, res) {
   const { id: orgId, userId } = req.query;
 
@@ -107,9 +114,7 @@ async function handleDelete(req, res) {
       sub_organization: {
         select: { organizationId: true }
       },
-      organization_memberships: {
-        select: { organizationId: true }
-      }
+      organization_memberships: MEMBERSHIPS
     }
   });
 
@@ -119,7 +124,7 @@ async function handleDelete(req, res) {
 
   // Verify user belongs to this org
   const belongsToOrg =
-    user.organization_memberships.some(m => m.organizationId === orgId) ||
+    user.organization_memberships.some(m => m.organization.id === orgId) ||
     user.sub_organization?.organizationId === orgId;
 
   if (!belongsToOrg) {
@@ -127,30 +132,55 @@ async function handleDelete(req, res) {
   }
 
   // 1. Resolve WorkOS user ID (fall back to email lookup if not in DB)
-  let workosUserId = user.workos_user_id;
-  if (!workosUserId && user.email) {
-    try {
-      const workosUsers = await workos.userManagement.listUsers({ email: user.email });
-      const match = workosUsers.data?.[0];
-      if (match) {
-        workosUserId = match.id;
-      }
-    } catch (lookupError) {
-      logFailure('WorkOS user lookup by email failed:', lookupError, req);
-    }
+  let workosUserId;
+  try {
+    workosUserId = await accountOf(workos, user);
+  } catch (lookupError) {
+    logFailure('WorkOS user lookup by email failed:', lookupError, req);
+    return res.status(502).json(UNREACHABLE);
   }
 
-  // 2. Delete from WorkOS
-  if (workosUserId) {
-    try {
-      await workos.userManagement.deleteUser(workosUserId);
-    } catch (deleteError) {
-      logFailure('Failed to delete WorkOS user:', deleteError, req);
-    }
+  const what = whenRemoved({ ...user, workos_user_id: workosUserId }, orgId);
+  if (what === 'refused') {
+    return res.status(400).json(REFUSED);
   }
 
-  // 3. Delete user from DB (cascade handles related records)
-  await prisma.user.delete({ where: { id: userId } });
+  // 2. Who also belongs to another organization only leaves this one
+  if (what === 'leaves') {
+    const organization = await prisma.organizations.findUnique({ where: { id: orgId }, select: { workos_org_id: true } });
+    try {
+      await endMembership(workos, workosUserId, organization?.workos_org_id);
+    } catch (membershipError) {
+      logFailure('Failed to end WorkOS membership:', membershipError, req);
+      return res.status(502).json(UNREACHABLE);
+    }
+    const hasLeft = await leaveOrganization(prisma, userId, orgId, { onlyIfElsewhere: true });
+    if (!hasLeft) {
+      return res.status(409).json(CHANGED);
+    }
+    if (workosUserId) await invalidateClaimsCache(workosUserId);
+    return res.status(200).json({
+      success: true,
+      message: `User "${user.name || user.email}" removed from this organization`,
+      removed: { id: user.id, email: user.email }
+    });
+  }
+
+  // The window said that the account stays, and that is no longer so
+  if (req.query.keepsAccount === 'true') {
+    return res.status(409).json(CHANGED);
+  }
+
+  // 3. Delete from WorkOS
+  try {
+    await deleteAccount(workos, workosUserId);
+  } catch (deleteError) {
+    logFailure('Failed to delete WorkOS user:', deleteError, req);
+    return res.status(502).json(UNREACHABLE);
+  }
+
+  // 4. Delete user from DB (cascade handles related records)
+  await prisma.user.deleteMany({ where: { id: userId } });
 
   return res.status(200).json({
     success: true,

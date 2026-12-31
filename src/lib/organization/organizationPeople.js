@@ -16,7 +16,7 @@ import { isOff } from './organizationState.js';
 const isDeleted = (organization) => Boolean(organization.deletedAt || organization.info?.deletionStartedAt);
 
 const ORGANIZATION = { select: { id: true, status: true, deletedAt: true, info: true } };
-const MEMBERSHIPS = { orderBy: { createdAt: 'asc' }, select: { workos_role: true, status: true, organization: ORGANIZATION } };
+export const MEMBERSHIPS = { orderBy: { createdAt: 'asc' }, select: { workos_role: true, status: true, organization: ORGANIZATION } };
 
 /**
  * The other organizations somebody is a member of; an ended membership is none. A selected
@@ -47,6 +47,16 @@ export async function peopleOf(db, organizationId) {
   });
 }
 
+/**
+ * What "Delete User" does with one person of an organization: 'refused' for a platform admin,
+ * 'leaves' for who also belongs to another organization and keeps the account, or 'deleted'.
+ * @param {Object} person - With `workos_user_id` and `organization_memberships` as in MEMBERSHIPS
+ */
+export function whenRemoved(person, organizationId) {
+  if (isPlatformAdmin(person.workos_user_id)) return 'refused';
+  return otherOrganizations(person, organizationId).some((one) => !isDeleted(one)) ? 'leaves' : 'deleted';
+}
+
 const count = (reasons) => ({
   go: reasons.filter((reason) => reason === null).length,
   elsewhere: reasons.filter((reason) => reason === 'elsewhere').length,
@@ -74,18 +84,22 @@ async function newPlace(db, person, organizationId) {
 }
 
 /**
- * Ends one person's membership in an organization that is being deleted, with their role and rights
- * there. The rest of their account stays. The person is held first, so two deletions take turns.
+ * Ends one person's membership in an organization, with their role and rights there. The rest of
+ * their account stays. The person is held first, so two of these take turns.
+ *
+ * @param {{onlyIfElsewhere?: boolean}} [options] - Changes nothing when they belong nowhere else by now
+ * @returns {Promise<boolean>} Whether they left
  */
-export function leaveOrganization(db, userId, organizationId) {
+export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere = false } = {}) {
   return db.$transaction(async (tx) => {
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
     const person = await tx.user.findUnique({ where: { id: userId }, select: { info: true, sub_organization: { select: { organizationId: true } }, organization_memberships: MEMBERSHIPS } });
+    if (onlyIfElsewhere && !(person && otherOrganizations(person, organizationId).some((one) => !isDeleted(one)))) return false;
     const there = { userId, organizationId };
     await tx.organization_memberships.deleteMany({ where: there });
     await tx.user_role_assignments.deleteMany({ where: there });
     await tx.user_permission_overrides.deleteMany({ where: there });
-    if (person?.sub_organization?.organizationId !== organizationId) return;
+    if (person?.sub_organization?.organizationId !== organizationId) return true;
     const place = await newPlace(tx, person, organizationId);
     await tx.user.update({
       where: { id: userId },
@@ -93,5 +107,6 @@ export function leaveOrganization(db, userId, organizationId) {
       data: { sub_organizationId: place, ...(place === null && { info: { ...person.info, onboardingComplete: true } }) },
       select: { id: true }
     });
+    return true;
   });
 }
