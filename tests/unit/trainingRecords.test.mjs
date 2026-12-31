@@ -252,6 +252,24 @@ test('a report is sorted over all its records, page by page; what is blank comes
   assert.deepEqual(await order('completionDate'), ['2027-01-06', '2027-01-05', '2027-01-05', null, null, null], 'down when it is not said');
 });
 
+test('the order is the same however the records lie in the database', async () => {
+  const rows = () => {
+    const mine = varied();
+    // Two people at each event, all done at the same hour of one day: only the start, the event and the record tell them apart
+    for (const event of mine.events) event.end = new Date('2027-01-06T16:00:00.000Z');
+    for (const attendee of mine.event_attendees.filter(({ id }) => id < SHIFT)) mine.event_attendees.push({ ...attendee, id: attendee.id + 40 });
+    return mine;
+  };
+  const turned = () => { const mine = rows(); mine.event_attendees.reverse(); mine.events.reverse(); return mine; };
+  for (const sortBy of [undefined, ...COLUMNS.map(({ key }) => key)]) {
+    for (const sortOrder of ['asc', 'desc']) {
+      const [one, other] = [await ask({ sortBy, sortOrder }, rows()), await ask({ sortBy, sortOrder }, turned())].map(({ data }) => data.map(({ id }) => id));
+      assert.equal(one.length, 12);
+      assert.deepEqual(other, one, `${sortBy} ${sortOrder}`);
+    }
+  }
+});
+
 test('the totals are of every record that matches, whatever page is shown', async () => {
   const { totals, groups } = await summary({ assessments: '1761', page: '2', limit: '1' }, varied());
   assert.deepEqual(groups, []);
@@ -432,6 +450,14 @@ test('a value of the export is text or a number, never a formula', async () => {
       assert.ok(line.includes(expected), `${column} ${JSON.stringify(given)}: ${line}`);
       for (const separator of [';', '\t']) for (const cell of cellsAt(separator, line)) assert.doesNotMatch(cell, /^\s*[=+\-@]/, `${column} ${JSON.stringify(given)}`);
     }
+  }
+  // A long run of what starts a new cell takes no longer than any other text
+  for (const run of ['\n', '\t', ';', '\r\n', '; "']) {
+    const long = run.repeat(200000);
+    const begun = performance.now();
+    assert.ok(exported({ participantName: `a${long}b` }).length > long.length);
+    assert.ok(exported({ participantName: `a${long}=1` }).includes("'=1"));
+    assert.ok(performance.now() - begun < 1000, `${JSON.stringify(run)}: ${performance.now() - begun} ms`);
   }
   const cells = exported({ score: 0, duration: null }).split(',');
   assert.deepEqual([cells[9], cells[11], cells[13]], ['0', '2027-01-06', '0'], 'the day as the report shows it, and a score of 0');

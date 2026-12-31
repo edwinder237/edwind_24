@@ -45,12 +45,12 @@ export const generateSignOffSheetData = (records, total = records.length) => {
 /**
  * One value of a CSV file. A text that a spreadsheet would run as a formula gets a ' in front; a number stays a number.
  * Excel in French starts a new cell at a ";", others at a tab, also inside our quotes: what comes after those is
- * looked at in the same way.
+ * looked at in the same way. The pattern takes a whole run of them at once and then can't fail: a long one stays fast.
  */
 const toCell = (value) => {
   const text = String(value ?? '');
   const first = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text;
-  const safe = first.replace(/([;\t\r\n][\s"]*)(?=[=+\-@])/g, "$1'");
+  const safe = first.replace(/([;\t\r\n][;\s"]*)([=+\-@])?/g, (all, run, sign) => (sign ? `${run}'${sign}` : all));
   return /[",;\t\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 };
 
