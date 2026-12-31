@@ -10,6 +10,10 @@ import { WorkOS } from '@workos-inc/node';
 import { getStripe, cancelSubscription as cancelStripeSubscription } from '../../../../../lib/stripe/stripeService';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
+import { invalidateClaimsCache } from '../../../../../lib/auth/claimsCache.js';
+import { isPlatformAdmin } from '../../../../../lib/auth/platformAdmins.js';
+import { changeOrganization } from '../../../../../lib/organization/changeOrganization.js';
+import { leaveOrganization, peopleOf } from '../../../../../lib/organization/organizationPeople.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -121,6 +125,9 @@ async function handleGet(req, res) {
     })
   );
 
+  // Who a deactivation doesn't switch off
+  const staying = new Set((await peopleOf(prisma, orgId)).filter(({ whenOff }) => whenOff !== null).map(({ person }) => person.id));
+
   // Build members from org_memberships
   const membershipUserIds = new Set();
   const members = org.organization_memberships.map(m => {
@@ -135,6 +142,7 @@ async function handleGet(req, res) {
       workosUserId: m.user?.workos_user_id,
       role: m.workos_role,
       status: m.status,
+      staysOn: staying.has(m.user?.id),
       createdAt: m.user?.createdAt,
       lastSignInAt: m.user?.workos_user_id ? lastSignInMap[m.user.workos_user_id] : null,
       subOrganization: m.user?.sub_organization
@@ -262,12 +270,7 @@ async function handleDelete(req, res) {
       subscription: {
         select: { stripeSubscriptionId: true, stripeCustomerId: true, status: true }
       },
-      _count: {
-        select: {
-          organization_memberships: true,
-          sub_organizations: true
-        }
-      }
+      _count: { select: { sub_organizations: true } }
     }
   });
 
@@ -287,6 +290,17 @@ async function handleDelete(req, res) {
       message: `You must type the organization name "${org.title}" to confirm deletion`
     });
   }
+
+  // Close it first, and note that it is being deleted: nothing is attached to it any more, and
+  // another deletion at the same moment doesn't keep its people for it
+  const isClosed = await changeOrganization(prisma, { id: orgId }, ({ info }) => ({
+    status: 'inactive',
+    info: { ...info, deletionStartedAt: info.deletionStartedAt ?? new Date().toISOString() }
+  }));
+  if (!isClosed) {
+    return res.status(404).json({ error: 'Organization not found' });
+  }
+  invalidateSubscriptionCache(orgId);
 
   // 1. Cancel Stripe subscription
   if (org.subscription?.stripeSubscriptionId && org.subscription.status !== 'canceled') {
@@ -310,30 +324,32 @@ async function handleDelete(req, res) {
     }
   }
 
-  // 3. Delete all org users from WorkOS and DB
-  const orgMemberships = await prisma.organization_memberships.findMany({
-    where: { organizationId: orgId },
-    select: {
-      userId: true,
-      user: { select: { id: true, email: true, workos_user_id: true } }
-    }
-  });
-
-  for (const m of orgMemberships) {
+  // 3. Delete its people from WorkOS and DB. Who stays only leaves this organization
+  const people = await peopleOf(prisma, orgId);
+  let deletedMembers = 0;
+  for (const { person, whenDeleted } of people) {
     // Resolve WorkOS user ID (fall back to email lookup if not in DB)
-    let workosUserId = m.user?.workos_user_id;
-    if (!workosUserId && m.user?.email) {
+    let workosUserId = person.workos_user_id;
+    if (whenDeleted === null && !workosUserId && person.email) {
       try {
-        const workosUsers = await workos.userManagement.listUsers({ email: m.user.email });
-        const match = workosUsers.data?.[0];
-        if (match) {
-          workosUserId = match.id;
-        }
+        const workosUsers = await workos.userManagement.listUsers({ email: person.email });
+        workosUserId = workosUsers.data?.[0]?.id;
       } catch (lookupError) {
         logFailure('WorkOS user lookup by email failed:', lookupError, req);
       }
     }
 
+    if (whenDeleted !== null || isPlatformAdmin(workosUserId)) {
+      try {
+        await leaveOrganization(prisma, person.id, orgId);
+      } catch (leaveError) {
+        logFailure('Failed to end a membership in a deleted organization:', leaveError, req);
+      }
+      if (workosUserId) await invalidateClaimsCache(workosUserId);
+      continue;
+    }
+
+    deletedMembers += 1;
     if (workosUserId) {
       try {
         await workos.userManagement.deleteUser(workosUserId);
@@ -343,12 +359,10 @@ async function handleDelete(req, res) {
     }
 
     // Delete user from DB
-    if (m.user?.id) {
-      try {
-        await prisma.user.delete({ where: { id: m.user.id } });
-      } catch (deleteError) {
-        logFailure('Failed to delete DB user:', deleteError, req);
-      }
+    try {
+      await prisma.user.delete({ where: { id: person.id } });
+    } catch (deleteError) {
+      logFailure('Failed to delete DB user:', deleteError, req);
     }
   }
 
@@ -373,7 +387,8 @@ async function handleDelete(req, res) {
     success: true,
     message: `Organization "${org.title}" permanently deleted`,
     deleted: {
-      members: org._count.organization_memberships,
+      members: deletedMembers,
+      stayed: people.length - deletedMembers,
       subOrganizations: org._count.sub_organizations
     }
   });

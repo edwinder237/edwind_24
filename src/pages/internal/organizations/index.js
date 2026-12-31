@@ -65,6 +65,8 @@ import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
 import axios from 'utils/axios';
+import usePeopleCount from 'sections/internal/usePeopleCount';
+import { outcome, whenDeletedLines, whenOffLines } from 'lib/organization/peopleWords';
 
 // ==============================|| STAT CARD ||============================== //
 
@@ -255,6 +257,13 @@ const InternalOrganizationsPage = () => {
   const [deleteDialog, setDeleteDialog] = useState({ open: false, org: null });
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
 
+  // Who the open window is about to switch off or delete
+  const peopleOfOrg = deleteDialog.org ?? (statusDialog.action === 'deactivate' ? statusDialog.org : null);
+  const { counts: peopleCounts, failed: peopleFailed } = usePeopleCount(peopleOfOrg?.id);
+  const peopleItems = (counts, lines) => (
+    counts ? lines(counts).map((line) => <li key={line}>{line}</li>) : <li>{peopleFailed ? 'The people could not be counted. Close this window and try again.' : 'Counting the people…'}</li>
+  );
+
   // Check if current user is owner
   const isOwner = user?.isPlatformAdmin === true;
 
@@ -356,7 +365,7 @@ const InternalOrganizationsPage = () => {
       setSnackbar({
         open: true,
         message: action === 'deactivate'
-          ? [`"${org.title}" deactivated. ${response.data.affectedUsers} user(s) affected.`, response.data.warning].filter(Boolean).join(' ')
+          ? [`"${org.title}" deactivated.`, outcome(response.data.affectedUsers, response.data.stayed, 'switched off'), response.data.warning].filter(Boolean).join(' ')
           : `"${org.title}" reactivated. Users remain deactivated.`,
         severity: response.data.warning && action === 'deactivate' ? 'warning' : 'success'
       });
@@ -392,7 +401,7 @@ const InternalOrganizationsPage = () => {
 
       setSnackbar({
         open: true,
-        message: `"${org.title}" permanently deleted. ${response.data.deleted?.members || 0} member(s) removed.`,
+        message: `"${org.title}" permanently deleted. ${outcome(response.data.deleted.members, response.data.deleted.stayed, 'deleted')}`,
         severity: 'success'
       });
 
@@ -819,7 +828,7 @@ const InternalOrganizationsPage = () => {
                 <Alert severity="warning" sx={{ mt: 2 }}>
                   This will:
                   <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
-                    <li>Deactivate ALL {statusDialog.org?.stats?.members || 0} members - they will lose app access immediately</li>
+                    {peopleItems(peopleCounts?.whenOff, whenOffLines)}
                     <li>Cancel the Stripe subscription immediately</li>
                   </ul>
                 </Alert>
@@ -847,6 +856,7 @@ const InternalOrganizationsPage = () => {
               variant="contained"
               color={statusDialog.action === 'deactivate' ? 'error' : 'success'}
               onClick={handleConfirmStatusChange}
+              disabled={statusDialog.action === 'deactivate' && !peopleCounts}
             >
               {statusDialog.action === 'deactivate' ? 'Deactivate' : 'Reactivate'}
             </Button>
@@ -871,7 +881,7 @@ const InternalOrganizationsPage = () => {
             <Alert severity="error" sx={{ mt: 2 }}>
               This action is <strong>irreversible</strong>. The following will be permanently removed:
               <ul style={{ margin: '8px 0', paddingLeft: 20 }}>
-                <li>{deleteDialog.org?.stats?.members || 0} member(s) and their data</li>
+                {peopleItems(peopleCounts?.whenDeleted, whenDeletedLines)}
                 <li>{deleteDialog.org?.stats?.subOrganizations || 0} sub-organization(s)</li>
                 <li>{deleteDialog.org?.stats?.projects || 0} project(s) and all related records</li>
                 <li>{deleteDialog.org?.stats?.courses || 0} course(s)</li>
@@ -898,7 +908,7 @@ const InternalOrganizationsPage = () => {
               variant="contained"
               color="error"
               onClick={handleConfirmDelete}
-              disabled={deleteConfirmText !== deleteDialog.org?.title}
+              disabled={deleteConfirmText !== deleteDialog.org?.title || !peopleCounts}
             >
               Delete Permanently
             </Button>
