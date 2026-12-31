@@ -2,7 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
-import { requireWorkingHours } from '../../../lib/projects/importSchedule.js';
+import { requireImportHours, toWorkingDay } from '../../../lib/projects/importSchedule.js';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 
 export default createHandler({
@@ -53,8 +53,9 @@ export default createHandler({
     }
 
 
-    // Hours in which nothing can be planned end here, before anything is written. This import counts in whole hours.
-    const { start, end, lunch, workingDays } = requireWorkingHours(projectSettings);
+    // No start date, or hours in which nothing can be planned: it ends here, before a session is written.
+    // This import counts in whole hours.
+    const { start, end, lunch, workingDays } = requireImportHours(projectSettings);
     const [startOfDay, endOfDay, lunchStart, lunchEnd] = [start, end, lunch?.start, lunch?.end].map((minute) => Math.floor(minute / 60));
 
     // Use dates from project_settings, not the main project table
@@ -129,11 +130,9 @@ export default createHandler({
 
     // Helper function to advance to next working day
     const advanceToNextWorkingDay = (date) => {
-      let newDate = new Date(date);
-      do {
-        newDate.setDate(newDate.getDate() + 1);
-      } while (!isWorkingDay(newDate));
-      return newDate;
+      const nextDay = new Date(date);
+      nextDay.setDate(nextDay.getDate() + 1);
+      return toWorkingDay(nextDay, workingDays);
     };
 
     // Helper function to parse time string and set on date

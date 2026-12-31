@@ -724,7 +724,7 @@ test('an event: a link that is not shown is cleared only by a change that is abo
     ['no kind is stored, and it gets one', { eventType: null }, { eventType: 'supportActivity' }, COURSE],
     ['the kind is sent empty', COURSE_EVENT, { eventType: '', deliveryMode: 'in_person' }, {}],
     ['an empty kind is stored, which a form shows as other', { eventType: '' }, { eventType: 'other' }, {}],
-    ['the kind is not sent', COURSE_EVENT, { eventType: undefined, start: '2030-01-01T09:00:00Z' }, {}],
+    ['the kind is not sent', COURSE_EVENT, { eventType: undefined, start: '2030-01-01T09:00:00Z', end: '2030-01-01T10:00:00Z' }, {}],
   ]) {
     const { stored, now } = await saveEmpty('POST calendar/db-update-event', { isForeignLink: true, saved, sent });
     assert.deepEqual(now, { ...stored, ...emptied(cleared) }, what);

@@ -9,6 +9,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError, ValidationError, ForbiddenError } from '../../../lib/errors/index.js';
 import { copyEvent } from '../../../lib/projects/copyEvent.js';
+import { requireOrder } from '../../../lib/calendar/eventTimes.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
 import { canAccessFeature } from '../../../lib/features/featureAccess';
 import { createAuditLog } from '../../../lib/utils/auditLog';
@@ -32,6 +33,7 @@ export default createHandler({
     if (!eventId || !start || !end) {
       throw new ValidationError('Event ID, start and end are required');
     }
+    requireOrder(start, end);
 
     // The same plan rule as for a new session
     const subscription = await getOrgSubscription(orgContext.organizationId);

@@ -24,10 +24,10 @@ const plan = (settings, minutes, { from = at(4, '09:00'), busy = [] } = {}) => c
 
 // ---------- the hours
 
-test('hours that are missing or half filled in are the ones a project starts with', () => {
+test('hours that are missing are the ones a project starts with', () => {
   assert.deepEqual(readWorkingHours({}), { start: 540, end: 1020, lunch: null, workingDays: WEEK });
   assert.deepEqual(readWorkingHours({ startOfDayTime: null, endOfDayTime: '', lunchTime: '', workingDays: null }), { start: 540, end: 1020, lunch: null, workingDays: WEEK });
-  assert.deepEqual(readWorkingHours({ startOfDayTime: '8', endOfDayTime: '16:', lunchTime: '12:00', workingDays: ['monday'] }), { start: 480, end: 960, lunch: null, workingDays: ['monday'] });
+  assert.deepEqual(readWorkingHours({ startOfDayTime: '8:15', endOfDayTime: '16:00', lunchTime: '12:00', workingDays: ['monday'] }), { start: 495, end: 960, lunch: null, workingDays: ['monday'] });
   assert.deepEqual(readWorkingHours({ startOfDayTime: 'early', endOfDayTime: 'late', lunchTime: 'noon' }), { start: 540, end: 1020, lunch: null, workingDays: WEEK });
   assert.deepEqual(readWorkingHours({ ...USUAL, startOfDayTime: '08:30', lunchTime: '11:45-12:30' }), { start: 510, end: 1020, lunch: { start: 705, end: 750 }, workingDays: WEEK });
 });
@@ -38,14 +38,16 @@ const REFUSED = [
   [{ endOfDayTime: '05:00' }, "The project's working day must end after it starts"],
   [{ endOfDayTime: '09:00' }, "The project's working day must end after it starts"],
   [{ startOfDayTime: '18:00' }, "The project's working day must end after it starts"],
-  [{ lunchTime: '13:00-12:00' }, "The project's lunch can't end before it starts"]
+  [{ lunchTime: '13:00-12:00' }, "The project's lunch can't end before it starts"],
+  ...['5:00 PM', '24:00', '17', '17:', 'late'].map((endOfDayTime) => [{ endOfDayTime }, "The project's working day must start and end at times like 09:00"]),
+  [{ startOfDayTime: '9 am' }, "The project's working day must start and end at times like 09:00"]
 ];
 
 test('hours in which nothing can be planned are refused with one sentence', () => {
   for (const [change, message] of REFUSED) {
     assert.throws(() => requireWorkingHours({ ...USUAL, ...change }), { message, statusCode: 400 }, JSON.stringify(change));
   }
-  for (const settings of [USUAL, {}, { ...USUAL, endOfDayTime: '13:00' }, { ...USUAL, lunchTime: null }, { ...USUAL, lunchTime: '12:00-12:00' }]) {
+  for (const settings of [USUAL, {}, { ...USUAL, endOfDayTime: '13:00' }, { ...USUAL, lunchTime: null }, { ...USUAL, lunchTime: '12:00-12:00' }, { startOfDayTime: '', endOfDayTime: null }, { startOfDayTime: '7:30' }]) {
     assert.deepEqual(requireWorkingHours(settings), readWorkingHours(settings));
   }
 });
@@ -103,7 +105,7 @@ test('one course without a place leaves room for the others, and all of them tog
 const GRID = `
 import { parentPort } from 'node:worker_threads';
 const { createPlaces, readWorkingHours } = await import(${JSON.stringify(MODULE)});
-const times = [undefined, 'abc', '9', '05:00', '12:00', '12:30', '13:00', '24:00', '99:99'];
+const times = [undefined, 'abc', '00:00', '05:00', '9:00', '12:30', '13:00', '17:00', '23:59'];
 const lunches = [undefined, '', 'abc', '12:00-13:00', '12:00-12:00', '13:00-12:00', '00:00-23:59', '08:00-09:30', '12:00-17:00', '99:99-00:00'];
 const weeks = [undefined, [], ['someday'], ['sunday'], ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']];
 const lengths = [undefined, null, NaN, 0, -60, 0.5, 1, 180, 240, 480, 100000, 2147483647, Infinity];
@@ -184,7 +186,7 @@ async function runImport() {
 
 for (const [name, route, body] of [['import-agenda', importAgenda, { projectId: 10, trainingPlanId: 201 }], ['import-curriculum-schedule', importCurriculum, { projectId: 10 }]]) {
   test(`${name}: refuses hours in which nothing can be planned, and writes nothing`, async () => {
-    for (const [settings, message] of REFUSED) {
+    for (const [settings, message] of [...REFUSED, [{ startDate: null }, "Set the project's start date first"]]) {
       reset({ settings });
       const before = structuredClone(store.tables);
       const res = await callRoute(route, 'POST', { body, orgContext: CONTEXT });
@@ -204,8 +206,8 @@ test('import-agenda: a project with half days gets a long course in parts, and l
   ]);
 });
 
-test('import-agenda: a project without hours, or with half of them, gets the usual ones', async () => {
-  for (const settings of [{ startOfDayTime: '', endOfDayTime: '', lunchTime: null }, { startOfDayTime: '9', endOfDayTime: '17', lunchTime: '' }]) {
+test('import-agenda: a project without hours, or with some of them, gets the usual ones', async () => {
+  for (const settings of [{ startOfDayTime: '', endOfDayTime: '', lunchTime: null }, { startOfDayTime: '9:00', endOfDayTime: '', lunchTime: '' }]) {
     reset({ settings });
     const job = await runImport();
     assert.deepEqual([job.status, job.warnings], ['completed', 0]);
@@ -253,11 +255,18 @@ test('import-curriculum-schedule: imports in the usual hours, without a lunch wh
   assert.deepEqual(await run({ lunchTime: null }), ['Course five - Group 1: 4 09:00-10:00']);
 });
 
+test('import-curriculum-schedule: a full day goes on with the next working day', async () => {
+  // Days of one hour, and a project that starts on Saturday the 2nd
+  reset({ groups: 3, settings: { startDate: at(2, '00:00'), endOfDayTime: '10:00', lunchTime: null, workingDays: ['monday', 'thursday'] } });
+  store.tables.group_curriculums = [21, 22, 23].map((groupId, i) => ({ id: i + 1, groupId, curriculumId: 41, isActive: true }));
+  const res = await callRoute(importCurriculum, 'POST', { body: { projectId: 10 }, orgContext: CONTEXT });
+  assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+  assert.deepEqual(agenda(), ['Course five - Group 1: 4 09:00-10:00', 'Course five - Group 2: 7 09:00-10:00', 'Course five - Group 3: 11 09:00-10:00']);
+});
+
 test('the settings: hours in which nothing can be planned are not saved', async () => {
   for (const [change, message] of [
-    ...REFUSED, [{ workingDays: 'monday' }, 'The project needs at least one working day'],
-    [{ startOfDayTime: 'abc' }, 'The start and the end of the working day must be times like 09:00'],
-    [{ endOfDayTime: '25:00' }, 'The start and the end of the working day must be times like 09:00']
+    ...REFUSED, [{ workingDays: 'monday' }, 'The project needs at least one working day']
   ]) {
     reset();
     const before = structuredClone(store.tables);
@@ -278,6 +287,7 @@ test('the settings: other hours are saved, and other settings whatever the hours
 
   reset({ settings: { endOfDayTime: '05:00' } });
   store.tables.events.push({ id: 1, projectId: 10, title: 'Session', start: at(4, '09:00'), end: at(4, '10:00'), timezone: 'UTC' });
+  assert.equal((await save({ startDate: null })).statusCode, 200);
   const res = await save({ timezone: 'America/Toronto', startDate: '2027-01-11' });
   assert.deepEqual([res.statusCode, res.body.affectedEvents], [200, 1]);
   assert.deepEqual([store.tables.project_settings[0].timezone, store.tables.project_settings[0].endOfDayTime], ['America/Toronto', '05:00']);

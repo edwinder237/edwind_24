@@ -9,6 +9,7 @@ import { createAuditLog } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
+import { requireOrder } from '../../../lib/calendar/eventTimes.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -18,6 +19,7 @@ export default createHandler({
     if (newEvent === null || typeof newEvent !== 'object') throw new ValidationError('The event is missing');
     if (typeof newEvent.title !== 'string') throw new ValidationError('The title is missing');
     const [start, end] = [requireDate(newEvent.start, 'The start'), requireDate(newEvent.end, 'The end')];
+    requireOrder(start, end);
 
     // Verify the project belongs to the user's organization
     const project = await scopedFindUnique(req.orgContext, 'projects', {

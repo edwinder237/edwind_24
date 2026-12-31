@@ -6,8 +6,6 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { requireWorkingHours } from '../../../lib/projects/importSchedule.js';
 
-// What the settings screen asks of a time as well
-const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const HOURS = ['startOfDayTime', 'endOfDayTime', 'lunchTime', 'workingDays'];
 
 export default createHandler({
@@ -79,9 +77,6 @@ export default createHandler({
     // Working hours are saved only if sessions can be planned in them: the new ones together with those
     // that stay. Other settings can be saved whatever hours the project has.
     if (HOURS.some((field) => updateData[field] !== undefined)) {
-      if ([startOfDayTime, endOfDayTime].some((time) => time && !TIME.test(time))) {
-        throw new ValidationError('The start and the end of the working day must be times like 09:00');
-      }
       requireWorkingHours({ ...existing, ...updateData });
     }
 
