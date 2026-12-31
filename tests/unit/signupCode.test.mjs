@@ -89,7 +89,7 @@ function browser(userId) {
     const { default: route } = await import(`../../src/pages/api/${path}.js`);
     const res = makeRes();
     const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
-    await route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie }, cookies: {}, auth: userId ? { userId } : null }, res).catch((error) => {
+    await route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {}, auth: userId ? { userId } : null }, res).catch((error) => {
       if (typeof error?.statusCode !== 'number') throw error;
       res.status(error.statusCode).json(error.toJSON());
     });
@@ -108,8 +108,11 @@ const users = () => store.tables.user;
 const ended = () => asked('POST /user_management/sessions/revoke').map(([, { session_id: id }]) => id);
 const named = (email) => users().find((row) => row.email === email);
 const asked = (what) => service.asked.filter(([one]) => one.startsWith(what));
-const everything = () => structuredClone(store.tables);
+/** All that is in the database, without the counts for the limits (signupLimits.test.mjs) */
+const everything = () => { const { usage_logs: counts = [], ...rest } = structuredClone(store.tables); return { ...rest, usage_logs: counts.filter(({ provider }) => provider !== 'signup-limit') }; };
 const person = (values) => createUser(store.db, { email: SAM, firstName: 'Sam', lastName: 'S', password: 'x', info: {}, ...values });
+/** As after an hour: the limits start again */
+const anHourLater = () => { store.tables.usage_logs = []; };
 /** As the shared client does: a deleted record is found only when asked for */
 function hideDeleted() {
   const { findUnique, findMany } = store.db.user;
@@ -222,6 +225,7 @@ test('the service is busy or does not answer: plain words, and nothing is made',
     const checked = await one.confirm('123456');
     assert.deepEqual([checked.status, checked.headers['Retry-After']], [checking, checked.status === 429 ? '60' : undefined]);
     one.jar.clear();
+    anHourLater();
   }
   service.instead = (what, body) => (what.endsWith('/authenticate') ? { user: { object: 'user', id: 'w-1', email: body.email, email_verified: false }, access_token: session('s'), refresh_token: 'r' } : undefined);
   await one.code();
@@ -332,6 +336,7 @@ test('a session nobody will use is ended: a refused last step, and a sign-up tha
   assert.equal((await again.confirm(codeFor('other@two.test'), 'other@two.test')).status, 200);
   assert.equal(ended().length, 3);
 
+  anHourLater();
   // A code that can't be sent ends nothing: the sign-up can still be finished
   const kept = await held();
   service.instead = (what) => (what.endsWith('/magic_auth') ? refusal(429, 'x') : undefined);

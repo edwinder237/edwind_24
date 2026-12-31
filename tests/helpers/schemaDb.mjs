@@ -257,19 +257,33 @@ export function createSchemaDb(tables = {}) {
         return shaped(model, row ? assign(model, row, args.update) : insert(model, args.create), args);
       },
       delete: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('delete', args); remove([row]); return shaped(model, row, args); },
-      deleteMany: async (args = {}) => { wrote('deleteMany', args); const rows = find(args.where); remove(rows); return { count: rows.length }; }
+      deleteMany: async (args = {}) => { wrote('deleteMany', args); const rows = find(args.where).slice(0, args.limit); remove(rows); return { count: rows.length }; }
     };
   }
 
   const db = Object.fromEntries([...MODELS.keys()].map((name) => [name, table(name)]));
   // All or nothing: when a step throws, every table goes back to what it was
+  const locks = new Map();
   db.$transaction = async (work) => {
     const before = structuredClone(tables);
+    const held = [];
+    // The one raw query it knows: a lock that others wait for until this transaction ends
+    const $executeRaw = async (parts, ...values) => {
+      const text = parts.join('?');
+      if (text.startsWith('SET LOCAL lock_timeout')) return 0;
+      if (text !== 'SELECT pg_advisory_xact_lock(hashtextextended(?, 0))') throw new Error(`unsupported query "${text}"`);
+      const earlier = locks.get(values[0]);
+      locks.set(values[0], new Promise((release) => { held.push(release); }));
+      await earlier;
+      return 1;
+    };
     try {
-      return typeof work === 'function' ? await work(db) : await Promise.all(work);
+      return typeof work === 'function' ? await work(Object.assign(Object.create(db), { $executeRaw })) : await Promise.all(work);
     } catch (error) {
       for (const name of Object.keys(tables)) tables[name] = before[name] ?? [];
       throw error;
+    } finally {
+      for (const release of held) release();
     }
   };
   return { db, tables, writes, read };

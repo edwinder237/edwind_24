@@ -7,6 +7,7 @@ import { reasonOf } from '../users/newUsers.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { getVerifiedUserId } from '../auth/sessionIdentity.js';
 import { acceptCode, signInService, toCode } from './emailCode.js';
+import { countOnce } from './signupLimits.js';
 import { NEW_SIGNUPS_PAUSED } from './signupPause.js';
 import { readSignupPass } from './signupPass.js';
 
@@ -15,6 +16,7 @@ const REFUSED = {
   old: [400, 'This code is too old. Please ask for a new one.'],
   locked: [400, 'Too many tries with this code. Please ask for a new one.'],
   wait: [429, 'Too many tries in a short time. Please wait a minute, then try again.'],
+  limit: [429, 'Too many codes were tried. Please try again in an hour.'],
   unavailable: [503, 'We can\'t check the code right now. Please try again in a moment.'],
   account: [409, 'There already is an account or an invitation for this email address. Please sign in, or use the link in your invitation.'],
 };
@@ -37,7 +39,7 @@ export const addressIn = (req) => (typeof req.body?.email === 'string' ? req.bod
 
 /**
  * Checks the code in a request, only for the address this browser had a code sent to. Otherwise the
- * answers about a code from earlier would tell who has an account.
+ * answers about a code from earlier would tell who has an account. Each try counts for the limits.
  * @returns {Promise<{ user: Object, sessionId: string|null }|{ refused: string }>}
  */
 export async function checkCode(req) {
@@ -45,12 +47,14 @@ export async function checkCode(req) {
   const email = addressIn(req);
   if (!code) return { refused: 'wrong' };
   if (!readSignupPass(req, email)) return { refused: 'old' };
+  const counted = await countOnce(prisma, 'try', { email, req });
+  if (counted !== 'counted') return { refused: counted };
   return acceptCode(signInService(), { email, code });
 }
 
 export function refuseCode(res, reason) {
   const [status, error] = REFUSED[reason];
-  if (status === 429) res.setHeader('Retry-After', '60');
+  if (status === 429) res.setHeader('Retry-After', reason === 'limit' ? '3600' : '60');
   return res.status(status).json({ error, reason });
 }
 
