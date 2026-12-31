@@ -40,7 +40,7 @@ export const SETTINGS = {
   RESEND_API_KEY: { use: 'Every email the app sends', needed: 'part', secret: true },
   RESEND_WEBHOOK_SECRET: { use: 'Messages from Resend about delivered and returned emails', needed: 'part', secret: true },
   RESEND_FROM_EMAIL: { use: 'The sender of most emails', needed: 'optional' },
-  RESEND_SUPPORT_EMAIL: { use: 'The sender of support emails', needed: 'optional' },
+  RESEND_SUPPORT_EMAIL: { use: 'Nothing: the address for help is in src/lib/constants.js', needed: 'optional', unread: true },
   RESEND_SECURITY_EMAIL: { use: 'The sender of security emails', needed: 'optional' },
   RESEND_TO_EMAIL: { use: 'Who receives the contact form', needed: 'optional' },
   RESEND_FREE_LIMIT: { use: 'Usage page: emails included per month', needed: 'optional' },

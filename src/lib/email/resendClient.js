@@ -42,7 +42,6 @@ export function isEmailServiceConfigured() {
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'admin@email.edbahn.app';
 export const ADMIN_EMAIL = FROM_EMAIL;
 export const DEFAULT_FROM_EMAIL = `EDBAHN <${FROM_EMAIL}>`;
-export const SUPPORT_EMAIL = process.env.RESEND_SUPPORT_EMAIL || 'support@email.edbahn.app';
 export const SECURITY_EMAIL = process.env.RESEND_SECURITY_EMAIL || 'security@email.edbahn.app';
 
 /**
