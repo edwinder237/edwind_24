@@ -32,7 +32,7 @@ const CONTACT_FIELDS = ['address', 'phone', 'email', 'website'];
 /** Longest contact value that is stored. */
 export const CONTACT_FIELD_MAX_LENGTH = 500;
 
-/** Extensions a logo file can have (see the image types the upload route accepts). */
+/** Extensions a stored logo can have. New ones are never svg (see LOGO in safeImages.js); older ones can be. */
 const LOGO_EXTENSIONS = ['jpg', 'png', 'webp', 'svg'];
 
 const NOT_FOUND = Object.freeze({ status: 404, body: { error: 'Organization not found' } });
