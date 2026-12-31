@@ -2,12 +2,11 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { replaceOwnOrganizationLogo } from '../../../lib/organization/organizationSettings';
-import { STORAGE_BUCKET, STORAGE_PUBLIC_BASE } from '../../../lib/constants.js';
+import { STORAGE_PUBLIC_BASE, storageApiAddress } from '../../../lib/constants.js';
 
 // Cloudflare R2 Configuration
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const R2_TOKEN = process.env.R2_TOKEN;
-const BUCKET_NAME = STORAGE_BUCKET;
 const PUBLIC_URL_BASE = STORAGE_PUBLIC_BASE;
 
 export default createHandler({
@@ -35,7 +34,7 @@ export default createHandler({
 
     const fileExtension = contentType.split('/')[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg');
     const objectUrl = (key) =>
-      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`;
+      `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`;
 
     // Acts on the signed-in organization only; see organizationSettings.js
     const result = await replaceOwnOrganizationLogo({

@@ -2,12 +2,11 @@ import { createId } from '@paralleldrive/cuid2';
 import { logUsage, PROVIDERS } from './usage/usageLogger';
 import { IMAGE_KEY_PATTERN } from './images/safeImages.js';
 import { logFailure } from './errors/errorLog.js';
-import { STORAGE_BUCKET, STORAGE_PUBLIC_BASE } from './constants.js';
+import { STORAGE_PUBLIC_BASE, storageApiAddress } from './constants.js';
 
 // Cloudflare R2 Configuration
 const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const R2_TOKEN = process.env.R2_TOKEN;
-const BUCKET_NAME = STORAGE_BUCKET;
 const PUBLIC_URL_BASE = STORAGE_PUBLIC_BASE;
 
 // Optimized file extension mapping
@@ -34,7 +33,7 @@ export async function putImageToR2(key, bytes, contentType) {
     throw new Error('Refusing to store an image under this name');
   }
   const uploadResponse = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`,
+    `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`,
     {
       method: 'PUT',
       headers: {
@@ -100,7 +99,7 @@ export async function uploadImageToR2(imageUrl, prefix = 'images') {
     
     // Upload to R2 using Cloudflare API
     const uploadResponse = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`,
+      `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`,
       {
         method: 'PUT',
         headers: {
@@ -194,7 +193,7 @@ export async function uploadBase64ImageToR2(base64Data, prefix = 'images', fileN
     
     // Upload to R2 using Cloudflare API
     const uploadResponse = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`,
+      `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`,
       {
         method: 'PUT',
         headers: {
@@ -285,7 +284,7 @@ export async function deleteImageFromR2(key) {
 
   try {
     const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`,
+      `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`,
       {
         method: 'DELETE',
         headers: {
@@ -318,7 +317,7 @@ export async function imageExistsInR2(key) {
 
   try {
     const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/r2/buckets/${BUCKET_NAME}/objects/${key}`,
+      `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`,
       {
         method: 'HEAD',
         headers: {

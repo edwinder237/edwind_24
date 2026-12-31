@@ -29,6 +29,26 @@ export function storageBucketAddress(accountId) {
   return `${storageEndpoint(accountId)}/${STORAGE_BUCKET}`;
 }
 
+/**
+ * Where the storage provider's API keeps the bucket. A file is at `/objects/<name>` in it.
+ * @param {string|undefined} accountId - The storage account's id, from the environment
+ */
+export function storageApiAddress(accountId) {
+  return `https://api.cloudflare.com/client/v4/accounts/${accountId}/r2/buckets/${STORAGE_BUCKET}`;
+}
+
+/** The Google AI model that writes the summaries. Google retires models: a new one is set here. */
+export const AI_MODEL = 'gemini-2.5-flash-lite';
+
+/** The working hours and time zone of a project for which nobody chose any. The database has the same ones. */
+export const NEW_PROJECT_SETTINGS = Object.freeze({
+  startOfDayTime: '09:00',
+  endOfDayTime: '17:00',
+  lunchTime: '12:00-13:00',
+  timezone: 'UTC',
+  workingDays: Object.freeze(['monday', 'tuesday', 'wednesday', 'thursday', 'friday'])
+});
+
 /** The time zone the trainer schedule uses when none is given. */
 export const DEFAULT_TIME_ZONE = 'America/Edmonton';
 

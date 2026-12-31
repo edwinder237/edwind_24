@@ -14,6 +14,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { appAddress } from '../../../lib/appAddress.js';
 import { CUSTOMER_UNKNOWN, NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from '../../../lib/stripe/stripeEnvironment.js';
 import { createBillingPortalSession, getOrCreateCustomer, getStripe } from '../../../lib/stripe/stripeService.js';
 import prisma from '../../../lib/prisma.js';
@@ -52,7 +53,7 @@ export default createHandler({
   }
 
   // Build return URL
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || `http://localhost:${process.env.PORT || 8081}`;
+  const baseUrl = appAddress();
   const returnUrl = `${baseUrl}/organization-settings`;
 
     // Create billing portal session

@@ -3,6 +3,7 @@
  * the payment page for the chosen plan, and the cookie with the organisation they work in.
  */
 import { serialize } from 'cookie';
+import { appAddress } from '../appAddress.js';
 import { encrypt } from '../crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../stripe/stripeService.js';
 import { reasonOf } from '../users/newUsers.js';
@@ -26,7 +27,7 @@ export async function firstCheckout({ organizationId, planId, until }) {
   const begin = async () => {
     const priceId = await getPriceIdForPlan(planId, 'monthly');
     if (!priceId) return null;
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || `http://localhost:${process.env.PORT || 8081}`;
+    const baseUrl = appAddress();
     const session = await createCheckoutSession({
       organizationId,
       priceId,
