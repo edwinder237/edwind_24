@@ -39,11 +39,14 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
           state.failNextWrite = null;
           throw error;
         }
+        // As Prisma does: a write without a value touches no row and answers 0, and updatedAt moves
+        // by itself only when the write doesn't set it
+        const values = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
+        if (Object.keys(values).length === 0) return { count: 0 };
         const targets = state.rows.filter(row => matches(row, where));
         for (const row of targets) {
-          Object.assign(row, data);
           tick += 1;
-          row.updatedAt = new Date(Date.UTC(2026, 0, 2) + tick * 1000);
+          Object.assign(row, { updatedAt: new Date(Date.UTC(2026, 0, 2) + tick * 1000) }, values);
         }
         return { count: targets.length };
       }
