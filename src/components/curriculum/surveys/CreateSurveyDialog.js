@@ -252,8 +252,7 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
         isRequired: formData.isRequired,
         triggerCourseId: formData.surveyType === 'per_course' ? formData.triggerCourseId : null,
         customTriggerDays: formData.surveyType === 'custom' ? parseInt(formData.customTriggerDays) : null,
-        status: formData.status,
-        createdBy: 'user' // TODO: Get from auth context
+        status: formData.status
       };
 
       if (isEditing) {

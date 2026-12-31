@@ -42,8 +42,7 @@ export default createHandler({
       profileImage,
       qualifications,
       hourlyRate,
-      availability,
-      createdBy
+      availability
     } = req.body;
 
     // Validate required fields (sub_organizationId no longer needed - auto-scoped)
@@ -78,8 +77,8 @@ export default createHandler({
       qualifications,
       hourlyRate: hourlyRate ? parseFloat(hourlyRate) : null,
       availability,
-      createdBy: createdBy || orgContext.userId,
-      updatedBy: createdBy || orgContext.userId
+      createdBy: orgContext.userId,
+      updatedBy: orgContext.userId
     }, {
       select: {
         id: true,

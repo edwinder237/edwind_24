@@ -38,8 +38,7 @@ export const updateSchedule = createAsyncThunk(
 
       const result = await dispatch(projectApi.endpoints.updateProjectSettings.initiate({
         projectId,
-        ...scheduleData,
-        updatedBy: 'user'
+        ...scheduleData
       })).unwrap();
 
       // Publish domain event for cross-component updates

@@ -61,6 +61,7 @@ import { openSnackbar } from 'store/reducers/snackbar';
 import EventDetailsSection from './EventDetailsSection';
 import EmailAccessDialog from 'components/EmailAccessDialog';
 import { emailSendOutcome } from 'utils/emailSendOutcome';
+import { knownEmail } from 'utils/placeholderEmail';
 import SendInviteDialog from 'components/SendInviteDialog';
 import { APP_COLOR_OPTIONS } from 'constants/eventColors';
 import { useTimeRangeInput } from 'hooks/useTimeRangeInput';
@@ -326,11 +327,13 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             leadInstructor = projectLeadInstructor?.instructor;
           }
 
-          if (!leadInstructor || !leadInstructor.email) {
+          if (!knownEmail(leadInstructor?.email)) {
             dispatch(
               openSnackbar({
                 open: true,
-                message: 'No instructor assigned to this event. Please assign an instructor first.',
+                message: leadInstructor
+                  ? 'This instructor has no email address yet. Add one under My Team first.'
+                  : 'No instructor assigned to this event. Please assign an instructor first.',
                 variant: 'alert',
                 alert: { color: 'warning' },
                 close: false,
@@ -1578,7 +1581,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                 }
 
                 if (leadInstructor) {
-                  const name = `${leadInstructor.firstName || ''} ${leadInstructor.lastName || ''}`.trim() || leadInstructor.email || 'Lead Instructor';
+                  const name = `${leadInstructor.firstName || ''} ${leadInstructor.lastName || ''}`.trim() || knownEmail(leadInstructor.email) || 'Lead Instructor';
                   return isProjectInstructor ? `${name} (Project Lead)` : name;
                 }
                 return 'No instructor assigned';

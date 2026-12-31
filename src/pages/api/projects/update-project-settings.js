@@ -15,8 +15,7 @@ export default createHandler({
       endOfDayTime,
       lunchTime,
       timezone,
-      workingDays,
-      updatedBy
+      workingDays
     } = req.body;
 
     if (!projectId) {
@@ -39,7 +38,7 @@ export default createHandler({
 
     // Prepare update data
     const updateData = {
-      updatedBy: updatedBy || 'user'
+      updatedBy: req.orgContext.userId
     };
 
     // Add optional fields only if provided
@@ -88,7 +87,7 @@ export default createHandler({
         lunchTime: updateData.lunchTime || '12:00-13:00',
         timezone: updateData.timezone || 'UTC',
         workingDays: updateData.workingDays || ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
-        createdBy: updateData.updatedBy || 'user'
+        createdBy: req.orgContext.userId
       }
     });
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { knownEmail } from 'utils/placeholderEmail';
 
 // material-ui
 import {
@@ -337,7 +338,7 @@ const InstructorSettings = ({ courseId }) => {
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
                           <EmailIcon sx={{ fontSize: 14 }} />
                           <Typography variant="caption">
-                            {courseInstructor.instructor.email}
+                            {knownEmail(courseInstructor.instructor.email) || 'No email'}
                           </Typography>
                         </Box>
                       }
@@ -434,7 +435,7 @@ const InstructorSettings = ({ courseId }) => {
                       {option.firstName} {option.lastName}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {option.email}
+                      {knownEmail(option.email) || 'No email'}
                     </Typography>
                   </Box>
                 </Box>
@@ -508,7 +509,7 @@ const InstructorSettings = ({ courseId }) => {
                     {selectedInstructor.instructor.firstName} {selectedInstructor.instructor.lastName}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
-                    {selectedInstructor.instructor.email}
+                    {knownEmail(selectedInstructor.instructor.email) || 'No email'}
                   </Typography>
                 </Box>
               </Box>

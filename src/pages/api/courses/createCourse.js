@@ -35,7 +35,6 @@ export default createHandler({
       published = false,
       isMandatoryToAllRole = false,
       backgroundImg,
-      createdBy = 'system',
       authorName
     } = req.body;
 
@@ -84,7 +83,7 @@ export default createHandler({
         published,
         isMandatoryToAllRole,
         backgroundImg: backgroundImg || null,
-        createdBy,
+        createdBy: orgContext.userId,
         authorName: courseAuthorName,
         sub_organizationId,
         version: '1.0.0'

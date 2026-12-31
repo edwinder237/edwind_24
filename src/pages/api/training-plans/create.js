@@ -14,7 +14,7 @@ import {
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    const { title, description, totalDays, createdBy } = req.body || {};
+    const { title, description, totalDays } = req.body || {};
     const subOrganizationIds = subOrgIdsOf(req.orgContext);
 
     // Curriculum, project and everything the days point to must be the organisation's own
@@ -45,7 +45,7 @@ export default createHandler({
         description,
         totalDays: totalDays || 5,
         status: 'draft',
-        createdBy,
+        createdBy: req.orgContext.userId,
         days: { create: planDaysCreate(days) }
       },
       include: TRAINING_PLAN_RESULT_INCLUDE

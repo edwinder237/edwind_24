@@ -16,6 +16,7 @@ import {
 
 // project imports
 import axios from 'utils/axios';
+import { knownEmail, placeholderEmail } from 'utils/placeholderEmail';
 
 // ==============================|| AUTOCOMPLETE - INSTRUCTORS ||============================== //
 
@@ -75,9 +76,7 @@ export default function InstructorPicker({
       const response = await axios.post('/api/instructors/createInstructor', {
         firstName,
         lastName,
-        email: `${firstName.toLowerCase()}.${lastName.toLowerCase()}@example.com`, // Placeholder email
-        sub_organizationId: 1, // TODO: Get from current user's sub-organization
-        createdBy: 'system' // TODO: Get from current user
+        email: placeholderEmail()
       });
 
       if (response.data.success) {
@@ -256,7 +255,7 @@ export default function InstructorPicker({
           <ListItem {...props}>
             <ListItemText
               primary={`${option.firstName} ${option.lastName || ''}`.trim()}
-              secondary={option.email}
+              secondary={knownEmail(option.email) || 'No email'}
               primaryTypographyProps={{ variant: 'body1' }}
               secondaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
             />

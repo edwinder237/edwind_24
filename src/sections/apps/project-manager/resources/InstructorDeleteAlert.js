@@ -55,8 +55,7 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
       setDeactivating(true);
       const response = await axios.put('/api/instructors/updateInstructor', {
         id: instructor.id,
-        status: 'inactive',
-        updatedBy: 'current-user' // TODO: Get from auth context
+        status: 'inactive'
       });
 
       if (response.data.success) {

@@ -16,6 +16,7 @@ import {
 import { EditTwoTone, DeleteTwoTone, MailOutlined, CloseOutlined } from '@ant-design/icons';
 import React, { useState, useMemo, useEffect } from 'react';
 import axios from 'utils/axios';
+import { isPlaceholderEmail, knownEmail } from 'utils/placeholderEmail';
 
 // project import
 import Layout from 'layout';
@@ -56,9 +57,7 @@ const MyTeam = () => {
   const fetchInstructors = async () => {
     try {
       setLoading(true);
-      const response = await axios.get('/api/instructors/fetchInstructors', {
-        params: { sub_organizationId: 1 } // TODO: Get from user context
-      });
+      const response = await axios.get('/api/instructors/fetchInstructors');
       setInstructors(response.data);
       setError(null);
     } catch (err) {
@@ -95,7 +94,7 @@ const MyTeam = () => {
     setFormData({
       firstName: instructor.firstName,
       lastName: instructor.lastName,
-      email: instructor.email,
+      email: knownEmail(instructor.email),
       phone: instructor.phone || '',
       expertise: Array.isArray(instructor.expertise) ? instructor.expertise.join(', ') : '',
       instructorType: instructor.instructorType,
@@ -127,9 +126,7 @@ const MyTeam = () => {
 
         const response = await axios.post('/api/instructors/createInstructor', {
           ...formData,
-          expertise: expertiseArray,
-          sub_organizationId: 1, // TODO: Get from user context
-          createdBy: 'current-user' // TODO: Get from auth context
+          expertise: expertiseArray
         });
 
         if (response.data.success) {
@@ -148,8 +145,11 @@ const MyTeam = () => {
     }
   };
 
+  // Added by name only: the other details can be changed without giving an address
+  const withoutEmail = isPlaceholderEmail(currentInstructor?.email);
+
   const handleUpdate = async () => {
-    if (currentInstructor && formData.firstName && formData.lastName && formData.email) {
+    if (currentInstructor && formData.firstName && formData.lastName && (formData.email || withoutEmail)) {
       try {
         setSubmitting(true);
 
@@ -162,8 +162,8 @@ const MyTeam = () => {
         const response = await axios.put('/api/instructors/updateInstructor', {
           id: currentInstructor.id,
           ...formData,
-          expertise: expertiseArray,
-          updatedBy: 'current-user' // TODO: Get from auth context
+          email: formData.email || undefined, // left as it is
+          expertise: expertiseArray
         });
 
         if (response.data.success) {
@@ -239,7 +239,7 @@ const MyTeam = () => {
       Cell: ({ value }) => (
         <Stack direction="row" alignItems="center" spacing={0.5}>
           <MailOutlined style={{ fontSize: '14px', color: '#666' }} />
-          <Typography variant="body2">{value}</Typography>
+          <Typography variant="body2">{knownEmail(value) || 'No email'}</Typography>
         </Stack>
       ),
     },
@@ -570,7 +570,7 @@ const MyTeam = () => {
               fullWidth
               value={formData.email}
               onChange={handleChange}
-              required
+              required={!withoutEmail}
             />
             <TextField
               name="phone"

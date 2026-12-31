@@ -13,7 +13,7 @@ import {
 export default createHandler({
   scope: 'org',
   PUT: async (req, res) => {
-    const { title, description, totalDays, status, updatedBy } = req.body || {};
+    const { title, description, totalDays, status } = req.body || {};
     const subOrganizationIds = subOrgIdsOf(req.orgContext);
 
     // Check first: the plan and everything the days point to must be the organisation's own
@@ -35,7 +35,7 @@ export default createHandler({
           description,
           totalDays: totalDays || 5,
           status: status || 'draft',
-          updatedBy,
+          updatedBy: req.orgContext.userId,
           updatedAt: new Date(),
           days: { create: planDaysCreate(days) }
         },

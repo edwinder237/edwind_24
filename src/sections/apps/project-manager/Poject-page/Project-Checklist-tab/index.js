@@ -127,7 +127,6 @@ const ProjectChecklist = ({
         itemTitle: item.title,
         notes: noteValue.trim() || null,
         completed: item.completed,
-        completedBy: 'current-user', // TODO: Get from auth context
         itemType: item.itemType || 'course' // Pass item type for correct API routing
       })).unwrap();
 
@@ -159,7 +158,6 @@ const ProjectChecklist = ({
         projectId,
         checklistItemId: item.id,
         itemTitle: item.title,
-        completedBy: 'current-user', // TODO: Get from auth context
         itemType: item.itemType || 'course' // Pass item type for correct API routing
       })).unwrap();
     } catch (error) {

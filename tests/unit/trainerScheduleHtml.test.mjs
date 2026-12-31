@@ -157,6 +157,17 @@ test('the options change the page, and an unknown language falls back to English
   assert.ok(schedule({ showTimezone: true, timezone: 'America/Toronto' }).includes('(America/Toronto'));
 });
 
+test('without a logo of the organization the page has no logo', () => {
+  const pictures = html => [...html.matchAll(/<img[^>]*src="([^"]*)"/g)].map(([, address]) => address);
+  const withoutRow = pictures(schedule({ showLogo: false }));
+  for (const logo of [null, undefined, '', 'javascript:alert(1)']) {
+    const html = schedule({ organizationLogoUrl: logo });
+    assert.deepEqual(pictures(html), withoutRow);
+    assert.ok(!html.includes('{{') && html.includes('Kick-off') && html.includes('<strong>Onboarding</strong>'));
+  }
+  assert.equal(pictures(schedule()).length, withoutRow.length + 1);
+});
+
 test('with no groups and no events the page is still complete', () => {
   const html = buildTrainerScheduleHtml({ projectTitle: 'Empty', projectGroups: [], events: [], timezone: 'UTC' });
   assert.ok(html.includes('<strong>Empty</strong>'));

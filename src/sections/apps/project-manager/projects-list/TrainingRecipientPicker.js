@@ -34,11 +34,7 @@ export default function TrainingRecipientPicker({
     const fetchTrainingRecipients = async () => {
       setLoading(true);
       try {
-        const response = await axios.get('/api/training-recipients/fetchTrainingRecipients', {
-          params: {
-            sub_organizationId: 1 // TODO: Get from current user's sub-organization
-          }
-        });
+        const response = await axios.get('/api/training-recipients/fetchTrainingRecipients');
         setTrainingRecipients(response.data);
       } catch (error) {
         console.error('Error fetching training recipients:', error);

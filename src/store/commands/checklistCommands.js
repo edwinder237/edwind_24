@@ -19,7 +19,7 @@ import { openSnackbar } from '../reducers/snackbar';
  */
 export const completeChecklistItem = createAsyncThunk(
   'checklist/completeChecklistItem',
-  async ({ projectId, checklistItemId, itemTitle, completedBy, notes, itemType }, { dispatch, rejectWithValue }) => {
+  async ({ projectId, checklistItemId, itemTitle, notes, itemType }, { dispatch, rejectWithValue }) => {
     try {
       const command = {
         type: 'COMPLETE_CHECKLIST_ITEM',
@@ -27,7 +27,6 @@ export const completeChecklistItem = createAsyncThunk(
         checklistItemId,
         itemTitle,
         itemType,
-        completedBy,
         timestamp: new Date().toISOString()
       };
 
@@ -36,7 +35,6 @@ export const completeChecklistItem = createAsyncThunk(
         checklistItemId,
         completed: true,
         notes,
-        completedBy,
         itemType
       })).unwrap();
 
@@ -74,7 +72,7 @@ export const completeChecklistItem = createAsyncThunk(
  */
 export const uncompleteChecklistItem = createAsyncThunk(
   'checklist/uncompleteChecklistItem',
-  async ({ projectId, checklistItemId, itemTitle, completedBy, itemType }, { dispatch, rejectWithValue }) => {
+  async ({ projectId, checklistItemId, itemTitle, itemType }, { dispatch, rejectWithValue }) => {
     try {
       const command = {
         type: 'UNCOMPLETE_CHECKLIST_ITEM',
@@ -89,7 +87,6 @@ export const uncompleteChecklistItem = createAsyncThunk(
         projectId,
         checklistItemId,
         completed: false,
-        completedBy,
         itemType
       })).unwrap();
 
@@ -127,7 +124,7 @@ export const uncompleteChecklistItem = createAsyncThunk(
  */
 export const updateChecklistNote = createAsyncThunk(
   'checklist/updateChecklistNote',
-  async ({ projectId, checklistItemId, itemTitle, notes, completed, completedBy, itemType }, { dispatch, rejectWithValue }) => {
+  async ({ projectId, checklistItemId, itemTitle, notes, completed, itemType }, { dispatch, rejectWithValue }) => {
     try {
       const command = {
         type: 'UPDATE_CHECKLIST_NOTE',
@@ -142,7 +139,6 @@ export const updateChecklistNote = createAsyncThunk(
         checklistItemId,
         completed: completed || false,
         notes: notes || null,
-        completedBy,
         itemType
       })).unwrap();
 

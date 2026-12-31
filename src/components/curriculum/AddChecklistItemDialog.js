@@ -66,14 +66,12 @@ const AddChecklistItemDialog = ({ open, onClose, curriculumId, editingItem }) =>
         await updateItem({
           id: editingItem.id,
           curriculumId,
-          ...formData,
-          updatedBy: 'current-user' // TODO: Get from auth context
+          ...formData
         }).unwrap();
       } else {
         await createItem({
           curriculumId,
-          ...formData,
-          createdBy: 'current-user' // TODO: Get from auth context
+          ...formData
         }).unwrap();
       }
       onClose();

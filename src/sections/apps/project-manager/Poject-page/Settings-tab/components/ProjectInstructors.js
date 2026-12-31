@@ -34,6 +34,7 @@ import {
 import MainCard from 'components/MainCard';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { knownEmail } from 'utils/placeholderEmail';
 import { 
   selectProjectInstructors, 
   selectAvailableInstructors, 
@@ -291,7 +292,7 @@ const ProjectInstructors = ({ projectId }) => {
                       {instructor.firstName} {instructor.lastName}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      {instructor.email || 'No email provided'}
+                      {knownEmail(instructor.email) || 'No email provided'}
                     </Typography>
                   </Stack>
                 </Box>
