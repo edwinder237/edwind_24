@@ -468,7 +468,12 @@ test('a membership in an organization that is being deleted counts as ended', as
   await isOutForGood('halfway');
   assert.equal(rowOf('sam').status, 'inactive', 'it says that they belonged somewhere');
 
-  // The deletion was given up, and the sign-in service still has the membership
+  // Later too, while the deletion isn't finished and the sign-in service still has the membership
+  rowOf('sam').updatedAt = LONG_AGO;
+  await isOutForGood('much later');
+  assert.equal(rowOf('sam').status, 'inactive', 'it stays ended');
+
+  // The deletion was given up
   Object.assign(organization, { status: 'active', info: {} });
   assert.notEqual(await opensAdmin(), 200, 'not by itself');
   rowOf('sam').updatedAt = new Date(Date.now() - 61000);

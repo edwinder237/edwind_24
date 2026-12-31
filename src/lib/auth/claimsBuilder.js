@@ -271,10 +271,12 @@ export async function syncMembershipsToDatabase(workosUserId, workOSMemberships)
         }
       });
 
+      // One that ended doesn't come back while its organization is being deleted
+      const staysEnded = existingMembership && !isActiveMembership(existingMembership) && isDeleted(organization);
       const current = {
         workos_membership_id: membership.id,
         workos_role: membershipRoleSlug(membership),
-        status: isActiveMembership(membership) ? 'active' : 'inactive'
+        status: isActiveMembership(membership) && !staysEnded ? 'active' : 'inactive'
       };
 
       if (!existingMembership) {
