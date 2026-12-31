@@ -69,6 +69,19 @@ export function readSubOrganizationIds(orgContext) {
 }
 
 /**
+ * The sub-organization a new record goes into when the request names none: the one the person selected,
+ * as long as it is one of the organization they work in now, and otherwise the first one.
+ *
+ * @param {Object} orgContext - req.orgContext
+ * @returns {number|null} - null when the organization has none
+ */
+export function subOrganizationForNew(orgContext) {
+  const ids = readSubOrganizationIds(orgContext) ?? [];
+  const selected = orgContext?.selectedSubOrganizationId;
+  return ids.includes(selected) ? selected : ids[0] ?? null;
+}
+
+/**
  * Adds the sub-organization filter to a where clause.
  * It is written last, so a filter on the same field in the caller's clause cannot widen it.
  *

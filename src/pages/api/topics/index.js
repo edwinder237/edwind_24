@@ -4,6 +4,7 @@ import {
   scopedCreate
 } from '../../../lib/prisma/scopedQueries.js';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -60,10 +61,9 @@ export default createHandler({
       throw new ValidationError('Topic title is required');
     }
 
-    // Use provided sub_organizationId or default to first accessible sub-org
     const targetSubOrgId = sub_organizationId
       ? parseInt(sub_organizationId)
-      : orgContext.subOrganizationIds[0];
+      : subOrganizationForNew(orgContext);
 
     // Validate the sub_organizationId belongs to user's organization
     if (!orgContext.subOrganizationIds.includes(targetSubOrgId)) {

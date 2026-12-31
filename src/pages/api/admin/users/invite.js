@@ -1,7 +1,7 @@
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/auth/assignableRoles';
-import { toRecordId } from '../../../../lib/prisma/tenancy.js';
+import { subOrganizationForNew, toRecordId } from '../../../../lib/prisma/tenancy.js';
 import { findByAddress, toAddress } from '../../../../lib/users/addresses.js';
 import { InvitationNotSent, invitationService, invitePerson, isTaken, reasonOf } from '../../../../lib/users/newUsers.js';
 import { OFF_BY_PLATFORM, isOffByPlatform } from '../../../../lib/users/signInRecord.js';
@@ -58,8 +58,8 @@ export default createHandler({
         return res.status(400).json({ error: 'Sub-organization not found' });
       }
       finalSubOrgId = sub_organizationId;
-    } else if (subOrganizationIds.length > 0) {
-      finalSubOrgId = subOrganizationIds[0];
+    } else {
+      finalSubOrgId = subOrganizationForNew(req.orgContext);
     }
 
     if (!finalSubOrgId) {

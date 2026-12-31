@@ -154,7 +154,7 @@ export default createHandler({
     if (usage) await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
     // Log individual emails (awaited; a failed log does not fail the send)
-    const subOrgId = req.orgContext?.subOrganizationIds?.[0];
+    const subOrgId = event.project.sub_organizationId;
     if (subOrgId) {
       await logEmailsNow(emailResults.filter(r => r.participantEmail).map(r => ({
         sub_organizationId: subOrgId,

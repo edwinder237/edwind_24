@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
@@ -41,8 +42,7 @@ export default createHandler({
     // Get author name from request, user claims, or default
     const courseAuthorName = authorName || req.userClaims?.name || null;
 
-    // Get sub_organizationId from org context (session-based)
-    const sub_organizationId = orgContext?.subOrganizationIds?.[0];
+    const sub_organizationId = subOrganizationForNew(orgContext);
 
     if (!sub_organizationId) {
       throw new ValidationError('Unable to determine sub-organization. Please refresh and try again.');

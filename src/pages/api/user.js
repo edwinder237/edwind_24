@@ -115,7 +115,8 @@ export default createHandler({
 
           const subOrgs = await prisma.sub_organizations.findMany({
             where: { organizationId: currentOrgId },
-            select: { id: true, title: true }
+            select: { id: true, title: true },
+            orderBy: { id: 'asc' }
           });
 
           if (subOrgs.length > 0) {

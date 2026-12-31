@@ -31,6 +31,7 @@ import {
   tenancyFieldOf,
   readSubOrganizationIds,
   scopeWhere,
+  subOrganizationForNew,
   ownsRecord,
   fieldWritingElsewhere
 } from './tenancy.js';
@@ -234,11 +235,10 @@ export async function scopedCreate(orgContext, model, data) {
   if (data[field]) {
     validateSubOrganization(orgContext, data[field]);
   } else {
-    // Default to first sub-org if not specified
     if (ids.length === 0) {
       throw new ValidationError('No sub-organizations available');
     }
-    data[field] = ids[0];
+    data[field] = subOrganizationForNew(orgContext);
   }
 
   return await prisma[model].create({

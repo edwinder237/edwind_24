@@ -16,12 +16,13 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { orgContext } = req;
-    const subOrgId = orgContext.subOrganizationIds[0];
+    const subOrgId = subOrganizationForNew(orgContext);
 
     if (!subOrgId) {
       return res.status(400).json({

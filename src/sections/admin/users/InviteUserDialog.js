@@ -24,7 +24,7 @@ import axios from 'utils/axios';
 
 // ==============================|| INVITE USER PANEL ||============================== //
 
-const InviteUserDialog = ({ onClose, subOrganizations, systemRoles }) => {
+const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId, systemRoles }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -35,7 +35,7 @@ const InviteUserDialog = ({ onClose, subOrganizations, systemRoles }) => {
     firstName: '',
     lastName: '',
     role: 'member',
-    sub_organizationId: subOrganizations?.[0]?.id || '',
+    sub_organizationId: (subOrganizations?.find(({ id }) => id === selectedSubOrganizationId) ?? subOrganizations?.[0])?.id || '',
     appRoleId: ''
   });
 
@@ -248,6 +248,7 @@ const InviteUserDialog = ({ onClose, subOrganizations, systemRoles }) => {
 InviteUserDialog.propTypes = {
   onClose: PropTypes.func.isRequired,
   subOrganizations: PropTypes.array,
+  selectedSubOrganizationId: PropTypes.number,
   systemRoles: PropTypes.array
 };
 

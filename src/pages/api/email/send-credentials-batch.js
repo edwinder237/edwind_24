@@ -9,6 +9,7 @@ import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { loadBatchEmailContext, selectedToolAccesses } from '../../../lib/projects/emailRecipients';
 
 const RATE_LIMIT_DELAY = 600;
@@ -167,7 +168,7 @@ export default createHandler({
     }
 
     // Log individual emails (awaited; a failed log does not fail the send)
-    const subOrgId = project?.sub_organizationId || req.orgContext?.subOrganizationIds?.[0];
+    const subOrgId = project?.sub_organizationId || subOrganizationForNew(req.orgContext);
     if (subOrgId) {
       await logEmailsNow(emailResults.map((r, index) => ({ ...r, personId: personIds[index] })).filter(r => r.participantEmail).map(r => ({
         sub_organizationId: subOrgId,

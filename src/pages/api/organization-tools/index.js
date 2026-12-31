@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -24,8 +25,7 @@ export default createHandler({
       return res.status(400).json({ error: 'Tool name is required' });
     }
 
-    // Use provided sub_organizationId or fall back to first available
-    const targetSubOrgId = sub_organizationId || orgContext.subOrganizationIds[0];
+    const targetSubOrgId = sub_organizationId || subOrganizationForNew(orgContext);
 
     if (!orgContext.subOrganizationIds.includes(targetSubOrgId)) {
       return res.status(403).json({ error: 'Invalid sub-organization' });

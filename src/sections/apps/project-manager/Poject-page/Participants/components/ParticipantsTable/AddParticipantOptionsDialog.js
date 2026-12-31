@@ -78,7 +78,7 @@ const AddParticipantOptionsDialog = ({
   // Auto-create default "Learner" role if none exist when dialog opens
   useEffect(() => {
     if (!open || !projectId || availableRoles.length > 0) return;
-    axios.post('/api/participant-roles/ensure-default')
+    axios.post('/api/participant-roles/ensure-default', { projectId })
       .then((res) => {
         if (res.data?.created) refetchRoles();
       })

@@ -240,7 +240,8 @@ export async function getOrganizationContext(organizationId) {
       select: {
         id: true,
         title: true
-      }
+      },
+      orderBy: { id: 'asc' } // the first one stays the first
     });
 
     const subOrganizationIds = subOrganizations.map(so => so.id);

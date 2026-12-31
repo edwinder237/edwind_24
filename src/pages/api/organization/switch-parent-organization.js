@@ -74,7 +74,8 @@ export default createHandler({
         select: {
           id: true,
           title: true
-        }
+        },
+        orderBy: { id: 'asc' }
       });
     }
 

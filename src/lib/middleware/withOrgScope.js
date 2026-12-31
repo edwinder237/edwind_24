@@ -11,6 +11,7 @@
  *   workosOrgId: 'org_xyz',           // WorkOS org ID
  *   title: 'ACME Corp',               // Organization name
  *   subOrganizationIds: [1, 2, 3],    // Accessible sub-org IDs
+ *   selectedSubOrganizationId: 2,     // The person's own, which can be of another organization: see subOrganizationForNew
  *   role: 'Admin',                    // Original WorkOS role
  *   normalizedRole: 'admin',          // Normalized role (admin|user)
  *   isAdmin: true,                    // Convenience boolean
@@ -103,7 +104,7 @@ export function withOrgScope(handler, options = {}) {
       // Nobody gets a session without a record, also not a newcomer. So who has none was deleted since
       const dbUser = await prisma.user.findUnique({
         where: { workos_user_id: workosUserId },
-        select: { isActive: true }
+        select: { isActive: true, sub_organizationId: true }
       });
 
       if (allowPublic && !dbUser) {
@@ -233,6 +234,7 @@ export function withOrgScope(handler, options = {}) {
         workosOrgId: orgContext.workosOrgId,
         title: orgContext.title,
         subOrganizationIds: orgContext.subOrganizationIds || [],
+        selectedSubOrganizationId: dbUser.sub_organizationId,
 
         // User role (WorkOS)
         role: userOrg.role, // Original WorkOS role
