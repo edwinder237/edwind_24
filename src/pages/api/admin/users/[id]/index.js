@@ -11,6 +11,7 @@ import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 const PERSON = { id: true, email: true, sub_organizationId: true, workos_user_id: true, isActive: true, info: true, organization_memberships: MEMBERSHIPS };
 const UNREACHABLE = { error: 'The sign-in service could not be reached. Nothing was changed, please try again.' };
+const UNFINISHED = { error: 'The sign-in service could not be reached, and this person was changed meanwhile. Please look at the list again.' };
 const ENDED = { error: 'This membership has ended at the sign-in service, so it can\'t be switched on again here. Please contact support.' };
 
 const YOURSELF = { error: 'You can\'t switch yourself off. Ask another admin of your organization.' };
@@ -25,38 +26,49 @@ class Refused extends Error {
   }
 }
 
-/** Switches a membership at the sign-in service. Somebody who never signed in has none there */
-async function switchAtService(req, person, isOn) {
+/** Switches a membership on at the sign-in service, which comes before our records. Somebody who never signed in has none there */
+async function switchOnAtService(req, person) {
   if (!person.workos_user_id) return;
-  const service = invitationService(); // the one with a time limit
   const { organizationId, workosOrgId } = req.orgContext;
+  let isOn;
   try {
-    if (!isOn) await switchMembershipOff(service, person.workos_user_id, workosOrgId);
-    else if (!await switchMembershipOn(service, person.workos_user_id, workosOrgId) && isMembershipOff(person, organizationId)) throw new Refused(409, ENDED);
+    isOn = await switchMembershipOn(invitationService(), person.workos_user_id, workosOrgId);
   } catch (error) {
-    if (error instanceof Refused) throw error;
-    logFailure('A membership could not be switched at the sign-in service:', error, req);
+    logFailure('A membership could not be switched on at the sign-in service:', error, req);
     throw new Refused(502, UNREACHABLE);
   }
+  if (!isOn && isMembershipOff(person, organizationId)) throw new Refused(409, ENDED);
 }
 
 /**
  * Switches somebody off here: their membership, and their account too when they belong nowhere else.
  * Another organization that switches the account on again later doesn't bring them back here.
+ *
+ * Our records come first, and count at once. When this stops halfway, the membership is off here and on at
+ * the sign-in service: a look-up more than a minute later writes that, so that the list shows it too.
  */
 async function switchOffHere(req, existingUser, { data = {}, include } = {}) {
   const { organizationId, workosOrgId, userId } = req.orgContext;
-  if (existingUser.workos_user_id && existingUser.workos_user_id === userId) throw new Refused(400, YOURSELF);
-  const user = await changePerson(prisma, existingUser.id, organizationId, {
+  const accountId = existingUser.workos_user_id;
+  if (accountId && accountId === userId) throw new Refused(400, YOURSELF);
+  const { user, putBack } = await changePerson(prisma, existingUser.id, organizationId, {
     isOn: false,
     change: async (person, tx) => {
       if (await isLastAdmin(tx, person, organizationId)) throw new Refused(409, LAST_ADMIN);
       return person.workos_user_id && belongsElsewhere(person, organizationId) ? data : { ...data, ...switchedOff(person) };
     },
-    atService: () => switchAtService(req, existingUser, false),
     include
   });
-  if (existingUser.workos_user_id) await invalidateClaimsCache(existingUser.workos_user_id);
+  if (accountId) {
+    try {
+      await switchMembershipOff(invitationService(), accountId, workosOrgId);
+    } catch (error) {
+      logFailure('A membership could not be switched off at the sign-in service:', error, req);
+      throw new Refused(502, await putBack() ? UNREACHABLE : UNFINISHED);
+    } finally {
+      await invalidateClaimsCache(accountId);
+    }
+  }
   await revokeInvitationOf(invitationService(), existingUser, workosOrgId);
   return user;
 }
@@ -196,17 +208,21 @@ export default createHandler({
     const include = { sub_organization: { select: { id: true, title: true } } };
     const wasOff = isMembershipOff(existingUser, organizationId);
     const isSwitchedOn = isActive === true && (wasOff || !existingUser.isActive);
-    const updatedUser = isSwitchedOff
-      ? await switchOffHere(req, existingUser, { data: updateData, include })
-      : await changePerson(prisma, id, organizationId, {
+    let updatedUser;
+    if (isSwitchedOff) {
+      updatedUser = await switchOffHere(req, existingUser, { data: updateData, include });
+    } else {
+      if (isSwitchedOn) await switchOnAtService(req, existingUser);
+      const changed = await changePerson(prisma, id, organizationId, {
         isOn: isSwitchedOn ? true : undefined,
         change: (person) => {
           if (isActive !== true) return updateData;
           return isOffByPlatform(person) ? null : { ...updateData, ...switchedOn(person) };
         },
-        atService: () => switchAtService(req, existingUser, true),
         include
       });
+      updatedUser = changed?.user;
+    }
     // Switched off in the owner console at the same moment
     if (!updatedUser) return res.status(403).json({ error: OFF_BY_PLATFORM });
     if (isSwitchedOn && existingUser.workos_user_id) await invalidateClaimsCache(existingUser.workos_user_id);

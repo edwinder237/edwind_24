@@ -158,33 +158,39 @@ const hasNoPlace = (person, place, organizationId) => {
   return !place || (place === person.sub_organizationId && placedAt !== organizationId && isMembershipOff(person, placedAt));
 };
 
-/** The sign-in service is asked while the person is held, and each of its answers can take a while */
-const WAITS_FOR_SERVICE = { maxWait: 5000, timeout: 13000 };
+/** Who switches somebody off holds the organization: these take turns, and the later one sees who is left */
+const holdOrganization = (tx, id) => tx.organizations.updateMany({ where: { id }, data: { id } });
+
+const fieldsOf = (record, fields) => Object.fromEntries(Object.keys(fields).map((name) => [name, record[name]]));
+const SINCE = 'updatedAt'; // moves with every write
 
 /**
  * Changes one of the organization's people, and switches their membership there on or off, both or
  * neither. Their role stays. Who is switched off works in another organization of theirs from now on,
  * and who is switched on and can work nowhere works in this one.
  *
+ * Nothing outside is asked in here, because others wait for these rows meanwhile. Switching off comes
+ * before the sign-in service: from then on nobody gets in by the membership, whatever the service lists.
+ * When the service fails, `putBack` undoes it.
+ *
  * @param {Object} options
  * @param {boolean} [options.isOn] - Without it the membership stays as it is
  * @param {(person: Object, tx: Object) => Promise<Object|null>|Object|null} [options.change] - Gets the person as they
  *   are now, and says what else changes, or null for nothing at all. What it throws undoes everything
- * @param {() => Promise<void>} [options.atService] - Switches it at the sign-in service, once it is certain that it may be
- * @returns {Promise<Object|null>} The person, or null when nothing was changed
+ * @returns {Promise<{user: Object, putBack: () => Promise<boolean>}|null>} Null when nothing was changed. `putBack` does
+ *   nothing, and says false, when the person, their membership or their organization was changed since
  */
-export function changePerson(db, userId, organizationId, { isOn, change = () => ({}), atService, include }) {
+export function changePerson(db, userId, organizationId, { isOn, change = () => ({}), include }) {
+  const there = { userId, organizationId };
   return db.$transaction(async (tx) => {
-    // Who switches somebody off holds the organization: these take turns, and the later one sees who is left
-    if (isOn === false) await tx.organizations.updateMany({ where: { id: organizationId }, data: { id: organizationId } });
+    if (isOn === false) await holdOrganization(tx, organizationId);
+    const isMember = { where: there, select: { id: true, status: true, [SINCE]: true } };
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
-    const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true, workos_user_id: true, ...PLACED } });
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true, workos_user_id: true, name: true, firstName: true, lastName: true, ...PLACED } });
+    const membership = await tx.organization_memberships.findFirst(isMember);
     const data = await change(person, tx);
     if (!data) return null;
-    if (isOn !== undefined) {
-      await atService?.();
-      await tx.organization_memberships.updateMany({ where: { userId, organizationId }, data: { status: isOn ? 'active' : 'inactive' } });
-    }
+    if (isOn !== undefined) await tx.organization_memberships.updateMany({ where: there, data: { status: isOn ? 'active' : 'inactive' } });
     let moved = {};
     // Also when it is only the account that comes on: it can have gone off a moment ago
     if (isOn || (data.isActive && !person.isActive)) {
@@ -193,6 +199,24 @@ export function changePerson(db, userId, organizationId, { isOn, change = () => 
     } else if (isOn === false && person.sub_organization?.organizationId === organizationId && otherOrganizations(person, organizationId).some((one) => !isOff(one))) {
       moved = at(await newPlace(tx, person, organizationId), data.info ?? person.info);
     }
-    return tx.user.update({ where: { id: userId }, data: { ...data, ...moved }, include });
-  }, WAITS_FOR_SERVICE);
+    const written = { ...data, ...moved };
+    const user = await tx.user.update({ where: { id: userId }, data: written, include });
+    const after = await tx.organization_memberships.findFirst(isMember);
+
+    const putBack = () => db.$transaction(async (later) => {
+      await holdOrganization(later, organizationId);
+      const organization = await later.organizations.findUnique({ where: { id: organizationId }, select: { status: true, deletedAt: true } });
+      if (!organization || isOff(organization)) return false;
+      const { count } = await later.user.updateMany({ where: { id: userId, [SINCE]: user[SINCE] }, data: fieldsOf(person, written) });
+      if (!count) return false;
+      if (!membership) return true;
+      const back = await later.organization_memberships.updateMany({ where: { id: membership.id, [SINCE]: after[SINCE] }, data: { status: membership.status } });
+      if (!back.count) throw new ChangedSince();
+      return true;
+    }).catch((error) => { if (error instanceof ChangedSince) return false; throw error; });
+    return { user, putBack };
+  });
 }
+
+/** Undoes the half of a put-back that was written already */
+class ChangedSince extends Error {}

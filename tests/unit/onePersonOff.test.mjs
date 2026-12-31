@@ -21,6 +21,7 @@ let service; // the memberships that the sign-in service knows
 let isDown;
 let changes;
 let accountsRead = [];
+let whileAsked = () => {}; // what happens while the sign-in service is changing a membership
 globalThis.fetch = async (request, { method = 'GET' } = {}) => {
   const { pathname, searchParams } = new URL(String(request?.url ?? request));
   if (pathname.endsWith('/invitations')) return Response.json({ object: 'list', data: [], list_metadata: {} });
@@ -29,6 +30,7 @@ globalThis.fetch = async (request, { method = 'GET' } = {}) => {
     return Response.json({ object: 'user', id: accountsRead.at(-1), email: 'x@two.test', email_verified: true });
   }
   const [, id, change] = pathname.match(/\/organization_memberships\/([^/]+)(?:\/(\w+))?$/) ?? [];
+  if (id) await whileAsked();
   if (id && isDown === 'changes') return Response.json({ message: 'down' }, { status: 400 });
   if (id) {
     changes.push(change ?? method);
@@ -87,7 +89,7 @@ async function people(others = { sam: { [HERE]: 'member', [THERE]: 'member' } },
     object: 'organization_membership', id: one.workos_membership_id, user_id: WORKOS[one.userId], status: 'active', role: { slug: one.workos_role },
     organization_id: tables.organizations.find(({ id }) => id === one.organizationId).workos_org_id
   }));
-  [isDown, changes] = [null, []];
+  [isDown, changes, whileAsked] = [null, [], () => {}];
   await nothingKept();
 }
 const nothingKept = () => { for (const id of [HERE, THERE]) invalidateSubscriptionCache(id); return Promise.all(Object.values(WORKOS).map((id) => invalidateClaimsCache(id))); };
@@ -359,14 +361,104 @@ test('when the sign-in service fails nothing changes, and it says so', async () 
   for (const isActive of [false, true]) {
     await people();
     if (isActive) await change('sam', { isActive: false });
-    const before = structuredClone([row('sam'), statusOf('sam'), atService('sam')]);
+    const now = () => { const { updatedAt, ...sam } = row('sam'); return structuredClone([sam, statusOf('sam'), atService('sam')]); };
+    const before = now();
     isDown = 'changes';
     const { status, body } = await change('sam', { isActive });
     assert.deepEqual([status, body.error], [502, 'The sign-in service could not be reached. Nothing was changed, please try again.']);
-    assert.deepEqual([row('sam'), statusOf('sam'), atService('sam')], before);
+    assert.deepEqual(now(), before);
     isDown = null;
     assert.equal((await change('sam', { isActive })).status, 200);
     assert.equal(statusOf('sam'), isActive ? 'active' : 'inactive');
+  }
+});
+
+test('who is switched off is out before the sign-in service answers, and nothing is held while it is asked', async () => {
+  for (const other of [{ [THERE]: 'member' }, {}]) {
+    await people({ sam: { [HERE]: 'member', ...other } });
+    await worksIn('sam', HERE);
+    const { $transaction } = store.db;
+    let open = 0;
+    store.db.$transaction = async (...args) => { open += 1; try { return await $transaction(...args); } finally { open -= 1; } };
+    let seen;
+    whileAsked = async () => { seen = [open, statusOf('sam'), await worksIn('sam', HERE), statusOf('sam')]; };
+    for (const isActive of [false, true]) {
+      assert.equal((await change('sam', { isActive })).status, 200);
+      assert.deepEqual(seen, [0, 'inactive', false, 'inactive'], `${isActive}: a look-up meanwhile doesn't write what the service still lists`);
+    }
+    assert.equal(await worksIn('sam', HERE), true);
+  }
+});
+
+test('the service fails and something was changed meanwhile: that stays, and it says so', async () => {
+  const UNFINISHED = 'The sign-in service could not be reached, and this person was changed meanwhile. Please look at the list again.';
+  const MEANWHILE = {
+    'the owner console switches the account off': async () => { await inConsole('sam', false); },
+    'the membership is written': async () => { await store.db.organization_memberships.updateMany({ where: { userId: 'sam', organizationId: HERE }, data: { workos_role: 'admin' } }); },
+    'the membership ends': async () => { await store.db.organization_memberships.deleteMany({ where: { userId: 'sam', organizationId: HERE } }); },
+    'the organization is switched off': async () => { await store.db.organizations.updateMany({ where: { id: HERE }, data: { status: 'inactive' } }); },
+    'the person is deleted': async () => { await store.db.user.updateMany({ where: { id: 'sam' }, data: { deletedAt: new Date() } }); }
+  };
+  for (const [what, happens] of Object.entries(MEANWHILE)) {
+    await people({ sam: { [HERE]: 'member' }, boss: { [HERE]: 'member' } });
+    let after;
+    const now = () => structuredClone([row('sam'), store.tables.organization_memberships.filter(({ userId }) => userId === 'sam')]);
+    whileAsked = async () => { await new Promise((done) => { setTimeout(done, 3); }); await happens(); after = now(); whileAsked = () => {}; };
+    isDown = 'changes';
+    const { status, body } = await change('sam', { isActive: false });
+    assert.deepEqual([status, body.error, row('sam').isActive], [502, UNFINISHED, false], what);
+    assert.deepEqual(now(), after, what);
+  }
+});
+
+test('it stops halfway: nobody works here while the list says off, and later the list shows what is true', async () => {
+  for (const other of [{ [THERE]: 'member' }, {}]) {
+    await people({ sam: { [HERE]: 'member', ...other } });
+    await worksIn('sam', HERE);
+    whileAsked = () => new Promise(() => {}); // the server is gone from here on
+    change('sam', { isActive: false });
+    while (statusOf('sam') === 'active') await new Promise((done) => { setTimeout(done, 1); });
+    whileAsked = () => {};
+    const isShownOn = async () => (await listed()).find(({ id }) => id === 'sam').isActive;
+    assert.deepEqual([await isShownOn(), await worksIn('sam', HERE)], [false, false]);
+    Object.assign(store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`), { updatedAt: new Date(Date.now() - 61_000) });
+    await nothingKept();
+    const works = await worksIn('sam', HERE);
+    assert.deepEqual([works, await isShownOn()], other[THERE] ? [true, true] : [false, false], 'an account that is off stays off');
+  }
+});
+
+/** As the real database: every step takes a moment, and who writes a row waits until the transaction that wrote it before has ended */
+function takingTurns(db) {
+  const holders = new Map();
+  return async (work) => {
+    let end;
+    const ended = new Promise((resolve) => { end = resolve; });
+    const mine = [];
+    const tx = new Proxy(db, { get: (client, table) => (typeof client[table] !== 'object' ? client[table] : new Proxy(client[table], {
+      get: (methods, method) => async (args) => {
+        const key = `${table} ${args?.where?.id}`;
+        if (/^update/.test(method) && args.where.id && !mine.includes(key)) {
+          while (holders.has(key)) await holders.get(key);
+          holders.set(key, ended);
+          mine.push(key);
+        }
+        await new Promise((done) => { setTimeout(done, 5); });
+        return methods[method](args);
+      }
+    })) });
+    try { return await work(tx); } finally { for (const key of mine) holders.delete(key); end(); }
+  };
+}
+
+test('two admins switch each other off at the same moment: one of them stays', async () => {
+  for (const off of [(id, by) => change(id, { isActive: false }, by), (id, by) => call(onePerson, by, { method: 'DELETE', query: { id } })]) {
+    await people({ sam: { [HERE]: 'admin' } });
+    await Promise.all([worksIn('ada', HERE), worksIn('sam', HERE)]);
+    store.db.$transaction = takingTurns(store.db);
+    const answers = await Promise.all([off('sam', 'ada'), off('ada', 'sam')]);
+    assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 409]);
+    assert.deepEqual([statusOf('ada'), statusOf('sam')].sort(), ['active', 'inactive']);
   }
 });
 

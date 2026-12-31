@@ -589,7 +589,8 @@ for (const path of Object.keys(SWITCHES)) {
 
   test(`${path}: a new name for an invited person is no switching off`, async () => {
     await invite();
-    await switching(path, false, { firstName: 'New' });
+    // The console sends "off" only when somebody switched it
+    await switching(path, path.startsWith('internal') ? undefined : false, { firstName: 'New' });
     assert.deepEqual([sent.length, named('sam@two.test').firstName, 'switchedOffAt' in named('sam@two.test').info], [0, 'New', false]);
     assert.equal(await comesIn(), '/projects');
   });
@@ -626,25 +627,27 @@ test('deactivating an invited person counts as switching off, whatever the state
 });
 
 test('who the owner console switched off before their first sign-in is not let in by their organization', async () => {
-  await invite();
-  const [CONSOLE, ADMIN] = ['internal/organizations/[id]/users/[userId]', 'admin/users/[id]/index'];
-  await switching(CONSOLE, true);
-  await switching(CONSOLE, false);
-  const { id, info } = named('sam@two.test');
-  const refused = await call('PUT', ADMIN, { query: { id }, body: { isActive: true } });
-  assert.deepEqual([refused.status, refused.body.error], [403, 'This account was switched off by EDWIND. Please contact support.']);
-  sent = [];
-  const again = await call('POST', 'admin/users/invite', { body: { email: 'sam@two.test', role: 'member' } });
-  assert.deepEqual([again.status, again.body.error, sent.length], [400, 'This account was switched off by EDWIND. Please contact support.', 0]);
-  assert.deepEqual([await comesIn(), named('sam@two.test').isActive, named('sam@two.test').info], [NOBODY, false, info]);
-  // Deactivating them there as well doesn't take the note away
-  await call('DELETE', ADMIN, { query: { id } });
-  assert.equal(named('sam@two.test').info.switchedOffBy, 'platform');
-  // Who did it is enough, also without the time
-  delete named('sam@two.test').info.switchedOffAt;
-  assert.equal(await comesIn(), NOBODY);
-  await switching(CONSOLE, true);
-  assert.equal(await comesIn(), '/projects');
+  for (const isFirstOn of [true, false]) {
+    await invite();
+    const [CONSOLE, ADMIN] = ['internal/organizations/[id]/users/[userId]', 'admin/users/[id]/index'];
+    if (isFirstOn) await switching(CONSOLE, true);
+    await switching(CONSOLE, false);
+    const { id, info } = named('sam@two.test');
+    const refused = await call('PUT', ADMIN, { query: { id }, body: { isActive: true } });
+    assert.deepEqual([refused.status, refused.body.error], [403, 'This account was switched off by EDWIND. Please contact support.']);
+    sent = [];
+    const again = await call('POST', 'admin/users/invite', { body: { email: 'sam@two.test', role: 'member' } });
+    assert.deepEqual([again.status, again.body.error, sent.length], [400, 'This account was switched off by EDWIND. Please contact support.', 0]);
+    assert.deepEqual([await comesIn(), named('sam@two.test').isActive, named('sam@two.test').info], [NOBODY, false, info]);
+    // Deactivating them there as well doesn't take the note away
+    await call('DELETE', ADMIN, { query: { id } });
+    assert.equal(named('sam@two.test').info.switchedOffBy, 'platform');
+    // Who did it is enough, also without the time
+    delete named('sam@two.test').info.switchedOffAt;
+    assert.equal(await comesIn(), NOBODY);
+    await switching(CONSOLE, true);
+    assert.equal(await comesIn(), '/projects');
+  }
 });
 
 test('somebody who is switched off at the very moment of their first sign-in stays out', async () => {

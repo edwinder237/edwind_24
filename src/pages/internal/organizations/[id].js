@@ -308,6 +308,7 @@ const OrganizationDetailPage = () => {
       firstName: member.firstName || '',
       lastName: member.lastName || '',
       isActive: member.isActive !== false,
+      isSwitched: false,
       sub_organizationId: member.subOrganization?.id || ''
     });
     setEditDialog({ open: true, member });
@@ -317,6 +318,7 @@ const OrganizationDetailPage = () => {
 
   const handleEditSave = async () => {
     const { member } = editDialog;
+    const { isActive, isSwitched, ...values } = editForm; // "off" is sent only when somebody switched it
     setActionLoading(member.id);
     setActionError('');
 
@@ -324,7 +326,7 @@ const OrganizationDetailPage = () => {
       const res = await fetch(`/api/internal/organizations/${id}/users/${member.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editForm)
+        body: JSON.stringify(isSwitched ? { ...values, isActive } : values)
       });
 
       if (!res.ok) {
@@ -1297,7 +1299,7 @@ const OrganizationDetailPage = () => {
                   control={
                     <Switch
                       checked={editForm.isActive}
-                      onChange={(e) => setEditForm(prev => ({ ...prev, isActive: e.target.checked }))}
+                      onChange={(e) => setEditForm(prev => ({ ...prev, isActive: e.target.checked, isSwitched: true }))}
                       color="success"
                     />
                   }
