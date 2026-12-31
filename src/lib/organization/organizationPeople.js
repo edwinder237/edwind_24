@@ -138,9 +138,12 @@ export function leaveOrganization(db, userId, organizationId, { onlyIfElsewhere 
   });
 }
 
+export const CHANGED_MEANWHILE = 'The sign-in service could not be reached, and this person was changed meanwhile. Please look at the list again.';
+export const LAST_ADMIN = 'This is the only admin who is on. Make somebody else an admin first.';
+
 /**
  * Whether this person is an admin who is on, and the organization's only one. Only for who holds the
- * organization, as in changePerson: otherwise two admins could switch each other off at the same moment.
+ * organization: otherwise two admins could switch each other off at the same moment.
  */
 export async function isLastAdmin(tx, person, organizationId) {
   const isAdminHere = person.organization_memberships.some(({ workos_role: role, organization }) => organization.id === organizationId && isAdmin(role));
@@ -158,7 +161,7 @@ const hasNoPlace = (person, place, organizationId) => {
   return !place || (place === person.sub_organizationId && placedAt !== organizationId && isMembershipOff(person, placedAt));
 };
 
-/** Who switches somebody off holds the organization: these take turns, and the later one sees who is left */
+/** Who takes an admin away holds the organization: these take turns, and the later one sees who is left */
 const holdOrganization = (tx, id) => tx.organizations.updateMany({ where: { id }, data: { id } });
 
 const fieldsOf = (record, fields) => Object.fromEntries(Object.keys(fields).map((name) => [name, record[name]]));
@@ -220,3 +223,27 @@ export function changePerson(db, userId, organizationId, { isOn, change = () => 
 
 /** Undoes the half of a put-back that was written already */
 class ChangedSince extends Error {}
+
+/**
+ * Gives one of the organization's people a role that may do less. As in changePerson it counts at once, before the
+ * sign-in service is asked, and `putBack` undoes it.
+ * @returns {Promise<{putBack: () => Promise<boolean>}|null>} Null when it would leave the organization without an admin
+ *   who is on. `putBack` does nothing, and says false, when the membership was changed since
+ */
+export function lowerRoleOf(db, userId, organizationId, role) {
+  const isMember = { where: { userId, organizationId }, select: { id: true, workos_role: true, [SINCE]: true } };
+  return db.$transaction(async (tx) => {
+    await holdOrganization(tx, organizationId);
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true, organization_memberships: MEMBERSHIPS } });
+    if (await isLastAdmin(tx, person, organizationId)) return null;
+    const before = await tx.organization_memberships.findFirst(isMember);
+    if (!before) return { putBack: async () => true };
+    await tx.organization_memberships.updateMany({ where: { id: before.id }, data: { workos_role: role, cached_at: new Date() } });
+    const after = await tx.organization_memberships.findFirst(isMember);
+    const putBack = async () => (await db.organization_memberships.updateMany({
+      where: { id: before.id, [SINCE]: after?.[SINCE] },
+      data: { workos_role: before.workos_role }
+    })).count > 0;
+    return { putBack };
+  });
+}

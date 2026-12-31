@@ -1307,6 +1307,7 @@ const OrganizationDetailPage = () => {
                 />
                 <FormHelperText>
                   This switches the whole account, in every organization. Once it is off, it can only be switched on again here.
+                  {editDialog.member?.isActive === false && ' It is off already. To make sure that nobody else can switch it on, switch it on and off here, then save.'}
                   {editDialog.member?.status === 'inactive' && ' The membership in this organization is switched off as well; an admin of the organization can switch it on again.'}
                 </FormHelperText>
               </Grid>
