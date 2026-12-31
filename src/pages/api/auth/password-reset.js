@@ -36,8 +36,7 @@ export default createHandler({
       }
 
       return res.status(500).json({
-        error: 'Failed to send password reset email',
-        message: error.message
+        error: 'The email to reset your password could not be sent. Try again in a few minutes.'
       });
     }
   }

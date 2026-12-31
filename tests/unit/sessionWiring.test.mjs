@@ -71,6 +71,15 @@ test('nothing but the session check decides identity outside the API routes', ()
   }
 });
 
+test('a page that gets values from the server gets them only for a verified session', () => {
+  // The sign-in callback comes before the session; it only ever redirects
+  const pages = pageFiles.filter((path) => path !== 'src/pages/callback.js' && /getServerSideProps/.test(read(path)));
+  assert.ok(pages.includes('src/pages/project-manager/projects/timeline.js'));
+  for (const path of pages) assert.match(read(path), /^export const getServerSideProps = signedInProps\(/m, `${path}: use signedInProps`);
+  // The same for everyone, built ahead of time: nothing from the settings belongs in it
+  for (const path of pageFiles.filter((file) => /getStaticProps/.test(read(file)))) assert.ok(!/process\.env/.test(read(path)), `${path}: use signedInProps`);
+});
+
 test('every API route is reached through the session check', () => {
   // Routes whose default export is not createHandler(...) itself, and why each is still covered.
   const exceptions = {

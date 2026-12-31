@@ -46,6 +46,28 @@ export default createHandler({
       });
     }
 
+    // Checked before the invitation goes out: an email can't be taken back
+    let finalSubOrgId = null;
+
+    if (sub_organizationId) {
+      if (!subOrganizationIds.includes(sub_organizationId)) {
+        return res.status(400).json({ error: 'Sub-organization does not belong to your organization' });
+      }
+      const subOrg = await prisma.sub_organizations.findUnique({
+        where: { id: sub_organizationId }
+      });
+      if (!subOrg) {
+        return res.status(400).json({ error: 'Sub-organization not found' });
+      }
+      finalSubOrgId = sub_organizationId;
+    } else if (subOrganizationIds.length > 0) {
+      finalSubOrgId = subOrganizationIds[0];
+    }
+
+    if (!finalSubOrgId) {
+      return res.status(400).json({ error: 'No sub-organization available for this organization' });
+    }
+
     const workosInstance = getWorkOS();
 
     let invitation;
@@ -80,35 +102,13 @@ export default createHandler({
       }
       if (workosError.status === 422 || workosError.statusCode === 422) {
         return res.status(400).json({
-          error: `Invalid invitation request: ${rawData.message || msg || 'Please check the email and role.'}`
+          error: 'The invitation could not be sent. Check the email address and the role.'
         });
       }
 
       return res.status(500).json({
-        error: 'Failed to send invitation via WorkOS',
-        details: msg
+        error: 'The invitation could not be sent. Try again in a few minutes.'
       });
-    }
-
-    let finalSubOrgId = null;
-
-    if (sub_organizationId) {
-      if (!subOrganizationIds.includes(sub_organizationId)) {
-        return res.status(400).json({ error: 'Sub-organization does not belong to your organization' });
-      }
-      const subOrg = await prisma.sub_organizations.findUnique({
-        where: { id: sub_organizationId }
-      });
-      if (!subOrg) {
-        return res.status(400).json({ error: 'Sub-organization not found' });
-      }
-      finalSubOrgId = sub_organizationId;
-    } else if (subOrganizationIds.length > 0) {
-      finalSubOrgId = subOrganizationIds[0];
-    }
-
-    if (!finalSubOrgId) {
-      return res.status(400).json({ error: 'No sub-organization available for this organization' });
     }
 
     let pendingUser;

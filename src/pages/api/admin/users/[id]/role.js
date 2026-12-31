@@ -103,8 +103,7 @@ export default createHandler({
     } catch (workosError) {
       console.error('WorkOS role update error:', workosError);
       return res.status(500).json({
-        error: 'Failed to update role in WorkOS',
-        details: workosError.message
+        error: 'The role could not be changed. Try again in a few minutes.'
       });
     }
 

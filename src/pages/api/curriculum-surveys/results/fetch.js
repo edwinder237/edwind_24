@@ -4,6 +4,8 @@ import { createHandler } from '../../../../lib/api/createHandler';
 import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
 import { requireSurvey } from '../../../../lib/learning/ownSurveys';
 
+const NOT_SET_UP = "Survey results aren't set up yet. Ask your administrator.";
+
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
@@ -126,21 +128,8 @@ async function fetchGoogleFormsResults(config) {
   const serviceAccountKey = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
 
   if (!serviceAccountKey) {
-    return {
-      success: false,
-      error: 'Google service account not configured. Add GOOGLE_SERVICE_ACCOUNT_KEY to environment variables.',
-      responses: [],
-      questions: [],
-      formId,
-      setupInstructions: [
-        '1. Create a Google Cloud project at console.cloud.google.com',
-        '2. Enable the Google Forms API',
-        '3. Create a service account with Forms API access',
-        '4. Download the JSON key file',
-        '5. Add the entire JSON content as GOOGLE_SERVICE_ACCOUNT_KEY in your .env file',
-        '6. Share your Google Form with the service account email (view access)'
-      ]
-    };
+    console.error('Survey results: GOOGLE_SERVICE_ACCOUNT_KEY is not set');
+    return { success: false, error: NOT_SET_UP, responses: [], questions: [], formId };
   }
 
   try {
@@ -149,12 +138,8 @@ async function fetchGoogleFormsResults(config) {
     try {
       credentials = JSON.parse(serviceAccountKey);
     } catch {
-      return {
-        success: false,
-        error: 'Invalid GOOGLE_SERVICE_ACCOUNT_KEY format. Must be valid JSON.',
-        responses: [],
-        questions: []
-      };
+      console.error('Survey results: GOOGLE_SERVICE_ACCOUNT_KEY is not valid JSON');
+      return { success: false, error: NOT_SET_UP, responses: [], questions: [], formId };
     }
 
     // Create auth client with both scopes needed for form structure and responses

@@ -10,7 +10,7 @@ import https from 'node:https';
 import { register, syncBuiltinESMExports } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
-import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
+import { SHIFT, twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 // None is real, and nothing leaves this machine
@@ -138,6 +138,67 @@ for (const [provider, providerConfig] of Object.entries(SURVEYS)) {
     assert.doesNotMatch(answer.text, /words of/);
   });
 }
+
+for (const [what, value] of [['missing', undefined], ['not readable', 'made-up']]) {
+  test(`survey results: the setting is ${what}`, async () => {
+    if (value) process.env.GOOGLE_SERVICE_ACCOUNT_KEY = value; else delete process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
+    reset();
+    Object.assign(store.tables.curriculum_surveys.find((row) => row.id === 1813), { provider: 'google_forms', providerConfig: SURVEYS.google_forms });
+    const answer = await call('curriculum-surveys/results/fetch', 'GET', { surveyId: '1813' });
+    assert.deepEqual([answer.body.success, answer.body.error], [false, "Survey results aren't set up yet. Ask your administrator."]);
+    assert.doesNotMatch(answer.text, /GOOGLE|console\.cloud/);
+    assert.match(answer.logged, /GOOGLE_SERVICE_ACCOUNT_KEY is not/, 'the log names the setting');
+  });
+}
+
+// The sign-in service. `membership` is what it answers about people before the step that fails
+const membership = { object: 'organization_membership', id: 'm-1', user_id: 'own-workos-user-2', organization_id: OWN_CONTEXT.workosOrgId, status: 'active', role: { slug: 'member' } };
+const failsAt = (path, status = 500, body = {}) => (url) => {
+  if (url.includes(path)) return Response.json({ message: SERVICE_WORDS, ...body }, { status });
+  return Response.json({ object: 'list', data: [membership], list_metadata: {} });
+};
+const INVITE = { email: 'new@example.test', firstName: 'N', lastName: 'N', role: 'member', sub_organizationId: 1001 };
+const NOT_SENT = 'The invitation could not be sent. Try again in a few minutes.';
+const SIGN_IN_SERVICE = [
+  ['admin/users/invite', 'POST', INVITE, failsAt('/invitations'), 500, NOT_SENT],
+  ['admin/users/invite', 'POST', INVITE, failsAt('/invitations', 422), 400, 'The invitation could not be sent. Check the email address and the role.'],
+  ['admin/users/[id]/role', 'PUT', { id: 'own-user-2', role: 'admin' }, failsAt('/organization_memberships/m-1'), 500, 'The role could not be changed. Try again in a few minutes.'],
+  ['auth/password-reset', 'POST', {}, failsAt('/password_reset'), 500, 'The email to reset your password could not be sent. Try again in a few minutes.'],
+];
+for (const [path, method, values, failure, status, text] of SIGN_IN_SERVICE) {
+  test(`${path}: the sign-in service fails, "${text}"`, async () => {
+    reset();
+    reply = failure;
+    const answer = await call(path, method, values);
+    assert.deepEqual([answer.status, answer.body], [status, { error: text }]);
+    assert.match(answer.logged, /words of the service/, 'the log keeps the reason');
+    assert.ok(!store.tables.user.some((row) => row.email === INVITE.email));
+  });
+}
+
+test('the usage page: the sign-in service cannot be reached', async () => {
+  reset();
+  reply = refuse;
+  store.db.user.groupBy = async () => []; // the stand-in database has none
+  const answer = await call('internal/usage/workos', 'GET', {});
+  assert.equal(answer.status, 200, answer.text);
+  assert.match(answer.text, /WorkOS could not be reached\. The figures come from our own database\./);
+  assert.doesNotMatch(answer.text, /words of/);
+});
+
+test('an invitation goes out only after the part of the organization is checked', async () => {
+  const sent = [];
+  reply = (url) => { sent.push(url); return Response.json({ object: 'invitation', id: 'i-1', email: INVITE.email, state: 'pending', expires_at: '2030-01-01T00:00:00Z' }); };
+  for (const sub_organizationId of [1001 + SHIFT, 999999]) {
+    reset();
+    const answer = await call('admin/users/invite', 'POST', { ...INVITE, sub_organizationId });
+    assert.deepEqual([answer.status, answer.body.error, sent], [400, 'Sub-organization does not belong to your organization', []]);
+    assert.ok(!store.tables.user.some((row) => row.email === INVITE.email));
+  }
+  const good = await call('admin/users/invite', 'POST', INVITE);
+  assert.deepEqual([good.status, sent.length], [200, 1], good.text);
+  assert.equal(store.tables.user.find((row) => row.email === INVITE.email).sub_organizationId ?? 1001, 1001);
+});
 
 const SUMMARY = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ keyHighlights: ['One'], challenges: ['Two'] }) }] } }] };
 const NOTES = { sessionNotes: 'The notes of a whole day of training.' };
