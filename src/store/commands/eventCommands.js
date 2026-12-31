@@ -525,9 +525,10 @@ export const duplicateEvent = createAsyncThunk(
       };
 
       const result = await dispatch(projectApi.endpoints.duplicateEvent.initiate({
-        originalEventId,
+        eventId: originalEventId,
         projectId,
-        duplicateData
+        start: duplicateData.start,
+        end: duplicateData.end
       })).unwrap();
 
       dispatch(openSnackbar({

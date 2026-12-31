@@ -167,28 +167,31 @@ test('one saved event: the same, and nothing for another organization\'s event',
   assert.equal(await save(101, undefined), 0);
 });
 
-test('an event that is created, changed and deleted reaches the calendars each time', async () => {
+test('an event that is created, changed, copied and deleted reaches the calendars each time', async () => {
   await resetWithNames();
   const save = async (path, method, request) => {
     globalThis.sentToCalendars.length = 0;
-    const route = (await import(`../../src/pages/api/calendar/${path}.js`)).default;
+    const route = (await import(`../../src/pages/api/${path}.js`)).default;
     const { statusCode, body } = await callRoute(route, method, { ...request, orgContext: { userId: 'user_a', organizationId: 'org-a', subOrganizationIds: [1, 2], isAdmin: true, permissions: [] } });
     assert.deepEqual([statusCode, body.calendarSyncTriggered], [200, true], JSON.stringify(body));
     for (let turn = 0; turn < 20; turn += 1) await new Promise(setImmediate); // the sync goes on after the answer
     return globalThis.sentToCalendars.map(({ provider, action, data }) => `${provider} ${action} ${data?.summary ?? data?.subject ?? ''}`.trim()).sort();
   };
   const times = { start: inDays(6).toISOString(), end: inDays(6.1).toISOString() };
-  assert.deepEqual(await save('db-create-event', 'POST', { body: { projectId: 10, newEvent: { title: 'New', allDay: false, courseId: 5, roomId: 6, ...times } } }), ['google create New', 'microsoft create New']);
+  assert.deepEqual(await save('calendar/db-create-event', 'POST', { body: { projectId: 10, newEvent: { title: 'New', allDay: false, courseId: 5, roomId: 6, ...times } } }), ['google create New', 'microsoft create New']);
   assert.match(entryOf('New'), /Course A.*Room A/);
   const { id } = store.tables.events.find((row) => row.title === 'New');
-  assert.deepEqual(await save('db-update-event', 'POST', { body: { eventId: id, event: { title: 'Renamed' } } }), ['google update Renamed', 'microsoft update Renamed']);
+  assert.deepEqual(await save('calendar/db-update-event', 'POST', { body: { eventId: id, event: { title: 'Renamed' } } }), ['google update Renamed', 'microsoft update Renamed']);
+  // A copy goes the same way as a new session: into the person's own calendars, with nobody invited
+  assert.deepEqual(await save('events/duplicate', 'POST', { body: { eventId: id, ...times } }), ['google create Renamed', 'microsoft create Renamed']);
+  assert.ok(globalThis.sentToCalendars.every(({ data }) => !data.attendees), 'nobody is invited');
   // The database removes the links to the calendars together with the event
   const { delete: remove } = store.db.events;
   store.db.events.delete = async (args) => {
     store.tables.calendar_event_mappings = store.tables.calendar_event_mappings.filter((row) => row.eventId !== args.where.id);
     return remove(args);
   };
-  assert.deepEqual(await save('db-delete-event', 'POST', { body: { eventId: id } }), ['google delete', 'microsoft delete']);
+  assert.deepEqual(await save('calendar/db-delete-event', 'POST', { body: { eventId: id } }), ['google delete', 'microsoft delete']);
 });
 
 test('without an organization there is no sync', async () => {
