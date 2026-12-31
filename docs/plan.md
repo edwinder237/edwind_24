@@ -30,18 +30,20 @@ Security detail is not written here: the repository is public. Where an issue sa
 
 In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, packages), **Tenancy** (sign-in, roles, Stripe), **Back end** (API, server services, data layer), **Front end** (MUI and screens).
 
-| Epic | What it is | Stream | Depends on | Gates | Issues | Status |
+Counts are the issues on GitHub on 2026-12-31. Later epics get their issues when their wave starts, so some plan items have none yet.
+
+| Epic | What it is | Stream | Depends on | Gates | Issues on GitHub | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | 8 of 14 done |
-| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 16 | 10 of 16 done |
+| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 17 | 10 of 17 done |
 | M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is live and waits for one real Microsoft calendar connection |
 | M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 2 | Done, 2 of 2 |
-| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 14 | 0 of 14 done. Work on its Stripe webhook item has started |
-| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 11 | 0 of 11 done. The first halves of M5.9, M5.10 and M5.11 are live |
-| M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 4 | Not started |
-| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 12 | Not started |
-| M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6 | needs-owner, needs-security | 7 | Not started |
-| Release | Live payments | Tenancy | Only if the owner asks | needs-security, needs-owner | 2 | Not planned yet |
+| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 16 | 1 of 16 done (M4.8). More work is live while its issues stay open |
+| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 4 | 0 of 4 done. 7 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live |
+| M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 2 | 0 of 2 done. 3 more plan items have no issue yet. The app's own code is ready for MUI 6 |
+| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 8 | 2 of 8 done. 8 more plan items have no issue yet. Started early, data part only: see M7 below |
+| M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6 | needs-owner, needs-security | None yet (7 plan items, no milestone on GitHub) | Not started |
+| Release | Live payments | Tenancy | Only if the owner asks | needs-security, needs-owner | None yet (2 plan items) | Not planned yet |
 
 ## Waves
 
@@ -49,7 +51,7 @@ In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, pac
 | --- | --- | --- |
 | 1 | M0, M1, M2, M3, and M4's Stripe webhook items | The owner approves the plan. M1's parts that have a go already started |
 | 2 | M4 (the rest), M5, M6 | M1 is done. M6 also needs M3, previews (M0.13) and the key-screen list (M0.14) |
-| 3 | M7, alongside the end of M5 | M6 is done |
+| 3 | M7, alongside the end of M5 | M6 is done. M7's data part started early: see M7 |
 | 4 | M8 | M5 and M6 are done. Next.js 16 may move earlier: see Risks |
 
 Why this order:
@@ -202,7 +204,9 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 20. **Email wording** that names one customer (M4.13).
 21. **Background jobs provider** (M5.4).
 22. **Screens that show sample data:** hide or build (M7.12).
-23. **The parked items** below, and live payments (Release).
+23. **Try one sign-up** before sign-ups open again (issue 180).
+24. **The new screen for a code at a first sign-in.**
+25. **The parked items** below, and live payments (Release).
 
 ## Risks
 
@@ -256,6 +260,7 @@ The owner gave his go for these on 2026-12-28. Detail in the private report and 
 5. Mark the platform's own organisations exempt; the owner names them privately. The console setting comes in M4.7. **ops** · `needs-owner` · Done when the owner logs in to each without checkout.
 6. Verified sessions on every request. **eng** (Back-End) · `needs-security` · Done when tests show a request without a valid verified session is refused and a valid one accepted, and the owner has logged in after the deploy.
    - Follow-ups: M1.6a, sign-out, failed sign-in and response headers (done). M1.6b, how a sign-in starts and returns (done; the owner's invitation test passed 2026-12-30).
+   - Issue 180: a sign-up confirms the email address with a code (`docs/decisions/2026-12-31-sign-up-confirms-the-email.md`). **eng** · `needs-security` · Live; open until the owner has tried a sign-up.
 7. Session keys: one key per job, derived once at start. **eng** (Back-End) · `needs-security`, `needs-owner` (the owner sets any new key value in the host and 1Password) · Done when a test covers it and the key is no longer derived per request.
 8. API responses return only the fields a screen needs. **eng** (Back-End) · `needs-security` · Done when the responses listed in the private report use explicit fields, with a test for one.
 9. Platform-admin access: the owner console behind a platform list that does not depend on customer roles. **eng** (Back-End) · `needs-security`, `needs-owner` (who is on the list) · Done when tests show a customer admin refused and a listed account accepted.
@@ -304,6 +309,8 @@ The boundary with M5: this service answers "who is calling, for which organisati
 12. Screens use the signed-in organisation, with no fixed defaults. **eng** · `needs-security` · Done when a second test organisation sees only its own people in those screens.
 13. Emails carry no single customer's wording. **eng** · `needs-owner` (wording of messages sent to people) · Done when every organisation's emails use the wording the owner approved.
 14. The organisations the old code marked canceled: finish checkout or mark exempt. **pm** · `needs-owner` · Done when each is active or exempt.
+15. A reactivation can bring back the people switched off with it (issue 204). **eng** · `needs-security`.
+16. A person's place is kept per organisation (issue 214). **eng** · `needs-security`.
 
 **M4 is done when** sign-in, roles, permissions and billing are answered by one module, any route can declare a permission, and the owner has logged in after the last merge.
 
@@ -336,22 +343,28 @@ Led by the Front-End session. Each stage: run the codemods, fix what they miss, 
 3. [P13] MUI 9: new Grid sizes, spacing props into `sx`, `slotProps`, the `@mui/lab` replacements. **eng** · Same check.
 4. [P14] MUI X to the matching version: one date-picker version, the tree view, the temporary pin dropped. **eng** · Same check, and only one date-picker version installed.
 
+Also in M6 on GitHub: labels readable in light mode (issue 196).
+
 ### M7 · One way to fetch data
 
 Led by the Front-End session, with the Back-End session's report as the brief.
 
-1. Project page: one ID type, narrower cache invalidation. **eng** · Done when a cold load makes no duplicate project requests and one attendance change refreshes only that project.
+**Note:** M7 started before M6 is finished, for the data part only: narrower reads, paging and one ID type. No screens change in it until M6 is done.
+
+1. Project page: one ID type, narrower cache invalidation (issue 228; step 1, one ID type, is live). **eng** · Done when a cold load makes no duplicate project requests and one attendance change refreshes only that project.
 2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. **eng** · Done when the build and the key-screen list pass.
 3. Courses on RTK Query; its old reducer deleted. **eng** · Done when courses screens work on a preview and the old reducer is gone.
 4. Projects list on RTK Query. **eng** · Same.
 5. Admin and organisation screens on RTK Query, no direct fetch calls. **eng** · Same.
 6. Project page reads RTK Query hooks directly; the copied entity state deleted. **eng** (Fable 5.2) · Same.
 7. The commands layer and the event bus deleted. **eng** (Fable 5.2) · Done when neither exists and the project page passes the key-screen list.
-8. Agenda: a date window and narrower reads. **eng** · Done when the agenda request is bounded and the page still shows the right events.
-9. Training records paginated in the database, not in memory. **eng** · Same kind of check.
-10. Projects list paginated, with narrower reads. **eng** · Same kind of check.
+8. Agenda: a date window and narrower reads (issue 230). **eng** · Done when the agenda request is bounded and the page still shows the right events.
+9. Training records paginated in the database, not in memory (issue 209). **eng** · Same kind of check.
+10. Projects list paginated, with narrower reads (issue 211). **eng** · Same kind of check.
 11. Delete the files no page can reach. **eng** · Done when a reachability check finds none and the build passes.
 12. Screens that show sample data: hide or build. **pm** · `needs-owner` · Done when the owner's choice is recorded and becomes issues.
+
+Also in M7 on GitHub, found along the way: Groups tab, "Manage Group" adds and removes (issue 220, done); a second edit of an event in a row (issue 232, done); Groups tab, "Individual Progress" always shows 0% (issue 221); removing people from a project asks first (issue 237).
 
 **M7 is done when** server data is read only through RTK Query hooks.
 
