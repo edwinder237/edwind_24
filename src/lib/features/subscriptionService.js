@@ -11,6 +11,7 @@ import prisma from '../prisma.js';
 import { PLAN_IDS, RESOURCES, hasResourceCapacity } from './featureAccess';
 import { getPlanFromPriceId } from '../stripe/stripeService.js';
 import { organizationSync } from '../stripe/webhookHandlers.js';
+import { logFailure } from '../errors/errorLog.js';
 import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart as startOfMonth } from '../usage/emailCount.js';
 import { reserveEmailSend as reserveEmailSendIn } from '../usage/emailUsage.js';
 
@@ -68,7 +69,7 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
           return getOrgSubscription(organizationId, true);
         }
       } catch (syncError) {
-        console.error(`⚠️ [AUTO-SYNC] Failed to sync from Stripe:`, syncError.message);
+        logFailure(`⚠️ [AUTO-SYNC] Failed to sync from Stripe:`, syncError);
         // Continue with local data — don't block the request
       }
     }
@@ -87,7 +88,7 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
         // Timeout: don't let Stripe verification block page load
         const result = await Promise.race([
           organizationSync.syncOrganization(organizationId, { type: 'page_load_check', changedBy: 'auto_sync' }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('STRIPE_TIMEOUT')), 5000))
+          new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('Stripe took too long'), { code: 'STRIPE_TIMEOUT' })), 5000))
         ]);
 
         if (result.outcome === 'updated' || result.outcome === 'ended') {
@@ -122,7 +123,7 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
         }
       } catch (verifyError) {
         // Timeout or network error — continue with local data, don't block
-        console.error(`⚠️ [VERIFY] Stripe verification failed (${verifyError.message}) — using local data`);
+        logFailure('⚠️ [VERIFY] Stripe verification failed, using local data:', verifyError);
       }
     }
 
@@ -202,7 +203,7 @@ export async function getOrgSubscription(organizationId, forceRefresh = false) {
 
     return subscription;
   } catch (error) {
-    console.error('Error fetching subscription:', error);
+    logFailure('Error fetching subscription:', error);
     throw error;
   }
 }
@@ -270,7 +271,7 @@ export async function createSubscription({
 
     return subscription;
   } catch (error) {
-    console.error('Error creating subscription:', error);
+    logFailure('Error creating subscription:', error);
     throw error;
   }
 }
@@ -351,7 +352,7 @@ export async function updateSubscription({
 
     return subscription;
   } catch (error) {
-    console.error('Error updating subscription:', error);
+    logFailure('Error updating subscription:', error);
     throw error;
   }
 }
@@ -391,7 +392,7 @@ export async function cancelSubscription({
       reason
     });
   } catch (error) {
-    console.error('Error canceling subscription:', error);
+    logFailure('Error canceling subscription:', error);
     throw error;
   }
 }
@@ -433,7 +434,7 @@ export async function changePlan({
       reason: reason || defaultReason
     });
   } catch (error) {
-    console.error('Error changing plan:', error);
+    logFailure('Error changing plan:', error);
     throw error;
   }
 }
@@ -453,7 +454,7 @@ export async function getSubscriptionHistory(subscriptionId, limit = 50) {
       take: limit
     });
   } catch (error) {
-    console.error('Error fetching subscription history:', error);
+    logFailure('Error fetching subscription history:', error);
     throw error;
   }
 }
@@ -586,7 +587,7 @@ export async function getResourceUsage(organizationId) {
       smart_pulse_per_day: smartPulseCount,
     };
   } catch (error) {
-    console.error('Error getting resource usage:', error);
+    logFailure('Error getting resource usage:', error);
     throw error;
   }
 }
@@ -617,7 +618,7 @@ export async function checkResourceLimit({ organizationId, resource, amount = 1 
       requestedAmount: amount
     });
   } catch (error) {
-    console.error('Error checking resource limit:', error);
+    logFailure('Error checking resource limit:', error);
     throw error;
   }
 }
@@ -764,7 +765,7 @@ export async function getAllSubscriptions(filters = {}) {
       }
     });
   } catch (error) {
-    console.error('Error getting all subscriptions:', error);
+    logFailure('Error getting all subscriptions:', error);
     throw error;
   }
 }
@@ -817,7 +818,7 @@ export async function getSubscriptionByStripeId(stripeSubscriptionId) {
       }
     });
   } catch (error) {
-    console.error('Error fetching subscription by Stripe ID:', error);
+    logFailure('Error fetching subscription by Stripe ID:', error);
     throw error;
   }
 }
@@ -853,7 +854,7 @@ export async function updateStripeData({ organizationId, stripeData }) {
 
     return subscription;
   } catch (error) {
-    console.error('Error updating Stripe data:', error);
+    logFailure('Error updating Stripe data:', error);
     throw error;
   }
 }
@@ -898,7 +899,7 @@ export async function handlePaymentFailure({ organizationId, reason }) {
 
     return subscription;
   } catch (error) {
-    console.error('Error handling payment failure:', error);
+    logFailure('Error handling payment failure:', error);
     throw error;
   }
 }
@@ -947,7 +948,7 @@ export async function handlePaymentSuccess({ organizationId }) {
 
     return subscription;
   } catch (error) {
-    console.error('Error handling payment success:', error);
+    logFailure('Error handling payment success:', error);
     throw error;
   }
 }

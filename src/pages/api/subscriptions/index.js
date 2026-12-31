@@ -14,6 +14,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { getStripe } from '../../../lib/stripe/stripeService';
 import { ENDED_SUBSCRIPTION_STATUSES, rowIsScheduledToEnd, scheduledCancellation, subscriptionPeriod } from '../../../lib/stripe/stripeShapes';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'admin',
@@ -83,7 +84,7 @@ export default createHandler({
       }
 
     } catch (err) {
-      console.error('Failed to fetch billing details from Stripe:', err.message);
+      logFailure('Failed to fetch billing details from Stripe:', err, req);
       // Fall back to database values for payment dates
       if (!latestPaymentDate && currentPeriodStart) {
         latestPaymentDate = new Date(currentPeriodStart).toISOString();
@@ -100,7 +101,7 @@ export default createHandler({
           currency = stripePrice.currency.toUpperCase();
           billingInterval = stripePrice.recurring?.interval === 'year' ? 'annual' : 'monthly';
         } catch (priceErr) {
-          console.error('Failed to fetch plan price from Stripe:', priceErr.message);
+          logFailure('Failed to fetch plan price from Stripe:', priceErr, req);
         }
       }
     }

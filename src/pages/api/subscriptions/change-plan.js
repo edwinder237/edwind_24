@@ -21,6 +21,7 @@ import { getStripe, getPriceIdForPlan } from '../../../lib/stripe/stripeService.
 import { periodToStore } from '../../../lib/stripe/stripeShapes.js';
 import prisma from '../../../lib/prisma.js';
 import { invalidateSubscriptionCache } from '../../../lib/features/subscriptionService.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'admin',
@@ -210,7 +211,7 @@ export default createHandler({
       }
     });
     } catch (err) {
-      console.error('Error changing plan:', err);
+      logFailure('Error changing plan:', err, req);
 
       // Handle specific Stripe errors
       if (err.type === 'StripeCardError') {

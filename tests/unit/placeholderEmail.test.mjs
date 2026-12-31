@@ -2,9 +2,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { register } from 'node:module';
 import { placeholderEmail, isPlaceholderEmail, knownEmail } from '../../src/utils/placeholderEmail.js';
 import { cleanEmail, isValidEmail, validateRecipients } from '../../src/lib/email/validators.js';
 import { loadBatchEmailContext } from '../../src/lib/projects/emailRecipients.js';
+import { makeRes } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+for (const name of ['STRIPE_SECRET_KEY', 'RESEND_API_KEY']) process.env[name] = 'made_up';
+// A cache of the app cleans up on a timer, which would keep this file running after its last test
+const { setInterval } = globalThis;
+globalThis.setInterval = (...timer) => setInterval(...timer).unref();
+globalThis.fetch = async () => { throw new Error('no test reaches the network'); };
+let store;
+useAsSharedClient(() => store);
 
 test('every trainer added by name only gets an address of their own', () => {
   const made = Array.from({ length: 500 }, () => placeholderEmail());
@@ -45,10 +58,28 @@ test('the screens that show a trainer\'s address use the address people know', (
   for (const file of [
     'src/pages/project-manager/my-team.js', 'src/pages/project-manager/resources/instructors.js', `${PM}projects-list/InstructorPicker.js`,
     `${PM}Poject-page/Settings-tab/components/ProjectInstructors.js`, 'src/sections/apps/courses/components/settings/InstructorSettings.js',
-    `${PM}Poject-page/Agenda-tab/features/scheduling/components/ScheduleExport.js`, `${PM}Poject-page/Agenda-tab/features/events/components/DraggableEventCard.js`
+    `${PM}Poject-page/Agenda-tab/features/scheduling/components/ScheduleExport.js`, `${PM}Poject-page/Agenda-tab/features/events/components/DraggableEventCard.js`,
+    `${PM}Poject-page/Agenda-tab/features/events/dialogs/EditEventDialog.js`
   ]) {
     const code = readFileSync(file, 'utf8');
     assert.match(code, /knownEmail\(/, file);
     assert.doesNotMatch(code, /\{(option|instructor|value|\w+\.instructor)\.email( \|\||\})/, file);
   }
+});
+
+test('an invitation that cannot be sent to a trainer names them without the made-up address', async () => {
+  const { default: route } = await import('../../src/pages/api/projects/send-calendar-invites.js');
+  const tables = twoOrganizations();
+  const address = placeholderEmail();
+  tables.instructors.find((row) => row.id === 1501).email = address;
+  store = createSchemaDb(tables);
+  const res = makeRes();
+  await route.POST({ method: 'POST', url: '/', query: {}, body: { projectId: 1301, groupIds: [], instructorEmails: [address], events: [{ id: 1951 }] }, orgContext: structuredClone(OWN_CONTEXT), headers: {}, cookies: {} }, res);
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.body.invalidEmails, [{ name: 'Own instructor 1501', email: '(no email)', groupName: null, type: 'instructor' }]);
+  assert.ok(!JSON.stringify(res.body).includes('.invalid'));
+});
+
+test('a trainer added by name only is saved with a made-up address of their own', () => {
+  assert.match(readFileSync('src/sections/apps/project-manager/projects-list/InstructorPicker.js', 'utf8'), /createInstructor', \{\s+firstName,\s+lastName,\s+email: placeholderEmail\(\)\s+\}/);
 });

@@ -11,6 +11,7 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { subscriptionCancellation } from '../../../lib/stripe/subscriptionCancellationService.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'admin',
@@ -21,7 +22,7 @@ export default createHandler({
       const { status, body } = await subscriptionCancellation.undo({ organizationId, userId });
       return res.status(status).json(body);
     } catch (err) {
-      console.error('Error reactivating subscription:', err?.code || err?.name || 'unknown');
+      logFailure('Error reactivating subscription:', err, req);
       return res.status(500).json({ success: false, message: 'Failed to reactivate subscription' });
     }
   }

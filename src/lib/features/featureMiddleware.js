@@ -11,6 +11,7 @@ import { WorkOS } from '@workos-inc/node';
 import { getClaimsFromRequest } from '../auth/claimsManager';
 import { getOrgSubscription } from './subscriptionService';
 import { canAccessFeature, hasResourceCapacity, RESOURCES } from './featureAccess';
+import { logFailure } from '../errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -108,7 +109,7 @@ export function requireFeature(featureKey) {
         // Call the actual handler
         return await handler(req, res);
       } catch (error) {
-        console.error('Error in requireFeature middleware:', error);
+        logFailure('Error in requireFeature middleware:', error);
         return res.status(500).json({
           error: 'Internal server error',
           message: 'Failed to check feature access'
@@ -193,7 +194,7 @@ export async function checkFeatureAccess(req, res, featureKey) {
       organizationId: org.id
     });
   } catch (error) {
-    console.error('Error checking feature access:', error);
+    logFailure('Error checking feature access:', error);
     return {
       canAccess: false,
       reason: 'error',
@@ -300,7 +301,7 @@ export function requireResourceCapacity(resource, amount = 1) {
         // Call handler
         return await handler(req, res);
       } catch (error) {
-        console.error('Error in requireResourceCapacity middleware:', error);
+        logFailure('Error in requireResourceCapacity middleware:', error);
         return res.status(500).json({
           error: 'Internal server error',
           message: 'Failed to check resource capacity'
@@ -377,7 +378,7 @@ export async function checkResourceCapacity(req, resource, amount = 1) {
       requestedAmount: amount
     });
   } catch (error) {
-    console.error('Error checking resource capacity:', error);
+    logFailure('Error checking resource capacity:', error);
     return {
       hasCapacity: false,
       reason: 'error'
@@ -413,7 +414,7 @@ export async function getRequestSubscription(req) {
 
     return await getOrgSubscription(org.id);
   } catch (error) {
-    console.error('Error getting request subscription:', error);
+    logFailure('Error getting request subscription:', error);
     return null;
   }
 }

@@ -12,6 +12,7 @@
  */
 
 import { ENDED_SUBSCRIPTION_STATUSES, scheduledCancellation } from './stripeShapes.js';
+import { logFailure } from '../errors/errorLog.js';
 
 const SCHEDULED = 'cancellation_scheduled';
 const REACTIVATED = 'reactivated';
@@ -51,7 +52,7 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
     try {
       subscription = await stripeSubscriptions.retrieve(row.stripeSubscriptionId);
     } catch (error) {
-      console.error('Subscription could not be read from Stripe:', error?.code || error?.type || 'unknown');
+      logFailure('Subscription could not be read from Stripe:', error);
       if (error?.code === 'resource_missing') {
         return { refusal: answer(409, { message: 'This subscription no longer exists at Stripe. Nothing was changed.' }) };
       }
@@ -69,7 +70,7 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
     try {
       return { subscription: await stripeSubscriptions.update(row.stripeSubscriptionId, params) };
     } catch (error) {
-      console.error('Subscription could not be changed at Stripe:', error?.code || error?.type || 'unknown');
+      logFailure('Subscription could not be changed at Stripe:', error);
       const message = UNCERTAIN_ERRORS.includes(error?.type)
         ? `Stripe did not confirm the change, so it may or may not have been made. ${TRY_AGAIN}`
         : 'Stripe did not accept the change. Nothing was changed.';
@@ -149,7 +150,7 @@ export function createSubscriptionCancellation({ db, stripeSubscriptions, onOrga
       }
       console.error('Subscription change accepted by Stripe but not saved: row changed meanwhile');
     } catch (error) {
-      console.error('Subscription change accepted by Stripe but not saved:', error?.code || error?.name || 'unknown');
+      logFailure('Subscription change accepted by Stripe but not saved:', error);
     }
     return { saved: false };
   }

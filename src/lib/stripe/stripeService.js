@@ -10,6 +10,7 @@
 
 import Stripe from 'stripe';
 import { AppError } from '../errors/index.js';
+import { logFailure } from '../errors/errorLog.js';
 import { belongsToOrganization, madeHere, namesOrganization, stripeMetadata } from './stripeEnvironment.js';
 import { LIVE_SUBSCRIPTION_STATUSES, STRIPE_READ_LIMITS } from './stripeShapes.js';
 import prisma from '../prisma.js';
@@ -54,7 +55,7 @@ export async function createCustomer({ organizationId, email, name }) {
 
     return customer;
   } catch (error) {
-    console.error('💳 [STRIPE_ERROR] Failed to create customer:', error.message);
+    logFailure('💳 [STRIPE_ERROR] Failed to create customer:', error);
     throw error;
   }
 }
@@ -92,7 +93,7 @@ async function reusableCustomer(organizationId) {
     );
     return customers[Math.max(0, paying.indexOf(true))];
   } catch (error) {
-    console.error('Looking up the Stripe customer failed:', error?.code || error?.type || error?.name || 'unknown');
+    logFailure('Looking up the Stripe customer failed:', error);
     return null;
   }
 }
@@ -203,7 +204,7 @@ async function assertNoLiveSubscription(organizationId) {
         LIVE_SUBSCRIPTION_STATUSES.includes(subscription.status) && belongsToOrganization(subscription, organizationId, stored)
     );
   } catch (error) {
-    console.error('Checking for a live subscription failed:', error?.code || error?.type || error?.name || 'unknown');
+    logFailure('Checking for a live subscription failed:', error);
     throw new AppError(
       'The payment cannot be started right now, and nothing was charged. Please try again in a few minutes.',
       503,
@@ -288,7 +289,7 @@ export async function createCheckoutSession({
 
     return session;
   } catch (error) {
-    console.error('💳 [STRIPE_ERROR] Failed to create checkout session:', error.message);
+    logFailure('💳 [STRIPE_ERROR] Failed to create checkout session:', error);
     throw error;
   }
 }
@@ -330,7 +331,7 @@ export async function createBillingPortalSession({ organizationId, returnUrl, cu
 
     return session;
   } catch (error) {
-    console.error('💳 [STRIPE_ERROR] Failed to create billing portal session:', error.message);
+    logFailure('💳 [STRIPE_ERROR] Failed to create billing portal session:', error);
     throw error;
   }
 }
@@ -370,7 +371,7 @@ export async function updateSubscription({ stripeSubscriptionId, newPriceId, pro
 
     return updatedSubscription;
   } catch (error) {
-    console.error('💳 [STRIPE_ERROR] Failed to update subscription:', error.message);
+    logFailure('💳 [STRIPE_ERROR] Failed to update subscription:', error);
     throw error;
   }
 }
@@ -399,7 +400,7 @@ export async function cancelSubscription({ stripeSubscriptionId, immediately = f
 
     return canceledSubscription;
   } catch (error) {
-    console.error('💳 [STRIPE_ERROR] Failed to cancel subscription:', error.message);
+    logFailure('💳 [STRIPE_ERROR] Failed to cancel subscription:', error);
     throw error;
   }
 }
@@ -418,7 +419,7 @@ export async function reactivateSubscription(stripeSubscriptionId) {
 
     return subscription;
   } catch (error) {
-    console.error('💳 [STRIPE_ERROR] Failed to reactivate subscription:', error.message);
+    logFailure('💳 [STRIPE_ERROR] Failed to reactivate subscription:', error);
     throw error;
   }
 }

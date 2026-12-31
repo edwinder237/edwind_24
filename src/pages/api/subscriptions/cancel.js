@@ -11,6 +11,7 @@
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { subscriptionCancellation } from '../../../lib/stripe/subscriptionCancellationService.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'admin',
@@ -21,7 +22,7 @@ export default createHandler({
       const { status, body } = await subscriptionCancellation.schedule({ organizationId, userId });
       return res.status(status).json(body);
     } catch (err) {
-      console.error('Error cancelling subscription:', err?.code || err?.name || 'unknown');
+      logFailure('Error cancelling subscription:', err, req);
       return res.status(500).json({ success: false, message: 'Failed to cancel subscription' });
     }
   }

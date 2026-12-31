@@ -42,6 +42,7 @@ import { eventCommands } from 'store/commands';
 import { APP_COLOR_OPTIONS } from 'constants/eventColors';
 import { useDateTimeRangeInput, formatDateTimeLocal } from 'hooks/useTimeRangeInput';
 import TimezoneSelect from 'components/TimezoneSelect';
+import { knownEmail } from 'utils/placeholderEmail';
 import AttendanceStats from '../../participants/components/AttendanceStats';
 import { ATTENDANCE_STATUS_CHOICES } from 'constants';
 
@@ -172,7 +173,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
       .map(pi => ({
         id: pi.instructor.id,
         name: `${pi.instructor.firstName} ${pi.instructor.lastName}`,
-        email: pi.instructor.email,
+        email: knownEmail(pi.instructor.email),
         instructorType: pi.instructorType,
         phone: pi.instructor.phone,
         expertise: pi.instructor.expertise
