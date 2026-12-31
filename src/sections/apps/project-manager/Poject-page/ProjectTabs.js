@@ -18,8 +18,7 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { TouchBackend } from 'react-dnd-touch-backend';
 import { isMobile } from 'react-device-detect';
 import MainCard from 'components/MainCard';
-import { useDispatch, useSelector } from "store";
-import { fetchProjectSettings } from "store/reducers/project/settings";
+import { useSelector } from "store";
 import { useGetProjectAgendaQuery, useGetProjectChecklistQuery } from "store/api/projectApi";
 import { selectAllParticipants } from "store/entities/participantsSlice";
 import {
@@ -89,7 +88,6 @@ const ProjectTabs = ({
   styles
 }) => {
   const theme = useTheme();
-  const dispatch = useDispatch();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
   // Get participants from normalized store
   const participants = useSelector(selectAllParticipants);
@@ -107,7 +105,6 @@ const ProjectTabs = ({
   });
   const [tabValue, setTabValue] = React.useState(0);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
-  const [hasLoadedSettingsData, setHasLoadedSettingsData] = React.useState(false);
   const [pulseAnimation, setPulseAnimation] = React.useState(false);
 
   // Show pulse animation when there are no participants
@@ -122,14 +119,8 @@ const ProjectTabs = ({
     }
   }, [project, participants]);
 
-  const handleChange = async (_, newValue) => {
+  const handleChange = (_, newValue) => {
     setTabValue(newValue);
-
-    // If switching to Settings tab (index 6), ensure settings data is loaded
-    if (newValue === 6 && projectId && !hasLoadedSettingsData) {
-      dispatch(fetchProjectSettings(projectId));
-      setHasLoadedSettingsData(true);
-    }
   };
 
   const [drawerAction, setDrawerAction] = React.useState(null); // string | null

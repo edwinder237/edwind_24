@@ -17,7 +17,7 @@ import MainCard from 'components/MainCard';
 import ScrollX from 'components/ScrollX';
 import { CSVExport, EmptyTable } from 'components/third-party/ReactTable';
 import LinearWithLabel from 'components/@extended/progress/LinearWithLabel';
-import { useGetProjectAssessmentsQuery } from 'store/api/projectApi';
+import { TAB_ASKS_AFTER, useGetProjectAssessmentsQuery } from 'store/api/projectApi';
 import { selectAllParticipants } from 'store/entities/participantsSlice';
 import ParticipantDetailsDrawer from '../Participant-Dialog/ParticipantDetailsDrawer';
 
@@ -250,7 +250,7 @@ const ProjectAssessmentsTab = () => {
     error
   } = useGetProjectAssessmentsQuery(projectId, {
     skip: !projectId,
-    refetchOnMountOrArgChange: true
+    refetchOnMountOrArgChange: TAB_ASKS_AFTER
   });
 
   // Transform API data to match table format

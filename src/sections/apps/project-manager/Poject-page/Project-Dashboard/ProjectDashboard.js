@@ -20,7 +20,7 @@ import { useSelector, useDispatch } from "store";
 import { openSnackbar } from 'store/reducers/snackbar';
 import { updateProjectInfo } from 'store/reducers/project/settings';
 import { CalendarOutlined, DashboardOutlined } from "@ant-design/icons";
-import { useGetProjectDashboardQuery, useGetProjectChecklistQuery, useGetProjectSettingsQuery } from 'store/api/projectApi';
+import { useGetProjectChecklistQuery, useGetProjectSettingsQuery } from 'store/api/projectApi';
 import { derivedSelectors } from 'store/selectors';
 import { selectProjectSettings, selectProjectInfo, selectProjectInstructors } from 'store/reducers/project/settings';
 
@@ -32,26 +32,14 @@ const ProjectDashboard = ({ project, styles }) => {
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
   const matchDownMD = useMediaQuery(theme.breakpoints.down('md'));
 
-  // HYBRID APPROACH: API for fast initial load + Selectors for real-time updates
+  // Everything shown here is counted from the answers the page already has
 
-  // 1. Use RTK Query for initial fast load (metadata, counts, dates)
-  const {
-    data: dashboardResponse,
-    isLoading: dashboardLoading,
-    error: dashboardError
-  } = useGetProjectDashboardQuery(project?.id, {
-    skip: !project?.id
-  });
-
-  // Extract dashboard data from API response
-  const dashboardData = dashboardResponse?.data;
-
-  // 2. Initialize checklist query to populate RTK cache for selectors
+  // 1. Initialize checklist query to populate RTK cache for selectors
   useGetProjectChecklistQuery(project?.id, {
     skip: !project?.id
   });
 
-  // 2b. Initialize project settings query to populate settings cache
+  // 2. Initialize project settings query to populate settings cache
   useGetProjectSettingsQuery(project?.id, {
     skip: !project?.id
   });
@@ -67,15 +55,12 @@ const ProjectDashboard = ({ project, styles }) => {
   const projectInfo = useSelector(selectProjectInfo);
   const projectInstructors = useSelector(selectProjectInstructors);
 
-  // Use computed project data, fallback to prop
-  const currentProject = dashboardData?.projectInfo || project;
-
   // State for status menu (must be before early return)
   const [statusMenuAnchor, setStatusMenuAnchor] = React.useState(null);
   const statusMenuOpen = Boolean(statusMenuAnchor);
 
   // Early return if no project data (after all hooks)
-  if (!project && !dashboardData?.projectInfo) {
+  if (!project) {
     return <Box sx={{ p: 3 }}><Typography>Loading project...</Typography></Box>;
   }
   
@@ -101,7 +86,7 @@ const ProjectDashboard = ({ project, styles }) => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          projectId: currentProject?.id || project?.id,
+          projectId: project.id,
           status: newStatus
         }),
       });
@@ -164,11 +149,7 @@ const ProjectDashboard = ({ project, styles }) => {
     // PRIORITY 2: Project info state (CQRS)
     if (projectInfo?.startDate) return projectInfo.startDate;
 
-    // PRIORITY 3: Dashboard API data (fallback)
-    if (dashboardData?.metrics?.projectDates?.startDate) return dashboardData.metrics.projectDates.startDate;
-    if (dashboardData?.projectInfo?.startDate) return dashboardData.projectInfo.startDate;
-
-    // PRIORITY 4: Props (last resort)
+    // PRIORITY 3: Props (last resort)
     return project?.startDate;
   };
 
@@ -179,11 +160,7 @@ const ProjectDashboard = ({ project, styles }) => {
     // PRIORITY 2: Project info state (CQRS)
     if (projectInfo?.endDate) return projectInfo.endDate;
 
-    // PRIORITY 3: Dashboard API data (fallback)
-    if (dashboardData?.metrics?.projectDates?.endDate) return dashboardData.metrics.projectDates.endDate;
-    if (dashboardData?.projectInfo?.endDate) return dashboardData.projectInfo.endDate;
-
-    // PRIORITY 4: Props (last resort)
+    // PRIORITY 3: Props (last resort)
     return project?.endDate;
   };
 
@@ -202,13 +179,7 @@ const ProjectDashboard = ({ project, styles }) => {
       }
     }
 
-    // PRIORITY 2: Dashboard API data (fallback)
-    if (dashboardData?.metrics?.projectLeadInstructor) {
-      const instructor = dashboardData.metrics.projectLeadInstructor;
-      return `${instructor.firstName} ${instructor.lastName}`;
-    }
-
-    // PRIORITY 3: Props (last resort)
+    // PRIORITY 2: Props (last resort)
     if (project?.project_instructors && project.project_instructors.length > 0) {
       const mainInstructor = project.project_instructors.find(
         pi => pi.instructorType === 'lead' || pi.instructorType === 'main' || pi.role === 'lead' || pi.role === 'main'
@@ -232,30 +203,23 @@ const ProjectDashboard = ({ project, styles }) => {
     return Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
   };
 
-  // Get progress metrics with HYBRID approach
+  // Get progress metrics from the live selectors
   const getProgressMetrics = () => {
-    // PRIORITY 1: Use LIVE CQRS selectors for reactive metrics
     const liveTechnical = technicalCompletion?.completionPercentage;
     const liveAttendance = Math.round(attendanceSummary?.attendanceRate || 0);
     const liveCourseCompletion = courseCompletionRate; // NEW: Real course completion from CQRS
 
-    // PRIORITY 2: Fallback to API data for initial load
-    const apiTechnical = dashboardData?.metrics?.technicalCompletion?.completionPercentage;
-    const apiAttendance = dashboardData?.metrics?.attendanceRate?.attendancePercentage;
-    const apiLearning = dashboardData?.metrics?.overallCompletion?.breakdown?.learning;
-
-    // Use selectors if they have data (total items > 0), otherwise use API data
     // Check if selector has actual checklist data (not just computed 0% from empty list)
     const hasSelectorData = technicalCompletion?.totalChecklistItems > 0;
-    const technical = hasSelectorData ? liveTechnical : (apiTechnical ?? 0);
+    const technical = hasSelectorData ? liveTechnical : 0;
 
     // For attendance, use selector if we have attendance data
     const hasAttendanceData = attendanceSummary?.attendanceRate !== undefined;
-    const attendance = hasAttendanceData ? liveAttendance : (apiAttendance ?? 0);
+    const attendance = hasAttendanceData ? liveAttendance : 0;
 
-    // For course completion, use selector if data exists, otherwise fallback to API
+    // For course completion, use selector if data exists
     const hasCourseCompletionData = courseCompletionRate !== undefined;
-    const learning = hasCourseCompletionData ? liveCourseCompletion : (apiLearning ?? 0);
+    const learning = hasCourseCompletionData ? liveCourseCompletion : 0;
 
     // Calculate overall progress
     const overall = (learning + technical + attendance) / 3;
@@ -329,19 +293,19 @@ const ProjectDashboard = ({ project, styles }) => {
   );
 
 
-  // Get metrics from live selectors (primary) with API/prop fallbacks
+  // Get metrics from live selectors (primary) with prop fallbacks
   const getProjectMetrics = () => {
     // Use live selector data as primary source (updates in real-time when participants/events/groups change)
     const liveParticipants = dashboardOverview?.keyMetrics?.totalParticipants;
     const liveEvents = dashboardOverview?.keyMetrics?.totalEvents;
     const liveGroups = dashboardOverview?.keyMetrics?.totalGroups;
 
-    // Fallback chain: live selector → API response → project prop → 0
+    // Fallback chain: live selector → project prop → 0
     return {
-      participants: liveParticipants ?? dashboardData?.metrics?.participantsCount ?? project?.participants?.length ?? 0,
-      sessions: liveEvents ?? dashboardData?.metrics?.sessionsCount ?? project?.events?.length ?? 0,
-      groups: liveGroups ?? dashboardData?.metrics?.groupsCount ?? project?.groups?.length ?? 0,
-      duration: dashboardData?.metrics?.projectDates?.duration || 30
+      participants: liveParticipants ?? project?.participants?.length ?? 0,
+      sessions: liveEvents ?? project?.events?.length ?? 0,
+      groups: liveGroups ?? project?.groups?.length ?? 0,
+      duration: 30
     };
   };
 
@@ -402,7 +366,7 @@ const ProjectDashboard = ({ project, styles }) => {
                     <Typography variant={matchDownSM ? "h6" : "h3"} color="text.primary" fontWeight={700} sx={{ letterSpacing: '-0.5px', fontSize: matchDownSM ? '1.1rem' : 'inherit' }}>
                       {project?.title || 'Loading...'}
                     </Typography>
-                    {currentProject.training_recipient && (
+                    {project.training_recipient && (
                       <Typography 
                         variant="body2" 
                         color="text.secondary"
@@ -411,16 +375,16 @@ const ProjectDashboard = ({ project, styles }) => {
                           mt: 0.5
                         }}
                       >
-                        for {currentProject.training_recipient.name}
+                        for {project.training_recipient.name}
                       </Typography>
                     )}
-                    {currentProject.training_recipient && (
+                    {project.training_recipient && (
                       <Chip
-                        label={`for ${currentProject.training_recipient.name}`}
+                        label={`for ${project.training_recipient.name}`}
                         size="medium"
                         variant="outlined"
                         component="a"
-                        href={`/project-manager/training-recipients/${currentProject.training_recipient.id}`}
+                        href={`/project-manager/training-recipients/${project.training_recipient.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         clickable

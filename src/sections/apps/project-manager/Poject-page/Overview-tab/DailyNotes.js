@@ -74,7 +74,7 @@ import {
   fetchDailyNotes,
   summarizeWithAI
 } from 'store/commands/dailyNotesCommands';
-import { useDeleteDailyTrainingNotesMutation, useGetDailyTrainingNotesQuery } from 'store/api/projectApi';
+import { TAB_ASKS_AFTER, useDeleteDailyTrainingNotesMutation, useGetDailyTrainingNotesQuery } from 'store/api/projectApi';
 import { useDateUtils } from 'hooks/useDateUtils';
 import axios from 'utils/axios';
 import dynamic from 'next/dynamic';
@@ -206,7 +206,7 @@ const DailyNotes = ({ project }) => {
   // Fetch daily notes from database via RTK Query
   const { data: dailyNotesData, isLoading: isLoadingNotes } = useGetDailyTrainingNotesQuery(
     { projectId: project?.id },
-    { skip: !project?.id }
+    { skip: !project?.id, refetchOnMountOrArgChange: TAB_ASKS_AFTER }
   );
 
   // Get daily notes from Redux entity store
