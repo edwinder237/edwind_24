@@ -13,7 +13,7 @@ const root = new URL('../../', import.meta.url);
 
 const MODULE = 'src/lib/constants.js';
 // The written-out values that only the constants module may hold
-const VALUES = ['edwindblobs', 'pub-34f9e757e51b451ea7060249e757957c.r2.dev', 'r2.cloudflarestorage.com', 'api.cloudflare.com', 'gemini-2.5-flash-lite', "'America/Edmonton'", '"America/Edmonton"', 'support@edbahn.app'];
+const VALUES = ['edwindblobs', 'pub-34f9e757e51b451ea7060249e757957c.r2.dev', 'r2.cloudflarestorage.com', 'api.cloudflare.com', 'gemini-2.5-flash-lite', "'America/Edmonton'", '"America/Edmonton"', 'support@edbahn.app', 'admin@email.edbahn.app', 'security@email.edbahn.app', 'googleapis.com/maps/api'];
 // Addresses for help that the app showed before. Nobody is told to write there any more
 const OLD_SUPPORT = ['support@edwind.com', 'support@email.edbahn.app'];
 // Files that still write a value, and why. Only gets shorter.
@@ -42,6 +42,22 @@ test('the values are today\'s', () => {
   assert.equal(constants.AI_MODEL, 'gemini-2.5-flash-lite');
   assert.equal(constants.DEFAULT_TIME_ZONE, 'America/Edmonton');
   assert.equal(constants.SUPPORT_EMAIL, 'support@edbahn.app');
+  assert.equal(constants.PLACES_API, 'https://maps.googleapis.com/maps/api/place');
+});
+
+test('emails have the senders of today, or the ones that are set', async () => {
+  const { RESEND_FROM_EMAIL, RESEND_SECURITY_EMAIL } = process.env;
+  const senders = async (from, security, run) => {
+    for (const [name, value] of [['RESEND_FROM_EMAIL', from], ['RESEND_SECURITY_EMAIL', security]]) if (value) process.env[name] = value; else delete process.env[name];
+    const { DEFAULT_FROM_EMAIL, SECURITY_EMAIL, EMAIL_SENDERS } = await import(`../../src/lib/email/resendClient.js?${run}`);
+    return [DEFAULT_FROM_EMAIL, SECURITY_EMAIL, EMAIL_SENDERS.training];
+  };
+  try {
+    assert.deepEqual(await senders(null, null, 'none'), ['EDBAHN <admin@email.edbahn.app>', 'security@email.edbahn.app', 'Training Schedule <admin@email.edbahn.app>']);
+    assert.deepEqual(await senders('a@example.test', 'b@example.test', 'set'), ['EDBAHN <a@example.test>', 'b@example.test', 'Training Schedule <a@example.test>']);
+  } finally {
+    for (const [name, value] of Object.entries({ RESEND_FROM_EMAIL, RESEND_SECURITY_EMAIL })) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
 });
 
 test('a project for which nobody chose hours gets the ones of the database', async () => {

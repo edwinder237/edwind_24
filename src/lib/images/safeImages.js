@@ -15,6 +15,7 @@
 import { createId } from '@paralleldrive/cuid2';
 import { ValidationError } from '../errors/index.js';
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from './uploadLimit.js';
+import { PLACES_API } from '../constants.js';
 
 /** Folders an image may be saved in. */
 export const IMAGE_FOLDERS = ['places', 'training-recipients'];
@@ -27,7 +28,6 @@ export const PHOTO_FETCH_TIMEOUT_MS = 10 * 1000;
 
 /** Most redirects followed when fetching a place photo. */
 export const MAX_REDIRECTS = 3;
-const PHOTO_SERVICE_HOST = 'maps.googleapis.com';
 const PHOTO_HOSTS = /^(maps\.googleapis\.com|lh[3-6]\.googleusercontent\.com)$/;
 
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
@@ -188,7 +188,7 @@ async function readLimited(response, limit) {
 export async function fetchPlacePhoto({ photoReference, maxWidth }, { apiKey, fetchImpl = fetch }) {
   if (!apiKey) throw new Error('Maps API key not configured');
   const params = new URLSearchParams({ maxwidth: String(maxWidth), photoreference: photoReference, key: apiKey });
-  let url = new URL(`https://${PHOTO_SERVICE_HOST}/maps/api/place/photo?${params}`);
+  let url = new URL(`${PLACES_API}/photo?${params}`);
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     if (url.protocol !== 'https:' || !PHOTO_HOSTS.test(url.hostname) || url.port !== '') {
