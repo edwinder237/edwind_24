@@ -9,24 +9,23 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
     const { orgContext } = req;
-    const { updatedGroups, index, groupId, projectId } = req.body;
+    const { updatedGroups, index, projectId } = req.body;
 
     try {
-    if (!groupId) {
-      throw new ValidationError('Group ID is required');
-    }
+    const groupId = requireId(req.body.groupId, 'The group\'s number');
 
     // Get the group to find its projectId if not provided
     const group = await prisma.groups.findUnique({
-      where: { id: parseInt(groupId) },
+      where: { id: groupId },
       select: { projectId: true }
     });
 
@@ -49,22 +48,22 @@ export default createHandler({
 
       // 1. Delete from event_groups table
       await tx.event_groups.deleteMany({
-        where: { groupId: parseInt(groupId) }
+        where: { groupId }
       });
 
       // 2. Delete from group_participants table
       await tx.group_participants.deleteMany({
-        where: { groupId: parseInt(groupId) }
+        where: { groupId }
       });
 
       // 3. Delete from group_curriculums table
       await tx.group_curriculums.deleteMany({
-        where: { groupId: parseInt(groupId) }
+        where: { groupId }
       });
 
       // 4. Finally delete the group itself
       await tx.groups.delete({
-        where: { id: parseInt(groupId) }
+        where: { id: groupId }
       });
     });
 

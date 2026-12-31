@@ -9,8 +9,9 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -19,29 +20,17 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
-    const { eventId, participantId } = req.body;
-
-    if (!eventId || !participantId) {
-      throw new ValidationError('Event ID and participant ID are required');
-    }
-
-    const parsedEventId = parseInt(eventId);
+    const parsedEventId = requireId(req.body.eventId, 'The event\'s number');
+    const { participantId } = req.body;
 
     // participantId could be either:
-    // 1. An integer (project_participants.id / enrolleeId) - used directly
+    // 1. A number (project_participants.id / enrolleeId), also written in digits - used directly
     // 2. A UUID string (participants.id) - need to look up project_participants.id first
+    const isNumber = typeof participantId !== 'string' || /^[0-9]*$/.test(participantId);
     let enrolleeId;
 
-    // Check if participantId is a UUID (contains hyphens) or an integer
-    const isUUID = typeof participantId === 'string' && participantId.includes('-');
-    const parsedParticipantId = parseInt(participantId);
-
-    if (!isUUID && typeof participantId === 'number') {
-      // It's already a number, use directly as enrolleeId
-      enrolleeId = participantId;
-    } else if (!isUUID && !isNaN(parsedParticipantId) && parsedParticipantId.toString() === participantId.toString()) {
-      // It's a valid integer string (like "229"), use as enrolleeId
-      enrolleeId = parsedParticipantId;
+    if (isNumber) {
+      enrolleeId = requireId(participantId, 'The participant\'s number');
     } else {
       // It's a UUID, need to find the project_participants record
 
@@ -81,7 +70,7 @@ export default createHandler({
     }
 
     // If we have enrolleeId as integer, still need to validate event ownership
-    if (!isUUID) {
+    if (isNumber) {
       const event = await prisma.events.findUnique({
         where: { id: parsedEventId },
         select: { projectId: true }

@@ -23,6 +23,9 @@ export function requireRecords(value, what) {
   return value;
 }
 
+/** The largest number that the database keeps for a record. It can't even look for a larger one */
+const LARGEST = 2 ** 31 - 1;
+
 /**
  * The number of a record, as a number or written in digits.
  * @param {unknown} value
@@ -30,6 +33,13 @@ export function requireRecords(value, what) {
  */
 export function requireId(value, what) {
   const id = toId(value);
-  if (id === null) throw new ValidationError(`${what} is missing, or isn't a number`);
+  if (id === null || id > LARGEST) throw new ValidationError(`${what} is missing, or isn't a number`);
   return id;
+}
+
+/** A day or a moment, as a text that says one. */
+export function requireDate(value, what) {
+  const date = new Date(value || NaN);
+  if (Number.isNaN(date.getTime())) throw new ValidationError(`${what} is missing, or can't be read`);
+  return date;
 }

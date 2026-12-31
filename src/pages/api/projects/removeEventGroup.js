@@ -9,8 +9,9 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -19,15 +20,12 @@ export default createHandler({
     const { orgContext } = req;
 
     try {
-    const { eventId, groupId } = req.body;
-
-    if (!eventId || !groupId) {
-      throw new ValidationError('Event ID and group ID are required');
-    }
+    const eventId = requireId(req.body.eventId, 'The event\'s number');
+    const groupId = requireId(req.body.groupId, 'The group\'s number');
 
     // Get event and verify it belongs to a project in user's org
     const event = await prisma.events.findUnique({
-      where: { id: parseInt(eventId) },
+      where: { id: eventId },
       select: { id: true, projectId: true }
     });
 
@@ -47,7 +45,7 @@ export default createHandler({
     // Verify group belongs to the same project
     const group = await prisma.groups.findFirst({
       where: {
-        id: parseInt(groupId),
+        id: groupId,
         projectId: event.projectId
       }
     });
@@ -59,8 +57,8 @@ export default createHandler({
     // Check if group is assigned to this event
     const existingEventGroup = await prisma.event_groups.findFirst({
       where: {
-        eventsId: parseInt(eventId),
-        groupId: parseInt(groupId)
+        eventsId: eventId,
+        groupId
       }
     });
 
@@ -71,7 +69,7 @@ export default createHandler({
     // Get all participants in this group to remove as attendees
     const groupParticipants = await prisma.group_participants.findMany({
       where: {
-        groupId: parseInt(groupId)
+        groupId
       },
       include: {
         participant: true
@@ -82,7 +80,7 @@ export default createHandler({
     const removeAttendeePromises = groupParticipants.map(async (groupParticipant) => {
       return prisma.event_attendees.deleteMany({
         where: {
-          eventsId: parseInt(eventId),
+          eventsId: eventId,
           enrolleeId: groupParticipant.participantId
         }
       });
