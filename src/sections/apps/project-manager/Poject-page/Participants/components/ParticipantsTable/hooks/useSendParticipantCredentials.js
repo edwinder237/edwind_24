@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { useSelector, useDispatch } from 'store';
+import useProjectId from 'hooks/useProjectId';
 import { openSnackbar } from 'store/reducers/snackbar';
 import eventBus from 'store/events/EventBus';
 import { emailSendOutcome } from 'utils/emailSendOutcome';
@@ -11,7 +12,7 @@ import { emailSendOutcome } from 'utils/emailSendOutcome';
  */
 export const useSendParticipantCredentials = () => {
   const dispatch = useDispatch();
-  const projectId = useSelector(state => state.projectSettings?.projectId);
+  const projectId = useProjectId();
   const projectTitle = useSelector(state => state.projectSettings?.projectInfo?.title);
   const projectInstructors = useSelector(state => state.projectSettings?.projectInstructors || []);
 

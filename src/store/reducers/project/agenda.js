@@ -1,6 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import axios from "utils/axios";
 import { getErrorMessage } from "./utils";
+import { isProjectOnScreen } from "../../projectOnScreen";
 
 // ==============================|| API ENDPOINTS ||============================== //
 
@@ -180,6 +181,9 @@ export function fetchProjectAgenda(projectId, forceRefresh = false) {
         projectId: projectId
       });
       
+      // The page may show another project by the time this answer comes
+      if (!isProjectOnScreen(getState(), projectId)) return;
+
       // Handle response
       if (response.data.success) {
         dispatch(agendaSlice.actions.setAgendaData(response.data.data));

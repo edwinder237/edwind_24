@@ -1,6 +1,4 @@
-import React, { useMemo } from "react";
-import { useEffect } from "react";
-import { useRouter } from "next/router";
+import React, { useEffect, useMemo, useState } from "react";
 import NextLink from 'next/link';
 
 // material-ui
@@ -8,6 +6,7 @@ import { Box, Button, Stack, Typography, useTheme, alpha } from '@mui/material';
 import { LockOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 
 // hooks
+import useProjectId from "hooks/useProjectId";
 import useUser from "hooks/useUser";
 
 //REDUX
@@ -18,6 +17,9 @@ import { clearLoading } from "store/reducers/loading";
 import { participantsReceived, updateMetadata } from "store/entities/participantsSlice";
 import { groupsReceived } from "store/entities/groupsSlice";
 import { eventsReceived } from "store/entities/eventsSlice";
+import { currentProjectSet } from "store/entities/settingsSlice";
+import { setAgendaData } from "store/reducers/project/agenda";
+import { setSettingsData } from "store/reducers/project/settings";
 
 // RTK Query hooks for CQRS pattern
 import {
@@ -110,9 +112,7 @@ function ProjectAccessDenied({ projectId }) {
 // ==============================|| ROUTER ||============================== //
 
 function ProjectDefault() {
-  const router = useRouter();
-  const { id } = router.query;
-  const projectId = parseInt(id);
+  const projectId = useProjectId();
   const dispatch = useDispatch();
   const { user } = useUser();
 
@@ -124,27 +124,45 @@ function ProjectDefault() {
     return permissions.includes('projects:open') || permissions.includes('*:*') || permissions.includes('projects:*');
   }, [user?.permissions, user?.role]);
 
+  // The project whose data the stores hold
+  const [filledFor, setFilledFor] = useState(null);
+
+  // The stores below hold one project: this one. Answers about any other project stay out of them.
+  useEffect(() => {
+    dispatch(currentProjectSet(projectId));
+    return () => {
+      dispatch(currentProjectSet(null));
+      setFilledFor(null);
+    };
+  }, [projectId, dispatch]);
+
   // Use RTK Query for all project data (CQRS pattern)
+  // `currentData`, not `data`: when the address changes from one project to another, `data` is still
+  // the first project's until the second one's answer is there
   // Participants query is PRIMARY - fetched first and normalized to entities store
   // Data is not used directly here, but normalizes to entities for child components
   const {
-    data: participantsData,
+    currentData: participantsData,
     isLoading: participantsLoading,
     error: participantsError
   } = useGetProjectParticipantsQuery(projectId, { skip: !projectId });
 
   const {
-    data: settingsData,
+    currentData: settingsData,
     isLoading: settingsLoading,
     error: settingsError
-  } = useGetProjectSettingsQuery(projectId, { skip: !projectId });
+  } = useGetProjectSettingsQuery(projectId, {
+    skip: !projectId,
+    // Settings are also changed outside these queries, so a saved answer is shown first and then checked
+    refetchOnMountOrArgChange: true
+  });
 
   // Dashboard query removed - dashboard metrics now computed via derived selectors
   // from already-loaded projectSettings, projectAgenda, and entity data
 
   // Agenda reads participants from normalized entities store (not from its own fetch)
   const {
-    data: agendaData,
+    currentData: agendaData,
     isLoading: agendaLoading,
     error: agendaError
   } = useGetProjectAgendaQuery(projectId, { skip: !projectId });
@@ -161,13 +179,18 @@ function ProjectDefault() {
 
   // Sync entity stores from RTK Query data (covers both cache hits AND fresh fetches)
   // onQueryStarted only fires on network requests (cache MISS), so on cache hits
-  // the entity stores would be stale without this sync
+  // the entity stores would be stale without this sync.
+  // The two older stores (agenda and settings) are also changed outside these queries: when one already
+  // holds this project, it is at least as new as the saved answer, and it is left alone.
   useEffect(() => {
     if (agendaData && projectId) {
+      dispatch((_, getState) => {
+        if (getState().projectAgenda.projectInfo?.id !== projectId) dispatch(setAgendaData(agendaData));
+      });
       dispatch(groupsReceived(agendaData?.groups || []));
       const eventsWithProjectId = (agendaData?.events || []).map(event => ({
         ...event,
-        projectId: parseInt(projectId)
+        projectId
       }));
       dispatch(eventsReceived(eventsWithProjectId));
     }
@@ -184,6 +207,19 @@ function ProjectDefault() {
       }));
     }
   }, [participantsData, projectId, dispatch]);
+
+  useEffect(() => {
+    if (settingsData && projectId) {
+      dispatch((_, getState) => {
+        if (getState().projectSettings.projectId !== projectId) dispatch(setSettingsData({ data: settingsData }));
+      });
+    }
+  }, [settingsData, projectId, dispatch]);
+
+  // This effect comes last: the stores are filled by the effects above
+  useEffect(() => {
+    if (participantsData && settingsData && agendaData) setFilledFor(projectId);
+  }, [participantsData, settingsData, agendaData, projectId]);
 
   // Show loader while any query is loading
   const isLoading = participantsLoading || settingsLoading || agendaLoading;
@@ -218,6 +254,10 @@ function ProjectDefault() {
       </div>
     );
   }
+
+  // Nothing of the page is shown or clickable while the stores hold another project. This also closes
+  // every panel, dialog and menu when the address changes from one project to another
+  if (!projectId || filledFor !== projectId) return <Loader />;
 
   return <ProjectPage projectId={projectId} />;
 }

@@ -38,6 +38,7 @@ import TransferLists from './transferLists';
 import { useGetTrainingRecipientParticipantsQuery, useGetAvailableRolesQuery } from 'store/api/projectApi';
 import { useSelector } from 'store';
 import axios from 'utils/axios';
+import useProjectId from 'hooks/useProjectId';
 import * as XLSX from 'xlsx';
 
 const AddParticipantOptionsDialog = ({
@@ -65,23 +66,24 @@ const AddParticipantOptionsDialog = ({
   const [showResults, setShowResults] = useState(false);
   const fileInputRef = useRef(null);
 
+  const projectId = useProjectId();
   // Get projectInfo from store (same as BulkParticipantsForm)
   const projectInfo = useSelector((state) => state.projectSettings?.projectInfo);
 
   // Fetch available roles (cached)
-  const { data: availableRoles = [], refetch: refetchRoles } = useGetAvailableRolesQuery(projectInfo?.id, {
-    skip: !projectInfo?.id
+  const { data: availableRoles = [], refetch: refetchRoles } = useGetAvailableRolesQuery(projectId, {
+    skip: !projectId
   });
 
   // Auto-create default "Learner" role if none exist when dialog opens
   useEffect(() => {
-    if (!open || !projectInfo?.id || availableRoles.length > 0) return;
+    if (!open || !projectId || availableRoles.length > 0) return;
     axios.post('/api/participant-roles/ensure-default')
       .then((res) => {
         if (res.data?.created) refetchRoles();
       })
       .catch((err) => console.error('Failed to ensure default role:', err));
-  }, [open, projectInfo?.id, availableRoles.length, refetchRoles]);
+  }, [open, projectId, availableRoles.length, refetchRoles]);
 
   // Fetch training recipient participants (same pattern as BulkParticipantsForm)
   const {
@@ -90,7 +92,7 @@ const AddParticipantOptionsDialog = ({
   } = useGetTrainingRecipientParticipantsQuery(
     {
       trainingRecipientId: projectInfo?.trainingRecipientId,
-      projectId: projectInfo?.id
+      projectId: projectId
     },
     {
       skip: !open || !projectInfo?.trainingRecipientId || selectedOption !== 'existing'

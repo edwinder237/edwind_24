@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Select, MenuItem, FormControl, CircularProgress, Chip } from '@mui/material';
 import { useSelector, useDispatch } from 'store';
+import useProjectId from 'hooks/useProjectId';
 import { selectAllGroups } from 'store/entities/groupsSlice';
 import { groupCommands } from 'store/commands';
 
@@ -8,7 +9,7 @@ const GroupDropdownCell = ({ value, row }) => {
   const [updating, setUpdating] = useState(false);
 
   const dispatch = useDispatch();
-  const projectId = useSelector(state => state.projectSettings?.projectId);
+  const projectId = useProjectId();
   const projectParticipantId = row.original.id; // This is the project_participants.id
   const currentGroup = value || null;
   const currentGroupId = currentGroup?.group?.id ? String(currentGroup.group.id) : '';
