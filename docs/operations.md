@@ -94,6 +94,17 @@ Tried once on 2026-12-29: a sample optional column, applied to a copy of product
 
 - **Before code goes in:** none run on their own. No tests exist. `scripts/lint-api-routes.sh` exists and passes, with warnings.
 - **By hand, until M0:** `pnpm install --frozen-lockfile`, `npm run build`, `bash scripts/lint-api-routes.sh`.
+- **By hand, for a change to the look or to a design package:** a picture of every key screen, before and after, in light and dark mode, wide and on a phone, then a list of what changed. It uses made-up data and a made-up person, on this machine only: it refuses a database elsewhere. It needs a local PostgreSQL server and Playwright, which cloud sessions have. It is not part of `pr-check`.
+
+  ```bash
+  export TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres   # a server on this machine
+  node tests/pictures/data.mjs                                             # once: makes the database "edwind_pictures"
+  node tests/pictures/take.mjs before --app ../main-copy                   # another copy of the app, installed and built
+  node tests/pictures/take.mjs after                                       # this copy, built
+  node tests/pictures/compare.mjs before after
+  ```
+
+  Each set takes about 3 minutes and works on a copy of the data, removed at the end. Compare only sets made from the same data: made again, some rows come in another order. Look at every difference: a picture taken a moment too early also shows as one, so take it again with `--only <screen>`. The screens are listed in `tests/pictures/screens.mjs`.
 
 ## Working on it locally
 
