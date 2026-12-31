@@ -176,24 +176,27 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
    * what was attached just before is in the row, so it is ended too.
    *
    * One that is marked as somebody else's is left alone, at Stripe and in the row: a copied
-   * database holds the subscriptions of the environment it was copied from.
+   * database holds the subscriptions of the environment it was copied from. One that Stripe
+   * does not know stays in the row too: there is nothing to end.
    *
    * @param {string} organizationId - Already marked as deactivated
    * @param {{ changedBy: string, changedByRole: string }} author
-   * @returns {Promise<{ canceled: boolean, isOfAnother: boolean }>} Throws when a subscription may still be running
+   * @returns {Promise<{ canceled: boolean, left: null|{ id: string, why: 'of_another'|'unknown' } }>}
+   *   Throws when a subscription may still be running
    */
   async function endForDeactivation(organizationId, author) {
     const subscriptionId = (await rowOf(organizationId))?.stripeSubscriptionId;
-    if (!subscriptionId) return { canceled: false, isOfAnother: false };
-    const { metadata } = await fetchSubscription(subscriptionId);
-    if (namesSomebodyElse(metadata, organizationId)) return { canceled: false, isOfAnother: true };
+    if (!subscriptionId) return { canceled: false, left: null };
+    const subscription = await unlessUnknown(fetchSubscription(subscriptionId), null);
+    if (!subscription) return { canceled: false, left: { id: subscriptionId, why: 'unknown' } };
+    if (namesSomebodyElse(subscription.metadata, organizationId)) return { canceled: false, left: { id: subscriptionId, why: 'of_another' } };
 
     // Stripe also refuses to end one that has ended already: what the row holds afterwards decides
     let refused = null;
     await cancelSubscription(subscriptionId).catch(error => { refused = error; });
     await retryWhenOvertaken(() => processor.syncSubscription({ ...author, type: DEACTIVATION }, subscriptionId, null));
     if ((await rowOf(organizationId))?.stripeSubscriptionId) throw refused ?? new Error('The subscription is still running at Stripe');
-    return { canceled: true, isOfAnother: false };
+    return { canceled: true, left: null };
   }
 
   /**
@@ -215,7 +218,7 @@ export function createOrganizationSync({ db, processor, listSubscriptions, findC
     const { failed } = await closePaymentPages(organizationId);
     if (failed > 0) throw new Error('A payment page is still open at Stripe');
 
-    const isSubscriptionKept = Boolean((await unlessUnknown(endForDeactivation(organizationId, author)))?.isOfAnother);
+    const isSubscriptionKept = (await endForDeactivation(organizationId, author)).left?.why === 'of_another';
 
     const storedId = (await rowOf(organizationId))?.stripeCustomerId;
     const stored = storedId ? await unlessUnknown(fetchCustomer(storedId), null) : null;

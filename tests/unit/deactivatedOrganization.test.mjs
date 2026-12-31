@@ -20,6 +20,8 @@ const { getStripe } = await import('../../src/lib/stripe/stripeService.js');
 const { default: checkout } = await import('../../src/pages/api/subscriptions/checkout.js');
 const { default: statusRoute } = await import('../../src/pages/api/internal/organizations/[id]/status.js');
 
+const { leftToDeactivate, stripeWarning } = await import('../../src/lib/organization/deactivationState.js');
+
 const missing = () => Object.assign(new Error('No such object'), { code: 'resource_missing' });
 const down = () => Object.assign(new Error('secret detail'), { type: 'StripeConnectionError' });
 const ended = id => stripeSubscription({ id, status: 'canceled', canceled_at: 1767225600 });
@@ -186,14 +188,14 @@ test('a deactivation at the very moment of attaching wins', async () => {
 
 test('a deactivation ends the subscription at Stripe and clears it here, with who did it', async () => {
   const s = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription() }, organizations: { 'org-1': 'inactive' } });
-  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: true, isOfAnother: false });
+  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: true, left: null });
   assert.deepEqual([s.canceled, s.row().status, s.row().stripeSubscriptionId], [['sub_x'], 'canceled', null]);
   const [entry] = s.state.history;
   assert.deepEqual([entry.eventType, entry.reason, entry.changedBy, entry.changedByRole, entry.metadata.previousSubscriptionId],
     ['canceled', 'Organization deactivated by platform owner', 'owner-1', 'owner', 'sub_x']);
   // Nothing left to end
-  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: false, isOfAnother: false });
-  assert.deepEqual(await setup({ rows: [] }).endForDeactivation('org-1', OWNER), { canceled: false, isOfAnother: false });
+  assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: false, left: null });
+  assert.deepEqual(await setup({ rows: [] }).endForDeactivation('org-1', OWNER), { canceled: false, left: null });
 });
 
 test('a stored subscription that is marked as somebody else\'s is left alone, at Stripe and in the row', async () => {
@@ -206,7 +208,7 @@ test('a stored subscription that is marked as somebody else\'s is left alone, at
   ]) {
     const one = () => ({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription({ metadata }) } });
     const s = setup(one());
-    assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: isOurs, isOfAnother: !isOurs }, what);
+    assert.deepEqual(await s.endForDeactivation('org-1', OWNER), { canceled: isOurs, left: isOurs ? null : { id: 'sub_x', why: 'of_another' } }, what);
     assert.deepEqual([s.canceled, s.row().stripeSubscriptionId, s.state.history.length], isOurs ? [['sub_x'], null, 1] : [[], 'sub_x', 0], what);
     // A deletion leaves it too, with the customer it is on
     const gone = setup(one());
@@ -221,9 +223,9 @@ test('a stored subscription that cannot be looked at is not ended, and that is a
   assert.deepEqual([s.canceled, s.row().stripeSubscriptionId], [[], 'sub_x']);
 });
 
-test('one that had already ended is cleared; one that may still run is an error and stays visible', async () => {
+test('one that had already ended is cleared; one that may still run is an error; an unknown one stays in the row', async () => {
   const over = setup({ stripe: { sub_old: ended('sub_old') } });
-  assert.deepEqual(await over.endForDeactivation('org-1', OWNER), { canceled: true, isOfAnother: false });
+  assert.deepEqual(await over.endForDeactivation('org-1', OWNER), { canceled: true, left: null });
   assert.equal(over.row().stripeSubscriptionId, null);
 
   const refused = setup({ rows: [subscriptionRow()], stripe: { sub_x: stripeSubscription() }, cancelFails: down() });
@@ -231,7 +233,7 @@ test('one that had already ended is cleared; one that may still run is an error 
   assert.deepEqual([refused.row().status, refused.row().stripeSubscriptionId], ['active', 'sub_x']);
 
   const unknown = setup({ stripe: {} });
-  await assert.rejects(unknown.endForDeactivation('org-1', OWNER), { code: 'resource_missing' });
+  assert.deepEqual(await unknown.endForDeactivation('org-1', OWNER), { canceled: false, left: { id: 'sub_old', why: 'unknown' } });
   assert.equal(unknown.row().stripeSubscriptionId, 'sub_old');
 });
 
@@ -384,6 +386,12 @@ async function call(route, method, req) {
   return { status: res.statusCode, body: res.body, log: lines.join() };
 }
 const pay = () => call(checkout, 'POST', { query: {}, body: { planId: 'professional' }, orgContext: { organizationId: 'org-1', userId: 'u1' } });
+// What the owner console shows about it afterwards
+const onItsPage = () => {
+  const [{ status, info }] = store.tables.organizations;
+  const organization = { status, info, subscription: store.tables.subscriptions[0] };
+  return { warning: stripeWarning(organization), left: leftToDeactivate(organization) };
+};
 const setActive = isActive => call(statusRoute, 'PUT', { query: { id: 'org-1' }, body: { isActive }, platformAdmin: { userId: 'owner-1' }, user: { id: 'owner-1' } });
 
 test('checkout: an ended or unknown subscription makes room, whatever the stored status', async () => {
@@ -456,6 +464,48 @@ test('a subscription of somebody else is left running, said once, and leaves not
   assert.match(body.warning, /^The subscription stored for it was left running: at Stripe it is marked as/);
   assert.ok(store.tables.organizations[0].info.deactivationFinishedAt);
   assert.equal(store.tables.subscriptions[0].stripeSubscriptionId, 'sub_x');
+  // Its page doesn't advise ending it
+  const shown = onItsPage();
+  assert.deepEqual([shown.warning.severity, shown.left], ['info', []]);
+  assert.match(shown.warning.text, /sub_x is not this organization's.*Leave it alone/);
+  assert.doesNotMatch(shown.warning.text, /cancel/i);
+});
+
+test('one that Stripe does not know leaves nothing to finish either', async () => {
+  routes({ stripe: {} });
+  const { status, body } = await setActive(false);
+  assert.deepEqual([status, body.subscriptionCanceled, 'warning' in body], [200, false, false]);
+  assert.ok(store.tables.organizations[0].info.deactivationFinishedAt);
+  const shown = onItsPage();
+  assert.deepEqual([shown.warning.severity, shown.left], ['info', []]);
+  assert.match(shown.warning.text, /does not know the subscription sub_x/);
+});
+
+test('the page: what was said about one subscription does not count for another, nor before it was said', async () => {
+  const about = (info, id = 'sub_x') => ({ status: 'inactive', info, subscription: { stripeSubscriptionId: id } });
+  for (const info of [null, {}, { subscriptionLeft: null }, { subscriptionLeft: { id: 'sub_before', why: 'of_another' } }]) {
+    const { severity, text } = stripeWarning(about(info));
+    assert.equal(severity, 'error');
+    assert.match(text, /sub_x was not ended.*check there that it names this organization/);
+    assert.deepEqual(leftToDeactivate(about(info)), ['the subscription was not ended']);
+  }
+  // Even while the rest is unfinished, it is not named as something to end
+  const left = { subscriptionLeft: { id: 'sub_x', why: 'of_another' }, deactivationFinishedAt: null };
+  assert.deepEqual(leftToDeactivate({ ...about(left), members: [{ isActive: true }] }), ['1 person is still switched on']);
+  assert.equal(stripeWarning({ ...about(left), status: 'active' }), null);
+});
+
+test('what was said earlier stays when Stripe does not answer, and goes when it is over', async () => {
+  const foreign = stripeSubscription({ metadata: { organizationId: 'org-2' } });
+  const stripe = { sub_x: foreign };
+  routes({ stripe });
+  await setActive(false);
+  stripe.sub_x = down();
+  await setActive(false);
+  assert.deepEqual(store.tables.organizations[0].info.subscriptionLeft, { id: 'sub_x', why: 'of_another' });
+  stripe.sub_x = stripeSubscription();
+  assert.equal((await setActive(false)).body.subscriptionCanceled, true);
+  assert.equal(store.tables.organizations[0].info.subscriptionLeft, null);
 });
 
 test('a second call goes on where the first one stopped, and keeps its date', async () => {

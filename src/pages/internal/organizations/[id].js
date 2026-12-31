@@ -72,6 +72,7 @@ import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
+import { leftToDeactivate, stripeWarning } from 'lib/organization/deactivationState';
 
 // ==============================|| TAB PANEL ||============================== //
 
@@ -184,32 +185,6 @@ const PlanBadge = ({ planId, planName }) => {
 };
 
 // ==============================|| STATUS BADGE ||============================== //
-
-/** What Stripe may still be charging a deactivated organization for, or null. */
-const stripeWarning = ({ status, subscription }) => {
-  if (status !== 'inactive' || !subscription) return null;
-  if (subscription.stripeSubscriptionId) {
-    return `The subscription ${subscription.stripeSubscriptionId} was not ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.`;
-  }
-  const paid = subscription.history?.find((entry) => entry.eventType === 'paid_while_deactivated');
-  return paid
-    ? `On ${new Date(paid.changedAt).toLocaleString()} a payment for this deactivated organization arrived at Stripe (${paid.metadata?.stripeSubscriptionId}). If it is still running there, cancel and refund it, or reactivate the organization.`
-    : null;
-};
-
-/** What a deactivation that stopped halfway left undone, in words. Empty when it was finished. */
-const leftToDeactivate = ({ status, info, subscription, members = [] }) => {
-  if (status !== 'inactive' || info?.deactivationFinishedAt) return [];
-  // A deactivation doesn't touch somebody without a membership, who was invited and never came in,
-  // nor somebody who stays on because they also belong elsewhere
-  const active = members.filter((member) => member.isActive && !member.staysOn && member.status !== 'no_membership').length;
-  const left = [
-    subscription?.stripeSubscriptionId && 'the subscription was not ended',
-    active > 0 && `${active} ${active === 1 ? 'person is' : 'people are'} still switched on`
-  ].filter(Boolean);
-  // Started and not finished, with nothing else to see: only the payment pages are left
-  return left.length === 0 && info?.deactivationFinishedAt === null ? ['payment pages may still be open at Stripe'] : left;
-};
 
 /** What the button below does, in words: it changes the status here and nothing at Stripe. */
 const reactivationEffect = ({ status, subscription }) => [
@@ -744,8 +719,8 @@ const OrganizationDetailPage = () => {
                     )}
 
                     {stripeWarning(org) && (
-                      <Alert severity="error" sx={{ mb: 2 }}>
-                        <Typography variant="body2">{stripeWarning(org)}</Typography>
+                      <Alert severity={stripeWarning(org).severity} sx={{ mb: 2 }}>
+                        <Typography variant="body2">{stripeWarning(org).text}</Typography>
                       </Alert>
                     )}
 
