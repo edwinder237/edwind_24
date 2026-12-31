@@ -24,10 +24,13 @@ export const MOST_DAYS_AHEAD = 730;
 // years have about 520 working days, so this is every day of them for about twenty courses.
 export const MOST_DAYS_LOOKED_AT = 10000;
 
-/** "09:30" in minutes after midnight. Without an hour in it, the time the settings start with. */
+// What the settings screen asks of a time as well
+const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
+
+/** "09:30" in minutes after midnight, or else the time the settings start with. */
 function readTime(text, usual) {
-  const [, hour, minute] = /^\s*(\d{1,2})(?::(\d{0,2}))?/.exec(String(text ?? '')) ?? [];
-  return hour === undefined ? usual : Number(hour) * 60 + Number(minute ?? 0);
+  const [, hour, minute] = TIME.exec(text ?? '') ?? [];
+  return hour === undefined ? usual : Number(hour) * 60 + Number(minute);
 }
 
 /**
@@ -47,9 +50,13 @@ export function readWorkingHours({ startOfDayTime, endOfDayTime, lunchTime, work
 
 /**
  * The working hours, if sessions can be planned in them.
- * @throws {ValidationError} When there is no working day, or the day or its lunch ends before it starts
+ * @throws {ValidationError} When there is no working day, the day or its lunch ends before it starts, or a
+ *   time is something else, such as "5:00 PM"
  */
 export function requireWorkingHours(settings) {
+  if ([settings.startOfDayTime, settings.endOfDayTime].some((time) => time && !TIME.test(time))) {
+    throw new ValidationError("The project's working day must start and end at times like 09:00");
+  }
   const hours = readWorkingHours(settings);
   if (!DAY_NAMES.some((day) => hours.workingDays.includes(day))) {
     throw new ValidationError('The project needs at least one working day');
