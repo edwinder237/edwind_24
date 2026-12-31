@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
-import { PEOPLE_PER_REQUEST, importInParts } from '../../src/store/commands/importInParts.js';
+import { PEOPLE_PER_REQUEST } from '../../src/lib/participants/peoplePerRequest.js';
+import { importInParts } from '../../src/store/commands/importInParts.js';
 import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 process.env.STRIPE_SECRET_KEY ||= 'sk_test_placeholder'; // read when the subscription service loads; nothing is sent
@@ -14,6 +15,7 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 
 let store;
 useAsSharedClient(() => store);
+const { invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
 
 const LEARNER = 21;
 const SWITCHED_OFF = 22;
@@ -22,6 +24,7 @@ const orgContext = { organizationId: 'org-a', subOrganizationIds: [1, 2], isAdmi
 const role = (id, title, sub_organizationId = 1, isActive = true) => ({ id, title, sub_organizationId, isActive });
 
 function start() {
+  invalidateSubscriptionCache('org-a');
   store = createSchemaDb({
     projects: [{ id: 10, title: 'Project A', sub_organizationId: 1, trainingRecipientId: 7 }],
     training_recipients: [{ id: 7, name: 'Recipient A', sub_organizationId: 1 }],
@@ -122,6 +125,78 @@ test('an import of the same file again adds nobody twice', async () => {
   const { body } = await callRoute(route, 'POST', { body: { projectId: 10, participants: file }, orgContext });
   assert.deepEqual([count(), before], [[3, 2, 1], [3, 2, 1]]);
   assert.deepEqual([body.data.summary.newParticipants, body.data.summary.existingParticipants], [0, 2]);
+});
+
+// The plan's limit counts people who are in a project, each once
+
+/** A plan with room for this many people. `store` has nobody in a project until `prepare` */
+const withRoomFor = (maxParticipants) => {
+  store.tables.sub_organizations = [1, 2].map((id) => ({ id, organizationId: 'org-a' }));
+  store.tables.subscriptions = [{ id: 'sub-a', organizationId: 'org-a', planId: 'essential', status: 'active', customLimits: { maxParticipants } }];
+};
+const enrol = (participantId, status = 'active', projectId = 10) => store.tables.project_participants.push({ id: store.tables.project_participants.length + 1, projectId, participantId, status });
+async function answerFor(participants, prepare) {
+  start();
+  prepare();
+  const route = (await import('../../src/pages/api/participants/import-csv.js')).default;
+  return callRoute(route, 'POST', { body: { projectId: 10, participants }, orgContext });
+}
+
+test('an import that the plan has no room for: nobody is saved, and it says how many places there are', async () => {
+  for (const [room, text] of [[3, 'room for 2 more people'], [2, 'room for 1 more person'], [1, 'room for 0 more people'], [0, 'room for 0 more people']]) {
+    const { statusCode, body } = await answerFor(['ann', 'bob', 'cat'].map((name) => person(name)), () => { withRoomFor(room); enrol('known'); });
+    assert.deepEqual([statusCode, body.message], [403, `Your plan has ${text}, and this list needs 3. None of them were imported.`]);
+    assert.deepEqual([body.error, body.resource, body.upgradeUrl], ['Resource limit exceeded', 'participants', '/upgrade'], 'the rest is the answer of the other ways to add people');
+    assert.deepEqual(['participants', 'project_participants'].map((table) => store.tables[table].length), [1, 1]);
+  }
+  const { statusCode, body } = await answerFor(['ann', 'bob', 'cat'].map((name) => person(name)), () => { withRoomFor(4); enrol('known'); });
+  assert.deepEqual([statusCode, body.data.summary.successful], [200, 3]);
+});
+
+test('an import: only who takes a new place counts for the plan', async () => {
+  const known = { ...person('KNOWN '), email: ' Known@Example.test ' };
+  const all = { ...person('known') };
+  for (const [name, list, prepare, status] of [
+    ['in a project already, whatever the spelling', [known], () => enrol('known', 'active', 11), 200],
+    ['taken out of a project: still counted, so no new place', [all], () => enrol('known', 'removed'), 200],
+    ['known, but in no project yet', [all], () => {}, 403],
+    ['somebody else with this address, elsewhere', [person('known')], () => { store.tables.participants[0].sub_organization = 2; enrol('known', 'active', 11); }, 403],
+  ]) {
+    const { statusCode } = await answerFor(list, () => { withRoomFor(0); store.tables.projects.push({ ...store.tables.projects[0], id: 11 }); prepare(); });
+    assert.equal(statusCode, status, name);
+  }
+  const twice = await answerFor([person('ann'), person('ann')], () => withRoomFor(1));
+  assert.deepEqual([twice.statusCode, saved('ann') !== undefined], [200, true], 'the same person twice in the file');
+});
+
+test('an import: more people than one request may hold are refused, and nobody is saved', async () => {
+  const { statusCode, body } = await answerFor(people(PEOPLE_PER_REQUEST + 1), () => {}).catch((error) => ({ statusCode: error.statusCode, body: { error: error.message } }));
+  assert.deepEqual([statusCode, body.error], [400, 'At most 50 people can be imported at once. Split the list and import the parts one by one.']);
+  assert.equal(store.tables.participants.length, 1);
+  assert.equal((await answerFor(people(PEOPLE_PER_REQUEST), () => {})).statusCode, 200);
+});
+
+test('an import: a person with the same address in another sub-organization is somebody else', async () => {
+  const { imported } = await importPeople([person('known', 'Learner', { tag: 'new' })], () => { store.tables.participants[0].sub_organization = 2; });
+  assert.deepEqual(imported.map(({ status }) => status), ['created']);
+  const [there, here] = store.tables.participants;
+  assert.deepEqual([there.sub_organization, there.tag ?? null, here.sub_organization, here.tag], [2, null, 1, 'new']);
+  assert.deepEqual(store.tables.project_participants.map(({ participantId }) => participantId), [here.id]);
+});
+
+test('an import: somebody who was taken out of the project is in it again, once', async () => {
+  await importPeople([person('known')], () => enrol('known', 'removed'));
+  assert.deepEqual(store.tables.project_participants.map(({ participantId, status }) => [participantId, status]), [['known', 'active']]);
+});
+
+test('an import: when a tool login can not be saved, that person is not either, and it says so', async () => {
+  const login = (name) => ({ toolAccess: { tool: 'T', username: name, accessCode: 'c' } });
+  const { imported, errors } = await importPeople(['ann', 'bob', 'cat'].map((name) => person(name, 'Learner', login(name))), () => {
+    const { create } = store.db.toolAccesses;
+    store.db.toolAccesses.create = async (args) => { if (args.data.username === 'bob') throw new Error('refused'); return create(args); };
+  });
+  assert.deepEqual([imported.map(({ firstName }) => firstName), errors.map(({ email }) => email)], [['ann', 'cat'], ['bob@example.test']]);
+  assert.deepEqual([saved('bob'), store.tables.project_participants.length, store.tables.toolAccesses.length], [undefined, 2, 2]);
 });
 
 const people = (count) => Array.from({ length: count }, (_, index) => person(`p${index}`));

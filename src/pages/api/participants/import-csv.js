@@ -10,11 +10,28 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
+import { RESOURCES } from '../../../lib/features/featureAccess';
+import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 // What the import window sends for a row whose role column is empty
 const NO_ROLE_GIVEN = 'participant';
+
+const addressOf = (person) => person.email.toLowerCase().trim();
+
+/**
+ * How many of these people the plan doesn't count yet. It counts people who are in a project, each of them once: so
+ * whoever is in one already, or twice in the file, takes no new place.
+ */
+async function countNewPlaces(people, subOrganizationId) {
+  const addresses = new Set(people.filter((person) => typeof person?.email === 'string').map(addressOf));
+  const counted = await prisma.participants.count({
+    where: { email: { in: [...addresses] }, sub_organization: subOrganizationId, projects: { some: {} } }
+  });
+  return addresses.size - counted;
+}
 
 export default createHandler({
   scope: 'org',
@@ -24,6 +41,10 @@ export default createHandler({
 
     if (!participants || !Array.isArray(participants) || participants.length === 0) {
       throw new ValidationError('Participants array is required');
+    }
+
+    if (participants.length > PEOPLE_PER_REQUEST) {
+      throw new ValidationError(`At most ${PEOPLE_PER_REQUEST} people can be imported at once. Split the list and import the parts one by one.`);
     }
 
     if (!projectId) {
@@ -47,6 +68,19 @@ export default createHandler({
       throw new ValidationError('Project has no training recipient. Cannot import participants: project must be linked to a training recipient');
     }
 
+    // Before anything is saved: either there is a place for all of these people, or none of them is imported
+    const newPlaces = await countNewPlaces(participants, project.sub_organizationId);
+    if (newPlaces > 0) {
+      const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.PARTICIPANTS, newPlaces);
+      if (!limitCheck.allowed) {
+        const left = Math.max(0, limitCheck.body.available);
+        return res.status(limitCheck.status).json({
+          ...limitCheck.body,
+          message: `Your plan has room for ${left} more ${left === 1 ? 'person' : 'people'}, and this list needs ${newPlaces}. None of them were imported.`
+        });
+      }
+    }
+
     const createdParticipants = [];
     const errors = [];
     const withoutRole = [];
@@ -68,7 +102,7 @@ export default createHandler({
           // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
           const existingParticipant = await tx.participants.findFirst({
             where: {
-              email: participantData.email.toLowerCase().trim(),
+              email: addressOf(participantData),
               sub_organization: project.sub_organizationId
             }
           });
@@ -96,7 +130,7 @@ export default createHandler({
                 firstName: participantData.firstName,
                 lastName: participantData.lastName,
                 middleName: participantData.middleName || null,
-                email: participantData.email.toLowerCase().trim(),
+                email: addressOf(participantData),
                 derpartement: participantData.derpartement || null,
                 tag: participantData.tag || null,
                 roleId,
@@ -114,38 +148,32 @@ export default createHandler({
             });
           }
 
-          // Handle tool access creation if provided
+          // Their tool login. When it can't be saved, the person isn't either, and the answer says so
           if (participantData.toolAccess && participantData.toolAccess.tool && participantData.toolAccess.username && participantData.toolAccess.accessCode) {
-            try {
-              // Check if tool access already exists for this participant and tool
-              const existingToolAccess = await tx.toolAccesses.findFirst({
-                where: {
-                  participantId: participant.id,
+            // Check if tool access already exists for this participant and tool
+            const existingToolAccess = await tx.toolAccesses.findFirst({
+              where: {
+                participantId: participant.id,
+                tool: participantData.toolAccess.tool,
+                username: participantData.toolAccess.username
+              }
+            });
+
+            if (!existingToolAccess) {
+              await tx.toolAccesses.create({
+                data: {
                   tool: participantData.toolAccess.tool,
-                  username: participantData.toolAccess.username
+                  toolType: participantData.toolAccess.toolType || participantData.toolAccess.tool.toLowerCase(),
+                  toolUrl: participantData.toolAccess.toolUrl || null,
+                  toolDescription: participantData.toolAccess.toolDescription || null,
+                  username: participantData.toolAccess.username,
+                  accessCode: participantData.toolAccess.accessCode,
+                  participantId: participant.id,
+                  isActive: true,
+                  createdBy: 'csv-import',
+                  updatedBy: 'csv-import'
                 }
               });
-
-              if (!existingToolAccess) {
-                await tx.toolAccesses.create({
-                  data: {
-                    tool: participantData.toolAccess.tool,
-                    toolType: participantData.toolAccess.toolType || participantData.toolAccess.tool.toLowerCase(),
-                    toolUrl: participantData.toolAccess.toolUrl || null,
-                    toolDescription: participantData.toolAccess.toolDescription || null,
-                    username: participantData.toolAccess.username,
-                    accessCode: participantData.toolAccess.accessCode,
-                    participantId: participant.id,
-                    isActive: true,
-                    createdBy: 'csv-import',
-                    updatedBy: 'csv-import'
-                  }
-                });
-              } else {
-              }
-            } catch (toolAccessError) {
-              logFailure('Error creating tool access for participant:', toolAccessError, req);
-              // Don't fail the entire participant creation if tool access fails
             }
           }
 

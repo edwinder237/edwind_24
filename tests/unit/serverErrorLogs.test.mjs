@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
+process.env.STRIPE_SECRET_KEY ||= 'sk_test_placeholder'; // read when the subscription service loads; nothing is sent
 register('../helpers/routeLoader.mjs', import.meta.url);
 
 const NAME = 'Jane Example-Person';
@@ -30,6 +31,7 @@ globalThis.prisma = {
   organizations: { findUnique: failing() },
   projects: { findUnique: async () => ({ id: 31, trainingRecipientId: 3, sub_organizationId: 7 }) },
   sub_organization_participant_role: { findMany: async () => [] },
+  participants: { count: async () => 1 }, // no new place in the plan
   $transaction: async (work) => work({ participants: { findFirst: failing() } }),
 };
 
