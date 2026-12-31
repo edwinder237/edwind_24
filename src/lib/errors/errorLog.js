@@ -20,12 +20,17 @@ import { reasonOf } from '../users/newUsers.js';
 
 const NAME = /^[A-Za-z_][\w.]{0,79}$/;
 const KIND = /^[A-Za-z_$][\w$]{0,79}$/;
-const REASON = /^[\w .-]{1,80}$/;
+// A status and a code, or a name: one word, no spaces
+const REASON = /^(\d{3} )?[\w.-]{1,60}$/;
 const CONSTRAINT = /^[\w .()-]{1,120}$/;
 const PARAM = /^[A-Za-z_]\w{0,40}$/;
 const METHOD = /^[A-Z]{1,10}$/;
-// A frame as the engine writes it, under the header: "    at fn (file:1:2)"
-const FRAME = /^ {4}at \S.{0,300}$/;
+// A frame as the engine writes it, under the header: "    at fn (place)" or "    at place"
+const FRAME = /^ {4}at (\S.{0,300})$/;
+// The function's name as code writes it: Object.<anonymous>, async Promise.all, new Foo, a.b [as c]
+const FUNCTION = /^(?:async |new )?[\w$.<>[\]]{1,120}(?: \[as [\w$]{1,60}\])?$/;
+// A file path or a node: name, with line and column
+const PLACE = /^(?:file:\/\/\/|\/|node:)[^\s()]{1,300}:\d+:\d+$/;
 const MAX_FRAMES = 8;
 const UNREADABLE = 'A failure was logged without its facts: they could not be read';
 
@@ -68,11 +73,20 @@ function headerOf(error) {
   return `${name}: ${message}`;
 }
 
+/** A frame's text without its indent, if its place is a file path or a node: name. */
+function frameOf(text) {
+  const call = text.match(/^(.+) \((.+)\)$/);
+  if (call) return FUNCTION.test(call[1]) && PLACE.test(call[2]) ? `at ${text}` : null;
+  return PLACE.test(text.replace(/^async /, '')) ? `at ${text}` : null;
+}
+
 /**
  * The stack's frames only. The header (name and message, which can run over
- * several lines) is cut off as a whole; what follows is kept while it is in
- * the engine's frame form. A stack whose header isn't exactly the error's
- * own (a library wrote it, or the message changed) gives no frames.
+ * several lines) is cut off as a whole; what follows is read while it is in
+ * the engine's frame form, and a frame whose place isn't a file path or a
+ * node: name (a library can add lines like frames, with values) is left
+ * out. A stack whose header isn't exactly the error's own (a library wrote
+ * it, or the message changed) gives no frames.
  */
 export function stackWithoutMessage(error) {
   const stack = typeof error?.stack === 'string' ? error.stack : '';
@@ -81,8 +95,10 @@ export function stackWithoutMessage(error) {
   if (!stack.startsWith(`${header}\n`)) return [];
   const frames = [];
   for (const line of stack.slice(header.length + 1).split('\n')) {
-    if (!FRAME.test(line) || frames.length === MAX_FRAMES) break;
-    frames.push(line.trim());
+    const form = line.match(FRAME);
+    if (!form || frames.length === MAX_FRAMES) break;
+    const frame = frameOf(form[1]);
+    if (frame) frames.push(frame);
   }
   return frames;
 }
