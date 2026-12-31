@@ -52,6 +52,13 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.equal(cached(), 1, 'a token refresh of the same person, or the profile answer, empties nothing');
     assert.equal(loads, 0);
 
+    // The database briefly away: the server answers who, without where. Nothing changes, then or after
+    signIn(person({ dbUnavailable: true, organizationId: undefined, sub_organizationId: undefined }));
+    assert.equal(cached(), 1, 'an answer without its database empties nothing');
+    signIn(person());
+    assert.equal(cached(), 1, 'nor does the whole answer after it');
+    assert.equal(loads, 0, 'and nothing loads again');
+
     for (const [change, who] of [
       ['another sub-organisation', person({ sub_organizationId: 12 })],
       ['another organisation', person({ organizationId: 'org-2', sub_organizationId: 21 })],
@@ -130,7 +137,8 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.deepEqual(await after({ status: 200, person: person() }, null), { questions: 1, loads: 0 }, 'storage cleared (the signed-out page) also asks');
     assert.deepEqual(await after({ status: 200, person: person() }, 'theme-config'), { questions: 0, loads: 0 }, 'any other key asks nothing');
     assert.deepEqual(await after({ status: 200, person: { name: 'No id' } }), { questions: 1, loads: 1 }, 'an answer that names nobody: nobody signed in, loads again');
-    assert.deepEqual(waits, [2000, 5000], 'each time no answer came, asked again after a moment');
+    assert.deepEqual(await after({ status: 200, person: person({ dbUnavailable: true, organizationId: undefined, sub_organizationId: undefined }) }), { questions: 1, loads: 0 }, 'an answer without its database: no answer, keeps what it shows');
+    assert.deepEqual(waits, [2000, 5000, 2000], 'each time no answer came, asked again after a moment; an answer in between starts the count again');
 
     // Marks that arrive while asking: one more question once the answer is back, not one per mark
     slow = Promise.withResolvers();

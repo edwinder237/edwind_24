@@ -20,6 +20,9 @@ export const CHANGED_KEY = 'edwind:session-changed';
 export const whoAndWhere = (person) =>
   person?.id ? [person.id, person.organizationId ?? '', person.sub_organizationId ?? ''].join('|') : null;
 
+/** The server could not reach its database: it answers who is signed in, but not their organisation */
+export const isHalfAnswer = (person) => person?.dbUnavailable === true;
+
 // Where the person had no sub-organisation yet, nothing of an organisation was asked for
 const inAnOrganisation = (identity) => Boolean(identity && !identity.endsWith('|'));
 
@@ -42,6 +45,8 @@ export function createSessionWatch({ loadAgain = loadThisTabAgain } = {}) {
   const middleware = (api) => (next) => (action) => {
     const result = next(action);
     let now;
+    // Without its database the server answers who, but not where: that says nothing about a change
+    if (action?.type === SIGNED_IN && isHalfAnswer(action.payload)) return result;
     if (action?.type === SIGNED_IN) now = whoAndWhere(action.payload);
     else if (NOBODY.has(action?.type)) now = null;
     else return result;
@@ -95,8 +100,10 @@ export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch
         return 'signed out';
       }
       if (!answer.ok) return 'no answer';
+      const person = await answer.json().catch(() => null);
+      if (isHalfAnswer(person)) return 'no answer';
       // An answer that names nobody is nobody signed in
-      const now = whoAndWhere(await answer.json().catch(() => null));
+      const now = whoAndWhere(person);
       if (now !== shown) {
         loadAgain();
         return now ? 'changed' : 'signed out';
