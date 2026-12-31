@@ -3,8 +3,9 @@
  *
  * Toggle organization active/inactive status (Owner only).
  * Deactivation: the organization is closed first, then its subscription is ended
- * at Stripe, then its people are switched off. Each step can be repeated, so a
- * second call goes on where a first one stopped.
+ * at Stripe, then its people are switched off, except who also belongs to another
+ * organization that is on. Each step can be repeated, so a second call goes on
+ * where a first one stopped.
  * Reactivation restores org status but does NOT auto-reactivate users.
  */
 
@@ -12,6 +13,7 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
 import { changeOrganization } from '../../../../../lib/organization/changeOrganization.js';
+import { countPeople, peopleOf } from '../../../../../lib/organization/organizationPeople.js';
 import { organizationSyncWithin } from '../../../../../lib/stripe/webhookHandlers.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
@@ -86,9 +88,11 @@ export default createHandler({
         warnings.push('Its subscription could not be ended at Stripe and may still be charged. Cancel it in the Stripe dashboard.');
       }
 
-      // 4. Switch off all its people
+      // 4. Switch off its people. Read only now that it is closed, see organizationPeople.js
+      const people = await peopleOf(prisma, orgId);
+      const { elsewhere, platformAdmins } = countPeople(people).whenOff;
       const { count: affectedUsers } = await prisma.user.updateMany({
-        where: { isActive: true, organization_memberships: { some: { organizationId: orgId, organization: { status: 'inactive' } } } },
+        where: { id: { in: people.filter(({ whenOff }) => whenOff === null).map(({ person }) => person.id) }, isActive: true, organization_memberships: { some: { organizationId: orgId, organization: { status: 'inactive' } } } },
         data: { isActive: false }
       });
       if (!(await paymentPages)) {
@@ -109,13 +113,15 @@ export default createHandler({
         success: true,
         message: `Organization "${org.title}" deactivated`,
         affectedUsers,
+        stayed: elsewhere + platformAdmins,
         subscriptionCanceled,
         ...(warnings.length > 0 && { warning: warnings.join(' ') })
       });
     }
 
     // ── REACTIVATE ──
-    await changeOrganization(prisma, { id: orgId }, ({ info }) => ({
+    // A deletion that stopped halfway is over with it
+    await changeOrganization(prisma, { id: orgId }, ({ info: { deletionStartedAt, ...info } }) => ({
       status: 'active',
       info: { ...info, reactivatedAt: new Date().toISOString(), reactivatedBy: userId }
     }));

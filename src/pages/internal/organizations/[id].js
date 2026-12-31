@@ -200,8 +200,9 @@ const stripeWarning = ({ status, subscription }) => {
 /** What a deactivation that stopped halfway left undone, in words. Empty when it was finished. */
 const leftToDeactivate = ({ status, info, subscription, members = [] }) => {
   if (status !== 'inactive' || info?.deactivationFinishedAt) return [];
-  // Somebody without a membership was invited and never came in: a deactivation doesn't touch them
-  const active = members.filter((member) => member.isActive && member.status !== 'no_membership').length;
+  // A deactivation doesn't touch somebody without a membership, who was invited and never came in,
+  // nor somebody who stays on because they also belong elsewhere
+  const active = members.filter((member) => member.isActive && !member.staysOn && member.status !== 'no_membership').length;
   const left = [
     subscription?.stripeSubscriptionId && 'the subscription was not ended',
     active > 0 && `${active} ${active === 1 ? 'person is' : 'people are'} still switched on`
