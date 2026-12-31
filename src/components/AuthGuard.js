@@ -58,7 +58,7 @@ const AuthGuard = ({ children }) => {
     // Platform owner is never locked out by billing state (decided server-side in /api/user)
     if (subscription.ownerBypass) return;
 
-    // Back from paying, and the payment could not be checked yet: the billing tab says so
+    // Back from paying, and the payment could not be checked or set up yet: the billing tab says so
     if (keepsBillingTabOpen(router.query.checkout, subscription.status)) return;
 
     const blockedStatuses = ['canceled', 'suspended'];
@@ -94,7 +94,7 @@ const AuthGuard = ({ children }) => {
       return;
     }
 
-    // Back from paying, and the payment could not be checked yet: do not send the person to pay again
+    // Back from paying, and the payment could not be checked or set up yet: do not send the person to pay again
     if (keepsBillingTabOpen(router.query.checkout, user.subscription?.status)) {
       try { sessionStorage.setItem('checkout_completed', '1'); } catch (e) { /* ignore */ }
       return;

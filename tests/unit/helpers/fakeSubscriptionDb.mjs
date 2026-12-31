@@ -24,6 +24,14 @@ export function createFakeDb({ rows = [], history = [] } = {}) {
       // A read gives a copy, as a database does: later changes do not show in it
       findFirst: async ({ where }) => copyOf(state.rows.find(row => matches(row, where))),
       findUnique: async ({ where }) => copyOf(state.rows.find(row => matches(row, where))),
+      create: async ({ data }) => {
+        if (state.rows.some(row => row.organizationId === data.organizationId)) {
+          throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+        }
+        const row = { id: state.rows.length + 1, updatedAt: new Date('2026-01-01T00:00:00Z'), ...data };
+        state.rows.push(row);
+        return copyOf(row);
+      },
       updateMany: async ({ where, data }) => {
         if (state.failNextWrite) {
           const error = state.failNextWrite;

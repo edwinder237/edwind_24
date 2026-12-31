@@ -24,8 +24,8 @@ export function checkoutNoticeText(kind) {
 
 /**
  * Whether the gates that send a person away to pay, or to the page for ended
- * subscriptions, stay open: the payment just made could not be checked, so
- * neither page would tell the truth. A subscription suspended by an
+ * subscriptions, stay open: the payment just made could not be checked, or not
+ * set up yet, so neither page would tell the truth. A subscription suspended by an
  * administrator stays closed.
  *
  * @param {unknown} checkout - The `checkout` value in the page's address
@@ -33,5 +33,5 @@ export function checkoutNoticeText(kind) {
  * @returns {boolean}
  */
 export function keepsBillingTabOpen(checkout, status) {
-  return checkout === UNCHECKED && status !== 'suspended';
+  return (checkout === UNCHECKED || checkout === UNFINISHED) && status !== 'suspended';
 }

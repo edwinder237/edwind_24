@@ -382,8 +382,12 @@ test('no code reads or writes a column the subscriptions table does not have', (
   const index = read('src/pages/api/subscriptions/index.js');
   assert.match(index, /cancelAtPeriodEnd: Boolean\(cancelAt\),/);
   assert.doesNotMatch(index, /subscription\.cancelAtPeriodEnd/);
-  for (const path of ['sync', 'verify-checkout']) {
-    assert.match(read(`src/pages/api/subscriptions/${path}.js`), /cancelAt: scheduledCancellation\(/);
+  // One place stores it; the sync, the return from a checkout and the check on page load go through it
+  assert.match(read('src/lib/stripe/webhookProcessor.js'), /cancelAt: scheduledCancellation\(subscription\)/);
+  for (const path of ['src/pages/api/subscriptions/sync.js', 'src/pages/api/subscriptions/verify-checkout.js']) {
+    const source = read(path);
+    assert.match(source, /await organizationSync\./);
+    assert.doesNotMatch(source, /subscriptions\.(create|update|updateMany|upsert)\(/);
   }
-  assert.match(read('src/lib/features/subscriptionService.js'), /cancelAt: scheduledCancellation\(stripeSub\)/);
+  assert.match(read('src/lib/features/subscriptionService.js'), /await organizationSync\.syncOrganization\(/);
 });

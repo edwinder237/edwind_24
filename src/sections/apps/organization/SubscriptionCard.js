@@ -80,20 +80,14 @@ const SubscriptionCard = () => {
     const urlParams = new URLSearchParams(window.location.search);
     const checkoutStatus = urlParams.get('checkout');
 
-    if (checkoutStatus === 'success') {
-      // Sync subscription from Stripe after successful checkout
-      finishCheckout();
-      // Clean up URL
+    // The payment could not be checked, or not set up yet: say so. Opening this tab never
+    // syncs by itself; the person starts it with the button.
+    if (checkoutStatus === UNCHECKED || checkoutStatus === UNFINISHED) {
+      setCheckoutNotice(checkoutStatus);
       window.history.replaceState({}, '', window.location.pathname);
-    } else if (checkoutStatus === UNCHECKED) {
-      // The payment could not be checked: say so, and let the person start the sync
-      setCheckoutNotice(UNCHECKED);
-      fetchSubscription();
-      window.history.replaceState({}, '', window.location.pathname);
-    } else {
-      fetchSubscription();
     }
 
+    fetchSubscription();
     fetchPlans(); // Fetch plans on mount for the no-subscription UI
     fetchPaymentMethod(); // Fetch payment method on mount
     fetchInvoices(); // Fetch invoices on mount
