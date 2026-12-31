@@ -14,6 +14,7 @@ import {
   groupMembersToAddWhere,
   groupMembersToRemoveWhere,
 } from '../../../lib/calendar/eventLinks';
+import { readChangedTimes } from '../../../lib/calendar/eventTimes.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -49,6 +50,8 @@ export default createHandler({
     const newGroupIds = readGroupIds(event?.selectedGroups);
     await verifyGroups(prisma, existingEvent.projectId, newGroupIds);
 
+    const times = readChangedTimes(event, existingEvent);
+
     // Clean the event data to only include database fields
     const extendedProps = {
       ...(event.extendedProps || {}),
@@ -64,8 +67,7 @@ export default createHandler({
       title: event.title,
       description: event.description,
       eventType: event.eventType,
-      start: event.start ? new Date(event.start) : undefined,
-      end: event.end ? new Date(event.end) : undefined,
+      ...times,
       allDay: event.allDay,
       color: event.color,
       textColor: event.textColor,
