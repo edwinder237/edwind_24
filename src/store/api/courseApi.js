@@ -95,12 +95,18 @@ const errorMessage = (error, fallback = 'An error occurred') =>
 
 const change = (endpoint, arg) => (dispatch) => dispatch(courseApi.endpoints[endpoint].initiate(arg)).unwrap();
 
+/** The plan's limits: a refusal for one opens the plan dialog, as the app's other requests do (utils/axios.js) */
+export const planLimits = {
+  show: (refusal) => import('contexts/ResourceLimitContext').then(({ showResourceLimitError }) => showResourceLimitError(refusal))
+};
+
 /** Answers { success, courseId, message }, or { success: false, error } */
 export const createCourse = (courseData) => async (dispatch) => {
   try {
     const data = await dispatch(change('createCourse', courseData));
     return { success: true, courseId: data.courseId, message: data.message };
   } catch (error) {
+    if (error?.status === 403 && error.data) await planLimits.show(error.data).catch(() => {});
     return { success: false, error: errorMessage(error) };
   }
 };
