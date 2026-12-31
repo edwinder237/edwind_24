@@ -30,7 +30,7 @@ const PEOPLE = [
   ['kim', 'b', 'member', 2], ['lea', 'b', 'member', null], ['moe', 'b', 'member', null],
   // Without an assignment, the sign-in role decides
   ['ned', 'b', 'instructor', null], ['oda', 'b', 'Instructor', null], ['pam', 'b', 'project manager', null], ['quy', 'b', 'viewer', null],
-  ['rex', 'b', 'org-admin', null], ['sue', 'b', 'a-name-nobody-knows', null], ['tom', 'b', 'instructor', 3],
+  ['rex', 'b', 'org-admin', null], ['sue', 'b', 'project-manager', null], ['wes', 'b', 'project-manager', null], ['xia', 'b', 'Member', null], ['tom', 'b', 'instructor', 3],
   // A deleted organization
   ['una', 'gone', 'member', null], ['vic', 'gone', 'instructor', null]
 ];
@@ -85,20 +85,22 @@ async function list(query = {}, options) {
 }
 const COUNT = { countRoles: 'true' };
 
-const row = (role, level, people, signInOnly = false) => ({ role, level, signInOnly, people });
+const row = (role, level, people, { signInOnly = false, signedInAs = null } = {}) => ({ role, level, signInOnly, signedInAs, people });
+const SIGN_IN = { signInOnly: true };
+const UNKNOWN = { signedInAs: 'project-manager' };
 
 test('people per role: no administrators, nobody switched off, deleted or gone', async () => {
   const { roles } = await list(COUNT);
   assert.deepEqual(roles.byOrganization, {
     a: [row('Training Manager', 2, 1), row('Viewer', 4, 2), row(null, 6, 1)],
     b: [
-      row('org-admin', 1, 1, true), row('Project Manager', 2, 1, true), row('Instructor', 3, 1), row('Instructor', 3, 2, true),
-      row('Viewer', 4, 1), row('Viewer', 5, 1, true), row(null, 6, 4)
+      row('org-admin', 1, 1, SIGN_IN), row('Project Manager', 2, 1, SIGN_IN), row('Instructor', 3, 1), row('Instructor', 3, 2, SIGN_IN),
+      row('Viewer', 4, 1), row('Viewer', 5, 1, SIGN_IN), row(null, 6, 4), row(null, 6, 2, UNKNOWN)
     ]
   });
   assert.deepEqual(roles.total, [
-    row('org-admin', 1, 1, true), row('Training Manager', 2, 1), row('Project Manager', 2, 1, true), row('Instructor', 3, 1), row('Instructor', 3, 2, true),
-    row('Viewer', 4, 3), row('Viewer', 5, 1, true), row(null, 6, 5)
+    row('org-admin', 1, 1, SIGN_IN), row('Training Manager', 2, 1), row('Project Manager', 2, 1, SIGN_IN), row('Instructor', 3, 1), row('Instructor', 3, 2, SIGN_IN),
+    row('Viewer', 4, 3), row('Viewer', 5, 1, SIGN_IN), row(null, 6, 5), row(null, 6, 2, UNKNOWN)
   ]);
 });
 
@@ -114,7 +116,10 @@ test('the count gives everybody the level and the role that the server gives the
   }
   const counted = {};
   for (const [organizationId, list] of Object.entries(roles.byOrganization)) {
-    for (const { role, level, signInOnly, people } of list) counted[`${organizationId}, level ${level}, assigned: ${signInOnly || !role ? 'nothing' : role}`] = people;
+    for (const { role, level, signInOnly, people } of list) {
+      const key = `${organizationId}, level ${level}, assigned: ${signInOnly || !role ? 'nothing' : role}`;
+      counted[key] = (counted[key] ?? 0) + people;
+    }
   }
   assert.deepEqual(counted, server);
 });
@@ -122,7 +127,7 @@ test('the count gives everybody the level and the role that the server gives the
 test('the total is over all organizations, also when the list shows only some', async () => {
   const body = await list({ ...COUNT, search: 'Company a' });
   assert.deepEqual(body.organizations.map((org) => org.id), ['a']);
-  assert.equal(body.roles.total.reduce((sum, { people }) => sum + people, 0), 15);
+  assert.equal(body.roles.total.reduce((sum, { people }) => sum + people, 0), 17);
 });
 
 test('one query with a time limit, whatever the number of organizations, and no names in the answer', async () => {

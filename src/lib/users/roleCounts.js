@@ -17,29 +17,37 @@ const TIME_LIMIT = 3000;
 
 /** The role of the people in one row of the query, and its level */
 function roleOf({ role, level, signInRole }) {
-  if (role !== null) return { role, level, signInOnly: false };
+  if (role !== null) return { role, level, signInOnly: false, signedInAs: null };
 
   const { hierarchyLevel, isClientAdmin } = getSignInStanding(signInRole);
   // An administrator's name that policyMap.js doesn't know keeps its own name
   const name = isClientAdmin ? signInRole : policyRoleOf(signInRole);
-  return name === 'Member' ? { role: null, level: hierarchyLevel, signInOnly: false } : { role: name, level: hierarchyLevel, signInOnly: true };
+  if (name !== 'Member') return { role: name, level: hierarchyLevel, signInOnly: true, signedInAs: null };
+
+  // A name the app doesn't know gives no more than "member" does. It is shown, so that somebody can look into it
+  const known = !signInRole || signInRole.toLowerCase().trim() === 'member';
+  return { role: null, level: hierarchyLevel, signInOnly: false, signedInAs: known ? null : signInRole };
 }
 
+const KEYS = ['role', 'level', 'signInOnly', 'signedInAs'];
+
 function add(list, found, people) {
-  const same = list.find(({ role, level, signInOnly }) => role === found.role && level === found.level && signInOnly === found.signInOnly);
+  const same = list.find((row) => KEYS.every((key) => row[key] === found[key]));
   if (same) same.people += people;
   else list.push({ ...found, people });
 }
 
 /** Highest role first, people without one last */
 const inOrder = (a, b) =>
-  (a.role === null) - (b.role === null) || a.level - b.level || a.signInOnly - b.signInOnly || a.role.localeCompare(b.role);
+  (a.role === null) - (b.role === null) || a.level - b.level || a.signInOnly - b.signInOnly ||
+  (a.role ?? a.signedInAs ?? '').localeCompare(b.role ?? b.signedInAs ?? '');
 
 /**
  * @param {Object} db - The Prisma client
  * @returns {Promise<{ total: Array, byOrganization: Object<string, Array> }>} Lists of
- *   { role, level, signInOnly, people }. `signInOnly`: nobody assigned the role, the sign-in role
- *   gives it. `role` is null for people who have neither
+ *   { role, level, signInOnly, signedInAs, people }. `signInOnly`: nobody assigned the role, the
+ *   sign-in role gives it. `role` is null for people who have neither; `signedInAs` is then their
+ *   sign-in role, if the app doesn't know it
  */
 export async function countRoles(db) {
   const [, rows] = await db.$transaction([

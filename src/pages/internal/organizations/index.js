@@ -168,7 +168,8 @@ const StatusBadge = ({ status }) => {
 
 // ==============================|| PEOPLE PER ROLE ||============================== //
 
-const roleLabel = ({ role, signInOnly, people }) => {
+const roleLabel = ({ role, signInOnly, signedInAs, people }) => {
+  if (signedInAs) return `No role (signed in as ${signedInAs}): ${people}`;
   if (signInOnly) return `By sign-in only: ${role} ${people}`;
   return `${role ?? 'No role'}: ${people}`;
 };
