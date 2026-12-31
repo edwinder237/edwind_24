@@ -250,6 +250,25 @@ const StatusBadge = ({ status }) => {
 
 // ==============================|| ORGANIZATION DETAIL PAGE ||============================== //
 
+/** What deleting somebody does, by the `whenRemoved` of a member: the words of the window */
+const REMOVAL = {
+  deleted: {
+    tooltip: 'Delete User',
+    title: 'Delete User Permanently',
+    severity: 'error',
+    text: 'This action is irreversible. The user will be permanently removed from WorkOS and the database.',
+    button: 'Delete Permanently'
+  },
+  leaves: {
+    tooltip: 'Remove from Organization',
+    title: 'Remove from Organization',
+    severity: 'warning',
+    text: 'This person also belongs to another organization and keeps their account. Only their membership in this organization ends, with their role and permissions here.',
+    button: 'Remove from Organization'
+  },
+  refused: { tooltip: 'A platform admin cannot be deleted here' }
+};
+
 const OrganizationDetailPage = () => {
   const theme = useTheme();
   const router = useRouter();
@@ -355,14 +374,18 @@ const OrganizationDetailPage = () => {
     setActionSuccess('');
   };
 
+  const removal = REMOVAL[deleteDialog.member?.whenRemoved] || REMOVAL.deleted;
+
   const handleConfirmDelete = async () => {
     const { member } = deleteDialog;
-    setDeleteDialog({ open: false, member: null });
+    setDeleteDialog({ open: false, member });
     setActionLoading(member.id);
     setActionError('');
 
     try {
-      const res = await fetch(`/api/internal/organizations/${id}/users/${member.id}`, {
+      // It says what the window said: somebody it kept is never deleted instead
+      const keeps = member.whenRemoved === 'leaves' ? '?keepsAccount=true' : '';
+      const res = await fetch(`/api/internal/organizations/${id}/users/${member.id}${keeps}`, {
         method: 'DELETE'
       });
 
@@ -371,7 +394,7 @@ const OrganizationDetailPage = () => {
         throw new Error(data.error || 'Failed to delete user');
       }
 
-      setActionSuccess(`User "${member.name || member.email}" permanently deleted`);
+      setActionSuccess((await res.json()).message);
       await fetchOrg();
     } catch (err) {
       setActionError(err.message);
@@ -875,14 +898,18 @@ const OrganizationDetailPage = () => {
                                         <EditOutlined style={{ fontSize: 16 }} />
                                       </IconButton>
                                     </Tooltip>
-                                    <Tooltip title="Delete User">
-                                      <IconButton
-                                        size="small"
-                                        color="error"
-                                        onClick={() => handleDeleteOpen(member)}
-                                      >
-                                        <DeleteOutlined style={{ fontSize: 16 }} />
-                                      </IconButton>
+                                    <Tooltip title={REMOVAL[member.whenRemoved]?.tooltip || 'Delete User'}>
+                                      <span>
+                                        <IconButton
+                                          size="small"
+                                          color="error"
+                                          aria-label={REMOVAL[member.whenRemoved]?.tooltip || 'Delete User'}
+                                          disabled={member.whenRemoved === 'refused'}
+                                          onClick={() => handleDeleteOpen(member)}
+                                        >
+                                          <DeleteOutlined style={{ fontSize: 16 }} />
+                                        </IconButton>
+                                      </span>
                                     </Tooltip>
                                   </>
                                 )}
@@ -1321,17 +1348,17 @@ const OrganizationDetailPage = () => {
         {/* ── Delete User Confirmation Dialog ── */}
         <Dialog
           open={deleteDialog.open}
-          onClose={() => setDeleteDialog({ open: false, member: null })}
+          onClose={() => setDeleteDialog(({ member }) => ({ open: false, member }))}
           maxWidth="sm"
           fullWidth
         >
           <DialogTitle sx={{ color: 'error.main' }}>
             <DeleteOutlined style={{ marginRight: 8 }} />
-            Delete User Permanently
+            {removal.title}
           </DialogTitle>
           <DialogContent>
-            <Alert severity="error" sx={{ mb: 2 }}>
-              This action is irreversible. The user will be permanently removed from WorkOS and the database.
+            <Alert severity={removal.severity} sx={{ mb: 2 }}>
+              {removal.text}
             </Alert>
             <Typography variant="body2" sx={{ mb: 1 }}>
               <strong>Name:</strong> {deleteDialog.member?.name || `${deleteDialog.member?.firstName || ''} ${deleteDialog.member?.lastName || ''}`.trim() || '—'}
@@ -1354,7 +1381,7 @@ const OrganizationDetailPage = () => {
             />
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2 }}>
-            <Button onClick={() => setDeleteDialog({ open: false, member: null })}>
+            <Button onClick={() => setDeleteDialog(({ member }) => ({ open: false, member }))}>
               Cancel
             </Button>
             <Button
@@ -1364,7 +1391,7 @@ const OrganizationDetailPage = () => {
               disabled={deleteConfirmText !== deleteDialog.member?.email}
               startIcon={<DeleteOutlined />}
             >
-              Delete Permanently
+              {removal.button}
             </Button>
           </DialogActions>
         </Dialog>

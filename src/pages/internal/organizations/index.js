@@ -374,7 +374,7 @@ const InternalOrganizationsPage = () => {
     } catch (err) {
       setSnackbar({
         open: true,
-        message: err.response?.data?.error || `Failed to ${action} organization`,
+        message: err?.error || `Failed to ${action} organization`,
         severity: 'error'
       });
     } finally {
@@ -409,9 +409,11 @@ const InternalOrganizationsPage = () => {
     } catch (err) {
       setSnackbar({
         open: true,
-        message: err.response?.data?.error || 'Failed to delete organization',
+        message: err?.error || 'Failed to delete organization',
         severity: 'error'
       });
+      // A deletion that stopped has switched it off
+      fetchOrganizations({ count: true });
     } finally {
       setActionLoading(null);
     }
@@ -845,6 +847,12 @@ const InternalOrganizationsPage = () => {
                   Note: Users will NOT be automatically reactivated. You must reactivate them individually.
                   The subscription must also be re-established separately.
                 </Alert>
+                {statusDialog.org?.isDeletionStarted && (
+                  <Alert severity="warning" sx={{ mt: 2 }}>
+                    A deletion of this organization was started. The people it already deleted don&apos;t come back. Who kept
+                    their account comes back at their next visit, without the role and permissions they had here.
+                  </Alert>
+                )}
               </>
             )}
           </DialogContent>
