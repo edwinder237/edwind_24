@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/router';
 
 // material-ui
@@ -56,7 +56,8 @@ import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
-import axios from 'utils/axios';
+import { useGetOwnerSubscriptionsQuery, EACH_TIME } from 'store/api/ownerConsoleApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // ==============================|| STAT CARD ||============================== //
 
@@ -149,74 +150,37 @@ const PlanChip = ({ planId }) => {
 
 // ==============================|| INTERNAL - SUBSCRIPTIONS PAGE ||============================== //
 
+const NO_STATS = { byPlan: {}, byStatus: {}, total: 0 };
+
 const InternalSubscriptionsPage = () => {
   const theme = useTheme();
   const router = useRouter();
   const { user, isLoading: userLoading, isAuthenticated } = useUser();
 
   // State
-  const [subscriptions, setSubscriptions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
-  const [totalCount, setTotalCount] = useState(0);
   const [filterStatus, setFilterStatus] = useState('all');
   const [filterPlan, setFilterPlan] = useState('all');
-  const [stats, setStats] = useState({
-    byPlan: {},
-    byStatus: {},
-    total: 0
-  });
-
   // Check if current user is owner
   const isOwner = user?.isPlatformAdmin === true;
 
-  // Fetch subscriptions
-  const fetchSubscriptions = useCallback(async () => {
-    setLoading(true);
-    setError('');
-
-    try {
-      const params = new URLSearchParams({
-        page: (page + 1).toString(),
-        limit: rowsPerPage.toString()
-      });
-
-      if (search) {
-        params.append('search', search);
-      }
-
-      if (filterStatus !== 'all') {
-        params.append('status', filterStatus);
-      }
-
-      if (filterPlan !== 'all') {
-        params.append('planId', filterPlan);
-      }
-
-      const response = await axios.get(`/api/internal/subscriptions?${params.toString()}`);
-      setSubscriptions(response.data.subscriptions);
-      setTotalCount(response.data.pagination.total);
-      setStats(response.data.stats);
-    } catch (err) {
-      console.error('Error fetching subscriptions:', err);
-      if (err.response?.status === 403) {
-        setError('Access denied. Owner privileges required.');
-      } else {
-        setError(err.response?.data?.error || 'Failed to fetch subscriptions');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [page, rowsPerPage, search, filterStatus, filterPlan]);
-
-  useEffect(() => {
-    if (isAuthenticated && isOwner) {
-      fetchSubscriptions();
-    }
-  }, [isAuthenticated, isOwner, fetchSubscriptions]);
+  // A page of subscriptions, asked each time the page opens and each time the page, search or filters change
+  const answer = useGetOwnerSubscriptionsQuery({
+    page: (page + 1).toString(),
+    limit: rowsPerPage.toString(),
+    search: search || undefined,
+    status: filterStatus !== 'all' ? filterStatus : undefined,
+    planId: filterPlan !== 'all' ? filterPlan : undefined
+  }, { ...EACH_TIME, skip: !isAuthenticated || !isOwner });
+  // The last page answered stays while the next one is asked for, as before
+  const subscriptions = answer.data?.subscriptions ?? [];
+  const totalCount = answer.data?.pagination?.total ?? 0;
+  const stats = answer.data?.stats ?? NO_STATS;
+  const loading = answer.isFetching || answer.isUninitialized;
+  const error = answer.error && !answer.isFetching ? refusalOf(answer.error, 'Failed to fetch subscriptions') : '';
+  const fetchSubscriptions = () => answer.refetch();
 
   // Handle search
   const handleSearchChange = (event) => {

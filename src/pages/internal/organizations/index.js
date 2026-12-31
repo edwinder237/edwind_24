@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import NextLink from 'next/link';
 
@@ -64,11 +64,14 @@ import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
-import axios from 'utils/axios';
+import { useGetOwnerOrganizationsQuery, useSetOrganizationStatusMutation, useDeleteOrganizationMutation, EACH_TIME } from 'store/api/ownerConsoleApi';
+import { refusalOf } from 'store/api/organizationApi';
 import usePeopleCount from 'sections/internal/usePeopleCount';
 import { outcome, whenDeletedLines, whenOffLines } from 'lib/organization/peopleWords';
 
 // ==============================|| STAT CARD ||============================== //
+
+const NO_STATS = { totalOrganizations: 0, activeSubscriptions: 0, deactivatedOrganizations: 0 };
 
 const StatCard = ({ title, value, icon, color = 'primary', subtitle }) => {
   const theme = useTheme();
@@ -227,24 +230,18 @@ const InternalOrganizationsPage = () => {
   const { user, isLoading: userLoading, isAuthenticated } = useUser();
 
   // State
-  const [organizations, setOrganizations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
-  const [totalCount, setTotalCount] = useState(0);
   const [sortBy, setSortBy] = useState('createdAt');
   const [sortOrder, setSortOrder] = useState('desc');
-  const [stats, setStats] = useState({
-    totalOrganizations: 0,
-    activeSubscriptions: 0,
-    deactivatedOrganizations: 0
-  });
-  // Counted when the page opens or is refreshed, and kept while searching or sorting
-  const [roles, setRoles] = useState(null);
-  const [billing, setBilling] = useState(null);
-  const counted = useRef(false);
+  // Counted when the page opens or after a change, and kept while searching, sorting or paging
+  const [counting, setCounting] = useState(true);
+  const [counts, setCounts] = useState({ roles: null, billing: null });
+  const { roles, billing } = counts;
+
+  const [setOrganizationStatus] = useSetOrganizationStatusMutation();
+  const [deleteOrganization] = useDeleteOrganizationMutation();
 
   // Action state
   const [actionLoading, setActionLoading] = useState(null);
@@ -267,56 +264,32 @@ const InternalOrganizationsPage = () => {
   // Check if current user is owner
   const isOwner = user?.isPlatformAdmin === true;
 
-  // Fetch organizations
-  const fetchOrganizations = useCallback(async ({ count = false } = {}) => {
-    setLoading(true);
-    setError('');
-
-    try {
-      const params = new URLSearchParams({
-        page: (page + 1).toString(),
-        limit: rowsPerPage.toString(),
-        sortBy,
-        sortOrder
-      });
-
-      if (search) {
-        params.append('search', search);
-      }
-      if (count) {
-        params.append('countRoles', 'true');
-        params.append('countBilling', 'true');
-      }
-
-      const response = await axios.get(`/api/internal/organizations?${params.toString()}`);
-      setOrganizations(response.data.organizations);
-      setTotalCount(response.data.pagination.total);
-      setStats(response.data.stats);
-      if (count) {
-        setRoles(response.data.roles);
-        setBilling(response.data.billing);
-        counted.current = true;
-      }
-    } catch (err) {
-      console.error('Error fetching organizations:', err);
-      if (err.response?.status === 403) {
-        setError('Access denied. Owner privileges required.');
-      } else {
-        setError(err.response?.data?.error || 'Failed to fetch organizations');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [page, rowsPerPage, search, sortBy, sortOrder]);
-
+  // A page of organizations, asked each time the page opens and each time the page, sort or search changes
+  const answer = useGetOwnerOrganizationsQuery({
+    page: (page + 1).toString(),
+    limit: rowsPerPage.toString(),
+    sortBy,
+    sortOrder,
+    search: search || undefined,
+    countRoles: counting ? 'true' : undefined,
+    countBilling: counting ? 'true' : undefined
+  }, { ...EACH_TIME, skip: !isAuthenticated || !isOwner });
+  // The last page answered stays while the next one is asked for, as before
+  const organizations = answer.data?.organizations ?? [];
+  const totalCount = answer.data?.pagination?.total ?? 0;
+  const stats = answer.data?.stats ?? NO_STATS;
+  const loading = answer.isFetching || answer.isUninitialized;
+  const error = answer.error && !answer.isFetching ? refusalOf(answer.error, 'Failed to fetch organizations') : '';
   useEffect(() => {
-    if (isAuthenticated && isOwner) {
-      fetchOrganizations({ count: !counted.current });
-    }
-  }, [isAuthenticated, isOwner, fetchOrganizations]);
+    if (answer.currentData?.roles || answer.currentData?.billing) setCounts({ roles: answer.currentData.roles, billing: answer.currentData.billing });
+  }, [answer.currentData]);
+  const showOnly = () => setCounting(false);
+  // After a change: the same page again, counted again
+  const askAgainCounted = () => (counting ? answer.refetch() : setCounting(true));
 
   // Handle sort
   const handleSort = (field) => {
+    showOnly();
     if (sortBy === field) {
       setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
     } else {
@@ -328,16 +301,19 @@ const InternalOrganizationsPage = () => {
 
   // Handle search
   const handleSearchChange = (event) => {
+    showOnly();
     setSearch(event.target.value);
     setPage(0);
   };
 
   // Handle pagination
   const handleChangePage = (event, newPage) => {
+    showOnly();
     setPage(newPage);
   };
 
   const handleChangeRowsPerPage = (event) => {
+    showOnly();
     setRowsPerPage(parseInt(event.target.value, 10));
     setPage(0);
   };
@@ -358,9 +334,8 @@ const InternalOrganizationsPage = () => {
     setActionLoading(org.id);
 
     try {
-      const response = await axios.put(`/api/internal/organizations/${org.id}/status`, {
-        isActive: action === 'reactivate'
-      });
+      const saved = await setOrganizationStatus({ id: org.id, isActive: action === 'reactivate' }).unwrap();
+      const response = { data: saved };
 
       setSnackbar({
         open: true,
@@ -370,11 +345,11 @@ const InternalOrganizationsPage = () => {
         severity: response.data.warning && action === 'deactivate' ? 'warning' : 'success'
       });
 
-      fetchOrganizations({ count: true });
+      askAgainCounted();
     } catch (err) {
       setSnackbar({
         open: true,
-        message: err?.error || `Failed to ${action} organization`,
+        message: refusalOf(err, `Failed to ${action} organization`),
         severity: 'error'
       });
     } finally {
@@ -395,9 +370,7 @@ const InternalOrganizationsPage = () => {
     setActionLoading(org.id);
 
     try {
-      const response = await axios.delete(`/api/internal/organizations/${org.id}`, {
-        data: { confirmTitle: org.title }
-      });
+      const response = { data: await deleteOrganization({ id: org.id, confirmTitle: org.title }).unwrap() };
 
       setSnackbar({
         open: true,
@@ -405,15 +378,15 @@ const InternalOrganizationsPage = () => {
         severity: response.data.warning ? 'warning' : 'success'
       });
 
-      fetchOrganizations({ count: true });
+      askAgainCounted();
     } catch (err) {
       setSnackbar({
         open: true,
-        message: err?.error || 'Failed to delete organization',
+        message: refusalOf(err, 'Failed to delete organization'),
         severity: 'error'
       });
       // A deletion that stopped has switched it off
-      fetchOrganizations({ count: true });
+      askAgainCounted();
     } finally {
       setActionLoading(null);
     }
@@ -497,7 +470,7 @@ const InternalOrganizationsPage = () => {
             <Button
               variant="outlined"
               startIcon={<ReloadOutlined />}
-              onClick={() => fetchOrganizations({ count: true })}
+              onClick={askAgainCounted}
               disabled={loading}
             >
               Refresh

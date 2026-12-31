@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/router';
 import NextLink from 'next/link';
 
@@ -74,6 +74,16 @@ import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
 import { leftToDeactivate, stripeWarning } from 'lib/organization/deactivationState';
+import {
+  useGetOwnerOrganizationQuery,
+  useUpdateMemberMutation,
+  useRemoveMemberMutation,
+  useReactivateOrganizationSubscriptionMutation,
+  useSetOrganizationStatusMutation,
+  useChangeOrganizationPlanMutation,
+  EACH_TIME
+} from 'store/api/ownerConsoleApi';
+import { useGetPlansQuery, refusalOf } from 'store/api/organizationApi';
 
 // ==============================|| TAB PANEL ||============================== //
 
@@ -251,9 +261,6 @@ const OrganizationDetailPage = () => {
   const { id } = router.query;
   const { user, isLoading: userLoading } = useUser();
 
-  const [org, setOrg] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState(0);
 
   // User management state
@@ -267,34 +274,26 @@ const OrganizationDetailPage = () => {
   const [finishing, setFinishing] = useState(false);
   const [reactivatingSubscription, setReactivatingSubscription] = useState(false);
   const [changePlanDialogOpen, setChangePlanDialogOpen] = useState(false);
-  const [plans, setPlans] = useState([]);
-  const [plansLoading, setPlansLoading] = useState(false);
   const [changingPlan, setChangingPlan] = useState(false);
 
   const isOwner = user?.isPlatformAdmin === true;
 
-  const fetchOrg = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetch(`/api/internal/organizations/${id}`);
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to fetch organization');
-      }
-      const data = await res.json();
-      setOrg(data);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // The organization, asked each time the page opens and after each change here; the page waits for it, as before
+  const orgAnswer = useGetOwnerOrganizationQuery(id, { ...EACH_TIME, skip: !id || !isOwner });
+  const org = orgAnswer.currentData ?? null;
+  const loading = orgAnswer.isFetching || orgAnswer.isUninitialized;
+  const error = orgAnswer.error && !orgAnswer.isFetching ? refusalOf(orgAnswer.error, 'Failed to fetch organization') : '';
 
-  useEffect(() => {
-    if (!id || !isOwner) return;
-    fetchOrg();
-  }, [id, isOwner]);
+  // The plans to choose from, asked each time the plan window opens
+  const plansAnswer = useGetPlansQuery(undefined, { ...EACH_TIME, skip: !changePlanDialogOpen });
+  const plans = plansAnswer.currentData ?? [];
+  const plansLoading = plansAnswer.isFetching;
+
+  const [updateMember] = useUpdateMemberMutation();
+  const [removeMember] = useRemoveMemberMutation();
+  const [reactivateSubscription] = useReactivateOrganizationSubscriptionMutation();
+  const [setOrganizationStatus] = useSetOrganizationStatusMutation();
+  const [changeOrganizationPlan] = useChangeOrganizationPlanMutation();
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
@@ -323,22 +322,13 @@ const OrganizationDetailPage = () => {
     setActionError('');
 
     try {
-      const res = await fetch(`/api/internal/organizations/${id}/users/${member.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isSwitched ? { ...values, isActive } : values)
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to update user');
-      }
+      // The organization is asked again after it
+      await updateMember({ id, memberId: member.id, ...(isSwitched ? { ...values, isActive } : values) }).unwrap();
 
       setEditDialog({ open: false, member: null });
       setActionSuccess('User updated successfully');
-      await fetchOrg();
     } catch (err) {
-      setActionError(err.message);
+      setActionError(refusalOf(err, 'Failed to update user'));
     } finally {
       setActionLoading(null);
     }
@@ -362,20 +352,10 @@ const OrganizationDetailPage = () => {
 
     try {
       // It says what the window said: somebody it kept is never deleted instead
-      const keeps = member.whenRemoved === 'leaves' ? '?keepsAccount=true' : '';
-      const res = await fetch(`/api/internal/organizations/${id}/users/${member.id}${keeps}`, {
-        method: 'DELETE'
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to delete user');
-      }
-
-      setActionSuccess((await res.json()).message);
-      await fetchOrg();
+      const removed = await removeMember({ id, memberId: member.id, keepsAccount: member.whenRemoved === 'leaves' }).unwrap();
+      setActionSuccess(removed.message);
     } catch (err) {
-      setActionError(err.message);
+      setActionError(refusalOf(err, 'Failed to delete user'));
     } finally {
       setActionLoading(null);
     }
@@ -387,17 +367,10 @@ const OrganizationDetailPage = () => {
     setActionError('');
     setActionSuccess('');
     try {
-      const res = await fetch(`/api/internal/organizations/${id}/reactivate-subscription`, {
-        method: 'PUT'
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || 'Failed to reactivate subscription');
-      }
+      await reactivateSubscription(id).unwrap();
       setActionSuccess('The status here is active again. Nothing was changed at Stripe.');
-      await fetchOrg();
     } catch (err) {
-      setActionError(err.message);
+      setActionError(refusalOf(err, 'Failed to reactivate subscription'));
     } finally {
       setReactivatingSubscription(false);
     }
@@ -409,38 +382,20 @@ const OrganizationDetailPage = () => {
     setActionError('');
     setActionSuccess('');
     try {
-      const res = await fetch(`/api/internal/organizations/${id}/status`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ isActive: false, finish: true })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) setActionError(data.error || 'The deactivation could not be finished. Please try again.');
-      else if (data.warning) setActionError(data.warning);
+      // Asked again either way: a deactivation that stopped again has gone on as far as it could
+      const finished = await setOrganizationStatus({ id, isActive: false, finish: true }).unwrap();
+      if (finished?.warning) setActionError(finished.warning);
       else setActionSuccess('The deactivation is finished.');
-      await fetchOrg();
     } catch (err) {
-      setActionError(err.message);
+      setActionError(refusalOf(err, 'The deactivation could not be finished. Please try again.'));
     } finally {
       setFinishing(false);
     }
   };
 
   // ── Change Plan ──
-  const handleOpenChangePlan = async () => {
+  const handleOpenChangePlan = () => {
     setChangePlanDialogOpen(true);
-    setPlansLoading(true);
-    try {
-      const res = await fetch('/api/subscriptions/plans');
-      if (res.ok) {
-        const data = await res.json();
-        setPlans(data.plans || []);
-      }
-    } catch (err) {
-      console.error('Failed to fetch plans:', err);
-    } finally {
-      setPlansLoading(false);
-    }
   };
 
   const handleChangePlan = async (planId) => {
@@ -448,20 +403,11 @@ const OrganizationDetailPage = () => {
     setActionError('');
     setActionSuccess('');
     try {
-      const res = await fetch(`/api/internal/organizations/${id}/change-plan`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to change plan');
-      }
-      setActionSuccess(data.message || 'Plan changed successfully');
+      const changed = await changeOrganizationPlan({ id, planId }).unwrap();
+      setActionSuccess(changed?.message || 'Plan changed successfully');
       setChangePlanDialogOpen(false);
-      await fetchOrg();
     } catch (err) {
-      setActionError(err.message);
+      setActionError(refusalOf(err, 'Failed to change plan'));
     } finally {
       setChangingPlan(false);
     }

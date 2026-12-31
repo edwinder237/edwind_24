@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 // material-ui
 import {
@@ -49,6 +49,8 @@ import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
 import { FEATURES, TOGGLEABLE_FEATURE_KEYS, FEATURE_CONFIG_MARKER } from 'lib/features/featureAccess';
+import { useGetPlanLimitsQuery, useSavePlanLimitsMutation, EACH_TIME } from 'store/api/ownerConsoleApi';
+import { refusalOf, useWaitingSinceOpen } from 'store/api/organizationApi';
 const FEATURE_LABELS = Object.fromEntries(
   TOGGLEABLE_FEATURE_KEYS.map(key => [key, { label: FEATURES[key].name, description: FEATURES[key].description }])
 );
@@ -297,89 +299,87 @@ const InternalSubscriptionLimitsPage = () => {
   const theme = useTheme();
   const { user, loading: userLoading } = useUser();
 
-  const [plans, setPlans] = useState([]);
   const [editedLimits, setEditedLimits] = useState({});
   const [originalLimits, setOriginalLimits] = useState({});
   const [codeDefaults, setCodeDefaults] = useState({});
   const [editedFeatures, setEditedFeatures] = useState({});
   const [originalFeatures, setOriginalFeatures] = useState({});
   const [codeDefaultFeatures, setCodeDefaultFeatures] = useState({});
-  const [organizations, setOrganizations] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState({});
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
 
-  const fetchPlans = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/internal/subscription-limits');
-      if (!response.ok) throw new Error('Failed to fetch subscription plans');
-      const data = await response.json();
-      setPlans(data.plans);
-      setOrganizations(data.organizations || []);
+  const isOwner = user?.isPlatformAdmin === true;
 
-      const initial = {};
-      const originals = {};
-      const defaults = {};
-      const initFeatures = {};
-      const origFeatures = {};
-      const defaultFeatures = {};
-      data.plans.forEach((plan) => {
-        const limits = {};
-        LIMIT_KEYS.forEach((key) => {
-          limits[key] = plan.resourceLimits?.[key] ?? plan.codeDefaults?.[key] ?? 0;
-        });
-        initial[plan.planId] = limits;
-        originals[plan.planId] = { ...limits };
-        defaults[plan.planId] = plan.codeDefaults || {};
+  // The plans and the organisations on each, asked each time the page opens. What is typed starts from the
+  // first answer of this visit and is kept until it is saved, as before.
+  const limitsAnswer = useGetPlanLimitsQuery(undefined, { ...EACH_TIME, skip: !isOwner });
+  const [savePlanLimits] = useSavePlanLimitsMutation();
+  const loading = useWaitingSinceOpen(limitsAnswer);
+  const plans = limitsAnswer.data?.plans ?? [];
+  const organizations = limitsAnswer.data?.organizations ?? [];
+  const started = useRef(false);
 
-        // Features: DB is authoritative when the config marker is present (admin saved before).
-        // Otherwise merge code defaults for toggleable keys so they show correct initial state.
-        const dbFeatures = Array.isArray(plan.features) && plan.features.length > 0 ? plan.features : null;
-        const codeFeats = plan.codeDefaultFeatures || [];
-
-        let features;
-        if (dbFeatures) {
-          const featuresConfigured = dbFeatures.includes(FEATURE_CONFIG_MARKER);
-          if (featuresConfigured) {
-            // Admin previously saved — DB is authoritative. Strip marker for UI display.
-            features = dbFeatures.filter(f => f !== FEATURE_CONFIG_MARKER);
-          } else {
-            // Never saved from admin UI — merge code defaults for toggleable keys
-            features = [...dbFeatures];
-            TOGGLEABLE_FEATURE_KEYS.forEach(key => {
-              if (codeFeats.includes(key) && !features.includes(key)) {
-                features.push(key);
-              }
-            });
-          }
-        } else {
-          features = [...codeFeats];
-        }
-
-        initFeatures[plan.planId] = [...features];
-        origFeatures[plan.planId] = [...features];
-        defaultFeatures[plan.planId] = codeFeats;
+  const startFrom = (data) => {
+    const initial = {};
+    const originals = {};
+    const defaults = {};
+    const initFeatures = {};
+    const origFeatures = {};
+    const defaultFeatures = {};
+    data.plans.forEach((plan) => {
+      const limits = {};
+      LIMIT_KEYS.forEach((key) => {
+        limits[key] = plan.resourceLimits?.[key] ?? plan.codeDefaults?.[key] ?? 0;
       });
-      setEditedLimits(initial);
-      setOriginalLimits(originals);
-      setCodeDefaults(defaults);
-      setEditedFeatures(initFeatures);
-      setOriginalFeatures(origFeatures);
-      setCodeDefaultFeatures(defaultFeatures);
-    } catch (err) {
-      setSnackbar({ open: true, message: err.message, severity: 'error' });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      initial[plan.planId] = limits;
+      originals[plan.planId] = { ...limits };
+      defaults[plan.planId] = plan.codeDefaults || {};
+
+      // Features: DB is authoritative when the config marker is present (admin saved before).
+      // Otherwise merge code defaults for toggleable keys so they show correct initial state.
+      const dbFeatures = Array.isArray(plan.features) && plan.features.length > 0 ? plan.features : null;
+      const codeFeats = plan.codeDefaultFeatures || [];
+
+      let features;
+      if (dbFeatures) {
+        const featuresConfigured = dbFeatures.includes(FEATURE_CONFIG_MARKER);
+        if (featuresConfigured) {
+          // Admin previously saved — DB is authoritative. Strip marker for UI display.
+          features = dbFeatures.filter(f => f !== FEATURE_CONFIG_MARKER);
+        } else {
+          // Never saved from admin UI — merge code defaults for toggleable keys
+          features = [...dbFeatures];
+          TOGGLEABLE_FEATURE_KEYS.forEach(key => {
+            if (codeFeats.includes(key) && !features.includes(key)) {
+              features.push(key);
+            }
+          });
+        }
+      } else {
+        features = [...codeFeats];
+      }
+
+      initFeatures[plan.planId] = [...features];
+      origFeatures[plan.planId] = [...features];
+      defaultFeatures[plan.planId] = codeFeats;
+    });
+    setEditedLimits(initial);
+    setOriginalLimits(originals);
+    setCodeDefaults(defaults);
+    setEditedFeatures(initFeatures);
+    setOriginalFeatures(origFeatures);
+    setCodeDefaultFeatures(defaultFeatures);
+  };
 
   useEffect(() => {
-    const isOwner = user?.isPlatformAdmin === true;
-    if (isOwner) {
-      fetchPlans();
-    }
-  }, [user, fetchPlans]);
+    if (loading || !limitsAnswer.data || started.current) return;
+    started.current = true;
+    startFrom(limitsAnswer.data);
+  }, [loading, limitsAnswer.data]);
+
+  useEffect(() => {
+    if (limitsAnswer.error) setSnackbar({ open: true, message: refusalOf(limitsAnswer.error, 'Failed to fetch subscription plans'), severity: 'error' });
+  }, [limitsAnswer.error]);
 
   const handleLimitChange = (planId, key, value) => {
     setEditedLimits((prev) => ({
@@ -422,19 +422,7 @@ const InternalSubscriptionLimitsPage = () => {
       if (!featuresToSave.includes(FEATURE_CONFIG_MARKER)) {
         featuresToSave.push(FEATURE_CONFIG_MARKER);
       }
-      const response = await fetch('/api/internal/subscription-limits', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          planId,
-          resourceLimits: editedLimits[planId],
-          features: featuresToSave
-        })
-      });
-      if (!response.ok) {
-        const errData = await response.json();
-        throw new Error(errData.error || 'Failed to save');
-      }
+      await savePlanLimits({ planId, resourceLimits: editedLimits[planId], features: featuresToSave }).unwrap();
       setSnackbar({ open: true, message: `${PLAN_META[planId]?.label || planId} plan updated successfully`, severity: 'success' });
       // Update originals to reflect saved state
       setOriginalLimits((prev) => ({
@@ -446,7 +434,7 @@ const InternalSubscriptionLimitsPage = () => {
         [planId]: [...(editedFeatures[planId] || [])]
       }));
     } catch (err) {
-      setSnackbar({ open: true, message: err.message, severity: 'error' });
+      setSnackbar({ open: true, message: refusalOf(err, 'Failed to save'), severity: 'error' });
     } finally {
       setSaving((prev) => ({ ...prev, [planId]: false }));
     }
@@ -481,8 +469,6 @@ const InternalSubscriptionLimitsPage = () => {
 
     return limitsChanged || featuresChanged;
   };
-
-  const isOwner = user?.isPlatformAdmin === true;
 
   // Loading state
   if (userLoading) {
