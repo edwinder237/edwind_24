@@ -105,12 +105,15 @@ export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
   const firstDay = new Date(settings.startDate);
   const places = createPlaces(hours, firstDay);
   const busy = agenda ? [...agenda] : [];
+  busy.forEach(places.take);
   const sessions = [];
   const warnings = [];
 
   const add = (session) => {
     sessions.push(session);
-    if (agenda) busy.push(session);
+    if (!agenda) return;
+    busy.push(session);
+    places.take(session);
   };
 
   for (const planDay of plan.days) {
@@ -124,7 +127,7 @@ export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
 
     /** The next free time for an item. Without one it is named in the warnings. */
     const place = (item, what, group) => {
-      const found = places.find(from, item.duration, busy);
+      const found = places.find(from, item.duration);
       if (!found) {
         warnings.push(`${what} doesn't fit into the project's working hours${group ? ` for the group "${group.groupName}"` : ''}. Add it to the agenda by hand.`);
         return;

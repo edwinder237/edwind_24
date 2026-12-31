@@ -12,6 +12,7 @@ const CONTEXT = { userId: 'user_a', organizationId: 'org-a', subOrganizationIds:
 const at = (day, time) => new Date(`2027-01-${String(day).padStart(2, '0')}T${time}:00`);
 const PEOPLE = [{ id: 501, role: 61 }, { id: 502, role: 62 }, { id: 503, role: null }];
 
+const HOURS = { startOfDayTime: '09:00', endOfDayTime: '17:00', lunchTime: '12:00-13:00', workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] };
 let store;
 let db;
 /** A project with two groups, and a plan of one day: a welcome, a course for role 61, a course for everybody. */
@@ -19,8 +20,7 @@ function reset({ days = 1, groups = [[501, 502], [503]], events = [], settings =
   store = createSchemaDb({
     projects: [{ id: 10, title: 'Project', sub_organizationId: 1 }, { id: 11, title: 'Second project', sub_organizationId: 1 }],
     project_settings: [10, 11].map((projectId) => ({
-      id: projectId, projectId, startDate: at(4, '00:00'), endDate: at(29, '00:00'), startOfDayTime: '09:00', endOfDayTime: '17:00', lunchTime: '12:00-13:00',
-      workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'], ...settings
+      id: projectId, projectId, startDate: at(4, '00:00'), endDate: at(29, '00:00'), ...HOURS, ...settings
     })),
     sub_organization_participant_role: [{ id: 61, title: 'Lead', sub_organizationId: 1 }, { id: 62, title: 'Coach', sub_organizationId: 1 }],
     participants: PEOPLE.map(({ id, role }) => ({ id: `p${id}`, firstName: 'A', lastName: 'Person', email: `p${id}@example.test`, sub_organization: 1, roleId: role })),
@@ -43,6 +43,7 @@ function reset({ days = 1, groups = [[501, 502], [503]], events = [], settings =
 reset();
 useAsSharedClient(() => ({ db }));
 const { default: route } = await import('../../src/pages/api/projects/import-agenda.js');
+const { planImport } = await import('../../src/lib/projects/agendaImport.js');
 
 const ask = (body = {}) => callRoute(route, 'POST', { body: { projectId: 10, trainingPlanId: 201, ...body }, orgContext: CONTEXT });
 /** The tables with something in them: the database here also lists those that were only looked at */
@@ -64,8 +65,9 @@ const WHOLE_DAY = [
   ['Welcome 4 09:00-09:30', [], []],
   ['Course five - Group 1 4 09:30-10:30', [21], [501, 502]],
   ['Course five - Group 2 4 10:30-11:30', [22], [503]],
-  ['Course six - Group 1 4 13:00-14:00', [21], [501, 502]],
-  ['Course six - Group 2 4 14:00-15:00', [22], [503]],
+  ['Course six - Group 1 4 11:30-12:00', [21], [501, 502]], // lunch interrupts it
+  ['Course six - Group 1 4 13:00-13:30', [21], [501, 502]],
+  ['Course six - Group 2 4 13:30-14:30', [22], [503]],
   ['Lunch Break 4 12:00-13:00', [], []]
 ];
 
@@ -74,7 +76,7 @@ test('it answers with its result, and every session has its group and the people
   const { statusCode, body } = await ask();
   assert.equal(statusCode, 200, JSON.stringify(body));
   assert.deepEqual(body, {
-    success: true, jobId: 'finished', status: 'completed', processed: 4, total: 4, created: 6, warnings: 0, warningMessages: [], message: 'Import completed. Created 6 events with 0 warnings.'
+    success: true, jobId: 'finished', status: 'completed', processed: 4, total: 4, created: 7, warnings: 0, warningMessages: [], message: 'Import completed. Created 7 events with 0 warnings.'
   });
   assert.deepEqual(agenda(), WHOLE_DAY);
   const [welcome, course] = store.tables.events;
@@ -114,13 +116,13 @@ test('only for the groups that were chosen, and with roles only for the people w
   assert.deepEqual(agenda().flatMap(([, groups]) => groups), [22, 22]);
   reset();
   await ask({ selectedGroups: [22], includeAllParticipants: true });
-  assert.deepEqual(agenda().flatMap(([, groups]) => groups), [21, 22, 21, 22]);
+  assert.deepEqual(agenda().flatMap(([, groups]) => groups), [21, 22, 21, 21, 22]);
 
   reset();
   const { body } = await ask({ assignByRole: true, selectedRoles: [61] });
   // Course five asks for role 61: one person of group 1, nobody of group 2. Course six asks for none
   assert.deepEqual(body.warningMessages, ['No participants in group "Group 2" match required roles for "Course five" - skipping group']);
-  assert.deepEqual(agenda().map(([, , people]) => people).filter((people) => people.length), [[501], [501, 502], [503]]);
+  assert.deepEqual(agenda().map(([, , people]) => people).filter((people) => people.length), [[501], [501, 502], [503], [503]]);
   reset();
   await ask({ assignByRole: false, selectedRoles: [61] });
   assert.deepEqual(agenda(), WHOLE_DAY);
@@ -134,6 +136,40 @@ test('the sessions that are there stay, and the new ones go around them, or on t
   reset({ events: [there] });
   await ask({ selectedGroups: [21], preserveExistingEvents: false });
   assert.deepEqual(agenda().map(([session]) => session), ['There 4 09:00-12:30', 'Welcome 4 09:00-09:30', 'Course five - Group 1 4 09:30-10:30', 'Course six - Group 1 4 10:30-11:30', 'Lunch Break 4 12:00-13:00']);
+});
+
+test('no session is at the time of another one, none is outside the hours or at lunch, and no minute is lost', () => {
+  let seed = 11;
+  const random = (below) => { seed = (seed * 48271) % 2147483647; return seed % below; };
+  const after = (date, minutes) => new Date(date.getTime() + minutes * 60000);
+  let interrupted = 0;
+  for (let round = 0; round < 300; round += 1) {
+    const agenda = Array.from({ length: random(12) }, () => { const start = after(at(4 + random(5), '08:00'), 5 * random(100)); return { start, end: after(start, 5 * (1 + random(40))) }; });
+    const lengths = Array.from({ length: 6 }, () => 5 * (1 + random(130)));
+    const plan = { days: [1, 2, 3].map((dayNumber) => ({ dayNumber, modules: [0, 1].map((n) => { const id = dayNumber * 2 + n; return { course: { id, title: `C${id}`, duration: lengths[id - 2], course_participant_roles: [] } }; }) })) };
+    const groups = [21, 22].map((id) => ({ id, groupName: `G${id}`, chipColor: null, people: [] }));
+    const { sessions, warnings } = planImport(plan, { settings: { ...HOURS, startDate: at(4, '00:00') }, groups, agenda });
+    assert.deepEqual(warnings, []);
+
+    const inOrder = [...sessions, ...agenda.map((one) => ({ ...one, isOld: true }))].sort((one, other) => one.start - other.start);
+    let until = 0; // when the last one of the import ends, or one that was there
+    for (const { start, end, isOld, lunchOfDay } of inOrder) {
+      if (!isOld) {
+        assert.ok(start >= until, `${time(start)} on day ${start.getDate()} in round ${round}`);
+        const hours = [time(start), time(end)].join('-');
+        assert.ok(lunchOfDay ? hours === '12:00-13:00' : (hours >= '09:00' && hours.slice(6) <= '12:00') || (hours >= '13:00' && hours.slice(6) <= '17:00'), hours);
+      }
+      until = Math.max(until, end);
+    }
+    for (const [i, length] of lengths.entries()) {
+      for (const { id: groupId } of groups) {
+        const own = sessions.filter(({ item, group }) => item?.courseId === i + 2 && group.id === groupId);
+        assert.equal(own.reduce((sum, { start, end }) => sum + (end - start) / 60000, 0), length);
+        interrupted += own.length > 1 ? 1 : 0;
+      }
+    }
+  }
+  assert.ok(interrupted > 1000, String(interrupted));
 });
 
 test('a day goes around what the days before left in it, and only a day with sessions gets a lunch break', async () => {
@@ -165,7 +201,7 @@ test('a long plan takes no more questions to the database than a short one', asy
     return [body.created, calls.calls];
   };
   const [[few, short], [many, long]] = [await counted(1), await counted(15)];
-  assert.ok(few === 6 && many > 80, `${few} and ${many} sessions`);
+  assert.ok(few === 7 && many > 80, `${few} and ${many} sessions`);
   assert.equal(long, short);
 });
 
@@ -203,7 +239,7 @@ test('nothing is written outside that one step', async () => {
       }
     }))
   });
-  assert.equal((await ask()).body.created, 6);
+  assert.equal((await ask()).body.created, 7);
   assert.deepEqual([outside, store.tables.project_settings.length], [[], 1]);
 });
 
