@@ -32,9 +32,5 @@ export function storageBucketAddress(accountId) {
 /** The time zone the trainer schedule uses when none is given. */
 export const DEFAULT_TIME_ZONE = 'America/Edmonton';
 
-/**
- * Support addresses shown to people. The app shows two today; which one is
- * right is the owner's question, so each keeps its value where it is shown.
- */
-export const SUPPORT_EMAIL_EDBAHN = 'support@edbahn.app'; // the page for an inactive subscription
-export const SUPPORT_EMAIL_EDWIND = 'support@edwind.com'; // the sign-up and onboarding screens
+/** The address people write to for help, on every screen and in every email. No email is sent from it. */
+export const SUPPORT_EMAIL = 'support@edbahn.app';
