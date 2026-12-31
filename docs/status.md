@@ -36,18 +36,30 @@ Kept by pm. Last updated 2026-12-31.
 - 2026-12-31 · Live: screens. The edit dialog for an event opens again after closing (235), the group manager adds and removes the chosen person (222), a sub-organisation's name saves (223), light mode is readable (200, 202), the app's own code is ready for MUI 6 (197), and a picture check catches changes to the look (216, 226).
 - 2026-12-31 · Live: server. The trainer schedule PDF is made without a browser (194, 219). Logs give the facts of a failure only (185, 188, 189, 191). One constants module and lint rules as errors (206, 207). The first scheduled job is recorded (198).
 
+- 2026-12-31 · Live: sign-in. A first sign-in with an address that isn't confirmed asks for a code of our own (246), and an older account at the sign-in service starts afresh at its first sign-in here (266). Issue 244. The owner approved the code screen and its wording.
+- 2026-12-31 · Live: people and roles. One person can be switched off in one organisation, with a way back (239). The last admin who is on stays an admin, and the user list shows the last sign-in (269). Inviting somebody holds nothing while the sign-in service is asked (272).
+- 2026-12-31 · Live: one address for help, support@edbahn.app, on screens and in the invitation emails (261). The contact and feedback forms have clear limits and send one mail to the team (286).
+- 2026-12-31 · Live: input checks are finished. The older routes look at a request first and say what is missing (268, 278, 283, 287). Every refusal has one shape (259).
+- 2026-12-31 · Live: project page. A change refreshes only what shows it, in its own project, and a tab asks again after a minute (247, 253: M7.1 steps 2 and 3). The real number of days, and a question before people are removed (271). Making a project sends one call, and the timeline filters no longer crash (277). "Duplicate" in a session's menu makes a copy (260).
+- 2026-12-31 · Live: courses on the shared cache, steps 1 to 5 of 6: the list, modules and activities, the checklist, objectives and training plans (250, 256, 264, 265, 270, 273, 280, 284).
+- 2026-12-31 · Live: the training report covers all records, in its totals, groups, sorting, export and sign-off sheet (251, M7.9 step 2), and its people filter holds only what it shows (279). Reading its records by date was measured and is fast enough: nothing more is built for it. The agenda leaves removed people out in code (248).
+- 2026-12-31 · Live: screens. The public pages' header fits a phone and reads in light mode (258, 267). The clients page really saves people, and a failed change keeps the project list (282). The test database reads list defaults as the database gives them (242).
+- 2026-12-31 · Merged: in an organisation with several sub-organisations, new records go into the one the person selected (288, M4.12, issue 59).
+
 ## In progress
 
-- Pull request 239: switching off one person in one organisation, with a way back. In review, `needs-security`.
-- Pull request 242: the test database reads a list default as the database gives it.
+- Courses on the shared cache, step 6 of 6: the old courses store goes (pull request 285, M7.3). Going in.
+- The front page shows the contact form's answer inside the form (pull request 290, issue 289). In review.
 - Issue 180 stays open until the owner has tried a sign-up.
 - M1.12: one unused route is left. Deleting it is the owner's decision.
 - M1.7, one key per job, is built and tested on the branch `claude/session-keys`, without a pull request. It waits for the owner: one new setting on the host first, then the merge, then everyone signs in once more.
 
 ## Next
 
-- M7.1 step 2: a change refreshes only the project it belongs to (issue 228). Step 1 is live.
-- M7.10 paging for the projects list (issue 211), and two small fixes on a project page (issues 221 and 237).
+- M7.5: admin and organisation screens on the shared cache (issue being filed).
+- The look update with Front-End: step B, the date pickers, then step C, MUI 6 (M6.1, issue 195). The owner said it may go live; label colours are not part of it.
+- M4.5: subscription state read fresh at every request (issue 52).
+- Checks on the imports.
 - The rest of wave 1 in `docs/plan.md`: M0 (a protected `main`, M0.2, is still open), M1 and M2.
 
 ## Blocked
@@ -59,6 +71,6 @@ Nothing.
 Questions for the owner are the open issues labelled `needs-owner`. New sign-ups are paused, by the owner's choice.
 
 1. Look at two settings of the sign-in service, then try one sign-up, before sign-ups open again.
-2. A code at a first sign-in: its new screen waits for the owner: a new screen is his to decide.
+2. Label colours: a question of their own, apart from the MUI 6 update.
 3. The rest is in "Waiting on the owner" in `docs/plan.md`.
 4. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
