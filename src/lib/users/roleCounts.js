@@ -8,12 +8,10 @@
  */
 
 import { Prisma } from '@prisma/client';
+import { queryWithTimeLimit } from '../prisma/limitedQuery.js';
 import { getSignInStanding } from '../auth/permissionService.js';
 import { policyRoleOf } from '../auth/policyMap.js';
 import { isAdmin } from '../auth/roleNormalization.js';
-
-/** The count runs over every organization. It is stopped after this many milliseconds. */
-const TIME_LIMIT = 3000;
 
 /** The role of the people in one row of the query, and its level */
 function roleOf({ role, level, signInRole }) {
@@ -50,19 +48,16 @@ const inOrder = (a, b) =>
  *   sign-in role, if the app doesn't know it
  */
 export async function countRoles(db) {
-  const [, rows] = await db.$transaction([
-    db.$executeRaw(Prisma.sql`SELECT set_config('statement_timeout', ${String(TIME_LIMIT)}, true)`),
-    db.$queryRaw(Prisma.sql`
-      SELECT m."organizationId" AS "organizationId", r."name" AS "role", r."hierarchyLevel" AS "level", m."workos_role" AS "signInRole", COUNT(*) AS "people"
-      FROM "organization_memberships" m
-      JOIN "organizations" o ON o."id" = m."organizationId"
-      JOIN "users" u ON u."id" = m."userId"
-      LEFT JOIN "user_role_assignments" a ON a."userId" = m."userId" AND a."organizationId" = m."organizationId"
-      LEFT JOIN "system_roles" r ON r."id" = a."roleId"
-      WHERE o."deletedAt" IS NULL AND u."isActive" AND u."deletedAt" IS NULL AND m."status" = 'active'
-      GROUP BY m."organizationId", r."name", r."hierarchyLevel", m."workos_role"
-    `)
-  ]);
+  const rows = await queryWithTimeLimit(db, Prisma.sql`
+    SELECT m."organizationId" AS "organizationId", r."name" AS "role", r."hierarchyLevel" AS "level", m."workos_role" AS "signInRole", COUNT(*) AS "people"
+    FROM "organization_memberships" m
+    JOIN "organizations" o ON o."id" = m."organizationId"
+    JOIN "users" u ON u."id" = m."userId"
+    LEFT JOIN "user_role_assignments" a ON a."userId" = m."userId" AND a."organizationId" = m."organizationId"
+    LEFT JOIN "system_roles" r ON r."id" = a."roleId"
+    WHERE o."deletedAt" IS NULL AND u."isActive" AND u."deletedAt" IS NULL AND m."status" = 'active'
+    GROUP BY m."organizationId", r."name", r."hierarchyLevel", m."workos_role"
+  `);
 
   const total = [];
   const byOrganization = {};
