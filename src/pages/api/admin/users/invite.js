@@ -1,15 +1,12 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/auth/assignableRoles';
+import { toRecordId } from '../../../../lib/prisma/tenancy.js';
+import { InvitationNotSent, invitationService, invitePerson, isTaken } from '../../../../lib/users/newUsers.js';
 
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
+// The one answer for an invitation that can't be made. It says no more, because the reason can be
+// an account with another customer.
+const NOT_POSSIBLE = 'The invitation could not be sent. Check the email address and the role.';
 
 export default createHandler({
   scope: 'admin',
@@ -21,7 +18,8 @@ export default createHandler({
       select: { id: true }
     });
 
-    const { email, firstName, lastName, role: requestedRole = 'member', sub_organizationId, appRoleId } = req.body;
+    const { firstName, lastName, role: requestedRole = 'member', sub_organizationId, appRoleId } = req.body;
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : '';
 
     if (!email) {
       return res.status(400).json({ error: 'Email is required' });
@@ -33,11 +31,6 @@ export default createHandler({
       return res.status(400).json({
         error: `Invalid role. Valid roles are: ${CUSTOMER_ASSIGNABLE_ROLES.join(', ')}`
       });
-    }
-
-    const existingUser = await prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      return res.status(400).json({ error: 'A user with this email already exists' });
     }
 
     if (!workosOrgId) {
@@ -68,90 +61,48 @@ export default createHandler({
       return res.status(400).json({ error: 'No sub-organization available for this organization' });
     }
 
-    const workosInstance = getWorkOS();
-
-    let invitation;
-    try {
-      invitation = await workosInstance.userManagement.sendInvitation({
-        email,
-        organizationId: workosOrgId,
-        inviterUserId: workosUserId,
-        roleSlug: role,
-        expiresInDays: 7
-      });
-
-    } catch (workosError) {
-      console.error('WorkOS invitation error:', workosError);
-      const msg = workosError.message || '';
-      const rawData = workosError.rawData || workosError.data || {};
-
-      if (msg.includes('already invited') || rawData.code === 'invitation_already_exists') {
-        return res.status(400).json({
-          error: 'An invitation has already been sent to this email. Check pending invitations or wait for it to expire.'
-        });
-      }
-      if (msg.includes('already exists') || rawData.code === 'user_already_exists') {
-        return res.status(400).json({
-          error: 'This email is already registered in WorkOS. The user may already have an account.'
-        });
-      }
-      if (rawData.code === 'organization_not_found') {
-        return res.status(400).json({
-          error: 'Organization not found in WorkOS. Please contact support.'
-        });
-      }
-      if (workosError.status === 422 || workosError.statusCode === 422) {
-        return res.status(400).json({
-          error: 'The invitation could not be sent. Check the email address and the role.'
-        });
-      }
-
-      return res.status(500).json({
-        error: 'The invitation could not be sent. Try again in a few minutes.'
-      });
+    const roleId = appRoleId ? toRecordId(appRoleId) : null;
+    if (appRoleId && !(roleId && await prisma.system_roles.findFirst({ where: { id: roleId, isActive: true }, select: { id: true } }))) {
+      return res.status(400).json({ error: 'This role is not available. Choose another one.' });
     }
 
-    let pendingUser;
+    // Last, so that no other refusal tells a known address from an unknown one
+    const existingUser = await prisma.user.findUnique({
+      where: { email },
+      select: { sub_organizationId: true, organization_memberships: { where: { organizationId }, select: { id: true } } }
+    });
+    if (existingUser) {
+      const isOwn = subOrganizationIds.includes(existingUser.sub_organizationId) || existingUser.organization_memberships.length > 0;
+      return res.status(400).json({ error: isOwn ? 'A user with this email already exists' : NOT_POSSIBLE });
+    }
+
+    const workosInstance = invitationService();
+    let invited;
     try {
-      pendingUser = await prisma.user.create({
-        data: {
-          email,
-          firstName: firstName || '',
-          lastName: lastName || '',
-          name: `${firstName || ''} ${lastName || ''}`.trim() || email.split('@')[0],
-          username: email.split('@')[0],
-          password: 'pending_invitation',
-          isActive: false,
-          sub_organization: { connect: { id: finalSubOrgId } },
-          info: {
-            invitedBy: currentUser?.id,
-            invitedAt: new Date().toISOString(),
-            workos_invitation_id: invitation.id,
-            pendingRole: role,
-            invitedToOrganizationId: organizationId
-          }
-        }
+      invited = await invitePerson({
+        db: prisma, workos: workosInstance, email, firstName: firstName || '', lastName: lastName || '', role, appRoleId: roleId,
+        organizationId, workosOrgId, subOrganizationId: finalSubOrgId, invitedBy: currentUser?.id, workosUserId
       });
     } catch (error) {
-      if (error.code === 'P2002') {
-        const field = error.meta?.target?.[0] || 'field';
-        return res.status(400).json({
-          error: `A user with this ${field} already exists`
-        });
-      }
-      throw error;
-    }
+      // Somebody invited the same person at the same moment
+      if (isTaken(error, 'email')) return res.status(400).json({ error: NOT_POSSIBLE });
+      if (!(error instanceof InvitationNotSent)) throw error;
 
-    if (appRoleId) {
-      await prisma.user_role_assignments.create({
-        data: {
-          userId: pendingUser.id,
-          roleId: appRoleId,
-          organizationId,
-          assignedBy: workosUserId
-        }
+      console.error('WorkOS invitation error:', error.cause);
+      const { status, code, rawData } = error.cause;
+      if ((rawData?.code ?? code) === 'organization_not_found') {
+        return res.status(400).json({ error: 'Organization not found in WorkOS. Please contact support.' });
+      }
+      if (![400, 409, 422].includes(status)) {
+        return res.status(500).json({ error: 'The invitation could not be sent. Try again in a few minutes.' });
+      }
+      const pending = await workosInstance.userManagement.listInvitations({ email, organizationId: workosOrgId })
+        .then(({ data }) => data.some((invitation) => invitation.state === 'pending'), () => false);
+      return res.status(400).json({
+        error: pending ? 'An invitation has already been sent to this email. Check pending invitations or wait for it to expire.' : NOT_POSSIBLE
       });
     }
+    const { user: pendingUser, invitation } = invited;
 
     return res.status(200).json({
       success: true,

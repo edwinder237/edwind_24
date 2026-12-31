@@ -7,6 +7,7 @@ import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { toAssignableRole } from '../../../lib/auth/assignableRoles';
 import { buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
+import { createUser, invitationService, invitePerson } from '../../../lib/users/newUsers.js';
 import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/signupPause.js';
 
 let workos;
@@ -104,6 +105,10 @@ export default createHandler({
       return res.status(500).json({ error: 'Failed to create account. Please try again.' });
     }
 
+    // When a next step fails, the account goes again, so that the person can sign up once more
+    const removeWorkosUser = () => workosInstance.userManagement.deleteUser(workosUser.id)
+      .catch((cleanupError) => console.error('Failed to clean up WorkOS user:', cleanupError));
+
     // 2. Authenticate to get session token
     let authResult;
     try {
@@ -114,11 +119,7 @@ export default createHandler({
       });
     } catch (authError) {
       console.error('WorkOS authenticate error:', authError);
-      try {
-        await workosInstance.userManagement.deleteUser(workosUser.id);
-      } catch (cleanupError) {
-        console.error('Failed to clean up WorkOS user:', cleanupError);
-      }
+      await removeWorkosUser();
       return res.status(500).json({ error: 'Failed to authenticate. Please try again.' });
     }
 
@@ -136,29 +137,27 @@ export default createHandler({
     // 3. Create DB user
     let user;
     try {
-      user = await prisma.user.create({
-        data: {
-          id: workosUser.id,
-          workos_user_id: workosUser.id,
-          email: workosUser.email,
-          name: `${firstName} ${lastName || ''}`.trim(),
-          firstName: firstName.trim(),
-          lastName: (lastName || '').trim(),
-          username: email.split('@')[0],
-          password: 'workos_managed',
-          isActive: true,
-          info: {
-            bio: '',
-            phone: '',
-            workos_user: true,
-            onboardingComplete: true,
-            onboardedAt: new Date().toISOString()
-          },
-          sub_organizationId: null
-        }
+      user = await createUser(prisma, {
+        id: workosUser.id,
+        workos_user_id: workosUser.id,
+        email: workosUser.email,
+        name: `${firstName} ${lastName || ''}`.trim(),
+        firstName: firstName.trim(),
+        lastName: (lastName || '').trim(),
+        password: 'workos_managed',
+        isActive: true,
+        info: {
+          bio: '',
+          phone: '',
+          workos_user: true,
+          onboardingComplete: true,
+          onboardedAt: new Date().toISOString()
+        },
+        sub_organizationId: null
       });
     } catch (dbError) {
       console.error('DB user creation error:', dbError);
+      await removeWorkosUser();
       return res.status(500).json({ error: 'Failed to create account. Please try again.' });
     }
 
@@ -338,35 +337,12 @@ export default createHandler({
         // Never trust the requested role: 'owner' (platform owner) falls back to member
         const inviteRole = toAssignableRole(invite.role) || 'member';
         try {
-          const invitation = await workosInstance.userManagement.sendInvitation({
-            email: invite.email.trim(),
-            organizationId: workosOrg.id,
-            inviterUserId: workosUser.id,
-            roleSlug: inviteRole,
-            expiresInDays: 7
-          });
-
-          await prisma.user.create({
-            data: {
-              email: invite.email.trim(),
-              firstName: '',
-              lastName: '',
-              name: invite.email.split('@')[0],
-              username: invite.email.split('@')[0],
-              password: 'pending_invitation',
-              isActive: false,
-              sub_organizationId: subOrganization.id,
-              info: {
-                invitedBy: user.id,
-                invitedAt: new Date().toISOString(),
-                workos_invitation_id: invitation.id,
-                pendingRole: inviteRole,
-                invitedToOrganizationId: organization.id
-              }
-            }
+          await invitePerson({
+            db: prisma, workos: invitationService(), email: invite.email.trim(), role: inviteRole, organizationId: organization.id,
+            workosOrgId: workosOrg.id, subOrganizationId: subOrganization.id, invitedBy: user.id, workosUserId: workosUser.id
           });
         } catch (inviteError) {
-          console.error(`Failed to invite ${invite.email}:`, inviteError.message);
+          console.error('Failed to send a team invitation:', inviteError.cause?.message ?? inviteError.message);
         }
       }
     }

@@ -190,9 +190,8 @@ export function createSchemaDb(tables = {}) {
     const row = assign(model, defaults(model), data);
     const { uniqueFields = [], primaryKey, fields } = MODELS.get(model);
     const keys = [...uniqueFields, ...(primaryKey ? [primaryKey.fields] : []), ...fields.filter((f) => f.isId || f.isUnique).map((f) => [f.name])];
-    if (keys.some((names) => names.every((n) => row[n] !== null && row[n] !== undefined) && rowsOf(model).some((r) => names.every((n) => same(r[n], row[n]))))) {
-      throw Object.assign(new Error(`Unique constraint failed on ${model}`), { code: 'P2002' });
-    }
+    const taken = keys.find((names) => names.every((n) => row[n] !== null && row[n] !== undefined) && rowsOf(model).some((r) => names.every((n) => same(r[n], row[n]))));
+    if (taken) throw Object.assign(new Error(`Unique constraint failed on ${model}`), { code: 'P2002', meta: { modelName: model, target: taken } });
     rowsOf(model).push(row);
     insertNested(model, row, data);
     return row;

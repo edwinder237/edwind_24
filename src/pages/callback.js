@@ -9,6 +9,7 @@ import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
+import { createUserAtSignIn, wasDeleted } from '../lib/users/newUsers.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -138,6 +139,7 @@ export async function getServerSideProps(context) {
     // Sync user with database
     let isNewUser = false;
     let needsOnboarding = false;
+    let hasRecord = false; // an active one that is linked to this account
 
     try {
       // First try to find by workos_user_id
@@ -165,8 +167,8 @@ export async function getServerSideProps(context) {
         existingUser.isActive = true;
       }
 
-      // Block inactive users from logging in (but not pending invites — they were just activated above)
-      if (existingUser && existingUser.isActive === false) {
+      // Block inactive and deleted users from logging in (but not pending invites — they were just activated above)
+      if (existingUser ? existingUser.isActive === false : await wasDeleted(prisma, user)) {
         // No session is issued: clear any session cookies and land on the home page with the notice.
         context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
 
@@ -180,30 +182,11 @@ export async function getServerSideProps(context) {
 
       if (!existingUser) {
         isNewUser = true;
-
-        // Create new user with workos_user_id (no sub_organization yet - will be set during onboarding)
-        await prisma.user.create({
-          data: {
-            id: user.id,
-            workos_user_id: user.id, // Store WorkOS user ID
-            email: user.email,
-            name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'WorkOS User',
-            firstName: user.firstName || 'WorkOS',
-            lastName: user.lastName || 'User',
-            username: user.email.split('@')[0],
-            password: 'workos_managed',
-            isActive: true,
-            info: {
-              bio: '',
-              phone: '',
-              workos_user: true,
-              onboardingComplete: false
-            },
-            sub_organizationId: null // Will be set during onboarding
-          }
-        });
+        hasRecord = await createUserAtSignIn(prisma, user);
         needsOnboarding = true;
       } else {
+        hasRecord = existingUser.workos_user_id === user.id;
+
         // Check if this is an invited user being linked (had no workos_user_id before)
         const wasInvitedUser = !existingUser.workos_user_id;
 
@@ -234,11 +217,17 @@ export async function getServerSideProps(context) {
             ...(updatedInfo ? { info: updatedInfo } : {})
           }
         });
-
+        hasRecord = true;
       }
     } catch (dbError) {
       console.error('Database sync error:', dbError);
-      // Continue with authentication even if DB sync fails
+      // Goes on only for a person whose record is known: their details can be updated at the next sign-in
+    }
+
+    // Without a record the person can't use the app: no session, and the notice to try again
+    if (!hasRecord) {
+      context.res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie()]);
+      return { redirect: { destination: SIGN_IN_FAILED_PATH, permanent: false } };
     }
 
     // Build and cache permission claims with JWT permissions

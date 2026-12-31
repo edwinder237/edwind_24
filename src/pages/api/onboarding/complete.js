@@ -6,6 +6,7 @@ import { NEW_SIGNUPS_PAUSED, SIGNUPS_PAUSED_MESSAGE } from '../../../lib/signup/
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { encrypt } from '../../../lib/crypto/index.js';
 import { createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
+import { invitationService } from '../../../lib/users/newUsers.js';
 import { createStartingSubscription, sendTeamInvitationsOnce } from '../../../lib/onboarding/onboardingFinish.js';
 import {
   findOwnOnboardingOrganization,
@@ -109,7 +110,7 @@ export default createHandler({
     try {
       await sendTeamInvitationsOnce({
         db: prisma,
-        workos: workosInstance,
+        workos: invitationService(),
         organization,
         subOrganization,
         user,
