@@ -15,6 +15,7 @@ import { arrivalCookie, clearArrival, isProvenHere } from '../lib/signup/arrival
 import { clearBeforeLinking, needsCode } from '../lib/signup/provenAddress.js';
 import { createUserAtSignIn, invitationService, LIMITS, reasonOf } from '../lib/users/newUsers.js';
 import { acceptInvitations, isInvited, isLinked, isShutOut, noteJustAccepted, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
+import { logFailure } from '../lib/errors/errorLog.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -163,7 +164,7 @@ export async function getServerSideProps(context) {
         });
         return membershipResponse.data || [];
       } catch (membershipError) {
-        console.error('Error fetching memberships:', membershipError);
+        logFailure('Error fetching memberships:', membershipError, context.req);
         return null; // Goes on with our own records. The first request asks again
       }
     };
@@ -264,7 +265,7 @@ export async function getServerSideProps(context) {
     try {
       if (memberships) await buildAndCacheClaims(user.id, memberships, askedAt);
     } catch (claimsError) {
-      console.error('Error building claims:', claimsError);
+      logFailure('Error building claims:', claimsError, context.req);
       // Continue with authentication even if claims building fails
     }
 
@@ -293,7 +294,7 @@ export async function getServerSideProps(context) {
         });
       }
     } catch (orgError) {
-      console.error('Error setting organization cookie:', orgError);
+      logFailure('Error setting organization cookie:', orgError, context.req);
       // Continue without setting org cookie
     }
 
@@ -325,7 +326,7 @@ export async function getServerSideProps(context) {
       },
     };
   } catch (error) {
-    console.error('Error in callback:', error);
+    logFailure('Error in callback:', error, context.req);
     context.res.setHeader('Set-Cookie', buildClearStateCookie());
     return {
       redirect: {

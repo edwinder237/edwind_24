@@ -9,6 +9,7 @@ import { isPlatformAdmin } from '../../lib/auth/platformAdmins.js';
 import { buildClearSessionCookies, getSessionPermissions } from '../../lib/auth/sessionIdentity.js';
 import { listActiveMemberships } from '../../lib/auth/workosMemberships.js';
 import { publicUserInfo } from '../../lib/onboarding/onboardingClaim.js';
+import { logFailure } from '../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -43,7 +44,7 @@ export default createHandler({
         organizationName = primaryMembership.organizationName || primaryMembership.organization?.name || organizationName;
       }
     } catch (membershipError) {
-      console.error('Error fetching memberships:', membershipError);
+      logFailure('Error fetching memberships:', membershipError, req);
     }
 
     let dbUser = null;
@@ -60,7 +61,7 @@ export default createHandler({
         }
       });
     } catch (dbError) {
-      console.error('Error fetching user from database:', dbError);
+      logFailure('Error fetching user from database:', dbError, req);
       dbUnavailable = true;
     }
 
@@ -135,7 +136,7 @@ export default createHandler({
         }
       }
     } catch (orgError) {
-      console.error('Error fetching current organization:', orgError);
+      logFailure('Error fetching current organization:', orgError, req);
     }
 
     let subscription = null;
@@ -154,7 +155,7 @@ export default createHandler({
           };
         }
       } catch (subError) {
-        console.error('Error fetching subscription:', subError);
+        logFailure('Error fetching subscription:', subError, req);
       }
     }
 
@@ -166,7 +167,7 @@ export default createHandler({
         dbPermissions = permissionData.permissions || [];
         appRole = permissionData.appRole;
       } catch (permError) {
-        console.error('Error fetching user permissions:', permError);
+        logFailure('Error fetching user permissions:', permError, req);
       }
     }
 

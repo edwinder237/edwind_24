@@ -12,6 +12,7 @@ import { encrypt, decrypt } from '../crypto/index.js';
 import { getCachedClaims } from '../auth/claimsCache.js';
 import { isOff } from '../organization/organizationState.js';
 import prisma from '../prisma.js';
+import { logFailure } from '../errors/errorLog.js';
 
 const ORG_COOKIE_NAME = 'edwind_current_org';
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
@@ -42,7 +43,7 @@ export async function getCurrentOrganization(req) {
 
     return data.organizationId;
   } catch (error) {
-    console.error('Error reading organization cookie:', error);
+    logFailure('Error reading organization cookie:', error);
     return null;
   }
 }
@@ -120,7 +121,7 @@ export async function setCurrentOrganization(req, res, organizationId, workos) {
     };
 
   } catch (error) {
-    console.error('Error setting organization cookie:', error);
+    logFailure('Error setting organization cookie:', error);
     throw error;
   }
 }
@@ -189,7 +190,7 @@ export async function getUserOrganizations(req, workos) {
     });
 
   } catch (error) {
-    console.error('Error fetching user organizations:', error);
+    logFailure('Error fetching user organizations:', error);
     return [];
   }
 }
@@ -255,7 +256,7 @@ export async function getOrganizationContext(organizationId) {
     };
 
   } catch (error) {
-    console.error('Error fetching organization context:', error);
+    logFailure('Error fetching organization context:', error);
     return null;
   }
 }

@@ -1,56 +1,41 @@
 // Run with: node --test tests/unit/wholeErrorLogs.test.mjs
 // Server code must not log a whole error in any form, nor its message, its
 // stack or a provider's reply: they can carry a database's or provider's
-// values. tests/helpers/wholeErrorLogs.mjs says what counts. The places that still do are
-// listed in wholeErrorLogs.baseline.json and errorMessageLogs.baseline.json,
-// and those lists may only get shorter: a new place, or more places in a
-// listed file, fails. When you fix some, lower or remove the file's entry.
+// values. tests/helpers/wholeErrorLogs.mjs says what counts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
-import { findErrorMessageLogs, findWholeErrorLogs } from '../helpers/wholeErrorLogs.mjs';
+import { existsSync } from 'node:fs';
+import { register } from 'node:module';
+import { SERVER_PAGES, findErrorMessageLogs, findWholeErrorLogs } from '../helpers/wholeErrorLogs.mjs';
 
+register('../helpers/routeLoader.mjs', import.meta.url);
 const root = new URL('../../', import.meta.url);
-const baseline = JSON.parse(await readFile(new URL('./wholeErrorLogs.baseline.json', import.meta.url), 'utf8'));
-const messageBaseline = JSON.parse(await readFile(new URL('./errorMessageLogs.baseline.json', import.meta.url), 'utf8'));
+const INSTEAD = 'log the facts instead: logFailure from src/lib/errors/errorLog.js, or reasonOf(error)';
 
-// Folders whose server logs give the facts only: none of them may come back
-// on either list.
-const CLEAN = [
-  'src/lib/ai/', 'src/lib/api/', 'src/lib/calendar/', 'src/lib/email/', 'src/lib/utils/',
-  'src/lib/r2-client.js', 'src/lib/r2-client-simple.js', 'src/lib/r2-client-cloudflare.js', 'src/lib/r2-upload.js',
-  'src/pages/api/admin/', 'src/pages/api/ai/', 'src/pages/api/calendar/', 'src/pages/api/calendar-integrations/',
-  'src/pages/api/curriculum-surveys/', 'src/pages/api/internal/', 'src/pages/api/maps/', 'src/pages/api/organization/',
-  'src/pages/api/organization-tools/', 'src/pages/api/public/', 'src/pages/api/training-recipients/',
-  'src/pages/api/user/', 'src/pages/api/webhooks/',
-  'src/pages/api/events/', 'src/pages/api/groups/', 'src/pages/api/participants/', 'src/pages/api/projects/',
-];
+// This route is being rewritten, and its log goes along with that. The list may only get shorter
+const GOES_ALONG = ['src/pages/api/auth/password-reset.js'];
 
-test('no new place in server code logs a whole error', async () => {
-  const found = await findWholeErrorLogs(root);
-  const added = Object.entries(found)
-    .filter(([file, count]) => count > (baseline[file] ?? 0))
-    .map(([file, count]) => `${file}: ${count} (listed: ${baseline[file] ?? 0})`);
-  assert.deepEqual(added, [], 'log the facts instead: logFailure from src/lib/errors/errorLog.js, or reasonOf(error)');
+test('no place in server code logs a whole error', async () => {
+  assert.deepEqual(SERVER_PAGES.filter((page) => !existsSync(new URL(page, root))), []);
+  const found = Object.keys(await findWholeErrorLogs(root)).filter((file) => !GOES_ALONG.includes(file));
+  assert.deepEqual(found, [], INSTEAD);
 });
 
-test('no new place in server code logs an error\'s message or stack', async () => {
-  const found = await findErrorMessageLogs(root);
-  const added = Object.entries(found)
-    .filter(([file, count]) => count > (messageBaseline[file] ?? 0))
-    .map(([file, count]) => `${file}: ${count} (listed: ${messageBaseline[file] ?? 0})`);
-  assert.deepEqual(added, [], 'log the facts instead: logFailure from src/lib/errors/errorLog.js, or reasonOf(error)');
+test('no place in server code logs an error\'s message or stack', async () => {
+  assert.deepEqual(await findErrorMessageLogs(root), {}, INSTEAD);
 });
 
-test('the folders already cleaned stay off both lists', () => {
-  const listed = [...Object.keys(baseline), ...Object.keys(messageBaseline)]
-    .filter((file) => CLEAN.some((folder) => file.startsWith(folder)));
-  assert.deepEqual(listed, []);
-});
-
-test('the shared error handler and its logger are not on the list', () => {
-  assert.equal(baseline['src/lib/errors/index.js'], undefined);
-  assert.equal(baseline['src/lib/errors/errorLog.js'], undefined);
+test('a value that can\'t be read is not in the log, and the log says where it went wrong', async (t) => {
+  const { deserializeClaims } = await import('../../src/lib/auth/claims.js');
+  const lines = [];
+  t.mock.method(console, 'error', (...parts) => lines.push(parts));
+  assert.equal(deserializeClaims('somebody@example.test is no JSON'), null);
+  assert.equal(lines.length, 1);
+  const [[label, facts]] = lines;
+  assert.equal(label, 'Failed to deserialize claims:');
+  assert.equal(facts.kind, 'SyntaxError');
+  assert.ok(facts.stack.some((frame) => frame.includes('claims.js')), JSON.stringify(facts));
+  assert.doesNotMatch(JSON.stringify(lines), /somebody|example\.test/);
 });
 
 // One line of server code per case: what the lists must count, and what they must leave alone
@@ -68,6 +53,8 @@ const WHOLE = [
   "console.error('Failed:', { id: 1, reason: err });",
   "console.error('Failed:', { ...error });",
   "console.error('Failed:', error.cause);",
+  "console.error('Failed:', result.error);",
+  "console.error('Failed:', { reason: answer?.error });",
   "try { save(); } catch (problem) { console.error('Failed:', problem); }",
   "promise.catch((oops) => console.error('Failed:', oops));",
   "logger.error('Failed:', error);",
@@ -98,6 +85,7 @@ const SAFE = [
   "console.error('Failed: error, err and e.message in words');",
   "console.log('Count:', total);",
   "console.error('Failed:', response.message);",
+  "console.error('Failed:', result.error?.code || 'unknown');",
   "logFailure('Failed:', error, req);",
   "logger.info('Saved', record.id);",
 ];
