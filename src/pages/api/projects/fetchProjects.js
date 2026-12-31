@@ -18,11 +18,37 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS } from '../../../lib/api/responseFields.js';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { canViewAll } from '../../../lib/auth/permissionService.js';
+
+/**
+ * What the projects list reads of each project: what its cards, search, filters, sorts and the
+ * training recipients page show, and no more (no curriculum, settings or person rows). A linked
+ * record keeps its sub_organizationId so that projectAnswer can tell it is the organisation's own;
+ * projectAnswer takes it out of the answer.
+ */
+export const PROJECT_LIST_FIELDS = Object.freeze({
+  id: true,
+  title: true,
+  summary: true,
+  projectStatus: true,
+  projectType: true,
+  tags: true,
+  published: true,
+  startDate: true,
+  endDate: true,
+  createdAt: true,
+  CreatedBy: true,
+  trainingRecipientId: true,
+  backgroundImg: true,
+  user: { select: { id: true, name: true } },
+  training_recipient: { select: { name: true, img: true, sub_organizationId: true } },
+  sub_organization: { select: { title: true, organization: { select: { title: true } } } },
+  project_settings: { select: { startDate: true, endDate: true } },
+  project_instructors: { select: { instructorType: true, instructor: { select: { firstName: true, lastName: true, sub_organizationId: true } } } }
+});
 
 export default createHandler({
   scope: 'org',
@@ -57,28 +83,7 @@ export default createHandler({
       orderBy: {
         createdAt: 'desc'
       },
-      include: {
-        // Named fields only: the whole user or organisation row is never sent with a project
-        user: { select: PERSON_SUMMARY_FIELDS },
-        training_recipient: true,
-        project_settings: true,
-        sub_organization: {
-          include: {
-            organization: { select: ORGANIZATION_SUMMARY_FIELDS }
-          }
-        },
-        project_instructors: {
-          include: {
-            instructor: true
-          }
-        },
-        project_curriculums: {
-          where: { curriculum: { sub_organizationId: { in: ids } } },
-          include: {
-            curriculum: true
-          }
-        }
-      }
+      select: PROJECT_LIST_FIELDS
     });
 
     return res.status(200).json({ projects: projectAnswer(projects, ids) });

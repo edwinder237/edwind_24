@@ -75,7 +75,8 @@ const ROUTES = [
   ['fetchSingleProject', 'POST', (id) => ({ id }), ['Project ten', 'Recipient', 'Event', 'Older event', 'Course five', 'Module', 'Lead', 'Curriculum', 'Group', 'own@example.test', 'Own note', 'Own bio']],
   ['fetchProjectSettings', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Lead', 'Plan', 'TOPIC', 'Curriculum', 'Own bio', '555']],
   ['fetchProjectAgenda', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Event', 'Older event', 'Course five', 'Module', 'Activity', 'Welcome', 'Room', 'Lead', 'Curriculum', 'Group', 'own@example.test', 'own tag', '555']],
-  ['fetchProjects', 'GET', null, ['Project ten', 'Recipient', 'Curriculum', 'Own bio', '555']],
+  // The list sends only what it shows: no curriculum, and of an instructor only the name
+  ['fetchProjects', 'GET', null, ['Project ten', 'Recipient', 'Own']],
   ['fetchEnrolleCourseProgress', 'POST', null, ['own@example.test', 'Own note']],
   ['fetchGroupsDetails', 'POST', (id) => ({ projectId: id }), ['Group', 'Curriculum', 'Lead', 'own@example.test']],
   ['fetchProjectDashboard', 'POST', (id) => ({ projectId: id }), ['Project ten', 'Recipient', 'Curriculum', 'Group', '555']]
