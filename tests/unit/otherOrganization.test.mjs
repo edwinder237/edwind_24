@@ -626,7 +626,8 @@ const STAYS = {
   'GET courses/checklist-items': [['Own module'], ownModule],
   'PUT courses/checklist-items': [['Own module']],
   'POST courses/checklist-items': [['Own module']],
-  'GET courses/fetchCourses': [['Own phone']],
+  // The list sends no instructor record (issue #249): its course and module titles stay
+  'GET courses/fetchCourses': [['Own course', 'Own module']],
   'PUT courses/manage-module-role-assignments': [['Own role']],
   'PUT courses/manage-role-assignments': [['Own role']],
   'GET courses/versions/[id]': [['Own module version', 'Own activity version']],
