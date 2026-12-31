@@ -29,6 +29,7 @@ import { useGetProjectSettingsQuery } from 'store/api/projectApi';
 // Legacy hooks for UI state (keeping for now)
 import { useAgendaState } from './hooks/useAgendaState';
 import { VIEW_MODES, SCROLL_STYLES } from './utils/constants';
+import { groupEventsByDay } from './utils/eventsByDay';
 
 // Domain events integration
 import eventBus from 'store/events/EventBus';
@@ -310,29 +311,11 @@ const AgendaTabRTK = React.memo(() => {
     }
   }), [theme]);
 
-  // Compute eventsByDay for goToToday function
-  const eventsByDay = useMemo(() => {
-    if (!events || events.length === 0) return [];
-
-    // Group events by day
-    const grouped = {};
-    const sortedEvents = [...events].sort((a, b) => new Date(a.start) - new Date(b.start));
-
-    sortedEvents.forEach(event => {
-      const date = new Date(event.start);
-      const dayKey = date.toDateString();
-      if (!grouped[dayKey]) {
-        grouped[dayKey] = {
-          date: new Date(date.setHours(0, 0, 0, 0)),
-          events: [],
-          dayNumber: Object.keys(grouped).length + 1
-        };
-      }
-      grouped[dayKey].events.push(event);
-    });
-
-    return Object.values(grouped);
-  }, [events]);
+  // The Today button needs the same days, with the same numbers, as the agenda itself
+  const eventsByDay = useMemo(
+    () => (events?.length ? groupEventsByDay(project, events) : []),
+    [events, project?.project_settings]
+  );
 
   // Handler for Today button
   const handleGoToToday = useCallback(() => {
