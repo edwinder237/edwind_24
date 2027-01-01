@@ -133,12 +133,8 @@ export default createHandler({
       }
     });
 
-    if (!user) {
+    if (!user || !await isOneOf(prisma, user, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, user, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const isPlacedHere = subOrganizationIds.includes(user.sub_organizationId);
@@ -175,12 +171,8 @@ export default createHandler({
 
     const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
 
-    if (!existingUser) {
+    if (!existingUser || !await isOneOf(prisma, existingUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, existingUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const { isActive, sub_organizationId, firstName, lastName, name } = req.body;
@@ -269,12 +261,8 @@ export default createHandler({
 
     const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
 
-    if (!existingUser) {
+    if (!existingUser || !await isOneOf(prisma, existingUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, existingUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     // A platform admin's account is never deactivated from an organization's user screen

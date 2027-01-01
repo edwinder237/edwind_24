@@ -449,14 +449,23 @@ function idsIn(value, path = []) {
   return twinOf(value) === undefined ? [] : [path];
 }
 
-function swapped(request, paths) {
+function swapped(request, paths, to = twinOf) {
   const copy = structuredClone(request);
   for (const path of paths) {
     const holder = path.slice(0, -1).reduce((value, key) => value[key], copy);
-    holder[path.at(-1)] = twinOf(holder[path.at(-1)]);
+    holder[path.at(-1)] = to(holder[path.at(-1)]);
   }
   return copy;
 }
+
+/** The same value as nobody has it, in either organization */
+function nobodysOf(value) {
+  const twin = twinOf(value);
+  if (typeof twin === 'number') return twin + SHIFT;
+  return twin.startsWith('foreign-') ? twin.replace('foreign-', 'nobodys-') : String(Number(twin) + SHIFT);
+}
+/** What an answer says, whichever of the two was asked for */
+const saidOf = ({ status, text }) => [status, text.replaceAll('nobodys-', 'foreign-').replace(/\b\d{8,}\b/g, (number) => (Number(number) > 2 * SHIFT ? String(Number(number) - SHIFT) : number))];
 
 const isForeign = (value) => (typeof value === 'number' ? value > SHIFT : typeof value === 'string' && value.startsWith('foreign-'));
 const FOREIGN = Object.fromEntries(Object.entries(twoOrganizations()).map(([table, rows]) => [table, rows.filter((row) => isForeign(row.id))]));
@@ -507,6 +516,7 @@ for (const [name, entry] of Object.entries(REQUESTS)) {
       assert.ok(answer.status >= 400 && answer.status < 500, `${name} takes ${what} of another organization: ${answer.status} ${answer.text.slice(0, 200)}. Look the record up together with the caller's organization (src/lib/api/orgGuards.js)`);
       assert.deepEqual(answer.after, answer.before, `${name} ${what}: refused, but something changed`);
       assert.deepEqual(answer.outside, [], `${name} ${what}: refused, but an outside service was asked`);
+      assert.deepEqual(saidOf(answer), saidOf(await send(name, swapped(request, paths, nobodysOf))), `${name} ${what}: another organization's is refused in other words than one that doesn't exist. Say the same for both`);
     }
   });
 }

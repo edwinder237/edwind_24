@@ -19,8 +19,7 @@ export default createHandler({
       where: { id: req.query.id },
       select: { id: true, workos_user_id: true, sub_organizationId: true, isActive: true, organization_memberships: MEMBERSHIPS }
     });
-    if (!person) return res.status(404).json({ error: 'User not found' });
-    if (!await isOneOf(prisma, person, req.orgContext)) return res.status(403).json({ error: 'User does not belong to your organization' });
+    if (!person || !await isOneOf(prisma, person, req.orgContext)) return res.status(404).json({ error: 'User not found' });
     if (isPlatformAdmin(person.workos_user_id)) return res.status(403).json({ error: 'This account can\'t be signed out here' });
 
     if (!person.workos_user_id) return res.status(400).json({ error: 'This person has not signed in yet' });

@@ -38,12 +38,8 @@ export default createHandler({
       }
     });
 
-    if (!targetUser) {
+    if (!targetUser || !await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     // The platform owner's role is managed in WorkOS only: it cannot be changed here

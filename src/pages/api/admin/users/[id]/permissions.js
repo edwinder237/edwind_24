@@ -28,12 +28,8 @@ export default createHandler({
       select: { id: true, name: true, email: true, sub_organizationId: true }
     });
 
-    if (!targetUser) {
+    if (!targetUser || !await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const allPermissions = await prisma.permissions.findMany({
@@ -122,12 +118,8 @@ export default createHandler({
       select: { id: true, name: true, email: true, sub_organizationId: true }
     });
 
-    if (!targetUser) {
+    if (!targetUser || !await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const adminUser = await prisma.user.findUnique({

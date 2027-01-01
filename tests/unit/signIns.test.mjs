@@ -191,7 +191,7 @@ test('an admin ends the sign-ins of somebody in their organization, for all of t
 
 test('nobody else can: not for another organization, not on the platform\'s admin, not without the role', async () => {
   const before = structuredClone(store.tables.user);
-  const refused = [[() => end('eve'), 403], [() => end('ada', 'eve'), 403], [() => end('boss'), 403], [() => end('nobody'), 404], [() => end('new'), 400], [() => end('ada', 'sam'), 403], [() => end('ada', 'boss'), 403]];
+  const refused = [[() => end('eve'), 404], [() => end('ada', 'eve'), 404], [() => end('boss'), 403], [() => end('nobody'), 404], [() => end('new'), 400], [() => end('ada', 'sam'), 403], [() => end('ada', 'boss'), 403]];
   for (const [attempt, status] of refused) assert.equal((await attempt()).status, status, String(attempt));
   assert.deepEqual([store.tables.user, asked], [before, []], 'nothing was written or ended');
   assert.equal((await call(ownRoute, 'none=1', { method: 'POST' })).status, 401);
