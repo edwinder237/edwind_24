@@ -2,9 +2,6 @@ import { Component, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import TextField from '@mui/material/TextField';
 import { useTheme } from '@mui/material/styles';
-import { DatePicker as MuiDatePicker } from '@mui/x-date-pickers/DatePicker';
-import { TimePicker as MuiTimePicker } from '@mui/x-date-pickers/TimePicker';
-import { MobileDateTimePicker as MuiMobileDateTimePicker } from '@mui/x-date-pickers/MobileDateTimePicker';
 import { usePickerAdapter } from '@mui/x-date-pickers/hooks';
 import { INPUT_TYPE, fromText, toText, whyNot } from './nativeValues';
 
@@ -102,7 +99,7 @@ export function NativeDateBox({ kind, props }) {
 NativeDateBox.propTypes = { kind: PropTypes.oneOf(Object.keys(INPUT_TYPE)).isRequired, props: PropTypes.object.isRequired };
 
 /** A picker of `kind`: MUI's, or the browser's own where MUI's can't be drawn */
-function withFallback(Picker, kindOf) {
+export function withFallback(Picker, kindOf) {
   const DateBox = (props) => {
     // Decided after the first drawing, so the page the server sent and the browser's first drawing are the same
     const [canDraw, setCanDraw] = useState(true);
@@ -119,7 +116,3 @@ function withFallback(Picker, kindOf) {
   return DateBox;
 }
 
-/** A day; with views of months and years but not days (a card's end date), a month */
-export const DatePicker = withFallback(MuiDatePicker, ({ views }) => (views && !views.includes('day') && views.includes('month') ? 'month' : 'date'));
-export const TimePicker = withFallback(MuiTimePicker, () => 'time');
-export const MobileDateTimePicker = withFallback(MuiMobileDateTimePicker, () => 'datetime');

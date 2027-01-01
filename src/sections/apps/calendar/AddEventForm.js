@@ -22,7 +22,7 @@ import {
   Typography
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers';
-import { MobileDateTimePicker } from 'components/dates';
+import { MobileDateTimePicker } from 'components/dates/MobileDateTimePicker';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // third-party

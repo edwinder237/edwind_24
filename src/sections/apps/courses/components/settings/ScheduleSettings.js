@@ -5,7 +5,7 @@ import {
   Box,
   Alert,
 } from '@mui/material';
-import { DatePicker } from 'components/dates';
+import { DatePicker } from 'components/dates/DatePicker';
 import {
   Schedule as ScheduleIcon,
   Launch as LaunchIcon,

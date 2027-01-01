@@ -3,7 +3,7 @@ import { useEffect } from "react";
 // material-ui
 import { Grid, InputLabel, Stack } from "@mui/material";
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
-import { DatePicker } from "components/dates";
+import { DatePicker } from "components/dates/DatePicker";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 
 // Custom hook for date range auto-adjustment

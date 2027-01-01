@@ -43,7 +43,7 @@ import {
   Collapse
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers';
-import { DatePicker } from 'components/dates';
+import { DatePicker } from 'components/dates/DatePicker';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // third-party

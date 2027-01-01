@@ -19,7 +19,7 @@ import {
   DialogActions,
   InputAdornment
 } from '@mui/material';
-import { DatePicker } from 'components/dates';
+import { DatePicker } from 'components/dates/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';

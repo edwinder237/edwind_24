@@ -92,5 +92,5 @@ test('the app takes its date and time boxes from components/dates, not from MUI 
   const direct = globSync('src/**/*.js', { cwd: ROOT })
     .filter((file) => !file.startsWith('src/components/dates/'))
     .filter((file) => /import\s*\{[^}]*\b(DatePicker|TimePicker|DateTimePicker|MobileDateTimePicker|DesktopDatePicker|MobileDatePicker)\b[^}]*\}\s*from\s*['"]@mui\/x-date-pickers/.test(readFileSync(ROOT + file, 'utf8')));
-  assert.deepEqual(direct, [], "import { DatePicker } from 'components/dates': it falls back to the browser's own box");
+  assert.deepEqual(direct, [], "import { DatePicker } from 'components/dates/DatePicker': it falls back to the browser's own box");
 });

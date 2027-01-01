@@ -11,7 +11,8 @@ import {
   Chip
 } from '@mui/material';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
-import { DatePicker, TimePicker } from 'components/dates';
+import { DatePicker } from 'components/dates/DatePicker';
+import { TimePicker } from 'components/dates/TimePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { timeStringToDate, dateToTimeString } from '../utils/timeHelpers';
 import { WORKING_DAY_OPTIONS } from '../utils/constants';
