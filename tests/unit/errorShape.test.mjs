@@ -32,7 +32,7 @@ async function answer(GET, { scope = 'public', method = 'GET' } = {}) {
 const says = (status, body) => answer((req, res) => res.status(status).json(body));
 
 test('what a route wrote stays as it is, and what is missing is filled in', async () => {
-  assert.deepEqual(await says(404, { error: 'Course not found' }), { status: 404, body: { error: 'Course not found', code: 'NOT_FOUND' } });
+  assert.deepEqual(await says(404, { error: 'Course not found' }), { status: 404, body: { error: 'Course not found', message: 'Course not found', code: 'NOT_FOUND' } });
   assert.deepEqual(await says(400, { success: false, message: 'Course ID is required' }),
     { status: 400, body: { success: false, message: 'Course ID is required', error: 'Course ID is required', code: 'VALIDATION_ERROR' } });
   const limit = { error: 'Resource limit exceeded', message: 'You have reached your limit', reason: 'plan_upgrade_required', limit: 3, details: [{ row: 1 }], code: 'OWN_CODE' };
@@ -41,6 +41,39 @@ test('what a route wrote stays as it is, and what is missing is filled in', asyn
   assert.equal((await says(400, { error: '', message: 'Not saved' })).body.error, '');
   assert.deepEqual((await says(409, { success: false })).body, { success: false, code: 'CONFLICT' }, 'no words are made up');
   assert.equal((await says(409, { message: ['one', 'two'] })).body.error, undefined, 'a list is no text');
+});
+
+const withMessage = async (status, error, rest) => (await says(status, { error, ...rest })).body.message;
+
+test('a refusal says why in `message` too, for the screens that read only that', async () => {
+  for (const error of ['Course not found', "The deadline can't be read. The title is missing", 'At most 50 participants at a time', '3 of them are not in this project', '"Plan" is taken', 'Éléments introuvables ici']) {
+    for (const status of [400, 403, 404, 409, 499]) assert.equal(await withMessage(status, error), error, error);
+    for (const status of [500, 502, 503]) assert.equal(await withMessage(status, error), undefined, `${status}: the screen's general text`);
+  }
+  assert.equal(await withMessage(400, 'Limit reached', { message: 'You have 3 of 3 projects' }), 'You have 3 of 3 projects', "the route's own stays");
+  assert.equal(await withMessage(400, 'Limit reached here', { message: '' }), '');
+  const thrown = await answer(() => { throw new NotFoundError('Course not found'); });
+  assert.deepEqual([thrown.body.error, thrown.body.message], ['Course not found', 'Course not found']);
+});
+
+test('what only the code knows is not shown to a person', async () => {
+  for (const error of ['Unauthorized', 'NO_ORGANIZATION', 'id is required', 'courseId is required', 'Invalid subOrganizationId', 'Missing required fields: moduleId and objective', 'sub_organizationId is required',
+    'Groups must be an array', 'Input parameter is required', 'Invalid JSONContent', 'Organization context required', 'Resource not found', 'Validation failed', 'Method not allowed', '', ' ', { name: 'Required' }, ['One', 'two']]) {
+    assert.equal(await withMessage(400, error), undefined, JSON.stringify(error));
+  }
+  for (const Kind of [UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError]) {
+    assert.equal((await answer(() => { throw new Kind(); })).body.message, undefined, `${Kind.name} without words of its own`);
+  }
+});
+
+test('the two places where the screens read a refusal show the same sentence as before', async () => {
+  const { refusalText } = await import('../../src/utils/refusalText.js');
+  for (const error of ['Course not found', 'courseId is required']) {
+    const { status, body } = await says(404, { error });
+    assert.equal(refusalText({ status, data: body }, 'Failed'), error);
+  }
+  const failed = await says(500, { error: 'Something broke here' });
+  assert.equal(refusalText({ status: 500, data: failed.body }, 'Failed'), 'Failed');
 });
 
 test('a yes is never touched, whatever it holds', async () => {
