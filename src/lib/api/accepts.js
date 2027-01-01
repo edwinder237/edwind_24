@@ -260,11 +260,16 @@ export function readFields(fields, record) {
   return wrong.length > 0 ? { says: sentence(wrong) } : { values };
 }
 
+/**
+ * What is asked of every object, and is no field: by JSON.stringify and await, and by Prisma, which looks whether a value
+ * for a JSON column is one of its own or a decimal number
+ */
+const ASKED_OF_EVERYTHING = ['toJSON', 'then', '$type', '__prismaRawParameters__', 'toStringTag', 's'];
+
 /** In development and in the tests: a route that reads a field it didn't declare fails, with the field's name */
 const tellsOnOthers = (values, fields, path) => new Proxy(values, {
   get(target, name) {
-    // What every object has, and what JSON.stringify and await look for, is no field
-    if (typeof name === 'string' && !Object.hasOwn(fields, name) && !(name in Object.prototype) && !['toJSON', 'then'].includes(name)) {
+    if (typeof name === 'string' && !Object.hasOwn(fields, name) && !(name in Object.prototype) && !ASKED_OF_EVERYTHING.includes(name)) {
       throw new Error(`The route reads "${path}${name}", which it doesn't declare in accepts`);
     }
     return Reflect.get(target, name);

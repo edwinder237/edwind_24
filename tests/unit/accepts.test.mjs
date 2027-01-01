@@ -171,6 +171,8 @@ test('a route that reads a field it didn\'t declare fails in development, and no
   // What is asked of every object is no field
   assert.equal(req.body.name, undefined);
   assert.deepEqual([JSON.stringify(req.body), { ...req.body }.rows.length, String(req.query), await req.query === req.query], ['{"rows":[{"id":1}]}', 1, '[object Object]', true]);
+  // Prisma asks these of a record that goes into a JSON column
+  for (const name of ['toJSON', '$type', '__prismaRawParameters__', 'toStringTag', 's']) assert.equal(req.body.rows[0][name], undefined, name);
 
   logged.length = 0;
   await inProduction(t, async () => {
