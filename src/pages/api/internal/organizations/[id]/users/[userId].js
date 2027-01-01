@@ -33,6 +33,8 @@ async function handlePut(req, res) {
       id: true,
       workos_user_id: true,
       email: true,
+      firstName: true,
+      lastName: true,
       sub_organization: {
         select: { organizationId: true, organization: { select: { workos_org_id: true } } }
       },
@@ -59,7 +61,8 @@ async function handlePut(req, res) {
   if (firstName !== undefined) updateData.firstName = firstName;
   if (lastName !== undefined) updateData.lastName = lastName;
   if (firstName !== undefined || lastName !== undefined) {
-    updateData.name = `${firstName ?? ''} ${lastName ?? ''}`.trim();
+    const { firstName: first, lastName: last } = { ...user, ...updateData }; // one of the two may not be sent
+    updateData.name = `${first ?? ''} ${last ?? ''}`.trim();
   }
   if (isActive !== undefined) updateData.isActive = isActive;
   if (sub_organizationId !== undefined) {

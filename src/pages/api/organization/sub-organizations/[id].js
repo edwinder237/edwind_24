@@ -14,6 +14,7 @@ import { createHandler } from '../../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../../lib/errors/index.js';
 import { invalidateClaimsCache, warmClaimsCache } from '../../../../lib/auth/claimsCache.js';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
+import { textToSave } from '../../../../lib/api/partialUpdate.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -89,7 +90,7 @@ async function handleUpdate(req, res) {
     where: { id: subOrgId },
     data: {
       title: title.trim(),
-      description: description?.trim() || null,
+      description: textToSave(description?.trim()),
       lastUpdated: new Date(),
       updatedby: workosUserId
     },

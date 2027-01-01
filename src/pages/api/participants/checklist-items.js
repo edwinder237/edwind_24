@@ -2,6 +2,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { textToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -216,7 +217,7 @@ async function updateParticipantChecklistProgress(req, res) {
         completed,
         completedAt: completed ? new Date() : null,
         completedBy: completed ? String(participantId) : null,
-        notes: notes || null,
+        notes: textToSave(notes), // a tick doesn't send the note
         updatedBy: String(participantId)
       },
       create: {

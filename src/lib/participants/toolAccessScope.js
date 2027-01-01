@@ -326,10 +326,11 @@ export const TOOL_ACCESS_LIMITS = {
  * tool, username and accessCode are required strings; the others are
  * optional strings or empty. A link must be http or https. On an update,
  * a field equal to its saved value is accepted as it is, so a login saved
- * before these rules can still be edited or switched off.
+ * before these rules can still be edited or switched off; an optional field
+ * that isn't sent is undefined, which leaves it as it is.
  * @param {Object} body
  * @param {Object} [existing] - The saved login, on an update
- * @returns {{ tool: string, toolType: string, toolUrl: string|null, toolDescription: string|null, username: string, accessCode: string }}
+ * @returns {{ tool: string, toolType?: string, toolUrl?: string|null, toolDescription?: string|null, username: string, accessCode: string }}
  * @throws {ValidationError}
  */
 export function readToolAccessFields(body = {}, existing = null) {
@@ -339,6 +340,7 @@ export function readToolAccessFields(body = {}, existing = null) {
     if (existing && value === existing[name] && value !== undefined && value !== null && value !== '') {
       return value;
     }
+    if (existing && value === undefined && !required) return undefined;
     if (value === undefined || value === null || value === '') {
       if (required) throw new ValidationError('Tool name, username, and access code are required');
       return null;
@@ -356,7 +358,7 @@ export function readToolAccessFields(body = {}, existing = null) {
   const toolDescription = text('toolDescription', { required: false });
   const toolUrl = text('toolUrl', { required: false });
 
-  if (toolUrl !== null && !(existing && toolUrl === existing.toolUrl)) {
+  if (toolUrl && !(existing && toolUrl === existing.toolUrl)) {
     let parsed;
     try {
       parsed = new URL(toolUrl);
@@ -368,5 +370,5 @@ export function readToolAccessFields(body = {}, existing = null) {
     }
   }
 
-  return { tool, toolType: toolType || tool.toLowerCase(), toolUrl, toolDescription, username, accessCode };
+  return { tool, toolType: toolType === undefined ? undefined : toolType || tool.toLowerCase(), toolUrl, toolDescription, username, accessCode };
 }

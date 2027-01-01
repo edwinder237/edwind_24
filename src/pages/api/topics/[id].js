@@ -5,6 +5,7 @@ import {
 } from '../../../lib/prisma/scopedQueries.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { textToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -116,9 +117,9 @@ export default createHandler({
     // Update topic using scoped update
     const updatedTopic = await scopedUpdate(orgContext, 'topics', { id: topicId }, {
       title: title.trim(),
-      description: description?.trim() || null,
-      color: color || null,
-      icon: icon || null,
+      description: textToSave(description?.trim()),
+      color: textToSave(color),
+      icon: textToSave(icon),
       isActive: isActive !== undefined ? isActive : existingTopic.isActive,
       updatedBy: orgContext.userId
     });

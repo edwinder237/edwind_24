@@ -11,6 +11,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { textToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -28,7 +29,7 @@ export default createHandler({
       { id: curriculumId },
       {
         title: title.trim(),
-        description: description?.trim() || null,
+        description: textToSave(description?.trim()),
         updatedAt: new Date()
       }
     );

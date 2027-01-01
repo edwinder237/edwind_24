@@ -242,10 +242,10 @@ export function makeRes() {
 /**
  * Calls a route method like the wrapper would: an AppError becomes its status.
  */
-export async function callRoute(route, method, { query = {}, body = {}, headers = {}, orgContext } = {}) {
+export async function callRoute(route, method, { query = {}, body = {}, headers = {}, cookies = {}, orgContext } = {}) {
   const res = makeRes();
   try {
-    await route[method]({ method, query, body, orgContext, headers, cookies: {} }, res);
+    await route[method]({ method, query, body, orgContext, headers, cookies }, res);
   } catch (error) {
     if (!error || typeof error.statusCode !== 'number') throw error;
     res.statusCode = error.statusCode;

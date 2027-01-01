@@ -9,6 +9,7 @@ import {
   planDaysCreate,
   TRAINING_PLAN_RESULT_INCLUDE,
 } from '../../../lib/learning/ownLearning';
+import { neededToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -18,26 +19,28 @@ export default createHandler({
 
     // Check first: the plan and everything the days point to must be the organisation's own
     const id = readId(req.body?.id, 'training plan');
-    const days = readPlanDays(req.body?.days);
+    const days = req.body?.days === undefined ? null : readPlanDays(req.body.days); // not sent: they stay
     await requireTrainingPlan(prisma, subOrganizationIds, id);
-    await verifyPlanReferences(prisma, subOrganizationIds, days);
+    if (days) await verifyPlanReferences(prisma, subOrganizationIds, days);
 
     // Then replace the days and update the plan in one transaction
     const trainingPlan = await prisma.$transaction(async (tx) => {
-      await tx.training_plan_days.deleteMany({
-        where: { trainingPlanId: id }
-      });
+      if (days) {
+        await tx.training_plan_days.deleteMany({
+          where: { trainingPlanId: id }
+        });
+      }
 
       return tx.training_plans.update({
         where: { id },
         data: {
           title,
           description,
-          totalDays: totalDays || 5,
-          status: status || 'draft',
+          totalDays: neededToSave(totalDays),
+          status: neededToSave(status),
           updatedBy: req.orgContext.userId,
           updatedAt: new Date(),
-          days: { create: planDaysCreate(days) }
+          ...(days && { days: { create: planDaysCreate(days) } })
         },
         include: TRAINING_PLAN_RESULT_INCLUDE
       });

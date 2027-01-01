@@ -26,6 +26,7 @@ import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
 import { readOwnCourseIds, readOwnTopicIds, courseForAnswer } from '../../../lib/learning/ownLists';
+import { textToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -64,7 +65,7 @@ export default createHandler({
         where: { id: curriculumId },
         data: {
           title: name,
-          description: description || null,
+          description: textToSave(description),
           updatedAt: new Date()
         }
       });
