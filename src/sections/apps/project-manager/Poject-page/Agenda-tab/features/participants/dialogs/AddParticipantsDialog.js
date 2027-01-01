@@ -662,7 +662,7 @@ const AddParticipantsDialog = ({
                     control={<Radio size="small" />}
                     label={
                       <Typography variant="body2">
-                        Move to this session (remove from current sessions)
+                        Move to this session (attendance already taken stays where it is)
                       </Typography>
                     }
                   />

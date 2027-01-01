@@ -113,7 +113,7 @@ test('every route reserves its emails and checks the limit in one step, before s
   assert.match(read('trainer-schedule.js'), /const totalRecipients = new Set\(\[\.\.\.to\.valid, \.\.\.cc\.valid, \.\.\.bcc\.valid\]\)\.size;/);
   assert.match(read('send-single-calendar-invite.js'), /emailsSent: result\.success \? 1 : 0 \}\);/);
   for (const name of ['send-calendar-invites-batch.js', 'send-calendar-invites.js', 'send-single-calendar-invite.js']) {
-    assert.match(read(name), /await logEmailsNow\(/, `${name} should wait for the email log`);
+    assert.match(read(name), /await (logEmailsNow\(|emailLog\.written\(\))/, `${name} should wait for the email log`);
   }
 });
 

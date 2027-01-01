@@ -1,15 +1,13 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import prisma from "../../../lib/prisma";
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { projectId: id('The project\'s number') } } },
   GET: async (req, res) => {
     const { projectId } = req.query;
-
-    if (!projectId) {
-      return res.status(400).json({ error: 'Project ID is required' });
-    }
 
     // The project must be one of the caller's organization
     const { id: verifiedProjectId } = await requireProject(req, projectId, { select: { id: true } });

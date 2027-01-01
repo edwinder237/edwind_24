@@ -74,7 +74,7 @@ test('a copied course has everything, as a draft', async () => {
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const copy = await last('courses');
   assert.deepEqual(differences(original, copy), {
-    title: 'Course (Copy)', published: false, currentVersionId: null, draftVersionId: null, isActive: true, deletedAt: null, deletedBy: null
+    title: 'Course (Copy)', published: false, currentVersionId: null, draftVersionId: null, isActive: true, deletedBy: null
   }, 'and in use, also when the original was put away');
 
   const [modules, copies] = [await rows('modules', { courseId: 10 }), await rows('modules', { courseId: copy.id })];

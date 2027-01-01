@@ -3,7 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { Prisma } from '@prisma/client';
 import {
+  OTHER_OWNERS,
+  OWNED_ALSO_THROUGH,
+  OWNED_THROUGH,
   TENANCY_FIELDS,
   isScopedModel,
   tenancyFieldOf,
@@ -59,6 +63,23 @@ test('every model that carries a sub-organization field is listed, with the righ
   assert.ok(Object.isFrozen(TENANCY_FIELDS));
 });
 
+test('every model says whose its records are: by a field, through a parent, or why it is neither', () => {
+  const models = new Map(Prisma.dmmf.datamodel.models.map(({ name, fields }) => [accessor(name), fields]));
+  const byField = Object.keys(TENANCY_FIELDS).filter((model) => !(model in OTHER_OWNERS));
+  const said = [...byField, ...Object.keys(OWNED_THROUGH), ...Object.keys(OTHER_OWNERS)];
+  assert.deepEqual([...models.keys()].filter((model) => !said.includes(model)), [], 'New models: say in src/lib/prisma/tenancy.js whose their records are (OWNED_THROUGH), or why that can\'t be said (OTHER_OWNERS)');
+  assert.deepEqual(said.filter((model, place) => !models.has(model) || said.indexOf(model) !== place), [], 'not in the schema, or named twice');
+
+  for (const [model, parent] of [...Object.entries(OWNED_THROUGH), ...Object.entries(OWNED_ALSO_THROUGH)]) {
+    const link = models.get(model).find(({ name }) => name === parent);
+    assert.ok(link?.isRequired && link.relationFromFields.length === 1, `${model}.${parent} is a link that is always there`);
+    // And it leads, step by step, to a model with a sub-organization of its own
+    let at = accessor(link.type);
+    for (let step = 0; step < 5 && !byField.includes(at); step += 1) at = accessor(models.get(at).find(({ name }) => name === OWNED_THROUGH[at]).type);
+    assert.ok(byField.includes(at), `${model} leads to ${at}`);
+  }
+});
+
 test('a model without a sub-organization field cannot be scoped: it is refused, not waved through', () => {
   for (const model of ['events', 'groups', 'project_participants', 'event_attendees', 'parking_lot_items', 'project_settings', 'organizations']) {
     assert.equal(isScopedModel(model), false, model);
@@ -92,10 +113,16 @@ test('the filter is always added, and the caller\'s own clause cannot widen it',
   assert.deepEqual(scopeWhere('participants', [3], { email: 'a@example.com' }), { email: 'a@example.com', sub_organization: { in: [3] } });
   assert.deepEqual(scopeWhere('courses', [3]), { sub_organizationId: { in: [3] } });
 
-  // A clause that names the field itself, with someone else's value, is overwritten.
-  assert.deepEqual(scopeWhere('projects', [3], { id: 9, sub_organizationId: 77 }), { id: 9, sub_organizationId: { in: [3] } });
-  assert.deepEqual(scopeWhere('projects', [3], { sub_organizationId: { in: [77, 78] } }), { sub_organizationId: { in: [3] } });
-  assert.deepEqual(scopeWhere('participants', [3], { sub_organization: { not: 3 } }), { sub_organization: { in: [3] } });
+  // A clause that names the field itself keeps what it chose, and the filter holds as well: someone else's value finds nothing
+  const own = { sub_organizationId: { in: [3, 4] } };
+  assert.deepEqual(scopeWhere('projects', [3, 4], { id: 9, sub_organizationId: 4 }), { id: 9, sub_organizationId: 4, AND: [own] });
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: { in: [77, 78] } }), { sub_organizationId: { in: [77, 78] }, AND: [own] });
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: undefined }), { sub_organizationId: undefined, AND: [own] }, 'undefined is no condition to the client');
+  assert.deepEqual(scopeWhere('participants', [3], { sub_organization: { not: 3 } }), { sub_organization: { not: 3 }, AND: [{ sub_organization: { in: [3] } }] });
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: null }), { sub_organizationId: null, AND: [own] }, 'null is not "all of them"');
+  // What the clause has in AND stays, as one condition or as a list
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: 4, AND: { id: 9 } }).AND, [{ id: 9 }, own]);
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: 4, AND: [{ id: 9 }, { title: 'x' }] }).AND, [{ id: 9 }, { title: 'x' }, own]);
 
   // An OR in the clause stays inside the filter: both conditions must hold.
   assert.deepEqual(scopeWhere('projects', [3], { OR: [{ id: 1 }, { sub_organizationId: 77 }] }), {

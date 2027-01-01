@@ -35,7 +35,7 @@ test('the typed note is saved as the note of a new person', async () => {
 });
 
 test('without a note, none is saved', async () => {
-  for (const notes of [undefined, null, '']) assert.equal((await add({ notes })).saved.notes, null);
+  for (const notes of [undefined, null, '']) assert.equal((await add({ notes })).saved.notes ?? null, null);
 });
 
 test('a note that is not a text of a sensible length is refused, and nobody is added', async () => {

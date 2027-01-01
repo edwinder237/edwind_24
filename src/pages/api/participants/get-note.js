@@ -1,20 +1,14 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { readNumericId, requireEnrolment } from '../../../lib/participants/toolAccessScope';
+import { id } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
+/** The note on somebody's enrolment in one of the organization's own projects */
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { projectParticipantId: id('The participant\'s number') } } },
   GET: async (req, res) => {
-    const enrolmentId = readNumericId(req.query.projectParticipantId, 'project participant ID');
-
-    // The enrolment must be in one of the organisation's own projects
-    await requireEnrolment(prisma, req.orgContext.subOrganizationIds, enrolmentId);
-
-    const participant = await prisma.project_participants.findUnique({
-      where: { id: enrolmentId },
-      select: { note: true }
-    });
-
-    return res.status(200).json({ note: participant?.note ?? null });
+    const enrolment = await req.db.project_participants.findFirst({ where: { id: req.query.projectParticipantId }, select: { note: true } });
+    if (!enrolment) throw new NotFoundError('Participant not found');
+    return res.status(200).json({ note: enrolment.note });
   }
 });

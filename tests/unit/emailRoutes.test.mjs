@@ -32,7 +32,7 @@ test('recipients and records come from the signed-in organization', () => {
     assert.ok(finish > send, `${name}: the usage row is corrected after sending`);
     assert.match(source.slice(start, send), /if \(!reservation\.allowed\) return res\.status\(reservation\.status\)\.json\(reservation\.body\);/, `${name}: no send when the reservation is refused`);
     assert.ok(!/enforceResourceLimit\(|startEmailUsage\(/.test(source), `${name} must not check the limit and write the row in two steps`);
-    assert.match(source, /await logEmailsNow\(/, `${name} should wait for the email log`);
+    assert.match(source, /await emailLog\.written\(\)/, `${name} should wait for the email log`);
     assert.ok(!/\blogUsage\(|\blogEmailBatch\(|\blogEmail\(/.test(source), `${name} must not use the fire-and-forget logs`);
     assert.ok(!/parseInt\(/.test(source), `${name} must not turn request values into ids itself`);
   }
@@ -71,10 +71,10 @@ test('headers and logs use the person\'s own id, never an id from the request', 
     const source = read(`src/pages/api/email/${name}`);
     assert.match(source, /participant: \{\s*id: person\.id,/, `${name}: the id that reaches the email headers`);
     assert.ok(!/id: rowId,/.test(source), `${name}: the row id must not reach the email`);
-    assert.match(source, /participantId: r\.personId \? String\(r\.personId\) : null,/, `${name}: the id written to the email log`);
-    const pushes = (source.match(/emailResults\.push\(\{/g) || []).length;
-    const tracked = (source.match(/personIds\.push\(person\.id\);\n\s*emailResults\.push\(\{/g) || []).length;
-    assert.ok(pushes > 0 && pushes === tracked, `${name}: every result is paired with its person`);
+    assert.match(source, /participantId: personId \? String\(personId\) : null,/, `${name}: the id written to the email log`);
+    const kept = (source.match(/\bkeep\(\{/g) || []).length;
+    const named = (source.match(/^ +\}, person\.id\);$/gm) || []).length;
+    assert.ok(kept > 0 && kept === named && source.split('emailResults.push(').length === 2, `${name}: every result is paired with its person`);
   }
   const recipients = read('src/lib/projects/emailRecipients.js');
   assert.match(recipients, /const rowId = toRecordId\(item\.id\);\s*if \(rowId\) rowIds\.set\(/);
@@ -97,7 +97,7 @@ test('people named but not in the project are reported as skipped, without an ad
     const block = source.slice(source.indexOf('for (const person of context.notInProject) {'), source.indexOf('for (const person of people) {'));
     assert.match(block, /error: 'No longer in this project',\s*status: 'skipped'/, name);
     assert.ok(!/participantEmail|person\.email/.test(block), `${name}: no address for someone who is not emailed`);
-    assert.match(block, /personIds\.push\(person\.id\);\n\s*emailResults\.push\(\{/, name);
+    assert.match(block, /keep\(\{[^}]*(\}[^}]*)*\}, person\.id\);/, name);
   }
 });
 

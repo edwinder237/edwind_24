@@ -1,19 +1,23 @@
 import prisma from '../../../lib/prisma';
+import { STAYS, id, optional, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
-import { readId } from '../../../lib/learning/ownLearning.js';
 
-export default createHandler({ scope: 'org', GET: async (req, res) => {
-  const { participantId, courseId, projectId, currentOnly } = req.query;
-
-    if (!participantId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Participant ID is required'
-      });
-    }
+export default createHandler({
+  scope: 'org',
+  accepts: {
+    GET: {
+      query: {
+        participantId: id('The participant\'s number in the project'),
+        courseId: optional(id('The course\'s number'), { empty: STAYS }),
+        currentOnly: optional(yesNo('Whether only the current scores are asked')),
+      },
+    },
+  },
+  GET: async (req, res) => {
+    const { participantId, courseId, currentOnly } = req.query;
 
     const subOrganizationIds = readSubOrganizationIds(req.orgContext);
 
@@ -102,11 +106,11 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
 
     // Filter by course if provided
     if (courseId) {
-      scoreWhereClause.courseAssessment.courseId = readId(courseId, 'course');
+      scoreWhereClause.courseAssessment.courseId = courseId;
     }
 
     // Only show current scores if requested
-    if (currentOnly === 'true') {
+    if (currentOnly) {
       scoreWhereClause.isCurrent = true;
     }
 
@@ -223,7 +227,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       scores: withoutRecorderIds(scores),
       groupedByAssessment: withoutRecorderIds(Object.values(groupedByAssessment)),
       totalScores: scores.length,
-      totalAssessments: allAssessments.length
+      totalAssessments: Object.keys(groupedByAssessment).length // a course can be in two of the project's curriculums
     });
-}
+  }
 });

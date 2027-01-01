@@ -1,27 +1,28 @@
 import prisma from '../../../lib/prisma';
+import { id, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
-import { requireCurriculum, subOrgIdsOf, readId } from '../../../lib/learning/ownLearning.js';
+import { madeMeanwhile } from '../../../lib/errors/index.js';
+import { requireCurriculum, subOrgIdsOf } from '../../../lib/learning/ownLearning.js';
 
-export default createHandler({ scope: 'org', POST: async (req, res) => {
-  const {
-      curriculumId,
-      courseAssessmentId,
-      isActive
-    } = req.body;
+export default createHandler({
+  scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        curriculumId: id('The curriculum\'s number'),
+        courseAssessmentId: id('The assessment\'s number'),
+        isActive: yesNo('Whether it is active'),
+      },
+    },
+  },
+  POST: async (req, res) => {
+    const { curriculumId, courseAssessmentId, isActive } = req.body;
     const createdBy = req.orgContext.userId;
 
-    // Validation
-    if (!curriculumId || !courseAssessmentId || isActive === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: 'Curriculum ID, course assessment ID, and isActive status are required'
-      });
-    }
-
     // The curriculum must be one of the caller's organization
-    const curriculum = await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), readId(curriculumId, 'curriculum'));
+    const curriculum = await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), curriculumId);
 
     // The assessment must belong to a course of the caller's organization
     const assessment = await requireAssessment(req, courseAssessmentId, {
@@ -106,7 +107,7 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
             }
           }
         }
-      });
+      }).catch(madeMeanwhile('This assessment was switched at the same moment. Reload the page to see how it is now'));
     }
 
     res.status(200).json({
@@ -115,5 +116,5 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       override: withoutRecorderIds(override),
       action: existingOverride ? 'updated' : 'created'
     });
-}
+  }
 });

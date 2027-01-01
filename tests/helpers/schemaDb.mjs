@@ -5,9 +5,12 @@
 //
 // It understands what the routes use: where (fields, relations, some/every/none, AND/OR/NOT,
 // compound keys), select and include with their own where, _count, sums, orderBy on fields and on those of a linked record, take,
-// single-record or many-record writes of scalar fields, and new records made together with
-// their parent (a list relation's create). Anything else throws, so a test
+// single-record or many-record writes of scalar fields, and new records made together (create inside
+// a create). Anything else throws, so a test
 // never passes because a filter was silently ignored.
+//
+// As the app's shared client (src/lib/prisma/softDelete.js): a question leaves deleted records out unless its `where`
+// says something about deletedAt, and a link doesn't.
 import { Prisma } from '@prisma/client';
 
 const clientName = (name) => name[0].toLowerCase() + name.slice(1);
@@ -33,8 +36,8 @@ export function withDefaults(model, rows) {
 
 /**
  * Gives every field of a row a value that isn't the schema's default, unless the row has such a value already. Then a
- * save that empties a field, or puts it back to what a new record starts with, is seen. Links to other records and
- * isActive stay as they are.
+ * save that empties a field, or puts it back to what a new record starts with, is seen. Links to other records,
+ * isActive and deletedAt stay as they are.
  */
 export function fillRow(model, row) {
   const { fields } = MODELS.get(model);
@@ -43,7 +46,7 @@ export function fillRow(model, row) {
     String: `Kept ${field.name}`, Boolean: !field.default, Int: 7, Float: 7.5, Decimal: 7.5, DateTime: new Date('2026-03-04T05:06:00.000Z'), Json: { kept: field.name }
   })[field.type];
   for (const field of fields) {
-    if (field.kind === 'object' || field.isId || links.has(field.name) || field.name === 'isActive') continue;
+    if (field.kind === 'object' || field.isId || links.has(field.name) || ['isActive', 'deletedAt'].includes(field.name)) continue;
     const stored = row[field.name] ?? null;
     const isDefault = stored === null || JSON.stringify(stored) === JSON.stringify(field.isList ? [] : storedDefault(field));
     if (!isDefault) continue;
@@ -178,7 +181,9 @@ export function createSchemaDb(tables = {}) {
         const kept = ordered(other, linked.filter((r) => matches(other, r, options.where)), options.orderBy);
         out[key] = kept.slice(0, options.take ?? kept.length).map((r) => shaped(other, r, options));
       } else {
-        out[key] = linked ? shaped(other, linked, options) : null;
+        // As the real client: a link that may be empty is empty when it doesn't fit, and a needed one can't be asked that
+        if (options.where && field.isRequired) throw new Error(`Unknown argument \`where\` on ${model}.${key}, a link that is always there`);
+        out[key] = linked && matches(other, linked, options.where) ? shaped(other, linked, options) : null;
       }
     }
     return out;
@@ -197,8 +202,9 @@ export function createSchemaDb(tables = {}) {
     return row;
   }
 
-  // New records made together with their parent: a list relation's { create: one or many }
-  const isNestedCreate = (field, value) => field.kind === 'object' && field.isList && isObject(value) && Object.keys(value).join() === 'create';
+  // New records made together with this one, { create: one or many }: those that point at it
+  const isCreate = (value) => isObject(value) && Object.keys(value).join() === 'create';
+  const isNestedCreate = (field, value) => field.kind === 'object' && !field.relationFromFields?.length && isCreate(value);
 
   function insertNested(model, row, data) {
     for (const [key, value] of Object.entries(data)) {
@@ -217,9 +223,10 @@ export function createSchemaDb(tables = {}) {
       const field = fieldOf(model, key);
       if (isNestedCreate(field, value)) continue; // insertNested, once the parent exists
       if (field.kind === 'object') {
-        // the two single links routes make: connect by id, and disconnect
+        // the single links routes make: connect by id, disconnect, and a new record that this one points at
         const [name] = field.relationFromFields || [];
-        if (name && isObject(value) && isObject(value.connect)) row[name] = value.connect[field.relationToFields[0]];
+        if (name && isCreate(value)) row[name] = insert(clientName(field.type), value.create)[field.relationToFields[0]];
+        else if (name && isObject(value) && isObject(value.connect)) row[name] = value.connect[field.relationToFields[0]];
         else if (name && value?.disconnect === true) row[name] = null;
         else throw new Error(`unsupported write through the relation ${model}.${key}`);
       } else if (isObject(value) && field.type !== 'Json') {
@@ -254,11 +261,18 @@ export function createSchemaDb(tables = {}) {
   function pointsAtOne(model, where) {
     const empty = MODELS.get(model).fields.find((f) => (f.isId || f.isUnique) && where?.[f.name] === null);
     if (empty) throw Object.assign(new Error(`Argument \`${empty.name}\` must not be null`), { name: 'PrismaClientValidationError' });
+    // A lookup without an id is refused
+    const { fields, uniqueIndexes, primaryKey } = MODELS.get(model);
+    const pairs = [...uniqueIndexes, ...(primaryKey ? [primaryKey] : [])].map(({ name, fields: together }) => name ?? together.join('_'));
+    const isSaid = Object.entries(where ?? {}).some(([name, value]) => value !== undefined && (pairs.includes(name) || fields.some((f) => f.name === name && (f.isId || f.isUnique))));
+    if (!isSaid) throw Object.assign(new Error(`Argument \`where\` of ${model} needs at least one of its unique fields`), { name: 'PrismaClientValidationError' });
     return where;
   }
 
   function table(model) {
     const find = (where) => rowsOf(model).filter((row) => matches(model, row, where));
+    const keepsDeleted = MODELS.get(model).byName.has('deletedAt');
+    const ask = (where) => find(keepsDeleted && where?.deletedAt === undefined ? { ...where, deletedAt: null } : where);
     const insertMany = ({ data, skipDuplicates }) => [data].flat().flatMap((one) => {
       try { return [insert(model, one)]; } catch (error) { if (!skipDuplicates || error.code !== 'P2002') throw error; return []; }
     });
@@ -270,20 +284,20 @@ export function createSchemaDb(tables = {}) {
     const remove = (rows) => { tables[model] = rowsOf(model).filter((row) => !rows.includes(row)); };
     const wrote = (op, args) => writes.push({ model, op, args });
     const findFirst = async (args = {}) => {
-      const row = ordered(model, find(args.where), args.orderBy)[0];
+      const row = ordered(model, ask(args.where), args.orderBy)[0];
       return row ? shaped(model, row, args) : null;
     };
     return {
       findFirst,
       findUnique: async (args) => { pointsAtOne(model, args.where); return findFirst(args); },
       findMany: async (args = {}) => {
-        const rows = ordered(model, find(args.where), args.orderBy).slice(args.skip ?? 0);
+        const rows = ordered(model, ask(args.where), args.orderBy).slice(args.skip ?? 0);
         return rows.slice(0, args.take ?? rows.length).map((row) => shaped(model, row, args));
       },
-      count: async (args = {}) => find(args.where).length,
+      count: async (args = {}) => ask(args.where).length,
       groupBy: async ({ by, where, _count, ...rest }) => {
         if (Object.keys(rest).length || ![undefined, '{"_all":true}'].includes(JSON.stringify(_count))) throw new Error('unsupported groupBy');
-        const rows = find(where);
+        const rows = ask(where);
         const groups = new Map();
         for (const row of rows) {
           const values = by.map((field) => [field, row[field]]);
@@ -294,7 +308,7 @@ export function createSchemaDb(tables = {}) {
         return [...groups.values()];
       },
       aggregate: async ({ where, ...totals }) => Object.fromEntries(Object.entries(totals).map(([name, fields]) => {
-        const rows = find(where);
+        const rows = ask(where);
         if (name === '_count') return [name, fields === true ? rows.length : Object.fromEntries(Object.keys(fields).map((f) => [f, rows.filter((row) => f === '_all' || (row[f] ?? null) !== null).length]))];
         if (name === '_sum') return [name, Object.fromEntries(Object.keys(fields).map((f) => [f, rows.reduce((sum, row) => ((row[f] ?? null) === null ? sum : (sum ?? 0) + row[f]), null)]))];
         throw new Error(`unsupported total "${name}"`);

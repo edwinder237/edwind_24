@@ -389,8 +389,8 @@ test('the enrolment list asks only for the fields a list needs', async () => {
 
 test('the group and enrolment routes use the shared module', () => {
   const group = readFileSync(`${root}src/pages/api/projects/add-group.js`, 'utf8');
-  assert.match(group, /await createGroupWithMembers\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
-  assert.ok(!/prisma\.groups\.create\(|group_participants\.createMany\(|group_curriculums\.createMany\(/.test(group), 'the group, its members and its curriculums are written by the shared module');
+  assert.match(group, /await createGroupWithMembers\(\{\s*db: req\.db,\s*orgContext: req\.orgContext,/);
+  assert.ok(!/\.groups\.create\(|group_participants\.createMany\(|group_curriculums\.createMany\(/.test(group), 'the group, its members and its curriculums are written by the shared module');
   assert.ok(!/parseInt\(/.test(group));
   assert.match(group, /where: \{ participant: \{ projectId, status: \{ not: 'removed' \} \} \},/);
   const enrol = readFileSync(`${root}src/pages/api/projects/db-create-multiple-participants.js`, 'utf8');
@@ -549,8 +549,8 @@ test('the four routes do their work through the shared module', () => {
   };
   for (const [name, call] of Object.entries(routes)) {
     const source = readFileSync(`${root}src/pages/api/projects/${name}`, 'utf8');
-    assert.match(source, new RegExp(`await ${call}\\(\\{\\s*db: prisma,\\s*orgContext: req\\.orgContext,`), `${name} should call ${call}`);
-    assert.ok(!/prisma\.[a-z_]+\./.test(source), `${name} must not read or write tables itself`);
+    assert.match(source, new RegExp(`await ${call}\\(\\{\\s*db: (prisma|req\\.db),\\s*orgContext: req\\.orgContext,`), `${name} should call ${call}`);
+    assert.ok(!/(prisma|req\.db)\.[a-z_]+\./.test(source), `${name} must not read or write tables itself`);
     assert.ok(!/parseInt\(/.test(source), `${name} must not turn request values into ids itself`);
     assert.ok(!/error\.message/.test(source.replace(/outcome\.error\.message/g, '')), `${name} must not send internal error text`);
   }

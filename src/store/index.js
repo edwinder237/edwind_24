@@ -23,17 +23,10 @@ const signInTime = createSignInTime({
 
 const store = configureStore({
   reducer: reducers,
+  // Subscribers hear of every change at once, as with Redux Toolkit 1.9 (2.0 batches low-priority ones by default)
+  enhancers: (getDefaultEnhancers) => getDefaultEnhancers({ autoBatch: false }),
   middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware({
-      serializableCheck: {
-        ignoredActions: [
-          // Ignore RTK Query actions that may contain non-serializable values
-          'persist/PERSIST',
-          'persist/REHYDRATE',
-          'persist/REGISTER',
-        ],
-      },
-    }).concat(
+    getDefaultMiddleware().concat(
       projectApi.middleware,
       notificationApi.middleware,
       createEventMiddleware(), // Add domain events middleware

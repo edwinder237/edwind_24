@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, listOf, optional, recordOf, yesNo } from '../../../lib/api/accepts.js';
 import prisma from '../../../lib/prisma';
 
 /**
@@ -12,6 +13,17 @@ import prisma from '../../../lib/prisma';
  */
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    GET: { query: { roleId: optional(id('The role\'s number')) } },
+    PUT: {
+      body: {
+        roleId: id('The role\'s number'),
+        permissionId: optional(id('The permission\'s number')),
+        isEnabled: optional(yesNo('Whether it is allowed')),
+        updates: optional(listOf('The list of permissions', recordOf('a permission', { permissionId: id('The permission\'s number'), isEnabled: yesNo('Whether it is allowed') })))
+      }
+    }
+  },
   GET: (req, res) => handleGet(req, res),
   PUT: (req, res) => handlePut(req, res)
 });
@@ -22,7 +34,7 @@ async function handleGet(req, res) {
   if (roleId) {
     // Get specific role with permissions grouped by category
     const role = await prisma.system_roles.findUnique({
-      where: { id: parseInt(roleId, 10) }
+      where: { id: roleId }
     });
 
     if (!role) {
@@ -98,12 +110,8 @@ async function handleGet(req, res) {
 async function handlePut(req, res) {
   const { roleId, permissionId, isEnabled, updates } = req.body;
 
-  if (!roleId) {
-    return res.status(400).json({ error: 'roleId is required' });
-  }
-
   const role = await prisma.system_roles.findUnique({
-    where: { id: parseInt(roleId, 10) }
+    where: { id: roleId }
   });
 
   if (!role) {
@@ -111,7 +119,7 @@ async function handlePut(req, res) {
   }
 
   // Handle bulk updates
-  if (updates && Array.isArray(updates)) {
+  if (updates) {
     let added = 0;
     let removed = 0;
 
@@ -128,7 +136,7 @@ async function handlePut(req, res) {
   }
 
   // Handle single update
-  if (permissionId === undefined || isEnabled === undefined) {
+  if (permissionId == null || isEnabled == null) {
     return res.status(400).json({ error: 'permissionId and isEnabled are required' });
   }
 
@@ -143,7 +151,7 @@ async function handlePut(req, res) {
 
 async function togglePermission(roleId, permissionId, isEnabled) {
   const permission = await prisma.permissions.findUnique({
-    where: { id: parseInt(permissionId, 10) }
+    where: { id: permissionId }
   });
 
   if (!permission) {

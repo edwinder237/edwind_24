@@ -10,6 +10,7 @@
 
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { id, optional, text } from '../../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../../lib/errors/index.js';
 import { invalidateClaimsCache, warmClaimsCache } from '../../../../lib/auth/claimsCache.js';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
@@ -18,12 +19,7 @@ import { textToSave } from '../../../../lib/api/partialUpdate.js';
 import { holdSubOrganizations, leftIn, whatIsLeft } from '../../../../lib/organization/subOrganizationContents.js';
 
 // Helper to verify sub-organization ownership
-async function verifySubOrgOwnership(id, orgContext) {
-  const subOrgId = parseInt(id, 10);
-  if (isNaN(subOrgId)) {
-    throw new ValidationError('Invalid sub-organization ID');
-  }
-
+async function verifySubOrgOwnership(subOrgId, orgContext) {
   const existingSubOrg = await prisma.sub_organizations.findFirst({
     where: {
       id: subOrgId,
@@ -81,7 +77,7 @@ async function handleUpdate(req, res) {
 
   const { title, description } = req.body;
 
-  if (!title || !title.trim()) {
+  if (!title.trim()) {
     throw new ValidationError('Title is required');
   }
 
@@ -89,7 +85,7 @@ async function handleUpdate(req, res) {
     where: { id: subOrgId },
     data: {
       title: title.trim(),
-      description: textToSave(description?.trim()),
+      description: textToSave(description && description.trim()), // null: emptied
       lastUpdated: new Date(),
       updatedby: workosUserId
     },
@@ -154,9 +150,16 @@ async function handleDelete(req, res) {
   });
 }
 
+const query = { id: id('The sub-organization\'s number') };
+
 export default createHandler({
   // Managing sub-organizations is for the organization's admins
   scope: 'admin',
+  accepts: {
+    GET: { query },
+    PUT: { query, body: { title: text('The title'), description: optional(text('The description')) } },
+    DELETE: { query }
+  },
   GET: handleGet,
   PUT: handleUpdate,
   DELETE: handleDelete

@@ -21,6 +21,7 @@ import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
 import calendarZonePlugin from '../../utils/calendarZone';
+import { closeMark, keepInside } from '../../utils/moreWindow';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
@@ -371,6 +372,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
             minHeight: 0,
             position: 'relative',
             '& .fc': {
+              '--fc-page-bg-color': theme.palette.background.paper, // white if not set: the ground of the weekday row
               height: '100%',
               fontFamily: theme.typography.fontFamily,
               margin: 0
@@ -475,7 +477,8 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
               opacity: 0.7,
               '&:hover': {
                 opacity: 1
-              }
+              },
+              '&::before': closeMark
             },
             '& .fc-popover-body': {
               backgroundColor: `${theme.palette.background.paper} !important`,
@@ -505,7 +508,8 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
                     sx={{ 
                       fontSize: '0.8rem', 
                       fontWeight: 600,
-                      color: '#666',
+                      color: 'text.primary',
+                      opacity: 0.7,
                       textTransform: 'uppercase',
                       letterSpacing: '0.05em'
                     }}
@@ -524,6 +528,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
             eventContent={renderEventContent}
             dayMaxEvents={3}
             moreLinkContent={(args) => `+${args.num} more`}
+            dayCellDidMount={keepInside}
             eventDisplay="block"
             displayEventTime={false}
             eventMouseEnter={(info) => {

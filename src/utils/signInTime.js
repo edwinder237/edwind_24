@@ -5,17 +5,21 @@
 //   on           more than two minutes are left
 //   warning      the last two minutes
 //   asking       the time is over by this clock, the computer may have slept: the server is asked
-//   unreachable  it didn't answer. That says nothing about the sign-in, so it is asked again
+//   unreachable  it didn't answer. That says nothing about the sign-in, so it is asked again: soon at first, then ever
+//                more seldom, since many tabs can stand like this for hours. Soon again once somebody is at the page
 //   over         the server says that it ended. What was typed stays on the page, until they have signed in again
 //
 // In the last three the page is covered, and only the server's word that its person is signed in uncovers it (`confirm`).
 // What the page says meanwhile is covered too, so `lost` tells them afterwards that a change failed: 'refused', or
 // 'unknown' when the server may have saved it all the same.
 import { csrfHeader } from './csrfHeader.js';
+import { SIGNS_OF_USE } from './signInUse.js';
 
 /** In milliseconds */
 export const WARNED = 2 * 60 * 1000;
+/** After no answer it is asked again after this time, then after twice as long each time, up to the longest */
 export const ASKED_AGAIN = 10 * 1000;
+export const ASKED_AT_LEAST = 5 * 60 * 1000;
 export const ENDS_KEY = 'edwind:sign-in-ends';
 const ADDRESS = '/api/auth/in-use';
 const QUESTIONS = [ADDRESS, '/api/user']; // who is signed in, and how long: whoever asks looks at the answer
@@ -59,6 +63,8 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
   let timer = null;
   let question = null;
   let isAsking = false;
+  let askedAt = 0;
+  let pause = ASKED_AGAIN; // before the next question, should this one have no answer
   let lost = null;
   const listeners = new Set();
 
@@ -132,11 +138,14 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
    */
   const confirm = () => {
     question ??= (async () => {
+      askedAt = Date.now();
       if (!isCovered()) set({ phase: 'asking' });
       // The times first: should somebody else sign in between the two, the second one says so
       const { status, said } = await hear('GET');
       const answer = said && await ask('/api/user', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
       const person = answer?.ok ? await answer.json().catch(() => null) : null;
+      const unanswered = pause;
+      pause = ASKED_AGAIN;
       if (state.phase === 'none') return; // stopped meanwhile
       const isTheirs = person && isShown(person);
       if (isTheirs) {
@@ -147,7 +156,8 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
       else if ([status, answer?.status].includes(401)) end();
       else {
         if (state.phase !== 'over') set({ phase: 'unreachable' });
-        waitFor(ASKED_AGAIN, confirm);
+        waitFor(unanswered, confirm);
+        pause = Math.min(unanswered * 2, ASKED_AT_LEAST);
       }
     })().finally(() => {
       question = null;
@@ -174,7 +184,12 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
     if (status === 401 && !isCovered()) askQuietly();
   };
 
-  const lookAgain = () => (isCovered() ? confirm() : look());
+  /** Somebody is at the page: no long pauses any more */
+  const lookAgain = () => {
+    pause = ASKED_AGAIN;
+    return isCovered() ? confirm() : look();
+  };
+  const onUse = () => { if (pause > ASKED_AGAIN && !question && Date.now() - askedAt >= ASKED_AGAIN) lookAgain(); };
 
   return {
     now: () => state,
@@ -212,6 +227,7 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
         take(JSON.parse(newValue), false);
       });
       window.addEventListener('focus', lookAgain);
+      for (const name of SIGNS_OF_USE) window.addEventListener(name, onUse, { capture: true, passive: true });
       window.document.addEventListener('visibilitychange', () => { if (window.document.visibilityState === 'visible') lookAgain(); });
     }
   };

@@ -6,21 +6,30 @@ import {
   sendCredentials
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
-import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { logEachEmail } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
+import { listOf, optional, recordOf, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
-import { loadBatchEmailContext, selectedToolAccesses } from '../../../lib/projects/emailRecipients';
+import { loadBatchEmailContext, selectedToolAccesses, WHO_GETS_IT } from '../../../lib/projects/emailRecipients';
 
 const RATE_LIMIT_DELAY = 600;
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        ...WHO_GETS_IT,
+        credentials: listOf('The list of tools', recordOf('a tool', { tool: text('its name'), toolType: optional(text('its kind')) })),
+      },
+    },
+  },
   POST: async (req, res) => {
     const { credentials } = req.body;
 
-    if (!credentials || !Array.isArray(credentials) || credentials.length === 0) {
-      return res.status(400).json({ message: 'Credentials array is required' });
+    if (credentials.length === 0) {
+      return res.status(400).json({ message: 'No tool was chosen' });
     }
 
     // The request names the people; who they are and which credentials they hold is read from the database
@@ -50,18 +59,36 @@ export default createHandler({
     const usage = reservation.usage;
 
     const emailResults = [];
-    // The person behind each result, by position: the log uses the person's own id, never an id from the request
-    const personIds = [];
+    const subOrgId = project?.sub_organizationId || subOrganizationForNew(req.orgContext);
+    const emailLog = logEachEmail();
+    // With the person's own id for the log, never an id from the request
+    const keep = (r, personId) => {
+      emailResults.push(r);
+      emailLog.add({
+        sub_organizationId: subOrgId,
+        recipientEmail: r.participantEmail,
+        recipientName: r.participantName,
+        recipientType: 'participant',
+        subject: `Access Credentials - ${r.participantName}`,
+        emailType: 'credentials',
+        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
+        errorMessage: logText(r),
+        resendEmailId: r.emailId || null,
+        projectId: project?.id || null,
+        projectTitle: projectName || null,
+        participantId: personId ? String(personId) : null,
+        sentByUserId: req.orgContext?.userId || null,
+      });
+    };
 
     // Named, but not or no longer in this project: no email, reported as skipped
     for (const person of context.notInProject) {
-      personIds.push(person.id);
-      emailResults.push({
+      keep({
         participantId: context.rowIdFor(person),
         participantName: `${person.firstName || ''} ${person.lastName || ''}`.trim(),
         error: 'No longer in this project',
         status: 'skipped'
-      });
+      }, person.id);
     }
 
     for (const person of people) {
@@ -69,40 +96,37 @@ export default createHandler({
       const rowId = context.rowIdFor(person);
 
       if (!person.email) {
-        personIds.push(person.id);
-        emailResults.push({
+        keep({
           participantId: rowId,
           participantName,
           error: 'No email address',
           status: 'skipped'
-        });
+        }, person.id);
         continue;
       }
 
       // Validate email
       if (!isValidEmail(person.email)) {
-        personIds.push(person.id);
-        emailResults.push({
+        keep({
           participantId: rowId,
           participantEmail: person.email,
           participantName,
           error: 'Invalid email address',
           status: 'skipped'
-        });
+        }, person.id);
         continue;
       }
 
       const participantCredentials = selectedToolAccesses(person.toolAccesses, credentials);
 
       if (participantCredentials.length === 0) {
-        personIds.push(person.id);
-        emailResults.push({
+        keep({
           participantId: rowId,
           participantEmail: person.email,
           participantName,
           error: 'No matching credentials',
           status: 'skipped'
-        });
+        }, person.id);
         continue;
       }
 
@@ -121,41 +145,38 @@ export default createHandler({
           instructorEmail: context.instructor?.email || null
         });
 
-        // Rate limiting delay
-        await delay(RATE_LIMIT_DELAY);
-
         if (result.success) {
-          personIds.push(person.id);
-          emailResults.push({
+          keep({
             participantId: rowId,
             participantEmail: person.email,
             participantName,
             credentialsCount: participantCredentials.length,
             emailId: result.emailId,
             status: 'sent'
-          });
+          }, person.id);
         } else {
-          personIds.push(person.id);
-          emailResults.push({
+          keep({
             participantId: rowId,
             participantEmail: person.email,
             participantName,
             credentialsCount: participantCredentials.length,
             ...sendFailure(result.error),
             status: 'failed'
-          });
+          }, person.id);
         }
       } catch (emailError) {
-        personIds.push(person.id);
-        emailResults.push({
+        keep({
           participantId: rowId,
           participantEmail: person.email,
           participantName,
           credentialsCount: participantCredentials.length,
           ...sendStopped(emailError),
           status: 'failed'
-        });
+        }, person.id);
       }
+
+      // Rate limiting delay
+      await delay(RATE_LIMIT_DELAY);
     }
 
     const successCount = emailResults.filter(result => result.status === 'sent').length;
@@ -167,25 +188,7 @@ export default createHandler({
       await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
     }
 
-    // Log individual emails (awaited; a failed log does not fail the send)
-    const subOrgId = project?.sub_organizationId || subOrganizationForNew(req.orgContext);
-    if (subOrgId) {
-      await logEmailsNow(emailResults.map((r, index) => ({ ...r, personId: personIds[index] })).filter(r => r.participantEmail).map(r => ({
-        sub_organizationId: subOrgId,
-        recipientEmail: r.participantEmail,
-        recipientName: r.participantName,
-        recipientType: 'participant',
-        subject: `Access Credentials - ${r.participantName}`,
-        emailType: 'credentials',
-        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
-        errorMessage: logText(r),
-        resendEmailId: r.emailId || null,
-        projectId: project?.id || null,
-        projectTitle: projectName || null,
-        participantId: r.personId ? String(r.personId) : null,
-        sentByUserId: req.orgContext?.userId || null,
-      })));
-    }
+    await emailLog.written();
 
     res.status(200).json({
       message: `Email sending completed: ${successCount} sent, ${failureCount} failed, ${skippedCount} skipped`,

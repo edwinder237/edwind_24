@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { appendSetCookie, getVerifiedUserId } from '../../../lib/auth/sessionIdentity.js';
 import { addressIn, isPausedFor, refuseToSend, signupStep } from '../../../lib/signup/codeStep.js';
 import { cleanUpLimits, countOnce } from '../../../lib/signup/signupLimits.js';
@@ -27,6 +28,8 @@ async function isTheirOwn(req, email) {
  */
 export default createHandler({
   scope: 'public',
+  // What is missing, or isn't an address, is said below, in the words of the page
+  accepts: { POST: { body: { email: optional(text('The email address')) } } },
   POST: signupStep(async (req, res) => {
     if (await isPausedFor(req)) return answerPaused(res);
 

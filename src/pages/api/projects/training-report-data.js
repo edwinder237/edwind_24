@@ -9,6 +9,7 @@
  */
 
 import prisma from '../../../lib/prisma';
+import { id, oneOf, optional } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { generateLearningSummary } from '../../../lib/ai/gemini';
@@ -24,17 +25,22 @@ const savedDay = (date) => date.toISOString().slice(0, 10);
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: {
+      query: {
+        projectId: id('The project\'s number'),
+        language: optional(oneOf('The language', ['en', 'fr', 'es', 'pt', 'de'])),
+      },
+    },
+  },
 
   GET: async (req, res) => {
-    const { projectId } = req.query;
-    if (!projectId) return res.status(400).json({ error: 'Project ID is required' });
-
     // The project must be one of the caller's organization; everything below is read by its id
-    const { id } = await requireProject(req, projectId, { select: { id: true } });
+    const { id: projectId } = await requireProject(req, req.query.projectId, { select: { id: true } });
 
     // Fetch project with relations
     const project = await prisma.projects.findUnique({
-      where: { id },
+      where: { id: projectId },
       include: {
         project_instructors: {
           include: { instructor: true }
@@ -55,13 +61,13 @@ export default createHandler({
 
     // Fetch daily training notes (chronological)
     const dailyNotes = await prisma.daily_training_notes.findMany({
-      where: { projectId: id },
+      where: { projectId },
       orderBy: { date: 'asc' }
     });
 
     // Fetch events with attendees for attendance computation
     const events = await prisma.events.findMany({
-      where: { projectId: id },
+      where: { projectId },
       orderBy: { start: 'asc' },
       include: {
         event_attendees: {
@@ -81,19 +87,19 @@ export default createHandler({
 
     // Fetch needs analysis
     const needsAnalysis = await prisma.project_needs_analysis.findUnique({
-      where: { projectId: id }
+      where: { projectId }
     });
 
     // Fetch parking lot items
     const parkingLotItems = await prisma.parking_lot_items.findMany({
-      where: { projectId: id },
+      where: { projectId },
       orderBy: { createdAt: 'desc' }
     });
 
     // Who is in the project, and who attended and left: the attendance below counts both
-    const attended = { event: { projectId: id }, attendance_status: { in: ['present', 'late'] } };
+    const attended = { event: { projectId }, attendance_status: { in: ['present', 'late'] } };
     const participantCount = await prisma.project_participants.count({
-      where: { projectId: id, OR: [{ status: 'active' }, { event_attendees: { some: attended } }] }
+      where: { projectId, OR: [{ status: 'active' }, { event_attendees: { some: attended } }] }
     });
 
     // Compute daily attendance from events
