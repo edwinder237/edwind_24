@@ -74,14 +74,14 @@ for (const [what, query, expected] of [
   ['scheduled', { status: 'Scheduled' }, ['1951-1957']],
   ['not started: any other attendance', { status: 'Not Started' }, ['1953-1968']],
   ['two statuses', { status: ['Not Started', 'Scheduled'] }, ['1953-1968', '1951-1957']],
-  ['a status that does not exist', { status: 'Nonsense' }, []],
   ['from a day', { startDate: '2027-01-06' }, ['1960-1969']],
   ['until a day, all of it', { endDate: '2027-01-06' }, ALL],
   ['until the day before', { endDate: '2027-01-05' }, ALL.slice(1)],
   ['until a moment', { endDate: '2027-01-06T10:59:59Z' }, ALL.slice(1)],
   ['one day', { startDate: '2027-01-06', endDate: '2027-01-06' }, ['1960-1969']],
   ['several filters together', { projects: '1301', status: 'Completed', participants: 'own-person-2' }, ['1951-1965']],
-  ['an empty filter is no filter', { courses: '', 'topics[]': [], projectId: '' }, ALL]
+  ['an empty filter is no filter', { courses: '', 'topics[]': [], 'companies[]': '', projectId: '', startDate: '' }, ALL],
+  ['everybody since ever', { startDate: '1900-01-01', participants: ['own-person', ''] }, ['1953-1968', '1952-1966', '1951-1957']]
 ]) {
   test(`filter: ${what}`, async () => {
     const { data, pagination } = await ask(query);
@@ -223,7 +223,7 @@ test('a page holds its own records and no others, and every page says how many t
     assert.deepEqual(seen, ALL, `${limit} on a page`);
   }
   assert.deepEqual((await ask({ page: '99' })).data, []);
-  assert.deepEqual((await ask({ page: '9007199254740991' })).data, []);
+  assert.deepEqual((await ask({ page: String(2 ** 31 - 1) })).data, []);
 });
 
 test('one request never reads more than the limit', async () => {
@@ -241,7 +241,7 @@ test('one request never reads more than the limit', async () => {
 });
 
 test('a number or a date that is none is refused', async () => {
-  for (const query of [{ page: '0' }, { page: 'x' }, { limit: '-1' }, { projectId: '1301x' }, { courses: ['1701', 'x'] }, { assessments: 'x' }, { startDate: 'x' }, { endDate: 'x' }, { sortBy: 'x' }, { sortBy: 'attendee' }, { sortBy: 'score', sortOrder: 'x' }]) {
+  for (const query of [{ page: '0' }, { page: 'x' }, { limit: '-1' }, { projectId: '1301x' }, { courses: ['1701', 'x'] }, { assessments: 'x' }, { startDate: 'x' }, { endDate: 'x' }, { sortBy: 'x' }, { sortBy: 'attendee' }, { sortBy: 'score', sortOrder: 'x' }, { status: 'Nonsense' }, { participants: ['own-person', 'a b'] }, { endDate: '2027-02-30' }, { page: String(2 ** 31) }]) {
     await assert.rejects(ask(query), { statusCode: 400 }, JSON.stringify(query));
   }
   for (const query of [{ groupBy: 'x' }, { groupBy: 'toString' }, { groupBy: ['courses', 'roles'] }, { courses: 'x' }]) {
@@ -356,7 +356,7 @@ test('the totals are of every record that matches, whatever page is shown', asyn
   const one = { projectId: '1301', instructors: '1501' };
   assert.deepEqual([(await summary(one, both)).totals.totalDuration, (await summary({ ...one, groupBy: 'projects' }, both)).groups[0].duration], [120, 120]);
   assert.deepEqual((await summary({ projectId: '1302' })).totals, { totalRecords: 1, totalDuration: 120, averageScore: null, uniqueParticipants: 1, uniqueCompanies: 1, uniqueCourses: 1 });
-  assert.deepEqual((await summary({ status: 'Nonsense' })).totals, { totalRecords: 0, totalDuration: 0, averageScore: null, uniqueParticipants: 0, uniqueCompanies: 0, uniqueCourses: 0 });
+  assert.deepEqual((await summary({ topics: 'No such topic' })).totals, { totalRecords: 0, totalDuration: 0, averageScore: null, uniqueParticipants: 0, uniqueCompanies: 0, uniqueCourses: 0 });
 });
 
 test('the groups hold every record once, and say how much there is of the rest', async () => {

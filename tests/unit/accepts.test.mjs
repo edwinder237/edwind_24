@@ -18,7 +18,7 @@ const { setInterval } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref(); // no cache keeps this file running
 useAsSharedClient(() => createSchemaDb({ user: [] }));
 
-const { LONG, STAYS, anyRecord, day, formOf, foundIn, id, key, listOf, number, oneOf, optional, orNone, orStays, readFields, recordOf, text, trimmed, yesNo } = await import('../../src/lib/api/accepts.js');
+const { LONG, STAYS, anyRecord, day, formOf, foundIn, id, key, listOf, number, oneOf, optional, orNone, orStays, readFields, readRequest, recordOf, text, trimmed, yesNo } = await import('../../src/lib/api/accepts.js');
 const { createHandler } = await import('../../src/lib/api/createHandler.js');
 
 const logged = [];
@@ -60,6 +60,7 @@ const KINDS = {
   'day of any year': [day('It', { anyYear: true }), [['0002-01-01', new Date('0002-01-01')], ['9999-12-31', new Date('9999-12-31')]], { 'It can\'t be read': ['0000-01-01', '12027-01-01', '0202-02-30'] }],
   'list': [listOf('It', id('a number in it')), [[[], []], [['3', 4], [3, 4]], [Array(500).fill(1), Array(500).fill(1)]],
     { 'It can\'t be read': ['3', { 0: 3 }, 3, true], 'It has more than 500 in it': [Array(501).fill(1)], 'It can\'t be read: a number in it isn\'t a number': [[3, 'x']], 'It can\'t be read: a number in it is missing': [[3, null], ['']] }],
+  'list in an address': [listOf('It', id('a number in it'), { inAddress: true }), [['3', [3]], [['3', '4'], [3, 4]], [['', '4'], [4]], [[], []]], { 'It can\'t be read: a number in it isn\'t a number': ['x', ['3', 'x']], 'It has more than 500 in it': [Array(501).fill('1')] }],
   'list with something in it': [listOf('It', id('a number in it'), { filled: true }), [[[3], [3]]], { 'It is empty': [[]] }],
   'form': [formOf('It', { id: id('The number'), name: trimmed(text('The name')), note: optional(text('The note')) }), [[{ id: '3', name: ' a ' }, { id: 3, name: 'a' }]],
     { 'It can\'t be read': ['a', [], 7], 'The number is missing. The name is missing': [{}, { id: null, name: ' ' }], 'The note can\'t be read': [{ id: 3, name: 'a', note: 7 }] }],
@@ -77,6 +78,17 @@ for (const [name, [kind, fits, refused]] of Object.entries(KINDS)) {
     for (const nothing of [undefined, null, '']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' }, String(nothing));
   });
 }
+
+test('a list in the address, as axios writes it: with brackets behind its name', async () => {
+  const query = { courses: optional(listOf('The courses', id('a course'), { inAddress: true }), { empty: [] }), name: optional(text('The name')) };
+  for (const [sent, read] of [[{ 'courses[]': ['3', '4'] }, { courses: [3, 4] }], [{ 'courses[]': '3' }, { courses: [3] }], [{ courses: '3' }, { courses: [3] }], [{ 'courses[]': '', 'name[]': 'x' }, { courses: [], name: 'x' }], [{}, {}],
+    // The page's own address says the name, and somebody adds one with brackets to it: the page's own counts, whichever comes first
+    [{ name: 'x', 'name[]': 'y' }, { name: 'x' }], [{ 'name[]': 'y', name: 'x' }, { name: 'x' }]]) {
+    const req = { method: 'GET', query: sent };
+    readRequest({ query }, req);
+    assert.deepEqual({ ...req.query }, read, JSON.stringify(sent));
+  }
+});
 
 test('none of them, on purpose: null only', async () => {
   const kind = orNone(id('It'));
@@ -152,7 +164,6 @@ test('a route that reads a field it didn\'t declare fails in development, and no
     const { status, answer } = await ask(accepts, { ...request, handler });
     assert.deepEqual([status, answer.code], [500, 'INTERNAL_ERROR'], what);
   }
-  const { readRequest } = await import('../../src/lib/api/accepts.js');
   const req = { method: 'PUT', url: '/', ...request };
   readRequest(accepts, req);
   assert.throws(() => req.body.other, /reads "other", which it doesn't declare/);
@@ -160,6 +171,8 @@ test('a route that reads a field it didn\'t declare fails in development, and no
   // What is asked of every object is no field
   assert.equal(req.body.name, undefined);
   assert.deepEqual([JSON.stringify(req.body), { ...req.body }.rows.length, String(req.query), await req.query === req.query], ['{"rows":[{"id":1}]}', 1, '[object Object]', true]);
+  // Prisma asks these of a record that goes into a JSON column
+  for (const name of ['toJSON', '$type', '__prismaRawParameters__', 'toStringTag', 's']) assert.equal(req.body.rows[0][name], undefined, name);
 
   logged.length = 0;
   await inProduction(t, async () => {

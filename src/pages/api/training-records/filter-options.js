@@ -1,5 +1,5 @@
+import { id, optional } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
 import prisma from '../../../lib/prisma';
 import { ownContent } from '../../../lib/prisma/tenancy.js';
 
@@ -8,9 +8,10 @@ export const PERSON_SHOWN = Object.freeze({ id: true, firstName: true, lastName:
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { projectId: optional(id('The project\'s number')) } } },
   GET: async (req, res) => {
     const { orgContext } = req;
-    const projectId = req.query.projectId ? requireId(req.query.projectId, 'The project\'s number') : null;
+    const { projectId } = req.query;
 
     // Use organization context for multi-tenant scoping
     const subOrgIds = orgContext.subOrganizationIds;
