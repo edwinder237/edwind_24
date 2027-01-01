@@ -1,7 +1,7 @@
 // Tells the server that somebody is using the app: they click, type, scroll or move the mouse. Without that, a sign-in
 // ends after a while (lib/auth/signIns.js has the rules). What a page asks by itself says nothing about anybody being there.
 
-const SIGNS_OF_USE = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
+export const SIGNS_OF_USE = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 /** Told at most this often, and after no answer again after a moment, in milliseconds */
 export const TOLD = { every: 2 * 60 * 1000, againAfter: 10 * 1000 };
 

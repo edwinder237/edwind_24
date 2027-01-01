@@ -5,6 +5,7 @@ import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.j
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { modulesDone } from '../../../lib/learning/courseProgress.js';
 import { attendeesStillIn, membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
@@ -152,7 +153,7 @@ export default createHandler({
     // Sync course progress for participants in this event
     if (completed && moduleProgress.module?.courseId) {
       try {
-        await syncCourseProgressForEvent(event.id, moduleProgress.module.courseId, completionTime);
+        await saveCourseProgress(event, moduleProgress.module.courseId, completionTime);
         results.push({ type: 'courseProgressSync', success: true });
       } catch (syncError) {
         logFailure('Error syncing course progress:', syncError, req);
@@ -169,113 +170,41 @@ export default createHandler({
 });
 
 /**
- * Sync course progress for all participants in an event
- * When all modules of a course are completed for an event, update courses_enrollee_progress
+ * After a module is done in a session: for everybody of that session, whether the course is complete now, over all of
+ * their sessions of it in the project. Another project counts for itself.
  */
-async function syncCourseProgressForEvent(eventId, courseId, completionTime) {
-  // Get the event with its participants
-  const event = await prisma.events.findUnique({
-    where: { id: parseInt(eventId) },
-    include: {
-      event_attendees: {
-        include: {
-          enrollee: true
-        }
-      },
-      event_groups: {
-        include: {
-          groups: {
-            include: {
-              participants: {
-                include: {
-                  participant: true
-                }
-              }
-            }
-          }
-        }
+async function saveCourseProgress(event, courseId, at) {
+  const stillHere = { select: { status: true, projectId: true } };
+  const [modules, sessions] = await Promise.all([
+    prisma.modules.findMany({ where: { courseId }, select: { id: true, activities: { select: { id: true } } } }),
+    prisma.events.findMany({
+      where: { projectId: event.projectId, courseId },
+      select: {
+        id: true,
+        event_module_progress: { where: { completed: true }, select: { moduleId: true } },
+        event_attendees: { select: { enrolleeId: true, enrollee: stillHere } },
+        event_groups: { select: { groups: { select: { participants: { select: { participantId: true, participant: stillHere } } } } } }
       }
-    }
-  });
+    })
+  ]);
 
-  if (!event) {
-    return;
-  }
+  // Who is in each session, on their own or with a group
+  const places = sessions.map((session) => ({
+    session,
+    people: new Set([
+      ...attendeesStillIn(session.event_attendees).filter(({ enrollee }) => enrollee.projectId === event.projectId).map(({ enrolleeId }) => enrolleeId),
+      ...membersStillIn(session.event_groups.flatMap(({ groups }) => groups.participants)).filter(({ participant }) => participant.projectId === event.projectId).map(({ participantId }) => participantId)
+    ])
+  }));
+  const people = [...(places.find(({ session }) => session.id === event.id)?.people ?? [])];
+  const saved = await prisma.courses_enrollee_progress.findMany({ where: { courseId, enrolleeId: { in: people } }, select: { id: true, enrolleeId: true, completed: true } });
 
-  // Get all modules for this course
-  const courseModules = await prisma.modules.findMany({
-    where: { courseId: parseInt(courseId) },
-    select: { id: true }
-  });
-
-  const totalModules = courseModules.length;
-
-  if (totalModules === 0) return;
-
-  // Get completed modules for this event
-  const completedModules = await prisma.event_module_progress.findMany({
-    where: {
-      eventId: parseInt(eventId),
-      moduleId: { in: courseModules.map(m => m.id) },
-      completed: true
-    }
-  });
-
-  const completedCount = completedModules.length;
-  const isFullyCompleted = completedCount >= totalModules;
-
-  // Collect all enrollee IDs from direct attendees and groups
-  const enrolleeIds = new Set();
-
-  // Direct attendees
-  attendeesStillIn(event.event_attendees).forEach(attendee => {
-    if (attendee.enrolleeId) {
-      enrolleeIds.add(attendee.enrolleeId);
-    }
-  });
-
-  // Group participants
-  event.event_groups?.forEach(eventGroup => {
-    membersStillIn(eventGroup.groups?.participants ?? []).forEach(groupParticipant => {
-      if (groupParticipant.participant?.id) {
-        enrolleeIds.add(groupParticipant.participant.id);
-      }
-    });
-  });
-
-  // Update courses_enrollee_progress for each enrollee
-  for (const enrolleeId of enrolleeIds) {
-    try {
-      // Check if progress record exists
-      const existingProgress = await prisma.courses_enrollee_progress.findFirst({
-        where: {
-          enrolleeId: parseInt(enrolleeId),
-          courseId: parseInt(courseId)
-        }
-      });
-
-      if (existingProgress) {
-        // Update existing record
-        await prisma.courses_enrollee_progress.update({
-          where: { id: existingProgress.id },
-          data: {
-            completed: isFullyCompleted,
-            lastUpdated: completionTime
-          }
-        });
-      } else {
-        // Create new record
-        await prisma.courses_enrollee_progress.create({
-          data: {
-            enrolleeId: parseInt(enrolleeId),
-            courseId: parseInt(courseId),
-            completed: isFullyCompleted,
-            lastUpdated: completionTime
-          }
-        });
-      }
-    } catch (enrolleeError) {
-      logFailure('Error updating progress:', enrolleeError);
-    }
+  for (const completed of [true, false]) {
+    const these = people.filter((id) => modulesDone(modules, places.filter((place) => place.people.has(id)).map(({ session }) => session)).isDone === completed);
+    const rows = these.map((id) => saved.filter(({ enrolleeId }) => enrolleeId === id)).filter((own) => own.length > 0);
+    const changed = rows.map((own) => (own.find((row) => row.completed === completed) ?? own[0]).id);
+    const added = these.filter((id) => !saved.some(({ enrolleeId }) => enrolleeId === id));
+    if (changed.length > 0) await prisma.courses_enrollee_progress.updateMany({ where: { id: { in: changed } }, data: { completed, lastUpdated: at } });
+    if (added.length > 0) await prisma.courses_enrollee_progress.createMany({ data: added.map((enrolleeId) => ({ enrolleeId, courseId, completed, lastUpdated: at })), skipDuplicates: true });
   }
 }

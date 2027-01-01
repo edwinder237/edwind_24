@@ -25,8 +25,8 @@ import {
   UserOutlined,
   CloseOutlined
 } from '@ant-design/icons';
+import { PROJECT_STATUS_CONFIG, projectStatusOf } from 'constants/index';
 import axios from 'utils/axios';
-import { projectStatusConfig } from 'utils/projectStatus';
 import { refusalText } from 'utils/refusalText';
 
 // Debounce hook
@@ -243,7 +243,7 @@ export default function CommandPalette({ open, onClose }) {
                 />
                 {item.projectStatus && (
                   <Chip
-                    label={projectStatusConfig(item.projectStatus).label}
+                    label={PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(item.projectStatus)).label}
                     size="small"
                     sx={{ ml: 1, height: 20, fontSize: '0.65rem' }}
                   />

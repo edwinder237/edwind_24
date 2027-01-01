@@ -70,20 +70,6 @@ export async function requireParticipant(db, subOrganizationIds, participantId) 
 export const MAX_PARTICIPANTS_PER_REQUEST = 500;
 
 /**
- * A list of participant ids from a request: plain ids, no repeats, capped.
- * @returns {string[]}
- */
-export function readParticipantIds(values) {
-  if (!Array.isArray(values) || values.length === 0) {
-    throw new ValidationError('participantIds array is required and must not be empty');
-  }
-  if (values.length > MAX_PARTICIPANTS_PER_REQUEST) {
-    throw new ValidationError(`At most ${MAX_PARTICIPANTS_PER_REQUEST} participants at a time`);
-  }
-  return [...new Set(values.map(readParticipantId))];
-}
-
-/**
  * Reads and checks an organisation tool id from a request body.
  *   undefined  not given: leave as is
  *   null       given empty: no organisation tool
@@ -264,51 +250,6 @@ export async function requireEnrolments(db, subOrganizationIds, enrolmentIds, pr
     select: { id: true },
   });
   if (found.length !== enrolmentIds.length) throw new NotFoundError('Participant not found');
-}
-
-/**
- * A list of enrolment ids from a request: whole numbers, no repeats, capped.
- * @returns {number[]}
- */
-export function readEnrolmentIds(values) {
-  if (!Array.isArray(values) || values.length === 0) {
-    throw new ValidationError('Participant IDs array is required');
-  }
-  if (values.length > MAX_ENROLMENTS_PER_REQUEST) {
-    throw new ValidationError(`At most ${MAX_ENROLMENTS_PER_REQUEST} participants at a time`);
-  }
-  return [...new Set(values.map((value) => readNumericId(value, 'participant')))];
-}
-
-/** Longest text accepted for each participant field on update. */
-export const PARTICIPANT_TEXT_LIMITS = {
-  firstName: 100,
-  lastName: 100,
-  email: 255,
-  derpartement: 100,
-  tag: 100,
-  notes: 5000,
-  participantStatus: 50,
-  participantType: 50,
-  externalId: 100,
-};
-
-/**
- * A participant text field from an update: a string of limited length, or
- * empty. A value equal to the saved one is accepted as it is, so a
- * participant saved before these rules can still be edited (the edit screen
- * sends every field). Throws for anything else.
- * @param {string} name
- * @param {unknown} value
- * @param {unknown} [saved] - The participant's saved value
- */
-export function readParticipantText(name, value, saved = undefined) {
-  if (value === null || value === '') return value;
-  if (saved !== undefined && saved !== null && value === saved) return value;
-  if (typeof value !== 'string' || value.length > PARTICIPANT_TEXT_LIMITS[name]) {
-    throw new ValidationError(`Invalid ${name}`);
-  }
-  return value;
 }
 
 /** Longest value accepted for each tool login field. */

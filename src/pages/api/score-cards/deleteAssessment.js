@@ -1,17 +1,14 @@
 import prisma from '../../../lib/prisma';
+import { id as idKind } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
 import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
-export default createHandler({ scope: 'org', DELETE: async (req, res) => {
-  const { id } = req.query;
-
-    if (!id) {
-      return res.status(400).json({
-        success: false,
-        message: 'Assessment ID is required'
-      });
-    }
+export default createHandler({
+  scope: 'org',
+  accepts: { DELETE: { query: { id: idKind('The assessment\'s number') } } },
+  DELETE: async (req, res) => {
+    const { id } = req.query;
 
     // The assessment must belong to a course of the caller's organization
     const assessment = await requireAssessment(req, id, {
@@ -31,8 +28,7 @@ export default createHandler({ scope: 'org', DELETE: async (req, res) => {
         ownsRecord(score.participant?.project?.sub_organizationId, subOrganizationIds)
       );
       return res.status(400).json({
-        success: false,
-        message: `Cannot delete assessment. ${allOwn ? `${scoreCount} participant score(s)` : 'Participant scores'} exist. Consider deactivating instead.`,
+        error: `Cannot delete assessment. ${allOwn ? `${scoreCount} participant score(s)` : 'Participant scores'} exist. Consider deactivating instead.`,
         hasScores: true,
         ...(allOwn && { scoreCount })
       });
@@ -47,5 +43,5 @@ export default createHandler({ scope: 'org', DELETE: async (req, res) => {
       success: true,
       message: 'Assessment deleted successfully'
     });
-}
+  }
 });

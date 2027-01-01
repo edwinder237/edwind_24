@@ -1,14 +1,27 @@
 import {
   scopedFindMany,
   scopedFindFirst,
-  scopedCreate
+  scopedCreate,
+  scopedUpdate
 } from '../../../lib/prisma/scopedQueries.js';
+import { LONG, id, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        title: text('The title'),
+        description: optional(text('The description', { max: LONG })),
+        color: optional(text('The colour')),
+        icon: optional(text('The icon')),
+        sub_organizationId: optional(id('The sub-organization\'s number')),
+      },
+    },
+  },
   GET: async (req, res) => {
     const { orgContext } = req;
 
@@ -57,41 +70,35 @@ export default createHandler({
     const { orgContext } = req;
     const { title, description, color, icon, sub_organizationId } = req.body;
 
-    if (!title || !title.trim()) {
-      throw new ValidationError('Topic title is required');
-    }
+    if (!title.trim()) throw new ValidationError('The title is missing');
 
-    const targetSubOrgId = sub_organizationId
-      ? parseInt(sub_organizationId)
-      : subOrganizationForNew(orgContext);
+    const targetSubOrgId = sub_organizationId ?? subOrganizationForNew(orgContext);
 
     // Validate the sub_organizationId belongs to user's organization
     if (!orgContext.subOrganizationIds.includes(targetSubOrgId)) {
       throw new ValidationError('Invalid sub-organization');
     }
 
-    // Check if topic already exists in this organization
+    // Check if topic already exists in this sub-organization (in AND: next to it, the scope would take its place)
     const existingTopic = await scopedFindFirst(orgContext, 'topics', {
-      where: {
-        title: title.trim(),
-        sub_organizationId: targetSubOrgId,
-        isActive: true
-      }
+      where: { AND: [{ title: title.trim(), sub_organizationId: targetSubOrgId }] }
     });
 
-    if (existingTopic) {
+    if (existingTopic?.isActive) {
       return res.status(409).json({ error: 'Topic with this title already exists in your organization' });
     }
 
-    // Create new topic with proper organization scoping
-    const newTopic = await scopedCreate(orgContext, 'topics', {
-      title: title.trim(),
-      description: description?.trim() || null,
-      color: color || null,
-      icon: icon || null,
-      sub_organizationId: targetSubOrgId,
-      createdBy: orgContext.userId
-    });
+    const values = { description: description?.trim() || null, color: color || null, icon: icon || null };
+
+    // A deleted topic keeps its title (a title is there once), so adding it again brings it back
+    const newTopic = existingTopic
+      ? await scopedUpdate(orgContext, 'topics', { id: existingTopic.id }, { ...values, isActive: true, updatedBy: orgContext.userId })
+      : await scopedCreate(orgContext, 'topics', {
+          title: title.trim(),
+          ...values,
+          sub_organizationId: targetSubOrgId,
+          createdBy: orgContext.userId
+        });
 
     // Fetch the complete topic with relations
     const topicWithRelations = await scopedFindFirst(orgContext, 'topics', {

@@ -15,6 +15,7 @@ import { isHalfAnswer } from '../sessionWatch';
 
 const ORGANIZATION = 'Organization';
 const BILLING = 'Billing'; // the subscription, the payment method and the invoices: Stripe changes them together
+const SUB_ORGANIZATIONS = 'SubOrganizations'; // their tab shows how many the plan allows
 
 /**
  * The signed-in person, asked for again quietly: fetchUser itself would show the page's loader while it waits
@@ -63,7 +64,7 @@ const change = (builder, url, tags, onQueryStarted) => builder.mutation({
   ...(onQueryStarted && { onQueryStarted })
 });
 
-export const organizationApi = projectApi.enhanceEndpoints({ addTagTypes: [ORGANIZATION, BILLING, 'Plans'] }).injectEndpoints({
+export const organizationApi = projectApi.enhanceEndpoints({ addTagTypes: [ORGANIZATION, BILLING, 'Plans', SUB_ORGANIZATIONS] }).injectEndpoints({
   endpoints: (builder) => ({
     /** The organisation, its sub-organisations and its counts: { organization, statistics } */
     getOrganization: builder.query({
@@ -105,10 +106,10 @@ export const organizationApi = projectApi.enhanceEndpoints({ addTagTypes: [ORGAN
     uploadLogo: change(builder, 'organization/upload-logo', [ORGANIZATION], (_, api) =>
       showSaved(api, (answer, shown) => answer.logoUrl && { organization: { ...shown.organization, logo_url: answer.logoUrl } })),
 
-    syncSubscription: change(builder, 'subscriptions/sync', [BILLING], personAskedAgain),
+    syncSubscription: change(builder, 'subscriptions/sync', [BILLING, SUB_ORGANIZATIONS], personAskedAgain),
     cancelSubscription: change(builder, 'subscriptions/cancel', [BILLING], personAskedAgain),
     reactivateSubscription: change(builder, 'subscriptions/reactivate', [BILLING], personAskedAgain),
-    changePlan: change(builder, 'subscriptions/change-plan', [BILLING], personAskedAgain),
+    changePlan: change(builder, 'subscriptions/change-plan', [BILLING, SUB_ORGANIZATIONS], personAskedAgain),
     // Both answer with a Stripe page to go to; what Stripe changes there comes back through "sync"
     startCheckout: change(builder, 'subscriptions/checkout', []),
     openBillingPortal: change(builder, 'subscriptions/billing-portal', [])

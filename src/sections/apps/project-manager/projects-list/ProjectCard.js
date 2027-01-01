@@ -48,9 +48,8 @@ import AlertProjectDelete from "./AlertProjectDelete";
 import MainCard from "components/MainCard";
 import IconButton from "components/@extended/IconButton";
 import Loader from "components/Loader";
-import { PROJECT_STATUS, PROJECT_STATUS_CONFIG } from "constants/index";
+import { PROJECT_STATUS, PROJECT_STATUS_CONFIG, projectStatusOf } from "constants/index";
 import { readProjectDay } from "utils/projectDays";
-import { projectStatusConfig } from "utils/projectStatus";
 
 // ===================|| CONSTANTS ||=================== //
 const { publicRuntimeConfig } = getConfig();
@@ -286,7 +285,7 @@ const StatusDisplay = ({ project, statusEditor }) => {
     );
   }
 
-  const statusConfig = projectStatusConfig(project?.projectStatus);
+  const statusConfig = PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(project?.projectStatus));
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
       <Chip 

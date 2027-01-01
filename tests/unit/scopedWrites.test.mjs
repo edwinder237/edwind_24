@@ -110,8 +110,14 @@ test('records to make together with a new one come apart from its data, and chan
   assert.deepEqual([args.data, more.length], [{ title: 'C', sub_organizationId: 2, ...together }, 0]);
   // Only what a route puts together itself, from records it read as the caller's own
   const routes = readdirSync(new URL('../../src/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.js') && !file.endsWith('scopedQueries.js'));
-  const given = routes.flatMap((file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8').match(/\bmadeTogether\b[^()]*\(?/g) ?? []);
+  const sourceOf = (file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
+  const NEW_PROJECT = 'pages/api/projects/db-create-project.js';
+  const given = routes.filter((file) => file !== NEW_PROJECT).flatMap((file) => sourceOf(file).match(/\bmadeTogether\b[^()]*\(?/g) ?? []);
   assert.deepEqual([...new Set(given)], ['madeTogether: contentOfCurriculum(']);
+  // A new project: its settings, and links to a curriculum and an instructor that were looked up (projectFields.test.mjs)
+  const project = sourceOf(NEW_PROJECT);
+  assert.equal(project.match(/\bmadeTogether\b/g).length, 1);
+  assert.doesNotMatch(project, /\.\.\.(newProject|req\.body)\b|(curriculumId|instructorId): newProject\b/);
 });
 
 test('plain values, dates, lists and JSON fields are written as before', async () => {
