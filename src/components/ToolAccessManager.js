@@ -42,6 +42,7 @@ import {
 
 // utils
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 
 // project components
 import MainCard from 'components/MainCard';
@@ -231,7 +232,7 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
       handleCloseForm();
     } catch (error) {
       console.error('Error saving tool access:', error);
-      setError(error.response?.data?.error || 'Failed to save tool access');
+      setError(refusalText(error, 'Failed to save tool access'));
     } finally {
       setLoading(false);
     }
@@ -266,7 +267,7 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
       onUpdate && onUpdate(); // Notify parent component to refresh
     } catch (error) {
       console.error('Error deleting tool access:', error);
-      setError(error.response?.data?.error || 'Failed to delete tool access');
+      setError(refusalText(error, 'Failed to delete tool access'));
     } finally {
       setLoading(false);
       setToolAccessToDelete(null);
