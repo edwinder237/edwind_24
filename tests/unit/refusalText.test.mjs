@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { refusalText } from '../../src/utils/refusalText.js';
+import { inOneShape } from '../../src/lib/api/errorShape.js';
+import * as errors from '../../src/lib/errors/index.js';
+import { isDenied, refusalText } from '../../src/utils/refusalText.js';
 
 const GENERAL = 'It could not be saved.';
 
@@ -17,4 +19,22 @@ test('a server error, a lost connection and a refusal without a reason keep the 
     { status: 'FETCH_ERROR', error: 'TypeError: Failed to fetch' }, { status: 'PARSING_ERROR', originalStatus: 502, data: '<html>' },
     { status: 400 }, { status: 400, data: {} }, { status: 400, data: '' }, new Error('Something'), 'Network error occurred', undefined, null
   ]) assert.equal(refusalText(failure, GENERAL), GENERAL, JSON.stringify(failure));
+});
+
+// The app's axios rejects with the answer itself, and the answer has no status in it. Its code tells
+test('the answer of the app\'s axios: a refusal is told, a failure is not, and only 401, 403 and 404 are about who asks', () => {
+  const answers = [];
+  for (let status = 400; status < 600; status += 1) answers.push([status, inOneShape(status, { error: 'The reason.' })]);
+  for (const Kind of Object.values(errors)) {
+    if (!(Kind.prototype instanceof errors.AppError)) continue;
+    const error = new Kind();
+    answers.push([error.statusCode, inOneShape(error.statusCode, { ...error.toJSON(), error: 'The reason.' })]);
+  }
+  assert.ok(answers.length > 210, 'the kinds of lib/errors are among them');
+  for (const [status, answer] of answers) {
+    assert.equal(refusalText(answer, GENERAL), status < 500 ? 'The reason.' : GENERAL, `${status} ${answer.code}`);
+    assert.equal(isDenied(answer), [401, 403, 404].includes(status), `${status} ${answer.code}`);
+  }
+  assert.equal(refusalText({ error: 'Short', message: 'In words', code: 'CONFLICT' }, GENERAL), 'In words');
+  for (const failure of ['Network error occurred', undefined, null, new Error('Something')]) assert.equal(isDenied(failure), false);
 });

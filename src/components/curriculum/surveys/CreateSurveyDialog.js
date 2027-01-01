@@ -31,6 +31,7 @@ import {
 } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 import {
   useCreateCurriculumSurveyMutation,
   useUpdateCurriculumSurveyMutation
@@ -277,7 +278,7 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
     } catch (error) {
       dispatch(openSnackbar({
         open: true,
-        message: error.message || `Failed to ${isEditing ? 'update' : 'create'} survey`,
+        message: refusalText(error, `Failed to ${isEditing ? 'update' : 'create'} survey`),
         variant: 'alert',
         alert: { color: 'error' }
       }));

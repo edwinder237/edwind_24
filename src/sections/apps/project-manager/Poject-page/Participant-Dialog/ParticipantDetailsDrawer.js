@@ -1133,12 +1133,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                             </Typography>
 
                             <Stack direction="row" spacing={1.5} alignItems="center">
-                              <Stack direction="row" spacing={0.5} alignItems="center">
-                                <AccessTime sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                <Typography variant="caption" color="text.secondary">
-                                  {activity.duration}
-                                </Typography>
-                              </Stack>
+                              {activity.duration && (
+                                <Stack direction="row" spacing={0.5} alignItems="center">
+                                  <AccessTime sx={{ fontSize: 12, color: 'text.secondary' }} />
+                                  <Typography variant="caption" color="text.secondary">
+                                    {activity.duration}
+                                  </Typography>
+                                </Stack>
+                              )}
 
                               {/* Show module progress for incomplete courses */}
                               {!activity.completed && activity.totalModules > 0 && (

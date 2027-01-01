@@ -8,6 +8,7 @@ import { addProject, updateProject, getProjects } from "store/reducers/project";
 import { setLoading, clearLoading } from "store/reducers/loading";
 import { fetchUser } from "store/reducers/user";
 import axios from "utils/axios";
+import { refusalText } from "utils/refusalText";
 
 // material-ui
 import { useTheme } from "@mui/material/styles";
@@ -448,17 +449,14 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             }
           } catch (error) {
             console.error('Error creating training recipient:', error);
-            // Axios interceptor unwraps error.response.data, so error may be the data object directly
-            const errData = error.response?.data || error;
             // Global dialog already shown by axios interceptor for limit errors
-            if (errData?._limitHandled) {
+            if (error?._limitHandled) {
               setSubmitting(false);
               return;
             }
-            const errMsg = errData?.message || errData?.error || 'Failed to create training recipient. Please try again.';
             dispatch(openSnackbar({
               open: true,
-              message: errMsg,
+              message: refusalText(error, 'Failed to create training recipient. Please try again.'),
               variant: 'alert',
               alert: { color: 'error' }
             }));
@@ -953,14 +951,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
         });
       }
     } catch (error) {
-      // Axios interceptor unwraps error.response.data, so error may be the data object directly
-      const errData = error.response?.data || error;
       // Global dialog already shown by axios interceptor for limit errors
-      if (errData?._limitHandled) return;
-      const errMsg = errData?.message || errData?.error || 'Failed to create training recipient.';
+      if (error?._limitHandled) return;
       dispatch(openSnackbar({
         open: true,
-        message: errMsg,
+        message: refusalText(error, 'Failed to create training recipient.'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

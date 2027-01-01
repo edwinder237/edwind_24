@@ -226,7 +226,7 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
         dispatch(
           openSnackbar({
             open: true,
-            message: error.response?.data?.message || error.message || 'Error saving course. Please try again.',
+            message: error.message || 'Error saving course. Please try again.',
             variant: 'alert',
             alert: {
               color: 'error'

@@ -108,7 +108,7 @@ test('a change to a course refreshes what shows it', async (t) => {
     store.dispatch(projectApi.util.resetApiState());
     const message = () => store.getState().snackbar.message;
     assert.deepEqual(await store.dispatch(courseApi.createCourse({ title: 'New' })), { success: true, courseId: 3, message: 'Course created successfully' });
-    await store.dispatch(courseApi.updateCourse({ id: 1, title: 'New' }));
+    assert.equal(await store.dispatch(courseApi.updateCourse({ id: 1, title: 'New' })), true);
     assert.equal(message(), 'Course updated successfully');
 
     refuse = { status: 400, body: { success: false, message: 'Course code is required' } };
@@ -124,9 +124,10 @@ test('a change to a course refreshes what shows it', async (t) => {
     assert.deepEqual(await store.dispatch(courseApi.createCourse({})), { success: false, error: 'Your plan allows 10 courses' });
     assert.deepEqual(shown, [{ ...refuse.body, _limitHandled: true }]);
     refuse = { status: 403, body: { error: 'Version locked', message: 'This version is locked' } };
-    await store.dispatch(courseApi.updateCourse({ id: 1 })); // shows its own message, doesn't throw
+    // Shows its own message, doesn't throw. Its answer keeps the window for the author's name open
+    assert.equal(await store.dispatch(courseApi.updateCourse({ id: 1 })), false);
     assert.equal(message(), 'This version is locked');
-    refuse = { status: 500, body: {} };
+    refuse = { status: 500, body: { error: 'Internal server error', code: 'INTERNAL_ERROR' } };
     await store.dispatch(courseApi.updateCourse({ id: 1 }));
     assert.equal(message(), 'Failed to update course');
     await assert.rejects(store.dispatch(courseApi.deleteCourse(1)), { message: 'Failed to delete course' });

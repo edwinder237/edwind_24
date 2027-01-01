@@ -9,6 +9,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { projectApi } from '../api/projectApi';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 
 // ==============================|| CHECKLIST COMMANDS ||============================== //
 
@@ -54,13 +55,13 @@ export const completeChecklistItem = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to complete checklist item',
+        message: refusalText(error, 'Failed to complete checklist item'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
 
-      return rejectWithValue(error.message || 'Failed to complete checklist item');
+      return rejectWithValue(refusalText(error, 'Failed to complete checklist item'));
     }
   }
 );
@@ -106,13 +107,13 @@ export const uncompleteChecklistItem = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update checklist item',
+        message: refusalText(error, 'Failed to update checklist item'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
 
-      return rejectWithValue(error.message || 'Failed to uncomplete checklist item');
+      return rejectWithValue(refusalText(error, 'Failed to uncomplete checklist item'));
     }
   }
 );
@@ -158,13 +159,13 @@ export const updateChecklistNote = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update note',
+        message: refusalText(error, 'Failed to update note'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
 
-      return rejectWithValue(error.message || 'Failed to update note');
+      return rejectWithValue(refusalText(error, 'Failed to update note'));
     }
   }
 );
@@ -212,13 +213,13 @@ export const markParticipantTaskComplete = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update participant task',
+        message: refusalText(error, 'Failed to update participant task'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
 
-      return rejectWithValue(error.message || 'Failed to update participant task');
+      return rejectWithValue(refusalText(error, 'Failed to update participant task'));
     }
   }
 );
@@ -263,13 +264,13 @@ export const updateParticipantTaskNote = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update participant note',
+        message: refusalText(error, 'Failed to update participant note'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
 
-      return rejectWithValue(error.message || 'Failed to update participant note');
+      return rejectWithValue(refusalText(error, 'Failed to update participant note'));
     }
   }
 );

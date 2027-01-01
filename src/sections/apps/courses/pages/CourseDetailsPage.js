@@ -279,12 +279,12 @@ const CourseEditPage = ({ courseId }) => {
 
     setSavingAuthor(true);
     try {
-      await dispatch(updateCourse({
+      const saved = await dispatch(updateCourse({
         id: courseId,
         title: course?.title,
         authorName: newAuthorName.trim()
       }));
-      setAuthorDialogOpen(false);
+      if (saved) setAuthorDialogOpen(false);
     } catch (error) {
       console.error('Error saving author name:', error);
     } finally {
