@@ -741,6 +741,13 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
     setGroupDropdownAnchorEl(null);
   };
 
+  // The chip that opened the chooser is another one after a choice: the focus then goes to what stands in its place
+  const groupPlace = useRef(null);
+  const handleGroupDropdownExited = (chooser) => {
+    const at = document.activeElement;
+    if (at === document.body || chooser.contains(at)) groupPlace.current?.querySelector('[role="button"], [role="combobox"]')?.focus();
+  };
+
   const handleGroupChange = async (newGroupId) => {
     // Set loading state
     setIsLoadingGroups(true);
@@ -1120,6 +1127,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                   if (hasActualGroups || hasIndividualParticipants) {
                     return (
                       <Stack
+                        ref={groupPlace}
                         direction="row"
                         spacing={0.5}
                         useFlexGap
@@ -1191,7 +1199,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                     );
                   } else {
                     return (
-                      <Box sx={{ 
+                      <Box ref={groupPlace} sx={{ 
                         mt: 0.5
                       }}>
                         {/* Add Groups Dropdown */}
@@ -1873,6 +1881,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           horizontal: 'center',
         }}
         slotProps={{
+          transition: { onExited: handleGroupDropdownExited },
           backdrop: {
             sx: {
               backgroundColor: isLoadingGroups || groupsLoading ? 'rgba(0, 0, 0, 0.3)' : 'transparent',
@@ -1934,6 +1943,9 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                 );
               }
               
+              // The focus starts on the event's own group, else on the first one: never on the removal above them
+              const startsAt = (groups.find(({ id }) => event.event_groups?.some((own) => own.groups?.id === id)) ?? groups[0]).id;
+
               // Show groups list
               const menuItems = [
                 // Add remove group option at the top if event has groups
@@ -1986,6 +1998,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                   return (
                     <MenuItem
                       key={item.id}
+                      autoFocus={item.id === startsAt}
                       onClick={() => handleGroupChange(item.id)}
                       sx={{
                         borderRadius: 1,
