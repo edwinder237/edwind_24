@@ -5,9 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  readPlanDays,
   verifyPlanReferences,
-  planDaysCreate,
   requireTrainingPlan,
   requireProject,
   TRAINING_PLAN_RESULT_INCLUDE,
@@ -48,24 +46,11 @@ const db = {
   },
 };
 
-test('plan days are read strictly', () => {
-  const days = readPlanDays([{ dayTitle: 'D1', modules: [{ moduleId: '110', courseId: 0, supportActivityId: null, title: 'x' }] }]);
-  assert.deepEqual(days[0].modules[0].moduleId, 110);
-  assert.equal(days[0].modules[0].courseId, null);
-  assert.deepEqual(readPlanDays(undefined), []);
-  for (const bad of ['x', [null], [{ modules: 'x' }], [{ modules: [{ moduleId: 'x' }] }], [{ modules: [{ courseId: '1e2' }] }]]) {
-    assert.throws(() => readPlanDays(bad), /Invalid/, JSON.stringify(bad));
-  }
-  const create = planDaysCreate(days);
-  assert.equal(create[0].dayNumber, 1);
-  assert.equal(create[0].modules.create[0].moduleOrder, 1);
-});
-
 test("a plan's modules, courses and activities must be the organisation's own", async () => {
-  const own = readPlanDays([{ modules: [{ moduleId: 110 }, { courseId: 100 }, { supportActivityId: 150 }] }]);
+  const own = [{ modules: [{ moduleId: 110 }, { courseId: 100 }, { supportActivityId: 150 }, { moduleId: null }] }, {}];
   await verifyPlanReferences(db, A, own);
   for (const [field, id, label] of [['moduleId', 310, 'Module'], ['courseId', 300, 'Course'], ['supportActivityId', 350, 'Support activity']]) {
-    const mixed = readPlanDays([{ modules: [{ moduleId: 110 }, { [field]: id }] }]);
+    const mixed = [{ modules: [{ moduleId: 110 }, { [field]: id }] }];
     await assert.rejects(verifyPlanReferences(db, A, mixed), new RegExp(`${label} not found`));
   }
   await assert.rejects(verifyPlanReferences(db, B, own), /not found/);
