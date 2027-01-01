@@ -616,7 +616,8 @@ const SingleParticipantForm = ({
             {steps.map((label, index) => (
               <Step key={label}>
                 <StepLabel
-                  StepIconComponent={({ active, completed }) => (
+                  slots={{
+                    stepIcon: ({ active, completed }) => (
                     <Box
                       sx={{
                         width: { xs: 24, sm: 32 },
@@ -639,7 +640,8 @@ const SingleParticipantForm = ({
                     >
                       {completed ? <CheckCircleOutlined style={{ fontSize: 16 }} /> : index + 1}
                     </Box>
-                  )}
+                    )
+                  }}
                 >
                   {label}
                 </StepLabel>
