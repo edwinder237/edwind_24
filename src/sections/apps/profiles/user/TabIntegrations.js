@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
 
 // material-ui
 import {
@@ -41,6 +42,7 @@ import {
 
 // project import
 import useCalendarIntegrations from 'hooks/useCalendarIntegrations';
+import { getCalendarNotice } from 'utils/calendarConnectNotice';
 
 const PROVIDERS = [
   {
@@ -199,9 +201,22 @@ const TabIntegrations = () => {
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
   const [tabValue, setTabValue] = useState(0);
   const syncMenuRef = useRef(null);
+  const router = useRouter();
+  const [connectNotice, setConnectNotice] = useState(null);
+
+  // Whoever comes back from Google or Microsoft has the result in the address: it is said once
+  useEffect(() => {
+    const { success, error: reason, ...rest } = router.query;
+    if (!success && !reason) return;
+    const notice = getCalendarNotice(router.query);
+    setConnectNotice(notice);
+    if (notice?.provider) setTabValue(PROVIDERS.findIndex(({ key }) => key === notice.provider));
+    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+  }, [router.query.success, router.query.error]);
 
   const handleDisconnect = async () => {
     if (!disconnectDialog) return;
+    setConnectNotice(null);
     const success = await disconnect(disconnectDialog.id);
     if (success) {
       setDisconnectDialog(null);
@@ -243,6 +258,12 @@ const TabIntegrations = () => {
           </Typography>
         </Box>
       </Stack>
+
+      {connectNotice && (
+        <Alert severity={connectNotice.severity} onClose={() => setConnectNotice(null)}>
+          {connectNotice.text}
+        </Alert>
+      )}
 
       {/* Error Banner */}
       {error && (

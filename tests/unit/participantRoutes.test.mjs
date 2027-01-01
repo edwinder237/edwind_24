@@ -41,11 +41,11 @@ function buildDb() {
     ]),
     group_participants: model([{ id: 1, groupId: 71, participantId: 501 }, { id: 2, groupId: 71, participantId: 503 }]),
     event_attendees: model([
-      { id: 1, eventsId: 91, enrolleeId: 501, attendance_status: 'scheduled', enrollee: { id: 501, projectId: 10, status: 'active', participant: pa } },
+      { id: 1, eventsId: 91, event: { project: projectA }, enrolleeId: 501, attendance_status: 'scheduled', enrollee: { id: 501, projectId: 10, project: projectA, status: 'active', participant: pa } },
       // Enrolled in project 10 from organisation B
-      { id: 2, eventsId: 91, enrolleeId: 502, attendance_status: 'scheduled', enrollee: { id: 502, projectId: 10, status: 'active', participant: pb } },
+      { id: 2, eventsId: 91, event: { project: projectA }, enrolleeId: 502, attendance_status: 'scheduled', enrollee: { id: 502, projectId: 10, project: projectA, status: 'active', participant: pb } },
       // Planted: an enrolment of another project attached to event 91
-      { id: 3, eventsId: 91, enrolleeId: 503, attendance_status: 'scheduled', enrollee: { id: 503, projectId: 20, status: 'active', participant: pb } },
+      { id: 3, eventsId: 91, event: { project: projectA }, enrolleeId: 503, attendance_status: 'scheduled', enrollee: { id: 503, projectId: 20, project: projectB, status: 'active', participant: pb } },
     ]),
     project_participants: model([
       { id: 501, projectId: 10, status: 'active', note: 'n-a', participant: pa, project: projectA },

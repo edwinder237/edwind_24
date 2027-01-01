@@ -38,6 +38,7 @@ import TransferLists from './transferLists';
 import { useGetTrainingRecipientParticipantsQuery, useGetAvailableRolesQuery } from 'store/api/projectApi';
 import { useSelector } from 'store';
 import axios from 'utils/axios';
+import { readChosenTable } from 'lib/files/tableFile';
 import useProjectId from 'hooks/useProjectId';
 import * as XLSX from 'xlsx';
 
@@ -129,7 +130,7 @@ const AddParticipantOptionsDialog = ({
 
   // CSV field definitions
   const requiredFields = ['firstName', 'lastName', 'email'];
-  const optionalFields = ['middleName', 'derpartement', 'roleId', 'participantType', 'participantStatus', 'notes', 'toolAccess_tool', 'toolAccess_username', 'toolAccess_accessCode', 'toolAccess_toolType', 'toolAccess_toolUrl', 'toolAccess_toolDescription'];
+  const optionalFields = ['middleName', 'externalId', 'derpartement', 'tag', 'roleId', 'participantType', 'participantStatus', 'notes', 'toolAccess_tool', 'toolAccess_username', 'toolAccess_accessCode', 'toolAccess_toolType', 'toolAccess_toolUrl', 'toolAccess_toolDescription'];
 
   // Get existing emails for validation
   const existingEmails = existingParticipants.map(p =>
@@ -180,9 +181,7 @@ const AddParticipantOptionsDialog = ({
       setIsSubmitting(true);
       try {
         // Check if participant with this email exists with different training recipient
-        const response = await axios.get('/api/participants/check-training-recipient', {
-          params: { email: values.email }
-        });
+        const response = await axios.post('/api/participants/check-training-recipient', { email: values.email });
 
         const existingParticipant = response.data?.participant;
 
@@ -340,101 +339,15 @@ const AddParticipantOptionsDialog = ({
     return errors;
   };
 
-  const handleFileSelect = (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
+  const handleFileSelect = async (event) => {
+    const chosen = await readChosenTable(event.target, { asWritten: ['toolAccess_accessCode'] });
+    if (!chosen) return;
 
-    const fileName = file.name.toLowerCase();
-    const isCSV = fileName.endsWith('.csv');
-    const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls') || fileName.endsWith('.numbers');
-
-    if (!isCSV && !isExcel) {
-      setCsvErrors(['Please select a CSV or Excel file (.csv, .xlsx, .xls, .numbers)']);
-      return;
-    }
-
-    setFileName(file.name);
-    const reader = new FileReader();
-
-    reader.onload = (e) => {
-      try {
-        let headers, rows;
-
-        if (isExcel) {
-          // Parse Excel/Numbers file using xlsx library
-          const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
-
-          // Get the first sheet (participant_template)
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-
-          // Convert to JSON
-          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-          if (jsonData.length < 2) {
-            setCsvErrors(['File must contain at least a header row and one data row']);
-            return;
-          }
-
-          // First row is headers
-          headers = jsonData[0].map(h => String(h || '').trim());
-          setCsvHeaders(headers);
-
-          // Rest are data rows
-          rows = jsonData.slice(1)
-            .filter(row => row.some(cell => cell !== undefined && cell !== '')) // Filter empty rows
-            .map((row, index) => {
-              const rowObj = {};
-              headers.forEach((header, i) => {
-                rowObj[header] = row[i] !== undefined ? String(row[i]).trim() : '';
-              });
-              rowObj._rowIndex = index + 2;
-              return rowObj;
-            });
-
-        } else {
-          // Parse CSV file
-          const text = e.target.result;
-          const lines = text.split('\n').filter(line => line.trim());
-
-          if (lines.length < 2) {
-            setCsvErrors(['CSV file must contain at least a header row and one data row']);
-            return;
-          }
-
-          // Parse headers
-          headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
-          setCsvHeaders(headers);
-
-          // Parse data rows
-          rows = lines.slice(1).map((line, index) => {
-            const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
-            const row = {};
-            headers.forEach((header, i) => {
-              row[header] = values[i] || '';
-            });
-            row._rowIndex = index + 2;
-            return row;
-          });
-        }
-
-        // Validate data
-        const validationErrors = validateCsvData(headers, rows);
-        setCsvErrors(validationErrors);
-        setCsvData(rows);
-
-      } catch (error) {
-        setCsvErrors(['Error parsing file: ' + error.message]);
-      }
-    };
-
-    // Read as ArrayBuffer for Excel, as text for CSV
-    if (isExcel) {
-      reader.readAsArrayBuffer(file);
-    } else {
-      reader.readAsText(file);
-    }
+    const { name, headers, rows, errors } = chosen;
+    setFileName(name);
+    setCsvHeaders(headers);
+    setCsvErrors(rows.length > 0 ? [...errors, ...validateCsvData(headers, rows)] : errors);
+    setCsvData(rows);
   };
 
   const downloadTemplate = () => {
@@ -494,6 +407,8 @@ const AddParticipantOptionsDialog = ({
         lastName: row.lastName,
         email: row.email,
         middleName: row.middleName || '',
+        externalId: row.externalId || '',
+        derpartement: row.derpartement || '',
         tag: row.tag ? row.tag.trim().toUpperCase() : '',
         roleId: row.roleId || 'participant',
         participantType: row.participantType || 'student',
@@ -516,8 +431,8 @@ const AddParticipantOptionsDialog = ({
 
       if (result && result.data) {
         setImportResult(result.data.summary);
-        // Who was not imported, and who was imported without the role in the file
-        const toCheck = [...(result.data.errors || []), ...(result.data.withoutRole || [])];
+        // Who was not imported, who was imported without the role in the file, and who was here already and differs from it
+        const toCheck = [...(result.data.errors || []), ...(result.data.withoutRole || []), ...(result.data.alreadyHere || [])];
         setImportErrors(toCheck);
         setShowResults(true);
 
@@ -806,7 +721,7 @@ const AddParticipantOptionsDialog = ({
                 </Typography>
                 <Typography variant="body2" component="div">
                   • Required columns: firstName, lastName, email<br/>
-                  • Optional columns: middleName, derpartement, roleId, participantType, participantStatus, notes<br/>
+                  • Optional columns: middleName, externalId, derpartement, tag, roleId, participantType, participantStatus, notes<br/>
                   • Make sure each participant has a unique email address<br/>
                   • Download the template below for the correct format
                 </Typography>

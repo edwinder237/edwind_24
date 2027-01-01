@@ -23,6 +23,7 @@
  */
 
 import prisma from "../../../lib/prisma";
+import { text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 
@@ -30,6 +31,7 @@ const RESULTS_PER_TYPE = 5;
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { q: text('The search') } } },
   GET: async (req, res) => {
     const { orgContext } = req;
     const { q: query } = req.query;
@@ -43,7 +45,7 @@ export default createHandler({
     }
 
     // Validate query
-    if (!query || query.trim().length < 2) {
+    if (query.trim().length < 2) {
       return res.status(400).json({
         error: 'Search query must be at least 2 characters'
       });

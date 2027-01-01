@@ -16,17 +16,16 @@
 import prisma from "../../../lib/prisma";
 import { Prisma } from "@prisma/client";
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { id, oneOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ITEM_MODULE, withOwnModule } from '../../../lib/learning/ownRecords';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-import { textToSave } from '../../../lib/api/partialUpdate.js';
 
 // GET - Fetch checklist progress for a project (both course and curriculum items)
 async function handleGet(req, res) {
-  const projectId = requireId(req.query.projectId, 'The project\'s number');
+  const { projectId } = req.query;
   const { orgContext } = req;
 
   // Verify project ownership
@@ -332,21 +331,18 @@ async function handleGet(req, res) {
 // What a save changes: a tick doesn't send the note, so the note stays. Who completed an item and when is the
 // signed-in person and now, unless it was completed before (saving a note keeps both)
 function whatChanges({ completed, notes }, before, orgContext) {
-  const isCompleted = completed === undefined ? undefined : Boolean(completed);
-  const isNew = isCompleted && !before?.completed;
+  const isNew = completed && !before?.completed;
   return {
-    completed: isCompleted,
+    completed,
     ...(isNew && { completedAt: new Date(), completedBy: orgContext.userId }),
-    ...(isCompleted === false && { completedAt: null, completedBy: null }),
-    notes: textToSave(notes)
+    ...(completed === false && { completedAt: null, completedBy: null }),
+    notes
   };
 }
 
 // POST - Create or update checklist progress
 async function handlePost(req, res) {
-  const projectId = requireId(req.body.projectId, 'The project\'s number');
-  const itemId = requireId(req.body.checklistItemId, 'The checklist item\'s number');
-  const { itemType } = req.body;
+  const { projectId, checklistItemId: itemId, itemType } = req.body;
   const { orgContext } = req;
 
   // Verify project ownership
@@ -457,20 +453,13 @@ async function handlePost(req, res) {
 
 // PUT - Update existing progress
 async function handlePut(req, res) {
-  const { id } = req.query;
-
-  if (!id) {
-    return res.status(400).json({ message: 'Progress ID is required' });
-  }
-
   // The progress record must belong to a project of the caller's organization
   const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-  const progressId = toRecordId(id);
-  const ownProgress = progressId === null || !subOrganizationIds
+  const ownProgress = !subOrganizationIds
     ? null
     : await prisma.project_course_checklist_progress.findFirst({
         where: {
-          id: progressId,
+          id: req.query.id,
           project: { sub_organizationId: { in: subOrganizationIds } },
           checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
         },
@@ -512,20 +501,13 @@ async function handlePut(req, res) {
 
 // DELETE - Delete progress record
 async function handleDelete(req, res) {
-  const { id } = req.query;
-
-  if (!id) {
-    return res.status(400).json({ message: 'Progress ID is required' });
-  }
-
   // The progress record must belong to a project of the caller's organization
   const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-  const progressId = toRecordId(id);
-  const ownProgress = progressId === null || !subOrganizationIds
+  const ownProgress = !subOrganizationIds
     ? null
     : await prisma.project_course_checklist_progress.findFirst({
         where: {
-          id: progressId,
+          id: req.query.id,
           project: { sub_organizationId: { in: subOrganizationIds } },
           checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
         },
@@ -552,8 +534,26 @@ async function handleDelete(req, res) {
   }
 }
 
+const projectId = id('The project\'s number');
+const byNumber = { id: id('The number of the progress') };
+// The note is as long as the database keeps it
+const progress = { completed: optional(yesNo('Completed'), { empty: false }), notes: optional(text('The note', { max: 160 })) };
+
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { projectId } },
+    POST: {
+      body: {
+        projectId,
+        checklistItemId: id('The checklist item\'s number'),
+        itemType: optional(oneOf('Whose item it is', ['course', 'curriculum'])),
+        ...progress
+      }
+    },
+    PUT: { query: byNumber, body: progress },
+    DELETE: { query: byNumber }
+  },
   GET: handleGet,
   POST: handlePost,
   PUT: handlePut,

@@ -22,26 +22,23 @@
  */
 
 import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ownContent } from '../../../lib/prisma/tenancy.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { withForeignParticipantsReduced } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
     const { projectId } = req.body;
     const { orgContext } = req;
 
-    // Validate projectId
-    if (!projectId || isNaN(parseInt(projectId))) {
-      throw new ValidationError('Invalid project ID');
-    }
-
     // First verify project exists and belongs to organization
     const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
+      where: { id: projectId }
     });
 
     if (!project) {
@@ -51,7 +48,7 @@ export default createHandler({
   // Fetch project participants (already org-scoped through project validation)
   const projectParticipants = await prisma.project_participants.findMany({
     where: {
-      projectId: parseInt(projectId),
+      projectId,
       status: { not: 'removed' } // Only fetch active participants
     },
     include: {

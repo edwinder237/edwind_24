@@ -59,33 +59,27 @@ export default createHandler({
     const eventType = event.type;
     const newStatus = STATUS_MAP[eventType];
 
-    if (newStatus) {
-      const resendEmailId = event.data?.email_id;
-      if (!resendEmailId) {
-        // no-op: no email_id in payload
-      } else {
-        try {
-          const existing = await prisma.email_logs.findFirst({
+    const resendEmailId = event.data?.email_id;
+
+    // When the database fails, so does the answer: the mail service sends the event again
+    if (newStatus && typeof resendEmailId === 'string' && resendEmailId) {
+      const existing = await prisma.email_logs.findFirst({
+        where: { resendEmailId },
+        select: { id: true, deliveryStatus: true }
+      });
+
+      if (existing) {
+        const currentPriority = STATUS_PRIORITY[existing.deliveryStatus] || 0;
+        const newPriority = STATUS_PRIORITY[newStatus] || 0;
+
+        if (newPriority > currentPriority) {
+          await prisma.email_logs.updateMany({
             where: { resendEmailId },
-            select: { id: true, deliveryStatus: true }
-          });
-
-          if (existing) {
-            const currentPriority = STATUS_PRIORITY[existing.deliveryStatus] || 0;
-            const newPriority = STATUS_PRIORITY[newStatus] || 0;
-
-            if (newPriority > currentPriority) {
-              await prisma.email_logs.updateMany({
-                where: { resendEmailId },
-                data: {
-                  deliveryStatus: newStatus,
-                  deliveryUpdatedAt: new Date()
-                }
-              });
+            data: {
+              deliveryStatus: newStatus,
+              deliveryUpdatedAt: new Date()
             }
-          }
-        } catch (error) {
-          logFailure('[RESEND WEBHOOK] Error processing event:', error, req);
+          });
         }
       }
     }

@@ -13,7 +13,7 @@ import { Box, Stack, Typography } from "@mui/material";
 // Project imports
 import MainCard from "components/MainCard";
 import useAgendaClock from 'hooks/useAgendaClock';
-import { calculateCourseDurationFromModules } from 'utils/durationCalculations';
+import { courseMinutes } from 'utils/durationCalculations';
 
 // Debounce utility function for API calls
 const debounce = (func, wait) => {
@@ -292,11 +292,11 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
     switch (eventType) {
       case "course":
         if (course) {
-          const calculatedDuration = calculateCourseDurationFromModules(course.modules || []);
+          const minutes = courseMinutes(course.modules);
           setScheduleState(prevState => ({
             ...prevState,
             ...baseState,
-            courseTitle: `${calculatedDuration}min | ${eventTitle} | ${course.title}`,
+            courseTitle: `${minutes > 0 ? `${minutes}min | ` : ''}${eventTitle} | ${course.title}`,
             course: course,
             modules: course.modules || [],
             activities: course.modules?.flatMap(m => m.activities || []) || [],

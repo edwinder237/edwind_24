@@ -73,7 +73,7 @@ async function call(orgContext, name, method, values) {
 const scored = { scoreEarned: 90, scoreMaximum: 100 };
 // Each route with a request of A's own, and the same with ids of B's in it
 const REQUESTS = [
-  ['createAssessment', 'POST', { courseId: 5, title: 'New' }, [{ courseId: 95, title: 'New' }]],
+  ['createAssessment', 'POST', { courseId: 5, title: 'New', maxScore: 100, passingScore: 70 }, [{ courseId: 95, title: 'New', maxScore: 100, passingScore: 70 }]],
   ['updateAssessment', 'PUT', { id: 71, title: 'Renamed' }, [{ id: 79, title: 'Renamed' }]],
   ['deleteAssessment', 'DELETE', { id: '72' }, [{ id: '80' }, { id: '79' }]],
   ['getCourseAssessments', 'GET', { courseId: '5' }, [{ courseId: '95' }]],
@@ -120,7 +120,7 @@ test('a course\'s assessments: scores and settings of another organization are n
   reset();
   const { body } = await call(A, 'getCourseAssessments', 'GET', { courseId: '5' });
   const quiz = body.assessments.find((assessment) => assessment.id === 71);
-  assert.deepEqual(quiz.participant_scores.map((score) => score.participantId), [501]);
+  assert.equal('participant_scores' in quiz, false, 'the counts, not each person\'s own result');
   assert.deepEqual(quiz._count, { participant_scores: 1, curriculum_overrides: 1, project_overrides: 1 });
   assert.deepEqual([quiz.statistics.totalParticipants, quiz.statistics.failedCount], [1, 0]);
 });
@@ -156,7 +156,7 @@ test('only an assessment of the enrolment\'s project can be scored', async () =>
   reset();
   const before = snapshot();
   const res = await call(A, 'recordScore', 'POST', { courseAssessmentId: 73, participantId: 501, ...scored });
-  assert.deepEqual([res.statusCode, res.body.message], [404, 'Assessment not found in this project']);
+  assert.deepEqual([res.statusCode, res.body.error], [404, 'Assessment not found in this project']);
   assert.deepEqual(snapshot(), before);
   // Every assessment the score card offers can be
   const { body } = await call(A, 'getParticipantScores', 'GET', { participantId: '501' });
@@ -173,7 +173,7 @@ test('who recorded or changed something is the signed-in member, whatever the re
   assert.equal(last('participant_assessment_scores').createdBy, 'user_a');
   await call(A, 'overrideScore', 'PUT', { scoreId: 1, passed: false, overrideReason: 'Checked by hand', ...claimed });
   assert.equal(store.tables.participant_assessment_scores[0].updatedBy, 'user_a');
-  await call(A, 'createAssessment', 'POST', { courseId: 5, title: 'New', ...claimed });
+  await call(A, 'createAssessment', 'POST', { courseId: 5, title: 'New', maxScore: 100, passingScore: 70, ...claimed });
   assert.equal(last('course_assessments').createdBy, 'user_a');
   await call(A, 'updateAssessment', 'PUT', { id: 71, title: 'Renamed', ...claimed });
   assert.equal(store.tables.course_assessments[0].updatedBy, 'user_a');
@@ -218,10 +218,10 @@ test('an override is stored, and shown with the scores', async () => {
 test('an assessment with scores is not deleted, and the refusal counts only own scores', async () => {
   reset();
   const mixed = await call(A, 'deleteAssessment', 'DELETE', { id: '71' });
-  assert.deepEqual([mixed.statusCode, mixed.body.message, 'scoreCount' in mixed.body], [400, 'Cannot delete assessment. Participant scores exist. Consider deactivating instead.', false]);
+  assert.deepEqual([mixed.statusCode, mixed.body.error, 'scoreCount' in mixed.body], [400, 'Cannot delete assessment. Participant scores exist. Consider deactivating instead.', false]);
   store.tables.participant_assessment_scores = store.tables.participant_assessment_scores.filter((score) => score.id === 1);
   const own = await call(A, 'deleteAssessment', 'DELETE', { id: '71' });
-  assert.deepEqual([own.body.message, own.body.scoreCount], ['Cannot delete assessment. 1 participant score(s) exist. Consider deactivating instead.', 1]);
+  assert.deepEqual([own.body.error, own.body.scoreCount], ['Cannot delete assessment. 1 participant score(s) exist. Consider deactivating instead.', 1]);
   assert.ok(store.tables.course_assessments.some((assessment) => assessment.id === 71));
 });
 

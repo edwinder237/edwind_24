@@ -1,9 +1,9 @@
 import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
-import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 /*
@@ -234,22 +234,17 @@ function withoutOwnerLinks(event) {
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
-    const { projectId } = req.body;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
-
     // The project must be the caller's organization's
-    const { id } = await requireProject(req, projectId, { select: { id: true } });
+    const { id: projectId } = await requireProject(req, req.body.projectId, { select: { id: true } });
     const ids = readSubOrganizationIds(req.orgContext);
     const own = { sub_organizationId: { in: ids } };
 
     try {
     // One query for the whole agenda, with only the fields its screens read (see agendaFields)
     const agenda = await prisma.projects.findUnique({
-      where: { id },
+      where: { id: projectId },
       select: agendaFields(own)
     });
 

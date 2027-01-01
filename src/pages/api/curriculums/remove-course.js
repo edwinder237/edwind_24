@@ -9,17 +9,16 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
+import { id } from '../../../lib/api/accepts.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { DELETE: { body: { curriculumId: id('The curriculum\'s number'), courseId: id('The course\'s number') } } },
   DELETE: async (req, res) => {
     const { orgContext } = req;
-
-    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
-    const courseId = requireId(req.body.courseId, 'The course\'s number');
+    const { curriculumId, courseId } = req.body;
 
     // Verify curriculum ownership
     const curriculum = await scopedFindUnique(orgContext, 'curriculums', {

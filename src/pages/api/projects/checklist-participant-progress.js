@@ -1,26 +1,23 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { ownOrNull, ownsRecord, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { ownOrNull, ownsRecord } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { projectId: id('The project\'s number'), checklistItemId: id('The checklist item\'s number') } } },
   GET: async (req, res) => {
-    const { projectId, checklistItemId } = req.query;
-
-    if (!projectId || !checklistItemId) {
-      return res.status(400).json({ message: 'Project ID and Checklist Item ID are required' });
-    }
+    const { projectId, checklistItemId: itemId } = req.query;
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
-    const itemId = toRecordId(checklistItemId);
 
     try {
       // First, get the checklist item to find which course it belongs to.
       // Its course must be one of the caller's organization too.
-      const checklistItem = itemId === null ? null : await prisma.course_checklist_items.findFirst({
+      const checklistItem = await prisma.course_checklist_items.findFirst({
         where: { id: itemId, course: { sub_organizationId: { in: req.orgContext.subOrganizationIds } } },
         select: { courseId: true }
       });

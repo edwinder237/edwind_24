@@ -5,10 +5,12 @@
  * ever take events of projects the caller may see: in the caller's
  * organisation (its sub-organisations), and, for a member who may only see
  * their own projects, only projects they created. The same rule as the
- * project list. Only active project statuses sync.
+ * project list. Only projects that are going on sync. One with a status that
+ * isn't the app's own counts as in planning, so it is among them.
  *
  * Kept free of database imports so unit tests can check the rule directly.
  */
+import { CLOSED_PROJECT_STATUS } from '../../constants/index.js';
 
 /**
  * Builds the Prisma `where` for the events of a full sync.
@@ -19,13 +21,13 @@
  * @param {string} [input.createdBy] - The caller's user id; required when viewAllProjects is not true
  * @param {unknown} [input.projectId] - Optional: limit to one project (still within the organisation)
  * @param {boolean} [input.futureOnly=true] - Only events that end in the future
- * @param {string[]} input.syncableStatuses - Project statuses that may sync
+ * @param {boolean} [input.closed=false] - The events that stay out because their project is closed, to say so
  * @param {Date} [input.now]
  * @returns {Object} Prisma where clause for `events`
  * @throws {Error} Without at least one sub-organisation, without a creator for a caller limited to their own
  *   projects, or with a project id that is not a whole number
  */
-export function buildFullSyncWhere({ subOrganizationIds, viewAllProjects, createdBy, projectId, futureOnly = true, syncableStatuses, now = new Date() }) {
+export function buildFullSyncWhere({ subOrganizationIds, viewAllProjects, createdBy, projectId, futureOnly = true, closed = false, now = new Date() }) {
   const ids = Array.isArray(subOrganizationIds)
     ? subOrganizationIds.filter((id) => Number.isInteger(id))
     : [];
@@ -54,7 +56,7 @@ export function buildFullSyncWhere({ subOrganizationIds, viewAllProjects, create
     project: {
       sub_organizationId: { in: ids },
       ...(ownOnly ? { CreatedBy: createdBy } : {}),
-      projectStatus: { in: syncableStatuses },
+      projectStatus: { [closed ? 'in' : 'notIn']: CLOSED_PROJECT_STATUS },
     },
   };
 }

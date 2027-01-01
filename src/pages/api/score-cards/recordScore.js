@@ -1,62 +1,49 @@
 import prisma from '../../../lib/prisma';
+import { LONG, day, id, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
+import { NotFoundError, ValidationError, madeMeanwhile } from '../../../lib/errors/index.js';
 
-// Helper function to recalculate current score based on strategy
-async function recalculateCurrentScore(courseAssessmentId, participantId, strategy) {
-  const allAttempts = await prisma.participant_assessment_scores.findMany({
-    where: {
-      courseAssessmentId,
-      participantId
-    },
+/** Marks the attempt that counts by the assessment's strategy. "average" counts the latest one, like "latest". */
+async function recalculateCurrentScore(tx, { courseAssessmentId, participantId, strategy }) {
+  const attempts = await tx.participant_assessment_scores.findMany({
+    where: { courseAssessmentId, participantId },
     orderBy: { attemptNumber: 'asc' }
   });
 
-  if (allAttempts.length === 0) return;
+  let counts = attempts[attempts.length - 1];
+  if (strategy === 'first') counts = attempts[0];
+  if (strategy === 'highest') counts = attempts.reduce((best, attempt) => (attempt.scorePercentage > best.scorePercentage ? attempt : best));
 
-  let currentScoreId;
-
-  switch (strategy) {
-    case 'latest':
-      currentScoreId = allAttempts[allAttempts.length - 1].id;
-      break;
-    case 'highest':
-      currentScoreId = allAttempts.reduce((max, curr) =>
-        curr.scorePercentage > max.scorePercentage ? curr : max
-      ).id;
-      break;
-    case 'first':
-      currentScoreId = allAttempts[0].id;
-      break;
-    case 'average':
-      // For average, mark the latest as current but percentage calculation happens in queries
-      currentScoreId = allAttempts[allAttempts.length - 1].id;
-      break;
-    default:
-      currentScoreId = allAttempts[allAttempts.length - 1].id;
-  }
-
-  // Update all to isCurrent: false
-  await prisma.participant_assessment_scores.updateMany({
-    where: {
-      courseAssessmentId,
-      participantId
-    },
+  await tx.participant_assessment_scores.updateMany({
+    where: { courseAssessmentId, participantId },
     data: { isCurrent: false }
   });
-
-  // Mark the selected one as current
-  await prisma.participant_assessment_scores.update({
-    where: { id: currentScoreId },
+  await tx.participant_assessment_scores.update({
+    where: { id: counts.id },
     data: { isCurrent: true }
   });
 }
 
-export default createHandler({ scope: 'org', POST: async (req, res) => {
-  const {
+export default createHandler({
+  scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        courseAssessmentId: id('The assessment\'s number'),
+        participantId: id('The participant\'s number in the project'),
+        instructorId: optional(id('The instructor\'s number')),
+        scoreEarned: number('The score', { min: 0 }),
+        scoreMaximum: number('The maximum score', { min: 0 }),
+        feedback: optional(text('The feedback', { max: LONG })),
+        assessmentDate: optional(day('The day', { anyYear: true })),
+      },
+    },
+  },
+  POST: async (req, res) => {
+    const {
       courseAssessmentId,
       participantId,
       instructorId,
@@ -67,30 +54,12 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     } = req.body;
     const createdBy = req.orgContext.userId;
 
-    // Validation
-    if (!courseAssessmentId || !participantId || scoreEarned === undefined || scoreMaximum === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: 'Course assessment ID, participant ID, score earned, and score maximum are required'
-      });
-    }
-
-    if (scoreEarned < 0 || scoreMaximum <= 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid score values'
-      });
-    }
-
-    if (scoreEarned > scoreMaximum) {
-      return res.status(400).json({
-        success: false,
-        message: 'Score earned cannot exceed score maximum'
-      });
-    }
+    if (scoreMaximum === 0) throw new ValidationError('The maximum score of this assessment is 0');
+    if (scoreEarned > scoreMaximum) throw new ValidationError('Score earned cannot exceed score maximum');
 
     // The enrolment must be in a project of the caller's organization
     const participant = await requireEnrollee(req, participantId);
+    if (participant.status === 'removed') throw new NotFoundError('This person isn\'t in the project any more');
 
     // The assessment must belong to a course of the caller's organization
     const assessment = await requireAssessment(req, courseAssessmentId, {
@@ -113,26 +82,19 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     // The score card offers the assessments of the project's own curriculums, and only those
     // can be scored
     if (assessment.course.curriculum_courses.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Assessment not found in this project'
-      });
+      throw new NotFoundError('Assessment not found in this project');
     }
 
     // An instructor, when one is named, must be the caller's organization's too
     let instructor = null;
     if (instructorId) {
-      const wantedInstructorId = toRecordId(instructorId);
-      instructor = wantedInstructorId === null ? null : await scopedFindFirst(req.orgContext, 'instructors', {
-        where: { id: wantedInstructorId },
+      instructor = await scopedFindFirst(req.orgContext, 'instructors', {
+        where: { id: instructorId },
         select: { id: true }
       });
 
       if (!instructor) {
-        return res.status(404).json({
-          success: false,
-          message: 'Instructor not found'
-        });
+        throw new NotFoundError('Instructor not found');
       }
     }
 
@@ -150,52 +112,41 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     // Check if retakes are allowed
     if (attemptNumber > 1) {
       if (!assessment.allowRetakes) {
-        return res.status(400).json({
-          success: false,
-          message: 'Retakes are not allowed for this assessment'
-        });
+        throw new ValidationError('Retakes are not allowed for this assessment');
       }
 
       if (assessment.maxAttempts && attemptNumber > assessment.maxAttempts) {
-        return res.status(400).json({
-          success: false,
-          message: `Maximum attempts (${assessment.maxAttempts}) exceeded`,
-          currentAttempts: previousAttempts.length
-        });
+        throw new ValidationError(`Maximum attempts (${assessment.maxAttempts}) exceeded`);
       }
     }
 
-    // Calculate percentage
-    const scorePercentage = (parseFloat(scoreEarned) / parseFloat(scoreMaximum)) * 100;
-
-    // Determine if passed (auto-calculate)
+    // Multiplied first: 57 of 100 is exactly 57 %, while 0.57 * 100 is a little less
+    const scorePercentage = (scoreEarned * 100) / scoreMaximum;
     const passed = scorePercentage >= assessment.passingScore;
 
-    // Create the score record
-    const score = await prisma.participant_assessment_scores.create({
-      data: {
-        courseAssessmentId: assessment.id,
-        participantId: participant.id,
-        instructorId: instructor ? instructor.id : null,
-        attemptNumber,
-        scoreEarned: parseFloat(scoreEarned),
-        scoreMaximum: parseFloat(scoreMaximum),
-        scorePercentage: parseFloat(scorePercentage.toFixed(2)),
-        passed,
-        isOverridden: false,
-        feedback: feedback || null,
-        assessmentDate: assessmentDate ? new Date(assessmentDate) : new Date(),
-        isCurrent: false, // Will be updated by recalculateCurrentScore
-        createdBy
-      }
-    });
-
-    // Recalculate which score should be current based on strategy
-    await recalculateCurrentScore(
-      assessment.id,
-      participant.id,
-      assessment.scoreStrategy
-    );
+    // The score and the mark of the one that counts are saved together
+    const score = await prisma.$transaction(async (tx) => {
+      const recorded = await tx.participant_assessment_scores.create({
+        data: {
+          courseAssessmentId: assessment.id,
+          participantId: participant.id,
+          instructorId: instructor ? instructor.id : null,
+          attemptNumber,
+          scoreEarned,
+          scoreMaximum,
+          scorePercentage: parseFloat(scorePercentage.toFixed(2)),
+          passed,
+          isOverridden: false,
+          feedback,
+          assessmentDate: assessmentDate ?? new Date(),
+          isCurrent: false, // recalculateCurrentScore marks the one that counts
+          createdBy
+        }
+      });
+      await recalculateCurrentScore(tx, { courseAssessmentId: assessment.id, participantId: participant.id, strategy: assessment.scoreStrategy });
+      return recorded;
+      // Two at the same moment are the same attempt: the first one is saved
+    }).catch(madeMeanwhile('A score for this person was saved at the same moment. Look at it before you record another one'));
 
     // Fetch the created score with relations
     const createdScore = await prisma.participant_assessment_scores.findUnique({
@@ -250,5 +201,5 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       totalAttempts: allAttempts.length,
       allAttempts: withoutRecorderIds(allAttempts)
     });
-}
+  }
 });

@@ -1,7 +1,8 @@
 import prisma from "../../../../lib/prisma";
 import { google } from 'googleapis';
+import { id } from '../../../../lib/api/accepts.js';
 import { createHandler } from '../../../../lib/api/createHandler';
-import { subOrgIdsOf, readId } from '../../../../lib/learning/ownLearning';
+import { subOrgIdsOf } from '../../../../lib/learning/ownLearning';
 import { requireSurvey } from '../../../../lib/learning/ownSurveys';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
 
@@ -9,18 +10,12 @@ const NOT_SET_UP = "Survey results aren't set up yet. Ask your administrator.";
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { surveyId: id('The survey\'s number') } } },
   GET: async (req, res) => {
     const { surveyId } = req.query;
 
-    if (!surveyId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Survey ID is required'
-      });
-    }
-
     // Get survey details: of one of the organisation's own curriculums only
-    const survey = await requireSurvey(prisma, subOrgIdsOf(req.orgContext), readId(surveyId, 'survey'));
+    const survey = await requireSurvey(prisma, subOrgIdsOf(req.orgContext), surveyId);
 
     // Route to appropriate provider
     let results;

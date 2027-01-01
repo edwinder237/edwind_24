@@ -6,23 +6,26 @@
  */
 
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { reasonOf } from '../../../lib/errors/reasonOf.js';
 import { PLACES_API } from '../../../lib/constants.js';
 
+// What is asked about a place. What a question costs depends on this list, so the request doesn't choose it
+const FIELDS = 'place_id,formatted_address,name,geometry,address_components,types,photos';
+
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { placeId: text('The place'), sessionToken: optional(text('The search session')) } },
+  },
   GET: async (req, res) => {
-    const { placeId, sessionToken, fields } = req.query;
+    const { placeId, sessionToken } = req.query;
     const userId = req.cookies?.workos_user_id;
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
 
     const { organizationId } = req.orgContext; // the usage is counted for the one they work in
-
-    if (!placeId) {
-      return res.status(400).json({ error: 'placeId parameter is required' });
-    }
 
     if (!apiKey) {
       return res.status(500).json({ error: 'Maps API key not configured' });
@@ -34,16 +37,11 @@ export default createHandler({
       // Build query parameters
       const params = new URLSearchParams({
         place_id: placeId,
+        fields: FIELDS,
         key: apiKey
       });
 
       if (sessionToken) params.append('sessiontoken', sessionToken);
-      if (fields) {
-        params.append('fields', fields);
-      } else {
-        // Default fields
-        params.append('fields', 'place_id,formatted_address,name,geometry,address_components');
-      }
 
       const response = await fetch(
         `${PLACES_API}/details/json?${params.toString()}`

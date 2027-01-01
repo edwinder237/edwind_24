@@ -26,7 +26,6 @@ import {
 } from '../entities/eventsSlice';
 import { needsAnalysisReceived } from '../entities/needsAnalysisSlice';
 import { isProjectOnScreen } from '../projectOnScreen';
-import { changeSaved, withFreshAnswers } from './freshAnswers';
 import { likeTheAppsAxios } from './likeTheAppsAxios';
 
 // ==============================|| WHAT A CHANGE REFRESHES ||============================== //
@@ -60,7 +59,11 @@ export const TAB_ASKS_AFTER = 60;
  */
 export const projectApi = createApi({
   reducerPath: 'projectApi',
-  baseQuery: withFreshAnswers(likeTheAppsAxios(fetchBaseQuery({ 
+  // A saved change asks again what it names at once, also while another, slow question is on its way (the
+  // default, 'delayed', waits for every running question first: tests/unit/askedAgainAfterChange.test.mjs).
+  // Its own question, if running, is asked again once its answer is in, either way.
+  invalidationBehavior: 'immediately',
+  baseQuery: likeTheAppsAxios(fetchBaseQuery({ 
     baseUrl: '/api/',
     // Two minutes, as the app's axios waits
     timeout: 120000,
@@ -69,7 +72,10 @@ export const projectApi = createApi({
       headers.set('content-type', 'application/json');
       return headers;
     },
-  }))),
+  }), {
+    // How many screens still show this answer, as the cache's middleware counts them
+    subscribers: (api) => api.dispatch(projectApi.util.getMiddlewareState())?.getSubscriptionCount(api.queryCacheKey) ?? 0
+  }),
   
   // Define entity types for cache invalidation
   tagTypes: [
@@ -186,18 +192,9 @@ export const projectApi = createApi({
         method: 'PUT',
         body: { projectId, ...settings }
       }),
-      invalidatesTags: (_, __, { projectId }) => of(projectId, 'ProjectSettings', 'ProjectAgenda'),
-      // Optimistic update for immediate UI feedback
+      // After a refusal nothing is asked again: the settings tab keeps what was typed
+      invalidatesTags: (_, error, { projectId }) => (error ? [] : of(projectId, 'ProjectSettings', 'ProjectAgenda')),
       async onQueryStarted({ projectId, ...settings }, { dispatch, queryFulfilled, getState }) {
-        const patchResult = dispatch(
-          projectApi.util.updateQueryData('getProjectSettings', projectId, (draft) => {
-            // Update the settings in cache optimistically
-            if (draft && draft.settings) {
-              Object.assign(draft.settings, settings);
-            }
-          })
-        );
-
         try {
           const { data } = await queryFulfilled;
 
@@ -215,8 +212,7 @@ export const projectApi = createApi({
             });
           }
         } catch {
-          // Revert optimistic update on error
-          patchResult.undo();
+          // The command says why
         }
       }
     }),
@@ -923,7 +919,7 @@ export const projectApi = createApi({
         method: 'PUT',
         body: { id: projectId, ...updates }
       }),
-      invalidatesTags: (_, __, { projectId }) => of(projectId, 'Project'),
+      invalidatesTags: (_, error, { projectId }) => (error ? [] : of(projectId, 'Project')),
     }),
 
     /**
@@ -1792,7 +1788,6 @@ export const projectApi = createApi({
 
 /** For a screen that saved a change by itself: name the answers that show it */
 export const refreshAnswers = (...tags) => (dispatch) => {
-  changeSaved();
   dispatch(projectApi.util.invalidateTags(tags));
 };
 

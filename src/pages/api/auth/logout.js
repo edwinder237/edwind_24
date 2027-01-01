@@ -1,6 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { appAddress } from '../../../lib/appAddress.js';
-import { buildClearSessionCookies } from '../../../lib/auth/sessionIdentity.js';
+import { buildSignOutCookies } from '../../../lib/auth/sessionIdentity.js';
 import { safeReturnPath } from '../../../lib/auth/returnPath.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { signInService } from '../../../lib/auth/signInService.js';
@@ -10,6 +11,8 @@ const DEFAULT_RETURN_PATH = '/auth/post-logout';
 export default createHandler({
   scope: 'public',
   endsSession: true,
+  // The browser itself comes here: whatever the address says, they are signed out and land on a page
+  accepts: { GET: { onlyLogs: true, query: { returnTo: optional(text('The page to go to')) } } },
   GET: async (req, res) => {
     try {
       // Set by the session check from the verified session
@@ -19,7 +22,7 @@ export default createHandler({
       const baseUrl = appAddress();
       const returnTo = `${baseUrl}${returnPath}`;
 
-      res.setHeader('Set-Cookie', buildClearSessionCookies());
+      res.setHeader('Set-Cookie', buildSignOutCookies());
 
       if (sessionId) {
         const logoutUrl = signInService().userManagement.getLogoutUrl({
@@ -32,7 +35,7 @@ export default createHandler({
       }
     } catch (error) {
       logFailure('Logout error:', error, req);
-      res.setHeader('Set-Cookie', buildClearSessionCookies());
+      res.setHeader('Set-Cookie', buildSignOutCookies());
       res.redirect(302, DEFAULT_RETURN_PATH);
     }
   }

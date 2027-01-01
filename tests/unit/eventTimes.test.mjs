@@ -91,8 +91,8 @@ test('a session without a length is moved as the calendars send it', async () =>
 
 test('a time that can\'t be read is refused, one that is empty stays', async () => {
   reset();
-  assert.deepEqual(await change(101, { start: 'tomorrow' }), [400, "The start of the session can't be read"]);
-  assert.deepEqual(await change(101, { end: '2027-13-01' }), [400, "The end of the session can't be read"]);
+  assert.deepEqual(await change(101, { start: 'tomorrow' }), [400, "The event can't be read: The start can't be read"]);
+  assert.deepEqual(await change(101, { end: '2027-13-01' }), [400, "The event can't be read: The end can't be read"]);
   assert.equal((await change(101, { start: '', end: null, title: 'Renamed' }))[0], 200);
   assert.deepEqual(session(101), [at('10:00:30'), at('11:00:30'), 'Renamed']);
 });

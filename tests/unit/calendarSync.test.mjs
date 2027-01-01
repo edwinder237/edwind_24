@@ -3,6 +3,7 @@
 // two organizations. The Google and Microsoft services are stand-ins that keep what they are sent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
@@ -102,6 +103,9 @@ test('one project: an own one, and nothing for another organization\'s', async (
   const { statusCode, body } = await syncNow({ projectId: 90 });
   assert.deepEqual([statusCode, body.synced, globalThis.sentToCalendars.length], [200, 0, 0]);
   for (const projectId of ['90 or more', -1, { gt: 0 }]) assert.equal((await syncNow({ projectId })).statusCode, 400);
+  for (const syncScope of ['past', { all: true }]) assert.equal((await syncNow({ syncScope })).statusCode, 400);
+  // The button of the calendars page has no project
+  for (const projectId of [undefined, null, '']) assert.equal((await syncNow({ projectId, syncScope: 'future' })).body.total, 2);
 });
 
 test('without the right to see all projects, only the projects one created', async () => {
@@ -164,6 +168,7 @@ test('one saved event: the same, and nothing for another organization\'s event',
   assert.equal(await save(103, { subOrganizationIds: [1, 2] }), 2);
   assert.doesNotMatch(JSON.stringify(globalThis.sentToCalendars), /Course B|Room B|Floor B/);
   assert.equal(await save(901, { subOrganizationIds: [1, 2] }), 0);
+  assert.equal(await save(104, { subOrganizationIds: [1, 2] }), 0, 'its project is completed');
   assert.equal(await save(101, undefined), 0);
 });
 
@@ -192,6 +197,54 @@ test('an event that is created, changed, copied and deleted reaches the calendar
     return remove(args);
   };
   assert.deepEqual(await save('calendar/db-delete-event', 'POST', { body: { eventId: id } }), ['google delete', 'microsoft delete']);
+});
+
+test('a project with an older status: a session goes when somebody changes it or presses "Sync now", and never by itself', async () => {
+  await reset();
+  Object.assign(store.tables.projects[0], { projectStatus: 'started', cuid: 'ten' });
+  store.tables.events.push(event(105, 10, 'A later', 6));
+  const ask = async (path, method, request) => {
+    globalThis.sentToCalendars.length = 0;
+    const route = (await import(`../../src/pages/api/${path}.js`)).default;
+    const { statusCode, body } = await callRoute(route, method, { ...request, orgContext: { userId: 'user_a', organizationId: 'org-a', subOrganizationIds: [1, 2], isAdmin: true, permissions: [] } });
+    assert.equal(statusCode, 200, `${path}: ${JSON.stringify(body)}`);
+    for (let turn = 0; turn < 20; turn += 1) await new Promise(setImmediate);
+    return sent('google');
+  };
+  for (const [path, method, request] of [
+    ['projects/fetchProjects', 'GET', {}], ['projects/updateProject', 'PUT', { body: { id: 10, title: 'Renamed' } }],
+    ['projects/update-status', 'PUT', { body: { projectId: 10, status: 'planning' } }], ['calendar-integrations/index', 'GET', {}]
+  ]) assert.deepEqual(await ask(path, method, request), [], path);
+  store.tables.projects[0].projectStatus = 'started';
+  const changed = await ask('calendar/db-update-event', 'POST', { body: { eventId: 101, event: { title: 'A moved' } } });
+  assert.equal(changed.length, 1, 'only that session');
+  assert.match(changed[0], /A moved/);
+  await syncNow();
+  assert.match(sent('google').join(), /A colleague.*A later.*A moved/);
+
+  // And nothing else in the app starts a sync of all sessions
+  const starts = readdirSync(new URL('../../src/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.js') && /\bsyncAllProjectEvents\(/.test(readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8')));
+  assert.deepEqual(starts.sort(), ['lib/calendar/calendarSyncService.js', 'pages/api/calendar-integrations/sync.js']);
+});
+
+test('"Sync now" says why when nothing was sent', async () => {
+  const says = async (body, context) => {
+    const { statusCode, body: { success, message, synced } } = await syncNow(body, context);
+    assert.deepEqual([statusCode, success], [200, true]);
+    return [message, synced];
+  };
+  await reset();
+  assert.deepEqual(await says(), ['Synced 4 upcoming events', 4]);
+  assert.deepEqual(await says({ syncScope: 'all' }), ['Synced 6 events', 6]);
+  assert.deepEqual(await says({ projectId: 12 }), ['Nothing was sent: the upcoming sessions are in projects that are on hold, completed, cancelled or archived', 0]);
+  assert.deepEqual(await says({ projectId: 12, syncScope: 'all' }), ['Nothing was sent: the sessions are in projects that are on hold, completed, cancelled or archived', 0]);
+  // Neither a past one, nor one of another organization, nor a colleague's that this person may not see
+  store.tables.events = store.tables.events.filter(({ id }) => id !== 104);
+  assert.deepEqual(await says({ projectId: 12 }), ['Nothing was sent: there are no upcoming sessions', 0]);
+  store.tables.projects.forEach((project) => { project.projectStatus = 'completed'; });
+  store.tables.events = [event(102, 10, 'A past', -5), event(103, 11, 'A colleague'), event(901, 90, 'B soon')];
+  assert.deepEqual(await says({}, { isAdmin: false }), ['Nothing was sent: there are no upcoming sessions', 0]);
+  assert.match((await says())[0], /on hold, completed/);
 });
 
 test('without an organization there is no sync', async () => {
