@@ -1,12 +1,4 @@
 {
-  "src/pages/api/admin/roles/[id]/permissions.js": "GET PUT",
-  "src/pages/api/admin/users/[id]/app-role.js": "GET PUT",
-  "src/pages/api/admin/users/[id]/index.js": "GET PUT DELETE",
-  "src/pages/api/admin/users/[id]/permissions.js": "GET PUT",
-  "src/pages/api/admin/users/[id]/role.js": "PUT",
-  "src/pages/api/admin/users/[id]/sign-out.js": "POST",
-  "src/pages/api/admin/users/index.js": "GET",
-  "src/pages/api/admin/users/invite.js": "POST",
   "src/pages/api/ai/summarize-session-notes.js": "POST",
   "src/pages/api/auth/logout.js": "GET",
   "src/pages/api/auth/signin-url.js": "GET",
