@@ -37,8 +37,12 @@ test('a decision by an error\'s name uses a name the error sets itself', () => {
 });
 
 test('every error of the app writes its own name', () => {
-  const code = read('src/lib/errors/index.js');
-  for (const [, name] of code.matchAll(/export class (\w+) extends \w+ \{/g)) {
-    assert.match(code, new RegExp(`this\\.name = '${name}'`), name);
+  const unnamed = [];
+  for (const file of files) {
+    const code = read(file);
+    for (const [, name] of code.matchAll(/class (\w+) extends (\w*Error)\b/g)) {
+      if (!new RegExp(`this\\.name = '${name}'`).test(code)) unnamed.push(`${file}: ${name}`);
+    }
   }
+  assert.deepEqual(unnamed, [], 'a build shortens the class\'s name in the log: write this.name = \'<the class>\' in its constructor');
 });

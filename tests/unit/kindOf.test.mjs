@@ -24,3 +24,28 @@ test('the kind of an error for a log', async () => {
   assert.equal(kindOf(undefined), 'undefined');
   assert.equal(kindOf(Object.assign(Object.create(null), {}), 'Error'), 'Error', 'the fallback');
 });
+
+test('the kind of a library error that keeps its name elsewhere', async () => {
+  const { kindOf } = await load('lib/errors/kindOf.js');
+  class U extends Error {} // Stripe's classes, as a build names them
+  assert.equal(kindOf(Object.assign(new U('made-up'), { type: 'StripeConnectionError' })), 'StripeConnectionError');
+  assert.equal(kindOf(Object.assign(new U('made-up'), { type: 'card declined, says the made-up text' })), 'U', 'a type that is a message is not taken');
+  assert.equal(kindOf(Object.assign(new U('made-up'), { type: 'invalid_request_error' })), 'U', 'only a name shaped like a class');
+  const gaxios = Object.assign(new U('made-up'), { [Symbol.for('gaxios-gaxios-error')]: '7.1.3' });
+  assert.equal(kindOf(gaxios), 'GaxiosError');
+});
+
+test('the AI service\'s errors name themselves for the log', async () => {
+  const { withSdkName, AiError } = await load('lib/ai/gemini.js');
+  const sdk = await import('@google/generative-ai');
+  const { kindOf } = await load('lib/errors/kindOf.js');
+  for (const name of ['GoogleGenerativeAIAbortError', 'GoogleGenerativeAIFetchError', 'GoogleGenerativeAIRequestInputError',
+    'GoogleGenerativeAIResponseError', 'GoogleGenerativeAIError']) {
+    const error = withSdkName(new sdk[name]('made-up'));
+    assert.equal(kindOf(error), name);
+    assert.ok(error instanceof sdk[name], 'still the same error');
+  }
+  const other = new Error('made-up');
+  assert.equal(withSdkName(other).name, 'Error', 'another error is left as it is');
+  assert.equal(kindOf(new AiError('made-up')), 'AiError');
+});

@@ -37,6 +37,7 @@ const inProduction = () => process.env.NODE_ENV === 'production';
 class DoesNotFit extends Error {
   constructor(reason, says) {
     super(says);
+    this.name = 'DoesNotFit';
     this.reason = reason;
   }
 }
