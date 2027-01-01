@@ -49,12 +49,14 @@ const ParticipantsDrawer = ({ open, onClose, initialAction = null }) => {
       anchor="bottom"
       open={open}
       onClose={onClose}
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           height: '80vh',
           borderRadius: 0,
           display: 'flex',
           flexDirection: 'column'
+        }
         }
       }}
     >

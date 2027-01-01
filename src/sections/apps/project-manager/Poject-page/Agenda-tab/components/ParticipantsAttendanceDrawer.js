@@ -216,10 +216,12 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           width: { xs: '100%', sm: 500, md: 600 },
           bgcolor: theme.palette.background.paper
+        }
         }
       }}
     >
