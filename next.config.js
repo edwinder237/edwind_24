@@ -19,7 +19,10 @@ function checkSettings() {
 const nextConfig = {
   reactStrictMode: true,
   // Suppress HMR invalid message warnings for ISR manifests in development
+  // No AGENTS.md from "next dev" (Next.js 16 writes one by default)
+  agentRules: false,
   experimental: {
+    agentUpgrade: false,
     isrFlushToDisk: false,
     // Disable ISR manifest during development to avoid HMR warnings
     isrMemoryCacheSize: 0,

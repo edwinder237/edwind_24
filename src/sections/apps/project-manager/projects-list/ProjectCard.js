@@ -1,6 +1,5 @@
 import PropTypes from "prop-types";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import getConfig from "next/config";
 import NextLink from "next/link";
 import { format, isValid } from "date-fns";
 import axios from "utils/axios";
@@ -52,10 +51,8 @@ import { PROJECT_STATUS, PROJECT_STATUS_CONFIG } from "constants/index";
 import { readProjectDay } from "utils/projectDays";
 
 // ===================|| CONSTANTS ||=================== //
-const { publicRuntimeConfig } = getConfig();
-const basePath = publicRuntimeConfig?.basePath || '';
-
-const FALLBACK_IMAGE = `${basePath}/assets/images/logos/edbahn-color-logo-bg.png`;
+// Next.js 16 removed next/config. The app sets no base path, so the picture is at the site's root
+const FALLBACK_IMAGE = '/assets/images/logos/edbahn-color-logo-bg.png';
 
 // ===================|| UTILITY FUNCTIONS ||=================== //
 
