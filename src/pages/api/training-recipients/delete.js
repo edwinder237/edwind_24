@@ -38,7 +38,7 @@ export default createHandler({
   // Its participants and the training recipient are marked as deleted together, or none of them
   const deleted = { deletedAt: new Date(), deletedBy: orgContext.userId };
   const { count: deletedParticipants } = await req.db.$transaction(async (db) => {
-    const people = await db.participants.updateMany({ where: { trainingRecipientId: recipientId, deletedAt: null }, data: deleted });
+    const people = await db.participants.updateMany({ where: { trainingRecipientId: recipientId }, data: deleted });
     await db.training_recipients.update({ where: { id: recipientId }, data: { ...deleted, status: 'deleted' } });
     return people;
   });
