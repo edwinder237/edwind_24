@@ -369,6 +369,19 @@ test('bulk-assign-role (POST): own participants, a role of each one\'s own sub-o
   assert.deepEqual([roleOf('pa-1'), roleOf('pa-2')], [null, null]);
 });
 
+test('bulk-assign-role: somebody of another organisation gets the same words as somebody who doesn\'t exist', async () => {
+  for (const roleId of [61, null]) {
+    const [foreign, unknown, both] = await Promise.all([['pb-1'], ['nobody'], ['pa-1', 'pb-1']].map(async (participantIds) => {
+      const { statusCode, body } = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds, roleId } });
+      return [statusCode, body];
+    }));
+    assert.equal(foreign[0], 404);
+    assert.match(JSON.stringify(foreign[1]), /Participants not found or not accessible/);
+    assert.deepEqual(foreign, unknown);
+    assert.deepEqual(both, unknown);
+  }
+});
+
 test('bulk-assign-role: if somebody is deleted at that moment, no participant changes', async () => {
   db.participants.rows.push({ id: 'pa-3', sub_organization: 1, roleId: null, firstName: 'Own', lastName: 'Three' });
   const begin = db.$transaction;
