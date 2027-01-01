@@ -55,6 +55,7 @@ import DraggableEventCard from '../../features/events/components/DraggableEventC
 import AddEventDialog from '../../features/events/dialogs/AddEventDialog';
 import EditEventDialog from '../../features/events/dialogs/EditEventDialog';
 import { groupEventsByDay } from '../../utils/eventsByDay';
+import { hourSlots } from '../../utils/hourSlots';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { useDispatch } from 'store';
@@ -74,7 +75,7 @@ const fullHour = (hour) => `${String(hour).padStart(2, '0')}:00`;
 
 // ==============================|| DROP ZONE TIME SLOT ||============================== //
 
-const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect, onTimeEdit, selectedTimeSlot, theme, localEvents, project, setSelectedEventTime, setSelectedEventDate, setAddEventDialogOpen, onEventUpdate, onEditEvent, conflictingEvents, isMobile }) => {
+const DropZoneTimeSlot = ({ time, events, hour, dayDate, isLast, onDrop, onSelect, onTimeEdit, selectedTimeSlot, theme, localEvents, project, setSelectedEventTime, setSelectedEventDate, setAddEventDialogOpen, onEventUpdate, onEditEvent, conflictingEvents, isMobile }) => {
   const [isHovering, setIsHovering] = useState(false);
   
   const [{ isOver, canDrop }, drop] = useDrop({
@@ -88,8 +89,7 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
     }),
   });
 
-  const hasEvent = !!event;
-  const isSelected = selectedTimeSlot === event?.id;
+  const hasEvent = events.length > 0;
   const isDropActive = isOver && canDrop;
 
   const handleAddEvent = () => {
@@ -126,7 +126,7 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
             width: 12,
             height: 12,
             borderRadius: '50%',
-            bgcolor: hasEvent ? (event.eventType === 'course' ? theme.palette.primary.main : theme.palette.info.main) : theme.palette.grey[700],
+            bgcolor: hasEvent ? (events[0].eventType === 'course' ? theme.palette.primary.main : theme.palette.info.main) : theme.palette.grey[700],
             border: `2px solid ${theme.palette.background.paper}`,
             boxShadow: hasEvent ? theme.shadows[2] : 'none',
             zIndex: 1
@@ -144,19 +144,23 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
 
       {/* Event Card or Drop Zone */}
       {hasEvent ? (
-        <DraggableEventCard
-          key={event.id}
-          event={event}
-          isSelected={isSelected}
-          isConflicting={conflictingEvents && conflictingEvents.includes(event.id)}
-          onSelect={onSelect}
-          onTimeEdit={onTimeEdit}
-          onMoveToNextDay={onTimeEdit}
-          allEvents={localEvents}
-          project={project}
-          onEventUpdate={onEventUpdate}
-          onEditEvent={onEditEvent}
-        />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {events.map((event) => (
+            <DraggableEventCard
+              key={event.id}
+              event={event}
+              isSelected={selectedTimeSlot === event.id}
+              isConflicting={conflictingEvents && conflictingEvents.includes(event.id)}
+              onSelect={onSelect}
+              onTimeEdit={onTimeEdit}
+              onMoveToNextDay={onTimeEdit}
+              allEvents={localEvents}
+              project={project}
+              onEventUpdate={onEventUpdate}
+              onEditEvent={onEditEvent}
+            />
+          ))}
+        </Box>
       ) : (
         <Box
           onMouseEnter={() => setIsHovering(true)}
@@ -659,7 +663,6 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
     const timeSlots = (() => {
       if (dayEvents.length === 0) return [];
 
-      const slots = [];
       let startHour = 6; // Fallback default
       let endHour = 22; // Fallback default
       
@@ -674,33 +677,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
         }
       }
 
-      // Create a map of hours that are occupied by events
-      const occupiedHours = new Set();
-      dayEvents.forEach(event => {
-        const eventStartHour = parseInt(clock.timeOf(event.start));
-        const [eventEndHour, eventEndMinutes] = clock.timeOf(event.end).split(':').map(Number);
-        
-        // Mark all hours from start to end as occupied
-        for (let h = eventStartHour; h < eventEndHour || (h === eventEndHour && eventEndMinutes > 0); h++) {
-          if (h !== eventStartHour) { // Don't mark the start hour as occupied (we want to show the event there)
-            occupiedHours.add(h);
-          }
-        }
-      });
-
-      for (let hour = startHour; hour <= endHour; hour++) {
-        // Skip hours that are occupied by an event (except the event start time)
-        if (occupiedHours.has(hour)) {
-          continue;
-        }
-
-        const time = `${hour > 12 ? hour - 12 : hour === 12 ? 12 : hour}:00 ${hour >= 12 ? 'PM' : 'AM'}`;
-        const event = dayEvents.find(e => parseInt(clock.timeOf(e.start)) === hour);
-
-        slots.push({ time, event, hour });
-      }
-
-      return slots;
+      return hourSlots(dayEvents, { firstHour: startHour, lastHour: endHour }, clock);
     })();
 
     return (
@@ -942,7 +919,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                 <DropZoneTimeSlot
                   key={slot.hour}
                   time={slot.time}
-                  event={slot.event}
+                  events={slot.events}
                   hour={slot.hour}
                   dayDate={day.date}
                   isLast={index === timeSlots.length - 1}
