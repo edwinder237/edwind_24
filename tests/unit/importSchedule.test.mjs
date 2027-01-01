@@ -16,10 +16,10 @@ const { createPlaces, readWorkingHours, requireWorkingHours, MOST_DAYS_AHEAD, MO
 
 const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
 const USUAL = { startOfDayTime: '09:00', endOfDayTime: '17:00', lunchTime: '12:00-13:00', workingDays: WEEK };
-const MONDAY = new Date('2027-01-04T00:00:00');
-const at = (day, time) => new Date(`2027-01-${String(day).padStart(2, '0')}T${time}:00`);
+const MONDAY = new Date('2027-01-04T00:00:00Z');
+const at = (day, time) => new Date(`2027-01-${String(day).padStart(2, '0')}T${time}:00Z`);
 const pad = (number) => String(number).padStart(2, '0');
-const show = ({ start, end }) => `${start.getDate()} ${pad(start.getHours())}:${pad(start.getMinutes())}-${pad(end.getHours())}:${pad(end.getMinutes())}`;
+const show = ({ start, end }) => `${start.getUTCDate()} ${pad(start.getUTCHours())}:${pad(start.getUTCMinutes())}-${pad(end.getUTCHours())}:${pad(end.getUTCMinutes())}`;
 function placesIn(settings, busy = []) {
   const places = createPlaces(readWorkingHours({ ...USUAL, ...settings }), MONDAY);
   busy.forEach(places.take);
@@ -134,8 +134,8 @@ test('the same places as when every quarter of an hour is tried, for a thousand 
     const isFree = (moment) => !busy.some(({ start, end }) => start <= moment && moment < end);
     const quarters = (day) => ['09', '10', '11', '13', '14', '15', '16'].flatMap((hour) => ['00', '15', '30', '45'].map((minute) => at(day, `${hour}:${minute}`)));
     const taken = [];
-    for (let day = from.getDate(); taken.length < minutes / 15; day += 1) {
-      if (!WEEK.includes(at(day, '00:00').toLocaleDateString('en', { weekday: 'long' }).toLowerCase())) continue;
+    for (let day = from.getUTCDate(); taken.length < minutes / 15; day += 1) {
+      if (!WEEK.includes(at(day, '00:00').toLocaleDateString('en', { weekday: 'long', timeZone: 'UTC' }).toLowerCase())) continue;
       const open = quarters(day).filter((moment) => moment >= from);
       const stretches = open.map((_, i) => open.slice(i, i + minutes / 15 - taken.length));
       taken.push(...(stretches.find((stretch) => stretch.every(isFree)) ?? []));
@@ -203,7 +203,7 @@ const times = [undefined, 'abc', '00:00', '05:00', '9:00', '12:30', '13:00', '17
 const lunches = [undefined, '', 'abc', '12:00-13:00', '12:00-12:00', '13:00-12:00', '00:00-23:59', '08:00-09:30', '12:00-17:00', '99:99-00:00'];
 const weeks = [undefined, [], ['someday'], ['sunday'], ['monday', 'tuesday', 'wednesday', 'thursday', 'friday']];
 const lengths = [undefined, null, NaN, 0, -60, 0.5, 1, 180, 240, 480, 100000, 2147483647, Infinity];
-const day = (n, hour) => new Date(2027, 0, n, hour);
+const day = (n, hour) => new Date(Date.UTC(2027, 0, n, hour));
 const agendas = [[], [{ start: day(4, 10), end: day(4, 11) }, { start: day(5, 17), end: day(5, 9) }, { start: day(6, 9), end: day(6, 9) }, { start: day(7, 0), end: new Date(NaN) }, { start: day(7, 0), end: new Date(8e15) }]];
 const problems = [];
 let asked = 0;
