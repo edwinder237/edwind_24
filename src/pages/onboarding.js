@@ -584,9 +584,11 @@ const OnboardingPage = () => {
                     </ListItemIcon>
                     <ListItemText
                       primary={feature.text}
-                      primaryTypographyProps={{
+                      slotProps={{
+                        primary: {
                         variant: 'body2',
                         color: feature.included ? 'text.primary' : 'text.disabled'
+                        }
                       }}
                     />
                   </ListItem>

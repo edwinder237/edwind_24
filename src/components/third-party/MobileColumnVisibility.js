@@ -191,10 +191,12 @@ const MobileColumnVisibility = ({ hiddenColumns = [], setHiddenColumns, allColum
               />
               <ListItemText
                 primary={columnName}
-                primaryTypographyProps={{
+                slotProps={{
+                  primary: {
                   variant: 'body2',
                   sx: {
                     color: isVisible ? 'text.primary' : 'text.secondary'
+                  }
                   }
                 }}
               />

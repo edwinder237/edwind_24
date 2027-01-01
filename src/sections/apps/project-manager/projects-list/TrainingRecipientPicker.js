@@ -192,14 +192,16 @@ export default function TrainingRecipientPicker({
           <ListItemText
             primary={option.name}
             secondary={option.description}
-            primaryTypographyProps={{
+              slotProps={{
+                primary: {
               variant: 'body1'
-            }}
-            secondaryTypographyProps={{
+                },
+
+                secondary: {
               variant: 'body2',
               noWrap: true
-            }}
-          />
+                }
+              }} />
         </ListItem>
       );
       }}

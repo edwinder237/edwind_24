@@ -355,7 +355,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.whyEdbahn" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { variant: 'h6', color: 'text.primary' }
+                        }}
                       />
                     </ListItemButton>
                     <ListItemButton
@@ -367,7 +369,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.features" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { variant: 'h6', color: 'text.primary' }
+                        }}
                       />
                     </ListItemButton>
                     <ListItemButton
@@ -379,7 +383,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.pricing" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { variant: 'h6', color: 'text.primary' }
+                        }}
                       />
                     </ListItemButton>
                     <ListItemButton
@@ -391,7 +397,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.contact" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { variant: 'h6', color: 'text.primary' }
+                        }}
                       />
                     </ListItemButton>
                     {isAuthenticated ? (
@@ -407,7 +415,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                         </ListItemIcon>
                         <ListItemText
                           primary={requiresCheckout ? 'Complete Setup' : 'Go to App'}
-                          primaryTypographyProps={{ variant: 'h6', color: requiresCheckout ? 'warning.main' : 'primary.main' }}
+                          slotProps={{
+                            primary: { variant: 'h6', color: requiresCheckout ? 'warning.main' : 'primary.main' }
+                          }}
                         />
                       </ListItemButton>
                     ) : (
@@ -432,7 +442,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                           </ListItemIcon>
                           <ListItemText
                             primary={<FormattedMessage id="landing.nav.login" />}
-                            primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                            slotProps={{
+                              primary: { variant: 'h6', color: 'text.primary' }
+                            }}
                           />
                         </ListItemButton>
                         <ListItemButton
@@ -447,7 +459,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                           </ListItemIcon>
                           <ListItemText
                             primary={<FormattedMessage id="landing.nav.getStarted" />}
-                            primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                            slotProps={{
+                              primary: { variant: 'h6', color: 'text.primary' }
+                            }}
                           />
                         </ListItemButton>
                       </>

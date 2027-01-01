@@ -182,9 +182,11 @@ const EnterprisePage = () => {
                     </ListItemIcon>
                     <ListItemText
                       primary={feature}
-                      primaryTypographyProps={{
+                      slotProps={{
+                        primary: {
                         variant: 'body1',
                         sx: { color: 'rgba(255,255,255,0.9)' }
+                        }
                       }}
                     />
                   </ListItem>

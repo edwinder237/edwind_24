@@ -98,11 +98,13 @@ const SettingsSidebar = ({ activeCategory, onCategoryChange }) => {
               <ListItemText
                 primary={category.label}
                 secondary={category.description}
-                primaryTypographyProps={{
+                slotProps={{
+                  primary: {
                   variant: 'body2',
                   fontWeight: activeCategory === category.id ? 600 : 400
-                }}
-                secondaryTypographyProps={{
+                  },
+
+                  secondary: {
                   variant: 'caption',
                   sx: { 
                     display: 'block',
@@ -111,8 +113,8 @@ const SettingsSidebar = ({ activeCategory, onCategoryChange }) => {
                     textOverflow: 'ellipsis',
                     maxWidth: 180
                   }
-                }}
-              />
+                  }
+                }} />
             </ListItemButton>
             {index < settingsCategories.length - 1 && index === 1 && (
               <Divider sx={{ my: 1 }} />

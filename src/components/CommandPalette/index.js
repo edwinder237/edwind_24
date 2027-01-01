@@ -231,16 +231,18 @@ export default function CommandPalette({ open, onClose }) {
                       ? item.email
                       : item.summary?.slice(0, 60) || item.description?.slice(0, 60)
                   }
-                  primaryTypographyProps={{
+                  slotProps={{
+                    primary: {
                     variant: 'body2',
                     fontWeight: 500,
                     noWrap: true
-                  }}
-                  secondaryTypographyProps={{
+                    },
+
+                    secondary: {
                     variant: 'caption',
                     noWrap: true
-                  }}
-                />
+                    }
+                  }} />
                 {item.projectStatus && (
                   <Chip
                     label={PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(item.projectStatus)).label}

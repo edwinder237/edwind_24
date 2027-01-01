@@ -91,9 +91,10 @@ const StatusItem = ({ label, value, status = 'normal', description }) => {
       <ListItemText
         primary={label}
         secondary={description}
-        primaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
-        secondaryTypographyProps={{ variant: 'caption' }}
-      />
+        slotProps={{
+          primary: { variant: 'body2', color: 'text.secondary' },
+          secondary: { variant: 'caption' }
+        }} />
       <Typography
         variant="body2"
         sx={{
@@ -116,9 +117,10 @@ const FeatureFlag = ({ label, description }) => {
       <ListItemText
         primary={label}
         secondary={description}
-        primaryTypographyProps={{ variant: 'body2' }}
-        secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
-      />
+        slotProps={{
+          primary: { variant: 'body2' },
+          secondary: { variant: 'caption', color: 'text.secondary' }
+        }} />
       <Typography variant="caption" color="text.secondary">
         Switch not available yet
       </Typography>
@@ -299,9 +301,10 @@ const InternalSystemSettingsPage = () => {
                   <ListItemText
                     primary="Clear All Caches"
                     secondary="Invalidate subscription and feature caches"
-                    primaryTypographyProps={{ variant: 'body2' }}
-                    secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
-                  />
+                    slotProps={{
+                      primary: { variant: 'body2' },
+                      secondary: { variant: 'caption', color: 'text.secondary' }
+                    }} />
                   <Button variant="outlined" size="small" color="warning" disabled>
                     Clear (Not available yet)
                   </Button>
@@ -311,9 +314,10 @@ const InternalSystemSettingsPage = () => {
                   <ListItemText
                     primary="Test Webhook"
                     secondary="Send a test Stripe webhook event"
-                    primaryTypographyProps={{ variant: 'body2' }}
-                    secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
-                  />
+                    slotProps={{
+                      primary: { variant: 'body2' },
+                      secondary: { variant: 'caption', color: 'text.secondary' }
+                    }} />
                   <Button variant="outlined" size="small" disabled>
                     Send (Not available yet)
                   </Button>

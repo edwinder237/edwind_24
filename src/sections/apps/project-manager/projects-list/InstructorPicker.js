@@ -260,9 +260,11 @@ export default function InstructorPicker({
                   </Typography>
                 }
                 secondary="Add new instructor"
-                secondaryTypographyProps={{
+                slotProps={{
+                  secondary: {
                   variant: 'caption',
                   color: 'text.secondary'
+                  }
                 }}
               />
             </ListItem>
@@ -274,9 +276,10 @@ export default function InstructorPicker({
             <ListItemText
               primary={`${option.firstName} ${option.lastName || ''}`.trim()}
               secondary={knownEmail(option.email) || 'No email'}
-              primaryTypographyProps={{ variant: 'body1' }}
-              secondaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
-            />
+              slotProps={{
+                primary: { variant: 'body1' },
+                secondary: { variant: 'body2', color: 'text.secondary' }
+              }} />
           </ListItem>
         );
       }}

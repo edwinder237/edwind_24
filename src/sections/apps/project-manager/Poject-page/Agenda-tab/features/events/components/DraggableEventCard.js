@@ -1495,9 +1495,11 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               secondary={event.event_attendees?.length > 0
                 ? `${event.event_attendees.length} participant(s)`
                 : 'No participants'}
-              secondaryTypographyProps={{
+                slotProps={{
+                  secondary: {
                 variant: 'caption',
                 sx: { fontSize: '0.7rem', opacity: 0.8 }
+                  }
               }}
             />
           </MenuItem>
@@ -1527,9 +1529,11 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                 }
                 return 'No instructor assigned';
               })()}
-              secondaryTypographyProps={{
+                slotProps={{
+                  secondary: {
                 variant: 'caption',
                 sx: { fontSize: '0.7rem', opacity: 0.8 }
+                  }
               }}
             />
           </MenuItem>
@@ -1542,9 +1546,11 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               secondary={event.event_attendees?.length > 0
                 ? `${event.event_attendees.length} participant(s)`
                 : 'No participants'}
-              secondaryTypographyProps={{
+                slotProps={{
+                  secondary: {
                 variant: 'caption',
                 sx: { fontSize: '0.7rem', opacity: 0.8 }
+                  }
               }}
             />
           </MenuItem>

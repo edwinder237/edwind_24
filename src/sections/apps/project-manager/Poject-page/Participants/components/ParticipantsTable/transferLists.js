@@ -198,9 +198,10 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
                           ? `${item.description} • Already enrolled`
                           : item.description
                       }
-                      primaryTypographyProps={{ fontSize: '0.875rem' }}
-                      secondaryTypographyProps={{ fontSize: '0.75rem' }}
-                    />
+                      slotProps={{
+                        primary: { fontSize: '0.875rem' },
+                        secondary: { fontSize: '0.75rem' }
+                      }} />
                   </ListItemButton>
                 </ListItem>
               );
