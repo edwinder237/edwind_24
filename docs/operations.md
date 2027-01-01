@@ -67,34 +67,39 @@ Who does it: ops by API when the main session asks, or the owner on the host's w
 
 ## Changing the production schema
 
-### Where things stand (checked by ops on 2026-12-29, Refs #13)
+The owner chose this method on 2027-01-01 (M0.4, M8.2; Refs #13). Schema changes go out with a release, applied by the host's own build just before the new version goes live.
 
-- **Production's structure matches `prisma/schema.prisma` exactly.** Checked on a throwaway copy of production, comparing structure only, with no data read.
-- **The migrations folder does not match.** It doesn't replay on an empty database: the index migration needs a column that a migration sorting after it adds. And production has three tables, a column and about 18 indexes that no migration creates. Production was changed outside the migrations. M8.2 fixes that with a new baseline.
-- **Production's migration history couldn't be read.** Cloud sessions can't connect to the database directly; they reach it only through the provider's API, which gives structure but not rows. Until M8.2, nobody knows which migrations production thinks it has.
-- **So, until M8.2:** never run `prisma migrate deploy`, `prisma migrate dev` or `prisma db push` against production. Don't add folders to `prisma/migrations` either. Use the steps below.
+### The pieces
 
-### The steps, for additive changes only
+- **The baseline.** `prisma/migrations/20261231000000_baseline` is made from `prisma/schema.prisma`, replays on an empty database and matches production's structure exactly (checked on a throwaway copy, structure only, 2027-01-01). It replaces the three older migration folders **in the repository only**: nothing in the database was deleted or changed. Their SQL stays readable in git: `git show 18cc2cd:prisma/migrations/0_baseline/migration.sql`, and `313e24a` for `20260411144026_add_performance_indexes` and `manual_add_soft_delete_fields`.
+- **The build.** `vercel.json` sets `"buildCommand": "bash scripts/vercel-build.sh"`, which overrides the dashboard's Build Command. Without `DIRECT_URL`, or outside production, it prints `[migrate] skipped` and runs `pnpm build` as before.
+  - With `DIRECT_URL` (the database's direct, unpooled address; production only; Sensitive; the owner sets it) it first prints counts: the history, pending migrations, tables and row estimates from the statistics. It reads no table's rows. The log shows only its own `[migrate]` lines, Prisma's P-codes and the names of folders that exist in `prisma/migrations`, never Prisma's output, which can name the database's host, port, database or role, or quote a value from a table. With no history table it creates none: it skips and asks.
+  - Then it applies this release's migrations and prints the counts again, plus whether the structure matches the schema file.
+- **The first release with `DIRECT_URL`** records the baseline in the history: ONE row in `_prisma_migrations`, written only after a structure check shows 0 differences and no history entry is unfinished. Otherwise it writes nothing, says why, and the release still goes out. A release that carries other migrations before the baseline is recorded stops instead: the baseline goes out alone first.
+- **The pull-request check** replays every migration on an empty PostgreSQL and fails if the result differs from the schema file (`scripts/check-migrations.sh replay`). It also fails a migration that does more than add, unless the file says who allowed it (`scripts/check-migrations-additive.mjs`).
 
-Additive means new tables, new columns that are optional or have a default, and new indexes. Anything that renames, drops or rewrites goes to the owner first.
+### Rules for a migration
 
-1. **eng writes the change.** Edit `prisma/schema.prisma`, then make its SQL from the old and new schema files. This needs no database:
-   `npx prisma migrate diff --from-schema-datamodel <old schema file> --to-schema-datamodel prisma/schema.prisma --script`
-   The SQL goes in the pull request for review. The code that uses the change waits for step 6.
-2. **ops makes a restore point.** A branch of production, made by the provider's API, named `restore-before-<change>-<yyyymmdd>`.
-3. **ops tries it on a copy.** Make a branch of production named `ops-<change>-throwaway-copy-<yyyymmdd>`, and fetch its structure through the API (structure only, no data). Load that into a local Postgres, apply the SQL, and check that `prisma migrate diff` against the new schema file shows 0 differences. Then delete the copy.
-4. **The SQL is applied to production.** Who does it and how is not decided yet; the owner chooses. Until then nothing changes the production schema.
-5. **ops checks production.** Make a fresh copy, fetch its structure, check 0 differences against the new schema file, then delete the copy.
-6. **The code that uses the change merges.** Structure first, code second, so the code running at every moment can read the database.
-7. **Undo, if needed.** An added item can be dropped with one statement. If data was harmed, restoring from the restore point overwrites production, so it goes to the owner.
-8. **Clean up.** ops deletes the restore point after 7 days. The plan allows 10 branches.
+- **Only add:** new tables, new columns that may be empty or have a default that is one plain value (not a function, an expression or a SERIAL), new indexes. The live version keeps running while the migration applies. Anything else needs `-- not-additive: allowed by <who> for <its folder name>, <why>` in the file, agreed first. The line counts only for the migration it names, so a copied file doesn't carry the permission.
+- **Start with `SET lock_timeout = '5s';`** when it changes an existing table. A busy table otherwise makes the change wait, and users' queries queue behind it. With the limit, the change gives up, the build stops and nothing changes.
+- **An index on an existing, busy table:** `CREATE INDEX CONCURRENTLY`, alone in its own migration file. Prisma cannot run it next to anything else.
+- **Keep migrations small.** If the host stops a build at its time limit, the database can still finish the statement on its own, while the history records it as unfinished.
+- **Never edit an applied migration.** Undo with a new migration in a later release.
 
-Tried once on 2026-12-29: a sample optional column, applied to a copy of production's structure and checked (0 differences), then undone (0 differences). Production was not touched.
+### When a build stops
+
+The current version stays live. The build log says why.
+
+- **"an earlier one is recorded as unfinished":** look at the structure first. If the change is in the database, run `prisma migrate resolve --applied <name>`; if not, `prisma migrate resolve --rolled-back <name>`. Both change the history row, so they go to the owner first through the main session. Then release again.
+- **"another build is migrating":** it waits and tries again, three times.
+
+### Before a release with migrations
+
+ops makes a restore point: a branch of production with no compute, named `restore-before-release-<yyyymmdd>`. It's free on this plan and uses 1 of the 10 branch slots; ops deletes it after 7 days. Restoring from it overwrites production, so that is the owner's decision.
 
 ## Checks
 
-- **Before code goes in:** none run on their own. No tests exist. `scripts/lint-api-routes.sh` exists and passes, with warnings.
-- **By hand, until M0:** `pnpm install --frozen-lockfile`, `npm run build`, `bash scripts/lint-api-routes.sh`.
+- **Before code goes in:** the pull-request check `pr-check` (`.github/workflows/pr-check.yml`): frozen install, full build, API route lint, unit tests, then the two migration checks (replay on an empty database, only add). It uses no secrets.
 - **By hand, for a change to the look or to a design package:** a picture of every key screen, before and after, in light and dark mode, wide and on a phone, then a list of what changed. It uses made-up data and a made-up person, on this machine only: it refuses a database elsewhere. It needs a local PostgreSQL server and Playwright, which cloud sessions have. It is not part of `pr-check`.
 
   ```bash
