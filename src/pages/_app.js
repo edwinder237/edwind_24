@@ -21,6 +21,7 @@ import Locales from 'components/Locales';
 import ScrollTop from 'components/ScrollTop';
 import RTLLayout from 'components/RTLLayout';
 import Snackbar from 'components/@extended/Snackbar';
+import SignInTime from 'components/SignInTime';
 import CookieConsent from 'components/CookieConsent';
 import { ConfigProvider } from 'contexts/ConfigContext';
 import { ResourceLimitProvider } from 'contexts/ResourceLimitContext';
@@ -44,6 +45,7 @@ export default function App({ Component, pageProps }) {
                   <CookieConsent>
                     <ResourceLimitProvider>
                       <Snackbar />
+                      <SignInTime />
                       {getLayout(<Component {...pageProps} />)}
                     </ResourceLimitProvider>
                   </CookieConsent>

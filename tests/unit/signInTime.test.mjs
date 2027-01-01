@@ -1,0 +1,259 @@
+// Run with: node --test tests/unit/signInTime.test.mjs
+// The page's clock for the end of a sign-in (utils/signInTime.js). Time, the server and the tabs are made up.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const { createSignInTime, ASKED_AGAIN, ENDS_KEY, WARNED } = await import('../../src/utils/signInTime.js');
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const SAM = { id: 'sam', organizationId: 'one', sub_organizationId: 1 };
+const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+
+/** The server as the page sees it: `endsAt` by the real clock, and who is signed in */
+let server;
+let asked;
+let storage;
+let tabs;
+test.beforeEach((t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e12 });
+  server = { status: null, unused: 30 * MINUTE, usedAt: Date.now(), longestAt: Infinity, person: SAM };
+  [asked, storage, tabs] = [[], {}, []];
+});
+test.afterEach(() => { delete globalThis.window; });
+
+const answer = (status, body) => ({ status, ok: status < 300, json: async () => body });
+const ask = async (url, { method = 'GET' } = {}) => {
+  asked.push(`${method} ${url}`);
+  if (server.status === 'none') throw new Error('no network');
+  if (server.status || server.busy === url) return answer(server.status ?? 503, { error: 'x' });
+  const endsAt = () => Math.min(server.usedAt + server.unused, server.longestAt);
+  if (!server.person || Date.now() >= endsAt()) { server.person = null; return answer(401, { error: 'x' }); }
+  if (url === '/api/user') return answer(200, server.person);
+  if (method === 'POST') server.usedAt = Date.now();
+  return answer(200, { endsIn: Math.ceil((endsAt() - Date.now()) / 1000), isLongest: endsAt() === server.longestAt });
+};
+
+/** A tab of one browser. What one writes into the storage, the others hear */
+function tab(person = SAM) {
+  const one = { heard: {}, loads: 0, isVisible: true };
+  const on = (name, listener) => { (one.heard[name] ??= []).push(listener); };
+  const window = {
+    addEventListener: on,
+    document: { addEventListener: on, get visibilityState() { return one.isVisible ? 'visible' : 'hidden'; } },
+    localStorage: { setItem: (key, value) => { storage[key] = value; for (const other of tabs) if (other !== one) other.fire('storage', { key, newValue: value }); } }
+  };
+  const inside = (work) => (...args) => { const before = globalThis.window; globalThis.window = window; try { return work(...args); } finally { globalThis.window = before; } };
+  one.fire = inside((name, event = {}) => { for (const listener of one.heard[name] ?? []) listener(event); });
+  one.time = createSignInTime({ isShown: (now) => (now.dbUnavailable ? null : now.id === person.id && now.organizationId === person.organizationId), ask, loadAgain: () => { one.loads += 1; } });
+  inside(one.time.listen)();
+  globalThis.window = window; // the last one is where this test looks
+  tabs.push(one);
+  one.time.start();
+  one.phase = () => one.time.now().phase;
+  return one;
+}
+/** Time goes by, second by second, as for a computer that is awake */
+const pass = async (t, ms) => { for (let gone = 0; gone < ms; gone += SECOND) { t.mock.timers.tick(SECOND); await settle(); } };
+/** The lid was closed: no timer ran, and then all that are due come at once */
+const sleep = async (t, ms) => { t.mock.timers.setTime(Date.now() + ms); t.mock.timers.tick(1); await settle(); };
+
+test('it warns two minutes before the end, and then the server says that it is over', async (t) => {
+  const { phase } = tab();
+  await settle();
+  assert.equal(phase(), 'on');
+  await pass(t, 30 * MINUTE - WARNED - SECOND);
+  assert.equal(phase(), 'on');
+  await pass(t, SECOND);
+  assert.equal(phase(), 'warning');
+  assert.deepEqual(asked, ['GET /api/auth/in-use'], 'nothing was asked in between');
+  await pass(t, WARNED);
+  assert.equal(phase(), 'over');
+});
+
+test('"Stay signed in" goes on for the whole time again, in every tab', async (t) => {
+  const [first, second] = [tab(), tab()];
+  await settle();
+  await pass(t, 29 * MINUTE);
+  assert.deepEqual([first.phase(), second.phase()], ['warning', 'warning']);
+  await second.time.use();
+  await settle();
+  assert.deepEqual([first.phase(), second.phase()], ['on', 'on']);
+  await pass(t, 27 * MINUTE);
+  assert.deepEqual([first.phase(), second.phase()], ['on', 'on']);
+  await pass(t, 2 * MINUTE);
+  assert.deepEqual([first.phase(), second.phase()], ['warning', 'warning']);
+});
+
+test('the longest time can\'t be made longer, and the page says so', async (t) => {
+  server.longestAt = Date.now() + 20 * MINUTE;
+  const { time, phase } = tab();
+  await settle();
+  assert.equal(time.now().isLongest, true);
+  await pass(t, 19 * MINUTE);
+  await time.use();
+  assert.deepEqual([phase(), time.now().isLongest], ['warning', true]);
+  await pass(t, MINUTE);
+  assert.equal(phase(), 'over');
+});
+
+test('after a night with the lid closed the server is asked first', async (t) => {
+  const { phase, time } = tab();
+  await settle();
+  const seen = [];
+  time.subscribe(() => seen.push(phase()));
+  await sleep(t, 9 * 60 * MINUTE);
+  assert.equal(phase(), 'over');
+  assert.deepEqual([...new Set(seen)], ['asking', 'over'], 'no warning for a time that is long gone');
+  assert.equal(asked.at(-1), 'GET /api/auth/in-use');
+});
+
+test('somebody else on the same account may have used it meanwhile: then it goes on', async (t) => {
+  const { phase } = tab();
+  await settle();
+  server.usedAt = Date.now() + 40 * MINUTE;
+  await sleep(t, 45 * MINUTE);
+  assert.equal(phase(), 'on');
+});
+
+test('a busy server, or none, is never "over": it is asked again until it says', async (t) => {
+  for (const status of [503, 500, 429, 'none']) {
+    tabs = [];
+    Object.assign(server, { status: null, usedAt: Date.now(), person: SAM });
+    const { phase, time, loads } = tab();
+    await settle();
+    server.status = status;
+    await sleep(t, 31 * MINUTE);
+    assert.equal(phase(), 'unreachable', String(status));
+    assert.equal(time.isHeld(), true);
+    await pass(t, 5 * ASKED_AGAIN);
+    assert.equal(phase(), 'unreachable');
+    server.status = null;
+    await pass(t, ASKED_AGAIN);
+    assert.equal(phase(), 'over', `${status}: then it says so`);
+    assert.equal(loads, 0);
+    time.stop();
+  }
+});
+
+test('in the warning a busy server doesn\'t end it either, and "Stay signed in" says that it failed', async (t) => {
+  const { phase, time } = tab();
+  await settle();
+  await pass(t, 29 * MINUTE);
+  server.status = 503;
+  await assert.rejects(time.use());
+  assert.equal(phase(), 'warning');
+  server.status = null;
+  await time.use();
+  assert.equal(phase(), 'on');
+});
+
+test('signed in again in another window: the page goes on, for the same person in the same place only', async (t) => {
+  const others = { 'the same': [SAM, 'on', 0], 'another person': [{ ...SAM, id: 'eve' }, 'over', 1], 'another organization': [{ ...SAM, organizationId: 'two' }, 'over', 1], 'only half an answer': [{ ...SAM, dbUnavailable: true }, 'over', 0] };
+  for (const [name, [person, phase, loads]] of Object.entries(others)) {
+    for (const way of ['storage', 'focus', 'visibilitychange']) {
+      tabs = [];
+      Object.assign(server, { usedAt: Date.now(), person: SAM });
+      const one = tab();
+      await settle();
+      await sleep(t, 31 * MINUTE);
+      assert.equal(one.phase(), 'over');
+      one.fire('focus');
+      await settle();
+      assert.deepEqual([one.phase(), one.loads], ['over', 0], 'not signed in yet');
+      Object.assign(server, { usedAt: Date.now(), person });
+      one.fire(way, { key: ENDS_KEY, newValue: JSON.stringify({ endsAt: Date.now() + 30 * MINUTE, isLongest: false }) });
+      await settle();
+      assert.deepEqual([one.phase(), one.loads], [phase, loads], `${name}, by ${way}`);
+      one.time.stop();
+    }
+  }
+});
+
+test('a sign-in that ended earlier than it was said is found at the next use, and covered', async () => {
+  const { time, phase } = tab();
+  await settle();
+  server.person = null;
+  await assert.rejects(time.use());
+  assert.deepEqual([phase(), time.isHeld()], ['over', true]);
+});
+
+test('somebody who was switched off gets what they get everywhere: the page loads again', async (t) => {
+  const one = tab();
+  await settle();
+  server.status = 403;
+  await sleep(t, 31 * MINUTE);
+  assert.equal(one.loads, 1);
+});
+
+test('the page is held only once the time is over', async (t) => {
+  const { time } = tab();
+  await settle();
+  assert.equal(time.isHeld(), false);
+  await pass(t, 29 * MINUTE);
+  assert.equal(time.isHeld(), false, 'in the warning a sign-out elsewhere still loads the page again');
+  time.stop();
+  assert.equal(time.isHeld(), false);
+});
+
+test('without a storage, and with a first answer that failed, it still works', async (t) => {
+  server.status = 'none';
+  const one = tab();
+  window.localStorage.setItem = () => { throw new Error('refused'); };
+  await settle();
+  assert.equal(one.phase(), 'on');
+  server.status = null;
+  await one.time.use();
+  await pass(t, 28 * MINUTE);
+  assert.equal(one.phase(), 'warning');
+});
+
+test('back, but the server is busy just then: asked again, and the page goes on by itself', async (t) => {
+  for (const busy of ['/api/user', '/api/auth/in-use']) {
+    tabs = [];
+    Object.assign(server, { status: null, usedAt: Date.now(), person: SAM });
+    const one = tab();
+    await settle();
+    await sleep(t, 31 * MINUTE);
+    Object.assign(server, { usedAt: Date.now(), person: SAM, busy });
+    one.fire('focus');
+    await settle();
+    assert.equal(one.phase(), 'over', busy);
+    server.busy = null;
+    await pass(t, ASKED_AGAIN);
+    assert.deepEqual([one.phase(), one.loads], ['on', 0], busy);
+    one.time.stop();
+  }
+});
+
+test('switched off while the page waited: it loads again instead of asking for ever', async (t) => {
+  const one = tab();
+  await settle();
+  await sleep(t, 31 * MINUTE);
+  server.status = 403;
+  one.fire('focus');
+  await settle();
+  assert.equal(one.loads, 1);
+});
+
+test('with nobody shown it tells the other tabs, and shows nothing itself', async (t) => {
+  const [waiting, window2] = [tab(), tab()];
+  window2.time.stop();
+  await settle();
+  await sleep(t, 31 * MINUTE);
+  Object.assign(server, { usedAt: Date.now(), person: SAM });
+  await window2.time.refresh();
+  await settle();
+  assert.deepEqual([waiting.phase(), window2.phase()], ['on', 'none']);
+});
+
+test('an answer that comes after the sign-out covers nothing', async (t) => {
+  const one = tab();
+  await settle();
+  server.person = null;
+  t.mock.timers.setTime(Date.now() + 31 * MINUTE);
+  t.mock.timers.tick(1);
+  one.time.stop();
+  await settle();
+  assert.equal(one.phase(), 'none');
+});

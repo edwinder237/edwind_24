@@ -11,6 +11,7 @@ import useUser from 'hooks/useUser';
 import MainCard from 'components/MainCard';
 import OrganizationProfile from 'sections/apps/organization/OrganizationProfile';
 import OrganizationFormTab from 'sections/apps/organization/OrganizationFormTab';
+import SignInTimesCard from 'sections/apps/organization/SignInTimesCard';
 import SubOrganizationsCard from 'sections/apps/organization/SubOrganizationsCard';
 import SubscriptionCard from 'sections/apps/organization/SubscriptionCard';
 import UsageLimitsCard from 'sections/apps/organization/UsageLimitsCard';
@@ -186,7 +187,10 @@ const OrganizationSettings = () => {
 
           {/* General Tab */}
           <TabPanel value={activeTab} index={0}>
-            <OrganizationFormTab inputRef={inputRef} />
+            <Stack spacing={3}>
+              <OrganizationFormTab inputRef={inputRef} />
+              <SignInTimesCard />
+            </Stack>
           </TabPanel>
 
           {/* Sub-Organizations Tab */}

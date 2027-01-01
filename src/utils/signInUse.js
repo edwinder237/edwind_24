@@ -1,6 +1,5 @@
 // Tells the server that somebody is using the app: they click, type, scroll or move the mouse. Without that, a sign-in
 // ends after a while (lib/auth/signIns.js has the rules). What a page asks by itself says nothing about anybody being there.
-import axios from './axios';
 
 const SIGNS_OF_USE = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];
 /** Told at most this often, and after no answer again after a moment, in milliseconds */
@@ -8,15 +7,15 @@ export const TOLD = { every: 2 * 60 * 1000, againAfter: 10 * 1000 };
 
 /**
  * @param {Object} options
- * @param {() => boolean} options.isSignedIn - Whether this tab shows somebody
- * @param {() => Promise} [options.tell]
+ * @param {() => boolean} options.isCounted - Whether use counts now: somebody is signed in, and no window about it is open
+ * @param {() => Promise} options.tell
  * @returns {() => void} Stops it
  */
-export function noteUse({ isSignedIn, tell = () => axios.post('/api/auth/in-use') }) {
+export function noteUse({ isCounted, tell }) {
   let next = 0;
   const onUse = ({ isTrusted }) => {
     const now = Date.now();
-    if (!isTrusted || now < next || !isSignedIn()) return;
+    if (!isTrusted || now < next || !isCounted()) return;
     next = now + TOLD.every;
     tell().catch(() => {
       next = now + TOLD.againAfter;

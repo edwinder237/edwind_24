@@ -24,9 +24,11 @@ export const STATE_MAX_AGE_SECONDS = 10 * 60;
 
 const BASE_COOKIE_NAME = 'edbahn_signin_state';
 const RETRY_MARKER = '.r';
+// Signing in again beside a page that is still open (pages/auth/again.js)
+const AGAIN_MARKER = '.a';
 
-// 32 random bytes as base64url, optionally followed by the second-attempt marker.
-const STATE_PATTERN = /^[A-Za-z0-9_-]{43}(\.r)?$/;
+// 32 random bytes as base64url, optionally followed by one of the markers.
+const STATE_PATTERN = /^[A-Za-z0-9_-]{43}(\.[ra])?$/;
 
 /**
  * Name of the state cookie. In production it carries the `__Host-` prefix, which
@@ -46,10 +48,14 @@ export function stateCookieName(env = process.env) {
  * @param {boolean} [options.retry] - True for the one extra attempt started after a return that did not match
  * @returns {string}
  */
-export function createSignInState({ retry = false } = {}) {
+export function createSignInState({ retry = false, again = false } = {}) {
   const value = crypto.randomBytes(32).toString('base64url');
-  return retry ? `${value}${RETRY_MARKER}` : value;
+  if (retry) return `${value}${RETRY_MARKER}`;
+  return again ? `${value}${AGAIN_MARKER}` : value;
 }
+
+/** Whether a state was made for signing in again beside an open page */
+export const isSignInAgain = (state) => isSignInState(state) && state.endsWith(AGAIN_MARKER);
 
 /**
  * @param {unknown} value

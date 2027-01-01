@@ -46,15 +46,32 @@ export const timesOf = (organizations) => (organizations.some(({ info }) => info
  * @param {Object} session - `req.auth`: verified, so it was issued here
  * @param {{info: Object|null}} person - Their record as it is now
  * @param {Array<{info: Object|null}>} [organizations] - Those that they belong to. Without them the normal times count
- * @returns {'signedOut'|'time'|null}
+ * @returns {'signedOut'|'time'|null} The times that count are then in the session, as `times`
  */
 export function whyEnded(session, person, organizations = []) {
   if ((session.mark ?? null) !== markOf(person)) return 'signedOut';
-  const { unused, whole } = timesOf(organizations);
+  const times = timesOf(organizations);
+  session.times = times;
+  const { unused, whole } = times;
   const now = Date.now() / 1000;
   const isUnused = session.lastUsedAt !== null && now - session.lastUsedAt >= unused;
   return isUnused || now - session.issuedAt >= whole ? 'time' : null;
 }
+
+/**
+ * How long a sign-in goes on if nobody uses the app, for the page that warns before its end.
+ * @param {Object} session - `req.auth`, after the check: that puts the `times` in it
+ * @returns {{endsIn: number, isLongest: boolean}} In seconds. isLongest: use doesn't make it longer
+ */
+export function timeLeft({ issuedAt, lastUsedAt, times }) {
+  const unusedAt = lastUsedAt === null ? Infinity : lastUsedAt + times.unused;
+  const wholeAt = issuedAt + times.whole;
+  return { endsIn: Math.max(0, Math.ceil(Math.min(unusedAt, wholeAt) - Date.now() / 1000)), isLongest: wholeAt <= unusedAt };
+}
+
+/** What an organization can choose, and what it has */
+export const SIGN_IN_TIMES = Object.keys(TIMES);
+export const choiceOf = ({ info }) => SIGN_IN_TIMES.find((name) => TIMES[name] === timesOf([{ info }]));
 
 /**
  * Ends every sign-in of a person, at the sign-in service and here. The service comes first: a session that is left

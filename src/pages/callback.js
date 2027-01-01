@@ -7,7 +7,7 @@ import { buildAndCacheClaims } from '../lib/auth/claimsManager';
 import { encrypt } from '../lib/crypto/index.js';
 import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
 import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
-import { checkSignInReturn, describeSignInReturn, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
+import { checkSignInReturn, describeSignInReturn, isSignInAgain, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { markAtSignIn } from '../lib/auth/signIns.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
 import { isNewcomer } from '../lib/onboarding/newcomers.js';
@@ -17,6 +17,7 @@ import { clearBeforeLinking, needsCode } from '../lib/signup/provenAddress.js';
 import { createUserAtSignIn, invitationService, LIMITS, reasonOf } from '../lib/users/newUsers.js';
 import { acceptInvitations, isInvited, isLinked, isShutOut, noteJustAccepted, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
 import { logFailure } from '../lib/errors/errorLog.js';
+import { getCurrentOrganization } from '../lib/session/organizationSession.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -133,6 +134,8 @@ export async function getServerSideProps(context) {
         },
       };
     }
+
+    const isAgain = isSignInAgain(context.query.state);
 
     // Exchange the code for a session
     const workosInstance = getWorkOS();
@@ -276,7 +279,9 @@ export async function getServerSideProps(context) {
     let orgCookie = null;
 
     try {
-      const { organization: selectedOrg, isOut } = await organizationAtSignIn(prisma, user.id, memberships ?? [], workosOrgId);
+      // Beside an open page: on in the organization that it shows
+      const stayIn = isAgain ? await getCurrentOrganization(context.req) : null;
+      const { organization: selectedOrg, isOut } = await organizationAtSignIn(prisma, user.id, memberships ?? [], workosOrgId, stayIn);
       if (isOut && !await isNewcomer(prisma, user.id)) return refuseInactive(context.res);
 
       // Create the cookie if we found an organization
@@ -320,7 +325,7 @@ export async function getServerSideProps(context) {
 
 
     // Redirect based on onboarding status
-    const redirectDestination = needsOnboarding ? '/onboarding' : '/projects';
+    const redirectDestination = needsOnboarding ? '/onboarding' : (isAgain ? '/auth/again?done=1' : '/projects');
 
     return {
       redirect: {

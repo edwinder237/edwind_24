@@ -152,9 +152,10 @@ export async function isExpected(db, workos, user) {
  * @param {string} accountId
  * @param {Array} memberships - As the sign-in service lists them. Empty when it didn't answer: then our records decide
  * @param {string} [pickedId] - The organization's id at the sign-in service
+ * @param {string|null} [stayInId] - The id of one to stay in, before all others. It counts only if it is one of theirs
  * @returns {Promise<{organization: Object|null, isOut: boolean}>} `isOut`: they belong, or belonged, somewhere, and can work nowhere
  */
-export async function organizationAtSignIn(db, accountId, memberships, pickedId) {
+export async function organizationAtSignIn(db, accountId, memberships, pickedId, stayInId = null) {
   const listed = memberships.filter(({ status }) => status !== 'pending'); // one that isn't accepted yet is none
   const record = await db.user.findUnique({
     where: { workos_user_id: accountId },
@@ -172,7 +173,7 @@ export async function organizationAtSignIn(db, accountId, memberships, pickedId)
   const [picked, ...others] = ids.map((id) => found.find((one) => one.workos_org_id === id));
   const known = [picked, record?.sub_organization?.organization, ...others, ...recorded.map((one) => one.organization)].filter(Boolean);
   const isAdmin = isPlatformAdmin(accountId);
-  const organization = known.find((one) => !hasEnded(one) && (!isOff(one) || (isAdmin && !one.deletedAt))) ?? null;
+  const organization = [...known.filter(({ id }) => id === stayInId), ...known].find((one) => !hasEnded(one) && (!isOff(one) || (isAdmin && !one.deletedAt))) ?? null;
   return { organization, isOut: known.length > 0 && !organization && !isAdmin };
 }
 

@@ -9,7 +9,7 @@ const { noteUse, TOLD } = await import('../../src/utils/signInUse.js');
 
 let told;
 let answer;
-let isSignedIn;
+let isCounted;
 let stop;
 const act = (name, isTrusted = true) => window.dispatchEvent(new Event(name), isTrusted);
 test.beforeEach((t) => {
@@ -20,8 +20,8 @@ test.beforeEach((t) => {
     removeEventListener: (name, listener) => { if (listeners[name] === listener) delete listeners[name]; },
     dispatchEvent: ({ type }, isTrusted) => listeners[type]?.({ isTrusted })
   };
-  [told, answer, isSignedIn] = [0, async () => {}, true];
-  stop = noteUse({ isSignedIn: () => isSignedIn, tell: () => { told += 1; return answer(); } });
+  [told, answer, isCounted] = [0, async () => {}, true];
+  stop = noteUse({ isCounted: () => isCounted, tell: () => { told += 1; return answer(); } });
 });
 test.afterEach(() => { delete globalThis.window; });
 const pass = (t, ms) => t.mock.timers.setTime(Date.now() + ms);
@@ -40,14 +40,14 @@ test('every way to use a page is told, at most every two minutes', (t) => {
   }
 });
 
-test('nothing is told when nobody does anything, when a script does it, or when nobody is signed in', (t) => {
+test('nothing is told when nobody does anything, when a script does it, or while it does not count', (t) => {
   pass(t, 10 * TOLD.every);
   act('scroll');
   act('keydown', false);
-  isSignedIn = false;
+  isCounted = false;
   act('keydown');
   assert.equal(told, 0);
-  isSignedIn = true;
+  isCounted = true;
   act('keydown');
   assert.equal(told, 1, 'at once');
   stop();

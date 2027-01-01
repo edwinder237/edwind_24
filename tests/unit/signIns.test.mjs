@@ -67,10 +67,11 @@ const { createSessionToken, verifySessionToken } = await import('../../src/lib/a
 const { attachVerifiedIdentity, buildSessionCookie, SESSION_COOKIE_NAME, USE_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
 const { endAllSignIns, markOf, TIMES, timesOf, whyEnded } = await import('../../src/lib/auth/signIns.js');
-const { encrypt } = await import('../../src/lib/crypto/index.js');
+const { decrypt, encrypt } = await import('../../src/lib/crypto/index.js');
 const { invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
 const { publicUserInfo } = await import('../../src/lib/onboarding/onboardingClaim.js');
 const { getServerSideProps } = await import('../../src/pages/callback.js');
+const { default: signInTimes } = await import('../../src/pages/api/organization/sign-in-times.js');
 const { default: inUse } = await import('../../src/pages/api/auth/in-use.js');
 const { default: logout } = await import('../../src/pages/api/auth/logout.js');
 const { default: ownRoute } = await import('../../src/pages/api/auth/sign-out-everywhere.js');
@@ -212,10 +213,11 @@ test('nor for somebody who is off here, whose account goes on elsewhere', async 
 });
 
 /** Sam comes back from the sign-in service */
-async function signIn() {
-  const state = createSignInState();
+async function signIn({ again = false, selected, goesTo } = {}) {
+  const state = createSignInState({ again });
   let cookies = [];
-  await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
+  const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}${selected ? `; edwind_current_org=${encodeURIComponent(encrypt({ organizationId: selected }))}` : ''}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
+  if (goesTo) return [redirect.destination, decrypt(decodeURIComponent(cookies.find((one) => one.startsWith('edwind_current_org=')).split(/[=;]/)[1])).organizationId];
   return cookies.find((cookie) => new RegExp(`^${SESSION_COOKIE_NAME}=[^;]`).test(cookie))?.split(';')[0];
 }
 
@@ -549,6 +551,48 @@ test('every place that changes a person is known, and none brings back a mark th
   assert.deepEqual(found.sort(), Object.keys(WRITERS).sort(), 'a new one that writes the info has to hold the person first (signIns.js), and then goes on this list');
 });
 
+test('the page hears how long the sign-in goes on, and asking is no use', async (t) => {
+  const { pass, ask } = browser(t, 'sam');
+  const left = async (method) => (await ask(inUse, { method })).body;
+  pass(HOUR);
+  assert.deepEqual(await left('GET'), { endsIn: 7 * 3600, isLongest: false });
+  assert.deepEqual(await left('GET'), { endsIn: 7 * 3600, isLongest: false });
+  assert.deepEqual(await left('POST'), { endsIn: 8 * 3600, isLongest: false });
+  strict(HERE);
+  assert.deepEqual(await left('GET'), { endsIn: 30 * 60, isLongest: false }, 'the strict times count at once');
+  for (let minutes = 0; minutes < 640; minutes += 20) { pass(20 * MINUTE); await left('POST'); }
+  assert.deepEqual(await left('POST'), { endsIn: 20 * 60, isLongest: true }, 'the longest time comes first');
+});
+
+test('an admin chooses the times for their organization; nobody else does, and the rest of its info stays', async () => {
+  const here = store.tables.organizations.find(({ id }) => id === HERE);
+  const there = structuredClone(store.tables.organizations.find(({ id }) => id === THERE));
+  here.info = { address: 'kept' };
+  const choose = async (choice, by = 'ada') => call(signInTimes, device(by), { method: 'POST', body: { choice, organizationId: THERE } });
+  assert.equal((await call(signInTimes, device('ada'))).body.choice, 'normal');
+  assert.deepEqual([(await choose('strict')).status, here.info], [200, { address: 'kept', signInTimes: 'strict' }]);
+  const { body } = await call(signInTimes, device('ada'));
+  assert.deepEqual([body.choice, body.choices], ['strict', TIMES]);
+  for (const bad of ['Strict', '', null, undefined, 5, ['strict'], 'toString']) assert.equal((await choose(bad)).status, 400, String(bad));
+  assert.deepEqual([(await choose('normal', 'sam')).status, (await call(signInTimes, device('sam'))).status], [403, 403]);
+  assert.equal(here.info.signInTimes, 'strict');
+  assert.deepEqual(store.tables.organizations.find(({ id }) => id === THERE), there, 'the other organization, also when it is named');
+  assert.equal((await choose('normal')).status, 200);
+  assert.deepEqual(here.info, { address: 'kept', signInTimes: 'normal' });
+});
+
+test('signing in again beside a page stays in its organization, if it is one of theirs, and comes back to its window', async () => {
+  assert.deepEqual(await signIn({ goesTo: true, selected: THERE }), ['/projects', HERE], 'an ordinary sign-in goes as before');
+  assert.deepEqual(await signIn({ goesTo: true, again: true, selected: THERE }), ['/auth/again?done=1', THERE]);
+  assert.deepEqual(await signIn({ goesTo: true, again: true }), ['/auth/again?done=1', HERE]);
+  assert.deepEqual(await signIn({ goesTo: true, again: true, selected: 'unknown-org' }), ['/auth/again?done=1', HERE]);
+  const membership = store.tables.organization_memberships.find(({ id }) => id === `row-sam-${THERE}`);
+  membership.status = 'inactive';
+  assert.deepEqual(await signIn({ goesTo: true, again: true, selected: THERE }), ['/auth/again?done=1', HERE], 'they left it');
+  store.tables.organization_memberships.splice(store.tables.organization_memberships.indexOf(membership), 1);
+  assert.deepEqual(await signIn({ goesTo: true, again: true, selected: THERE }), ['/auth/again?done=1', HERE], 'it is somebody else\'s');
+});
+
 test('the info of an organization is written in one place, which holds it first, and every change keeps the rest', () => {
   const root = new URL('../../', import.meta.url);
   const sources = globSync('src/**/*.js', { cwd: root }).map((file) => [file, readFileSync(new URL(file.split('/').map(encodeURIComponent).join('/'), root), 'utf8')]);
@@ -556,6 +600,6 @@ test('the info of an organization is written in one place, which holds it first,
   assert.deepEqual([...new Set(writes.filter(([, isInfo]) => isInfo).map(([file]) => file))], ['src/lib/organization/changeOrganization.js']);
   assert.ok(writes.length >= 5, 'the others are found too');
   const changes = sources.flatMap(([file, text]) => text.split(/await changeOrganization\(/).slice(1).map((rest) => [file, rest.slice(0, 700)]));
-  assert.equal(changes.length, 6);
+  assert.equal(changes.length, 7);
   for (const [file, change] of changes) assert.match(change, /\binfo: \{\s*\.\.\.info\b/, file);
 });
