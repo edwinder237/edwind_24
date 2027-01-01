@@ -3,16 +3,17 @@
 // That it changes nothing for the routes on normal data is in otherOrganization.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
+import { createRequire, register } from 'node:module';
 import { createSchemaDb, linksOf, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { OWN_CONTEXT, SHIFT, twinOf, twoOrganizations } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
+const { Prisma } = createRequire(import.meta.url)('@prisma/client');
 let store;
 useAsSharedClient(() => store);
 const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
 const { hasOwner, ownQuery } = await import('../../src/lib/prisma/ownRecords.js');
-const { OTHER_OWNERS, OWNED_THROUGH, TENANCY_FIELDS } = await import('../../src/lib/prisma/tenancy.js');
+const { OTHER_OWNERS, OWNED_ALSO_THROUGH, OWNED_THROUGH, TENANCY_FIELDS } = await import('../../src/lib/prisma/tenancy.js');
 
 let db;
 let warned;
@@ -165,6 +166,53 @@ test('a deleted record can\'t be changed or deleted again, unless the question i
   assert.deepEqual(ownQuery('projects', 'findMany', { where: { deletedAt: {} } }, [1]).args.where, { deletedAt: {}, AND: [{ sub_organizationId: { in: [1] } }] });
 });
 
+/** The project, session or course that a record of this model is a part of, by way of others */
+const wholesOf = (model) => [OWNED_THROUGH[model], OWNED_ALSO_THROUGH[model]].filter(Boolean).flatMap((name) => {
+  const { type } = Prisma.dmmf.datamodel.models.find((one) => one.name.toLowerCase() === model.toLowerCase()).fields.find((field) => field.name === name);
+  return [...(['projects', 'events', 'courses'].includes(type) ? [type] : []), ...wholesOf(type)];
+});
+
+test('what is a part of a deleted project, session or course isn\'t found by its number, changed or deleted. In a list it stays', async () => {
+  const parts = MODELS.flatMap((model) => [...new Set(wholesOf(model))].map((whole) => [model, whole]));
+  assert.ok(parts.length >= 40, `${parts.length} ways`);
+  for (const [model, whole] of parts) {
+    store = createSchemaDb(twoOrganizations());
+    const listed = await db[model].findMany();
+    for (const row of rows(whole)) row.deletedAt = new Date(0);
+    const [{ id }] = listed;
+    const what = `${model}, when the ${whole} are deleted`;
+    for (const ask of ['findUnique', 'findFirst']) assert.equal(await db[model][ask]({ where: { id } }), null, `${what}: ${ask}`);
+    for (const change of [() => db[model].update({ where: { id }, data: {} }), () => db[model].delete({ where: { id } })]) await assert.rejects(async () => change(), { code: 'P2025' }, what);
+    const isKept = model === 'events'; // its own mark hides it
+    assert.equal((await db[model].findMany()).length, isKept && whole === 'events' ? 0 : listed.length, `${what}: the list`);
+    assert.equal(await db[model].count({ where: { id: { in: [id] } } }), 1, `${what}: in a list of numbers`);
+  }
+});
+
+test('a part of a deleted one is found when the question says so, at every step up', async () => {
+  rows('projects').find(({ id }) => id === 1301).deletedAt = new Date(0);
+  const event = rows('events').find(({ projectId }) => projectId === 1301);
+  const link = rows('event_groups').find(({ eventsId }) => eventsId === event.id);
+  const found = async (model, where) => Boolean(await db[model].findFirst({ where }));
+  assert.deepEqual([await found('events', { id: event.id }), await found('events', { id: event.id, project: { deletedAt: {} } })], [false, true]);
+  assert.deepEqual([await found('event_groups', { id: link.id }), await found('event_groups', { id: link.id, event: { project: { deletedAt: {} } } })], [false, true]);
+  event.deletedAt = new Date(0);
+  assert.equal(await found('event_groups', { id: link.id, event: { project: { deletedAt: {} } } }), false, 'the session is deleted too');
+  assert.equal(await found('event_groups', { id: link.id, event: { deletedAt: { not: null }, project: { deletedAt: {} } } }), true);
+  assert.equal((await db.groups.update({ where: { id: 1901, project: { deletedAt: { not: null } } }, data: { groupName: 'New' } })).groupName, 'New');
+  // It still has to be one's own
+  for (const row of rows('projects')) row.deletedAt = new Date(0);
+  const foreign = rows('groups').find(({ id }) => isForeign(id));
+  assert.equal(await found('groups', { id: foreign.id, project: { deletedAt: {} } }), false);
+});
+
+test('a client\'s room stays when the client is deleted: the list shows it, and sessions are in it', async () => {
+  for (const row of rows('training_recipients')) row.deletedAt = new Date(0);
+  const [{ id }] = await db.rooms.findMany();
+  assert.equal((await db.rooms.findUnique({ where: { id } })).id, id);
+  assert.equal((await db.rooms.update({ where: { id }, data: { name: 'New' } })).name, 'New');
+});
+
 test('a new record goes into the selected sub-organization, and into none of somebody else\'s', async () => {
   const { sub_organizationId } = await db.topics.create({ data: { title: 'New', createdBy: 'x' } });
   assert.ok(OWN_CONTEXT.subOrganizationIds.includes(sub_organizationId));
@@ -180,7 +228,7 @@ test('"make or change" by the parent goes to the database as one step, by anythi
   store.db.groups.upsert = async (args) => asked.push(args.where);
   await db.project_settings.upsert({ where: { projectId: 1301 }, create: { projectId: 1301 }, update: {} });
   await db.groups.upsert({ where: { id: 1901 }, create: { projectId: 1301, groupName: 'x' }, update: {} });
-  assert.deepEqual(asked, [{ projectId: 1301 }, { id: 1901, AND: [{ project: { sub_organizationId: { in: OWN_CONTEXT.subOrganizationIds } } }] }]);
+  assert.deepEqual(asked, [{ projectId: 1301 }, { id: 1901, AND: [{ project: { sub_organizationId: { in: OWN_CONTEXT.subOrganizationIds }, deletedAt: null } }] }]);
   await assert.rejects(async () => db.project_settings.upsert({ where: { projectId: 1301 + SHIFT }, create: { projectId: 1301 + SHIFT }, update: {} }), notFound);
 });
 
@@ -196,7 +244,7 @@ test('"make or change" goes without the filter only where the question itself na
     store.db.group_curriculums.upsert = async (args) => { asked.push(args.where); };
     await db.group_curriculums.upsert({ where: { id: foreign.id, ...aside }, create, update: { isActive: false } });
     store.db.group_curriculums.upsert = upsert;
-    assert.deepEqual(asked[0].AND.at(-1), ownQuery('group_curriculums', 'findMany', {}, OWN_CONTEXT.subOrganizationIds).args.where.AND[0], JSON.stringify(aside));
+    assert.deepEqual(asked[0].AND.at(-1), ownQuery('group_curriculums', 'update', { where: { id: 1 } }, OWN_CONTEXT.subOrganizationIds).args.where.AND[0], JSON.stringify(aside));
   }
   // The row of another organization, with its number: not found, so a new one would be made, which is there already
   await assert.rejects(async () => db.group_curriculums.upsert({ where: { id: foreign.id, NOT: { groupId } }, create, update: { isActive: false } }), { code: 'P2002' });

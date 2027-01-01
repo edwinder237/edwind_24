@@ -3,6 +3,8 @@
  * (lib/api/scopedDb.js); who owns which model is in tenancy.js. Nothing here asks the database.
  *
  * - The record itself: its owner goes into the question, for an event through its project.
+ * - One record asked for by its number: what it is a part of isn't deleted. A module of a deleted course isn't found.
+ *   In a list it stays, because what happened in a deleted project still counts.
  * - Lists and links that may be empty, at any depth: another organization's are left out.
  * - A link that is always there can't be left out by itself, so a record counts only when that link is the caller's.
  *   Except visitors: a participant or an instructor of another organization who is in one's own project stays in it.
@@ -21,6 +23,8 @@ const KEYS = new Map(Prisma.dmmf.datamodel.models.map(({ name, uniqueIndexes, pr
 ]));
 
 const VISITORS = Object.freeze({ participant: 'participants', instructor: 'instructors' });
+/** Once one of these is deleted, its parts are too. Not a client's rooms: they stay in the list, and sessions are in them */
+const WITH_PARTS = new Set(['projects', 'events', 'courses']);
 const isPlain = (value) => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
 
 /** True for a model whose records belong to a sub-organization, by a field or through a parent */
@@ -56,12 +60,25 @@ export function isUnderParentsOf(model, where, data) {
   return keys.length > 0 && keys.every((key) => (data[key] ?? null) !== null && said.some((one) => one[key] === data[key]));
 }
 
-/** The filter for a model's own records */
-export function ownWhere(model, ids) {
+/**
+ * The filter for a model's own records
+ * @param {any} model - What req.db was asked for. Anything that isn't a model with an owner is refused
+ * @param {number[]} ids
+ * @param {Object|null} [named] - The `where` that names one record. Then the project, the session and the course that it
+ *   is a part of aren't deleted either, unless it says something of their deletedAt itself
+ */
+export function ownWhere(model, ids, named = null) {
   if (!hasOwner(model)) throw new Error(`req.db can't tell whose a record of "${model}" is: ${OTHER_OWNERS[model] ?? 'there is no such model'}. Check it, then use req.db.$raw.${model}.`);
   if (isScopedModel(model)) return { [tenancyFieldOf(model)]: { in: ids } };
-  return Object.fromEntries(parentsOf(model).map((name) => [name, ownWhere(linkOf(model, name).other, ids)]));
+  return Object.fromEntries(parentsOf(model).map((name) => {
+    const { other } = linkOf(model, name);
+    const ofWhole = named && (named[name] ?? {});
+    return [name, { ...ownWhere(other, ids, ofWhole), ...(ofWhole && WITH_PARTS.has(other) && ofWhole.deletedAt === undefined && { deletedAt: null }) }];
+  }));
 }
+
+/** A `where` that asks for one record by its own number, as a request names it */
+const naming = (where) => (typeof where?.id === 'number' ? where : null);
 
 /** A `where` with more conditions. What it says itself stays where it is: the client looks for deletedAt there */
 const withMore = (where, more) => (more.length > 0 ? { ...where, AND: [where?.AND ?? [], more].flat() } : where);
@@ -116,7 +133,7 @@ const BY_WHERE = /^(find|count|aggregate|groupBy|update|delete)/;
  * @returns {{ args: Object, links: [string, string][] }} The same question about own records only, and the links it filters
  */
 export function ownQuery(model, operation, args = {}, ids) {
-  const own = ownWhere(model, ids);
+  const own = ownWhere(model, ids, naming(args.where));
   const links = [];
   const [out, needs] = withOwnLinks(model, args, ids, false, links);
   if (BY_WHERE.test(operation)) {

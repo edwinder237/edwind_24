@@ -247,6 +247,16 @@ test('bulk-role-assignments: every change of the screen in one request, each wit
   assert.equal(store.tables.module_participant_roles.length, 82);
 });
 
+test('bulk-role-assignments: nothing is assigned, changed or taken away in a deleted course', async () => {
+  for (const course of store.tables.courses) course.deletedAt = new Date(0);
+  const before = structuredClone(store.tables);
+  for (const operation of [
+    { type: 'CREATE', entityType: 'course', entityId: 10, roleId: 61 }, { type: 'CREATE', entityType: 'module', entityId: 101, roleId: 61 },
+    ...['course', 'module'].flatMap((entityType) => [{ type: 'UPDATE', entityType, assignmentId: 1, isRequired: false }, { type: 'DELETE', entityType, assignmentId: 1 }])
+  ]) assert.equal((await call('bulkRoles', 'POST', { body: { operations: [operation] } })).statusCode, 404, JSON.stringify(operation));
+  assert.deepEqual(store.tables, before);
+});
+
 test('bulk-role-assignments: an older link to another organisation\'s role can go, and isn\'t shown or changed', async () => {
   store.tables.course_participant_roles.push({ id: 3, courseId: 10, roleId: 63, isRequired: true });
   assert.deepEqual((await call('bulkRoles', 'GET', { query: { courseId: '10' } })).body.course.assignments.map(({ id }) => id), [1]);

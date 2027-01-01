@@ -16,15 +16,16 @@ import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { STAYS, id, listOf, oneOf, optional, recordOf, yesNo } from '../../../lib/api/accepts.js';
 
 const WITH_ROLE = { role: true };
-/** Where a role can be assigned: the records it is assigned to, and whose sub-organization they are of */
+const NOT_DELETED = { course: { deletedAt: null } };
+/** Where a role can be assigned: the records it is assigned to, and whose sub-organization they are of. Not in a deleted course */
 const PLACES = {
   course: {
-    table: 'course_participant_roles', key: 'courseId', missing: 'Course not found',
+    table: 'course_participant_roles', key: 'courseId', missing: 'Course not found', there: NOT_DELETED,
     find: (db, ids) => db.courses.findMany({ where: { id: { in: ids } }, select: { id: true, sub_organizationId: true } })
   },
   module: {
-    table: 'module_participant_roles', key: 'moduleId', missing: 'Module not found',
-    find: async (db, ids) => (await db.modules.findMany({ where: { id: { in: ids } }, select: { id: true, course: { select: { sub_organizationId: true } } } }))
+    table: 'module_participant_roles', key: 'moduleId', missing: 'Module not found', there: { module: NOT_DELETED },
+    find: async (db, ids) => (await db.modules.findMany({ where: { id: { in: ids }, ...NOT_DELETED }, select: { id: true, course: { select: { sub_organizationId: true } } } }))
       .map((module) => ({ id: module.id, sub_organizationId: module.course.sub_organizationId }))
   }
 };
@@ -53,21 +54,22 @@ async function requireOwnOperations(db, operations) {
 
 /** Saves the operations of one place, and gives each its result. An assignment that isn't the caller's stops them all */
 async function save(db, entityType, operations, userId, results) {
-  const { table, key } = PLACES[entityType];
+  const { table, key, there } = PLACES[entityType];
+  const named = (all) => ({ id: { in: numbers(all, 'assignmentId') }, ...there });
   const of = (type) => operations.filter((operation) => operation.type === type);
   const requireAll = ({ count }, all) => { if (count !== all.length) throw new NotFoundError('Role assignment not found'); };
 
   // What goes, goes first: the same role may come back in the same request
   const removed = of('DELETE');
-  if (removed.length > 0) requireAll(await db[table].deleteMany({ where: { id: { in: numbers(removed, 'assignmentId') } } }), removed);
+  if (removed.length > 0) requireAll(await db[table].deleteMany({ where: named(removed) }), removed);
   for (const operation of removed) results.set(operation, { deleted: true });
 
   const updated = of('UPDATE');
   for (const isRequired of new Set(updated.map((operation) => operation.isRequired))) {
     const same = updated.filter((operation) => operation.isRequired === isRequired);
-    requireAll(await db[table].updateMany({ where: { id: { in: numbers(same, 'assignmentId') } }, data: { isRequired, updatedBy: userId } }), same);
+    requireAll(await db[table].updateMany({ where: named(same), data: { isRequired, updatedBy: userId } }), same);
   }
-  const now = byNumber(updated.length === 0 ? [] : await db[table].findMany({ where: { id: { in: numbers(updated, 'assignmentId') } }, include: WITH_ROLE }));
+  const now = byNumber(updated.length === 0 ? [] : await db[table].findMany({ where: named(updated), include: WITH_ROLE }));
   for (const operation of updated) {
     if (!now.has(operation.assignmentId)) throw new NotFoundError('Role assignment not found');
     results.set(operation, now.get(operation.assignmentId));

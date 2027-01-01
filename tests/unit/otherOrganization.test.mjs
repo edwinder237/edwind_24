@@ -789,6 +789,34 @@ test('the filter of req.db changes no answer and nothing that is saved, in any r
   assert.deepEqual(changed, []);
 });
 
+/** What still answers when every course, or every project, is deleted. A list of everything, or a part that isn't named */
+const WITHOUT_IT = {
+  courses: {
+    'GET courses/fetchCourses': 'a list', 'POST courses/createCourse': 'a new one',
+    'GET score-cards/getCurriculumAssessments': 'of a curriculum', 'GET score-cards/getParticipantScores': 'of a person', 'GET score-cards/getProjectAssessments': 'of a project',
+    'GET courses/versions/[id]': 'no screen calls it (issue 252)', 'POST courses/versions/publish': 'no screen calls it (issue 252)'
+  },
+  projects: {
+    'GET projects/fetchProjects': 'a list', 'GET events/fetchBySubOrganization': 'a list', 'POST projects/db-create-project': 'a new one', 'GET projects/employees': 'made up',
+    'POST projects/db-delete-many-project_participant': 'a list of people', 'POST projects/fetchEnrolleCourseProgress': 'a list of people'
+  }
+};
+const PLACES = { courses: ['courses/', 'score-cards/'], projects: ['projects/', 'groups/', 'events/', 'calendar/'] };
+
+test('a part of a deleted course or project isn\'t found, and nothing changes, whichever route is asked', async () => {
+  for (const [whole, places] of Object.entries(PLACES)) {
+    const deleted = (rows) => { for (const row of rows[whole]) row.deletedAt = new Date(0); return rows; };
+    const answering = [];
+    for (const name of Object.keys(REQUESTS).filter((one) => places.some((place) => pathOf(one).startsWith(place)))) {
+      if ((await send(name, requestOf(REQUESTS[name]))).status >= 300) continue; // not asked as a screen does
+      const { status, before, after } = await send(name, requestOf(REQUESTS[name]), undefined, deleted);
+      if (status !== 404) answering.push(name);
+      else assert.deepEqual(after, before, `${name} answers "not found", and nothing changes`);
+    }
+    assert.deepEqual(answering.sort(), Object.keys(WITHOUT_IT[whole]).sort(), `The ${whole} are deleted: ask for the part by its number, through req.db`);
+  }
+});
+
 // The routes that stay on the shared client (sharedClient.stays.json): req.db refuses what they ask about, because it is of
 // the organization itself or of the signed-in person. So each question has to say whose: the caller's organization, their sub-organizations, they
 // themselves, a record that the request names, which is swapped above, or one that an earlier question of this kind found.
