@@ -1016,7 +1016,7 @@ const CourseEditPage = ({ courseId }) => {
           </TabPanel>
 
           <TabPanel value={currentTab} index={6}>
-            <AuditHistoryPanel courseId={parseInt(courseId)} />
+            <AuditHistoryPanel course={course} isOpen={currentTab === 6} />
           </TabPanel>
 
           <TabPanel value={currentTab} index={7}>
