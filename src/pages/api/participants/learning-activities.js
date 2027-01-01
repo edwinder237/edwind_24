@@ -1,6 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { id, key } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectClock } from '../../../lib/projects/projectClock.js';
@@ -8,12 +9,9 @@ import { lengthOf, modulesDone, MODULES_WITH_LENGTH } from '../../../lib/learnin
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { participantId: key('The participant'), projectId: id('The project\'s number') } } },
   GET: async (req, res) => {
     const { participantId, projectId } = req.query;
-
-    if (!participantId || !projectId) {
-      throw new ValidationError('Participant ID and Project ID are required');
-    }
 
     // The project must be one of the caller's organization.
     // Courses and progress are read only where they are the caller's too.

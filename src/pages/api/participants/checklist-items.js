@@ -1,11 +1,26 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { foundIn, id, key, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-import { textToSave } from '../../../lib/api/partialUpdate.js';
+
+const projectId = optional(id('The project\'s number'));
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { participantId: key('The participant'), projectId } },
+    PUT: {
+      body: {
+        // The person, or the number of their enrolment: the checklist sends that one
+        participantId: foundIn(key('The participant'), (sent) => (typeof sent === 'number' ? String(sent) : sent)),
+        projectId,
+        checklistItemId: id('The checklist item\'s number'),
+        completed: yesNo('Completed'),
+        notes: optional(text('The note', { max: 500 }))
+      }
+    }
+  },
   GET: async (req, res) => {
     return await getParticipantChecklistItems(req, res);
   },
@@ -15,23 +30,13 @@ export default createHandler({
 });
 
 // The person's enrolments in projects of the caller's organization: the one in the project
-// named, or all of them when no project is named. Null when the project id is not an id.
-function enrolmentWhere(person, projectId, ownProject) {
-  if (projectId === undefined || projectId === null || projectId === '') {
-    return { ...person, project: ownProject };
-  }
-  const id = toRecordId(projectId);
-  return id === null ? null : { ...person, projectId: id, project: ownProject };
-}
+// named, or all of them when no project is named
+const enrolmentWhere = (person, projectId, ownProject) => ({ ...person, ...(projectId && { projectId }), project: ownProject });
 
 // GET - Fetch participant-only checklist items for a specific participant.
 // With projectId: what that project asks of them. Without: all their projects in the organization.
 async function getParticipantChecklistItems(req, res) {
   const { participantId, projectId } = req.query;
-
-  if (!participantId) {
-    return res.status(400).json({ message: 'Participant ID is required' });
-  }
 
   // Everything below is looked up through the caller's organization
   const subOrganizationIds = readSubOrganizationIds(req.orgContext);
@@ -41,10 +46,7 @@ async function getParticipantChecklistItems(req, res) {
   const ownProject = { sub_organizationId: { in: subOrganizationIds } };
   const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
 
-  const where = enrolmentWhere({ participant: { id: String(participantId) } }, projectId, ownProject);
-  if (!where) {
-    return res.status(400).json({ message: 'Project ID is not valid' });
-  }
+  const where = enrolmentWhere({ participant: { id: participantId } }, projectId, ownProject);
 
   try {
     const enrolments = await prisma.project_participants.findMany({
@@ -157,10 +159,6 @@ async function getParticipantChecklistItems(req, res) {
 async function updateParticipantChecklistProgress(req, res) {
   const { participantId, checklistItemId, completed, notes, projectId } = req.body;
 
-  if (!participantId || !checklistItemId || typeof completed !== 'boolean') {
-    return res.status(400).json({ message: 'participantId, checklistItemId, and completed status are required' });
-  }
-
   // Everything below is looked up through the caller's organization
   const subOrganizationIds = readSubOrganizationIds(req.orgContext);
   if (!subOrganizationIds) {
@@ -176,13 +174,10 @@ async function updateParticipantChecklistProgress(req, res) {
     return res.status(400).json({ message: 'Project ID is required' });
   }
   const where = enrolmentWhere(
-    enrolmentId !== null ? { id: enrolmentId } : { participant: { id: String(participantId) } },
+    enrolmentId !== null ? { id: enrolmentId } : { participant: { id: participantId } },
     projectId,
     ownProject
   );
-  if (!where) {
-    return res.status(400).json({ message: 'Project ID is not valid' });
-  }
 
   try {
     const projectParticipant = await prisma.project_participants.findFirst({
@@ -195,9 +190,8 @@ async function updateParticipantChecklistProgress(req, res) {
     }
 
     // The checklist item must belong to a course of the caller's organization
-    const checklistItemRecordId = toRecordId(checklistItemId);
-    const checklistItem = checklistItemRecordId === null ? null : await prisma.course_checklist_items.findFirst({
-      where: { id: checklistItemRecordId, course: ownCourse },
+    const checklistItem = await prisma.course_checklist_items.findFirst({
+      where: { id: checklistItemId, course: ownCourse },
       select: { id: true, participantOnly: true, courseId: true }
     });
 
@@ -216,9 +210,9 @@ async function updateParticipantChecklistProgress(req, res) {
       update: {
         completed,
         completedAt: completed ? new Date() : null,
-        completedBy: completed ? String(participantId) : null,
-        notes: textToSave(notes), // a tick doesn't send the note
-        updatedBy: String(participantId)
+        completedBy: completed ? participantId : null,
+        notes, // a tick doesn't send the note
+        updatedBy: participantId
       },
       create: {
         projectId: projectParticipant.projectId,
@@ -226,9 +220,9 @@ async function updateParticipantChecklistProgress(req, res) {
         checklistItemId: checklistItem.id,
         completed,
         completedAt: completed ? new Date() : null,
-        completedBy: completed ? String(participantId) : null,
-        notes: notes || null,
-        createdBy: String(participantId)
+        completedBy: completed ? participantId : null,
+        notes,
+        createdBy: participantId
       }
     });
 

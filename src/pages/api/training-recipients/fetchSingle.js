@@ -9,7 +9,7 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
+import { id } from '../../../lib/api/accepts.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -17,10 +17,11 @@ import { ACTIVE_PROJECT_STATUS, projectStatusOf } from '../../../constants/index
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { id: id('The training recipient\'s number') } } },
   GET: async (req, res) => {
 
   const { orgContext } = req;
-  const recipientId = requireId(req.query.id, 'The training recipient\'s number');
+  const recipientId = req.query.id;
 
   // Fetch the training recipient with org scoping
   const recipient = await scopedFindUnique(orgContext, 'training_recipients', {
