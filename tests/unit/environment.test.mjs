@@ -174,3 +174,62 @@ test('when the check itself fails, the build goes on', (t) => {
   const { written, stopped } = build(t, { VERCEL_ENV: 'production' }, { log: () => { calls += 1; if (calls === 1) throw new Error('no log'); } });
   assert.deepEqual([written, stopped], [['Settings: could not be checked'], undefined]);
 });
+
+// Every value is made up and unlike any name, so a value that shows up anywhere is found
+const VALUES = Object.fromEntries(names.map((name, i) => [name, `made-up-${i}-qZx7 with spaces, = and "quotes"`]));
+const SHOWS_A_VALUE = /qZx7/;
+
+test('the settings check prints names, never a value: in the build, in its stop and run on its own', (t) => {
+  const always = names.filter((name) => SETTINGS[name].needed === 'always');
+  const part = names.filter((name) => SETTINGS[name].needed === 'part');
+  const HOST = { ...VALUES, VERCEL_ENV: 'production' };
+  const cases = [
+    HOST,
+    { ...HOST, [always[0]]: '' },
+    Object.fromEntries(Object.entries(HOST).filter(([name]) => !always.includes(name))),
+    Object.fromEntries(Object.entries(HOST).filter(([name]) => !part.includes(name)))
+  ];
+  const { execFileSync } = createRequire(import.meta.url)('node:child_process');
+  for (const env of cases) {
+    const missing = names.filter((name) => SETTINGS[name].needed !== 'optional' && !env[name]);
+    const { written, stopped } = build(t, env);
+    const said = [...written, stopped ?? ''].join('\n');
+    assert.doesNotMatch(said, SHOWS_A_VALUE);
+    for (const name of missing) assert.match(said, new RegExp(`\\b${name}\\b`), `names ${name}`);
+    let out;
+    try {
+      out = execFileSync(process.execPath, [`${ROOT}scripts/check-settings.js`], { env: { ...env, PATH: process.env.PATH }, encoding: 'utf8', stdio: 'pipe' });
+    } catch (error) {
+      out = `${error.stdout}${error.stderr}`;
+      assert.equal(error.status, 1);
+      assert.ok(missing.some((name) => always.includes(name)), 'stops only for a setting the app needs');
+    }
+    assert.doesNotMatch(out, SHOWS_A_VALUE);
+    for (const name of missing) assert.match(out, new RegExp(`\\b${name}\\b`), `on its own, names ${name}`);
+  }
+});
+
+test('the settings check is marked as done only once it has run, and passed', (t) => {
+  const { checkSettingsOnTheHost } = createRequire(import.meta.url)('../../scripts/check-settings.js');
+  const quiet = () => t.mock.method(console, 'log', () => {});
+  quiet();
+  try {
+    forgetCheck();
+    // Outside a build on the host it doesn't run, so it isn't done: the build on the host that follows still checks
+    checkSettingsOnTheHost({ ...VALUES, VERCEL_ENV: 'preview' });
+    checkSettingsOnTheHost({ ...VALUES });
+    const stopsFor = { ...VALUES, VERCEL_ENV: 'production', DATABASE_URL: '' };
+    assert.throws(() => checkSettingsOnTheHost(stopsFor), /Set DATABASE_URL/);
+    // A stop doesn't count as done: every later load stops again
+    assert.throws(() => checkSettingsOnTheHost(stopsFor), /Set DATABASE_URL/);
+    assert.throws(() => checkSettingsOnTheHost(stopsFor), /Set DATABASE_URL/);
+    // Passed once: done, and not run again
+    checkSettingsOnTheHost({ ...VALUES, VERCEL_ENV: 'production' });
+    const calls = console.log.mock.callCount();
+    checkSettingsOnTheHost(stopsFor);
+    assert.equal(console.log.mock.callCount(), calls);
+  } finally {
+    console.log.mock.restore();
+    forgetCheck();
+  }
+});
