@@ -89,7 +89,7 @@ import {
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { changeCourses } from 'utils/curriculumCourses';
-import { refusalText } from 'utils/refusalText';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { questionBeforeDaysGo, withDays } from 'utils/trainingDays';
 import { 
   askTrainingPlans, 
@@ -344,24 +344,20 @@ const CurriculumEditPage = () => {
         })
       });
 
-      const result = await response.json();
-      
-      if (result.success) {
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Course removed successfully',
-          variant: 'alert',
-          alert: { color: 'success' }
-        }));
-        fetchCurriculum();
-      } else {
-        throw new Error(result.message || 'Failed to remove course');
-      }
+      await answerOf(response);
+
+      dispatch(openSnackbar({
+        open: true,
+        message: 'Course removed successfully',
+        variant: 'alert',
+        alert: { color: 'success' }
+      }));
+      fetchCurriculum();
     } catch (error) {
       console.error('Error removing course:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to remove course',
+        message: refusalText(error, 'Failed to remove course'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -944,16 +940,15 @@ const CurriculumEditPage = () => {
                           setSavingTopics(true);
                           try {
                             // Fetch all topics to resolve titles to IDs
-                            const topicsResponse = await fetch('/api/topics');
-                            const allTopics = topicsResponse.ok ? await topicsResponse.json() : [];
+                            const allTopics = await answerOf(await fetch('/api/topics'));
+                            const idOf = new Map(allTopics.map((topic) => [topic.title, topic.id]));
+                            const gone = curriculumTopics.filter((title) => !idOf.has(title));
+                            if (gone.length > 0) {
+                              const reason = `Not in your list of topics any more: ${gone.join(', ')}. Take ${gone.length > 1 ? 'them' : 'it'} out and save again.`;
+                              throw { status: 400, data: { message: reason } };
+                            }
 
-                            const topicIds = curriculumTopics.map(title => {
-                              const found = allTopics.find(t => t.title === title);
-                              return found?.id;
-                            }).filter(Boolean);
-
-                            // Save to curriculum
-                            const existingCourseIds = curriculum.curriculum_courses?.map(cc => cc.courseId) || [];
+                            // Save to curriculum. The courses are not sent, and stay as they are
                             const response = await fetch('/api/curriculums/updateCurriculum', {
                               method: 'PUT',
                               headers: { 'Content-Type': 'application/json' },
@@ -961,22 +956,19 @@ const CurriculumEditPage = () => {
                                 id: curriculum.id,
                                 name: curriculum.title,
                                 description: curriculum.description,
-                                selectedCourses: existingCourseIds,
-                                selectedTopicIds: topicIds
+                                selectedTopicIds: curriculumTopics.map((title) => idOf.get(title))
                               })
                             });
 
-                            if (response.ok) {
-                              dispatch(openSnackbar({
-                                open: true,
-                                message: 'Topics saved successfully',
-                                variant: 'alert',
-                                alert: { color: 'success' }
-                              }));
-                              fetchCurriculum();
-                            } else {
-                              throw { status: response.status, data: await response.json() };
-                            }
+                            await answerOf(response);
+
+                            dispatch(openSnackbar({
+                              open: true,
+                              message: 'Topics saved successfully',
+                              variant: 'alert',
+                              alert: { color: 'success' }
+                            }));
+                            fetchCurriculum();
                           } catch (error) {
                             console.error('Error saving topics:', error);
                             dispatch(openSnackbar({
