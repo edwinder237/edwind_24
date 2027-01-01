@@ -7,16 +7,20 @@ const load = require('./appModules.cjs');
 const nothing = () => {};
 const node = (props) => ({
   childNodes: [], style: {}, addEventListener: nothing, removeEventListener: nothing, setAttribute: nothing, removeAttribute: nothing,
-  appendChild: nothing, insertBefore: nothing, removeChild: nothing, ...props
+  appendChild: nothing, insertBefore: nothing, removeChild: nothing, querySelector: () => null, ...props
 });
-const element = () => node({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: document });
+const element = () => node({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: document, sheet: { cssRules: [], insertRule: nothing } });
 const document = node({
-  nodeType: 9, nodeName: '#document', activeElement: null, querySelector: () => null,
+  nodeType: 9, nodeName: '#document', activeElement: null,
   createElement: element, createElementNS: element, createTextNode: (text) => node({ nodeType: 3, nodeValue: text })
 });
+document.head = element();
+const wait = setTimeout;
 const location = new URL('http://made-up.test/');
 Object.assign(globalThis, {
   window: globalThis, document, location, addEventListener: nothing, removeEventListener: nothing, dispatchEvent: nothing, HTMLIFrameElement: class {}, IS_REACT_ACT_ENVIRONMENT: true,
+  // The data cache keeps an answer for five minutes: a finished test doesn't wait for that
+  setTimeout: (then, ms, ...rest) => { const timer = wait(then, ms, ...rest); return ms >= 60000 ? timer.unref() : timer; },
   Request: class extends Request { constructor(address, init) { super(new URL(address, location), init); } }
 });
 
@@ -66,6 +70,7 @@ replace('@mui/icons-material');
 replace('@ant-design/icons');
 const Moving = standIn('Moving');
 replace('framer-motion', { motion: new Proxy({}, { get: () => Moving }), AnimatePresence: Moving });
+replace('@fullcalendar/react', { __esModule: true, default: standIn('FullCalendar') });
 replace('../../src/components/MainCard.js', { __esModule: true, default: standIn('MainCard') });
 replace('../../src/layout/index.js'); // the frame around a page
 replace('../../src/components/third-party/ReactTable.js'); // what stands around a table: sorting, pages, export
