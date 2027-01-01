@@ -18,7 +18,7 @@ const { setInterval } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref(); // no cache keeps this file running
 useAsSharedClient(() => createSchemaDb({ user: [] }));
 
-const { LONG, STAYS, anyRecord, day, id, listOf, number, oneOf, optional, recordOf, text, yesNo } = await import('../../src/lib/api/accepts.js');
+const { LONG, STAYS, anyRecord, day, formOf, foundIn, id, key, listOf, number, oneOf, optional, orNone, orStays, readFields, recordOf, text, trimmed, yesNo } = await import('../../src/lib/api/accepts.js');
 const { createHandler } = await import('../../src/lib/api/createHandler.js');
 
 const logged = [];
@@ -44,11 +44,14 @@ const read = async (kind, value) => {
 const KINDS = {
   'id': [id('It'), [[7, 7], ['7', 7], ['007', 7], [2 ** 31 - 1, 2 ** 31 - 1]],
     { 'It isn\'t a number': ['7x', 0, -1, 1.5, true, [7], {}, ' ', '1e3'], 'It is too large': [2 ** 31, '2147483648'] }],
+  'key': [key('It'), [['a1b2-c3_D', 'a1b2-c3_D'], ['x'.repeat(64), 'x'.repeat(64)]], { 'It can\'t be read': ['../a', 'a b', 'a\n', 'x'.repeat(65), 7, ['a'], { id: 'a' }] }],
+  'found in a record': [foundIn(key('It'), (sent) => sent?.one?.id ?? sent), [[{ one: { id: 'a' } }, 'a'], ['a', 'a']], { 'It can\'t be read': [{ one: {} }, { two: { id: 'a' } }, [], { one: { id: 7 } }] }],
   'number': [number('It'), [[12, 12], ['12', 12], [0, 0], ['0', 0], ['-1.5', -1.5], ['012', 12]],
     { 'It isn\'t a number': ['12x', '1e3', '  ', ' 12', true, [12], {}, '0x10', 'Infinity', '٣'], 'It is too large': [1e12, '99999999999', 2 ** 31, JSON.parse('1e999')], 'It is too small': [-1e12] }],
   'whole number, 1 to 100': [number('It', { min: 1, max: 100, whole: true }), [[1, 1], ['100', 100], [7.9, 7]], { 'It is lower than 1': [0, '-3'], 'It is higher than 100': [101, 100.5], 'It is too large': [1e12] }],
   'text': [text('It'), [['a', 'a'], [' a ', ' a '], ['0', '0'], ['x'.repeat(10000), 'x'.repeat(10000)]],
     { 'It can\'t be read': [7, true, ['a'], {}, 'a\0b', '😀'.slice(0, 1), `${'😀'.slice(1)} half`], 'It is longer than 10000 characters': ['x'.repeat(10001)] }],
+  'trimmed': [trimmed(text('It', { max: 5 })), [[' a b ', 'a b'], ['a', 'a']], { 'It is missing': [' ', '\n\t'], 'It can\'t be read': [7], 'It is longer than 5 characters': ['a     '] }],
   'long text': [text('It', { max: LONG }), [['x'.repeat(100000), 'x'.repeat(100000)]], { 'It is longer than 100000 characters': ['x'.repeat(100001)] }],
   'one of a few': [oneOf('It', ['Low', 'High']), [['Low', 'Low'], ['High', 'High']], { 'It isn\'t one of: Low, High': ['low', ' Low', 'Low, High', 1, true, ['Low'], {}] }],
   'yes or no': [yesNo('It'), [[true, true], [false, false], ['true', true], ['false', false]], { 'It isn\'t a yes or a no': ['yes', 1, 0, 'TRUE', [], {}] }],
@@ -57,6 +60,9 @@ const KINDS = {
   'day of any year': [day('It', { anyYear: true }), [['0002-01-01', new Date('0002-01-01')], ['9999-12-31', new Date('9999-12-31')]], { 'It can\'t be read': ['0000-01-01', '12027-01-01', '0202-02-30'] }],
   'list': [listOf('It', id('a number in it')), [[[], []], [['3', 4], [3, 4]], [Array(500).fill(1), Array(500).fill(1)]],
     { 'It can\'t be read': ['3', { 0: 3 }, 3, true], 'It has more than 500 in it': [Array(501).fill(1)], 'It can\'t be read: a number in it isn\'t a number': [[3, 'x']], 'It can\'t be read: a number in it is missing': [[3, null], ['']] }],
+  'list with something in it': [listOf('It', id('a number in it'), { filled: true }), [[[3], [3]]], { 'It is empty': [[]] }],
+  'form': [formOf('It', { id: id('The number'), name: trimmed(text('The name')), note: optional(text('The note')) }), [[{ id: '3', name: ' a ' }, { id: 3, name: 'a' }]],
+    { 'It can\'t be read': ['a', [], 7], 'The number is missing. The name is missing': [{}, { id: null, name: ' ' }], 'The note can\'t be read': [{ id: 3, name: 'a', note: 7 }] }],
   'list of records': [listOf('It', recordOf('one of it', { id: id('its number'), name: optional(text('its name')) })), [[[{ id: '3' }, { id: 4, name: '' }], [{ id: 3 }, { id: 4, name: null }]]],
     { 'It can\'t be read: one of it can\'t be read: its number is missing': [[{ id: 3 }, {}]], 'It can\'t be read: one of it can\'t be read': [[3], [[1]]] }],
   'record': [recordOf('It', { id: id('its number') }), [[{ id: 3 }, { id: 3 }]], { 'It can\'t be read': ['x', 3, [], [{ id: 3 }]], 'It can\'t be read: its number isn\'t a number': [{ id: 'x' }] }],
@@ -71,6 +77,24 @@ for (const [name, [kind, fits, refused]] of Object.entries(KINDS)) {
     for (const nothing of [undefined, null, '']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' }, String(nothing));
   });
 }
+
+test('none of them, on purpose: null only', async () => {
+  const kind = orNone(id('It'));
+  assert.deepEqual([await read(kind, null), await read(kind, '3')], [{ is: null }, { is: 3 }]);
+  for (const nothing of [undefined, '']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' });
+});
+
+test('the fields of one record, for a route that refuses each alone', () => {
+  const fields = { id: id('The number'), name: text('The name'), note: optional(text('The note')) };
+  assert.deepEqual({ ...readFields(fields, { id: '3', name: 'a', other: 1 }).values }, { id: 3, name: 'a' });
+  assert.deepEqual(readFields(fields, { id: 'x' }), { says: 'The number isn\'t a number. The name is missing' });
+});
+
+test('what may be left out, but not emptied', async () => {
+  const kind = orStays(trimmed(text('It')));
+  assert.deepEqual([await read(kind, undefined), await read(kind, ' a ')], [{ is: undefined }, { is: 'a' }]);
+  for (const nothing of [null, '', ' ']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' }, JSON.stringify(nothing));
+});
 
 test('not sent, sent empty, and sent are three things', async () => {
   const fields = { note: optional(text('The note')), on: optional(yesNo('On'), { empty: false }), tags: optional(listOf('The tags', text('a tag')), { empty: [] }), state: optional(text('The state'), { empty: STAYS }), places: optional(number('The places')) };

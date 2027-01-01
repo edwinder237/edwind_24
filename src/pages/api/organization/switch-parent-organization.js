@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { text } from '../../../lib/api/accepts.js';
 import { getCachedClaims, invalidateClaimsCache, warmClaimsCache } from '../../../lib/auth/claimsCache.js';
 import { normalizeRole } from '../../../lib/auth/roleNormalization.js';
 import { setCurrentOrganization } from '../../../lib/session/organizationSession.js';
@@ -15,6 +16,7 @@ import { signInService } from '../../../lib/auth/signInService.js';
 export default createHandler({
   scope: 'auth',
   switching: true,
+  accepts: { POST: { body: { organizationId: text('The organization\'s number') } } },
   POST: async (req, res) => {
     const workosUserId = req.cookies.workos_user_id;
 
@@ -23,10 +25,6 @@ export default createHandler({
     }
 
     const { organizationId } = req.body;
-
-    if (!organizationId) {
-      throw new ValidationError('organizationId is required');
-    }
 
     const claims = await getCachedClaims(req, signInService());
 

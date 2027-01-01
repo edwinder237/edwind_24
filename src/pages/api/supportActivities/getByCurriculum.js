@@ -1,26 +1,20 @@
 import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { subOrgIdsOf, requireCurriculum } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { curriculumId: id('The curriculum\'s number') } } },
   POST: async (req, res) => {
-    const { curriculumId } = req.body || {};
-
-    if (!curriculumId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Curriculum ID is required'
-      });
-    }
+    const { curriculumId } = req.body;
 
     // The curriculum must be the organisation's own
-    const parsedCurriculumId = readId(curriculumId, 'curriculum');
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), parsedCurriculumId);
+    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), curriculumId);
 
     const supportActivities = await prisma.supportActivities.findMany({
       where: {
-        curriculumId: parsedCurriculumId,
+        curriculumId,
         isActive: true
       },
       include: {

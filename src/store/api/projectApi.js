@@ -192,18 +192,9 @@ export const projectApi = createApi({
         method: 'PUT',
         body: { projectId, ...settings }
       }),
-      invalidatesTags: (_, __, { projectId }) => of(projectId, 'ProjectSettings', 'ProjectAgenda'),
-      // Optimistic update for immediate UI feedback
+      // After a refusal nothing is asked again: the settings tab keeps what was typed
+      invalidatesTags: (_, error, { projectId }) => (error ? [] : of(projectId, 'ProjectSettings', 'ProjectAgenda')),
       async onQueryStarted({ projectId, ...settings }, { dispatch, queryFulfilled, getState }) {
-        const patchResult = dispatch(
-          projectApi.util.updateQueryData('getProjectSettings', projectId, (draft) => {
-            // Update the settings in cache optimistically
-            if (draft && draft.settings) {
-              Object.assign(draft.settings, settings);
-            }
-          })
-        );
-
         try {
           const { data } = await queryFulfilled;
 
@@ -221,8 +212,7 @@ export const projectApi = createApi({
             });
           }
         } catch {
-          // Revert optimistic update on error
-          patchResult.undo();
+          // The command says why
         }
       }
     }),
@@ -929,7 +919,7 @@ export const projectApi = createApi({
         method: 'PUT',
         body: { id: projectId, ...updates }
       }),
-      invalidatesTags: (_, __, { projectId }) => of(projectId, 'Project'),
+      invalidatesTags: (_, error, { projectId }) => (error ? [] : of(projectId, 'Project')),
     }),
 
     /**

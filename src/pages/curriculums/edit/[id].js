@@ -88,6 +88,7 @@ import {
 } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { changeCourses } from 'utils/curriculumCourses';
 import { refusalText } from 'utils/refusalText';
 import { 
   askTrainingPlans, 
@@ -99,6 +100,7 @@ import {
 import { useModuleUsage } from '../../../hooks/useModuleUsage';
 import { useTrainingPlan } from '../../../hooks/useTrainingPlan';
 import { createModuleOptions, createSupportActivityOptions, formatDuration } from '../../../utils/moduleUtils';
+import { courseMinutes } from '../../../utils/durationCalculations';
 import { ModuleSelector, SupportActivitySelector, ModuleDropdownCell } from '../../../components/ModuleSelector';
 import SupportActivitiesManager from 'components/curriculum/SupportActivitiesManager';
 import CurriculumChecklistManager from 'components/curriculum/CurriculumChecklistManager';
@@ -296,24 +298,13 @@ const CurriculumEditPage = () => {
     try {
       setActionLoading(true);
       
-      await Promise.all(
-        selectedCourses.map(courseId =>
-          fetch('/api/curriculums/add-course', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              curriculumId: parseInt(id),
-              courseId
-            })
-          })
-        )
-      );
+      const { notDone } = await changeCourses(parseInt(id), { add: selectedCourses }, courses);
 
       dispatch(openSnackbar({
         open: true,
-        message: 'Courses added successfully',
+        message: notDone || 'Courses added successfully',
         variant: 'alert',
-        alert: { color: 'success' }
+        alert: { color: notDone ? 'warning' : 'success' }
       }));
 
       setAddCourseDialogOpen(false);
@@ -880,10 +871,8 @@ const CurriculumEditPage = () => {
                       </Stack>
 
                       <TagsPicker
-                        handleTagsChange={(topics) => {
-                          setCurriculumTopics(topics);
-                        }}
-                        initialValue={JSON.stringify(curriculumTopics)}
+                        handleTagsChange={setCurriculumTopics}
+                        value={curriculumTopics}
                       />
 
                       <Button
@@ -1025,11 +1014,7 @@ const CurriculumEditPage = () => {
                           {curriculum.curriculum_courses?.map((curriculumCourse) => {
                             const course = curriculumCourse.course;
                             const moduleCount = course?.modules?.length || 0;
-                            const duration = course?.modules?.reduce((total, module) => {
-                              const moduleTotal = module.customDuration ||
-                                module.activities?.reduce((sum, activity) => sum + (activity.duration || 0), 0) || 0;
-                              return total + moduleTotal;
-                            }, 0) || 0;
+                            const duration = courseMinutes(course?.modules);
                             const assessmentCount = assessmentsByCourse[curriculumCourse.courseId]?.assessments?.length || 0;
 
                             return (
@@ -1074,7 +1059,7 @@ const CurriculumEditPage = () => {
                                   </TableCell>
                                   <TableCell align="center">
                                     <Typography variant="body2">
-                                      {duration} min
+                                      {duration > 0 ? `${duration} min` : '-'}
                                     </Typography>
                                   </TableCell>
                                   <TableCell align="center">
@@ -1202,6 +1187,7 @@ const CurriculumEditPage = () => {
               <SupportActivitiesManager
                 curriculumId={curriculum.id}
                 curriculumTitle={curriculum.title}
+                onRead={(supportActivities) => setCurriculum((shown) => ({ ...shown, supportActivities }))}
               />
             </TabPanel>
 
@@ -2314,48 +2300,12 @@ const CurriculumEditPage = () => {
                     try {
                       setActionLoading(true);
 
-                      // Add new courses
-                      if (toAdd.length > 0) {
-                        await Promise.all(
-                          toAdd.map(courseId =>
-                            fetch('/api/curriculums/add-course', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                curriculumId: parseInt(id),
-                                courseId
-                              })
-                            })
-                          )
-                        );
-                      }
-
-                      // Remove courses
-                      if (toRemove.length > 0) {
-                        await Promise.all(
-                          toRemove.map(courseId =>
-                            fetch('/api/curriculums/remove-course', {
-                              method: 'DELETE',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                curriculumId: parseInt(id),
-                                courseId
-                              })
-                            })
-                          )
-                        );
-                      }
-
-                      // Show success message
-                      const actions = [];
-                      if (toAdd.length > 0) actions.push(`${toAdd.length} added`);
-                      if (toRemove.length > 0) actions.push(`${toRemove.length} removed`);
-
+                      const { done, notDone } = await changeCourses(parseInt(id), { add: toAdd, remove: toRemove }, courses);
                       dispatch(openSnackbar({
                         open: true,
-                        message: `Courses updated: ${actions.join(', ')}`,
+                        message: [done && `Courses updated: ${done}`, notDone].filter(Boolean).join('. '),
                         variant: 'alert',
-                        alert: { color: 'success' }
+                        alert: { color: notDone ? 'warning' : 'success' }
                       }));
 
                       // Refresh curriculum data

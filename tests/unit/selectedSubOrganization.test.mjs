@@ -77,7 +77,7 @@ const NEW = [
   ['curriculums', 'curriculums/ensureDefault', {}, 'curriculums/fetchCurriculums'],
   ['instructors', 'instructors/createInstructor', { firstName: 'New', lastName: 'N', email: 'new@example.test' }, 'instructors/fetchInstructors'],
   ['organization_tools', 'organization-tools/index', { name: 'New' }, 'organization-tools/index'],
-  ['projects', 'projects/db-create-project', { newProject: { title: 'New' } }, 'projects/fetchProjects'],
+  ['projects', 'projects/db-create-project', { newProject: { cuid: 'new', title: 'New' } }, 'projects/fetchProjects'],
   ['sub_organization_participant_role', 'participant-roles/index', { title: 'New' }, 'participant-roles/index'],
   ['topics', 'topics/index', { title: 'New' }, 'topics/index'],
   ['training_recipients', 'training-recipients/create', { name: 'New' }, 'training-recipients/fetchAll'],
@@ -141,7 +141,7 @@ test('a sent email is recorded with its project, and without one in the selected
   const survey = { ...people, surveyUrl: link, surveyTitle: 'S' };
   const credentials = { ...people, credentials: [{ tool: 'Own tool' }] };
   for (const [route, body, expected] of [
-    ['email/send-module-link', { eventId: 1951, moduleTitle: 'M', activityTitle: 'A', moduleUrl: link }, FIRST],
+    ['email/send-module-link', { eventId: 1951, moduleTitle: 'M', activityTitle: 'A', moduleUrl: link, participantIds: ['own-person'] }, FIRST],
     ['email/send-survey-batch', { ...survey, projectId: 1301 }, FIRST],
     ['email/send-survey-batch', survey, SECOND],
     ['email/send-credentials-batch', { ...credentials, projectId: 1301 }, FIRST],

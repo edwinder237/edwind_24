@@ -10,7 +10,7 @@
  * - firstName (required)
  * - lastName (required)
  * - email (required)
- * - phone, bio, expertise, etc. (optional)
+ * - phone, bio, expertise, instructorType, status, profileImage, hourlyRate (optional)
  *
  * Response:
  * {
@@ -19,15 +19,31 @@
  * }
  */
 
+import { LONG, STAYS, listOf, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { withAddress } from '../../../lib/instructors/address.js';
-import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        firstName: text('The first name'),
+        lastName: text('The last name'),
+        email: text('The email'),
+        phone: optional(text('The phone number')),
+        bio: optional(text('The biography', { max: LONG })),
+        expertise: optional(listOf('The list of expertise', text('An expertise')), { empty: STAYS }),
+        instructorType: optional(text('The type of instructor'), { empty: STAYS }),
+        status: optional(text('The status'), { empty: STAYS }),
+        profileImage: optional(text('The picture', { max: LONG })),
+        hourlyRate: optional(number('The hourly rate')),
+      },
+    },
+  },
   POST: async (req, res) => {
     const { orgContext } = req;
     const {
@@ -36,19 +52,12 @@ export default createHandler({
       email,
       phone,
       bio,
-      expertise,
-      instructorType = 'main',
-      status = 'active',
+      expertise = [],
+      instructorType,
+      status,
       profileImage,
-      qualifications,
-      hourlyRate,
-      availability
+      hourlyRate
     } = req.body;
-
-    // Validate required fields (sub_organizationId no longer needed - auto-scoped)
-    if (!firstName || !lastName || !email) {
-      throw new ValidationError('First name, last name, and email are required');
-    }
 
     // Check instructor limit
     const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.INSTRUCTORS);
@@ -61,13 +70,11 @@ export default createHandler({
       email,
       phone,
       bio,
-      expertise: expertise || [],
+      expertise,
       instructorType,
       status,
       profileImage,
-      qualifications,
-      hourlyRate: hourlyRate ? parseFloat(hourlyRate) : null,
-      availability,
+      hourlyRate: hourlyRate || null,
       createdBy: orgContext.userId,
       updatedBy: orgContext.userId
     }, {

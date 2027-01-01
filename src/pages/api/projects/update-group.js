@@ -3,42 +3,41 @@
  * POST /api/projects/update-group
  * ============================================
  *
- * Updates a group in a project.
- * FIXED: Previously accepted any projectId/groupId without validation.
+ * Changes the name or the colour of a group in a project of the signed-in organization.
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { STAYS, id, optional, recordOf, text } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        groupId: id('The group\'s number'),
+        updates: recordOf('What to change', {
+          groupName: optional(text('the name'), { empty: STAYS }),
+          chipColor: optional(text('the colour'), { empty: STAYS })
+        })
+      }
+    }
+  },
   POST: async (req, res) => {
-    const { orgContext } = req;
+    const { projectId, groupId, updates } = req.body;
 
     try {
-    const groupId = requireId(req.body.groupId, 'The group\'s number');
-    const projectId = requireId(req.body.projectId, 'The project\'s number');
-    const { updates } = req.body;
-    if (updates === null || typeof updates !== 'object') {
-      throw new ValidationError('The changes are missing');
-    }
-
-    // Verify project ownership
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: projectId }
-    });
+    const project = await req.db.projects.findFirst({ where: { id: projectId }, select: { id: true } });
 
     if (!project) {
       throw new NotFoundError('Project not found');
     }
 
     // Check if group exists and belongs to the project
-    const existingGroup = await prisma.groups.findFirst({
+    const existingGroup = await req.db.groups.findFirst({
       where: {
         id: groupId,
         projectId
@@ -51,7 +50,7 @@ export default createHandler({
 
     // Check if group name is unique within the project (if name is being updated)
     if (updates.groupName && updates.groupName !== existingGroup.groupName) {
-      const existingGroupWithName = await prisma.groups.findFirst({
+      const existingGroupWithName = await req.db.groups.findFirst({
         where: {
           groupName: updates.groupName,
           projectId,
@@ -67,11 +66,11 @@ export default createHandler({
     }
 
     // Update the group
-    const updatedGroup = await prisma.groups.update({
+    const updatedGroup = await req.db.groups.update({
       where: { id: groupId },
       data: {
-        ...(updates.groupName && { groupName: updates.groupName }),
-        ...(updates.chipColor && { chipColor: updates.chipColor })
+        groupName: updates.groupName,
+        chipColor: updates.chipColor
       },
       include: {
         participants: {
@@ -83,7 +82,7 @@ export default createHandler({
     });
 
     // Fetch all groups for this project to return complete list
-    const allProjectGroups = await prisma.groups.findMany({
+    const allProjectGroups = await req.db.groups.findMany({
       where: { projectId },
       include: {
         participants: {

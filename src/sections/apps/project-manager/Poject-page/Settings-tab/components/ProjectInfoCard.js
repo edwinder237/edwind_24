@@ -111,7 +111,8 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
     try {
       if (onUpdateTitle) {
-        await onUpdateTitle(trimmedTitle);
+        // Refused: the reason is on the screen, and what was typed stays
+        if ((await onUpdateTitle(trimmedTitle)) === false) return;
       }
       setIsEditingTitle(false);
       setTitleError('');
@@ -188,7 +189,8 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
     try {
       if (onUpdateSummary) {
-        await onUpdateSummary(trimmedSummary);
+        // Refused: the reason is on the screen, and what was typed stays
+        if ((await onUpdateSummary(trimmedSummary)) === false) return;
       }
       setIsEditingSummary(false);
       setSummaryError('');

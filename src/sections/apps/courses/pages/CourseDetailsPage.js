@@ -56,7 +56,7 @@ import ChecklistItemForm from "components/ChecklistItemForm";
 import UnifiedRoleAssignmentManager from "components/UnifiedRoleAssignmentManager";
 import { AuditHistoryPanel } from "../components/AuditHistory";
 
-import { calculateCourseDurationFromModules } from 'utils/durationCalculations';
+import { courseMinutes } from 'utils/durationCalculations';
 
 // assets
 import {
@@ -184,16 +184,7 @@ const CourseEditPage = ({ courseId }) => {
     (course) => course.id.toString() === courseId
   );
 
-  // Calculate total duration - must be before conditional returns
-  const totalDuration = React.useMemo(() => {
-    if (!modules || modules.length === 0) return 0;
-    // Filter out any undefined/null modules before calculating
-    const validModules = modules.filter(m => m != null);
-    if (validModules.length === 0) return 0;
-    
-    const duration = calculateCourseDurationFromModules(validModules);
-    return duration;
-  }, [modules, course]);
+  const totalDuration = courseMinutes(modules);
   
   // Move Editor component outside to prevent recreation on every render
   const Editor = React.memo(forwardRef(({ ...props }, ref) => {
@@ -244,11 +235,8 @@ const CourseEditPage = ({ courseId }) => {
 
   const handleFormSubmit = async (formData) => {
     try {
-      if (editingItem) {
-        await dispatch(updateChecklistItem(formData));
-      } else {
-        await dispatch(createChecklistItem(formData));
-      }
+      const isSaved = await dispatch(editingItem ? updateChecklistItem(formData) : createChecklistItem(formData));
+      if (!isSaved) return;
       setFormOpen(false);
       setEditingItem(null);
     } catch (error) {
@@ -889,12 +877,14 @@ const CourseEditPage = ({ courseId }) => {
                     {course?.summary || 'Comprehensive course overview and learning path'}
                   </Typography>
                   <Stack direction="row" spacing={2} flexWrap="wrap">
-                    <Chip
-                      icon={<ClockCircleOutlined />}
-                      label={`${totalDuration} minutes`}
-                      variant="outlined"
-                      sx={{ color: 'white', borderColor: 'white' }}
-                    />
+                    {totalDuration > 0 && (
+                      <Chip
+                        icon={<ClockCircleOutlined />}
+                        label={`${totalDuration} minutes`}
+                        variant="outlined"
+                        sx={{ color: 'white', borderColor: 'white' }}
+                      />
+                    )}
                     <Chip
                       icon={<BookOutlined />}
                       label={`${modules?.length || 0} modules`}
@@ -1026,7 +1016,7 @@ const CourseEditPage = ({ courseId }) => {
           </TabPanel>
 
           <TabPanel value={currentTab} index={6}>
-            <AuditHistoryPanel courseId={parseInt(courseId)} />
+            <AuditHistoryPanel course={course} isOpen={currentTab === 6} />
           </TabPanel>
 
           <TabPanel value={currentTab} index={7}>

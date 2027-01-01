@@ -37,9 +37,9 @@ test('hours that are missing are the ones a project starts with', () => {
   assert.deepEqual(readWorkingHours({ ...USUAL, startOfDayTime: '08:30', lunchTime: '11:45-12:30' }), { start: 510, end: 1020, lunch: { start: 705, end: 750 }, workingDays: WEEK });
 });
 
+const NO_DAY = [{ workingDays: ['someday'] }, 'The project needs at least one working day'];
 const REFUSED = [
   [{ workingDays: [] }, 'The project needs at least one working day'],
-  [{ workingDays: ['someday'] }, 'The project needs at least one working day'],
   [{ endOfDayTime: '05:00' }, "The project's working day must end after it starts"],
   [{ endOfDayTime: '09:00' }, "The project's working day must end after it starts"],
   [{ startOfDayTime: '18:00' }, "The project's working day must end after it starts"],
@@ -49,7 +49,7 @@ const REFUSED = [
 ];
 
 test('hours in which nothing can be planned are refused with one sentence', () => {
-  for (const [change, message] of REFUSED) {
+  for (const [change, message] of [NO_DAY, ...REFUSED]) {
     assert.throws(() => requireWorkingHours({ ...USUAL, ...change }), { message, statusCode: 400 }, JSON.stringify(change));
   }
   for (const settings of [USUAL, {}, { ...USUAL, endOfDayTime: '13:00' }, { ...USUAL, lunchTime: null }, { ...USUAL, lunchTime: '12:00-12:00' }, { startOfDayTime: '', endOfDayTime: null }, { startOfDayTime: '7:30' }]) {
@@ -277,7 +277,7 @@ async function runImport() {
 
 for (const [name, route, body] of [['import-agenda', importAgenda, { projectId: 10, trainingPlanId: 201 }], ['import-curriculum-schedule', importCurriculum, { projectId: 10 }]]) {
   test(`${name}: refuses hours in which nothing can be planned, and writes nothing`, async () => {
-    for (const [settings, message] of [...REFUSED, [{ startDate: null }, "Set the project's start date first"]]) {
+    for (const [settings, message] of [NO_DAY, ...REFUSED, [{ startDate: null }, "Set the project's start date first"]]) {
       reset({ settings });
       const before = structuredClone(store.tables);
       const res = await callRoute(route, 'POST', { body, orgContext: CONTEXT });
@@ -358,7 +358,8 @@ test('import-curriculum-schedule: a full day goes on with the next working day',
 
 test('the settings: hours in which nothing can be planned are not saved', async () => {
   for (const [change, message] of [
-    ...REFUSED, [{ workingDays: 'monday' }, 'The project needs at least one working day']
+    ...REFUSED, [{ workingDays: 'monday' }, 'The working days can\'t be read'],
+    [{ workingDays: ['monday', 'someday'] }, 'The working days can\'t be read: a day isn\'t one of: sunday, monday, tuesday, wednesday, thursday, friday, saturday']
   ]) {
     reset();
     const before = structuredClone(store.tables);
