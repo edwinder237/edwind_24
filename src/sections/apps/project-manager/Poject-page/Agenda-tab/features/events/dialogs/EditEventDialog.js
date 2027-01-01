@@ -455,7 +455,8 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
       maxWidth="sm"
       fullWidth
       disablePortal={false}
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           borderRadius: 2,
           maxHeight: '90vh',
@@ -463,6 +464,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
+        }
         }
       }}
     >

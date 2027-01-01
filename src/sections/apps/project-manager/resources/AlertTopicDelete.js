@@ -25,10 +25,12 @@ export default function AlertTopicDelete({
       open={open}
       onClose={() => handleClose(false)}
       keepMounted
-      TransitionComponent={PopupTransition}
       maxWidth="xs"
       aria-labelledby="topic-delete-title"
       aria-describedby="topic-delete-description"
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <DialogContent sx={{ mt: 2, my: 1 }}>
         <Stack alignItems="center" spacing={3.5}>

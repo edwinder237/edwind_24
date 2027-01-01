@@ -1730,13 +1730,15 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       onClose={handleDeleteCancel}
       aria-labelledby="delete-dialog-title"
       aria-describedby="delete-dialog-description"
-      PaperProps={{
+        slotProps={{
+          paper: {
         sx: {
           backgroundColor: theme.palette.background.paper,
           backgroundImage: 'none',
           borderRadius: 0,
           minWidth: 400
         }
+          }
       }}
     >
       <DialogTitle 
@@ -1949,7 +1951,8 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       fullScreen={matchDownSM}
       maxWidth="md"
       fullWidth
-      PaperProps={{
+        slotProps={{
+          paper: {
         sx: {
           ...(matchDownSM && {
             margin: 0,
@@ -1958,6 +1961,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           }),
           overflow: 'hidden'
         }
+          }
       }}
     >
       <DialogTitle

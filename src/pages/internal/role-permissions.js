@@ -290,7 +290,9 @@ const RolePermissionsPage = () => {
         onClose={handleClosePermissions}
         maxWidth="md"
         fullWidth
-        PaperProps={{ sx: { maxHeight: '90vh' } }}
+        slotProps={{
+          paper: { sx: { maxHeight: '90vh' } }
+        }}
       >
         <DialogTitle>
           <Stack direction="row" justifyContent="space-between" alignItems="center">

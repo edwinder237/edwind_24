@@ -58,7 +58,9 @@ const MoveToEvent = ({ event, others, enrolleeId, name, projectId }) => {
         ))}
       </Menu>
 
-      <Dialog open={isAsking} onClose={() => !isMoving && setIsAsking(false)} maxWidth="xs" fullWidth PaperProps={{ sx: { bgcolor: 'transparent', boxShadow: 'none' } }}>
+      <Dialog open={isAsking} onClose={() => !isMoving && setIsAsking(false)} maxWidth="xs" fullWidth slotProps={{
+        paper: { sx: { bgcolor: 'transparent', boxShadow: 'none' } }
+      }}>
         {target && (
           <MainCard title="Confirm Move">
             <Stack spacing={2}>

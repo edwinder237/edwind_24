@@ -1827,7 +1827,6 @@ const DailyNotes = ({ project }) => {
         </Box>
       )}
 
-
       {/* Menu */}
       <Menu
         anchorEl={anchorEl}

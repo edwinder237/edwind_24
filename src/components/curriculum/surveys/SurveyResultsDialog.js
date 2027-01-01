@@ -132,7 +132,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      TransitionProps={{ onEntered: handleOpen }}
+      slotProps={{
+        transition: { onEntered: handleOpen }
+      }}
     >
       <DialogTitle>
         <Stack direction="row" justifyContent="space-between" alignItems="center">

@@ -116,8 +116,10 @@ const SendInviteDialog = ({
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 550 } }}
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <MainCard
         title={

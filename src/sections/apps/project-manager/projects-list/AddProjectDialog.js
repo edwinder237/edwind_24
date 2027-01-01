@@ -29,8 +29,6 @@ const AddProjectDialog = ({ open, project, onClose }) => {
       maxWidth="sm"
       fullWidth
       fullScreen={matchDownSM}
-      TransitionComponent={matchDownSM ? Slide : PopupTransition}
-      TransitionProps={matchDownSM ? { direction: "up" } : {}}
       onClose={handleDialogClose}
       open={open}
       sx={{
@@ -43,6 +41,12 @@ const AddProjectDialog = ({ open, project, onClose }) => {
             borderRadius: 0
           })
         }
+      }}
+      slots={{
+        transition: matchDownSM ? Slide : PopupTransition
+      }}
+      slotProps={{
+        transition: matchDownSM ? { direction: "up" } : {}
       }}
     >
       <AddProject

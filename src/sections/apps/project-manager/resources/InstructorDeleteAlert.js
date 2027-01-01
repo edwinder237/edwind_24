@@ -90,10 +90,12 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
       open={open}
       onClose={close}
       keepMounted
-      TransitionComponent={PopupTransition}
       maxWidth="xs"
       aria-labelledby="instructor-delete-title"
       aria-describedby="instructor-delete-description"
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <DialogContent sx={{ mt: 2, my: 1 }}>
         <Stack alignItems="center" spacing={3.5}>

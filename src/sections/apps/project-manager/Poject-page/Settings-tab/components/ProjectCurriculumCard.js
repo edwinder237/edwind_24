@@ -217,10 +217,12 @@ const ProjectCurriculumCard = ({ projectId }) => {
         }}
         maxWidth="xs"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             borderRadius: 2,
             overflow: 'hidden'
+          }
           }
         }}
       >

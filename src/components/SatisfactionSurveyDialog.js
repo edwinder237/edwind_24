@@ -82,8 +82,10 @@ const SatisfactionSurveyDialog = ({
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 600 } }}
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <MainCard
         title={

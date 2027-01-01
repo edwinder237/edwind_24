@@ -900,8 +900,10 @@ const CoursesTable = () => {
             zIndex: 1300
           }}
           disablePortal={false}
-          BackdropProps={{
+          slotProps={{
+            backdrop: {
             sx: { backgroundColor: 'rgba(0, 0, 0, 0.5)' }
+            }
           }}
         >
           <AddCourseForm course={course} onCancel={handleAdd} />

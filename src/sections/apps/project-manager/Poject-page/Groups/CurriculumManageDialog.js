@@ -195,9 +195,11 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         onClose={onClose}
         maxWidth="lg"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             height: '80vh',
+          }
           }
         }}
       >

@@ -354,8 +354,10 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
           onClose={handleAddParticipantDialogClose} 
           maxWidth="sm" 
           fullWidth
-          PaperProps={{
+          slotProps={{
+            paper: {
             sx: { height: '70vh', maxHeight: '600px' }
+            }
           }}
         >
           <MainCard

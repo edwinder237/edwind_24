@@ -611,10 +611,12 @@ const AgendaTabRTK = React.memo(() => {
         onClose={closeViewSchedule}
         maxWidth="lg"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             height: '90vh',
             borderRadius: 2
+          }
           }
         }}
       >

@@ -376,7 +376,9 @@ const ParticipantList = ({
         onClose={handleCancelMove}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { bgcolor: 'transparent', boxShadow: 'none' } }}
+        slotProps={{
+          paper: { sx: { bgcolor: 'transparent', boxShadow: 'none' } }
+        }}
       >
         <MainCard title="Confirm Move">
           <Stack spacing={2}>
@@ -406,7 +408,9 @@ const ParticipantList = ({
         onClose={handleCancelRemove}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { bgcolor: 'transparent', boxShadow: 'none' } }}
+        slotProps={{
+          paper: { sx: { bgcolor: 'transparent', boxShadow: 'none' } }
+        }}
       >
         <MainCard title="Confirm Remove">
           <Stack spacing={2}>

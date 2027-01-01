@@ -564,11 +564,13 @@ const AddParticipantsDialog = ({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: { 
           maxHeight: '90vh',
           height: 'auto',
           maxWidth: '480px'
+        }
         }
       }}
     >

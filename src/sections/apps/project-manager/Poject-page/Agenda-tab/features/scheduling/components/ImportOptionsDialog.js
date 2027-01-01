@@ -176,12 +176,14 @@ const ImportOptionsDialog = ({
       onClose={importInProgress ? undefined : onClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ 
         '& .MuiDialog-paper': { 
           p: 0,
           borderRadius: 0 
         } 
+      }}
+      slots={{
+        transition: PopupTransition
       }}
     >
       <MainCard

@@ -33,12 +33,14 @@ const DeleteCard = ({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           backgroundColor: 'background.paper',
           backgroundImage: 'none',
           borderRadius: 0,
           minWidth: 400
+        }
         }
       }}
     >

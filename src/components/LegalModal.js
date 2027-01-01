@@ -411,8 +411,10 @@ const LegalModal = ({ open, onClose, type }) => {
       onClose={onClose} 
       maxWidth="md" 
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: { maxHeight: '80vh' }
+        }
       }}
     >
       <DialogTitle sx={{ pb: 1 }}>

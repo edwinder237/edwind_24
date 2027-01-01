@@ -69,7 +69,9 @@ const ModuleLevelDialog = ({ open, onClose, onSave, currentLevel, moduleTitle })
       onClose={handleCancel}
       maxWidth="xs"
       fullWidth
-      PaperProps={dialogPaperProps}
+      slotProps={{
+        paper: dialogPaperProps
+      }}
     >
       <MainCard
         title="Set Module Level"

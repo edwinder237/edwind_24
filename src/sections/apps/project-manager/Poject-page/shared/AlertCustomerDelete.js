@@ -18,10 +18,12 @@ export default function AlertCustomerDelete({ title, open, handleClose }) {
       open={open}
       onClose={() => handleClose(false)}
       keepMounted
-      TransitionComponent={PopupTransition}
       maxWidth="xs"
       aria-labelledby="column-delete-title"
       aria-describedby="column-delete-description"
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <DialogContent sx={{ mt: 2, my: 1 }}>
         <Stack alignItems="center" spacing={3.5}>

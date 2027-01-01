@@ -2383,10 +2383,12 @@ const CurriculumEditPage = () => {
           onClose={handleCancelNavigation}
           maxWidth="xs"
           fullWidth={false}
-          PaperProps={{
+          slotProps={{
+            paper: {
             sx: {
               minWidth: 400,
               maxWidth: 480
+            }
             }
           }}
         >

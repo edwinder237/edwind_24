@@ -275,7 +275,15 @@ export default function CommandPalette({ open, onClose }) {
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        backdrop: {
+          sx: {
+            bgcolor: alpha(theme.palette.background.default, 0.8),
+            backdropFilter: 'blur(4px)'
+          }
+        },
+
+        paper: {
         sx: {
           position: 'fixed',
           top: '15%',
@@ -286,14 +294,8 @@ export default function CommandPalette({ open, onClose }) {
           bgcolor: 'background.paper',
           backgroundImage: 'none'
         }
-      }}
-      BackdropProps={{
-        sx: {
-          bgcolor: alpha(theme.palette.background.default, 0.8),
-          backdropFilter: 'blur(4px)'
         }
-      }}
-    >
+      }}>
       {/* Search Input */}
       <Box
         sx={{

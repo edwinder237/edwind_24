@@ -800,7 +800,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           maxHeight: '90vh',
           overflow: 'hidden',
@@ -821,6 +822,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               bgcolor: colors.thumbHover,
             },
           },
+        }
         }
       }}
     >
@@ -1640,9 +1642,11 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         onClose={handleCloseScoreDialog}
         maxWidth="sm"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             borderRadius: 2
+          }
           }
         }}
       >

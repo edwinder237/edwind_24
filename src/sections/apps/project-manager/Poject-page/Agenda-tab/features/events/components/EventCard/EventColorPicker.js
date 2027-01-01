@@ -50,10 +50,12 @@ const EventColorPicker = React.memo(({
       onClose={onClose}
       maxWidth="xs"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           borderRadius: 2,
           minHeight: 300
+        }
         }
       }}
     >

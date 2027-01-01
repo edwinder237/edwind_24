@@ -1063,8 +1063,10 @@ const AddParticipantOptionsDialog = ({
       onClose={handleCloseDialog}
       maxWidth={getDialogMaxWidth()}
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: { p: 0, minHeight: 550 }
+        }
       }}
     >
       <MainCard

@@ -914,7 +914,8 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       maxWidth="sm"
       fullWidth
       disableEscapeKeyDown={isCreatingEvent}
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           borderRadius: 2,
           height: 'auto',
@@ -925,6 +926,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
           m: { xs: 1, sm: 2 },
           width: { xs: 'calc(100% - 16px)', sm: 'auto' },
           maxWidth: { xs: 'none', sm: 600 }
+        }
         }
       }}
     >

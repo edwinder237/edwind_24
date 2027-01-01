@@ -774,10 +774,12 @@ const Groups = React.memo(({ index }) => {
         <Dialog
           maxWidth="sm"
           fullWidth
-          TransitionComponent={PopupTransition}
           onClose={handleAdd}
           open={add}
           sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 600 } }}
+          slots={{
+            transition: PopupTransition
+          }}
         >
           <Suspense fallback={<Box sx={{ p: 2, textAlign: 'center' }}><CircularProgress size={20} /></Box>}>
             <AddGroup
@@ -846,11 +848,13 @@ const Groups = React.memo(({ index }) => {
           open={showWelcomeDialog}
           maxWidth="md"
           fullWidth
-          PaperProps={{
+          slotProps={{
+            paper: {
             sx: {
               borderRadius: 2,
               bgcolor: 'background.paper',
               backgroundImage: 'none',
+            }
             }
           }}
         >

@@ -91,8 +91,10 @@ const EditGroupDialog = React.memo(({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 500 } }}
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <FormikProvider value={formik}>
         <LocalizationProvider dateAdapter={AdapterDateFns}>

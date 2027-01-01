@@ -207,7 +207,8 @@ const CreateProjectDialog = ({
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           borderRadius: 2,
           maxHeight: '90vh',
@@ -215,6 +216,7 @@ const CreateProjectDialog = ({
           m: { xs: 1, sm: 2 },
           width: { xs: 'calc(100% - 16px)', sm: 'auto' },
           maxWidth: { xs: 'none', sm: 900 }
+        }
         }
       }}
     >

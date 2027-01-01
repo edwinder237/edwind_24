@@ -220,7 +220,9 @@ const CSVImport = ({ open, onClose, onImport, loading = false }) => {
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="lg" fullWidth PaperProps={{ sx: { maxHeight: '90vh' } }}>
+    <Dialog open={open} onClose={handleClose} maxWidth="lg" fullWidth slotProps={{
+      paper: { sx: { maxHeight: '90vh' } }
+    }}>
       <DialogTitle>
         <Stack direction="row" alignItems="center" spacing={1}>
           <UploadOutlined />

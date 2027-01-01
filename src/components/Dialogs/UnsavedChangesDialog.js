@@ -35,13 +35,15 @@ const UnsavedChangesDialog = ({
       open={open}
       onClose={onClose}
       maxWidth="xs"
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           backgroundColor: 'background.paper',
           backgroundImage: 'none',
           borderRadius: 0,
           minWidth: 400,
           maxWidth: 450
+        }
         }
       }}
     >

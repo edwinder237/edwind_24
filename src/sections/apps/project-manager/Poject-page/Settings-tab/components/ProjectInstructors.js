@@ -262,11 +262,13 @@ const ProjectInstructors = ({ projectId }) => {
         onClose={() => !saving && setAddDialogOpen(false)}
         maxWidth="xs"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             borderRadius: 2,
             p: 0,
             maxWidth: 400
+          }
           }
         }}
       >

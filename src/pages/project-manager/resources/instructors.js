@@ -412,7 +412,9 @@ const Instructors = () => {
         maxWidth="sm"
         fullWidth
         scroll="paper"
-        PaperProps={{ sx: { maxHeight: '90vh' } }}
+        slotProps={{
+          paper: { sx: { maxHeight: '90vh' } }
+        }}
       >
         <MainCard
           title="Add New Instructor"
@@ -525,7 +527,9 @@ const Instructors = () => {
         maxWidth="sm"
         fullWidth
         scroll="paper"
-        PaperProps={{ sx: { maxHeight: '90vh' } }}
+        slotProps={{
+          paper: { sx: { maxHeight: '90vh' } }
+        }}
       >
         <MainCard
           title="Edit Instructor"
