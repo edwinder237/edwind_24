@@ -72,15 +72,38 @@ test('the invitations', async (t) => {
   assert.deepEqual(made, [['invite', FOCUS]]);
 });
 
-test('the PDF when the browser blocks its window: said, with a second try', async (t) => {
-  await draw(t);
-  const written = [];
-  let isAllowed = false;
-  globalThis.window.open = () => (isAllowed ? { document: { write: (page) => written.push(page), close() {} } } : null);
-  t.after(() => { delete globalThis.window.open; });
-  await press('Download PDF');
-  assert.deepEqual([notices(), isOff('Download PDF')], [['Your browser blocked the window with the PDF. Allow pop-up windows for this page, then try again.'], false]);
-  isAllowed = true;
-  await act(async () => shown('Alert')[0].action.props.onClick());
-  assert.deepEqual([notices(), written.length, made], [[], 1, []]);
-});
+for (const button of ['Download PDF', 'Print']) {
+  test(`"${button}": the whole schedule in a window of its own, with the print dialog. A blocked window is said, with a second try`, async (t) => {
+    await draw(t);
+    const written = [];
+    let asked = 0;
+    const theirs = { document: { write: (page) => written.push(page), close() {} }, print() { asked += 1; } };
+    let isAllowed = false;
+    globalThis.window.open = () => (isAllowed ? theirs : null);
+    t.after(() => { delete globalThis.window.open; });
+    const isBusy = () => isOff('Print');
+    await press(button);
+    assert.deepEqual([notices(), isBusy()], [['Your browser blocked the window with the schedule. Allow pop-up windows for this page, then try again.'], false]);
+
+    isAllowed = true;
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const after = (ms) => act(async () => t.mock.timers.tick(ms));
+    await act(async () => shown('Alert')[0].action.props.onClick());
+    assert.deepEqual([notices(), written.length, made, isBusy()], [[], 1, [], true]);
+    assert.match(written[0], /The schedule/);
+    theirs.onload();
+    await after(800);
+    assert.deepEqual([asked, isBusy()], [1, false]);
+    await after(5000);
+    assert.equal(asked, 1, 'once');
+
+    // The pictures don't come: printed without them. And not when the window was closed meanwhile
+    await press(button);
+    await after(4000);
+    assert.deepEqual([asked, isBusy()], [2, false]);
+    await press(button);
+    theirs.closed = true;
+    await after(4000);
+    assert.deepEqual([asked, isBusy()], [2, false]);
+  });
+}

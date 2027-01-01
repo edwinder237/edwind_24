@@ -181,10 +181,6 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
   // Calendar invite functions
   const handleOpenGroupSelection = () => {
     setSelectedGroups([]);
@@ -263,7 +259,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     }
   };
 
-  // PDF download function - uses browser print dialog
+  // "Download PDF" and "Print": the whole schedule in a window of its own, with the browser's print dialog
   const handleDownloadPdf = async () => {
     setDownloadingPdf(true);
     setIsWindowBlocked(false);
@@ -329,25 +325,24 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       // The page may show text, images and styles in the print window, and run nothing
       const htmlWithPrintStyles = buildPrintDocument(htmlContent, printStyles);
 
+      // Once: when its pictures and fonts are there, or after four seconds without them (they come from other hosts)
+      let isAsked = false;
+      const askToPrint = () => {
+        if (isAsked) return;
+        isAsked = true;
+        if (!printWindow.closed) printWindow.print();
+        setDownloadingPdf(false);
+      };
+
       printWindow.document.write(htmlWithPrintStyles);
+      // Before close(): a page that waits for nothing has loaded by the time that is done
+      printWindow.onload = () => { setTimeout(askToPrint, 800); };
+      setTimeout(askToPrint, 4000);
       printWindow.document.close();
 
       // Set document title for the PDF filename
       const sanitizedTitle = projectTitle.replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-');
       printWindow.document.title = `${sanitizedTitle}-Schedule`;
-
-      // Wait for images to load then trigger print
-      printWindow.onload = () => {
-        setTimeout(() => {
-          printWindow.print();
-          setDownloadingPdf(false);
-        }, 800);
-      };
-
-      // Fallback in case onload doesn't fire
-      setTimeout(() => {
-        setDownloadingPdf(false);
-      }, 4000);
     } else {
       setIsWindowBlocked(true);
       setDownloadingPdf(false);
@@ -974,8 +969,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   variant="outlined"
                   size="small"
                   startIcon={<Print />}
-                  onClick={handlePrint}
-                  disabled={!previewHtml || loadingPreview}
+                  onClick={handleDownloadPdf}
+                  disabled={!previewHtml || loadingPreview || downloadingPdf}
                 >
                   Print
                 </Button>
@@ -1118,7 +1113,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                 sx={{ mb: 2 }}
                 action={<Button color="inherit" size="small" onClick={handleDownloadPdf}>Try again</Button>}
               >
-                Your browser blocked the window with the PDF. Allow pop-up windows for this page, then try again.
+                Your browser blocked the window with the schedule. Allow pop-up windows for this page, then try again.
               </Alert>
             )}
 
