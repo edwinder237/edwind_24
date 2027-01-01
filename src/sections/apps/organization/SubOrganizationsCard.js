@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useDispatch } from 'react-redux';
 
 // material-ui
@@ -31,6 +31,13 @@ import {
 
 // project import
 import { openSnackbar } from 'store/reducers/snackbar';
+import {
+  useGetSubOrganizationsQuery,
+  useCreateSubOrganizationMutation,
+  useUpdateSubOrganizationMutation,
+  useDeleteSubOrganizationMutation
+} from 'store/api/adminApi';
+import { refusalOf } from 'store/api/organizationApi';
 import MainCard from 'components/MainCard';
 
 // assets
@@ -47,14 +54,37 @@ import {
 
 // ==============================|| SUB-ORGANIZATIONS CARD ||============================== //
 
+const NO_LIMITS = { current: 0, max: 1 };
+
 const SubOrganizationsCard = () => {
   const theme = useTheme();
   const dispatch = useDispatch();
 
-  const [subOrganizations, setSubOrganizations] = useState([]);
-  const [limits, setLimits] = useState({ current: 0, max: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  // The sub-organizations and the plan's limit on them, asked each time the card opens and after each change.
+  // Not allowed to see them (401, 403) shows an empty list, as before.
+  const answer = useGetSubOrganizationsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const notShown = [401, 403].includes(answer.error?.status);
+  const subOrganizations = (!notShown && answer.data?.subOrganizations) || [];
+  const limits = (!notShown && answer.data?.limits) || NO_LIMITS;
+  const loading = answer.isFetching || answer.isUninitialized;
+  const error = answer.isError && !notShown ? refusalOf(answer.error, 'Failed to fetch sub-organizations') : null;
+  const [createSubOrganization] = useCreateSubOrganizationMutation();
+  const [updateSubOrganization] = useUpdateSubOrganizationMutation();
+  const [deleteSubOrganization] = useDeleteSubOrganizationMutation();
+
+  // What a refusal says, once: a refusal for the plan's limit has already opened the plan dialog
+  const refused = (err, general) => {
+    if (err?.data?._limitHandled) return;
+    dispatch(
+      openSnackbar({
+        open: true,
+        message: refusalOf(err, general),
+        variant: 'alert',
+        alert: { color: 'error' },
+        close: false
+      })
+    );
+  };
 
   // Dialog states
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -66,36 +96,6 @@ const SubOrganizationsCard = () => {
   const [formTitle, setFormTitle] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    fetchSubOrganizations();
-  }, []);
-
-  const fetchSubOrganizations = async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/organization/sub-organizations');
-      if (!response.ok) {
-        // 403/401 means org context issue - don't show as error
-        if (response.status === 403 || response.status === 401) {
-          setSubOrganizations([]);
-          setLimits({ current: 0, max: 1 });
-          setError(null);
-          return;
-        }
-        throw new Error('Failed to fetch sub-organizations');
-      }
-      const data = await response.json();
-      setSubOrganizations(data.subOrganizations || []);
-      setLimits(data.limits || { current: 0, max: 1 });
-      setError(null);
-    } catch (err) {
-      console.error('Error fetching sub-organizations:', err);
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleOpenCreateDialog = () => {
     setFormTitle('');
@@ -125,20 +125,8 @@ const SubOrganizationsCard = () => {
 
     try {
       setSubmitting(true);
-      const response = await fetch('/api/organization/sub-organizations/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: formTitle.trim(),
-          description: formDescription.trim()
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || data.error || 'Failed to create sub-organization');
-      }
+      // The list, the organization's card, the plan's usage and the header are asked again after it
+      await createSubOrganization({ title: formTitle.trim(), description: formDescription.trim() }).unwrap();
 
       dispatch(
         openSnackbar({
@@ -151,17 +139,8 @@ const SubOrganizationsCard = () => {
       );
 
       handleCloseCreateDialog();
-      fetchSubOrganizations();
     } catch (err) {
-      dispatch(
-        openSnackbar({
-          open: true,
-          message: err.message,
-          variant: 'alert',
-          alert: { color: 'error' },
-          close: false
-        })
-      );
+      refused(err, 'Failed to create sub-organization');
     } finally {
       setSubmitting(false);
     }
@@ -197,20 +176,7 @@ const SubOrganizationsCard = () => {
 
     try {
       setSubmitting(true);
-      const response = await fetch(`/api/organization/sub-organizations/${selectedSubOrg.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: formTitle.trim(),
-          description: formDescription.trim()
-        })
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || data.error || 'Failed to update sub-organization');
-      }
+      await updateSubOrganization({ id: selectedSubOrg.id, title: formTitle.trim(), description: formDescription.trim() }).unwrap();
 
       dispatch(
         openSnackbar({
@@ -223,17 +189,8 @@ const SubOrganizationsCard = () => {
       );
 
       handleCloseEditDialog();
-      fetchSubOrganizations();
     } catch (err) {
-      dispatch(
-        openSnackbar({
-          open: true,
-          message: err.message,
-          variant: 'alert',
-          alert: { color: 'error' },
-          close: false
-        })
-      );
+      refused(err, 'Failed to update sub-organization');
     } finally {
       setSubmitting(false);
     }
@@ -252,15 +209,7 @@ const SubOrganizationsCard = () => {
   const handleDelete = async () => {
     try {
       setSubmitting(true);
-      const response = await fetch(`/api/organization/sub-organizations/${selectedSubOrg.id}`, {
-        method: 'DELETE'
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || data.error || 'Failed to delete sub-organization');
-      }
+      await deleteSubOrganization(selectedSubOrg.id).unwrap();
 
       dispatch(
         openSnackbar({
@@ -273,17 +222,8 @@ const SubOrganizationsCard = () => {
       );
 
       handleCloseDeleteDialog();
-      fetchSubOrganizations();
     } catch (err) {
-      dispatch(
-        openSnackbar({
-          open: true,
-          message: err.message,
-          variant: 'alert',
-          alert: { color: 'error' },
-          close: false
-        })
-      );
+      refused(err, 'Failed to delete sub-organization');
     } finally {
       setSubmitting(false);
     }

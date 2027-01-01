@@ -15,6 +15,8 @@ const USERS = 'AdminUsers';
 const ROLES = 'AdminRoles';
 const USER_PERMISSIONS = 'AdminUserPermissions';
 const SUB_ORGANIZATIONS = 'SubOrganizations';
+// The organisation and its plan's usage, as organizationApi.js names them
+const SUB_ORGANIZATION_CHANGED = [SUB_ORGANIZATIONS, 'Organization', 'Billing'];
 
 // Only a saved change asks anything again; after a refusal the page keeps what it shows, as before
 const whenSaved = (tags) => (result, error, arg) => (error ? [] : tags(arg));
@@ -43,10 +45,9 @@ export const adminApi = projectApi.enhanceEndpoints({ addTagTypes: [USERS, ROLES
       transformResponse: (answer) => answer?.roles ?? [],
       providesTags: [{ type: ROLES, id: 'LIST' }]
     }),
-    /** The organisation's sub-organisations */
+    /** The organisation's sub-organisations and the plan's limit on them: { subOrganizations, limits } */
     getSubOrganizations: builder.query({
       query: () => 'organization/sub-organizations',
-      transformResponse: (answer) => answer?.subOrganizations ?? [],
       providesTags: [SUB_ORGANIZATIONS]
     }),
     /** One user's permissions: from their role, and their own overrides */
@@ -87,6 +88,23 @@ export const adminApi = projectApi.enhanceEndpoints({ addTagTypes: [USERS, ROLES
       invalidatesTags: whenSaved(({ userId }) => [USERS, { type: USER_PERMISSIONS, id: userId }]),
       onQueryStarted: personAskedAgain
     }),
+    // A sub-organisation shows in the list, in the organisation's card, in the plan's usage and, by its name,
+    // in the header: all of them are asked again after a saved change
+    createSubOrganization: builder.mutation({
+      query: (body) => ({ url: 'organization/sub-organizations/create', method: 'POST', body }),
+      invalidatesTags: whenSaved(() => SUB_ORGANIZATION_CHANGED),
+      onQueryStarted: personAskedAgain
+    }),
+    updateSubOrganization: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `organization/sub-organizations/${id}`, method: 'PUT', body }),
+      invalidatesTags: whenSaved(() => SUB_ORGANIZATION_CHANGED),
+      onQueryStarted: personAskedAgain
+    }),
+    deleteSubOrganization: builder.mutation({
+      query: (id) => ({ url: `organization/sub-organizations/${id}`, method: 'DELETE' }),
+      invalidatesTags: whenSaved(() => SUB_ORGANIZATION_CHANGED),
+      onQueryStarted: personAskedAgain
+    }),
     inviteUser: builder.mutation({
       query: (body) => ({ url: 'admin/users/invite', method: 'POST', body }),
       invalidatesTags: whenSaved(() => [USERS])
@@ -105,7 +123,10 @@ export const {
   useUpdateUserMutation,
   useChangeUserRoleMutation,
   useChangeUserAppRoleMutation,
-  useInviteUserMutation
+  useInviteUserMutation,
+  useCreateSubOrganizationMutation,
+  useUpdateSubOrganizationMutation,
+  useDeleteSubOrganizationMutation
 } = adminApi;
 
 /** Each page asks again each time it opens, and again when what it shows changes, as before */
