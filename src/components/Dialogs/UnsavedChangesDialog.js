@@ -64,6 +64,7 @@ const UnsavedChangesDialog = ({
           <Button
             onClick={onClose}
             variant="text"
+            autoFocus
             sx={{
               color: 'primary.main',
               '&:hover': {
@@ -77,7 +78,6 @@ const UnsavedChangesDialog = ({
           <Button
             onClick={onDiscard}
             variant="contained"
-            autoFocus
             sx={{
               bgcolor: '#ff5630',
               color: '#fff',
