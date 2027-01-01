@@ -247,8 +247,9 @@ test('a notification is read by its number, or all of them; a filter without a p
     assert.equal(store.tables.notifications[0].isRead, true, JSON.stringify(body));
   }
   twoProjects();
-  assert.deepEqual(await at({}), { status: 400, body: { error: 'Provide id or all: true' } });
-  for (const id of ['made-up', -1, 2 ** 31, '19x', true]) assert.deepEqual(await at({ id }), { status: 400, says: `${N.notification} is missing, or isn't a number` }, String(id));
+  assert.deepEqual(await at({}), { status: 400, body: { error: 'No notification was chosen' } });
+  for (const id of ['made-up', -1, '19x', true]) assert.deepEqual(await at({ id }), { status: 400, says: `${N.notification} isn't a number` }, String(id));
+  assert.deepEqual(await at({ id: 2 ** 31 }), { status: 400, says: `${N.notification} is too large` });
   assert.equal(store.tables.notifications[0].isRead, false);
 
   const names = async (projectId) => { const { status, says, body } = await ask('training-records/filter-options', { method: 'GET', query: { projectId } }); return status === 200 ? body.data.participants.map((one) => one.lastName ?? one.name) : says; };
