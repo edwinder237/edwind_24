@@ -67,6 +67,9 @@ const CASES = [
 
   ['a participant\'s notes', 'participants/updateParticipant', { method: 'POST', table: 'participants', id: 'own-person', body: { participantId: 'own-person', updates: { firstName: 'Own', lastName: 'person', email: 'own-person@example.test', participantStatus: 'active', participantType: null, notes: 'Another note' } } }, { participantType: null, notes: 'Another note' }],
   ['a participant role\'s name', 'participant-roles/[id]', { table: 'sub_organization_participant_role', id: 1201, query: { id: '1201' }, body: { title: 'Another role' } }, { title: 'Another role' }],
+  ['a participant role\'s description is emptied', 'participant-roles/[id]', { table: 'sub_organization_participant_role', id: 1201, query: { id: '1201' }, before: { title: 'Own role', description: 'Old' }, body: { title: 'Own role', description: null } }, { description: null }],
+  ['a role\'s state is sent empty', 'participant-roles/[id]', { table: 'sub_organization_participant_role', id: 1201, query: { id: '1201' }, before: { title: 'Own role', isActive: true }, body: { title: 'Own role', description: 'New', isActive: null } }, { description: 'New' }],
+  ['a tool gets no name', 'organization-tools/[id]', { table: 'organization_tools', id: 1861, query: { id: '1861' }, body: { toolType: 'LMS' } }, { toolType: 'LMS' }],
   ['a topic\'s name', 'topics/[id]', { table: 'topics', id: 1601, query: { id: '1601' }, body: { title: 'ANOTHER' } }, { title: 'ANOTHER' }],
   ['a topic\'s name in a project', 'projects/[projectId]/topics/[topicId]', { table: 'topics', id: 1601, query: { projectId: '1301', topicId: '1601' }, body: { title: 'Another' } }, { title: 'ANOTHER' }],
   ['a person\'s first name in the owner console', 'internal/organizations/[id]/users/[userId]', { table: 'user', id: 'own-user', query: { id: 'own-org', userId: 'own-user' }, body: { firstName: 'Another' } }, { firstName: 'Another', name: 'Another user' }],
