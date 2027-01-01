@@ -38,6 +38,7 @@ import TransferLists from './transferLists';
 import { useGetTrainingRecipientParticipantsQuery, useGetAvailableRolesQuery } from 'store/api/projectApi';
 import { useSelector } from 'store';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 import { readChosenTable } from 'lib/files/tableFile';
 import useProjectId from 'hooks/useProjectId';
 import * as XLSX from 'xlsx';
@@ -177,8 +178,10 @@ const AddParticipantOptionsDialog = ({
     },
     enableReinitialize: true, // Update when defaultRoleId or projectInfo changes
     validationSchema,
-    onSubmit: async (values, { setErrors }) => {
+    // Why somebody wasn't added is the form's status and not an error of a field: the button stays usable, to try again
+    onSubmit: async (values, { setStatus }) => {
       setIsSubmitting(true);
+      setStatus(null);
       try {
         // Check if participant with this email exists with different training recipient
         const response = await axios.post('/api/participants/check-training-recipient', { projectId, email: values.email });
@@ -215,10 +218,10 @@ const AddParticipantOptionsDialog = ({
         if (result?.success) {
           handleCloseDialog();
         } else {
-          setErrors({ submit: result?.error?.message || 'Failed to add participant' });
+          setStatus(result?.error?.message || 'Failed to add participant');
         }
       } catch (error) {
-        setErrors({ submit: error.message || 'An error occurred' });
+        setStatus(refusalText(error, 'Failed to add participant'));
       } finally {
         setIsSubmitting(false);
       }
@@ -288,10 +291,10 @@ const AddParticipantOptionsDialog = ({
       if (result?.success) {
         handleCloseDialog();
       } else {
-        formik.setErrors({ submit: result?.error?.message || 'Failed to add participant' });
+        formik.setStatus(result?.error?.message || 'Failed to add participant');
       }
     } catch (error) {
-      formik.setErrors({ submit: error.message || 'An error occurred' });
+      formik.setStatus(refusalText(error, 'Failed to add participant'));
     } finally {
       setIsSubmitting(false);
       setWarningData(null);
@@ -667,10 +670,10 @@ const AddParticipantOptionsDialog = ({
                 />
               </Grid>
 
-              {formik.errors.submit && (
+              {formik.status && (
                 <Grid item xs={12}>
                   <Typography color="error" variant="body2">
-                    {formik.errors.submit}
+                    {formik.status}
                   </Typography>
                 </Grid>
               )}

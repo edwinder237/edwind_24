@@ -267,7 +267,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
       if (!result.error) {
         return { success: true };
       }
-      return { success: false, error: result.error };
+      return { success: false, error: { message: result.payload?.error } }; // the reason, as the command shows it
     } catch (error) {
       // Return error result
       return { success: false, error };
