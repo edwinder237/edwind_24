@@ -26,6 +26,7 @@ import {
 } from '../entities/eventsSlice';
 import { needsAnalysisReceived } from '../entities/needsAnalysisSlice';
 import { isProjectOnScreen } from '../projectOnScreen';
+import { PARTICIPANT_STATUS } from 'constants/index';
 import { likeTheAppsAxios } from './likeTheAppsAxios';
 
 // ==============================|| WHAT A CHANGE REFRESHES ||============================== //
@@ -1080,6 +1081,21 @@ export const projectApi = createApi({
         } catch (error) {
           console.error('Failed to remove participant:', error);
         }
+      },
+    }),
+
+    /**
+     * Terminate somebody: their status and their leaving the project, in one request. Both are saved, or neither
+     */
+    terminateParticipant: builder.mutation({
+      query: ({ personId, projectId }) => ({
+        url: 'participants/updateParticipant',
+        method: 'POST',
+        body: { participantId: personId, updates: { participantStatus: PARTICIPANT_STATUS.TERMINATED }, projectId }
+      }),
+      invalidatesTags: (_, __, { projectId }) => people(projectId),
+      onQueryStarted: ({ participantId }, { dispatch, queryFulfilled }) => {
+        queryFulfilled.then(() => dispatch(participantRemoved(participantId)), () => {}); // refused: the caller says why
       },
     }),
 
