@@ -20,6 +20,7 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
+import { answerOf, refusalText } from 'utils/refusalText';
 import calendarZonePlugin from '../../utils/calendarZone';
 import { closeMark, keepInside } from '../../utils/moreWindow';
 import useAgendaClock from 'hooks/useAgendaClock';
@@ -162,12 +163,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
         })
       });
 
-      if (!response.ok) {
-        dropInfo.revert();
-        throw new Error('Failed to update event');
-      }
-
-      const data = await response.json();
+      const data = await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query
       if (project?.id) {
@@ -206,7 +202,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update event',
+          message: refusalText(error, 'Failed to update event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,

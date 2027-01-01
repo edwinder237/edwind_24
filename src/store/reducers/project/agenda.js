@@ -1,5 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import axios from "utils/axios";
+import { refusalText } from "utils/refusalText";
+import { openSnackbar } from "store/reducers/snackbar";
 
 // ==============================|| API ENDPOINTS ||============================== //
 
@@ -179,13 +181,22 @@ export function getEventProgress(eventId) {
   };
 }
 
+/** What a person reads when something about the modules of a session could not be recorded */
+const sayNotSaved = (error, generalText) => openSnackbar({
+  open: true,
+  message: refusalText(error, generalText),
+  variant: 'alert',
+  alert: { color: 'error' },
+  close: false
+});
+
 /**
  * Save module progress
  * 
  * @param {number} eventId - The event ID
  * @param {number} moduleId - The module ID
  * @param {Array} activityIds - Array of activity IDs
- * @returns {Function} Redux thunk action
+ * @returns {Function} Redux thunk action that answers whether it was saved; when it wasn't, it has said so
  */
 export function saveModuleProgress(eventId, moduleId, activityIds) {
   return async (dispatch) => {
@@ -220,8 +231,11 @@ export function saveModuleProgress(eventId, moduleId, activityIds) {
         });
         
       }
+      return true;
     } catch (error) {
       console.error('[Agenda] Error saving module progress:', error);
+      dispatch(sayNotSaved(error, 'The module could not be marked as done'));
+      return false;
     } finally {
       dispatch(agendaSlice.actions.setProgressLoading(false));
     }
@@ -234,7 +248,7 @@ export function saveModuleProgress(eventId, moduleId, activityIds) {
  * @param {number} eventId - The event ID
  * @param {number} moduleId - The module ID
  * @param {Array} activities - Array of activities
- * @returns {Function} Redux thunk action
+ * @returns {Function} Redux thunk action that answers whether it was saved; when it wasn't, it has said so
  */
 export function resetModuleProgress(eventId, moduleId, activities) {
   return async (dispatch) => {
@@ -252,8 +266,11 @@ export function resetModuleProgress(eventId, moduleId, activities) {
           moduleId
         }));
       }
+      return true;
     } catch (error) {
       console.error('[Agenda] Error resetting module progress:', error);
+      dispatch(sayNotSaved(error, 'The module could not be reset'));
+      return false;
     } finally {
       dispatch(agendaSlice.actions.setProgressLoading(false));
     }

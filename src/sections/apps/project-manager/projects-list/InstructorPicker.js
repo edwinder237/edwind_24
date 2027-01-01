@@ -16,6 +16,7 @@ import {
 
 // project imports
 import axios from 'utils/axios';
+import NotLoaded from 'components/NotLoaded';
 import { knownEmail, placeholderEmail } from 'utils/placeholderEmail';
 import { refusalText } from 'utils/refusalText';
 
@@ -32,29 +33,32 @@ export default function InstructorPicker({
 }) {
   const [instructors, setInstructors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selectedInstructor, setSelectedInstructor] = useState(initialValue);
   const [text, setText] = useState(nameOf(initialValue));
   const [problem, setProblem] = useState('');
   const [creating, setCreating] = useState(false);
 
   // Fetch instructors on component mount
-  useEffect(() => {
-    const fetchInstructors = async () => {
-      setLoading(true);
-      try {
-        const response = await axios.get('/api/instructors/fetchInstructors', {
-          params: {
-            status: 'active'
-          }
-        });
-        setInstructors(response.data);
-      } catch (error) {
-        console.error('Error fetching instructors:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const fetchInstructors = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const response = await axios.get('/api/instructors/fetchInstructors', {
+        params: {
+          status: 'active'
+        }
+      });
+      setInstructors(response.data);
+    } catch (error) {
+      console.error('Error fetching instructors:', error);
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  useEffect(() => {
     fetchInstructors();
   }, []);
 
@@ -137,6 +141,8 @@ export default function InstructorPicker({
       </Stack>
     );
   }
+
+  if (failed) return <NotLoaded what="The instructors" onRetry={fetchInstructors} />;
 
   return (
     <Autocomplete

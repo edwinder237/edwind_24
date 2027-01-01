@@ -26,6 +26,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
+import { answerOf, refusalText } from 'utils/refusalText';
 import calendarZonePlugin from '../../utils/calendarZone';
 import useAgendaClock from 'hooks/useAgendaClock';
 import DeleteCard from 'components/cards/DeleteCard';
@@ -309,12 +310,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         })
       });
 
-      if (!response.ok) {
-        dropInfo.revert();
-        throw new Error('Failed to update event');
-      }
-
-      const data = await response.json();
+      const data = await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -353,7 +349,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update event',
+          message: refusalText(error, 'Failed to update event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -383,12 +379,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         })
       });
 
-      if (!response.ok) {
-        resizeInfo.revert();
-        throw new Error('Failed to update event');
-      }
-
-      const data = await response.json();
+      const data = await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -427,7 +418,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update event duration',
+          message: refusalText(error, 'Failed to update event duration'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -549,9 +540,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         body: JSON.stringify({ eventId, groupId })
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to assign group to event');
-      }
+      await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -575,7 +564,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to assign group to event',
+          message: refusalText(error, 'Failed to assign group to event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -627,9 +616,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         body: JSON.stringify({ eventId, groupId })
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to remove group from event');
-      }
+      await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -653,7 +640,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to remove group from event',
+          message: refusalText(error, 'Failed to remove group from event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,

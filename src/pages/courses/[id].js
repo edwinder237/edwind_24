@@ -1,12 +1,13 @@
 import React from "react";
 import { useEffect } from 'react';
 import { useRouter } from "next/router";
-import { CourseDetailsPage as CourseDetailsComponent } from "sections/apps/courses";
+import CourseDetailsComponent from "sections/apps/courses/pages/CourseDetailsPage";
 
 // project imports
 import Layout from "layout";
 import Page from "components/Page";
 import Loader from 'components/Loader';
+import CouldNotLoad from 'components/CouldNotLoad';
 
 import { useDispatch } from "store";
 import { openDrawer } from 'store/reducers/menu';
@@ -19,7 +20,7 @@ function CourseDetailsPage() {
   const { id } = router.query;
 const dispatch = useDispatch();
 
-  const { loading } = useCoursesOnOpen();
+  const { loading, failed, askAgain } = useCoursesOnOpen();
 
 
   useEffect(() => {
@@ -30,6 +31,8 @@ const dispatch = useDispatch();
 
 
   if (loading) return <Loader />;
+
+  if (failed) return <CouldNotLoad what="The course" onRetry={askAgain} onBack={() => router.push('/courses')} />;
 
 
   return (

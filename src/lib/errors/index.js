@@ -1,3 +1,4 @@
+import { kindOf } from './kindOf.js';
 /**
  * Custom Error Classes
  *
@@ -20,7 +21,7 @@
 export class AppError extends Error {
   constructor(message, statusCode = 500, code = 'INTERNAL_ERROR', details = null) {
     super(message);
-    this.name = this.constructor.name;
+    this.name = 'AppError'; // each kind below writes its own name: a production build shortens class names
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
@@ -46,6 +47,7 @@ export class AppError extends Error {
 export class UnauthorizedError extends AppError {
   constructor(message = 'Unauthorized', details = null) {
     super(message, 401, 'UNAUTHORIZED', details);
+    this.name = 'UnauthorizedError'; // written out: a production build shortens class names
   }
 }
 
@@ -56,6 +58,7 @@ export class UnauthorizedError extends AppError {
 export class ForbiddenError extends AppError {
   constructor(message = 'Forbidden', details = null) {
     super(message, 403, 'FORBIDDEN', details);
+    this.name = 'ForbiddenError'; // written out: a production build shortens class names
   }
 }
 
@@ -67,6 +70,7 @@ export class ForbiddenError extends AppError {
 export class NotFoundError extends AppError {
   constructor(message = 'Resource not found', details = null) {
     super(message, 404, 'NOT_FOUND', details);
+    this.name = 'NotFoundError'; // written out: a production build shortens class names
   }
 }
 
@@ -77,6 +81,7 @@ export class NotFoundError extends AppError {
 export class ValidationError extends AppError {
   constructor(message = 'Validation failed', details = null) {
     super(message, 400, 'VALIDATION_ERROR', details);
+    this.name = 'ValidationError'; // written out: a production build shortens class names
   }
 }
 
@@ -87,6 +92,7 @@ export class ValidationError extends AppError {
 export class ConflictError extends AppError {
   constructor(message = 'Resource conflict', details = null) {
     super(message, 409, 'CONFLICT', details);
+    this.name = 'ConflictError'; // written out: a production build shortens class names
   }
 }
 
@@ -107,6 +113,7 @@ export const madeMeanwhile = (says) => (error) => {
 export class InternalServerError extends AppError {
   constructor(message = 'Internal server error', details = null) {
     super(message, 500, 'INTERNAL_ERROR', details);
+    this.name = 'InternalServerError'; // written out: a production build shortens class names
   }
 }
 
@@ -117,6 +124,7 @@ export class InternalServerError extends AppError {
 export class ServiceUnavailableError extends AppError {
   constructor(message = 'Service temporarily unavailable, try again', details = null) {
     super(message, 503, 'SERVICE_UNAVAILABLE', details);
+    this.name = 'ServiceUnavailableError'; // written out: a production build shortens class names
   }
 }
 
@@ -131,6 +139,7 @@ export class ServiceUnavailableError extends AppError {
 export class NoOrganizationError extends UnauthorizedError {
   constructor(message = 'No organization selected') {
     super(message, { requiresOrgSelection: true });
+    this.name = 'NoOrganizationError'; // written out: a production build shortens class names
     this.code = 'NO_ORGANIZATION_SELECTED';
   }
 }
@@ -141,6 +150,7 @@ export class NoOrganizationError extends UnauthorizedError {
 export class OrganizationAccessDeniedError extends ForbiddenError {
   constructor(message = 'Access denied to organization') {
     super(message);
+    this.name = 'OrganizationAccessDeniedError'; // written out: a production build shortens class names
     this.code = 'ORGANIZATION_ACCESS_DENIED';
   }
 }
@@ -152,6 +162,7 @@ export class OrganizationAccessDeniedError extends ForbiddenError {
 export class ResourceNotInOrganizationError extends NotFoundError {
   constructor(resourceType = 'Resource', message = null) {
     super(message || `${resourceType} not found`);
+    this.name = 'ResourceNotInOrganizationError'; // written out: a production build shortens class names
     this.code = 'RESOURCE_NOT_IN_ORGANIZATION';
   }
 }
@@ -162,6 +173,7 @@ export class ResourceNotInOrganizationError extends NotFoundError {
 export class InvalidSubOrganizationError extends ValidationError {
   constructor(message = 'Invalid sub-organization') {
     super(message);
+    this.name = 'InvalidSubOrganizationError'; // written out: a production build shortens class names
     this.code = 'INVALID_SUB_ORGANIZATION';
   }
 }
@@ -172,6 +184,7 @@ export class InvalidSubOrganizationError extends ValidationError {
 export class AdminRequiredError extends ForbiddenError {
   constructor(message = 'Administrator privileges required') {
     super(message);
+    this.name = 'AdminRequiredError'; // written out: a production build shortens class names
     this.code = 'ADMIN_REQUIRED';
   }
 }
@@ -182,6 +195,7 @@ export class AdminRequiredError extends ForbiddenError {
 export class AccountInactiveError extends UnauthorizedError {
   constructor(message = 'Your account has been deactivated') {
     super(message);
+    this.name = 'AccountInactiveError'; // written out: a production build shortens class names
     this.code = 'ACCOUNT_INACTIVE';
   }
 }
@@ -192,6 +206,7 @@ export class AccountInactiveError extends UnauthorizedError {
 export class OrganizationInactiveError extends UnauthorizedError {
   constructor(message = 'Your organization has been deactivated') {
     super(message);
+    this.name = 'OrganizationInactiveError'; // written out: a production build shortens class names
     this.code = 'ORGANIZATION_INACTIVE';
   }
 }
@@ -203,11 +218,7 @@ export class OrganizationInactiveError extends UnauthorizedError {
  * Until then, only the kind of error is logged, never its message.
  */
 let logFailure = (label, error) => {
-  let kind = typeof error;
-  try {
-    const name = error && typeof error === 'object' ? error.constructor?.name : undefined;
-    if (typeof name === 'string' && /^[A-Za-z_$][\w$]{0,79}$/.test(name)) kind = name;
-  } catch { /* the kind of value is enough */ }
+  const kind = kindOf(error, typeof error);
   console.error(label, { kind });
 };
 

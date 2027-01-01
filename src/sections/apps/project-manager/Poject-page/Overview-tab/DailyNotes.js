@@ -81,6 +81,8 @@ import { attendanceOf, NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { dayKeyOf, readDay } from 'utils/days';
 import { projectZone } from 'utils/projectZone';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import dynamic from 'next/dynamic';
 
 const ReportDownloadButton = dynamic(
@@ -213,7 +215,7 @@ const DailyNotes = ({ project }) => {
   const { timeZone } = projectZone(savedTimeZone || project?.project_settings?.timezone);
 
   // Fetch daily notes from database via RTK Query
-  const { data: dailyNotesData, isLoading: isLoadingNotes } = useGetDailyTrainingNotesQuery(
+  const { currentData: dailyNotesData, isError: notesFailed, refetch: askNotes } = useGetDailyTrainingNotesQuery(
     { projectId: project?.id },
     { skip: !project?.id, refetchOnMountOrArgChange: TAB_ASKS_AFTER }
   );
@@ -333,7 +335,7 @@ const DailyNotes = ({ project }) => {
       console.error('Failed to fetch report data:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to generate report data',
+        message: refusalText(error, 'Failed to generate report data'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -346,6 +348,7 @@ const DailyNotes = ({ project }) => {
   // Parking Lot state
   const [parkingLotItems, setParkingLotItems] = useState([]);
   const [parkingLotLoading, setParkingLotLoading] = useState(false);
+  const [parkingLotFailed, setParkingLotFailed] = useState(false);
   const [newParkingLotItem, setNewParkingLotItem] = useState({ type: 'issue', title: '' });
   const [isAddingParkingLotItem, setIsAddingParkingLotItem] = useState(false);
   const [savingParkingLotItem, setSavingParkingLotItem] = useState(false);
@@ -361,10 +364,12 @@ const DailyNotes = ({ project }) => {
     if (!project?.id) return;
     try {
       setParkingLotLoading(true);
+      setParkingLotFailed(false);
       const response = await axios.get(`/api/projects/parking-lot?projectId=${project.id}`);
       setParkingLotItems(response.data || []);
     } catch (error) {
       console.error('Error fetching parking lot items:', error);
+      setParkingLotFailed(true);
     } finally {
       setParkingLotLoading(false);
     }
@@ -383,7 +388,8 @@ const DailyNotes = ({ project }) => {
         }]
       });
 
-      setParkingLotItems(response.data.items || []);
+      setParkingLotItems(response.data.items || []); // all of the project's, not only the new one
+      setParkingLotFailed(false);
       setNewParkingLotItem({ type: 'issue', title: '' });
       setIsAddingParkingLotItem(false);
 
@@ -397,7 +403,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error adding parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to add item',
+        message: refusalText(error, 'Failed to add item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -421,7 +427,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error updating parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -443,7 +449,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error deleting parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete item',
+        message: refusalText(error, 'Failed to delete item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -583,7 +589,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error deleting daily note:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete the daily note',
+        message: refusalText(error, 'Failed to delete the daily note'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -913,12 +919,14 @@ const DailyNotes = ({ project }) => {
         <Stack direction="row" alignItems="center" spacing={1}>
           <Note sx={{ color: 'primary.main' }} />
           <Typography variant="h6" fontWeight="bold">Daily Training Notes</Typography>
-          <Chip 
-            label={`${notes.length} entries`} 
-            size="small" 
-            variant="outlined"
-            sx={{ ml: 1 }}
-          />
+          {dailyNotesData && (
+            <Chip
+              label={`${notes.length} entries`}
+              size="small"
+              variant="outlined"
+              sx={{ ml: 1 }}
+            />
+          )}
         </Stack>
         <Stack direction="row" spacing={1}>
           <Tooltip title="Download complete training report as PDF">
@@ -944,7 +952,7 @@ const DailyNotes = ({ project }) => {
               variant="outlined"
               size="small"
               onClick={() => copyNoteToClipboard(currentNote)}
-              disabled={!currentNote || isCopying}
+              disabled={!currentNote || !dailyNotesData || isCopying}
               sx={{
                 '&:hover': {
                   bgcolor: 'action.hover',
@@ -958,8 +966,13 @@ const DailyNotes = ({ project }) => {
         </Stack>
       </Stack>
 
+      {/* Each save sends the whole day: without the saved notes, the first new word would take the place of them all */}
+      {!dailyNotesData && (notesFailed
+        ? <NotLoaded what="The daily notes" onRetry={askNotes} />
+        : <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={32} /></Box>)}
+
       {/* Carousel Navigation */}
-      {notes.length > 0 && (
+      {dailyNotesData && notes.length > 0 && (
         <Box sx={{ position: 'relative' }}>
           {/* Navigation Controls */}
           <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
@@ -1712,7 +1725,9 @@ const DailyNotes = ({ project }) => {
                         )}
 
                         {/* List of parking lot items */}
-                        {openParkingLotItems.length === 0 && !isAddingParkingLotItem ? (
+                        {parkingLotFailed ? (
+                          <NotLoaded what="The parking lot" onRetry={fetchParkingLotItems} />
+                        ) : openParkingLotItems.length === 0 && !isAddingParkingLotItem ? (
                           <Typography
                             variant="body2"
                             color="text.secondary"

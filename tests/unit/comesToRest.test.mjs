@@ -5,11 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { React, act, load, drawScreen, drawInApp, shown, press } = createRequire(import.meta.url)('../helpers/drawnScreen.cjs');
+const require = createRequire(import.meta.url);
+const { React, act, load, drawScreen, drawInApp, shown, press } = require('../helpers/drawnScreen.cjs');
 
 test('the field for topics shows what the page holds, and then rests', async (t) => {
   globalThis.fetch = async () => Response.json([{ id: 1, title: 'FIRST' }, { id: 2, title: 'SECOND' }]);
   const { default: TagsPicker } = await load('sections/apps/project-manager/projects-list/tagsPicker.js');
+  const { store } = await load('store/index.js');
+  const inApp = (part) => React.createElement(require('react-redux').Provider, { store }, part); // it says there what went wrong
   const chosen = () => shown('Autocomplete')[0].value;
   const choose = (titles) => act(async () => { await shown('Autocomplete')[0].onChange({}, titles); });
 
@@ -23,7 +26,7 @@ test('the field for topics shows what the page holds, and then rests', async (t)
         [held, hold] = React.useState(write(['FIRST']));
         return React.createElement(TagsPicker, { value: held, handleTagsChange: (titles) => { changes += 1; hold(write(titles)); } });
       };
-      await drawScreen(t, React.createElement(Page));
+      await drawScreen(t, inApp(React.createElement(Page)));
       assert.deepEqual([chosen(), changes], [['FIRST'], 0], 'nobody chose anything yet');
 
       await choose(['FIRST', 'SECOND']);
@@ -40,7 +43,7 @@ test('the field for topics shows what the page holds, and then rests', async (t)
   const OLDER = [[[{ title: 'FIRST' }, { label: 'SECOND' }, null], ['FIRST', 'SECOND']], ['not a list', []], [null, []], [undefined, []]];
   for (const [saved, titles] of OLDER) {
     await t.test(`an older project holds ${JSON.stringify(saved)}`, async (t) => {
-      await drawScreen(t, React.createElement(TagsPicker, { value: saved, handleTagsChange: () => assert.fail('nobody touched it') }));
+      await drawScreen(t, inApp(React.createElement(TagsPicker, { value: saved, handleTagsChange: () => assert.fail('nobody touched it') })));
       assert.deepEqual(chosen(), titles);
     });
   }

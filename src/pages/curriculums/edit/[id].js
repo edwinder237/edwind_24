@@ -89,7 +89,7 @@ import {
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { changeCourses } from 'utils/curriculumCourses';
-import { refusalText } from 'utils/refusalText';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { questionBeforeDaysGo, withDays } from 'utils/trainingDays';
 import { 
   askTrainingPlans, 
@@ -108,6 +108,7 @@ import CurriculumChecklistManager from 'components/curriculum/CurriculumChecklis
 import { CurriculumSurveyManager } from 'components/curriculum/surveys';
 import { UnsavedChangesDialog } from 'components/Dialogs';
 import MainCard from 'components/MainCard';
+import NotLoaded from 'components/NotLoaded';
 import CourseTransferList from 'components/CourseTransferList';
 import TagsPicker from 'sections/apps/project-manager/projects-list/tagsPicker';
 import Layout from 'layout';
@@ -134,7 +135,8 @@ const CurriculumEditPage = () => {
   const theme = useTheme();
   
   const [curriculum, setCurriculum] = useState(null);
-  const [courses, setCourses] = useState([]);
+  const [courses, setCourses] = useState(null); // null until they were read
+  const [coursesFailed, setCoursesFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState(0);
   const [addCourseDialogOpen, setAddCourseDialogOpen] = useState(false);
@@ -152,6 +154,8 @@ const CurriculumEditPage = () => {
   const [openModuleSelectors, setOpenModuleSelectors] = useState({});
   const [openSupportActivitySelectors, setOpenSupportActivitySelectors] = useState({});
   const [existingTrainingPlanId, setExistingTrainingPlanId] = useState(null);
+  // 'asking', 'failed' or 'read'. Only a plan that was read can be changed and saved: another one isn't known to be empty
+  const [planState, setPlanState] = useState('asking');
   const [savingTrainingPlan, setSavingTrainingPlan] = useState(false);
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState(null);
@@ -183,6 +187,7 @@ const CurriculumEditPage = () => {
   // Assessment management state
   const [assessmentsByCourse, setAssessmentsByCourse] = useState({});
   const [loadingAssessments, setLoadingAssessments] = useState(false);
+  const [assessmentsFailed, setAssessmentsFailed] = useState(false);
   const [expandedAssessments, setExpandedAssessments] = useState({});
   const [togglingAssessment, setTogglingAssessment] = useState(null);
 
@@ -281,12 +286,12 @@ const CurriculumEditPage = () => {
 
   // Fetch all courses
   const fetchCourses = async () => {
+    setCoursesFailed(false);
     try {
-      const response = await fetch('/api/courses/fetchCourses');
-      const data = await response.json();
-      setCourses(data || []);
+      setCourses(await answerOf(await fetch('/api/courses/fetchCourses')));
     } catch (error) {
       console.error('Error fetching courses:', error);
+      setCoursesFailed(true);
     }
   };
 
@@ -344,24 +349,20 @@ const CurriculumEditPage = () => {
         })
       });
 
-      const result = await response.json();
-      
-      if (result.success) {
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Course removed successfully',
-          variant: 'alert',
-          alert: { color: 'success' }
-        }));
-        fetchCurriculum();
-      } else {
-        throw new Error(result.message || 'Failed to remove course');
-      }
+      await answerOf(response);
+
+      dispatch(openSnackbar({
+        open: true,
+        message: 'Course removed successfully',
+        variant: 'alert',
+        alert: { color: 'success' }
+      }));
+      fetchCurriculum();
     } catch (error) {
       console.error('Error removing course:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to remove course',
+        message: refusalText(error, 'Failed to remove course'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -375,22 +376,19 @@ const CurriculumEditPage = () => {
     if (!id) return;
 
     setLoadingAssessments(true);
+    setAssessmentsFailed(false);
     try {
-      const response = await fetch(`/api/score-cards/getCurriculumAssessments?curriculumId=${id}`);
-      const data = await response.json();
+      const data = await answerOf(await fetch(`/api/score-cards/getCurriculumAssessments?curriculumId=${id}`));
 
-      if (data.success) {
-        // Convert array to object keyed by courseId for easier lookup
-        const assessmentsMap = {};
-        data.assessmentsByCourse.forEach(courseAssessments => {
-          assessmentsMap[courseAssessments.courseId] = courseAssessments;
-        });
-        setAssessmentsByCourse(assessmentsMap);
-      } else {
-        console.error('Error fetching curriculum assessments:', data.message);
-      }
+      // Convert array to object keyed by courseId for easier lookup
+      const assessmentsMap = {};
+      data.assessmentsByCourse.forEach(courseAssessments => {
+        assessmentsMap[courseAssessments.courseId] = courseAssessments;
+      });
+      setAssessmentsByCourse(assessmentsMap);
     } catch (error) {
       console.error('Error fetching curriculum assessments:', error);
+      setAssessmentsFailed(true);
     } finally {
       setLoadingAssessments(false);
     }
@@ -481,7 +479,7 @@ const CurriculumEditPage = () => {
     setSavedPlan(plan);
   };
 
-  const canSavePlan = !savingTrainingPlan && trainingPlan.some(day => day.modules.length > 0);
+  const canSavePlan = planState === 'read' && !savingTrainingPlan && trainingPlan.some(day => day.modules.length > 0);
 
   /** Says whether the plan was saved. The command itself shows the message */
   const saveTrainingPlan = async () => {
@@ -668,6 +666,7 @@ const CurriculumEditPage = () => {
   }, [isLeaving]);
   
   const fetchExistingTrainingPlan = async () => {
+    setPlanState('asking');
     try {
       const data = await dispatch(askTrainingPlans(id));
       if (data.success && data.data && data.data.length > 0) {
@@ -698,8 +697,10 @@ const CurriculumEditPage = () => {
           setTrainingDays(existingPlan.totalDays || convertedPlan.length);
         }
       }
+      setPlanState('read');
     } catch (error) {
       console.error('Error fetching existing training plan:', error);
+      setPlanState('failed');
     }
   };
 
@@ -944,16 +945,15 @@ const CurriculumEditPage = () => {
                           setSavingTopics(true);
                           try {
                             // Fetch all topics to resolve titles to IDs
-                            const topicsResponse = await fetch('/api/topics');
-                            const allTopics = topicsResponse.ok ? await topicsResponse.json() : [];
+                            const allTopics = await answerOf(await fetch('/api/topics'));
+                            const idOf = new Map(allTopics.map((topic) => [topic.title, topic.id]));
+                            const gone = curriculumTopics.filter((title) => !idOf.has(title));
+                            if (gone.length > 0) {
+                              const reason = `Not in your list of topics any more: ${gone.join(', ')}. Take ${gone.length > 1 ? 'them' : 'it'} out and save again.`;
+                              throw { status: 400, data: { message: reason } };
+                            }
 
-                            const topicIds = curriculumTopics.map(title => {
-                              const found = allTopics.find(t => t.title === title);
-                              return found?.id;
-                            }).filter(Boolean);
-
-                            // Save to curriculum
-                            const existingCourseIds = curriculum.curriculum_courses?.map(cc => cc.courseId) || [];
+                            // Save to curriculum. The courses are not sent, and stay as they are
                             const response = await fetch('/api/curriculums/updateCurriculum', {
                               method: 'PUT',
                               headers: { 'Content-Type': 'application/json' },
@@ -961,22 +961,19 @@ const CurriculumEditPage = () => {
                                 id: curriculum.id,
                                 name: curriculum.title,
                                 description: curriculum.description,
-                                selectedCourses: existingCourseIds,
-                                selectedTopicIds: topicIds
+                                selectedTopicIds: curriculumTopics.map((title) => idOf.get(title))
                               })
                             });
 
-                            if (response.ok) {
-                              dispatch(openSnackbar({
-                                open: true,
-                                message: 'Topics saved successfully',
-                                variant: 'alert',
-                                alert: { color: 'success' }
-                              }));
-                              fetchCurriculum();
-                            } else {
-                              throw { status: response.status, data: await response.json() };
-                            }
+                            await answerOf(response);
+
+                            dispatch(openSnackbar({
+                              open: true,
+                              message: 'Topics saved successfully',
+                              variant: 'alert',
+                              alert: { color: 'success' }
+                            }));
+                            fetchCurriculum();
                           } catch (error) {
                             console.error('Error saving topics:', error);
                             dispatch(openSnackbar({
@@ -1129,7 +1126,7 @@ const CurriculumEditPage = () => {
                                       endIcon={expandedAssessments[curriculumCourse.courseId] ? <ExpandLessIcon /> : <ExpandMoreIcon />}
                                       sx={{ minWidth: 'auto' }}
                                     >
-                                      {assessmentCount}
+                                      {assessmentsFailed ? '–' : assessmentCount}
                                     </Button>
                                   </TableCell>
                                   <TableCell align="center">
@@ -1156,6 +1153,8 @@ const CurriculumEditPage = () => {
                                           <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
                                             <CircularProgress size={24} />
                                           </Box>
+                                        ) : assessmentsFailed ? (
+                                          <NotLoaded what="The assessments" onRetry={fetchCurriculumAssessments} />
                                         ) : assessmentsByCourse[curriculumCourse.courseId]?.assessments.length > 0 ? (
                                           <Table size="small">
                                             <TableHead>
@@ -1252,7 +1251,9 @@ const CurriculumEditPage = () => {
 
             <TabPanel value={activeTab} index={3}>
               {/* Training Plan Organizer Tab */}
-              <Box>
+              {planState === 'asking' && <Box sx={{ display: 'flex', justifyContent: 'center', p: 6 }}><CircularProgress /></Box>}
+              {planState === 'failed' && <NotLoaded what="The training plan" onRetry={fetchExistingTrainingPlan} />}
+              {planState === 'read' && <Box>
                 {/* Check if curriculum has courses */}
                 {(!curriculum.curriculum_courses || curriculum.curriculum_courses.length === 0) && (
                   <Alert severity="warning" sx={{ mb: 3 }}>
@@ -2264,7 +2265,7 @@ const CurriculumEditPage = () => {
                     </Stack>
                   </CardContent>
                 </Card>
-              </Box>
+              </Box>}
             </TabPanel>
 
             <TabPanel value={activeTab} index={4}>
@@ -2307,7 +2308,9 @@ const CurriculumEditPage = () => {
             content={false}
           >
             <Box sx={{ p: { xs: 2, sm: 3 } }}>
-              {courses.length === 0 ? (
+              {coursesFailed && <NotLoaded what="The courses" onRetry={fetchCourses} />}
+              {!coursesFailed && !courses && <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}><CircularProgress /></Box>}
+              {!coursesFailed && courses && (courses.length === 0 ? (
                 <Alert severity="info">
                   No courses available in your organization.{' '}
                   <Link component={NextLink} href="/courses" underline="always" sx={{ fontWeight: 600, color: 'primary.main' }}>
@@ -2345,7 +2348,7 @@ const CurriculumEditPage = () => {
                     }
                   }}
                 />
-              )}
+              ))}
 
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 3 }}>
                 <Button

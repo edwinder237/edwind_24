@@ -11,6 +11,7 @@ import MainCard from 'components/MainCard';
 import SendInviteDialog from 'components/SendInviteDialog';
 import { saveModuleProgress, resetModuleProgress } from 'store/reducers/project/agenda';
 import { httpLink } from 'lib/learning/activityLinks';
+import { answerOf, refusalText } from 'utils/refusalText';
 
 const steps = [
   {
@@ -99,14 +100,14 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
     if (nextStep === activities.length && onComplete) {
       // Save progress for the event if we have the required data
       if (eventId && moduleId) {
-        try {
-          // Get all activity IDs for this module
-          const activityIds = activities.map(activity => activity.id);
-          
-          // Save progress for this event
-          await dispatch(saveModuleProgress(eventId, moduleId, activityIds));
-        } catch (error) {
-          console.error('Error saving module progress:', error);
+        // Get all activity IDs for this module
+        const activityIds = activities.map(activity => activity.id);
+
+        // Save progress for this event. Not saved: back to the last step, where it can be finished again
+        const saved = await dispatch(saveModuleProgress(eventId, moduleId, activityIds));
+        if (!saved) {
+          setActiveStep(activeStep);
+          return;
         }
       }
       
@@ -120,18 +121,12 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
   const handleReset = async () => {
     // Reset progress in database and Redux state first if we have the required data
     if (eventId && moduleId) {
-      try {
-        await dispatch(resetModuleProgress(eventId, moduleId, activities));
-        
-        // Call the parent component's reset handler to update the module state
-        if (onReset) {
-          onReset(moduleIndex);
-        }
-      } catch (error) {
-        console.error('Error resetting module progress:', error);
-        // Reset UI state anyway even if there's an error
-        setActiveStep(0);
-        return;
+      // Not saved: the module stays the way it is recorded
+      if (!(await dispatch(resetModuleProgress(eventId, moduleId, activities)))) return;
+
+      // Call the parent component's reset handler to update the module state
+      if (onReset) {
+        onReset(moduleIndex);
       }
     }
     
@@ -154,11 +149,7 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
         body: JSON.stringify({ eventId })
       });
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Failed to load participants');
-      }
+      const result = await answerOf(response);
 
       setSendInviteParticipants(result.participants || []);
       setSendInviteDialogOpen(true);
@@ -166,7 +157,7 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
       console.error('Error loading participants:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to load participants',
+        message: refusalText(error, 'Failed to load participants'),
         variant: 'alert',
         alert: { color: 'error' },
         close: true
@@ -202,26 +193,26 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
         }),
       });
 
-      const data = await response.json();
+      const data = await answerOf(response);
+      const sent = data?.summary?.emailsSent ?? 0;
+      if (sent === 0) throw new Error('No email went out');
 
-      if (response.ok) {
-        dispatch(openSnackbar({
-          open: true,
-          message: `Module link sent to ${data.summary?.emailsSent || selectedParticipants.length} participant(s)`,
-          variant: 'alert',
-          alert: {
-            color: 'success'
-          },
-          close: true
-        }));
-      } else {
-        throw new Error(data.message || 'Failed to send email');
-      }
+      dispatch(openSnackbar({
+        open: true,
+        message: sent < selectedParticipants.length
+          ? `Module link sent to ${sent} of the ${selectedParticipants.length} chosen participants`
+          : `Module link sent to ${sent} participant(s)`,
+        variant: 'alert',
+        alert: {
+          color: sent < selectedParticipants.length ? 'warning' : 'success'
+        },
+        close: true
+      }));
     } catch (error) {
       console.error('Error sending module email:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to send module link',
+        message: refusalText(error, 'The module link could not be sent'),
         variant: 'alert',
         alert: {
           color: 'error'

@@ -19,7 +19,7 @@
  "src/lib/email/templates/survey.js": 1,
  "src/lib/email/validators.js": 4,
  "src/lib/errors/errorLog.js": 4,
- "src/lib/errors/index.js": 3,
+ "src/lib/errors/index.js": 2,
  "src/lib/features/featureAccess.js": 2,
  "src/lib/features/featureMiddleware.js": 11,
  "src/lib/features/useFeatureAccess.js": 9,

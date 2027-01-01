@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack -p 8081",
-    "build": "prisma generate && next build --webpack",
+    "build": "prisma generate && next build --turbopack && node scripts/check-functions.js",
     "start": "next start",
     "test": "node --test 'tests/unit/**/*.test.{js,mjs,cjs}'",
     "seed": "node prisma/seed.js",

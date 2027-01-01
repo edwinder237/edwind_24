@@ -28,6 +28,7 @@ const NAME_LOCKED = { error: 'The name of this person can\'t be changed here: th
 class Refused extends Error {
   constructor(status, body) {
     super(body.error);
+    this.name = 'Refused';
     Object.assign(this, { status, body });
   }
 }
