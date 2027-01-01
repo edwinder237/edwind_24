@@ -38,7 +38,7 @@ import TransferLists from './transferLists';
 import { useGetTrainingRecipientParticipantsQuery, useGetAvailableRolesQuery } from 'store/api/projectApi';
 import { useSelector } from 'store';
 import axios from 'utils/axios';
-import { readTableFile } from 'lib/files/tableFile';
+import { readChosenTable } from 'lib/files/tableFile';
 import useProjectId from 'hooks/useProjectId';
 import * as XLSX from 'xlsx';
 
@@ -340,18 +340,14 @@ const AddParticipantOptionsDialog = ({
   };
 
   const handleFileSelect = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
+    const chosen = await readChosenTable(event.target, { asWritten: ['toolAccess_accessCode'] });
+    if (!chosen) return;
 
-    setFileName(file.name);
-    try {
-      const { headers, rows, errors } = readTableFile(file.name, await file.arrayBuffer(), { asWritten: ['toolAccess_accessCode'] });
-      setCsvHeaders(headers);
-      setCsvErrors(rows.length > 0 ? [...errors, ...validateCsvData(headers, rows)] : errors);
-      setCsvData(rows);
-    } catch (error) {
-      setCsvErrors(['Error parsing file: ' + error.message]);
-    }
+    const { name, headers, rows, errors } = chosen;
+    setFileName(name);
+    setCsvHeaders(headers);
+    setCsvErrors(rows.length > 0 ? [...errors, ...validateCsvData(headers, rows)] : errors);
+    setCsvData(rows);
   };
 
   const downloadTemplate = () => {

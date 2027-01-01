@@ -103,3 +103,21 @@ export function readTableFile(name, content, { asWritten = [] } = {}) {
   });
   return { headers, rows, errors };
 }
+
+/**
+ * The table of the file that was just chosen, or null without one. What it gives takes the place of the file before it,
+ * also when this one can't be read.
+ * @param {HTMLInputElement} input - Emptied, so that the same file can be chosen again once it is corrected
+ * @param {{ asWritten?: string[] }} [options]
+ * @returns {Promise<{ name: string, headers: string[], rows: Object[], errors: string[] }|null>}
+ */
+export async function readChosenTable(input, options) {
+  const file = input.files[0];
+  if (!file) return null;
+  input.value = '';
+  try {
+    return { name: file.name, ...readTableFile(file.name, await file.arrayBuffer(), options) };
+  } catch (error) {
+    return { name: file.name, headers: [], rows: [], errors: [`Error parsing file: ${error.message}`] };
+  }
+}

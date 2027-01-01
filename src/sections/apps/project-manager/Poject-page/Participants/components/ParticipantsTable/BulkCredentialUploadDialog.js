@@ -27,7 +27,7 @@ import {
 import { CloseOutlined, UploadOutlined, FileTextOutlined, DownOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
 import axios from 'utils/axios';
-import { readTableFile } from 'lib/files/tableFile';
+import { readChosenTable } from 'lib/files/tableFile';
 import { LOGIN_COLUMNS, LOGIN_INSTRUCTIONS, REQUIRED_LOGIN_COLUMNS } from 'lib/participants/loginFile';
 import { uploadLoginsInParts } from 'store/commands/uploadLoginsInParts';
 import * as XLSX from 'xlsx';
@@ -147,18 +147,14 @@ const BulkCredentialUploadDialog = ({
   }, [participantEmailMap]);
 
   const handleFileSelect = async (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
+    const chosen = await readChosenTable(event.target, { asWritten: ['accessCode'] });
+    if (!chosen) return;
 
-    setFileName(file.name);
-    try {
-      const { headers, rows, errors } = readTableFile(file.name, await file.arrayBuffer(), { asWritten: ['accessCode'] });
-      setCsvHeaders(headers);
-      setCsvErrors(rows.length > 0 ? [...errors, ...validateCredentialData(headers, rows)] : errors);
-      setCsvData(rows);
-    } catch (error) {
-      setCsvErrors(['Error parsing file: ' + error.message]);
-    }
+    const { name, headers, rows, errors } = chosen;
+    setFileName(name);
+    setCsvHeaders(headers);
+    setCsvErrors(rows.length > 0 ? [...errors, ...validateCredentialData(headers, rows)] : errors);
+    setCsvData(rows);
   };
 
   const downloadTemplate = useCallback(() => {

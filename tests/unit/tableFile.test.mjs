@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as XLSX from 'xlsx';
-import { csvCells, readTableFile } from '../../src/lib/files/tableFile.js';
+import { csvCells, readChosenTable, readTableFile } from '../../src/lib/files/tableFile.js';
 
 const bytes = (text) => new TextEncoder().encode(text).buffer;
 const LOGINS = { asWritten: ['accessCode'] };
@@ -87,11 +87,24 @@ test('an empty last value, and a long file', () => {
   assert.deepEqual([long.rows.length, long.rows[19999].accessCode, long.errors.length], [20000, 'x,"y', 0]);
 });
 
+test('the same file can be chosen again, and one that can\'t be read leaves nothing of the one before', async () => {
+  const choose = async (text) => {
+    const input = { value: 'C:\\fakepath\\l.csv', files: [new File([text], 'l.csv')] };
+    const chosen = await readChosenTable(input, LOGINS);
+    assert.equal(input.value, '', 'the browser only tells of a choice that differs from the last one');
+    return chosen;
+  };
+  const good = await choose(`${HEAD}\na,5,u, x\n`);
+  assert.deepEqual([good.name, good.headers, codes(good), good.errors.length], ['l.csv', HEAD.split(','), [' x'], 1]);
+  assert.deepEqual(await choose(`${HEAD}\na,5,u,"x\n`), { name: 'l.csv', headers: [], rows: [], errors: ['Error parsing file: Row 2: a quote is opened and not closed'] });
+  assert.equal(await readChosenTable({ value: '', files: [] }), null);
+});
+
 test('both windows use this reader, and none of their own', () => {
   const folder = '../../src/sections/apps/project-manager/Poject-page/Participants/components/ParticipantsTable/';
   for (const [file, column] of [['AddParticipantOptionsDialog', 'toolAccess_accessCode'], ['BulkCredentialUploadDialog', 'accessCode']]) {
     const code = readFileSync(new URL(`${folder}${file}.js`, import.meta.url), 'utf8');
-    assert.match(code, new RegExp(`readTableFile\\([^;]*asWritten: \\['${column}'\\]`), file);
+    assert.match(code, new RegExp(`readChosenTable\\([^;]*asWritten: \\['${column}'\\]`), file);
     assert.doesNotMatch(code, /split\('(,|\\n)'\)|XLSX\.read\b|accessCode\?*\.trim/, file);
   }
 });
