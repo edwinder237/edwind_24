@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 // material-ui
 import {
+  Alert,
   Button,
   Dialog,
   DialogContent,
@@ -14,7 +15,8 @@ import {
 // project import
 import Avatar from 'components/@extended/Avatar';
 import { PopupTransition } from 'components/@extended/Transitions';
-import axios from 'utils/axios';
+import { useDeleteInstructorMutation, useUpdateInstructorMutation } from 'store/api/teamApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // assets
 import { DeleteFilled, StopOutlined } from '@ant-design/icons';
@@ -24,6 +26,15 @@ import { DeleteFilled, StopOutlined } from '@ant-design/icons';
 export default function InstructorDeleteAlert({ instructor, open, handleClose, onDeleteSuccess, onDeactivateSuccess }) {
   const [deleting, setDeleting] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
+  // A refused delete or switch-off says why in the window, which stays open
+  const [refusal, setRefusal] = useState(null);
+  // A saved change asks the instructors again, and the projects they teach in where open
+  const [deleteInstructor] = useDeleteInstructorMutation();
+  const [updateInstructor] = useUpdateInstructorMutation();
+  const close = () => {
+    setRefusal(null);
+    handleClose();
+  };
 
   const hasAssignments = instructor && (
     (instructor.projectCount || 0) > 0 ||
@@ -33,18 +44,18 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
   const handleDelete = async () => {
     try {
       setDeleting(true);
-      const response = await axios.delete('/api/instructors/deleteInstructor', {
-        params: { id: instructor.id }
-      });
+      setRefusal(null);
+      const deleted = await deleteInstructor(instructor.id).unwrap();
 
-      if (response.data.success) {
+      if (deleted.success) {
         if (onDeleteSuccess) {
           onDeleteSuccess(instructor.id);
         }
-        handleClose();
+        close();
       }
     } catch (error) {
       console.error('Error deleting instructor:', error);
+      setRefusal(refusalOf(error, 'Failed to delete instructor'));
     } finally {
       setDeleting(false);
     }
@@ -53,19 +64,18 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
   const handleDeactivate = async () => {
     try {
       setDeactivating(true);
-      const response = await axios.put('/api/instructors/updateInstructor', {
-        id: instructor.id,
-        status: 'inactive'
-      });
+      setRefusal(null);
+      const saved = await updateInstructor({ id: instructor.id, status: 'inactive' }).unwrap();
 
-      if (response.data.success) {
+      if (saved.success) {
         if (onDeactivateSuccess) {
           onDeactivateSuccess(instructor.id);
         }
-        handleClose();
+        close();
       }
     } catch (error) {
       console.error('Error deactivating instructor:', error);
+      setRefusal(refusalOf(error, 'Failed to deactivate instructor'));
     } finally {
       setDeactivating(false);
     }
@@ -78,7 +88,7 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
   return (
     <Dialog
       open={open}
-      onClose={handleClose}
+      onClose={close}
       keepMounted
       TransitionComponent={PopupTransition}
       maxWidth="xs"
@@ -91,6 +101,7 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
             {hasAssignments ? <StopOutlined /> : <DeleteFilled />}
           </Avatar>
           <Stack spacing={2}>
+            {refusal && <Alert severity="error">{refusal}</Alert>}
             <Typography variant="h4" align="center">
               {hasAssignments ? 'Instructor has active assignments' : 'Are you sure you want to delete?'}
             </Typography>
@@ -124,7 +135,7 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
               <Stack direction="row" spacing={1} sx={{ width: 1 }}>
                 <Button
                   fullWidth
-                  onClick={handleClose}
+                  onClick={close}
                   color="secondary"
                   variant="outlined"
                   disabled={deleting || deactivating}
@@ -159,7 +170,7 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
             <Stack direction="row" spacing={2} sx={{ width: 1 }}>
               <Button
                 fullWidth
-                onClick={handleClose}
+                onClick={close}
                 color="secondary"
                 variant="outlined"
                 disabled={deleting}

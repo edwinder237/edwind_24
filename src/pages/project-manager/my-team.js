@@ -15,7 +15,8 @@ import {
 } from '@mui/material';
 import { EditTwoTone, DeleteTwoTone, MailOutlined, CloseOutlined } from '@ant-design/icons';
 import React, { useState, useMemo, useEffect } from 'react';
-import axios from 'utils/axios';
+import { useGetTeamInstructorsQuery, useCreateInstructorMutation, useUpdateInstructorMutation } from 'store/api/teamApi';
+import { refusalOf } from 'store/api/organizationApi';
 import { isPlaceholderEmail, knownEmail } from 'utils/placeholderEmail';
 
 // project import
@@ -41,32 +42,21 @@ const MyTeam = () => {
     status: 'active',
   });
   const [currentInstructor, setCurrentInstructor] = useState(null);
-  const [instructors, setInstructors] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [instructorToDelete, setInstructorToDelete] = useState(null);
   const [hideInactive, setHideInactive] = useState(true);
 
-  // Fetch instructors on component mount
+  // The instructors, asked each time the page opens and after each saved change
+  const answer = useGetTeamInstructorsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const instructors = useMemo(() => answer.data ?? [], [answer.data]);
+  const loading = answer.isFetching || answer.isUninitialized;
+  const [createInstructor] = useCreateInstructorMutation();
+  const [updateInstructor] = useUpdateInstructorMutation();
   useEffect(() => {
-    fetchInstructors();
-  }, []);
-
-  const fetchInstructors = async () => {
-    try {
-      setLoading(true);
-      const response = await axios.get('/api/instructors/fetchInstructors');
-      setInstructors(response.data);
-      setError(null);
-    } catch (err) {
-      console.error('Error fetching instructors:', err);
-      setError('Failed to fetch instructors');
-    } finally {
-      setLoading(false);
-    }
-  };
+    if (answer.error) setError(refusalOf(answer.error, 'Failed to fetch instructors'));
+  }, [answer.error]);
 
   const handleClickOpen = () => {
     setOpen(true);
@@ -124,21 +114,17 @@ const MyTeam = () => {
           .map(skill => skill.trim())
           .filter(skill => skill.length > 0);
 
-        const response = await axios.post('/api/instructors/createInstructor', {
-          ...formData,
-          expertise: expertiseArray
-        });
+        // The list is asked again after it
+        const created = await createInstructor({ ...formData, expertise: expertiseArray }).unwrap();
 
-        if (response.data.success) {
-          // Refresh instructors list
-          await fetchInstructors();
+        if (created.success) {
           handleClose();
         } else {
-          setError(response.data.message || 'Failed to create instructor');
+          setError(created.message || 'Failed to create instructor');
         }
       } catch (err) {
         console.error('Error creating instructor:', err);
-        setError(err.response?.data?.message || 'Failed to create instructor');
+        setError(refusalOf(err, 'Failed to create instructor'));
       } finally {
         setSubmitting(false);
       }
@@ -159,23 +145,22 @@ const MyTeam = () => {
           .map(skill => skill.trim())
           .filter(skill => skill.length > 0);
 
-        const response = await axios.put('/api/instructors/updateInstructor', {
+        // The list, and the projects they teach in where open, are asked again after it
+        const saved = await updateInstructor({
           id: currentInstructor.id,
           ...formData,
           email: formData.email || undefined, // left as it is
           expertise: expertiseArray
-        });
+        }).unwrap();
 
-        if (response.data.success) {
-          // Refresh instructors list
-          await fetchInstructors();
+        if (saved.success) {
           handleEditClose();
         } else {
-          setError(response.data.message || 'Failed to update instructor');
+          setError(saved.message || 'Failed to update instructor');
         }
       } catch (err) {
         console.error('Error updating instructor:', err);
-        setError(err.response?.data?.message || 'Failed to update instructor');
+        setError(refusalOf(err, 'Failed to update instructor'));
       } finally {
         setSubmitting(false);
       }
@@ -187,17 +172,6 @@ const MyTeam = () => {
     setDeleteDialogOpen(true);
   };
 
-  const handleDeleteSuccess = (instructorId) => {
-    setInstructors(instructors.filter(instructor => instructor.id !== instructorId));
-  };
-
-  const handleDeactivateSuccess = (instructorId) => {
-    setInstructors(instructors.map(instructor =>
-      instructor.id === instructorId
-        ? { ...instructor, status: 'inactive' }
-        : instructor
-    ));
-  };
 
   // Filter instructors based on hideInactive toggle
   const filteredInstructors = useMemo(() => {
@@ -640,8 +614,6 @@ const MyTeam = () => {
           setDeleteDialogOpen(false);
           setInstructorToDelete(null);
         }}
-        onDeleteSuccess={handleDeleteSuccess}
-        onDeactivateSuccess={handleDeactivateSuccess}
       />
     </Page>
   );
