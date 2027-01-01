@@ -36,16 +36,21 @@ const isOfARow = (error) => error instanceof NotFoundError // what a row points 
   || OF_A_ROW.has(error?.code)
   || (error?.name === 'PrismaClientUnknownRequestError' && OF_A_ROW_IN_POSTGRES.test(error.message));
 
+/** How long an import waits until it asks again whether it is its turn. Not always the same, so that several don't ask together */
+const aMoment = () => new Promise((resolve) => { setTimeout(resolve, 100 + Math.random() * 150); });
+
 /** What a login is known by. JSON, so that no two different ones look the same */
 const loginKey = (participantId, { tool, username }) => JSON.stringify([participantId, tool, username]);
 
-/** All of these rows, each of another person, or an error and none of them. What becomes of each, in their order */
+/** All of these rows, each of another person, or an error and none of them. What becomes of each, in their order; null when another import has its turn */
 const saveTogether = (own, { project, roleFor, limits }, rows) => own.$transaction(async (db) => {
   // One import at a time for all who share these people, or two of the same file both find a login missing and add it.
-  // The next one waits, as long as it has time. The lock ends with this transaction, and when the host freezes this code
-  // halfway, the database ends the transaction itself
+  // The next one doesn't wait in here, where it would keep a connection from everybody else. The lock ends with this
+  // transaction. No question takes longer than there is time, and when the host freezes this code halfway, the database
+  // ends the transaction itself
   const most = String(limits.timeout);
-  await db.$raw.$executeRaw`SELECT set_config('lock_timeout', ${most}, true), set_config('idle_in_transaction_session_timeout', ${most}, true), pg_advisory_xact_lock(hashtextextended(${`import-people ${project.sub_organizationId}`}, 0))`;
+  const [{ free }] = await db.$raw.$queryRaw`SELECT set_config('statement_timeout', ${most}, true), set_config('idle_in_transaction_session_timeout', ${most}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-people ${project.sub_organizationId}`}, 0)) AS free`;
+  if (!free) return null;
 
   // Whoever has this address IN THIS SUB-ORGANIZATION is the same person
   const withAddress = (addresses) => findPeopleByAddress(db, project.sub_organizationId, addresses);
@@ -159,24 +164,32 @@ async function goAlone(own, { project, here }, rows) {
  * @param {Array<{ person: Object }>} file.rows - As personFields.js reads them, the address in small letters
  * @param {Map<string, Object>} file.here - Who of them is here already, by address (byAddress.js)
  * @param {number} file.until - When the time is up: the request's start and MOST_TIME
- * @returns {Promise<Map<Object, { participant: Object, isNew: boolean, roleNotFound: boolean, notTaken: string[] }|{ error: Error }>>}
- *   What became of each row
+ * @returns {Promise<Map<Object, { participant: Object, isNew: boolean, roleNotFound: boolean, notTaken: string[] }|{ error: Error, isStopped?: true }>>}
+ *   What became of each row. isStopped: not because of the row
  */
 export async function importPeople(own, { project, roleFor, rows, here, until }) {
   const outcomes = new Map();
   let stopped = null;
   const before = (work) => inTime(work, until - Date.now(), () => { throw new TimeIsUp(); });
 
+  const saveInTurn = async (some) => {
+    for (;;) {
+      const left = until - Date.now();
+      if (left <= 0) throw new TimeIsUp();
+      // Both together are what is left. So what is saved after the time is up is taken back, and nobody is saved of whom
+      // the answer said that they aren't
+      const maxWait = Math.ceil(Math.min(2000, left / 2));
+      const saved = await before(saveTogether(own, { project, roleFor, limits: { maxWait, timeout: Math.ceil(left - maxWait) } }, some));
+      if (saved) return saved;
+      await before(aMoment());
+    }
+  };
+
   const save = async (some) => {
     if (some.length === 0) return;
-    const left = until - Date.now();
-    if (left <= 0) stopped ??= new TimeIsUp();
     if (!stopped) {
       try {
-        // Both together are what is left. So what is saved after the time is up is taken back, and nobody is saved of whom
-        // the answer said that they aren't
-        const maxWait = Math.ceil(Math.min(2000, left / 2));
-        const saved = await before(saveTogether(own, { project, roleFor, limits: { maxWait, timeout: Math.ceil(left - maxWait) } }, some));
+        const saved = await saveInTurn(some);
         some.forEach((row, index) => outcomes.set(row, saved[index]));
         return;
       } catch (error) {
@@ -193,7 +206,7 @@ export async function importPeople(own, { project, roleFor, rows, here, until })
         }
       }
     }
-    for (const row of some) outcomes.set(row, { error: stopped });
+    for (const row of some) outcomes.set(row, { error: stopped, isStopped: true });
   };
 
   let alone = new Set();

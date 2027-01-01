@@ -362,18 +362,8 @@ export function createSchemaDb(tables = {}) {
       for (const name of free) { locks.add(name); held.push(name); }
       return [{ free: free.length === values[0].length }];
     };
-    // And the two raw commands: a lock that the next one waits for, and a person who is really deleted, with everything
-    // that goes with them
-    const $executeRaw = async (parts, id, ...more) => {
-      if (parts.join('?') === "SELECT set_config('lock_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true), pg_advisory_xact_lock(hashtextextended(?, 0))") {
-        const name = more[1];
-        for (const end = Date.now() + Number(id); locks.has(name); await new Promise(setImmediate)) {
-          if (Date.now() > end) throw Object.assign(new Error('Raw query failed. Code: `55P03`. Message: `ERROR: canceling statement due to lock timeout`'), { code: 'P2010' });
-        }
-        locks.add(name);
-        held.push(name);
-        return 1;
-      }
+    // And the one raw command: a person who is really deleted, with everything that goes with them
+    const $executeRaw = async (parts, id) => {
       if (parts.join('?') !== 'DELETE FROM "users" WHERE "id" = ?') throw new Error(`unsupported command "${parts.join('?')}"`);
       writes.push({ model: 'user', op: 'really delete', args: { where: { id } } });
       const count = rowsOf('user').length;

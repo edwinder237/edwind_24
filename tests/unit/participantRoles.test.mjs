@@ -122,28 +122,29 @@ test('an import: everybody is saved together, and a refused row undoes nobody el
 const known = (code) => Object.assign(new Error('Known'), { name: 'PrismaClientKnownRequestError', code });
 const postgres = (code) => Object.assign(new Error(`Error occurred during query execution:\nConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "${code}", message: "m", severity: "ERROR" }), transient: false })`), { name: 'PrismaClientUnknownRequestError' });
 const NOT_IMPORTED = 'This person could not be imported. Check the row and try again.';
+const STOPPED = 'The import had to stop before this person was saved. Nothing is wrong with the row: import the same file again, nobody is added twice.';
 
 test('an import: when a row can be the reason the others are tried again, and otherwise nobody', async (t) => {
   const logged = [];
   t.mock.method(console, 'error', (...line) => { logged.push(line); });
   const file = ['ann', 'bob', 'cat', 'dan'].map((name) => person(name));
-  const run = async (error) => {
+  const run = async (error, says) => {
     let steps;
     logged.length = 0;
     const { imported, errors } = await importPeople(file, () => {
       refuseMany('participants', ({ firstName }) => firstName === 'bob', error);
       steps = stepsOfTransactions(store.db);
     });
-    assert.ok(errors.every((one) => one.error === NOT_IMPORTED));
+    assert.ok(errors.every((one) => one.error === says));
     assert.deepEqual(['ann', 'bob', 'cat', 'dan'].filter((name) => saved(name)), imported.map(({ firstName }) => firstName));
     return [imported.length, errors.length, steps.length, logged.length];
   };
   for (const error of [known('P2000'), known('P2003'), known('P2034'), postgres('54000'), postgres('22021'), postgres('40P01')]) {
-    assert.deepEqual(await run(error), [3, 1, 5, 1], error.code ?? error.message);
+    assert.deepEqual(await run(error, NOT_IMPORTED), [3, 1, 5, 1], error.code ?? error.message);
   }
   const away = Object.assign(new Error("Can't reach database server"), { name: 'PrismaClientInitializationError' });
   for (const error of [known('P1001'), known('P1017'), known('P2024'), known('P2028'), known('P2037'), known('P2021'), postgres('57014'), postgres('53300'), away, new TypeError('code: "22000"')]) {
-    assert.deepEqual(await run(error), [0, 4, 1, 1], error.code ?? error.message);
+    assert.deepEqual(await run(error, STOPPED), [0, 4, 1, 1], error.code ?? error.message);
   }
 });
 
@@ -171,7 +172,7 @@ test('an import: when the database goes away in between, who is saved stays save
     };
     steps = stepsOfTransactions(store.db);
   });
-  assert.deepEqual([imported.map(({ firstName }) => firstName), errors.map(({ email, error }) => [email, error]), steps.length], [['ann', 'bob'], [['cat@example.test', NOT_IMPORTED], ['dan@example.test', NOT_IMPORTED]], 3]);
+  assert.deepEqual([imported.map(({ firstName }) => firstName), errors.map(({ email, error }) => [email, error]), steps.length], [['ann', 'bob'], [['cat@example.test', STOPPED], ['dan@example.test', STOPPED]], 3]);
   assert.deepEqual([summary.successful, summary.failed, !!saved('bob'), !!saved('cat')], [2, 2, true, false]);
 });
 
@@ -198,6 +199,24 @@ test('an import: a database that is silent holds the answer until the time is up
   start();
   const late = await save(createScopedDb(orgContext), { project: { id: 10, sub_organizationId: 1, trainingRecipientId: 7 }, roleFor: () => null, rows: rows.slice(0, 1), here: new Map(), until: Date.now() - 1 });
   assert.deepEqual([late.get(rows[0]).error.name, store.tables.participants.length], ['ImportTimeIsUp', 1]);
+});
+
+test('an import: there is an answer after ten seconds, whatever the database does', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const route = (await import('../../src/pages/api/participants/import-csv.js')).default;
+  const settle = async () => { for (let i = 0; i < 200; i += 1) await new Promise(setImmediate); };
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  start();
+  store.db.participants.createMany = () => new Promise(() => {});
+  let answer;
+  callRoute(route, 'POST', { body: { projectId: 10, participants: [person('ann'), person('bob')] }, orgContext }).then((given) => { answer = given; });
+  await settle();
+  t.mock.timers.tick(9_900);
+  await settle();
+  assert.equal(answer, undefined);
+  t.mock.timers.tick(100);
+  await settle();
+  assert.deepEqual([answer.statusCode, answer.body.data.errors.map(({ error }) => error)], [200, [STOPPED, STOPPED]]);
 });
 
 test('an import: the questions to the database don\'t become more with the people', async () => {
@@ -321,8 +340,19 @@ test('an import that waits for another one ends in time, and imports into other 
   const hanging = importInto(first, 5000);
   while (!goOn) await new Promise(setImmediate);
   store.db.participants.createMany = createMany;
-  // The database itself ends the waiting, before the answer: nobody waits in there any more
-  assert.match((await importInto(first, 200)).error.message, /55P03/);
+  // Who waits keeps no connection meanwhile: most of the time only the transaction of the one that hangs is open
+  let open = 0;
+  let tries = 0;
+  const begin = store.db.$transaction;
+  store.db.$transaction = (work, options) => { open += 1; tries += 1; return begin(work, options).finally(() => { open -= 1; }); };
+  const waiting = importInto(first, 600);
+  const seen = [];
+  for (let look = 0; look < 20; look += 1) { await new Promise((resolve) => { setTimeout(resolve, 20); }); seen.push(open); }
+  assert.ok(seen.filter((count) => count === 0).length >= 15, `${seen}`);
+  const { error, isStopped } = await waiting;
+  assert.deepEqual([error.name, isStopped], ['ImportTimeIsUp', true], 'it waited, and its time is up');
+  assert.ok(tries >= 2 && tries <= 7, `asked ${tries} times in 600 ms`);
+  store.db.$transaction = begin;
   assert.equal((await importInto({ id: 20, sub_organizationId: 2, trainingRecipientId: 8 }, 2000)).isNew, true);
   goOn();
   assert.equal((await hanging).isNew, true);
@@ -551,6 +581,10 @@ test('the window reads the result where the command has it, and shows who has no
   const table = 'sections/apps/project-manager/Poject-page/Participants/components/ParticipantsTable/';
   assert.match(read(`${table}ParticipantsTable.js`), /success: true,\s+data: result\.payload\.data\n/);
   assert.match(read(`${table}AddParticipantOptionsDialog.js`), /result\.data\.withoutRole/);
+  // One person, refused: the reason of the command, in the form, and no error of a field that would switch the button off
+  assert.match(read(`${table}ParticipantsTable.js`), /participantCommands\.addParticipant\([^]*?error: \{ message: result\.payload\?\.error \}/);
+  assert.match(read(`${table}AddParticipantOptionsDialog.js`), /\{formik\.status\}/);
+  assert.doesNotMatch(read(`${table}AddParticipantOptionsDialog.js`), /submit:/);
   assert.match(read(`${table}AddParticipantOptionsDialog.js`), /<strong>\{importResult\.stopped\}<\/strong>/, 'in sight, and not only in the list that opens');
   assert.match(read('store/commands/participantCommands.js'), /const data = await importInParts\(participants,[^]*?return \{ data, command \};/);
 });

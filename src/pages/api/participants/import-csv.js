@@ -18,6 +18,8 @@ import { IMPORTED_PERSON, takenText } from '../../../lib/participants/personFiel
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
+const STOPPED = 'The import had to stop before this person was saved. Nothing is wrong with the row: import the same file again, nobody is added twice.';
+
 export default createHandler({
   scope: 'org',
   accepts: {
@@ -85,11 +87,11 @@ export default createHandler({
         errors.push({ email: sent.email, error: `${says}.` });
         continue;
       }
-      const { error, participant, isNew, roleNotFound, notTaken } = outcomes.get(row);
+      const { error, isStopped, participant, isNew, roleNotFound, notTaken } = outcomes.get(row);
       if (error) {
         errors.push({
           email: sent.email,
-          error: takenText(error) ?? 'This person could not be imported. Check the row and try again.'
+          error: isStopped ? STOPPED : takenText(error) ?? 'This person could not be imported. Check the row and try again.'
         });
         continue;
       }

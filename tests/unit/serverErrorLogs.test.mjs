@@ -32,7 +32,7 @@ globalThis.prisma = {
   projects: { findUnique: async () => ({ id: 31, sub_organizationId: 7, training_recipient: { id: 3 } }), count: async () => 0 },
   sub_organization_participant_role: { findMany: async () => [] },
   participants: { findMany: async () => [], count: async () => 1 }, // no new place in the plan
-  $transaction: async (work) => work({ $executeRaw: async () => 1, participants: { findMany: failing() } }),
+  $transaction: async (work) => work({ $queryRaw: async () => [{ free: true }], participants: { findMany: failing() } }),
 };
 
 const tools = (await import('../../src/pages/api/organization-tools/index.js')).default;
