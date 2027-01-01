@@ -14,6 +14,7 @@ import { lowerRole, mapRoleToPermissions } from './policyMap.js';
 import { createEmptyClaims, CLAIMS_CONFIG } from './claims.js';
 import { SETTLED_MS, wasEnded } from './endedMemberships.js';
 import { isActiveMembership, listMemberships, membershipRoleSlug } from './workosMemberships.js';
+import { logFailure } from '../errors/errorLog.js';
 
 /**
  * Builds complete user claims from WorkOS memberships
@@ -56,7 +57,7 @@ export async function buildUserClaims(workosUserId, workOSMemberships, askedAt =
 
     return claims;
   } catch (error) {
-    console.error('Error building user claims:', error);
+    logFailure('Error building user claims:', error);
     throw error;
   }
 }
@@ -92,7 +93,7 @@ async function processOrganizationMembership(workOSMembership) {
       status: workOSMembership.status
     };
   } catch (error) {
-    console.error('Error processing organization membership:', error);
+    logFailure('Error processing organization membership:', error);
     return null;
   }
 }
@@ -196,7 +197,7 @@ export async function rebuildClaimsFromWorkOS(workosUserId, workosClient) {
 
     return claims;
   } catch (error) {
-    console.error('Error rebuilding claims from WorkOS:', error);
+    logFailure('Error rebuilding claims from WorkOS:', error);
     throw error;
   }
 }
@@ -305,7 +306,7 @@ export async function syncMembershipsToDatabase(workosUserId, workOSMemberships,
     });
 
   } catch (error) {
-    console.error('Error syncing memberships to database:', error);
+    logFailure('Error syncing memberships to database:', error);
     throw error;
   }
 }
@@ -341,7 +342,7 @@ export async function getCachedMemberships(userId) {
 
     return memberships;
   } catch (error) {
-    console.error('Error getting cached memberships:', error);
+    logFailure('Error getting cached memberships:', error);
     return [];
   }
 }

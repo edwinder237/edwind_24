@@ -24,9 +24,10 @@ test('a tag that is shorter, longer or changed is refused, in every version of N
   for (const length of [15, 14, 13, 12, 8, 4, 1, 17]) {
     const other = Buffer.concat([bytes, bytes]).subarray(0, length).toString('base64');
     assert.throws(() => decrypt(joined([iv, other, text])), /Failed to decrypt data/, String(length));
-    assert.equal(said.mock.calls.at(-1).arguments[1].message, 'Invalid encrypted data format', 'by our own check, before anything is decrypted');
+    assert.equal(said.mock.calls.at(-1).arguments[1].reason, 'encrypted_data_format', 'by our own check, before anything is decrypted');
   }
   const changed = Buffer.from(bytes);
   changed[0] ^= 1;
   assert.throws(() => decrypt(joined([iv, changed.toString('base64'), text])), /Failed to decrypt data/);
+  assert.notEqual(said.mock.calls.at(-1).arguments[1].reason, 'encrypted_data_format');
 });

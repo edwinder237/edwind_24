@@ -5,11 +5,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
-import { register } from 'node:module';
+import { createRequire, register } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations } from '../helpers/twoOrganizations.mjs';
 
+// What an open tab makes of the answer about the person. It loads in its own way, before the routes'
+const loadScreenCode = createRequire(import.meta.url)('../helpers/appModules.cjs');
+await loadScreenCode('store/index.js');
+const { isHalfAnswer, whoAndWhere } = await loadScreenCode('store/sessionWatch.js');
 register('../helpers/routeLoader.mjs', import.meta.url);
 const REAL_HANDLER = new URL('../../src/lib/api/createHandler.js', import.meta.url).href;
 register(`data:text/javascript,${encodeURIComponent(`export const resolve = (specifier, context, next) => /\\/lib\\/api\\/createHandler(\\.js)?$/.test(specifier)
@@ -18,9 +22,10 @@ register(`data:text/javascript,${encodeURIComponent(`export const resolve = (spe
 // None is real, and nothing leaves this machine
 for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'WORKOS_COOKIE_PASSWORD', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY']) process.env[name] = 'made-up-for-this-test-'.repeat(3);
 const ME = 'own-workos-user';
+let membershipsAnswer; // instead of the memberships
 globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
   const { pathname } = new URL(String(request?.url ?? request));
-  if (pathname.endsWith('/organization_memberships')) return Response.json({ object: 'list', data: [{ object: 'organization_membership', id: 'own-workos-member-user', user_id: ME, organization_id: 'own-workos-org', status: 'active', role: { slug: 'admin' } }], list_metadata: {} });
+  if (pathname.endsWith('/organization_memberships')) return membershipsAnswer?.() ?? Response.json({ object: 'list', data: [{ object: 'organization_membership', id: 'own-workos-member-user', user_id: ME, organization_id: 'own-workos-org', status: 'active', role: { slug: 'admin' } }], list_metadata: {} });
   if (pathname.endsWith('/invitations') && method === 'POST') return Response.json({ object: 'invitation', id: 'i-1', email: JSON.parse(body).email, state: 'pending', expires_at: '2030-01-01T00:00:00Z' });
   if (pathname.startsWith('/user_management/users/')) return Response.json({ object: 'user', id: ME, email: 'own-user@example.test', email_verified: true, first_name: 'Own', last_name: 'user' });
   if (pathname.startsWith('/user_management/')) return Response.json({ object: 'list', data: [], list_metadata: {} });
@@ -47,10 +52,10 @@ async function signIn(selected) {
   store = createSchemaDb(tables);
   await invalidateClaimsCache(ME);
 }
-async function call(method, route, { body = {}, query = {} } = {}) {
+async function call(method, route, { body = {}, query = {}, cookie: selected = { organizationId: 'own-org' } } = {}) {
   const { default: handler } = await import(`../../src/pages/api/${route}.js`);
   const res = makeRes();
-  const cookie = `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: ME, sessionId: 'made-up' })}; csrf-token=made-up; edwind_current_org=${encodeURIComponent(encrypt({ organizationId: 'own-org' }))}`;
+  const cookie = `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: ME, sessionId: 'made-up' })}; csrf-token=made-up${selected ? `; edwind_current_org=${encodeURIComponent(encrypt(selected))}` : ''}`;
   await handler({ method, url: '/', query, body, headers: { cookie, 'x-csrf-token': 'made-up' } }, res);
   return { status: res.statusCode, body: res.body };
 }
@@ -153,6 +158,48 @@ test('the app shows the same one as selected', async () => {
   for (const [what, [selected, expected]] of Object.entries(SELECTED)) {
     await signIn(selected);
     assert.equal((await call('GET', 'user')).body.sub_organizationId, expected, what);
+  }
+});
+
+test('when something can\'t be read, the app is told so, and never that the person is without an organization or in another one', async () => {
+  for (const cookie of [{ organizationId: 'own-org' }, null]) {
+    const askWithoutAnswerTo = async (at) => {
+      await signIn(SECOND);
+      const counted = { calls: 0 };
+      store = { db: failingAt(store.db, at, new Error('no answer'), counted) };
+      return { ...await call('GET', 'user', { cookie }), questions: counted.calls };
+    };
+    const whole = await askWithoutAnswerTo(0);
+    assert.deepEqual([whole.status, isHalfAnswer(whole.body), whoAndWhere(whole.body)], [200, false, `${ME}|own-org|${SECOND}`]);
+
+    let incomplete = 0;
+    for (let at = 1; at <= whole.questions; at += 1) {
+      const { status, body } = await askWithoutAnswerTo(at);
+      if (status !== 200) continue; // the session check's own answer
+      if (isHalfAnswer(body)) incomplete += 1;
+      else assert.equal(whoAndWhere(body), whoAndWhere(whole.body), `question ${at} of ${whole.questions}`);
+    }
+    // The person's record, the organization and its sub-organizations; without a selection also finding and selecting one
+    assert.equal(incomplete, cookie ? 3 : 7);
+  }
+});
+
+test('without the list of memberships and a selection the app is told so too, and somebody without an organization isn\'t', async () => {
+  await signIn(SECOND);
+  assert.equal(isHalfAnswer((await call('GET', 'user', { cookie: null })).body), false); // and now the memberships are kept in memory
+  try {
+    membershipsAnswer = () => new Response('{}', { status: 500 });
+    const { status, body } = await call('GET', 'user', { cookie: null });
+    assert.deepEqual([status, isHalfAnswer(body), body.subscription.requiresCheckout], [200, true, false]);
+    assert.equal(isHalfAnswer((await call('GET', 'user')).body), false, 'with a selection it is known');
+
+    await signIn(null);
+    store.tables.organization_memberships = [];
+    membershipsAnswer = () => Response.json({ object: 'list', data: [], list_metadata: {} });
+    const newcomer = await call('GET', 'user', { cookie: null });
+    assert.deepEqual([newcomer.status, isHalfAnswer(newcomer.body), newcomer.body.organizationId], [200, false, undefined]);
+  } finally {
+    membershipsAnswer = null;
   }
 });
 

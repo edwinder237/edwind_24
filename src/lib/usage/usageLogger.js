@@ -7,6 +7,7 @@
 
 import prisma from '../prisma';
 import { COST_PER_EMAIL_USD, startEmailUsage as startEmailUsageIn, finishEmailUsage as finishEmailUsageIn } from './emailUsage.js';
+import { logFailure } from '../errors/errorLog.js';
 
 // Provider constants
 export const PROVIDERS = {
@@ -149,7 +150,7 @@ export function logUsage({
       });
     } catch (error) {
       // Log to console but don't throw - usage logging should never break main flow
-      console.error('[UsageLogger] Failed to log usage:', error.message);
+      logFailure('[UsageLogger] Failed to log usage:', error);
     }
   });
 }

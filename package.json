@@ -15,9 +15,9 @@
     "@ant-design/icons": "^4.7.0",
     "@aws-sdk/client-s3": "^3.981.0",
     "@azure/msal-node": "^7.2.5",
-    "@emotion/cache": "^11.10.5",
-    "@emotion/react": "^11.10.5",
-    "@emotion/styled": "^11.10.5",
+    "@emotion/cache": "^11.14.0",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
     "@fullcalendar/core": "6.1.18",
     "@fullcalendar/daygrid": "^6.1.18",
     "@fullcalendar/interaction": "^6.1.18",
@@ -27,10 +27,10 @@
     "@fullcalendar/timegrid": "^6.1.18",
     "@google/generative-ai": "^0.24.1",
     "@microsoft/microsoft-graph-client": "^3.1.0",
-    "@mui/icons-material": "^5.18.0",
-    "@mui/lab": "5.0.0-alpha.143",
-    "@mui/material": "^5.18.0",
-    "@mui/system": "^5.18.0",
+    "@mui/icons-material": "^6.5.0",
+    "@mui/lab": "6.0.1-beta.36",
+    "@mui/material": "^6.5.0",
+    "@mui/system": "^6.5.0",
     "@mui/x-date-pickers": "^7.29.4",
     "@next/bundle-analyzer": "^13.4.16",
     "@paralleldrive/cuid2": "^2.2.2",
@@ -58,7 +58,6 @@
     "micro": "^10.0.1",
     "moment-timezone": "^0.6.0",
     "next": "15.5.31",
-    "notistack": "^2.0.8",
     "prop-types": "^15.8.1",
     "puppeteer": "^24.34.0",
     "react": "^18.3.1",
@@ -105,11 +104,6 @@
   },
   "engines": {
     "node": "26.x"
-  },
-  "pnpm": {
-    "overrides": {
-      "@mui/x-tree-view": "6.0.0-alpha.1"
-    }
   },
   "description": "This is a starter template for [Learn Next.js](https://nextjs.org/learn).",
   "main": "bundle_analyser.js",

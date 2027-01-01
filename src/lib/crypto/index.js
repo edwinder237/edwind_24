@@ -4,6 +4,7 @@
  */
 
 import crypto from 'crypto';
+import { logFailure } from '../errors/errorLog.js';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
@@ -52,10 +53,13 @@ export function encrypt(data) {
 
     return Buffer.from(combined).toString('base64');
   } catch (error) {
-    console.error('Encryption error:', error);
+    logFailure('Encryption error:', error);
     throw new Error('Failed to encrypt data');
   }
 }
+
+/** The log has the code, not the message */
+const unknownFormat = () => Object.assign(new Error('Invalid encrypted data format'), { code: 'encrypted_data_format' });
 
 /**
  * Decrypt cookie data
@@ -71,7 +75,7 @@ export function decrypt(encryptedData) {
     const [ivB64, authTagB64, encrypted] = combined.split(':');
 
     if (!ivB64 || !authTagB64 || !encrypted) {
-      throw new Error('Invalid encrypted data format');
+      throw unknownFormat();
     }
 
     const iv = Buffer.from(ivB64, 'base64');
@@ -79,7 +83,7 @@ export function decrypt(encryptedData) {
 
     // A shorter tag is easier to guess, and not every version of Node refuses it by itself
     if (authTag.length !== AUTH_TAG_LENGTH) {
-      throw new Error('Invalid encrypted data format');
+      throw unknownFormat();
     }
 
     const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, { authTagLength: AUTH_TAG_LENGTH });
@@ -90,7 +94,7 @@ export function decrypt(encryptedData) {
 
     return JSON.parse(decrypted);
   } catch (error) {
-    console.error('Decryption error:', error);
+    logFailure('Decryption error:', error);
     throw new Error('Failed to decrypt data');
   }
 }

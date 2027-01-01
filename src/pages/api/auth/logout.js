@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { appAddress } from '../../../lib/appAddress.js';
 import { buildClearSessionCookies } from '../../../lib/auth/sessionIdentity.js';
 import { safeReturnPath } from '../../../lib/auth/returnPath.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -31,7 +32,7 @@ export default createHandler({
         res.redirect(302, returnPath);
       }
     } catch (error) {
-      console.error('Logout error:', error);
+      logFailure('Logout error:', error, req);
       res.setHeader('Set-Cookie', buildClearSessionCookies());
       res.redirect(302, DEFAULT_RETURN_PATH);
     }

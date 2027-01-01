@@ -127,8 +127,8 @@ function browser(caller = '192.0.2.1') {
     const state = createSignInState();
     const before = service.instead;
     service.sessions.push({ object: 'session', id: 's-now', user_id: id, status: 'active' });
-    service.instead = (what, body) => (what === 'POST /user_management/authenticate' ? { user: account(id), authentication_method: service.method, access_token: token, refresh_token: 'r' } : before?.(what, body));
-    const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}; ${cookies(true)}` } }, res: { setHeader: (_, value) => keep(value) } });
+    service.instead = (what, body) => (what === 'POST /user_management/authenticate' ? service.answersArrival ?? { user: account(id), authentication_method: service.method, access_token: token, refresh_token: 'r' } : before?.(what, body));
+    const { redirect } = await getServerSideProps({ query: { code: 'code-in-the-address', state }, req: { method: 'GET', url: `/callback?code=code-in-the-address&state=${state}`, headers: { cookie: `${stateCookieName()}=${state}; ${cookies(true)}` } }, res: { setHeader: (_, value) => keep(value) } });
     service.instead = before;
     return [redirect.destination, jar.has('edbahn_session')];
   };
@@ -168,6 +168,33 @@ test('an invited person: a code from the email, one more sign-in, and they are i
   assert.deepEqual(store.tables.organization_memberships.filter((row) => row.userId === id).map((row) => [row.organizationId, row.status, row.workos_role]), [['own-org', 'active', 'member']]);
   assert.equal(service.unlimited, undefined, 'each question about an account has a time limit');
 });
+
+// What fails while somebody arrives, and what the log says of it: which step, and a reason
+const unreadable = `x.${Buffer.from(`s-now of ${SAM}, no JSON`).toString('base64')}.x`;
+const breaks = (model, method, isIt = () => true) => {
+  const asItWas = store.db[model][method];
+  store.db[model][method] = async (args) => { if (!isIt(args)) return asItWas(args); throw Object.assign(new Error(`Their words about ${SAM}, w-1`), { code: 'P2024' }); };
+};
+const FAILURES = [
+  ['the service refuses the code', () => { service.answersArrival = refusal(400, 'invalid_grant'); }, 'Error in callback:', '400 invalid_grant'],
+  ['the service has no answer', () => { service.answersArrival = { http: 'down' }; }, 'Error in callback:', 'Error'],
+  ['its token can\'t be read', () => { service.answersArrival = { user: account('w-1'), authentication_method: 'Password', access_token: unreadable, refresh_token: 'r' }; }, 'Error in callback:', 'SyntaxError'],
+  ['it doesn\'t tell the organizations', () => { service.instead = (what) => (what.includes('organization_memberships') ? refusal(500, 'server_error') : null); }, 'Error fetching memberships:', '500 server_error'],
+  ['the database fails at the permissions', () => breaks('organization_memberships', 'updateMany'), 'Error building claims:', 'P2024'],
+  ['the database fails at the organization', () => breaks('organizations', 'findMany', ({ where }) => where.deletedAt), 'Error setting organization cookie:', 'P2024'],
+];
+for (const [name, fail, label, reason] of FAILURES) {
+  test(`the log of an arrival has a step and a reason, nothing of the person: ${name}`, async (t) => {
+    await person({ workos_user_id: 'w-1', isActive: true });
+    account('w-1').email_verified = true;
+    fail();
+    await browser().signIn();
+    const calls = console.error.mock.calls.map((call) => call.arguments).filter(([text]) => text === label);
+    assert.equal(calls.length, 1, logged().join('\n'));
+    assert.deepEqual([calls[0][1].reason, calls[0][1].route, calls[0][1].method], [reason, '/callback', 'GET']);
+    assert.doesNotMatch(logged().join('\n'), /sam@two|two\.test|code-in-the-address|s-now|w-1|Their words|eyJ/);
+  });
+}
 
 const PEOPLE = [
   // Who, what is there, and whether they get an email

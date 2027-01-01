@@ -9,6 +9,7 @@ import { isPlatformAdmin } from '../../lib/auth/platformAdmins.js';
 import { buildClearSessionCookies, getSessionPermissions } from '../../lib/auth/sessionIdentity.js';
 import { listActiveMemberships } from '../../lib/auth/workosMemberships.js';
 import { publicUserInfo } from '../../lib/onboarding/onboardingClaim.js';
+import { logFailure } from '../../lib/errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -29,7 +30,12 @@ export default createHandler({
       return res.status(401).json({ error: 'User not found' });
     }
 
+    // True when it couldn't be found out who the person is with us, or where. The app then offers to try again: it takes
+    // this neither for somebody without an organization, nor for somebody who went to another one.
+    let dbUnavailable = false;
+
     let memberships = [];
+    let membershipsUnknown = false;
     let primaryRole = 'User';
     let organizationName = '';
 
@@ -43,11 +49,11 @@ export default createHandler({
         organizationName = primaryMembership.organizationName || primaryMembership.organization?.name || organizationName;
       }
     } catch (membershipError) {
-      console.error('Error fetching memberships:', membershipError);
+      logFailure('Error fetching memberships:', membershipError, req);
+      membershipsUnknown = true;
     }
 
     let dbUser = null;
-    let dbUnavailable = false;
     try {
       dbUser = await prisma.user.findUnique({
         where: { workos_user_id: userId },
@@ -60,7 +66,7 @@ export default createHandler({
         }
       });
     } catch (dbError) {
-      console.error('Error fetching user from database:', dbError);
+      logFailure('Error fetching user from database:', dbError, req);
       dbUnavailable = true;
     }
 
@@ -135,8 +141,10 @@ export default createHandler({
         }
       }
     } catch (orgError) {
-      console.error('Error fetching current organization:', orgError);
+      logFailure('Error fetching current organization:', orgError, req);
+      dbUnavailable = true;
     }
+    if (!currentOrgId && membershipsUnknown) dbUnavailable = true;
 
     let subscription = null;
     if (currentOrgId) {
@@ -154,7 +162,7 @@ export default createHandler({
           };
         }
       } catch (subError) {
-        console.error('Error fetching subscription:', subError);
+        logFailure('Error fetching subscription:', subError, req);
       }
     }
 
@@ -166,7 +174,7 @@ export default createHandler({
         dbPermissions = permissionData.permissions || [];
         appRole = permissionData.appRole;
       } catch (permError) {
-        console.error('Error fetching user permissions:', permError);
+        logFailure('Error fetching user permissions:', permError, req);
       }
     }
 

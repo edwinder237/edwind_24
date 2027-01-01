@@ -1,7 +1,7 @@
 import { createSlice } from '@reduxjs/toolkit';
 
 const initialState = {
-  action: false,
+  action: 0,
   open: false,
   message: 'Note archived',
   anchorOrigin: {
@@ -15,10 +15,7 @@ const initialState = {
   },
   transition: 'Fade',
   close: true,
-  actionButton: false,
-  maxStack: 3,
-  dense: false,
-  iconVariant: 'usedefault'
+  actionButton: false
 };
 
 // ==============================|| SLICE - SNACKBAR ||============================== //
@@ -30,7 +27,7 @@ const snackbar = createSlice({
     openSnackbar(state, action) {
       const { open, message, anchorOrigin, variant, alert, transition, close, actionButton } = action.payload;
 
-      state.action = !state.action;
+      state.action += 1;
       state.open = open || initialState.open;
       state.message = message || initialState.message;
       state.anchorOrigin = anchorOrigin || initialState.anchorOrigin;
@@ -46,23 +43,10 @@ const snackbar = createSlice({
 
     closeSnackbar(state) {
       state.open = false;
-    },
-
-    handlerIncrease(state, action) {
-      const { maxStack } = action.payload;
-      state.maxStack = maxStack;
-    },
-    handlerDense(state, action) {
-      const { dense } = action.payload;
-      state.dense = dense;
-    },
-    handlerIconVariants(state, action) {
-      const { iconVariant } = action.payload;
-      state.iconVariant = iconVariant;
     }
   }
 });
 
 export default snackbar.reducer;
 
-export const { closeSnackbar, openSnackbar, handlerIncrease, handlerDense, handlerIconVariants } = snackbar.actions;
+export const { closeSnackbar, openSnackbar } = snackbar.actions;

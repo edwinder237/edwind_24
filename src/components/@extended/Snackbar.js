@@ -47,7 +47,8 @@ const animation = {
 const Snackbar = () => {
   const dispatch = useDispatch();
   const snackbar = useSelector((state) => state.snackbar);
-  const { actionButton, anchorOrigin, alert, close, message, open, transition, variant } = snackbar;
+  // `action` counts the notices. As the key it gives each one its own six seconds, also when the one before is still open
+  const { action, actionButton, anchorOrigin, alert, close, message, open, transition, variant } = snackbar;
 
   const handleClose = (event, reason) => {
     if (reason === 'clickaway') {
@@ -61,6 +62,7 @@ const Snackbar = () => {
       {/* default snackbar */}
       {variant === 'default' && (
         <MuiSnackbar
+          key={action}
           anchorOrigin={anchorOrigin}
           open={open}
           autoHideDuration={6000}
@@ -83,6 +85,7 @@ const Snackbar = () => {
       {/* alert snackbar */}
       {variant === 'alert' && (
         <MuiSnackbar
+          key={action}
           TransitionComponent={animation[transition]}
           anchorOrigin={anchorOrigin}
           open={open}
