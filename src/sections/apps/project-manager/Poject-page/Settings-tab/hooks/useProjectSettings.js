@@ -71,7 +71,6 @@ export const useProjectSettings = (projectId) => {
 
   const [localSettings, setLocalSettings] = useState(() => createInitialState(null));
   const [hasChanges, setHasChanges] = useState(false);
-  const [localError, setLocalError] = useState(null);
 
   // ==============================|| SYNC STATE ||============================== //
 
@@ -125,7 +124,6 @@ export const useProjectSettings = (projectId) => {
       ...prevState,
       [field]: value
     }));
-    setLocalError(null); // Clear error on edit
   }, []);
 
   const toggleWorkingDay = useCallback((day) => {
@@ -135,21 +133,18 @@ export const useProjectSettings = (projectId) => {
         ? prevState.workingDays.filter(d => d !== day)
         : [...prevState.workingDays, day]
     }));
-    setLocalError(null);
   }, []);
 
   // ==============================|| SAVE OPERATIONS ||============================== //
 
   const saveSettings = useCallback(async () => {
     if (!projectId) {
-      setLocalError('No project ID available');
       return false;
     }
 
     // Validate settings
     const validation = validateSettings(localSettings);
     if (!validation.isValid) {
-      setLocalError(validation.errors.join(', '));
       dispatch(openSnackbar({
         open: true,
         message: validation.errors.join(', '),
@@ -170,18 +165,15 @@ export const useProjectSettings = (projectId) => {
 
       if (result.type.endsWith('/fulfilled')) {
         setHasChanges(false);
-        setLocalError(null);
         return true;
       } else {
         throw new Error(result.payload?.error || 'Update failed');
       }
     } catch (error) {
       console.error('Error updating settings:', error);
-      const errorMessage = error.message || NOTIFICATION_MESSAGES.SAVE_ERROR;
-      setLocalError(errorMessage);
       dispatch(openSnackbar({
         open: true,
-        message: errorMessage,
+        message: error.message || NOTIFICATION_MESSAGES.SAVE_ERROR,
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -193,7 +185,6 @@ export const useProjectSettings = (projectId) => {
 
   const updateProjectInfo = useCallback(async (updates) => {
     if (!projectId) {
-      setLocalError('No project ID available');
       return false;
     }
 
@@ -204,15 +195,12 @@ export const useProjectSettings = (projectId) => {
       }));
 
       if (result.type.endsWith('/fulfilled')) {
-        setLocalError(null);
         return true;
       } else {
         throw new Error(result.payload?.error || 'Update failed');
       }
     } catch (error) {
       console.error('Error updating project info:', error);
-      const errorMessage = error.message || 'Failed to update project information';
-      setLocalError(errorMessage);
       return false;
     }
   }, [projectId, dispatch]);
@@ -288,7 +276,6 @@ export const useProjectSettings = (projectId) => {
       const initialState = createInitialState(normalizedSettings);
       setLocalSettings(initialState);
       setHasChanges(false);
-      setLocalError(null);
     }
 
     dispatch(openSnackbar({
@@ -300,7 +287,6 @@ export const useProjectSettings = (projectId) => {
   }, [normalizedSettings, dispatch]);
 
   const retryLoadSettings = useCallback(() => {
-    setLocalError(null);
     refetch();
   }, [refetch]);
 
@@ -316,7 +302,8 @@ export const useProjectSettings = (projectId) => {
   const isStoreSkipError = storeError?.includes?.('condition callback returning false');
   const filteredQueryError = isQuerySkipError ? null : queryErrorMessage;
   const filteredStoreError = isStoreSkipError ? null : storeError;
-  const error = localError || filteredQueryError || filteredStoreError;
+  // Only what couldn't be loaded: after a save that failed, the page stays, with what was typed, and a notice has the reason
+  const error = filteredQueryError || filteredStoreError;
 
   // Use query data directly for instructors/topics/curriculums if available
   const actualProjectInstructors = queryData?.projectInstructors || projectInstructors || [];

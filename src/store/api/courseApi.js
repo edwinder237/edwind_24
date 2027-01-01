@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { projectApi, refreshAnswers } from './projectApi';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 
 // ==============================|| COURSES: WHAT A CHANGE REFRESHES ||============================== //
 //
@@ -79,19 +80,22 @@ export const courseApi = projectApi.enhanceEndpoints({ addTagTypes: ['Course'] }
 
 export const { useGetCoursesQuery } = courseApi;
 
-/** For a page that asks for the list each time it opens, as before: loading until that answer is there */
+/**
+ * For a page that asks for the list each time it opens, as before: loading until that answer is there. `failed`:
+ * there is no list to show. The page then shows that in place of everything that reads the list: each of those
+ * would ask for it again as it appears, the page would wait for that, take them away, and so on without end.
+ */
 export const useCoursesOnOpen = () => {
   const [openedAt] = useState(() => Date.now());
-  const { fulfilledTimeStamp = 0, isError, isFetching } = useGetCoursesQuery(undefined, { refetchOnMountOrArgChange: true });
-  return { loading: !(fulfilledTimeStamp >= openedAt || (isError && !isFetching)) };
+  const { data, fulfilledTimeStamp = 0, isError, isFetching, refetch } = useGetCoursesQuery(undefined, { refetchOnMountOrArgChange: true });
+  return { loading: !(fulfilledTimeStamp >= openedAt || (isError && !isFetching)), failed: isError && !data, askAgain: refetch };
 };
 
 // ==============================|| FOR THE SCREENS ||============================== //
 //
 // The screens call these as they called the old store's actions: the same answers, messages and errors.
 
-export const errorMessage = (error, fallback = 'An error occurred') =>
-  error?.data?.message || error?.data?.error || error?.error || fallback;
+export const errorMessage = (error, fallback = 'An error occurred') => refusalText(error, fallback);
 
 const change = (endpoint, arg) => (dispatch) => dispatch(courseApi.endpoints[endpoint].initiate(arg)).unwrap();
 
@@ -105,7 +109,7 @@ export const createCourse = (courseData) => async (dispatch) => {
   }
 };
 
-/** Shows its own message, saved or not */
+/** Shows its own message, saved or not. Answers whether it was saved: false keeps the caller's window open */
 export const updateCourse = (courseData) => async (dispatch) => {
   try {
     await dispatch(change('updateCourse', courseData));
@@ -115,15 +119,15 @@ export const updateCourse = (courseData) => async (dispatch) => {
       variant: 'alert',
       alert: { color: 'success', variant: 'filled' }
     }));
+    return true;
   } catch (error) {
-    const isVersionLocked = error?.status === 403 && error?.data?.error === 'Version locked';
-    const message = isVersionLocked ? error.data.message : errorMessage(error, 'Failed to update course');
     dispatch(openSnackbar({
       open: true,
-      message,
+      message: errorMessage(error, 'Failed to update course'),
       variant: 'alert',
       alert: { color: 'error', variant: 'filled' }
     }));
+    return false;
   }
 };
 
@@ -131,9 +135,9 @@ export const updateCourse = (courseData) => async (dispatch) => {
 export const deleteCourse = (courseId) => async (dispatch) => {
   try {
     const data = await dispatch(change('deleteCourse', courseId));
-    if (data?.success === false) throw { data };
+    if (data?.success === false) throw { status: 400, data };
   } catch (error) {
-    throw new Error(error?.data?.message || error?.message || 'Failed to delete course');
+    throw new Error(errorMessage(error, 'Failed to delete course'));
   }
 };
 

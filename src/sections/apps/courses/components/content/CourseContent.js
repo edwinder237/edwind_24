@@ -18,6 +18,7 @@ const ModuleLevelDialog = dynamic(() => import('components/ModuleLevelDialog'), 
 import { useModuleObjectives, addModuleObjective, updateModuleObjective, deleteModuleObjective } from 'store/api/courseObjectivesApi';
 import { useCourseModules, updateModulesOrder, updateActivitiesOrder, addModule, editModule, createActivity, deleteItem, deleteActivity, duplicateModule, updateModuleLevel, updateActivity, saveActivityNotes } from 'store/api/courseContentApi';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 
 // Helper function to format duration (moved outside components)
 const formatDuration = (minutes) => {
@@ -1156,12 +1157,13 @@ const CourseContent = ({ courseId }) => {
     }
   };
 
+  // Answers whether the title was saved
   const handleUpdateModuleTitle = async (id, newTitle) => {
     // Find the module to update
     const moduleToUpdate = modules.find(module => module.id === id);
     if (!moduleToUpdate) {
       console.error('Module not found for editing:', id);
-      return;
+      return false;
     }
 
 
@@ -1174,11 +1176,10 @@ const CourseContent = ({ courseId }) => {
 
     try {
       // Save to database using Redux action
-      if (courseId) {
-        await dispatch(editModule(updatedModule, id, modules));
-      }
+      return courseId ? await dispatch(editModule(updatedModule, id, modules)) : false;
     } catch (error) {
       console.error('Error updating module title:', error);
+      return false;
     }
   };
 
@@ -1393,36 +1394,36 @@ const CourseContent = ({ courseId }) => {
   const handleClearDurationOverride = async (moduleId) => {
     try {
       // Call dedicated API endpoint for clearing duration override
-      const response = await fetch('/api/courses/clear-duration-override', {
+      await answerOf(await fetch('/api/courses/clear-duration-override', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ moduleId })
-      });
+      }));
 
-      const result = await response.json();
+      // Find the module to update
+      const moduleToUpdate = modules.find(module => module.id === moduleId);
+      if (!moduleToUpdate) return;
 
-      if (result.success) {
-        // Find the module to update
-        const moduleToUpdate = modules.find(module => module.id === moduleId);
-        if (!moduleToUpdate) return;
+      // Create updated module data with duration cleared
+      const updatedModule = {
+        ...moduleToUpdate,
+        duration: null,
+        customDuration: null,
+        lastUpdated: new Date().toISOString()
+      };
 
-        // Create updated module data with duration cleared
-        const updatedModule = {
-          ...moduleToUpdate,
-          duration: null,
-          customDuration: null,
-          lastUpdated: new Date().toISOString()
-        };
-
-        // Update Redux state
-        await dispatch(editModule(updatedModule, moduleId, modules));
-      } else {
-        console.error('Failed to clear duration override:', result.error);
-      }
+      // Update Redux state
+      await dispatch(editModule(updatedModule, moduleId, modules));
     } catch (error) {
       console.error('Error clearing duration override:', error);
+      dispatch(openSnackbar({
+        open: true,
+        message: refusalText(error, 'The calculated duration could not be used'),
+        variant: 'alert',
+        alert: { color: 'error' }
+      }));
     }
   };
 
@@ -1477,11 +1478,18 @@ const CourseContent = ({ courseId }) => {
   const selectedModuleObjectives = useModuleObjectives(selectedModuleId);
   const getCurrentModuleObjectives = () => (selectedModuleId ? selectedModuleObjectives : []);
 
+  // While one is on its way, a second Enter does nothing. After a refusal the field stays, with what was typed
+  const [isSavingObjective, setIsSavingObjective] = useState(false);
+  const saveObjective = async (save, close) => {
+    if (isSavingObjective) return;
+    setIsSavingObjective(true);
+    if (await dispatch(save)) close();
+    setIsSavingObjective(false);
+  };
+
   const handleAddObjective = () => {
     if (newObjective.trim() && selectedModuleId) {
-      dispatch(addModuleObjective(selectedModuleId, newObjective.trim()));
-      setNewObjective('');
-      setShowAddObjectiveField(false);
+      saveObjective(addModuleObjective(selectedModuleId, newObjective.trim()), handleCancelAddObjective);
     }
   };
 
@@ -1528,11 +1536,11 @@ const CourseContent = ({ courseId }) => {
       const currentObjectives = getCurrentModuleObjectives();
       const objectiveToUpdate = currentObjectives[editingObjective];
       if (objectiveToUpdate?.id) {
-        dispatch(updateModuleObjective(selectedModuleId, objectiveToUpdate.id, editObjectiveText.trim()));
+        saveObjective(updateModuleObjective(selectedModuleId, objectiveToUpdate.id, editObjectiveText.trim()), handleCancelObjectiveEdit);
+        return;
       }
     }
-    setEditingObjective(null);
-    setEditObjectiveText('');
+    handleCancelObjectiveEdit();
   };
 
   const handleCancelObjectiveEdit = () => {

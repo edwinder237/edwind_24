@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { knownEmail } from 'utils/placeholderEmail';
+import { answerOf, refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 
 // material-ui
 import {
@@ -52,6 +54,8 @@ const InstructorSettings = ({ courseId }) => {
   const [courseInstructors, setCourseInstructors] = useState([]);
   const [availableInstructors, setAvailableInstructors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [availableFailed, setAvailableFailed] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -63,22 +67,12 @@ const InstructorSettings = ({ courseId }) => {
   const fetchCourseInstructors = async () => {
     try {
       setLoading(true);
+      setFailed(false);
       const response = await fetch(`/api/courses/instructors?courseId=${courseId}`);
-      const data = await response.json();
-      
-      if (data.success) {
-        setCourseInstructors(data.instructors);
-      } else {
-        throw new Error(data.message || 'Failed to fetch instructors');
-      }
+      setCourseInstructors((await answerOf(response)).instructors);
     } catch (error) {
       console.error('Error fetching course instructors:', error);
-      dispatch(openSnackbar({
-        open: true,
-        message: error.message || 'Failed to fetch course instructors',
-        variant: 'alert',
-        alert: { color: 'error' }
-      }));
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -86,14 +80,15 @@ const InstructorSettings = ({ courseId }) => {
 
   // Fetch available instructors
   const fetchAvailableInstructors = async () => {
+    setAvailableFailed(false);
     try {
-      const response = await fetch('/api/instructors/fetchInstructors');
-      const data = await response.json();
+      const data = await answerOf(await fetch('/api/instructors/fetchInstructors'));
       // Ensure we always set an array
       setAvailableInstructors(Array.isArray(data) ? data : (data.instructors || []));
     } catch (error) {
       console.error('Error fetching available instructors:', error);
       setAvailableInstructors([]);
+      setAvailableFailed(true);
     }
   };
 
@@ -134,13 +129,13 @@ const InstructorSettings = ({ courseId }) => {
         setSelectedRole('main');
         fetchCourseInstructors();
       } else {
-        throw new Error(result.message || 'Failed to add instructor');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error adding instructor:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to add instructor',
+        message: refusalText(error, 'Failed to add instructor'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -178,13 +173,13 @@ const InstructorSettings = ({ courseId }) => {
         setSelectedInstructor(null);
         fetchCourseInstructors();
       } else {
-        throw new Error(result.message || 'Failed to update instructor role');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error updating instructor role:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update instructor role',
+        message: refusalText(error, 'Failed to update instructor role'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -215,13 +210,13 @@ const InstructorSettings = ({ courseId }) => {
         
         fetchCourseInstructors();
       } else {
-        throw new Error(result.message || 'Failed to remove instructor');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error removing instructor:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to remove instructor',
+        message: refusalText(error, 'Failed to remove instructor'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -280,7 +275,9 @@ const InstructorSettings = ({ courseId }) => {
           </Button>
         </Box>
         <Stack spacing={2}>
-            {courseInstructors.length === 0 ? (
+            {failed ? (
+              <NotLoaded what="The instructors" onRetry={fetchCourseInstructors} />
+            ) : courseInstructors.length === 0 ? (
               <Alert severity="info" variant="outlined">
                 <Typography variant="body2">
                   No instructors assigned yet. Add instructors to manage who can teach this course.
@@ -408,7 +405,9 @@ const InstructorSettings = ({ courseId }) => {
         
         <DialogContent>
           <Stack spacing={3} sx={{ mt: 1 }}>
+            {availableFailed && <NotLoaded what="The instructors" onRetry={fetchAvailableInstructors} />}
             <Autocomplete
+              disabled={availableFailed}
               options={(Array.isArray(availableInstructors) ? availableInstructors : []).filter(instructor =>
                 !courseInstructors.some(ci => ci.instructor.id === instructor.id)
               )}

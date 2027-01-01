@@ -33,8 +33,11 @@ import Avatar from "components/@extended/Avatar";
 import IconButton from "components/@extended/IconButton";
 import AppTable, { SelectionCell, SelectionHeader } from "components/AppTable";
 
-import { AddCourseForm } from "sections/apps/courses";
-import { CourseDeleteAlert } from "sections/apps/courses";
+import CourseDeleteAlert from "sections/apps/courses/components/forms/CourseDeleteAlert";
+import loadWhenOpened from "components/loadWhenOpened";
+
+// Loads when its dialog opens
+const AddCourseForm = loadWhenOpened(() => import("sections/apps/courses/components/forms/AddCourseForm"));
 
 // assets
 import {

@@ -264,6 +264,11 @@ test('a new group: the answer lists the groups with the curriculums that are sho
   assert.doesNotMatch(text, /Foreign/);
   assert.equal(body.newGroupsArray.length, 2);
   assert.deepEqual([body.group.groupName, body.group.participants.map((member) => member.participant.id), body.group.group_curriculums.map((link) => link.curriculum.title)], ['New group', [501], ['Curriculum']]);
+  const ofProject = store.tables.project_curriculums.filter(({ projectId }) => projectId === 10).map(({ curriculumId }) => curriculumId);
+  const ofGroup = store.tables.group_curriculums.filter(({ groupId }) => groupId === body.group.id).map(({ curriculumId }) => curriculumId);
+  const shown = body.group.group_curriculums.map((link) => link.curriculum.id);
+  assert.ok(ofProject.length > ofGroup.length, 'the project has an old link that the group doesn\'t get');
+  assert.deepEqual(ofGroup, shown);
 });
 
 test('several people added: the list names a visitor, without their company', async () => {

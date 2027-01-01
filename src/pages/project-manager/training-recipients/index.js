@@ -67,6 +67,7 @@ import {
   clearError,
   clearSuccess
 } from 'store/reducers/trainingRecipients';
+import { PROJECT_STATUS_CONFIG, projectStatusOf } from 'constants/index';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { getProjects } from 'store/reducers/project';
 import {
@@ -722,7 +723,7 @@ const TrainingRecipients = () => {
                             <Typography variant="h6">{project.title}</Typography>
                             <Stack direction="row" spacing={2}>
                               <Typography variant="caption" color="text.secondary">
-                                Status: <Chip label={project.status || 'Active'} size="small" color="primary" variant="outlined" />
+                                Status: <Chip label={PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(project.projectStatus))?.label} size="small" color="primary" variant="outlined" />
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
                                 Start: {readProjectDay(project.startDate, project.project_settings?.timezone)?.toLocaleDateString() ?? 'N/A'}

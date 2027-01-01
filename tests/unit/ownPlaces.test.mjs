@@ -137,6 +137,24 @@ test('a membership that goes off after the check: they are not placed there', as
   assert.deepEqual([sam().sub_organizationId, sam().info], [1002, { kept: 'sam' }]);
 });
 
+test('without a membership row nobody is placed there, and whoever can switch has one', async () => {
+  await begin();
+  store.tables.organization_memberships = store.tables.organization_memberships.filter(({ organizationId }) => organizationId === HERE);
+  assert.equal(await workIn(store.db, SAM, THERE, THERE_TOO), null);
+  assert.deepEqual([sam().sub_organizationId, sam().info], [1002, { kept: 'sam' }]);
+  // Listed by the sign-in service and not recorded yet: the row is written before they can switch
+  const listed = { ...member(THERE, 'member'), id: 'not-recorded' };
+  const { fetch } = globalThis;
+  globalThis.fetch = async (request, options) => (new URL(String(request)).pathname.endsWith('/organization_memberships')
+    ? Response.json({ object: 'list', data: [...memberships().filter(({ organizationId }) => organizationId === HERE), listed].map(atService), list_metadata: {} }) : fetch(request, options));
+  try {
+    await nothingKept();
+    await goTo(THERE);
+  } finally { globalThis.fetch = fetch; }
+  assert.equal(memberships().find(({ organizationId }) => organizationId === THERE).status, 'active');
+  assert.equal(sam().info.places['m-own-org-1'], 1002);
+});
+
 test('removed and invited again: the old place doesn\'t come back by itself', async () => {
   for (const isThere of [true, false]) { // whether they work in it when they are removed
     await begin();
@@ -190,6 +208,21 @@ test('the owner console places somebody in the other organization: their place h
   assert.equal(await goTo(HERE), 1002);
   assert.equal((await save('', HERE)).status, 200);
   assert.deepEqual([sam().sub_organizationId, sam().info.places], [null, { 'm-foreign-org-1': THERE_TOO }]);
+});
+
+test('the owner console places nobody in a sub-organization of another organization', async () => {
+  await begin();
+  const save = (sub_organizationId) => call(ownerConsole, { method: 'PUT', who: BOSS, query: { id: HERE, userId: 'sam' }, body: { firstName: 'Other', sub_organizationId } });
+  for (const place of [THERE_TOO, 999]) { // another organization's, and one that isn't there
+    const { status, body } = await save(place);
+    assert.deepEqual([status, body.error], [400, "That sub-organization isn't one of this organization. Please choose another one."]);
+    assert.deepEqual([sam().firstName, sam().sub_organizationId, sam().info], ['Sam', 1002, { kept: 'sam' }], 'and nothing else is saved');
+  }
+  assert.equal((await save(1001)).status, 200);
+  assert.equal(sam().sub_organizationId, 1001);
+  // Somebody who works elsewhere at the moment: the form sends that place back as it is
+  sam().sub_organizationId = THERE_TOO;
+  assert.equal((await save(THERE_TOO)).status, 200);
 });
 
 test('the notes stay on the server', () => {

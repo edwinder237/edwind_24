@@ -16,7 +16,12 @@ import {
 
 // project imports
 import axios from 'utils/axios';
+import NotLoaded from 'components/NotLoaded';
 import { knownEmail, placeholderEmail } from 'utils/placeholderEmail';
+import { refusalText } from 'utils/refusalText';
+
+const nameOf = (instructor) => (instructor ? `${instructor.firstName} ${instructor.lastName || ''}`.trim() : '');
+const wordsOf = (text) => text.trim().replace(/\s+/g, ' ');
 
 // ==============================|| AUTOCOMPLETE - INSTRUCTORS ||============================== //
 
@@ -28,26 +33,32 @@ export default function InstructorPicker({
 }) {
   const [instructors, setInstructors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selectedInstructor, setSelectedInstructor] = useState(initialValue);
+  const [text, setText] = useState(nameOf(initialValue));
+  const [problem, setProblem] = useState('');
+  const [creating, setCreating] = useState(false);
 
   // Fetch instructors on component mount
-  useEffect(() => {
-    const fetchInstructors = async () => {
-      setLoading(true);
-      try {
-        const response = await axios.get('/api/instructors/fetchInstructors', {
-          params: {
-            status: 'active'
-          }
-        });
-        setInstructors(response.data);
-      } catch (error) {
-        console.error('Error fetching instructors:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const fetchInstructors = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const response = await axios.get('/api/instructors/fetchInstructors', {
+        params: {
+          status: 'active'
+        }
+      });
+      setInstructors(response.data);
+    } catch (error) {
+      console.error('Error fetching instructors:', error);
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  useEffect(() => {
     fetchInstructors();
   }, []);
 
@@ -56,58 +67,60 @@ export default function InstructorPicker({
     setSelectedInstructor(initialValue);
   }, [initialValue]);
 
-  // Handle creating new instructor
-  const handleCreateNewInstructor = async (inputValue) => {
-    if (!inputValue.trim()) return null;
+  const choose = (instructor) => {
+    setProblem('');
+    setSelectedInstructor(instructor);
+    handleInstructorChange(instructor);
+  };
 
-    // Convert to camel case: capitalize first letter of each word
-    const camelCaseName = inputValue.trim()
-      .toLowerCase()
-      .split(' ')
-      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(' ');
+  const inTheList = (name) => instructors.find((instructor) => wordsOf(nameOf(instructor)).toLowerCase() === wordsOf(name).toLowerCase());
 
-    // Split name into first and last name
-    const nameParts = camelCaseName.split(' ');
-    const firstName = nameParts[0] || '';
-    const lastName = nameParts.slice(1).join(' ') || '';
+  // A new instructor by name only. What was typed stays when that isn't possible, with the reason below it
+  const create = async (name) => {
+    const [firstName, ...others] = wordsOf(name).split(' ');
+    const lastName = others.join(' ');
+    if (!lastName) return setProblem('A new instructor needs a first and a last name');
 
+    setCreating(true);
     try {
       const response = await axios.post('/api/instructors/createInstructor', {
         firstName,
         lastName,
         email: placeholderEmail()
       });
-
-      if (response.data.success) {
-        const newInstructor = response.data.data;
-
-        // Add to the list
-        setInstructors(prev => [...prev, newInstructor]);
-
-        return newInstructor;
-      } else {
-        console.error('Failed to create instructor:', response.data.message);
-      }
+      const newInstructor = response.data.data;
+      setInstructors(prev => [...prev, newInstructor]);
+      choose(newInstructor);
     } catch (error) {
-      console.error('Error creating instructor:', error);
+      setProblem(refusalText(error, 'The instructor could not be created. Please try again.'));
+    } finally {
+      setCreating(false);
     }
-    return null;
   };
 
-  const handleChange = async (event, value, reason) => {
-    if (value && value.isNew) {
-      // Handle creating new option
-      const newInstructor = await handleCreateNewInstructor(value.name);
-      if (newInstructor) {
-        setSelectedInstructor(newInstructor);
-        handleInstructorChange(newInstructor);
-      }
-    } else {
-      // Handle selecting existing option or clearing
-      setSelectedInstructor(value);
-      handleInstructorChange(value);
-    }
+  const handleChange = (event, value) => {
+    const name = value?.isNew ? value.name : value;
+    if (typeof name !== 'string') return choose(value); // one of the list, or nobody
+    // "Create" was picked, or the name confirmed with Enter
+    const known = inTheList(name);
+    if (known) return choose(known);
+    if (!creating && name.trim()) create(name);
+  };
+
+  const handleInputChange = (event, typed, reason) => {
+    // The choice was undone because something else is typed: that stays in the field
+    if (reason === 'reset' && !typed) return;
+    setText(typed);
+    if (reason !== 'input') return;
+    setProblem('');
+    if (selectedInstructor) choose(null);
+  };
+
+  const handleBlur = () => {
+    if (selectedInstructor || creating || !text.trim()) return;
+    const known = inTheList(text);
+    if (known) choose(known);
+    else setProblem((shown) => shown || `"${text.trim()}" is not chosen yet. Press Enter to create this instructor, or pick one from the list.`);
   };
 
   if (loading) {
@@ -129,12 +142,17 @@ export default function InstructorPicker({
     );
   }
 
+  if (failed) return <NotLoaded what="The instructors" onRetry={fetchInstructors} />;
+
   return (
     <Autocomplete
       id="instructor-autocomplete"
       options={instructors}
       value={selectedInstructor}
       onChange={handleChange}
+      inputValue={text}
+      onInputChange={handleInputChange}
+      onBlur={handleBlur}
       getOptionLabel={(option) => {
         // Handle string inputs (when user types)
         if (typeof option === 'string') {
@@ -266,8 +284,8 @@ export default function InstructorPicker({
         <TextField
           {...params}
           placeholder="Select or create instructor"
-          error={error}
-          helperText={helperText}
+          error={error || Boolean(problem)}
+          helperText={problem || helperText}
           InputProps={{
             ...params.InputProps,
           }}

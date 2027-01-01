@@ -26,7 +26,9 @@ import {
   Add
 } from '@mui/icons-material';
 import { alpha, useTheme } from '@mui/material/styles';
-import { useSelector } from 'store';
+import { useDispatch, useSelector } from 'store';
+import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 import { selectCourseCompletionData, selectCourseParticipantRoleDistribution } from 'store/selectors';
 import { useAddEventParticipantMutation, useMarkParticipantNotNeededMutation } from 'store/api/projectApi';
 import useAgendaClock from 'hooks/useAgendaClock';
@@ -422,6 +424,7 @@ const CourseCompletionTracker = ({ project }) => {
   const theme = useTheme();
   const projectId = useProjectId();
   const [expandedCourses, setExpandedCourses] = useState([]);
+  const dispatch = useDispatch();
   const [schedulingParticipant, setSchedulingParticipant] = useState(null);
   const [markingNotNeeded, setMarkingNotNeeded] = useState(null); // { enrolleeId, courseId }
   const [unmarkingNotNeeded, setUnmarkingNotNeeded] = useState(null); // { enrolleeId, courseId }
@@ -436,6 +439,17 @@ const CourseCompletionTracker = ({ project }) => {
 
   // Extract data
   const { curriculums, totalCourses, totalObjectives, completedObjectives, overallCompletionRate } = completionData;
+
+  // Says why something wasn't saved
+  const sayNotSaved = useCallback((error, generalText) => {
+    dispatch(openSnackbar({
+      open: true,
+      message: refusalText(error, generalText),
+      variant: 'alert',
+      alert: { color: 'error' },
+      close: false
+    }));
+  }, [dispatch]);
 
   // Toggle course expansion
   const toggleCourse = (courseId) => {
@@ -459,10 +473,11 @@ const CourseCompletionTracker = ({ project }) => {
       // RTK Query auto-invalidates and refetches
     } catch (error) {
       console.error('Failed to schedule participant:', error);
+      sayNotSaved(error, 'The participant could not be added to the session');
     } finally {
       setSchedulingParticipant(null);
     }
-  }, [addEventParticipant, projectId]);
+  }, [addEventParticipant, projectId, sayNotSaved]);
 
   // Handle marking a participant as not needed for a course
   const handleMarkNotNeeded = useCallback(async (enrolleeId, courseId) => {
@@ -477,10 +492,11 @@ const CourseCompletionTracker = ({ project }) => {
       // RTK Query auto-invalidates and refetches
     } catch (error) {
       console.error('Failed to mark participant as not needed:', error);
+      sayNotSaved(error, 'The participant could not be marked as not needed');
     } finally {
       setMarkingNotNeeded(null);
     }
-  }, [markParticipantNotNeeded, projectId]);
+  }, [markParticipantNotNeeded, projectId, sayNotSaved]);
 
   // Handle unmarking a participant (revert to not scheduled)
   const handleUnmarkNotNeeded = useCallback(async (enrolleeId, courseId) => {
@@ -495,10 +511,11 @@ const CourseCompletionTracker = ({ project }) => {
       // RTK Query auto-invalidates and refetches
     } catch (error) {
       console.error('Failed to unmark participant:', error);
+      sayNotSaved(error, 'The participant could not be put back');
     } finally {
       setUnmarkingNotNeeded(null);
     }
-  }, [markParticipantNotNeeded, projectId]);
+  }, [markParticipantNotNeeded, projectId, sayNotSaved]);
 
   // Empty state - still show role breakdown if participants exist
   if (curriculums.length === 0) {

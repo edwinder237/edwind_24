@@ -1,19 +1,13 @@
 import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { eventId: id('The session\'s number'), moduleId: id('The module\'s number') } } },
   POST: async (req, res) => {
     const { eventId, moduleId } = req.body;
-
-    // Validate required fields
-    if (!eventId || !moduleId) {
-      return res.status(400).json({
-        error: 'Missing required fields',
-        details: 'eventId and moduleId are required'
-      });
-    }
 
     // The event must belong to a project of the caller's organization,
     // and the module must be one of the course that event delivers

@@ -62,8 +62,11 @@ import FeatureGate from 'components/FeatureGate';
 import ReportCard from 'components/cards/statistics/ReportCard';
 import { mockProjects, mockInstructors, mockRooms, projectionTypes } from 'data/mockData';
 import GanttChart from 'components/GanttChart/GanttChart';
-import ProjectDetailsDialog from './ProjectDetailsDialog';
-import CreateProjectDialog from './CreateProjectDialog';
+import { dialogWhenOpened } from 'components/loadWhenOpened';
+
+// Load the first time they open: they bring the date pickers and the address search
+const ProjectDetailsDialog = dialogWhenOpened(() => import('./ProjectDetailsDialog'));
+const CreateProjectDialog = dialogWhenOpened(() => import('./CreateProjectDialog'));
 import ProjectsMap from 'components/ProjectsMap';
 import { signedInProps } from 'lib/auth/signedInProps';
 

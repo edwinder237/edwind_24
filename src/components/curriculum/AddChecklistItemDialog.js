@@ -14,6 +14,7 @@ import {
   CircularProgress
 } from '@mui/material';
 import { useCreateCurriculumChecklistItemMutation, useUpdateCurriculumChecklistItemMutation } from 'store/api/projectApi';
+import { refusalText } from 'utils/refusalText';
 
 const AddChecklistItemDialog = ({ open, onClose, curriculumId, editingItem }) => {
   const [formData, setFormData] = useState({
@@ -77,7 +78,7 @@ const AddChecklistItemDialog = ({ open, onClose, curriculumId, editingItem }) =>
       onClose();
     } catch (error) {
       console.error('Error saving checklist item:', error);
-      alert('Failed to save checklist item');
+      alert(refusalText(error, 'Failed to save checklist item'));
     }
   };
 

@@ -7,12 +7,13 @@
 
 import { createSlice, createEntityAdapter, createAsyncThunk, createSelector } from '@reduxjs/toolkit';
 import axios from 'utils/axios';
+import { tiedById } from './tiedById';
 
 // ==============================|| ENTITY ADAPTER ||============================== //
 
 const groupsAdapter = createEntityAdapter({
   selectId: (group) => group.id,
-  sortComparer: (a, b) => (a.groupName || '').localeCompare(b.groupName || '')
+  sortComparer: (a, b) => (a.groupName || '').localeCompare(b.groupName || '') || tiedById(a, b)
 });
 
 // ==============================|| ASYNC THUNKS ||============================== //

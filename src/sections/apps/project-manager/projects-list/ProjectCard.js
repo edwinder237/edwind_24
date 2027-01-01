@@ -1,9 +1,9 @@
 import PropTypes from "prop-types";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import getConfig from "next/config";
 import NextLink from "next/link";
 import { format, isValid } from "date-fns";
 import axios from "utils/axios";
+import { refusalText } from "utils/refusalText";
 import useUser from "hooks/useUser";
 
 // Redux
@@ -47,14 +47,12 @@ import AlertProjectDelete from "./AlertProjectDelete";
 import MainCard from "components/MainCard";
 import IconButton from "components/@extended/IconButton";
 import Loader from "components/Loader";
-import { PROJECT_STATUS, PROJECT_STATUS_CONFIG } from "constants/index";
+import { PROJECT_STATUS, PROJECT_STATUS_CONFIG, projectStatusOf } from "constants/index";
 import { readProjectDay } from "utils/projectDays";
 
 // ===================|| CONSTANTS ||=================== //
-const { publicRuntimeConfig } = getConfig();
-const basePath = publicRuntimeConfig?.basePath || '';
-
-const FALLBACK_IMAGE = `${basePath}/assets/images/logos/edbahn-color-logo-bg.png`;
+// Next.js 16 removed next/config. The app sets no base path, so the picture is at the site's root
+const FALLBACK_IMAGE = '/assets/images/logos/edbahn-color-logo-bg.png';
 
 // ===================|| UTILITY FUNCTIONS ||=================== //
 
@@ -128,15 +126,6 @@ const cleanImageUrl = (imageUrl) => {
   }
   
   return raw;
-};
-
-/**
- * Get status configuration by value
- * @param {string} status - Status value
- * @returns {Object} Status configuration
- */
-const getStatusConfig = (status) => {
-  return PROJECT_STATUS_CONFIG.find(s => s.value === status) || PROJECT_STATUS_CONFIG[0];
 };
 
 // ===================|| CUSTOM HOOKS ||=================== //
@@ -293,7 +282,7 @@ const StatusDisplay = ({ project, statusEditor }) => {
     );
   }
 
-  const statusConfig = getStatusConfig(project?.projectStatus);
+  const statusConfig = PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(project?.projectStatus));
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
       <Chip 
@@ -613,7 +602,7 @@ const ProjectCard = ({ Project, projectId }) => {
       console.error('Error reassigning project:', err);
       dispatch(openSnackbar({
         open: true,
-        message: err.response?.data?.message || 'Failed to reassign project',
+        message: refusalText(err, 'Failed to reassign project'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

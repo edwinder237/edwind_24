@@ -7,6 +7,7 @@ import { useGetProjectParticipantsQuery, useGetAvailableRolesQuery, projectApi, 
 // Project imports
 import MainCard from 'components/MainCard';
 import Loader from 'components/Loader';
+import { answerOf } from 'utils/refusalText';
 import useProjectId from 'hooks/useProjectId';
 import { PopupTransition } from 'components/@extended/Transitions';
 
@@ -135,6 +136,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
   const [surveyDialog, setSurveyDialog] = useState(false);
   const [curriculumSurveys, setCurriculumSurveys] = useState([]);
   const [surveysLoading, setSurveysLoading] = useState(false);
+  const [surveysFailed, setSurveysFailed] = useState(false);
 
   const handleSurveyDialog = useCallback(() => {
     setSurveyDialog(prev => !prev);
@@ -147,42 +149,38 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
   const projectCurriculums = useSelector(selectProjectCurriculums);
 
   // Fetch satisfaction surveys from project's curriculum
-  useEffect(() => {
-    const fetchSurveys = async () => {
-      if (!projectCurriculums || projectCurriculums.length === 0) {
-        setCurriculumSurveys([]);
-        return;
+  const fetchSurveys = useCallback(async () => {
+    setSurveysFailed(false);
+    if (!projectCurriculums || projectCurriculums.length === 0) {
+      setCurriculumSurveys([]);
+      return;
+    }
+
+    setSurveysLoading(true);
+    try {
+      // Fetch surveys from all curriculums assigned to this project
+      const allSurveys = [];
+      for (const pc of projectCurriculums) {
+        const curriculumId = pc.curriculumId || pc.curriculum?.id;
+        if (!curriculumId) continue;
+
+        const data = await answerOf(await fetch(`/api/curriculum-surveys/list?curriculumId=${curriculumId}`));
+        // Filter to post_training (L1 satisfaction) surveys only
+        allSurveys.push(...(data.surveys || []).filter(s => s.surveyType === 'post_training'));
       }
-
-      setSurveysLoading(true);
-      try {
-        // Fetch surveys from all curriculums assigned to this project
-        const allSurveys = [];
-        for (const pc of projectCurriculums) {
-          const curriculumId = pc.curriculumId || pc.curriculum?.id;
-          if (!curriculumId) continue;
-
-          const response = await fetch(`/api/curriculum-surveys/list?curriculumId=${curriculumId}`);
-          if (response.ok) {
-            const data = await response.json();
-            if (data.success && data.surveys) {
-              // Filter to post_training (L1 satisfaction) surveys only
-              const satisfactionSurveys = data.surveys.filter(s => s.surveyType === 'post_training');
-              allSurveys.push(...satisfactionSurveys);
-            }
-          }
-        }
-        setCurriculumSurveys(allSurveys);
-      } catch (err) {
-        console.error('[ParticipantsTable] Error fetching curriculum surveys:', err);
-        setCurriculumSurveys([]);
-      } finally {
-        setSurveysLoading(false);
-      }
-    };
-
-    fetchSurveys();
+      setCurriculumSurveys(allSurveys);
+    } catch (err) {
+      console.error('[ParticipantsTable] Error fetching curriculum surveys:', err);
+      setCurriculumSurveys([]);
+      setSurveysFailed(true);
+    } finally {
+      setSurveysLoading(false);
+    }
   }, [projectCurriculums]);
+
+  useEffect(() => {
+    fetchSurveys();
+  }, [fetchSurveys]);
 
   // Bulk credential upload state
   const [credentialUploadOpen, setCredentialUploadOpen] = useState(false);
@@ -324,7 +322,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
       index,
       participants,
       groups
-    }));
+    })).unwrap();
   }, [dispatch, projectId, index, participants, groups]);
 
   // Taking people out of the project asks first
@@ -537,6 +535,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
         surveys={curriculumSurveys}
         onSend={handleSendSurvey}
         loading={surveysLoading}
+        onRetry={surveysFailed ? fetchSurveys : undefined}
       />
 
       {/* Bulk Credential Upload Dialog */}
@@ -555,7 +554,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
         onClose={handleCancelRemove}
         onDelete={handleConfirmRemove}
         title={peopleToRemove.ids.length === 1 ? 'Remove Participant' : 'Remove Participants'}
-        message={`Are you sure you want to remove ${peopleToRemove.who} from this project? This also takes them out of its groups and sessions, with their attendance.`}
+        message={`Are you sure you want to remove ${peopleToRemove.who} from this project? This also takes them out of its groups and planned sessions. The sessions they attended stay in the training records.`}
         deleteLabel="Remove"
       />
 

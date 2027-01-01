@@ -1,6 +1,5 @@
 import React, { Suspense } from 'react';
 import PropTypes from 'prop-types';
-import dynamic from 'next/dynamic';
 import { useSelector } from 'react-redux';
 import {
   Box,
@@ -12,13 +11,12 @@ import {
   CircularProgress,
 } from '@mui/material';
 import MainCard from 'components/MainCard';
+import loadWhenOpened from 'components/loadWhenOpened';
 import { CloseOutlined } from '@ant-design/icons';
 import { selectCourseParticipantRoleDistribution } from 'store/selectors/courseCompletionSelectors';
 
-// Lazy load the Participants table for better performance
-const ParticipantTable = dynamic(() => import('./components/ParticipantsTable').catch(
-  (err) => console.error(err)
-));
+// Loaded when the drawer is opened
+const ParticipantTable = loadWhenOpened(() => import('./components/ParticipantsTable'));
 
 // Loading fallback component
 const LoadingFallback = () => (

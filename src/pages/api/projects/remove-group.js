@@ -3,47 +3,33 @@
  * POST /api/projects/remove-group
  * ============================================
  *
- * Removes a group from a project and all related records.
- * FIXED: Previously accepted any groupId without validation.
+ * Removes a group from a project of the signed-in organization, with all its links.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { id } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersOfGroups, takeOffWithoutGroup } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { groupId: id('The group\'s number') } } },
   POST: async (req, res) => {
-    const { orgContext } = req;
-    const { updatedGroups, index, projectId } = req.body;
+    const { groupId } = req.body;
 
     try {
-    const groupId = requireId(req.body.groupId, 'The group\'s number');
-
-    // Get the group to find its projectId if not provided
-    const group = await prisma.groups.findUnique({
-      where: { id: groupId },
-      select: { projectId: true }
-    });
-
+    const group = await req.db.groups.findFirst({ where: { id: groupId }, select: { id: true } });
     if (!group) {
       throw new NotFoundError('Group not found');
     }
 
-    // Verify project ownership
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: group.projectId }
-    });
-
-    if (!project) {
-      throw new NotFoundError('Group not found');
-    }
-
     // Use transaction for atomicity
-    await prisma.$transaction(async (tx) => {
+    await req.db.$transaction(async (tx) => {
+      // Whom it brought to which sessions: asked before the links are gone
+      const enrolleeIds = await membersOfGroups(tx, [groupId]);
+      const links = await tx.event_groups.findMany({ where: { groupId }, select: { eventsId: true } });
+
       // Delete related records first to avoid foreign key constraint violations
 
       // 1. Delete from event_groups table
@@ -65,15 +51,12 @@ export default createHandler({
       await tx.groups.delete({
         where: { id: groupId }
       });
+
+      // 5. Its members go off its sessions where nothing is recorded of them yet
+      await takeOffWithoutGroup(tx, { eventIds: links.map((link) => link.eventsId), enrolleeIds });
     });
 
-    const result = {
-      newGroupsArray: updatedGroups,
-      projectIndex: index,
-      deletedGroupId: groupId
-    };
-
-    return res.status(200).json({ ...result });
+    return res.status(200).json({ deletedGroupId: groupId });
     } catch (error) {
       logFailure('Error deleting group:', error, req);
       throw error;

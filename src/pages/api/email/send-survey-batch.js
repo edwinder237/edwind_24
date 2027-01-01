@@ -8,9 +8,10 @@ import {
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
-import { loadBatchEmailContext } from '../../../lib/projects/emailRecipients';
+import { loadBatchEmailContext, WHO_GETS_IT } from '../../../lib/projects/emailRecipients';
 import { shortText } from '../../../lib/projects/ownProject';
 import { safeHttpUrl } from '../../../lib/email/safeHtml';
 
@@ -18,11 +19,17 @@ const RATE_LIMIT_DELAY = 600;
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        ...WHO_GETS_IT,
+        surveyUrl: text('The survey link'),
+        surveyTitle: text('The title of the survey'),
+        instructorName: optional(text('The instructor\'s name')),
+      },
+    },
+  },
   POST: async (req, res) => {
-    if (!req.body.surveyUrl) {
-      return res.status(400).json({ message: 'Survey URL is required' });
-    }
-
     // The survey link is the sender's own; it must be a web address
     const surveyUrl = safeHttpUrl(req.body.surveyUrl);
     if (!surveyUrl) {
@@ -31,7 +38,7 @@ export default createHandler({
 
     const surveyTitle = shortText(req.body.surveyTitle);
     if (!surveyTitle) {
-      return res.status(400).json({ message: 'Survey title is required' });
+      return res.status(400).json({ message: 'The title of the survey is missing' });
     }
 
     // The request names the people; who they are is read from the database
