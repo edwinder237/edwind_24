@@ -40,7 +40,7 @@ import Loader from "components/Loader";
 import { PopupTransition } from "components/@extended/Transitions";
 import { EmptyUserCard, ProjectsListSkeleton } from "components/cards/skeleton";
 import ProjectCard from "./ProjectCard";
-import AddProject from "./AddProject";
+import loadWhenOpened from "components/loadWhenOpened";
 import DateRangeFilterButton from "components/DateRangeFilter";
 
 import { GlobalFilter } from "utils/react-table";
@@ -51,6 +51,8 @@ import { PROJECT_STATUS_CONFIG } from "constants/index";
 // assets
 import { PlusOutlined, ReloadOutlined, FilterOutlined, ClearOutlined, UpOutlined, DownOutlined, SortAscendingOutlined, SortDescendingOutlined } from "@ant-design/icons";
 import AddButton from "../../../../components/StyledButtons";
+
+const AddProject = loadWhenOpened(() => import("./AddProject"));
 
 // ==============================|| PROJECTS - CARDS ||============================== //
 
