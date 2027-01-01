@@ -29,6 +29,7 @@ import {
   useSyncNotificationsMutation,
   useMarkNotificationReadMutation,
 } from 'store/api/notificationApi';
+import { askWhileThere } from 'utils/signInUse';
 
 // assets
 import {
@@ -66,10 +67,7 @@ const Notification = () => {
   const anchorRef = useRef(null);
   const [open, setOpen] = useState(false);
 
-  const { data } = useGetNotificationsQuery(
-    { page: 1, limit: 20 },
-    { pollingInterval: 300000 } // 5 minutes
-  );
+  const { data, refetch } = useGetNotificationsQuery({ page: 1, limit: 20 });
   const [syncNotifications] = useSyncNotificationsMutation();
   const [markRead] = useMarkNotificationReadMutation();
 
@@ -77,6 +75,9 @@ const Notification = () => {
   useEffect(() => {
     syncNotifications();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Asked again every 5 minutes, as long as somebody is there
+  useEffect(() => askWhileThere(refetch), [refetch]);
 
   const notifications = data?.notifications || [];
   const unreadCount = data?.unreadCount || 0;

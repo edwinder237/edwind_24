@@ -13,6 +13,7 @@ import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
@@ -93,9 +94,10 @@ export default createHandler({
       },
     });
 
+    const shown = (group) => ({ ...group, participants: membersStillIn(group.participants) });
     const result = {
-      updatedGroup,
-      allProjectGroups,
+      updatedGroup: shown(updatedGroup),
+      allProjectGroups: allProjectGroups.map(shown),
       projectId
     };
 

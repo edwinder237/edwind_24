@@ -7,6 +7,7 @@
 import { trainingPlanWhere } from '../learning/ownLearning.js';
 import { createPlaces, readWorkingHours, toWorkingDay } from './importSchedule.js';
 import { projectClock } from './projectClock.js';
+import { membersStillIn } from './projectMembers.js';
 
 const GREY = '#9E9E9E';
 const ORANGE = '#FFA726';
@@ -80,7 +81,7 @@ export async function readGroups(db, projectId) {
   });
   return groups.map(({ participants, ...group }) => ({
     ...group,
-    people: participants.filter(({ participant }) => participant.status !== 'removed').map(({ participant }) => ({ enrolleeId: participant.id, roleId: participant.participant.roleId }))
+    people: membersStillIn(participants).map(({ participant }) => ({ enrolleeId: participant.id, roleId: participant.participant.roleId }))
   }));
 }
 

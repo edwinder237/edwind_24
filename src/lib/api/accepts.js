@@ -59,6 +59,9 @@ export const id = (what) => ({
 
 const DIGITS = /^-?\d{1,15}(\.\d+)?$/;
 
+/** The same, sent on its own or as the record that has it: a window sends the people it lets somebody choose */
+export const idOf = (what) => ({ what, read: (value) => id(what).read(isRecord(value) ? value.id : value) });
+
 /** An amount, as a number or written in digits. `whole`: without what is behind the point */
 export const number = (what, { min = -Infinity, max = Infinity, whole = false } = {}) => ({
   what,

@@ -175,10 +175,11 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
   const groupsToAdd = groupIds.filter(id => ownGroupIds.has(id));
 
   // Everything is written in one step: all of it, or none of it. Rows that already exist are left as they are.
+  const by = { createdBy: orgContext.userId, updatedby: orgContext.userId };
   await db.$transaction(async tx => {
     if (peopleToAdd.length > 0) {
       results.addedParticipants = await tx.event_attendees.createManyAndReturn({
-        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual' })),
+        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual', ...by })),
         skipDuplicates: true
       });
     }
@@ -200,7 +201,7 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
       const memberIds = [...new Set(members.map(member => member.participantId))];
       if (memberIds.length > 0) {
         await tx.event_attendees.createMany({
-          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group', ...by })),
           skipDuplicates: true
         });
       }
@@ -226,6 +227,9 @@ const ONLY_PLANNED = { ...NOT_RECORDED, attendanceType: 'group' };
  *
  * What is recorded is asked in the delete itself and not before it. So when the attendance is marked at the same
  * moment, the database lets one of the two wait: a mark that is saved is never deleted.
+ *
+ * When two people change two groups of one person in the same instant, neither sees the other's change, and the person
+ * can stay on a session too many. Here, a lock on the person's enrolment (SELECT … FOR UPDATE) would cure that.
  *
  * @param {Object} tx
  * @param {{ eventIds: number[], enrolleeIds: number[] }} params - The sessions and the people that the change was about
@@ -256,6 +260,19 @@ export async function takeOffWithoutGroup(tx, { eventIds, enrolleeIds }) {
 }
 
 /**
+ * Takes one person off one session because they go to another: not where something is recorded of them.
+ *
+ * @param {Object} tx
+ * @param {{ eventId: number, enrolleeId: number }} params
+ * @returns {Promise<{ count: number, stays: boolean }>} Whether they went off, or stay with what is recorded
+ */
+export async function takeOffUnlessRecorded(tx, { eventId, enrolleeId }) {
+  const place = { eventsId: eventId, enrolleeId };
+  const { count } = await tx.event_attendees.deleteMany({ where: { ...place, ...NOT_RECORDED } });
+  return { count, stays: count === 0 && await tx.event_attendees.count({ where: place }) > 0 };
+}
+
+/**
  * Takes people out of their project: out of its groups, off the sessions that they were only planned for, and marked
  * as removed, in one step. What was recorded of them stays, by the same rule as above: the training record and the
  * report go on showing it, and the project's own pages leave the person out (attendeesStillIn).
@@ -283,6 +300,14 @@ export async function takeOutOfProject(db, enrolmentIds) {
  * @param {Array<{ enrollee: { status: string } }>} attendees - Read with the status of their enrolment
  */
 export const attendeesStillIn = attendees => attendees.filter(({ enrollee }) => enrollee.status !== 'removed');
+
+/**
+ * The same for the people of a group: its size, its progress and what is planned for it. Before, people taken out
+ * several at once stayed in their groups.
+ *
+ * @param {Array<{ participant: { status: string } }>} members - Read with the status of their enrolment
+ */
+export const membersStillIn = members => members.filter(({ participant }) => participant.status !== 'removed');
 
 /** Everybody in these groups, whatever their project: nobody that a group brought along is left behind. */
 export async function membersOfGroups(db, groupIds) {
@@ -351,7 +376,7 @@ export async function addParticipantToGroup({ db, orgContext, groupId, participa
     include: {
       participants: {
         // Members enrolled in this project only
-        where: { participant: { projectId: group.projectId } },
+        where: { participant: { projectId: group.projectId, status: { not: 'removed' } } },
         include: {
           participant: {
             include: {

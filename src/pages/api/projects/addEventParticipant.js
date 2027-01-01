@@ -10,10 +10,21 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { addParticipantToEvent } from '../../../lib/projects/projectMembers';
+import { id, oneOf, optional } from '../../../lib/api/accepts.js';
+import { ATTENDANCE_STATUSES, ATTENDANCE_TYPES, addParticipantToEvent } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        eventId: id('The event\'s number'),
+        participantId: id('The participant\'s number'),
+        attendance_status: optional(oneOf('The attendance', ATTENDANCE_STATUSES)),
+        attendanceType: optional(oneOf('The way the person was added', ATTENDANCE_TYPES))
+      }
+    }
+  },
   POST: async (req, res) => {
     const { eventId, participantId, attendance_status, attendanceType } = req.body;
 
