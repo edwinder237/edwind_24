@@ -46,7 +46,7 @@ export const PROJECT_LIST_FIELDS = Object.freeze({
   user: { select: { id: true, name: true } },
   training_recipient: { select: { name: true, img: true, sub_organizationId: true } },
   sub_organization: { select: { title: true, organization: { select: { title: true } } } },
-  project_settings: { select: { startDate: true, endDate: true } },
+  project_settings: { select: { startDate: true, endDate: true, timezone: true } },
   project_instructors: { select: { instructorType: true, instructor: { select: { firstName: true, lastName: true, sub_organizationId: true } } } }
 });
 
