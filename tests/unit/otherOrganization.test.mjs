@@ -376,6 +376,7 @@ const NOT_ASKED = {
 const current = new AsyncLocalStorage();
 useAsSharedClient(() => current.getStore());
 const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+const { hasOwner, ownQuery } = await import('../../src/lib/prisma/ownRecords.js');
 
 const pathOf = (name) => name.slice(name.indexOf(' ') + 1);
 const methodOf = (name) => name.slice(0, name.indexOf(' '));
@@ -409,13 +410,13 @@ function watched(value, path, missing) {
 }
 
 /** `failure`: { at, error } makes one call to the database fail */
-async function send(name, values, failure, prepare = (rows) => rows) {
+async function send(name, values, failure, prepare = (rows) => rows, through = (db) => db) {
   const route = await load(pathOf(name));
   const method = methodOf(name);
   const store = Object.assign(createSchemaDb(prepare(twoOrganizations())), { outside: [] });
   const before = filled(store);
   const counted = { calls: 0 };
-  store.db = failingAt(store.db, failure?.at, failure?.error, counted);
+  store.db = through(failingAt(store.db, failure?.at, failure?.error, counted));
   const res = makeRes();
   const missing = new Set();
   const orgContext = structuredClone(OWN_CONTEXT);
@@ -751,6 +752,33 @@ test('every table a request reads has a row in twoOrganizations, so that its lin
   const read = new Set([...(await readTables()).values()].flatMap((tables) => [...tables]));
   const empty = [...read].filter((table) => ownRows(table).length === 0 && linksOf(table).some(([, other]) => (FOREIGN[other] ?? []).length > 0));
   assert.deepEqual(empty, []);
+});
+
+// Every question to the database goes through the filter of req.db, also in the routes that don't use req.db yet
+// (src/lib/prisma/ownRecords.js). On normal data the filter changes no answer and nothing that is saved.
+function filtered(db) {
+  return new Proxy(db, {
+    get(client, name) {
+      if (name === '$transaction') return (work, options) => client.$transaction(typeof work === 'function' ? (tx) => work(filtered(tx)) : work, options);
+      const table = client[name];
+      if (!hasOwner(name) || !table) return table;
+      const ask = (operation) => (args) => table[operation](operation === 'upsert' ? args : ownQuery(name, operation, args, OWN_CONTEXT.subOrganizationIds).args);
+      return new Proxy(table, { get: (_, operation) => (typeof table[operation] === 'function' ? ask(operation) : table[operation]) });
+    }
+  });
+}
+
+test('the filter of req.db changes no answer and nothing that is saved, in any route', async () => {
+  // What is never the same twice: a moment, how long a service took, a mark made of random letters
+  const withoutTimes = (value) => JSON.stringify(value).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|\b1\d{12}\b|(?<="signInMark":)"[^"]+"|(?<="durationMs":)\d+/g, 'a time');
+  const changed = [];
+  for (const [name, entry] of Object.entries(REQUESTS)) {
+    const [values] = [entry].flat();
+    const [plain, own] = [await send(name, values), await send(name, values, undefined, undefined, filtered)];
+    if (own.status !== plain.status || withoutTimes(own.text) !== withoutTimes(plain.text)) changed.push(`${name}: answers ${own.status}, not ${plain.status}`);
+    for (const table of Object.keys(plain.after)) if (withoutTimes(own.after[table]) !== withoutTimes(plain.after[table])) changed.push(`${name}: ${table}`);
+  }
+  assert.deepEqual(changed, []);
 });
 
 const DATABASE_WORDS = 'words of the database';

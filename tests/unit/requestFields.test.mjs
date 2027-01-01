@@ -22,7 +22,7 @@ async function ask(name, { method = 'POST', body = {}, query = {}, cookies = {} 
   const { default: route } = await import(`../../src/pages/api/${name}.js`);
   const res = makeRes();
   try {
-    await route[method]({ method, body, cookies, query, headers: {}, db: store?.db, orgContext: { subOrganizationIds: [1], userId: 'user_a' } }, res);
+    await route[method]({ method, body, cookies, query, headers: {}, orgContext: { subOrganizationIds: [1], userId: 'user_a' } }, res);
     return { status: res.statusCode, body: res.body };
   } catch (error) {
     if (!error.statusCode) throw error; // that would be a 500
@@ -115,12 +115,12 @@ function twoProjects() {
     project_curriculums: [{ id: 900, projectId: 10, curriculumId: 11 }],
     curriculum_courses: [{ id: 910, curriculumId: 17, courseId: 12 }],
     training_recipients: both.map(({ id, own }) => ({ id: id + 8, name: `R${id}`, sub_organizationId: own })),
-    notifications: [{ id: 19, title: 'N', isRead: false }],
+    notifications: [{ id: 19, title: 'N', isRead: false, sub_organizationId: 1 }],
     instructors: both.map(({ id, own }) => ({ id: id + 10, firstName: 'I', lastName: `${id}`, email: `i${id}@one.test`, sub_organizationId: own })),
     rooms: both.map(({ id }) => ({ id: id + 11, name: `Room ${id}`, trainingRecipientId: id + 8, capacity: 5 }))
   });
 }
-const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number', instructor: 'The instructor\'s number', room: 'The room\'s number' };
+const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number', instructor: 'The instructor\'s number' };
 // Which route, how it is asked, what it is asked in full, the name of each number in it, and what it makes itself
 const NUMBERS = [
   ['projects/add-curriculum', 'POST', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }, 'project_curriculums'],
@@ -155,10 +155,6 @@ const NUMBERS = [
   ['instructors/updateInstructor', 'PUT', { body: { id: 20, bio: 'New', hourlyRate: '25.5' } }, { id: N.instructor }],
   ['participants/bulk-assign-group', 'POST', { body: { participantIds: [15], groupId: 13, projectId: 10 } }, { projectId: N.project }, 'group_participants'],
   ['calendar/db-create-event', 'POST', { body: { projectId: 10, newEvent: { title: 'New', start: '2026-12-31T10:00:00.000Z', end: '2026-12-31T11:00:00.000Z', allDay: false } } }, { projectId: N.project }],
-  ['rooms/index', 'POST', { body: { name: 'New', trainingRecipientId: 18, capacity: '12' } }, { trainingRecipientId: N.recipient }],
-  ['rooms/[id]', 'GET', { query: { id: 21 } }, { id: N.room }],
-  ['rooms/[id]', 'PUT', { query: { id: 21 }, body: { name: 'New', capacity: 12, trainingRecipientId: 18 } }, { id: N.room }],
-  ['rooms/[id]', 'DELETE', { query: { id: 21 } }, { id: N.room }]
 ];
 /** The same question with something else in one place */
 const withValue = (asked, field, value) => Object.fromEntries(Object.entries(asked).map(([part, given]) => [part, field in given ? { ...given, [field]: value } : given]));
@@ -207,7 +203,7 @@ test('somebody else\'s record gets the same answer as one that doesn\'t exist', 
         assert.deepEqual([rows(), JSON.stringify(store.tables.groups), JSON.stringify(store.tables.projects)], before, `${method} ${name} ${field} ${value}`);
       }
       assert.deepEqual(answers[0], answers[1], `${method} ${name} ${field}`);
-      assert.equal(answers[0][0], name.startsWith('rooms') && field === 'trainingRecipientId' ? 403 : 404, `${method} ${name} ${field}`);
+      assert.equal(answers[0][0], 404, `${method} ${name} ${field}`);
     }
   }
 });
@@ -287,23 +283,44 @@ const roomWith = async (body, before) => { twoProjects(); before?.(); const { st
 test('a room: how many it holds, and whose it is', async () => {
   const same = { name: 'Room 10', capacity: 5, trainingRecipientId: 18 };
   for (const [capacity, kept] of [[undefined, 5], [null, null], ['', null], ['0', null], [12, 12], ['12', 12], ['12.5', 12]]) assert.deepEqual(await roomWith({ capacity }), { status: 200, says: undefined, name: 'New', capacity: kept, trainingRecipientId: 18 }, String(capacity));
-  for (const capacity of ['many', '12 people', 2 ** 31, [], {}, true]) assert.deepEqual(await roomWith({ capacity }), { status: 400, says: 'The capacity isn\'t a number', ...same }, JSON.stringify(capacity));
+  for (const capacity of ['many', '12 people', [], {}, true]) assert.deepEqual(await roomWith({ capacity }), { status: 400, says: 'The capacity isn\'t a number', ...same }, JSON.stringify(capacity));
+  assert.deepEqual(await roomWith({ capacity: 2 ** 31 }), { status: 400, says: 'The capacity is too large', ...same });
   const second = () => store.tables.training_recipients.push({ id: 28, name: 'Second', sub_organizationId: 1 });
   for (const trainingRecipientId of [28, '28']) assert.equal((await roomWith({ trainingRecipientId }, second)).trainingRecipientId, 28);
   // Without one the room stays where it is, and no other is looked for
   const noneLookedFor = () => { second(); store.db.training_recipients.findFirst = async () => { throw new Error('looked for another'); }; };
   for (const trainingRecipientId of [undefined, null, '']) assert.deepEqual([(await roomWith({ trainingRecipientId }, noneLookedFor)).status, store.tables.rooms[0].trainingRecipientId], [200, 18], String(trainingRecipientId));
   assert.equal((await roomWith({ trainingRecipientId: '18' })).status, 200);
-  assert.deepEqual(await roomWith({ trainingRecipientId: 98 }), { status: 403, says: 'Invalid training recipient', ...same });
-  assert.deepEqual(await roomWith({ trainingRecipientId: '18x' }), { status: 400, says: `${N.recipient} is missing, or isn't a number`, ...same });
-  for (const name of [undefined, null, '', '  ', 5]) assert.deepEqual(await roomWith({ name }), { status: 400, says: 'Room name is required', ...same }, String(name));
+  assert.deepEqual(await roomWith({ trainingRecipientId: 98 }), { status: 404, says: 'Something that was chosen isn\'t there any more. Reload the page and try again', ...same });
+  assert.deepEqual(await roomWith({ trainingRecipientId: '18x' }), { status: 400, says: `${N.recipient} isn't a number`, ...same });
+  for (const name of [undefined, null, '', '  ', 5]) assert.deepEqual(await roomWith({ name }), { status: 400, says: name === 5 ? 'The room\'s name can\'t be read' : 'The room\'s name is missing', ...same }, String(name));
 
   twoProjects();
-  for (const [body, status, says] of [[{ name: 5, trainingRecipientId: 18 }, 400], [{ name: 'New', trainingRecipientId: 18, capacity: 'many' }, 400, 'The capacity isn\'t a number'], [{ name: 'New', trainingRecipientId: 98 }, 403]]) {
+  for (const [body, status, says] of [[{ name: 5, trainingRecipientId: 18 }, 400], [{ name: 'New', trainingRecipientId: 18, capacity: 'many' }, 400, 'The capacity isn\'t a number'], [{ name: 'New', trainingRecipientId: 98 }, 404]]) {
     const answer = await ask('rooms/index', { body });
     assert.deepEqual([answer.status, says ? answer.says : undefined], [status, says], JSON.stringify(body));
   }
   assert.equal(store.tables.rooms.length, 2);
+});
+
+test('a room as the screen sends it: a new one gets the usual words, and what isn\'t on the form stays', async () => {
+  const form = { name: ' Blue room ', location: '', capacity: '', type: 'Virtual', roomType: 'Theatre', status: 'Maintenance', notes: '', trainingRecipientId: 18 };
+  const kept = ({ name, location, capacity, type, roomType, status, equipment, notes, trainingRecipientId, isActive, createdBy, updatedBy }) => ({ name, location, capacity, type, roomType, status, equipment, notes, trainingRecipientId, isActive, createdBy, updatedBy });
+  twoProjects();
+  const made = await ask('rooms/index', { body: form });
+  assert.equal(made.status, 201);
+  const saved = { ...form, name: 'Blue room', location: null, capacity: null, notes: null, equipment: [], isActive: true, createdBy: 'user_a', updatedBy: undefined };
+  assert.deepEqual(kept(store.tables.rooms.at(-1)), saved);
+  assert.equal((await ask('rooms/index', { body: { ...form, type: '', roomType: '', status: '' } })).status, 201);
+  const { type, roomType, status } = store.tables.rooms.at(-1);
+  assert.deepEqual([type, roomType, status], ['Physical', 'Conference', 'Available']);
+
+  const room = store.tables.rooms.find(({ name }) => name === 'Blue room');
+  room.equipment = ['Projector'];
+  const changed = await ask('rooms/[id]', { method: 'PUT', query: { id: String(room.id) }, body: { ...form, name: 'Green room', capacity: 12, location: 'Floor 2' } });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(kept(store.tables.rooms.find(({ id }) => id === room.id)), { ...saved, name: 'Green room', capacity: 12, location: 'Floor 2', equipment: ['Projector'], updatedBy: 'user_a' });
+  assert.deepEqual(await ask('rooms/[id]', { method: 'PUT', query: { id: String(room.id) }, body: { ...form, notes: 'x'.repeat(501) } }).then(({ status: code }) => code), 400);
 });
 
 test('an instructor\'s hourly rate', async () => {

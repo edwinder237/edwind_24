@@ -3,7 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { Prisma } from '@prisma/client';
 import {
+  OTHER_OWNERS,
+  OWNED_ALSO_THROUGH,
+  OWNED_THROUGH,
   TENANCY_FIELDS,
   isScopedModel,
   tenancyFieldOf,
@@ -57,6 +61,23 @@ test('every model that carries a sub-organization field is listed, with the righ
   assert.deepEqual({ ...TENANCY_FIELDS }, carrying);
   assert.equal(TENANCY_FIELDS.participants, 'sub_organization', 'participants name the field differently');
   assert.ok(Object.isFrozen(TENANCY_FIELDS));
+});
+
+test('every model says whose its records are: by a field, through a parent, or why it is neither', () => {
+  const models = new Map(Prisma.dmmf.datamodel.models.map(({ name, fields }) => [accessor(name), fields]));
+  const byField = Object.keys(TENANCY_FIELDS).filter((model) => !(model in OTHER_OWNERS));
+  const said = [...byField, ...Object.keys(OWNED_THROUGH), ...Object.keys(OTHER_OWNERS)];
+  assert.deepEqual([...models.keys()].filter((model) => !said.includes(model)), [], 'New models: say in src/lib/prisma/tenancy.js whose their records are (OWNED_THROUGH), or why that can\'t be said (OTHER_OWNERS)');
+  assert.deepEqual(said.filter((model, place) => !models.has(model) || said.indexOf(model) !== place), [], 'not in the schema, or named twice');
+
+  for (const [model, parent] of [...Object.entries(OWNED_THROUGH), ...Object.entries(OWNED_ALSO_THROUGH)]) {
+    const link = models.get(model).find(({ name }) => name === parent);
+    assert.ok(link?.isRequired && link.relationFromFields.length === 1, `${model}.${parent} is a link that is always there`);
+    // And it leads, step by step, to a model with a sub-organization of its own
+    let at = accessor(link.type);
+    for (let step = 0; step < 5 && !byField.includes(at); step += 1) at = accessor(models.get(at).find(({ name }) => name === OWNED_THROUGH[at]).type);
+    assert.ok(byField.includes(at), `${model} leads to ${at}`);
+  }
 });
 
 test('a model without a sub-organization field cannot be scoped: it is refused, not waved through', () => {

@@ -67,14 +67,6 @@ test('every scoped helper checks the model and the caller\'s sub-organizations b
   assert.doesNotMatch(source, /sub_organizationId/, 'no field name is written here: it comes from the list');
 });
 
-test('req.db scopes the listed models and refuses the others', () => {
-  const source = withoutComments(read('src/lib/api/scopedDb.js'));
-  assert.match(source, /const SCOPED_MODELS = new Set\(Object\.keys\(TENANCY_FIELDS\)\);/);
-  assert.match(source, /if \(typeof prop === 'string' && prisma\[prop\] && typeof prisma\[prop\]\.findMany === 'function'\) \{\s*throw new Error\(/);
-  assert.doesNotMatch(source, /return prisma\[prop\];/, 'no unscoped model is handed over');
-  assert.match(source, /if \(prop === '\$raw'\) return prisma;/, 'the deliberate way out is still there');
-});
-
 test('every use of a scoped helper names a model the helpers can check', () => {
   const pattern = new RegExp(`\\b(${HELPERS.join('|')})\\(\\s*[\\w.]+\\s*,\\s*([^,)]+)`, 'g');
   const used = new Set();

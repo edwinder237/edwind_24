@@ -75,7 +75,9 @@ function person(record, owner, subOrganizationIds) {
 export function projectAnswer(value, subOrganizationIds) {
   if (Array.isArray(value)) return value.map((item) => projectAnswer(item, subOrganizationIds));
   if (!isRecord(value)) return value;
-  const hiddenIds = Object.keys(CONTENT).filter((link) => isRecord(value[link]) && !ownsRecord(CONTENT[link](value[link]), subOrganizationIds)).map(idFieldOf);
+  // An empty link with an id is one that req.db left out: another organization's
+  const isOwn = (link) => isRecord(value[link]) && ownsRecord(CONTENT[link](value[link]), subOrganizationIds);
+  const hiddenIds = Object.keys(CONTENT).filter((link) => value[link] !== undefined && !isOwn(link)).map(idFieldOf);
   return Object.fromEntries(Object.entries(value).map(([field, inner]) => {
     if (FREE_FORM.has(field)) return [field, inner];
     if (hiddenIds.includes(field)) return [field, null];

@@ -1,0 +1,206 @@
+// Run with: node --test tests/unit/ownRecords.test.mjs
+// req.db (src/lib/api/scopedDb.js): whatever is asked, for every model, it reaches the own organization's records only.
+// That it changes nothing for the routes on normal data is in otherOrganization.test.mjs.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { createSchemaDb, linksOf, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { OWN_CONTEXT, SHIFT, twinOf, twoOrganizations } from '../helpers/twoOrganizations.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+let store;
+useAsSharedClient(() => store);
+const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+const { hasOwner, ownQuery } = await import('../../src/lib/prisma/ownRecords.js');
+const { OTHER_OWNERS, OWNED_THROUGH } = await import('../../src/lib/prisma/tenancy.js');
+
+let db;
+let warned;
+test.beforeEach((t) => {
+  warned = [];
+  t.mock.method(console, 'warn', (line) => warned.push(line));
+  store = createSchemaDb(twoOrganizations());
+  db = createScopedDb(OWN_CONTEXT);
+});
+const isForeign = (id) => String(id).startsWith('foreign') || (typeof id === 'number' && id > SHIFT);
+const rows = (model) => store.tables[model] ?? [];
+const MODELS = Object.keys(twoOrganizations()).filter(hasOwner);
+const notFound = { statusCode: 404 };
+/** One of the own rows is given the other organization's record in this field */
+const mix = (model, field) => { const row = rows(model).find((one) => twinOf(one[field]) !== undefined); row[field] = twinOf(row[field]); return row; };
+const everything = () => JSON.stringify(store.tables);
+
+test('every kind of record: the own ones are found, listed, counted, changed and deleted, another organization\'s never', async () => {
+  assert.ok(MODELS.length >= 60, `${MODELS.length} models have rows`);
+  for (const model of MODELS) {
+    store = createSchemaDb(twoOrganizations());
+    const [own, foreign] = [rows(model).find(({ id }) => !isForeign(id)), rows(model).find(({ id }) => isForeign(id))];
+    const all = await db[model].findMany();
+    assert.ok(all.some(({ id }) => id === own.id) && !all.some(({ id }) => isForeign(id)), `${model}: the list`);
+    assert.equal(await db[model].count(), all.length, model);
+    for (const ask of ['findFirst', 'findUnique']) {
+      assert.equal((await db[model][ask]({ where: { id: own.id } })).id, own.id, `${model}.${ask}`);
+      assert.equal(await db[model][ask]({ where: { id: foreign.id } }), null, `${model}.${ask}`);
+    }
+    // However the question is put
+    for (const where of [{ OR: [{ id: foreign.id }, { id: own.id }] }, { NOT: { id: own.id } }, { AND: [{ id: foreign.id }] }]) assert.ok(!(await db[model].findMany({ where })).some(({ id }) => isForeign(id)), model);
+
+    const before = everything();
+    await assert.rejects(async () => db[model].update({ where: { id: foreign.id }, data: {} }), { code: 'P2025' }, model);
+    await assert.rejects(async () => db[model].delete({ where: { id: foreign.id } }), { code: 'P2025' }, model);
+    assert.equal((await db[model].updateMany({ where: { id: foreign.id }, data: {} })).count, 0, model);
+    assert.equal((await db[model].deleteMany({ where: { id: foreign.id } })).count, 0, model);
+    assert.equal(everything(), before, model);
+
+    assert.equal((await db[model].update({ where: { id: own.id }, data: {} })).id, own.id, model);
+    const foreignOnes = rows(model).filter(({ id }) => isForeign(id)).length;
+    await db[model].deleteMany();
+    assert.deepEqual([rows(model).filter(({ id }) => !isForeign(id)).length, rows(model).filter(({ id }) => isForeign(id)).length], [0, foreignOnes], `${model}: all own ones, and no other`);
+  }
+});
+
+test('a new record and a changed link point to own records only, whichever link it is', async () => {
+  let links = 0;
+  for (const model of MODELS) {
+    for (const [field, other] of linksOf(model)) {
+      const own = rows(model).find((row) => !isForeign(row.id) && twinOf(row[field]) !== undefined);
+      if (!own || !(hasOwner(other) || other === 'sub_organizations')) continue;
+      links += 1;
+      const before = everything();
+      const data = { ...own, id: undefined, [field]: twinOf(own[field]) };
+      for (const people of ['CreatedBy', 'integrationId']) delete data[people]; // the route looks a person up
+      const isRefused = (error) => [400, 404].includes(error.statusCode);
+      await assert.rejects(async () => db[model].create({ data }), isRefused, `${model}.${field} create`);
+      await assert.rejects(async () => db[model].createMany({ data: [data] }), isRefused, `${model}.${field} createMany`);
+      for (const ask of ['update', 'updateMany']) await assert.rejects(async () => db[model][ask]({ where: { id: own.id }, data: { [field]: twinOf(own[field]) } }), isRefused, `${model}.${field} ${ask}`);
+      await assert.rejects(async () => db[model].upsert({ where: { id: own.id }, create: data, update: {} }), isRefused, `${model}.${field} upsert`);
+      assert.equal(everything(), before, `${model}.${field}`);
+    }
+  }
+  assert.ok(links >= 70, `${links} links`);
+  // "Make or change" checks both halves: the change alone too
+  const before = everything();
+  await assert.rejects(async () => db.groups.upsert({ where: { id: 1901 }, create: { projectId: 1301, groupName: 'x' }, update: { projectId: 1301 + SHIFT } }), notFound);
+  assert.equal(everything(), before);
+});
+
+test('a score belongs to two parents, and both have to be own', async () => {
+  const score = mix('participant_assessment_scores', 'courseAssessmentId');
+  assert.equal(await db.participant_assessment_scores.findFirst({ where: { id: score.id } }), null);
+});
+
+test('data that reaches another record than its own is refused; one link by its id is not', async () => {
+  const before = everything();
+  const group = { id: 1901 };
+  for (const project of [{ create: { title: 'x' } }, { update: { title: 'x' } }, { connect: { id: 1301 }, update: {} }, { connectOrCreate: {} }, { connect: { cuid: 'x' } }, { connect: { id: 1301, title: 'x' } }, 5]) {
+    await assert.rejects(async () => db.groups.update({ where: group, data: { project } }), { statusCode: 400 }, JSON.stringify(project));
+  }
+  await assert.rejects(async () => db.groups.update({ where: group, data: { projectId: { set: 1302 } } }), { statusCode: 400 });
+  await assert.rejects(async () => db.projects.update({ where: { id: 1301 }, data: { groups: { deleteMany: {} } } }), { statusCode: 400 });
+  await assert.rejects(async () => db.groups.update({ where: group, data: { project: { connect: { id: 1301 + SHIFT } } } }), notFound);
+  await assert.rejects(async () => db.groups.update({ where: group }), { statusCode: 400 });
+  assert.equal(everything(), before);
+  assert.equal((await db.groups.update({ where: group, data: { project: { connect: { id: 1302 } } } })).projectId, 1302);
+});
+
+test('links in an answer: another organization\'s are left out of lists, and empty where they may be', async () => {
+  const event = mix('events', 'courseId');
+  assert.equal((await db.events.findFirst({ where: { id: event.id }, include: { course: true } })).course, null);
+
+  const member = mix('group_participants', 'participantId');
+  const inGroup = async () => (await db.groups.findFirst({ where: { id: member.groupId }, include: { participants: { include: { participant: true } } } })).participants;
+  assert.ok(!(await inGroup()).some(({ id }) => id === member.id), 'its enrolment is always there, so the membership goes');
+  assert.equal(await db.group_participants.findFirst({ where: { id: member.id }, include: { participant: true } }), null);
+  assert.ok(await db.group_participants.findFirst({ where: { id: member.id } }), 'without the link the record is one\'s own group\'s');
+
+  // Two steps down, and in a count
+  const courses = await db.courses.findMany({ include: { events: true, _count: { select: { events: true } } } });
+  const moved = rows('events').find(({ projectId, courseId }) => isForeign(projectId) && isForeign(courseId));
+  moved.courseId = courses[0].id;
+  const again = (await db.courses.findMany({ include: { events: true, _count: { select: { events: true } } } }))[0];
+  assert.deepEqual([again.events.length, again._count.events], [courses[0].events.length, courses[0]._count.events]);
+  assert.throws(() => db.courses.findMany({ include: { _count: true } }), /Say what to count/);
+});
+
+test('a visitor in an own project stays, with the name, and without what hangs under them elsewhere', async () => {
+  const enrolment = mix('project_participants', 'participantId');
+  const logins = rows('toolAccesses').filter(({ participantId }) => participantId === enrolment.participantId);
+  assert.ok(logins.length > 0);
+  const { participant } = await db.project_participants.findFirst({ where: { id: enrolment.id }, include: { participant: { include: { toolAccesses: true, role: true } } } });
+  assert.deepEqual([participant.id, participant.toolAccesses, participant.role], [enrolment.participantId, [], null]);
+  const teacher = mix('event_instructors', 'instructorId');
+  assert.equal((await db.event_instructors.findFirst({ where: { id: teacher.id }, include: { instructor: true } })).instructor.id, teacher.instructorId);
+});
+
+test('a deleted record can\'t be changed or deleted again, unless the question is about deleted ones', async () => {
+  rows('projects').find(({ id }) => id === 1301).deletedAt = new Date(0);
+  await assert.rejects(async () => db.projects.update({ where: { id: 1301 }, data: { title: 'x' } }), { code: 'P2025' });
+  assert.equal((await db.projects.update({ where: { id: 1301, deletedAt: { not: null } }, data: { deletedAt: null } })).id, 1301);
+  // What the caller says about deletedAt stays where the client looks for it
+  assert.deepEqual(ownQuery('projects', 'findMany', { where: { deletedAt: {} } }, [1]).args.where, { deletedAt: {}, AND: [{ sub_organizationId: { in: [1] } }] });
+});
+
+test('a new record goes into the selected sub-organization, and into none of somebody else\'s', async () => {
+  const { sub_organizationId } = await db.topics.create({ data: { title: 'New', createdBy: 'x' } });
+  assert.ok(OWN_CONTEXT.subOrganizationIds.includes(sub_organizationId));
+  const nowhere = createScopedDb({ ...OWN_CONTEXT, subOrganizationIds: [] });
+  await assert.rejects(async () => nowhere.topics.create({ data: { title: 'New', createdBy: 'x' } }), { statusCode: 400 });
+  assert.deepEqual(await nowhere.projects.findMany(), []);
+  assert.throws(() => createScopedDb({}).projects, { statusCode: 400 });
+});
+
+test('"make or change" by the parent goes to the database as one step, by anything else with the filter', async () => {
+  const asked = [];
+  store.db.project_settings.upsert = async (args) => asked.push(args.where);
+  store.db.groups.upsert = async (args) => asked.push(args.where);
+  await db.project_settings.upsert({ where: { projectId: 1301 }, create: { projectId: 1301 }, update: {} });
+  await db.groups.upsert({ where: { id: 1901 }, create: { projectId: 1301, groupName: 'x' }, update: {} });
+  assert.deepEqual(asked, [{ projectId: 1301 }, { id: 1901, AND: [{ project: { sub_organizationId: { in: OWN_CONTEXT.subOrganizationIds } } }] }]);
+  await assert.rejects(async () => db.project_settings.upsert({ where: { projectId: 1301 + SHIFT }, create: { projectId: 1301 + SHIFT }, update: {} }), notFound);
+});
+
+test('in a transaction: the same filter, and every check is part of it', async () => {
+  const all = stepsOfTransactions(store.db);
+  await db.$transaction(async (tx) => {
+    const project = await tx.projects.create({ data: { title: 'Made in here', CreatedBy: undefined } });
+    await tx.groups.create({ data: { groupName: 'New', projectId: project.id } });
+    assert.equal(await tx.projects.findFirst({ where: { id: 1301 + SHIFT } }), null);
+    assert.ok(tx.$raw.projects && tx.$raw !== db.$raw, 'its own client');
+  });
+  assert.deepEqual(all[0].map(([what]) => what), ['projects.create', 'projects.count', 'groups.create', 'projects.findFirst'], 'the new project is seen, so the group is made');
+  await assert.rejects(db.$transaction(async (tx) => {
+    await tx.groups.update({ where: { id: 1901 }, data: { groupName: 'Taken back' } });
+    await tx.groups.create({ data: { groupName: 'x', projectId: 1301 + SHIFT } });
+  }), notFound);
+  assert.notEqual(rows('groups').find(({ id }) => id === 1901).groupName, 'Taken back');
+});
+
+test('a list of steps: those with nothing to check. Any other is refused before one of them has run', async () => {
+  const before = everything();
+  const rename = () => db.groups.update({ where: { id: 1901 }, data: { groupName: 'In a list' } });
+  assert.throws(() => db.$transaction([db.groups.count(), db.groups.create({ data: { groupName: 'x', projectId: 1301 } })]), /can't be in a list/);
+  await new Promise(setImmediate);
+  assert.equal(everything(), before);
+  await db.$transaction([rename(), db.groups.count()]);
+  assert.notEqual(everything(), before);
+});
+
+test('refused, with the reason: what belongs to no sub-organization', () => {
+  for (const [model, reason] of Object.entries(OTHER_OWNERS)) assert.throws(() => db[model], { message: `req.db can't tell whose a record of "${model}" is: ${reason}. Check it, then use req.db.$raw.${model}.` });
+  assert.throws(() => db.projects.update({ where: { id: 1301 }, data: { CreatedBy: 'foreign-user' } }), /can't check the person in projects.CreatedBy/);
+  assert.throws(() => db.projects.findMany({ include: { made_up: true } }), /has no field/);
+  assert.deepEqual([db.made_up, db.then, db.$queryRaw, db.toString], [undefined, undefined, undefined, undefined]);
+  assert.equal(Object.keys(OWNED_THROUGH).every(hasOwner), true);
+});
+
+test('what a link leaves out is counted once, and only as a number', async () => {
+  mix('group_curriculums', 'curriculumId');
+  const ask = () => db.group_curriculums.findMany({ include: { curriculum: true } });
+  const other = createScopedDb({ ...OWN_CONTEXT, subOrganizationIds: [...OWN_CONTEXT.subOrganizationIds, 999] });
+  await other.group_curriculums.findMany({ include: { curriculum: true } });
+  await ask();
+  await ask();
+  await new Promise(setImmediate);
+  assert.deepEqual(warned.filter((line) => /999|own|foreign/i.test(line)), []);
+  assert.ok(warned.includes('req.db leaves out 1 of group_curriculums, for group_curriculums.curriculum'), JSON.stringify(warned));
+});

@@ -222,6 +222,7 @@ test('every place that reads who was on a session says what it does with who lef
     return /\bevent_attendees\b/.test(text) && !SAYS.test(text);
   }).sort();
   assert.deepEqual(silent, [
+    'lib/prisma/tenancy.js', // says whose the records are
     'lib/projects/agendaImport.js', // only adds
     'lib/projects/trainerScheduleHtml.js', // writes the list that trainer-schedule.js gives it
     'lib/training/trainingRecords.js', // the record: shows them

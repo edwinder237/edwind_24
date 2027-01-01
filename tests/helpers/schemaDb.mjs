@@ -178,7 +178,9 @@ export function createSchemaDb(tables = {}) {
         const kept = ordered(other, linked.filter((r) => matches(other, r, options.where)), options.orderBy);
         out[key] = kept.slice(0, options.take ?? kept.length).map((r) => shaped(other, r, options));
       } else {
-        out[key] = linked ? shaped(other, linked, options) : null;
+        // As the real client: a link that may be empty is empty when it doesn't fit, and a needed one can't be asked that
+        if (options.where && field.isRequired) throw new Error(`Unknown argument \`where\` on ${model}.${key}, a link that is always there`);
+        out[key] = linked && matches(other, linked, options.where) ? shaped(other, linked, options) : null;
       }
     }
     return out;
