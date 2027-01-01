@@ -66,7 +66,7 @@ import CurriculumPicker from "./CurriculumPicker";
 import TimezoneSelect from "components/TimezoneSelect";
 import { getTimezoneLabel } from "utils/timezone";
 import { dayToSave } from "utils/days";
-import { readProjectDay } from "utils/projectDays";
+import { projectDatesProblem, readProjectDay } from "utils/projectDays";
 
 // assets
 import {
@@ -808,12 +808,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     }
   }
 
-  // Both dates are needed: a field can be emptied, or hold a day that doesn't exist
   const datesAreFilledIn = () => {
-    if ([projectStartDate, projectEndDate].every((date) => date && !Number.isNaN(date.getTime()))) return true;
+    const problem = projectDatesProblem(projectStartDate, projectEndDate);
+    if (!problem) return true;
     dispatch(openSnackbar({
       open: true,
-      message: 'Please choose a start date and an end date.',
+      message: problem,
       variant: 'alert',
       alert: { color: 'warning' }
     }));
