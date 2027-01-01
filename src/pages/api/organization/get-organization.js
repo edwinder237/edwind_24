@@ -26,10 +26,12 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { ORGANIZATION_SETTINGS_SELECT, toOrganizationSettings } from '../../../lib/organization/organizationSettings';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { organizationId: optional(text('The organization\'s number')) } } },
   GET: async (req, res) => {
 
   const { organizationId } = req.query;

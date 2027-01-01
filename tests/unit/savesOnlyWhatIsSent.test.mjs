@@ -51,6 +51,8 @@ const CASES = [
   ['only a training plan\'s title', 'training-plans/update', { table: 'training_plans', id: 1831, body: { id: 1831, title: 'Another title' } }, { title: 'Another title' }],
   ['a curriculum\'s topics', 'curriculums/updateCurriculum', { table: 'curriculums', id: 1801, body: { id: 1801, name: 'Own curriculum', selectedCourses: [1701], selectedTopicIds: [1602] } }, {}],
   ['a curriculum\'s name', 'curriculums/update', { table: 'curriculums', id: 1801, body: { id: 1801, title: 'Another name' } }, { title: 'Another name' }],
+  ['a sub-organization\'s description is emptied', 'organization/sub-organizations/[id]', { table: 'sub_organizations', id: 1001, query: { id: '1001' }, before: { title: 'Own place', description: 'Old' }, body: { title: 'Own place', description: '' } }, { description: null }],
+  ['an organization\'s name is sent empty', 'organization/update-organization', { method: 'POST', table: 'organizations', id: 'own-org', before: { title: 'Own', description: 'Old', info: { address: null, phone: '1', email: null, website: null } }, body: { organizationName: '', description: 'New', phone: '1' } }, { description: 'New' }],
   ['a sub-organization\'s name', 'organization/sub-organizations/[id]', { table: 'sub_organizations', id: 1001, query: { id: '1001' }, body: { title: 'Another name' } }, { title: 'Another name' }],
 
   ['a project\'s state on its card', 'projects/updateProject', { table: 'projects', id: 1301, body: { id: 1301, projectStatus: 'archived' } }, { projectStatus: 'archived' }],
@@ -152,7 +154,7 @@ const FIXED_FIELDS = `
 test('every route that updates a record with what it is sent has a case above', () => {
   const updates = readdirSync(API, { recursive: true }).filter((file) => file.endsWith('.js')).filter((file) => {
     const code = readFileSync(new URL(file, API), 'utf8');
-    return /\breq\.body\b/.test(code) && /(\.(update|upsert)|scopedUpdate)\(/.test(code);
+    return /\breq\.body\b/.test(code) && /(\.(update|upsert)|scopedUpdate|updateOwn\w+)\(/.test(code);
   }).map((file) => file.slice(0, -'.js'.length));
   const known = new Set([...CASES.map(([, path]) => path), ...FIXED_FIELDS]);
   assert.deepEqual(updates.filter((path) => !known.has(path)), [], 'save with a part of the fields in CASES, and see that the rest stays (src/lib/api/partialUpdate.js helps)');

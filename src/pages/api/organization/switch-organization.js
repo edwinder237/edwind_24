@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, optional } from '../../../lib/api/accepts.js';
 import { getCachedClaims, invalidateClaimsCache, warmClaimsCache } from '../../../lib/auth/claimsCache.js';
 import { withSubOrganizations } from '../../../lib/auth/claimsBuilder.js';
 import { normalizeRole } from '../../../lib/auth/roleNormalization.js';
@@ -15,6 +16,14 @@ import { signInService } from '../../../lib/auth/signInService.js';
 export default createHandler({
   scope: 'auth',
   switching: true,
+  accepts: {
+    POST: {
+      body: {
+        subOrganizationId: optional(id('The sub-organization\'s number')),
+        organizationId: optional(id('The sub-organization\'s number')) // the same, by its older name
+      }
+    }
+  },
   POST: async (req, res) => {
     const workosUserId = req.cookies.workos_user_id;
 
@@ -22,16 +31,10 @@ export default createHandler({
       throw new UnauthorizedError('Authentication required');
     }
 
-    const subOrganizationId = req.body.subOrganizationId || req.body.organizationId;
+    const subOrgId = req.body.subOrganizationId ?? req.body.organizationId;
 
-    if (!subOrganizationId) {
-      throw new ValidationError('subOrganizationId is required');
-    }
-
-    const subOrgId = typeof subOrganizationId === 'string' ? parseInt(subOrganizationId, 10) : subOrganizationId;
-
-    if (isNaN(subOrgId)) {
-      throw new ValidationError('Invalid subOrganizationId');
+    if (!subOrgId) {
+      throw new ValidationError('The sub-organization\'s number is missing');
     }
 
     const claims = await withSubOrganizations(await getCachedClaims(req, signInService()));
