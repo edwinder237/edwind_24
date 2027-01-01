@@ -42,3 +42,34 @@ test('our answers let a mail and the preview\'s frame load it, also at the app\'
   // No other answer of ours may be read by any site
   assert.deepEqual(rules.filter(({ headers }) => headers.some(({ key }) => /^Access-Control/i.test(key))).map(({ source }) => source), ['/fonts/(.*)']);
 });
+
+test('of the app\'s address only the scheme, the host and the port reach the policy; what could change it names nothing', async () => {
+  const require = createRequire(import.meta.url);
+  const file = require.resolve('../../next.config.js');
+  const policy = async (address) => {
+    const before = process.env.NEXT_PUBLIC_APP_URL;
+    if (address === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = address;
+    delete require.cache[file];
+    try {
+      const rules = await require(file)('phase-production-server').headers();
+      return rules.flatMap(({ headers }) => headers).find(({ key }) => key === 'Content-Security-Policy').value;
+    } finally {
+      process.env.NEXT_PUBLIC_APP_URL = before;
+      delete require.cache[file];
+    }
+  };
+  const bare = await policy(undefined);
+  assert.match(bare, /; style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com; font-src 'self' https:\/\/fonts\.gstatic\.com; /);
+
+  const named = (origin) => bare.replace(/(https:\/\/fonts\.(?:googleapis|gstatic)\.com);/g, `$1 ${origin};`);
+  for (const [address, origin] of [
+    ['https://made-up.test', 'https://made-up.test'], ['https://made-up.test/', 'https://made-up.test'], ['https://made-up.test/a/path?x=1;y#z', 'https://made-up.test'],
+    ['https://somebody:word@made-up.test:8443/', 'https://made-up.test:8443'], ['HTTP://LocalHost:8081', 'http://localhost:8081']
+  ]) assert.equal(await policy(address), named(origin), address);
+
+  for (const address of [
+    '', ' ', 'made-up.test', 'https://made-up.test; script-src *', 'https://made-up.test;script-src', 'https://made-up.test,x', 'https://*', 'https://*.test', 'https://made\'up.test',
+    'ftp://made-up.test', 'data:text/css,x', 'javascript:x', 'file:///x'
+  ]) assert.equal(await policy(address), bare, JSON.stringify(address));
+});

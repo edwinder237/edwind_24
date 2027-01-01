@@ -3,7 +3,13 @@ const { checkSettingsOnTheHost } = require('./scripts/check-settings.js');
 
 // The schedule's preview takes its font from this address (src/lib/projects/trainerScheduleHtml.js). The app also runs
 // at other addresses, and a frame without an origin may not count as 'self' in every browser: so it is named
-const OWN_ADDRESS = process.env.NEXT_PUBLIC_APP_URL ?? '';
+// Of the value only the scheme, the host and the port. A host may hold ";", "," or "*" for URL, and those would change the
+// policy: then nothing is named
+const ownAddress = (value) => {
+  const origin = URL.canParse(value) ? new URL(value).origin : '';
+  return /^https?:\/\/[a-z0-9.-]+(:\d+)?$/.test(origin) ? ` ${origin}` : '';
+};
+const OWN_ADDRESS = ownAddress(process.env.NEXT_PUBLIC_APP_URL);
 
 /**
  * @type {import('next').NextConfig}
@@ -79,8 +85,8 @@ const nextConfig = {
             value: [
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com " + OWN_ADDRESS,
-              "font-src 'self' https://fonts.gstatic.com " + OWN_ADDRESS,
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" + OWN_ADDRESS,
+              "font-src 'self' https://fonts.gstatic.com" + OWN_ADDRESS,
               "img-src 'self' data: blob: https://flagcdn.com https://images.unsplash.com https://i.ibb.co https://maps.googleapis.com https://lh3.googleusercontent.com https://places.googleapis.com https://pub-34f9e757e51b451ea7060249e757957c.r2.dev https://i.pravatar.cc https://d1oco4z2z1fhwp.cloudfront.net https://d15k2d11r6t6rl.cloudfront.net",
               "connect-src 'self'",
               "frame-src 'self' https://www.youtube.com",
