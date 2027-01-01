@@ -142,6 +142,8 @@ export function createSchemaDb(tables = {}) {
       for (const [name, direction] of keys) {
         const [one, other] = [a, b].map((row) => valueOf(row, name, direction));
         if (same(one, other)) continue;
+        // As PostgreSQL: an empty one comes last, or first from high to low, or where `nulls` says
+        if ((one ?? null) === null || (other ?? null) === null) return (((one ?? null) === null) === ((direction.nulls ?? (isDown(direction) ? 'first' : 'last')) === 'first')) ? -1 : 1;
         return ((one ?? '') > (other ?? '') ? 1 : -1) * (isDown(direction) ? -1 : 1);
       }
       return 0;

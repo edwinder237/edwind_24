@@ -1,36 +1,27 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
-
-const VALID_LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+import { id, oneOf } from '../../../lib/api/accepts.js';
+import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    PUT: {
+      body: {
+        moduleId: id('The module\'s number'),
+        level: oneOf('The level', ['Beginner', 'Intermediate', 'Advanced']),
+      },
+    },
+  },
   PUT: async (req, res) => {
-    const { moduleId, level } = req.body || {};
-
-    if (!moduleId) {
-      return res.status(400).json({ message: 'Module ID is required' });
-    }
-
-    if (!level) {
-      return res.status(400).json({ message: 'Level is required' });
-    }
-
-    // Validate level value
-    if (!VALID_LEVELS.includes(level)) {
-      return res.status(400).json({
-        message: 'Invalid level. Must be one of: Beginner, Intermediate, Advanced'
-      });
-    }
+    const { moduleId, level } = req.body;
 
     // The module must be in one of the organisation's own courses
-    const parsedModuleId = readId(moduleId, 'module');
-    await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
+    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
 
     // Update the module level
     const updatedModule = await prisma.modules.update({
-      where: { id: parsedModuleId },
+      where: { id: moduleId },
       data: {
         level: level,
         lastUpdated: new Date()

@@ -268,39 +268,6 @@ export function trainingPlanInclude(subOrganizationIds) {
   };
 }
 
-// ---------- module updates ----------
-
-/** Module fields a request may change. Never its id, course or dates. */
-export const MODULE_UPDATE_FIELDS = [
-  'title',
-  'summary',
-  'content',
-  'JSONContent',
-  'duration',
-  'customDuration',
-  'level',
-  'moduleStatus',
-  'backgroundImg',
-  'moduleOrder',
-  'published',
-];
-
-/**
- * Only the allowed module fields from a request; anything else is dropped.
- * @param {Object} input
- * @returns {Object}
- */
-export function pickModuleUpdate(input) {
-  const data = {};
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return data;
-  for (const key of MODULE_UPDATE_FIELDS) {
-    if (Object.prototype.hasOwnProperty.call(input, key) && input[key] !== undefined) {
-      data[key] = input[key];
-    }
-  }
-  return data;
-}
-
 // ---------- training plan changes ----------
 
 /**

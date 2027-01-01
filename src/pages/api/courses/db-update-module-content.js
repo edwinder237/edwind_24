@@ -1,20 +1,22 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { ValidationError } from '../../../lib/errors/index.js';
-import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
+import { anyRecord, id } from '../../../lib/api/accepts.js';
+import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        selectedModuleId: id('The module\'s number'),
+        editedJSON: anyRecord('The content'),
+      },
+    },
+  },
   POST: async (req, res) => {
-    const { editedJSON, selectedModuleId } = req.body || {};
-
-    // The editor saves its content as one object
-    if (!editedJSON || typeof editedJSON !== 'object' || Array.isArray(editedJSON)) {
-      throw new ValidationError('Invalid content');
-    }
+    const { editedJSON, selectedModuleId: moduleId } = req.body;
 
     // The module must be in one of the organisation's own courses
-    const moduleId = readId(selectedModuleId, 'module');
     await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
 
     await prisma.modules.update({

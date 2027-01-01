@@ -1,6 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
+import { id } from '../../../lib/api/accepts.js';
+import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
@@ -8,8 +9,9 @@ import { signedInName } from '../../../lib/api/signedInPerson.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { moduleId: id('The module\'s number') } } },
   POST: async (req, res) => {
-    const moduleId = readId(req.body?.moduleId, 'module');
+    const { moduleId } = req.body;
 
     // The module must be in one of the organisation's own courses
     await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);

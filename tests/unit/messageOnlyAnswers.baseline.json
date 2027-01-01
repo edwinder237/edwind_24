@@ -8,7 +8,6 @@
   "src/pages/api/courses/getModulesWithActivities.js": 2,
   "src/pages/api/courses/instructors.js": 2,
   "src/pages/api/courses/update-activity-order.js": 3,
-  "src/pages/api/courses/update-module-level.js": 3,
   "src/pages/api/courses/updateActivity.js": 2,
   "src/pages/api/courses/updateModuleDuration.js": 2,
   "src/pages/api/curriculum-surveys/create.js": 2,

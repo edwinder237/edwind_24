@@ -80,9 +80,18 @@ export const LONG = 100_000;
 export const text = (what, { max = LINE } = {}) => ({
   what,
   read(value) {
-    // The database can't keep the character 0
-    if (typeof value !== 'string' || value.includes('\0')) throw new DoesNotFit('not a text', 'can\'t be read');
+    // The database can't keep the character 0, nor half a character (an emoji that was cut in two)
+    if (typeof value !== 'string' || value.includes('\0') || !value.isWellFormed()) throw new DoesNotFit('not a text', 'can\'t be read');
     if (value.length > max) throw new DoesNotFit('too long', `is longer than ${max} characters`);
+    return value;
+  },
+});
+
+/** One of a few words: oneOf('The level', ['Beginner', 'Advanced']) */
+export const oneOf = (what, words) => ({
+  what,
+  read(value) {
+    if (!words.includes(value)) throw new DoesNotFit('not one of them', `isn't one of: ${words.join(', ')}`);
     return value;
   },
 });
@@ -129,6 +138,24 @@ export const recordOf = (what, fields) => ({
     const { values, wrong } = readAll(fields, value, dropped, `${path}.`);
     if (wrong.length > 0) throw new DoesNotFit(wrong[0].reason, `can't be read: ${wrong[0].says}`);
     return values;
+  },
+});
+
+/** How JSON writes what the database can't keep: the character 0, and half a character. Not the same letters typed as a text */
+const CANT_BE_KEPT = /(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f])/;
+
+/**
+ * A record with any fields, kept whole: what an editor made of a text. `max`: its characters, written as JSON. Without
+ * one it is as long as a request can be
+ */
+export const anyRecord = (what, { max = 1_000_000 } = {}) => ({
+  what,
+  read(value) {
+    if (!isRecord(value)) throw new DoesNotFit('not a record', 'can\'t be read');
+    const written = JSON.stringify(value);
+    if (written.length > max) throw new DoesNotFit('too long', `is longer than ${max} characters`);
+    if (CANT_BE_KEPT.test(written)) throw new DoesNotFit('not a text', 'can\'t be read');
+    return value;
   },
 });
 
