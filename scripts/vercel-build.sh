@@ -16,7 +16,16 @@ set -euo pipefail
 if [ "${VERCEL_ENV:-}" = "production" ] && [ -n "${DIRECT_URL:-}" ]; then
   echo "[migrate] applying pending migrations before the build"
   # migrate needs the direct (unpooled) address; the app keeps using DATABASE_URL.
-  DATABASE_URL="$DIRECT_URL" pnpm exec prisma migrate deploy
+  # P1002: another build holds Prisma's lock (it gives up after 10 s). Wait and try again.
+  for attempt in 1 2 3; do
+    if DATABASE_URL="$DIRECT_URL" pnpm exec prisma migrate deploy 2>&1 | tee /tmp/migrate.log; then break; fi
+    if grep -q P1002 /tmp/migrate.log && [ "$attempt" -lt 3 ]; then
+      echo "[migrate] another build is migrating; waiting 30 s (try $attempt of 3)"; sleep 30; continue
+    fi
+    echo "[migrate] failed; the current version stays live. P3009 means an earlier migration did not finish:"
+    echo "[migrate] look at the structure first: if the change is there, 'prisma migrate resolve --applied <name>', if not, '--rolled-back <name>'."
+    exit 1
+  done
 else
   if [ -z "${DIRECT_URL:-}" ]; then reason="DIRECT_URL is not set"; else reason="not production (${VERCEL_ENV:-unset})"; fi
   echo "[migrate] skipped: $reason"

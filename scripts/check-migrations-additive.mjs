@@ -8,6 +8,10 @@
 //   ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY, on a table created in the same file
 //   CREATE TYPE ... AS ENUM, ALTER TYPE ... ADD VALUE
 //   SET lock_timeout / SET statement_timeout
+// Also fails: CREATE INDEX CONCURRENTLY sharing its file with anything else (Prisma runs a file
+// as one transaction, and a concurrent index cannot run inside one).
+// Warns, without failing: a change to an existing table with no "SET lock_timeout" first, and
+// a plain CREATE INDEX on an existing table (it blocks writes while it builds).
 // Everything else (DROP, RENAME, ALTER COLUMN, UPDATE, DELETE, INSERT, TRUNCATE, DO blocks,
 // extensions, a NOT NULL column without a default, a unique index on an existing table...),
 // and any change to or removal of an existing migration, needs this line in a migration file
@@ -20,7 +24,7 @@
 //   - It cannot tell whether a default is right, or whether the live code reads the new thing
 //     in a way that breaks.
 //   - It cannot judge lock time: a plain CREATE INDEX or a new column on a large, busy table is
-//     "allowed" but can block writes while it runs (see lock_timeout in docs/operations.md).
+//     "allowed" but can block writes while it runs (the lock_timeout and CONCURRENTLY warnings help).
 //   - Data changes made outside prisma/migrations (scripts, the provider's console) are unseen.
 //   - The "allowed by" line is a promise, not a proof: the review checks it.
 //
@@ -40,16 +44,21 @@ function baseRef() {
 
 const name = (s) => (s || '').replace(/"/g, '').toLowerCase();
 
-export function checkSql(sql) {
+export function checkSql(sql, warnings = []) {
   const problems = [];
   const created = new Set();
   const body = sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ');
   const statements = body.split(';').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const hasLockTimeout = statements.some((st) => /^SET (LOCAL )?lock_timeout\b/i.test(st));
+  if (statements.some((st) => /^CREATE (UNIQUE )?INDEX CONCURRENTLY/i.test(st)) && statements.length > 1) {
+    problems.push(['CREATE INDEX CONCURRENTLY must be alone in its migration file', statements.find((st) => /CONCURRENTLY/i.test(st))]);
+  }
   for (const st of statements) {
     let m;
     if ((m = st.match(/^CREATE TABLE (?:IF NOT EXISTS )?("?[\w.]+"?)/i))) { created.add(name(m[1])); continue; }
     if ((m = st.match(/^CREATE (UNIQUE )?INDEX (?:CONCURRENTLY )?(?:IF NOT EXISTS )?\S+ ON (?:ONLY )?("?[\w.]+"?)/i))) {
       if (m[1] && !created.has(name(m[2]))) problems.push(['a unique index on an existing table can fail on duplicates', st]);
+      else if (!created.has(name(m[2])) && !/CONCURRENTLY/i.test(st)) warnings.push(['a plain index on an existing table blocks writes while it builds; consider CONCURRENTLY, alone in its file', st]);
       continue;
     }
     if (/^CREATE TYPE \S+ AS ENUM/i.test(st) || /^ALTER TYPE \S+ ADD VALUE/i.test(st)) continue;
@@ -57,6 +66,7 @@ export function checkSql(sql) {
     if ((m = st.match(/^ALTER TABLE (?:ONLY )?("?[\w.]+"?) (.*)$/i))) {
       const table = name(m[1]);
       const isNew = created.has(table);
+      if (!isNew && !hasLockTimeout) warnings.push(["no \"SET lock_timeout = '5s';\" before changing an existing table: a busy table can stall the site", st]);
       const clauses = m[2].split(/,(?=\s*(?:ADD|DROP|ALTER|RENAME)\b)/i).map((c) => c.trim());
       for (const c of clauses) {
         if (/^ADD CONSTRAINT \S+ FOREIGN KEY/i.test(c)) {
@@ -94,7 +104,9 @@ function main() {
     const sql = readFileSync(file, 'utf8');
     const marker = sql.match(MARKER);
     if (marker) anyMarker = true;
-    const problems = checkSql(sql);
+    const warnings = [];
+    const problems = checkSql(sql, warnings);
+    for (const [why, st] of warnings) console.log(`::warning file=${file}::${why}: ${st.slice(0, 120)}`);
     if (!problems.length) { console.log(`[migrations] ok, only adds: ${file}`); continue; }
     if (marker) { console.log(`[migrations] allowed (${marker[0].trim()}): ${file}`); continue; }
     failed = true;
