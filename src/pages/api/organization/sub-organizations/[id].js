@@ -15,6 +15,7 @@ import { invalidateClaimsCache, warmClaimsCache } from '../../../../lib/auth/cla
 import { logFailure } from '../../../../lib/errors/errorLog.js';
 import { signInService } from '../../../../lib/auth/signInService.js';
 import { textToSave } from '../../../../lib/api/partialUpdate.js';
+import { holdSubOrganizations, leftIn, whatIsLeft } from '../../../../lib/organization/subOrganizationContents.js';
 
 // Helper to verify sub-organization ownership
 async function verifySubOrgOwnership(id, orgContext) {
@@ -121,51 +122,20 @@ async function handleDelete(req, res) {
   const workosUserId = req.cookies.workos_user_id;
   const subOrgId = await verifySubOrgOwnership(id, orgContext);
 
-  // Check if this is the only sub-organization
-  const subOrgCount = await prisma.sub_organizations.count({
-    where: { organizationId: orgContext.organizationId }
-  });
-
-  if (subOrgCount <= 1) {
-    return res.status(400).json({
-      error: 'Cannot delete',
-      message: 'You must have at least one sub-organization. Create a new one before deleting this.'
-    });
-  }
-
-  // Check for related data
-  const subOrg = await prisma.sub_organizations.findUnique({
-    where: { id: subOrgId },
-    select: {
-      title: true,
-      _count: {
-        select: {
-          projects: true,
-          instructors: true,
-          users: true,
-          courses: true
-        }
-      }
+  // Looked at and deleted in one go: held, so that nothing is added to it in between
+  const refused = (message, left) => ({ error: 'Cannot delete', message, ...left });
+  const { title, refusal } = await prisma.$transaction(async (tx) => {
+    const all = await holdSubOrganizations(tx, orgContext.organizationId);
+    if (!all.some((one) => one.id === subOrgId)) throw new NotFoundError('Sub-organization not found'); // deleted meanwhile
+    if (all.length <= 1) {
+      return { refusal: refused('You must have at least one sub-organization. Create a new one before deleting this.') };
     }
+    const left = await leftIn(tx, subOrgId);
+    const message = whatIsLeft(left);
+    if (message) return { refusal: refused(message, left) };
+    return tx.sub_organizations.delete({ where: { id: subOrgId }, select: { title: true } });
   });
-
-  const hasData = subOrg._count.projects > 0 ||
-                  subOrg._count.instructors > 0 ||
-                  subOrg._count.users > 0 ||
-                  subOrg._count.courses > 0;
-
-  if (hasData) {
-    return res.status(400).json({
-      error: 'Cannot delete',
-      message: `This sub-organization has associated data (${subOrg._count.projects} projects, ${subOrg._count.instructors} instructors, ${subOrg._count.users} users, ${subOrg._count.courses} courses). Please move or delete this data first.`,
-      counts: subOrg._count
-    });
-  }
-
-  // Delete the sub-organization
-  await prisma.sub_organizations.delete({
-    where: { id: subOrgId }
-  });
+  if (refusal) return res.status(400).json(refusal);
 
   // Invalidate and warm claims cache so the deleted sub-org is removed from switcher
   if (workosUserId) {
@@ -180,7 +150,7 @@ async function handleDelete(req, res) {
 
   return res.status(200).json({
     success: true,
-    message: `Sub-organization "${subOrg.title}" has been deleted.`
+    message: `Sub-organization "${title}" has been deleted.`
   });
 }
 
