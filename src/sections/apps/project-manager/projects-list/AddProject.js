@@ -64,7 +64,8 @@ import GoogleMaps from "./google-map-autocomplete/GoogleMap";
 import CurriculumPicker from "./CurriculumPicker";
 import TimezoneSelect from "components/TimezoneSelect";
 import { getTimezoneLabel } from "utils/timezone";
-import { dayToSave, readDay } from "utils/days";
+import { dayToSave } from "utils/days";
+import { readProjectDay } from "utils/projectDays";
 
 // assets
 import {
@@ -267,8 +268,9 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     return JSON.stringify(project.tags);
   });
   const [projectDescription, setProjectDescription] = useState(project?.summary || project?.description || "Description");
-  const [projectStartDate, setProjectStartDate] = useState(project?.startDate ? readDay(project.startDate) : today);
-  const [projectEndDate, setProjectEndDate] = useState(project?.endDate ? readDay(project.endDate) : today);
+  const readDay = (saved) => readProjectDay(saved, project?.project_settings?.timezone);
+  const [projectStartDate, setProjectStartDate] = useState(readDay(project?.startDate) ?? today);
+  const [projectEndDate, setProjectEndDate] = useState(readDay(project?.endDate) ?? today);
   const [projectLocation, setProjectLocation] = useState(project?.location || "location");
   const [selectedTrainingRecipient, setSelectedTrainingRecipient] = useState(null);
   const [selectedInstructor, setSelectedInstructor] = useState(null);
@@ -530,8 +532,8 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             type: values.type,
             deliveryMethod: values.deliveryMethod,
             tags: projectTopics,
-            startDate: dayToSave(projectStartDate, project.startDate),
-            endDate: dayToSave(projectEndDate, project.endDate),
+            startDate: dayToSave(projectStartDate, project.startDate, readDay),
+            endDate: dayToSave(projectEndDate, project.endDate, readDay),
             language: values.language,
             location: projectLocation,
             ...(recipientChanged && { trainingRecipientId }),

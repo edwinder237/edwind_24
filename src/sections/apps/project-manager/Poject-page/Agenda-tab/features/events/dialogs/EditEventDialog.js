@@ -40,7 +40,9 @@ import { useDispatch } from 'store';
 import { useGetProjectAgendaQuery } from 'store/api/projectApi';
 import { eventCommands } from 'store/commands';
 import { APP_COLOR_OPTIONS } from 'constants/eventColors';
-import { useDateTimeRangeInput, formatDateTimeLocal } from 'hooks/useTimeRangeInput';
+import { useDateTimeRangeInput } from 'hooks/useTimeRangeInput';
+import useAgendaClock from 'hooks/useAgendaClock';
+import { placeName, projectZone } from 'utils/projectZone';
 import TimezoneSelect from 'components/TimezoneSelect';
 import { knownEmail } from 'utils/placeholderEmail';
 import AttendanceStats from '../../participants/components/AttendanceStats';
@@ -50,6 +52,7 @@ import { ATTENDANCE_STATUS_CHOICES } from 'constants';
 const EditEventDialog = ({ open, onClose, event, project }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -222,8 +225,8 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
       const instructorToUse = event.instructor || defaultInstructor;
 
       // Initialize datetime values using raw setters (no auto-adjustment on init)
-      _setStartRaw(formatDateTimeLocal(event.start));
-      _setEndRaw(formatDateTimeLocal(event.end));
+      _setStartRaw(clock.typedOf(event.start));
+      _setEndRaw(clock.typedOf(event.end));
 
       setFormData({
         title: event.title || '',
@@ -246,7 +249,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
       // Initialize optimistic attendees from event data
       setOptimisticAttendees(event.event_attendees || []);
     }
-  }, [event, open, theme.palette.primary.main, defaultInstructor, _setStartRaw, _setEndRaw]);
+  }, [event, open, theme.palette.primary.main, defaultInstructor, clock, _setStartRaw, _setEndRaw]);
 
   const handleInputChange = (field, value) => {
     setFormData(prev => {
@@ -377,8 +380,8 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
         eventId: parseInt(event.id),
         updates: {
           ...formData,
-          start: new Date(startDateTime).toISOString(),
-          end: new Date(endDateTime).toISOString(),
+          start: clock.momentOf(...startDateTime.split('T')).toISOString(),
+          end: clock.momentOf(...endDateTime.split('T')).toISOString(),
           textColor: '#fff' // Default text color for contrast
         },
         projectId: project?.id
@@ -420,8 +423,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
 
   const formatDateTime = (dateTimeString) => {
     if (!dateTimeString) return '';
-    const date = new Date(dateTimeString);
-    return date.toLocaleString('en-US', {
+    return clock.print(dateTimeString, {
       weekday: 'short',
       month: 'short',
       day: 'numeric',
@@ -643,6 +645,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                 value={startDateTime}
                 onChange={(e) => setStartDateTime(e.target.value)}
                 disabled={formData.allDay}
+                helperText={`${projectZone(project?.project_settings?.timezone).isMissing ? 'Your own time' : 'Project time'} (${placeName(clock.timeZone)})`}
                 InputLabelProps={{ shrink: true }}
               />
             </Grid>

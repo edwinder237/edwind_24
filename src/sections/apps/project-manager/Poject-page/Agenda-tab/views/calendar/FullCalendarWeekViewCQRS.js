@@ -26,6 +26,8 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
+import calendarZonePlugin from '../../utils/calendarZone';
+import useAgendaClock from 'hooks/useAgendaClock';
 import DeleteCard from 'components/cards/DeleteCard';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
@@ -44,6 +46,7 @@ import { selectAllGroups } from 'store/entities/groupsSlice';
 const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
 
   // CQRS: Fetch agenda data using RTK Query (auto-updates entity stores)
   const {
@@ -137,7 +140,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
           (start2 < end1 && end2 > start1);
         
         // Check if they're on the same day for all-day events
-        const sameDay = start1.toDateString() === start2.toDateString();
+        const sameDay = clock.isSameDay(start1, start2);
         
         if (hasTimeOverlap || (event1.allDay && event2.allDay && sameDay)) {
           // Add both events to conflicts if not already there
@@ -152,7 +155,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
     }
     
     return conflicts;
-  }, []);
+  }, [clock]);
 
   // Update conflicts when events change
   useEffect(() => {
@@ -1044,23 +1047,20 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       
       const view = calendarApi.view;
       const start = view.currentStart;
-      const end = view.currentEnd;
-      
+      const end = clock.daysLater(view.currentEnd, -1); // FullCalendar includes next day at 00:00
+      const [firstDay, lastDay] = [clock.dayOf(start), clock.dayOf(end)];
+
       // Calculate week number
-      const startOfYear = new Date(start.getFullYear(), 0, 1);
-      const weekNum = Math.ceil((((start - startOfYear) / 86400000) + startOfYear.getDay() + 1) / 7);
-      
-      // Adjust end date (FullCalendar includes next day at 00:00)
-      const adjustedEnd = new Date(end);
-      adjustedEnd.setDate(adjustedEnd.getDate() - 1);
-      
+      const startOfYear = new Date(`${firstDay.slice(0, 4)}-01-01`);
+      const weekNum = Math.ceil((((new Date(firstDay) - startOfYear) / 86400000) + startOfYear.getUTCDay() + 1) / 7);
+
       let range = '';
-      if (start.getMonth() === adjustedEnd.getMonth()) {
-        range = `${start.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} - ${adjustedEnd.toLocaleDateString('en-US', { day: 'numeric', year: 'numeric' })}`;
-      } else if (start.getYear() === adjustedEnd.getYear()) {
-        range = `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${adjustedEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      if (firstDay.slice(0, 7) === lastDay.slice(0, 7)) {
+        range = `${clock.print(start, { month: 'long', day: 'numeric' })} - ${clock.print(end, { day: 'numeric' })}, ${lastDay.slice(0, 4)}`;
+      } else if (firstDay.slice(0, 4) === lastDay.slice(0, 4)) {
+        range = `${clock.print(start, { month: 'short', day: 'numeric' })} - ${clock.print(end, { month: 'short', day: 'numeric', year: 'numeric' })}`;
       } else {
-        range = `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} - ${adjustedEnd.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        range = `${clock.print(start, { month: 'short', day: 'numeric', year: 'numeric' })} - ${clock.print(end, { month: 'short', day: 'numeric', year: 'numeric' })}`;
       }
       
       return { range, weekNum };
@@ -1383,7 +1383,8 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         >
           <FullCalendar
             ref={calendarRef}
-            plugins={[timeGridPlugin, interactionPlugin]}
+            plugins={[timeGridPlugin, interactionPlugin, calendarZonePlugin]}
+            timeZone={clock.timeZone}
             initialView="timeGridWeek"
             events={calendarEvents}
             height="auto"
@@ -1403,11 +1404,9 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
             nowIndicator={true}
             dayHeaderContent={(arg) => {
               const date = arg.date;
-              const weekday = date.toLocaleDateString('en-US', { weekday: 'short' });
-              const day = date.getDate();
-              const month = date.toLocaleDateString('en-US', { month: 'short' });
-              const isToday = date.toDateString() === new Date().toDateString();
-              const isWeekend = date.getDay() === 0 || date.getDay() === 6;
+              const weekday = clock.print(date, { weekday: 'short' });
+              const day = clock.print(date, { day: 'numeric' });
+              const isToday = clock.isSameDay(date, new Date());
               
               return (
                 <Box sx={{ 
@@ -1557,13 +1556,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
           setAddEventDialogOpen(false);
           setSelectedSlot(null);
         }}
-        selectedTime={selectedSlot ?
-          selectedSlot.start.toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true
-          }) : ''
-        }
+        selectedTime={selectedSlot ? clock.timeOf(selectedSlot.start) : ''}
         selectedDate={selectedSlot?.start}
         project={project}
         operationInProgressRef={operationInProgressRef}

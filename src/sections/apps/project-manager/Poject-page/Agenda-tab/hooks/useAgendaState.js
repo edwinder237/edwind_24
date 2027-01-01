@@ -42,23 +42,20 @@ export const useAgendaState = () => {
    *
    * @param {Array} events - Array of all events
    * @param {Array} eventsByDay - Events grouped by day (from AgendaTimeline)
+   * @param {Object} clock - The project's clock, which decides what is today
    */
-  const goToToday = useCallback((events = [], eventsByDay = []) => {
+  const goToToday = useCallback((events, eventsByDay, clock) => {
     const now = new Date();
-    const todayStr = now.toDateString();
 
     // Set selected date to today
     setSelectedDate(now);
 
     // Find today's day section
-    const todayDay = eventsByDay.find(day => day.date?.toDateString() === todayStr);
+    const todayDay = eventsByDay.find(day => day.isToday);
 
     // Get today's events sorted by start time
     const todaysEvents = events
-      .filter(event => {
-        const eventDate = new Date(event.start);
-        return eventDate.toDateString() === todayStr;
-      })
+      .filter(event => clock.isSameDay(event.start, now))
       .sort((a, b) => new Date(a.start) - new Date(b.start));
 
     if (todaysEvents.length === 0) {

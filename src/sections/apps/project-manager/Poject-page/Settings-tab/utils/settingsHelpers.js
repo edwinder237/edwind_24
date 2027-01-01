@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS } from './constants';
-import { dayKeyOf, dayToSave, readDay } from 'utils/days';
+import { dayKeyOf, dayToSave } from 'utils/days';
+import { readProjectDay } from 'utils/projectDays';
 
 /**
  * Creates initial settings state from projectSettings
@@ -20,8 +21,8 @@ export const createInitialState = (projectSettings) => {
   }
 
   return {
-    startDate: projectSettings.startDate ? readDay(projectSettings.startDate) : null,
-    endDate: projectSettings.endDate ? readDay(projectSettings.endDate) : null,
+    startDate: readProjectDay(projectSettings.startDate, projectSettings.timezone),
+    endDate: readProjectDay(projectSettings.endDate, projectSettings.timezone),
     startOfDayTime: projectSettings.startOfDayTime || DEFAULT_SETTINGS.START_OF_DAY,
     endOfDayTime: projectSettings.endOfDayTime || DEFAULT_SETTINGS.END_OF_DAY,
     lunchTime: projectSettings.lunchTime || DEFAULT_SETTINGS.LUNCH_TIME,
@@ -64,9 +65,13 @@ export const hasSettingsChanged = (currentState, originalSettings) => {
  * @returns {Object} Settings data ready for API
  */
 export const prepareSettingsForSubmission = (state, originalSettings) => {
+  // With another time zone, a day that is saved as a moment could become another one: then the day itself is sent
+  const { timezone, startDate, endDate } = state.timezone === (originalSettings?.timezone || DEFAULT_SETTINGS.TIMEZONE) ? originalSettings ?? {} : {};
+  const readDay = (saved) => readProjectDay(saved, timezone);
+
   return {
-    startDate: dayToSave(state.startDate, originalSettings?.startDate),
-    endDate: dayToSave(state.endDate, originalSettings?.endDate),
+    startDate: dayToSave(state.startDate, startDate, readDay),
+    endDate: dayToSave(state.endDate, endDate, readDay),
     startOfDayTime: state.startOfDayTime,
     endOfDayTime: state.endOfDayTime,
     lunchTime: state.lunchTime,

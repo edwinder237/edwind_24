@@ -30,6 +30,7 @@ import { participantUpdated } from 'store/entities/participantsSlice';
 import AttendanceHistory from './AttendanceHistory';
 import AttendanceSummary from './AttendanceSummary';
 import { dayKeyOf, readDay } from 'utils/days';
+import useAgendaClock from 'hooks/useAgendaClock';
 import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
 
@@ -96,6 +97,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   const [statusUpdating, setStatusUpdating] = useState(false);
 
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
 
   // CQRS: RTK Query for participant assessments
   // Note: Using projectParticipantId (numeric ID from project_participants table)
@@ -573,14 +575,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       .filter(event => event.start) // Only events with dates
       .sort((a, b) => new Date(b.start) - new Date(a.start)) // Most recent first
       .map(event => ({
-        date: dayKeyOf(event.start),
+        date: clock.dayOf(event.start),
         status: event.attendanceStatus || 'scheduled',
         checkIn: event.checkInTime || null,
         checkOut: event.checkOutTime || null,
         eventTitle: event.title,
         eventId: event.id
       }));
-  }, [participantEvents]);
+  }, [participantEvents, clock]);
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
@@ -1216,7 +1218,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 <Stack direction="row" spacing={0.5} alignItems="center">
                                   <Schedule sx={{ fontSize: 12, color: 'text.secondary' }} />
                                   <Typography variant="caption" color="text.secondary">
-                                    {new Date(event.start).toLocaleDateString()} • {new Date(event.start).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                                    {clock.print(event.start, { year: 'numeric', month: 'numeric', day: 'numeric' }, [])} • {clock.print(event.start, { hour: '2-digit', minute: '2-digit' }, [])}
                                   </Typography>
                                 </Stack>
                                 

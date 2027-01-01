@@ -65,7 +65,9 @@ import { knownEmail } from 'utils/placeholderEmail';
 import SendInviteDialog from 'components/SendInviteDialog';
 import { APP_COLOR_OPTIONS } from 'constants/eventColors';
 import { useTimeRangeInput } from 'hooks/useTimeRangeInput';
-import { getTimezoneOffset, convertTimezone } from 'utils/timezone';
+import useAgendaClock from 'hooks/useAgendaClock';
+import { agendaClock } from 'utils/agendaClock';
+import { getTimezoneOffset } from 'utils/timezone';
 
 // Drag types
 const ItemTypes = {
@@ -75,6 +77,7 @@ const ItemTypes = {
 const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect, onTimeEdit, onMoveToNextDay, allEvents, project, isCompact = false, onEventUpdate, onEditEvent }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
 
   // Use new Redux architecture - get data from projectAgenda store
@@ -161,20 +164,10 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
   const hasPreviousDay = useMemo(() => {
     if (!allEvents || allEvents.length === 0) return true; // Allow moving if no events context
     
-    const currentEventDate = new Date(event.start);
-    
-    // Find the earliest event date in the project
-    const earliestEvent = allEvents.reduce((earliest, evt) => {
-      const evtDate = new Date(evt.start);
-      return evtDate < earliest ? evtDate : earliest;
-    }, new Date(allEvents[0].start));
-    
     // Allow moving to previous day if current event is not on the first day
-    const earliestDateString = earliestEvent.toDateString();
-    const currentDateString = currentEventDate.toDateString();
-    
-    return currentDateString !== earliestDateString;
-  }, [allEvents, event.start]);
+    const earliestStart = allEvents.reduce((earliest, evt) => Math.min(earliest, new Date(evt.start)), Infinity);
+    return !clock.isSameDay(earliestStart, event.start);
+  }, [allEvents, event.start, clock]);
 
   // Calculate total unique participant count from event attendees only
   const totalParticipantCount = useMemo(() => {
@@ -672,6 +665,13 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
     }
   };
 
+  /** This event at the same time, some days later */
+  const daysLater = (days) => ({
+    ...event,
+    start: clock.daysLater(event.start, days).toISOString(),
+    end: clock.daysLater(event.end, days).toISOString()
+  });
+
   const handleMenuAction = async (action, e) => {
     e?.stopPropagation();
 
@@ -706,45 +706,13 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       case 'moveToNextDay':
         handleMenuClose();
         if (onTimeEdit) {
-          // Calculate next day dates
-          const currentStart = new Date(event.start);
-          const currentEnd = new Date(event.end);
-          
-          const nextDayStart = new Date(currentStart);
-          nextDayStart.setDate(nextDayStart.getDate() + 1);
-          
-          const nextDayEnd = new Date(currentEnd);
-          nextDayEnd.setDate(nextDayEnd.getDate() + 1);
-          
-          const updatedEvent = {
-            ...event,
-            start: nextDayStart.toISOString(),
-            end: nextDayEnd.toISOString()
-          };
-          
-          onTimeEdit(updatedEvent);
+          onTimeEdit(daysLater(1));
         }
         break;
       case 'moveToPreviousDay':
         handleMenuClose();
         if (onTimeEdit && hasPreviousDay) {
-          // Calculate previous day dates
-          const currentStart = new Date(event.start);
-          const currentEnd = new Date(event.end);
-          
-          const previousDayStart = new Date(currentStart);
-          previousDayStart.setDate(previousDayStart.getDate() - 1);
-          
-          const previousDayEnd = new Date(currentEnd);
-          previousDayEnd.setDate(previousDayEnd.getDate() - 1);
-          
-          const updatedEvent = {
-            ...event,
-            start: previousDayStart.toISOString(),
-            end: previousDayEnd.toISOString()
-          };
-          
-          onTimeEdit(updatedEvent);
+          onTimeEdit(daysLater(-1));
         }
         break;
       case 'color':
@@ -773,12 +741,10 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
 
   React.useEffect(() => {
     if (event) {
-      const start = new Date(event.start);
-      const end = new Date(event.end);
-      _setStartTimeRaw(start.toTimeString().slice(0, 5));
-      _setEndTimeRaw(end.toTimeString().slice(0, 5));
+      _setStartTimeRaw(clock.timeOf(event.start));
+      _setEndTimeRaw(clock.timeOf(event.end));
     }
-  }, [event, _setStartTimeRaw, _setEndTimeRaw]);
+  }, [event, clock, _setStartTimeRaw, _setEndTimeRaw]);
 
 
   // Group dropdown handlers
@@ -925,13 +891,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
     return theme.palette.grey[500];
   };
 
-  const formatTime = (date) => {
-    return new Date(date).toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true
-    });
-  };
+  const formatTime = (date, onClock = clock) => onClock.print(date, { hour: 'numeric', minute: '2-digit', hour12: true });
 
   return (
     <>
@@ -1381,9 +1341,9 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                 {formatTime(event.start)} - {formatTime(event.end)}
               </Typography>
               {/* Show timezone conversion if different from project - show what time it is for participants in event timezone */}
-              {event.timezone && event.timezone !== project?.project_settings?.timezone && project?.project_settings?.timezone && (
+              {event.timezone && project?.project_settings?.timezone && ![project.project_settings.timezone, clock.timeZone].includes(event.timezone) && (
                 <Tooltip
-                  title={`Event is in ${getTimezoneOffset(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${getTimezoneOffset(project.project_settings.timezone)} is ${convertTimezone(event.start, project.project_settings.timezone, event.timezone)} ${getTimezoneOffset(event.timezone)}`}
+                  title={`Event is in ${getTimezoneOffset(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${getTimezoneOffset(clock.timeZone)} is ${formatTime(event.start, agendaClock(event.timezone))} ${getTimezoneOffset(event.timezone)}`}
                   arrow
                 >
                   <Typography
@@ -1394,7 +1354,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    ({convertTimezone(event.start, project.project_settings.timezone, event.timezone)} {getTimezoneOffset(event.timezone)})
+                    ({formatTime(event.start, agendaClock(event.timezone))} {getTimezoneOffset(event.timezone)})
                   </Typography>
                 </Tooltip>
               )}
@@ -1739,9 +1699,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                 size="small"
                 onClick={() => {
                   setIsEditingTime(false);
-                  const start = new Date(event.start);
-                  const end = new Date(event.end);
-                  resetTimes(start.toTimeString().slice(0, 5), end.toTimeString().slice(0, 5));
+                  resetTimes(clock.timeOf(event.start), clock.timeOf(event.end));
                   setAllDay(false);
                 }}
                 sx={{ minWidth: 'auto', px: 1, fontSize: '0.75rem' }}
@@ -1754,20 +1712,11 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                 disabled={!canSaveTime}
                 onClick={() => {
                   if (startTime && endTime) {
-                    const eventDate = new Date(event.start);
-                    const [startHour, startMin] = startTime.split(':');
-                    const [endHour, endMin] = endTime.split(':');
-
-                    const newStart = new Date(eventDate);
-                    newStart.setHours(parseInt(startHour), parseInt(startMin), 0, 0);
-
-                    const newEnd = new Date(eventDate);
-                    newEnd.setHours(parseInt(endHour), parseInt(endMin), 0, 0);
-
+                    const day = clock.dayOf(event.start);
                     onTimeEdit({
                       ...event,
-                      start: newStart.toISOString(),
-                      end: newEnd.toISOString()
+                      start: clock.momentOf(day, startTime).toISOString(),
+                      end: clock.momentOf(day, endTime).toISOString()
                     });
                   }
                   setIsEditingTime(false);

@@ -2,7 +2,7 @@ import PropTypes from "prop-types";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import getConfig from "next/config";
 import NextLink from "next/link";
-import { format } from "date-fns";
+import { format, isValid } from "date-fns";
 import axios from "utils/axios";
 import useUser from "hooks/useUser";
 
@@ -48,7 +48,7 @@ import MainCard from "components/MainCard";
 import IconButton from "components/@extended/IconButton";
 import Loader from "components/Loader";
 import { PROJECT_STATUS, PROJECT_STATUS_CONFIG } from "constants/index";
-import { readDay } from "utils/days";
+import { readProjectDay } from "utils/projectDays";
 
 // ===================|| CONSTANTS ||=================== //
 const { publicRuntimeConfig } = getConfig();
@@ -497,27 +497,19 @@ const ProjectCard = ({ Project, projectId }) => {
   const formattedDates = useMemo(() => {
     if (!Project) return {};
     
-    const formatSafeDate = (dateValue, formatString) => {
-      if (!dateValue) return "";
-      try {
-        const date = readDay(dateValue);
-        if (isNaN(date.getTime())) return "";
-        return format(date, formatString);
-      } catch (error) {
-        return "";
-      }
-    };
+    const print = (date, formatString) => (isValid(date) ? format(date, formatString) : "");
 
     // Get dates from project_settings first, fallback to project directly
-    const startDate = Project.project_settings?.startDate || Project.startDate;
-    const endDate = Project.project_settings?.endDate || Project.endDate;
+    const settings = Project.project_settings;
+    const startDate = readProjectDay(settings?.startDate || Project.startDate, settings?.timezone);
+    const endDate = readProjectDay(settings?.endDate || Project.endDate, settings?.timezone);
 
     return {
-      creation: formatSafeDate(Project.createdAt, "dd/MM/yyyy HH:mm"),
-      start: formatSafeDate(startDate, "MMM dd, yyyy"),
-      end: formatSafeDate(endDate, "MMM dd, yyyy")
+      creation: print(new Date(Project.createdAt || NaN), "dd/MM/yyyy HH:mm"),
+      start: print(startDate, "MMM dd, yyyy"),
+      end: print(endDate, "MMM dd, yyyy")
     };
-  }, [Project?.createdAt, Project?.startDate, Project?.endDate, Project?.project_settings?.startDate, Project?.project_settings?.endDate]);
+  }, [Project?.createdAt, Project?.startDate, Project?.endDate, Project?.project_settings?.startDate, Project?.project_settings?.endDate, Project?.project_settings?.timezone]);
 
   const publishChip = useMemo(() => {
     return Project?.published === false ? 

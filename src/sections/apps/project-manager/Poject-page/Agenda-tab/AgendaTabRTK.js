@@ -10,6 +10,7 @@ import {
 import { derivedSelectors } from 'store/selectors';
 import { ViewList, CalendarMonth, DateRange, MenuBook, OpenInNew, Today } from '@mui/icons-material';
 import { getTimezoneLabel } from 'utils/timezone';
+import { projectZone } from 'utils/projectZone';
 
 // Components
 import MainCard from 'components/MainCard';
@@ -20,11 +21,13 @@ import { FullCalendarMonthView, FullCalendarWeekView } from './views/calendar';
 import ScheduleExport from './features/scheduling/components/ScheduleExport';
 import ImportOptionsDialog from './features/scheduling/components/ImportOptionsDialog';
 import { AddEventDialog } from './features/events/dialogs';
+import MissingZoneNotice from './components/MissingZoneNotice';
 
 // Modernized hooks using CQRS architecture
 import { useNormalizedEvents } from './features/events/hooks';
 import { useEventsCRUDRTK } from './features/events/hooks';
 import { refreshSessions, useGetProjectSettingsQuery } from 'store/api/projectApi';
+import useAgendaClock from 'hooks/useAgendaClock';
 
 // Legacy hooks for UI state (keeping for now)
 import { useAgendaState } from './hooks/useAgendaState';
@@ -65,6 +68,9 @@ const AgendaTabRTK = React.memo(() => {
   const { data: projectSettingsData, refetch: refetchSettings } = useGetProjectSettingsQuery(projectId, {
     skip: !projectId
   });
+  const savedTimezone = projectSettingsData?.settings?.timezone;
+  const clock = useAgendaClock();
+  const isZoneMissing = projectZone(savedTimezone).isMissing;
 
   // Normalized data management with caching
   const {
@@ -194,7 +200,6 @@ const AgendaTabRTK = React.memo(() => {
 
   // Handle import completion
   // Also after an import that stopped halfway: what it wrote before stays in the agenda
-  const savedTimezone = projectSettingsData?.settings?.timezone;
   const handleImportCompletion = useCallback(({ timezone }) => {
     dispatch(refreshSessions(projectId));
     // An import can give the project its time zone. Asked for last: what is under way at a change is asked for twice
@@ -314,14 +319,14 @@ const AgendaTabRTK = React.memo(() => {
 
   // The Today button needs the same days, with the same numbers, as the agenda itself
   const eventsByDay = useMemo(
-    () => (events?.length ? groupEventsByDay(project, events) : []),
-    [events, project?.startDate, project?.endDate, project?.duration, project?.project_settings]
+    () => (events?.length ? groupEventsByDay(project, events, clock) : []),
+    [events, clock, project?.startDate, project?.endDate, project?.duration, project?.project_settings]
   );
 
   // Handler for Today button
   const handleGoToToday = useCallback(() => {
-    goToToday(events || [], eventsByDay);
-  }, [goToToday, events, eventsByDay]);
+    goToToday(events || [], eventsByDay, clock);
+  }, [goToToday, events, eventsByDay, clock]);
 
   // Check if curriculum has no courses (for "Add Courses" button)
   // Note: curriculums is project_curriculums join table, curriculum data is nested
@@ -433,7 +438,7 @@ const AgendaTabRTK = React.memo(() => {
             </ToggleButton>
           </ToggleButtonGroup>
           {/* Project Timezone Display - positioned below buttons */}
-          {project?.project_settings?.timezone && (
+          {savedTimezone && !isZoneMissing && (
             <Typography
               color="text.secondary"
               sx={{
@@ -445,13 +450,13 @@ const AgendaTabRTK = React.memo(() => {
                 fontSize: '0.7rem'
               }}
             >
-              Timezone: {getTimezoneLabel(project.project_settings.timezone)}
+              Timezone: {getTimezoneLabel(savedTimezone)}
             </Typography>
           )}
         </Box>
       )}
     </Stack>
-  ), [viewMode, handleViewModeChange, toggleButtonStyles, handleOpenImportDialog, openViewSchedule, buttonStyles, matchDownSM, hasCurriculumWithNoCourses, firstCurriculumId, theme, handleGoToToday, project?.project_settings?.timezone]);
+  ), [viewMode, handleViewModeChange, toggleButtonStyles, handleOpenImportDialog, openViewSchedule, buttonStyles, matchDownSM, hasCurriculumWithNoCourses, firstCurriculumId, theme, handleGoToToday, savedTimezone, isZoneMissing]);
 
   // Error Display Component
   const ErrorDisplay = useCallback(() => (
@@ -570,6 +575,7 @@ const AgendaTabRTK = React.memo(() => {
           })
         }}
       >
+        {projectSettingsData && isZoneMissing && <MissingZoneNotice projectId={projectId} timeZone={clock.timeZone} />}
         {renderViewContent()}
       </MainCard>
 

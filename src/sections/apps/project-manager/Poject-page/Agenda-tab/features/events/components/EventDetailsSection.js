@@ -12,6 +12,7 @@ import { Box, Stack, Typography } from "@mui/material";
 
 // Project imports
 import MainCard from "components/MainCard";
+import useAgendaClock from 'hooks/useAgendaClock';
 import { calculateCourseDurationFromModules } from 'utils/durationCalculations';
 
 // Debounce utility function for API calls
@@ -29,6 +30,7 @@ const debounce = (func, wait) => {
 
 const EventDetailsSection = ({ selectedDate, selectedEventId, project, availableRoles = [] }) => {
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
   
   // Get data from the agenda store
   const { 
@@ -386,7 +388,7 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
                   borderColor: 'divider'
                 }}>
                   <Typography variant="body2" color="text.secondary">
-                    <strong>Time:</strong> {new Date(scheduleState.selectedEvent.start).toLocaleString()} - {new Date(scheduleState.selectedEvent.end).toLocaleString()}
+                    <strong>Time:</strong> {clock.print(scheduleState.selectedEvent.start, {}, [])} - {clock.print(scheduleState.selectedEvent.end, {}, [])}
                   </Typography>
                 </Box>
               </Box>

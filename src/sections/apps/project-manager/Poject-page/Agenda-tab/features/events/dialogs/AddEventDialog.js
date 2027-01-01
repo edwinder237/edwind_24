@@ -38,7 +38,8 @@ import { openSnackbar } from 'store/reducers/snackbar';
 import EventModalCards from '../components/EventModalCards';
 import CustomEventForm from '../components/CustomEventForm';
 import { calculateCourseDurationFromModules } from 'utils/durationCalculations';
-import { useTimeRangeInput } from 'hooks/useTimeRangeInput';
+import useAgendaClock from 'hooks/useAgendaClock';
+import { calculateEndTimeOffset, useTimeRangeInput } from 'hooks/useTimeRangeInput';
 import { getTimezoneOffset } from 'utils/timezone';
 import { APP_COLOR_OPTIONS } from 'constants/eventColors';
 
@@ -63,6 +64,16 @@ function TabPanel(props) {
   );
 }
 
+/** "1:30 PM" for "13:30", and '' without a time */
+function to12Hours(time) {
+  if (!time) return '';
+  const [hours, minutes] = time.split(':');
+  return `${hours % 12 || 12}:${minutes} ${hours >= 12 ? 'PM' : 'AM'}`;
+}
+
+/** An hour later, but still on the same day */
+const anHourLater = (time) => (time < '23' ? calculateEndTimeOffset(time) : '23:59');
+
 function a11yProps(index) {
   return {
     id: `add-event-tab-${index}`,
@@ -73,6 +84,7 @@ function a11yProps(index) {
 const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, onEventCreated, operationInProgressRef, isFetchingAgendaRef }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
 
   // CQRS: Fetch agenda data using RTK Query (includes instructors, events, curriculums)
   const {
@@ -125,26 +137,8 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
   const [isEndTimeEditing, setIsEndTimeEditing] = useState(false);
   const [isCreatingEvent, setIsCreatingEvent] = useState(false);
 
-  // Computed 12-hour display values from 24-hour hook values
-  const editableTime = useMemo(() => {
-    if (!timeInputValue) return '9:00 AM';
-    const [hours, minutes = '00'] = timeInputValue.split(':');
-    let hour = parseInt(hours);
-    const period = hour >= 12 ? 'PM' : 'AM';
-    if (hour > 12) hour -= 12;
-    else if (hour === 0) hour = 12;
-    return `${hour}:${minutes.padStart(2, '0')} ${period}`;
-  }, [timeInputValue]);
-
-  const editableEndTime = useMemo(() => {
-    if (!endTimeInputValue) return '';
-    const [hours, minutes = '00'] = endTimeInputValue.split(':');
-    let hour = parseInt(hours);
-    const period = hour >= 12 ? 'PM' : 'AM';
-    if (hour > 12) hour -= 12;
-    else if (hour === 0) hour = 12;
-    return `${hour}:${minutes.padStart(2, '0')} ${period}`;
-  }, [endTimeInputValue]);
+  const editableTime = to12Hours(timeInputValue) || '9:00 AM';
+  const editableEndTime = to12Hours(endTimeInputValue);
 
   // IMPORTANT: Use the shared ref passed from parent (FullCalendarWeekViewCQRS)
   // This prevents rapid-fire event creation AND prevents opening dialog during operations
@@ -185,11 +179,8 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
 
       // Update the next available time slot based on the event we just created
       // This ensures subsequent events don't overlap
-      const endDate = new Date(eventData.end);
-      const nextTime24 = `${endDate.getHours().toString().padStart(2, '0')}:${endDate.getMinutes().toString().padStart(2, '0')}`;
-      const nextEndTime = convertTo12HourFormat(nextTime24);
-      const nextEndTime24 = convertTo24HourFormat(calculateDefaultEndTime(nextEndTime));
-      resetTimes(nextTime24, nextEndTime24);
+      const nextTime = clock.timeOf(eventData.end);
+      resetTimes(nextTime, anHourLater(nextTime));
 
       // CRITICAL: Wait for ACTUAL RTK Query cache invalidation + refetch to complete
       // The create command invalidates ProjectAgenda tag which triggers fetchProjectAgenda
@@ -227,108 +218,23 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
   };
   const [pendingEventIds, setPendingEventIds] = useState(new Set());
 
-  // Helper functions for time conversion
-  const convertTo24HourFormat = (time12) => {
-    if (!time12) return '09:00';
-    
-    const [time, period] = time12.split(' ');
-    if (!time || !period) return '09:00';
-    
-    const [hours, minutes = '00'] = time.split(':');
-    let hour = parseInt(hours);
-    
-    if (period === 'PM' && hour !== 12) {
-      hour += 12;
-    } else if (period === 'AM' && hour === 12) {
-      hour = 0;
-    }
-    
-    return `${hour.toString().padStart(2, '0')}:${minutes.padStart(2, '0')}`;
+  // The end of the last session of the day, or 9:00 on a day without sessions
+  const findNextAvailableTime = (date, projectEvents) => {
+    const lastEvent = projectEvents
+      .filter(event => clock.isSameDay(event.start, date))
+      .sort((a, b) => new Date(a.start) - new Date(b.start))
+      .at(-1);
+
+    if (!lastEvent) return '09:00';
+    return clock.isSameDay(lastEvent.end, date) ? clock.timeOf(lastEvent.end) : '18:00';
   };
 
-  const convertTo12HourFormat = (time24) => {
-    if (!time24) return '9:00 AM';
-    
-    const [hours, minutes = '00'] = time24.split(':');
-    let hour = parseInt(hours);
-    const period = hour >= 12 ? 'PM' : 'AM';
-    
-    if (hour > 12) {
-      hour -= 12;
-    } else if (hour === 0) {
-      hour = 12;
-    }
-    
-    return `${hour}:${minutes.padStart(2, '0')} ${period}`;
-  };
-
-  // Function to find next available time slot
-  const findNextAvailableTime = (requestedTime, date, projectEvents) => {
-
-    // CQRS: Use projectEvents passed as parameter (from agendaEvents)
-    const eventsToCheck = projectEvents || [];
-    
-    if (!eventsToCheck.length || !date) {
-      return requestedTime;
-    }
-    
-    // Filter events for the selected date and sort by start time
-    const dayEvents = eventsToCheck.filter(event => {
-      const eventDate = new Date(event.start || event.start_time);
-      return eventDate.toDateString() === date.toDateString();
-    }).sort((a, b) => {
-      const startA = new Date(a.start || a.start_time);
-      const startB = new Date(b.start || b.start_time);
-      return startA - startB;
-    });
-
-    
-    if (dayEvents.length === 0) {
-      return requestedTime;
-    }
-
-    // Find the end time of the last event of the day
-    const lastEvent = dayEvents[dayEvents.length - 1];
-    
-    const lastEventEnd = new Date(lastEvent.end || lastEvent.end_time);
-    
-    // Check if this event end time looks suspicious (like midnight of next day)
-    if (lastEventEnd.getUTCHours() === 0 && lastEventEnd.getUTCMinutes() === 0) {
-    }
-    
-    // Get the end time in 24-hour format
-    let endHour = lastEventEnd.getHours();
-    let endMinutes = lastEventEnd.getMinutes();
-    
-    // TEMPORARY FIX: If event end time is midnight UTC (indicating timezone bug),
-    // default to 6:00 PM local time instead of converting the erroneous time
-    if (lastEventEnd.getUTCHours() === 0 && lastEventEnd.getUTCMinutes() === 0) {
-      endHour = 18; // 6:00 PM
-      endMinutes = 0;
-    }
-    
-    // Return the end time of the last event as the next available time
-    const nextAvailableTime = `${endHour.toString().padStart(2, '0')}:${endMinutes.toString().padStart(2, '0')}`;
-    const result = convertTo12HourFormat(nextAvailableTime);
-    return result;
-  };
-
-  // Calculate default end time (1 hour after start time)
-  const calculateDefaultEndTime = (startTime) => {
-    const start24 = convertTo24HourFormat(startTime);
-    const [hours, minutes] = start24.split(':').map(Number);
-    
-    // Add 1 hour for default duration
-    let endHours = hours + 1;
-    let endMinutes = minutes;
-    
-    // Handle day overflow
-    if (endHours >= 24) {
-      endHours = 23;
-      endMinutes = 59;
-    }
-    
-    return convertTo12HourFormat(`${endHours.toString().padStart(2, '0')}:${endMinutes.toString().padStart(2, '0')}`);
+  // The typed start and end, on the project's clock. Without an end, it follows from the minutes.
+  const typedTimes = (minutes) => {
+    const day = clock.dayOf(selectedDate);
+    const start = clock.momentOf(day, timeInputValue || '09:00');
+    const end = endTimeInputValue ? clock.momentOf(day, endTimeInputValue) : new Date(start.getTime() + minutes * 60000);
+    return { start: start.toISOString(), end: end.toISOString() };
   };
 
   // Update time values when selectedTime prop changes or dialog opens
@@ -336,26 +242,13 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
     if (open && selectedDate) {
       // If selectedTime is explicitly provided (from Week/Month view clicks), use it directly
       // If selectedTime is empty/null (from Agenda view "Add Event" buttons), find next available
-      let timeToUse;
-      if (selectedTime) {
-        // Week/Month view: use the clicked time directly
-        timeToUse = selectedTime;
-      } else {
-        // Agenda view: find next available time slot using latest events from CQRS
-        const currentEvents = agendaEvents || project?.events || [];
-        const baseTime = '9:00 AM';
-        timeToUse = findNextAvailableTime(baseTime, selectedDate, currentEvents);
-      }
-
-      // Convert 12-hour to 24-hour format for the hook
-      const time24 = convertTo24HourFormat(timeToUse);
-      const endTime24 = convertTo24HourFormat(calculateDefaultEndTime(timeToUse));
+      const time = selectedTime || findNextAvailableTime(selectedDate, agendaEvents);
 
       // Use raw setters to initialize without triggering auto-adjustment
-      _setStartTimeRaw(time24);
-      _setEndTimeRaw(endTime24);
+      _setStartTimeRaw(time);
+      _setEndTimeRaw(anHourLater(time));
     }
-  }, [open, selectedTime, selectedDate, agendaEvents, project?.events, _setStartTimeRaw, _setEndTimeRaw]);
+  }, [open, selectedTime, selectedDate, agendaEvents, clock, _setStartTimeRaw, _setEndTimeRaw]);
 
   // Reset editing state when dialog opens/closes
   useEffect(() => {
@@ -417,7 +310,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
   const formatDateTime = () => {
     if (!selectedDate) return '';
     
-    const date = selectedDate.toLocaleDateString('en-US', {
+    const date = clock.print(selectedDate, {
       weekday: 'long',
       month: 'long',
       day: 'numeric'
@@ -761,46 +654,10 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       // Note: We allow rescheduling the same course to different time slots
       // The duplicate check is removed to allow multiple schedules of the same course
 
-      // Calculate start and end times using editableTime
-      const startDate = new Date(selectedDate);
-      if (editableTime) {
-        const [time, period] = editableTime.split(' ');
-        const [hours, minutes] = time.split(':');
-        let hour = parseInt(hours);
-        if (period === 'PM' && hour !== 12) hour += 12;
-        if (period === 'AM' && hour === 12) hour = 0;
-        startDate.setHours(hour, parseInt(minutes), 0, 0);
-      } else {
-        // Default to 9 AM if no time selected
-        startDate.setHours(9, 0, 0, 0);
-      }
-
-      // Calculate end time based on editableEndTime or course duration
-      let endDate;
-      if (editableEndTime) {
-        // Use the user-specified end time
-        
-        // Create end date using the same date as startDate to avoid timezone issues
-        endDate = new Date(startDate);
-        const [endTime, endPeriod] = editableEndTime.split(' ');
-        const [endHours, endMinutes] = endTime.split(':');
-        let endHour = parseInt(endHours);
-        if (endPeriod === 'PM' && endHour !== 12) endHour += 12;
-        if (endPeriod === 'AM' && endHour === 12) endHour = 0;
-        endDate.setHours(endHour, parseInt(endMinutes), 0, 0);
-        
-      } else {
-        // Fallback to duration-based calculation
-        const calculatedDuration = calculateCourseDurationFromModules(course.modules || []);
-        const duration = calculatedDuration || 60; // Default to 60 minutes if no modules
-        endDate = new Date(startDate.getTime() + duration * 60000);
-      }
-
       // Create event data matching the format expected by the calendar reducer
       const eventData = {
         title: course.title,
-        start: startDate.toISOString(),
-        end: endDate.toISOString(),
+        ...typedTimes(calculateCourseDurationFromModules(course.modules || []) || 60),
         eventType: 'course',
         courseId: course.id,
         projectId: project.id,
@@ -869,45 +726,10 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       // Note: We allow rescheduling the same support activity to different time slots
       // The duplicate check is removed to allow multiple schedules of the same activity
 
-      // Calculate start and end times using editableTime
-      const startDate = new Date(selectedDate);
-      if (editableTime) {
-        const [time, period] = editableTime.split(' ');
-        const [hours, minutes] = time.split(':');
-        let hour = parseInt(hours);
-        if (period === 'PM' && hour !== 12) hour += 12;
-        if (period === 'AM' && hour === 12) hour = 0;
-        startDate.setHours(hour, parseInt(minutes), 0, 0);
-      } else {
-        // Default to 9 AM if no time selected
-        startDate.setHours(9, 0, 0, 0);
-      }
-
-      // Calculate end time based on editableEndTime or activity duration
-      let endDate;
-      if (editableEndTime) {
-        // Use the user-specified end time
-        
-        // Create end date using the same date as startDate to avoid timezone issues
-        endDate = new Date(startDate);
-        const [endTime, endPeriod] = editableEndTime.split(' ');
-        const [endHours, endMinutes] = endTime.split(':');
-        let endHour = parseInt(endHours);
-        if (endPeriod === 'PM' && endHour !== 12) endHour += 12;
-        if (endPeriod === 'AM' && endHour === 12) endHour = 0;
-        endDate.setHours(endHour, parseInt(endMinutes), 0, 0);
-        
-      } else {
-        // Fallback to duration-based calculation
-        const duration = activity.duration || 60; // Default to 60 minutes
-        endDate = new Date(startDate.getTime() + duration * 60000);
-      }
-
       // Create event data matching the format expected by the calendar reducer
       const eventData = {
         title: activity.title,
-        start: startDate.toISOString(),
-        end: endDate.toISOString(),
+        ...typedTimes(activity.duration || 60),
         eventType: 'supportActivity',
         supportActivityId: activity.id,
         projectId: project.id,
@@ -971,45 +793,10 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       setIsCreatingEvent(true);
       setPendingEventIds(prev => new Set([...prev, eventSuggestion.id]));
       
-      // Calculate start and end times using editableTime
-      const startDate = new Date(selectedDate);
-      if (editableTime) {
-        const [time, period] = editableTime.split(' ');
-        const [hours, minutes] = time.split(':');
-        let hour = parseInt(hours);
-        if (period === 'PM' && hour !== 12) hour += 12;
-        if (period === 'AM' && hour === 12) hour = 0;
-        startDate.setHours(hour, parseInt(minutes), 0, 0);
-      } else {
-        // Default to 9 AM if no time selected
-        startDate.setHours(9, 0, 0, 0);
-      }
-
-      // Calculate end time based on editableEndTime or duration
-      let endDate;
-      if (editableEndTime) {
-        // Use the user-specified end time
-        
-        // Create end date using the same date as startDate to avoid timezone issues
-        endDate = new Date(startDate);
-        const [endTime, endPeriod] = editableEndTime.split(' ');
-        const [endHours, endMinutes] = endTime.split(':');
-        let endHour = parseInt(endHours);
-        if (endPeriod === 'PM' && endHour !== 12) endHour += 12;
-        if (endPeriod === 'AM' && endHour === 12) endHour = 0;
-        endDate.setHours(endHour, parseInt(endMinutes), 0, 0);
-        
-      } else {
-        // Fallback to duration-based calculation
-        const duration = eventSuggestion.duration || 60; // Default to 60 minutes
-        endDate = new Date(startDate.getTime() + duration * 60000);
-      }
-
       // Create event data
       const eventData = {
         title: eventSuggestion.title,
-        start: startDate.toISOString(),
-        end: endDate.toISOString(),
+        ...typedTimes(eventSuggestion.duration || 60),
         eventType: 'other',
         projectId: project.id,
         description: eventSuggestion.description || '',
@@ -1066,37 +853,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
     try {
       setIsCreatingEvent(true);
 
-      // Calculate start time using editableTime
-      const startDate = new Date(selectedDate);
-      if (editableTime) {
-        const [time, period] = editableTime.split(' ');
-        const [hours, minutes] = time.split(':');
-        let hour = parseInt(hours);
-        if (period === 'PM' && hour !== 12) hour += 12;
-        if (period === 'AM' && hour === 12) hour = 0;
-        startDate.setHours(hour, parseInt(minutes), 0, 0);
-      } else {
-        // Default to 9 AM if no time selected
-        startDate.setHours(9, 0, 0, 0);
-      }
-
-      // Calculate end time based on editableEndTime or custom duration
-      let endDate;
-      if (editableEndTime) {
-        // Use the user-specified end time
-        endDate = new Date(startDate);
-        const [endTime, endPeriod] = editableEndTime.split(' ');
-        const [endHours, endMinutes] = endTime.split(':');
-        let endHour = parseInt(endHours);
-        if (endPeriod === 'PM' && endHour !== 12) endHour += 12;
-        if (endPeriod === 'AM' && endHour === 12) endHour = 0;
-        endDate.setHours(endHour, parseInt(endMinutes), 0, 0);
-      } else {
-        // Fallback to duration-based calculation
-        const duration = customEventData.duration || 60;
-        endDate = new Date(startDate.getTime() + duration * 60000);
-      }
-
       // Get color and textColor from selected color or use default
       let eventColor = theme.palette.warning.main;
       let eventTextColor = '#fff';
@@ -1109,8 +865,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       // Create event data
       const eventData = {
         title: customEventData.title,
-        start: startDate.toISOString(),
-        end: endDate.toISOString(),
+        ...typedTimes(customEventData.duration || 60),
         eventType: 'other',
         projectId: project.id,
         description: customEventData.description || '',
@@ -1329,18 +1084,16 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                   )}
                 </Box>
                 {/* Timezone Indicator */}
-                {project?.project_settings?.timezone && (
-                  <Chip
-                    size="small"
-                    label={getTimezoneOffset(project.project_settings.timezone)}
-                    variant="outlined"
-                    sx={{
-                      fontSize: '0.7rem',
-                      height: 24,
-                      ml: 0.5
-                    }}
-                  />
-                )}
+                <Chip
+                  size="small"
+                  label={getTimezoneOffset(clock.timeZone)}
+                  variant="outlined"
+                  sx={{
+                    fontSize: '0.7rem',
+                    height: 24,
+                    ml: 0.5
+                  }}
+                />
               </Stack>
             )}
             <IconButton onClick={handleClose} size="small">

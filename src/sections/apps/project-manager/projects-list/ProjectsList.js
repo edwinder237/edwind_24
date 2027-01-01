@@ -44,7 +44,7 @@ import AddProject from "./AddProject";
 import DateRangeFilterButton from "components/DateRangeFilter";
 
 import { GlobalFilter } from "utils/react-table";
-import { readDay } from "utils/days";
+import { readProjectDay } from "utils/projectDays";
 import usePagination from "hooks/usePagination";
 import { PROJECT_STATUS_CONFIG } from "constants/index";
 
@@ -294,6 +294,14 @@ const ProjectsList = () => {
       return;
     }
 
+    // The first or the last day of a project, from its settings first. Sorting asks for it many times: it is read once
+    const days = new Map();
+    const dayOf = (project, field) => {
+      const key = `${field} ${project.id}`;
+      if (!days.has(key)) days.set(key, readProjectDay(project.project_settings?.[field] || project[field], project.project_settings?.timezone));
+      return days.get(key);
+    };
+
     let filteredData = projects || [];
 
     // Apply filters
@@ -369,15 +377,11 @@ const ProjectsList = () => {
 
       // Date range filter
       if (dateRange.start || dateRange.end) {
-        // Get dates from project_settings first, fallback to project directly
-        const projectStartDate = project.project_settings?.startDate || project.startDate;
-        const projectEndDate = project.project_settings?.endDate || project.endDate;
-        
+        const projectStart = dayOf(project, 'startDate');
+        const projectEnd = dayOf(project, 'endDate');
+
         // If project has dates, check if they fall within the filter range
-        if (projectStartDate || projectEndDate) {
-          const projectStart = projectStartDate ? readDay(projectStartDate) : null;
-          const projectEnd = projectEndDate ? readDay(projectEndDate) : null;
-          
+        if (projectStart || projectEnd) {
           // For projects with dates, check if they fall within the filter range
           // We check if ANY part of the project overlaps with the filter range
           if (dateRange.start && dateRange.end) {
@@ -411,40 +415,15 @@ const ProjectsList = () => {
         case 'Title':
           return dir * (a.title || '').localeCompare(b.title || '');
 
-        case 'Start Date': {
-          const aStartDate = a.project_settings?.startDate || a.startDate;
-          const bStartDate = b.project_settings?.startDate || b.startDate;
-
-          if (!aStartDate && !bStartDate) return 0;
-          if (!aStartDate) return 1;
-          if (!bStartDate) return -1;
-
-          const dateA = readDay(aStartDate);
-          const dateB = readDay(bStartDate);
-
-          if (isNaN(dateA.getTime()) && isNaN(dateB.getTime())) return 0;
-          if (isNaN(dateA.getTime())) return 1;
-          if (isNaN(dateB.getTime())) return -1;
-
-          return dir * (dateA - dateB);
-        }
-
+        case 'Start Date':
         case 'End Date': {
-          const aEndDate = a.project_settings?.endDate || a.endDate;
-          const bEndDate = b.project_settings?.endDate || b.endDate;
+          const [dayA, dayB] = [a, b].map((project) => dayOf(project, sortBy === 'Start Date' ? 'startDate' : 'endDate'));
 
-          if (!aEndDate && !bEndDate) return 0;
-          if (!aEndDate) return 1;
-          if (!bEndDate) return -1;
+          if (!dayA && !dayB) return 0;
+          if (!dayA) return 1;
+          if (!dayB) return -1;
 
-          const endDateA = readDay(aEndDate);
-          const endDateB = readDay(bEndDate);
-
-          if (isNaN(endDateA.getTime()) && isNaN(endDateB.getTime())) return 0;
-          if (isNaN(endDateA.getTime())) return 1;
-          if (isNaN(endDateB.getTime())) return -1;
-
-          return dir * (endDateA - endDateB);
+          return dir * (dayA - dayB);
         }
 
         case 'Creation Date':

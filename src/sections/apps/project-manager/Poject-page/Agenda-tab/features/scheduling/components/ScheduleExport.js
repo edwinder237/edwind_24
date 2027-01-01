@@ -47,6 +47,7 @@ import {
 } from '@mui/icons-material';
 import { format, parseISO } from 'date-fns';
 import { dayKeyOf, readDay } from 'utils/days';
+import useAgendaClock from 'hooks/useAgendaClock';
 import { useSelector } from 'store';
 import useUser from 'hooks/useUser';
 import useProjectId from 'hooks/useProjectId';
@@ -64,6 +65,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
   // Get project instructors from projectAgenda store (loaded with agenda data)
   const projectInstructors = useSelector(state => state.projectAgenda?.instructors) || [];
   // Get project timezone from settings
+  const clock = useAgendaClock();
   const projectTimezone = useSelector(state => state.projectSettings?.settings?.timezone);
   const [viewMode, setViewMode] = useState('preview');
   const [dailyFocusData, setDailyFocusData] = useState({});
@@ -174,8 +176,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
   // Group events by date
   const groupedEvents = projectEvents.reduce((acc, event) => {
-    const eventDate = typeof event.start === 'string' ? parseISO(event.start) : new Date(event.start);
-    const dateKey = format(eventDate, 'yyyy-MM-dd');
+    const dateKey = clock.dayOf(event.start);
     
     if (!acc[dateKey]) {
       acc[dateKey] = [];
@@ -708,10 +709,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
           return startA - startB;
         })
         .forEach((event, index) => {
-          const startDate = typeof event.start === 'string' ? parseISO(event.start) : new Date(event.start);
-          const endDate = event.end ? (typeof event.end === 'string' ? parseISO(event.end) : new Date(event.end)) : null;
-          const startTime = format(startDate, 'HH:mm');
-          const endTime = endDate ? format(endDate, 'HH:mm') : '';
+          const startTime = clock.timeOf(event.start);
+          const endTime = clock.timeOf(event.end);
 
           const groups = event.event_groups || [];
           const groupNames = groups.map(eventGroup => eventGroup.groups?.groupName).filter(Boolean);
@@ -792,10 +791,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   return startA - startB;
                 })
                 .map((event, index) => {
-                const startDate = typeof event.start === 'string' ? parseISO(event.start) : new Date(event.start);
-                const endDate = event.end ? (typeof event.end === 'string' ? parseISO(event.end) : new Date(event.end)) : null;
-                const startTime = format(startDate, 'HH:mm');
-                const endTime = endDate ? format(endDate, 'HH:mm') : '';
+                const startTime = clock.timeOf(event.start);
+                const endTime = clock.timeOf(event.end);
                 
                 const groups = event.event_groups || [];
                 const groupNames = groups.map(eventGroup => eventGroup.groups?.groupName).filter(Boolean);

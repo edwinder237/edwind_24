@@ -43,13 +43,14 @@ export const dayKeyOf = (moment, timeZone) => {
  * A day that nobody changed goes back exactly as it was saved, also when that is a moment, so that saving
  * a form never moves a day. Null without a day.
  *
- * @param {Date|null} chosen - What the form holds. It began with readDay(saved)
+ * @param {Date|null} chosen - What the form holds. It began with read(saved)
  * @param {string} [saved] - What the form was filled in with
+ * @param {(saved: string) => Date|null} [read] - readProjectDay for the days of a project
  * @throws {RangeError} For a date that doesn't exist, as somebody can type one
  */
-export const dayToSave = (chosen, saved) => {
+export const dayToSave = (chosen, saved, read = readDay) => {
   if (!chosen) return null;
   const day = dayKeyOf(chosen);
   if (!day) throw new RangeError("This date doesn't exist. Please choose another one.");
-  return saved && dayKeyOf(readDay(saved)) === day ? saved : day;
+  return saved && dayKeyOf(read(saved)) === day ? saved : day;
 };

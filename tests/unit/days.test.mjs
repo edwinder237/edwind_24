@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { zonedTimeToUtc } from 'date-fns-tz';
 import { dayKeyOf, dayToSave, readDay } from '../../src/utils/days.js';
 import { countProjectDays } from '../../src/utils/projectDays.js';
+import { agendaClock } from '../../src/utils/agendaClock.js';
 import { projectClock } from '../../src/lib/projects/projectClock.js';
 import { groupEventsByDay } from '../../src/sections/apps/project-manager/Poject-page/Agenda-tab/utils/eventsByDay.js';
 
@@ -59,7 +60,9 @@ for (const clock of CLOCKS) {
 
   test(`${clock}: a project that is saved with days lasts those days`, () => onClock(clock, () => {
     const project = { project_settings: { startDate: '2026-12-31T00:00:00.000Z', endDate: '2027-01-02T00:00:00.000Z' } };
-    assert.deepEqual(groupEventsByDay(project, []).map(({ date }) => dayKeyOf(date)), ['2026-12-31', '2027-01-01', '2027-01-02']);
+    for (const zone of CLOCKS) {
+      assert.deepEqual(groupEventsByDay(project, [], agendaClock(zone)).map(({ key }) => key), ['2026-12-31', '2027-01-01', '2027-01-02']);
+    }
     assert.equal(countProjectDays('2026-12-31', '2027-01-02T00:00:00.000Z'), 3);
   }));
 }
@@ -125,7 +128,8 @@ test('an unknown time zone is UTC, as on the server, and what is no date has no 
 const LONDON_DAY = /toISOString\(\)\)?\s*\??\.\s*(split\(\s*['"`]T|(slice|substring|substr)\(\s*0\s*,\s*10\s*\))/;
 const LEFT_ALONE = [
   'src/pages/internal/system.js', // the day of a build
-  'src/sections/apps/project-manager/Poject-page/Agenda-tab/shared/components/DailyFocus.js' // opened by nothing
+  'src/sections/apps/project-manager/Poject-page/Agenda-tab/shared/components/DailyFocus.js', // opened by nothing
+  'src/utils/agendaClock.js' // counts days, and has no clock there
 ];
 
 test('no screen takes the day in London', () => {

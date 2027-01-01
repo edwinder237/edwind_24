@@ -56,6 +56,7 @@ import AddEventDialog from '../../features/events/dialogs/AddEventDialog';
 import EditEventDialog from '../../features/events/dialogs/EditEventDialog';
 import { groupEventsByDay } from '../../utils/eventsByDay';
 import { dayKeyOf, readDay } from 'utils/days';
+import useAgendaClock from 'hooks/useAgendaClock';
 import { useDispatch } from 'store';
 import { updateEvent } from 'store/commands/eventCommands';
 
@@ -65,6 +66,9 @@ const ItemTypes = {
 };
 
 
+
+/** "09:00" for 9 */
+const fullHour = (hour) => `${String(hour).padStart(2, '0')}:00`;
 
 // ==============================|| DROP ZONE TIME SLOT ||============================== //
 
@@ -87,7 +91,7 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
   const isDropActive = isOver && canDrop;
 
   const handleAddEvent = () => {
-    setSelectedEventTime(time);
+    setSelectedEventTime(fullHour(hour));
     setSelectedEventDate(dayDate);
     setAddEventDialogOpen(true);
   };
@@ -294,6 +298,7 @@ const DayFocusField = ({ value, onSave }) => {
 const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
   const [expandedDays, setExpandedDays] = useState([]);
   const [selectedTimeSlot, setSelectedTimeSlot] = useState(null);
@@ -336,9 +341,8 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
     return () => { cancelled = true; };
   }, [project?.id]);
 
-  const handleSaveFocus = useCallback(async (date, text) => {
+  const handleSaveFocus = useCallback(async (dateStr, text) => {
     if (!project?.id) return;
-    const dateStr = dayKeyOf(date);
     setDayFocusMap(prev => ({ ...prev, [dateStr]: text }));
     try {
       await fetch(`/api/projects/daily-focus?projectId=${project.id}&date=${dateStr}`, {
@@ -398,7 +402,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
           (start2 < end1 && end2 > start1);
         
         // Check if they're on the same day for all-day events
-        const sameDay = start1.toDateString() === start2.toDateString();
+        const sameDay = clock.isSameDay(start1, start2);
         
         if (hasTimeOverlap || (event1.allDay && event2.allDay && sameDay)) {
           // Add both events to conflicts if not already there
@@ -413,7 +417,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
     }
     
     return conflicts;
-  }, []);
+  }, [clock]);
 
   // Update conflicts when events change
   useEffect(() => {
@@ -442,18 +446,17 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
 
   // Group events by day
   const eventsByDay = useMemo(
-    () => groupEventsByDay(project, localEvents),
-    [localEvents, project?.startDate, project?.endDate, project?.duration, project?.project_settings]
+    () => groupEventsByDay(project, localEvents, clock),
+    [localEvents, clock, project?.startDate, project?.endDate, project?.duration, project?.project_settings]
   );
 
   // Navigate to a specific event from search
   const handleNavigateToEvent = useCallback((event) => {
     // Find which day this event belongs to
-    const eventDate = new Date(event.start);
-    const eventDayKey = eventDate.toDateString();
+    const eventDay = clock.dayOf(event.start);
 
     // Find the day number for this event
-    const dayIndex = eventsByDay.findIndex(day => day.date.toDateString() === eventDayKey);
+    const dayIndex = eventsByDay.findIndex(day => day.key === eventDay);
 
     if (dayIndex !== -1) {
       const dayNumber = eventsByDay[dayIndex].dayNumber;
@@ -485,7 +488,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
     // Close search
     setSearchQuery('');
     setSearchOpen(false);
-  }, [eventsByDay, onEventSelect]);
+  }, [eventsByDay, onEventSelect, clock]);
 
   // Set only today's events as expanded by default on first load and scroll to today
   // Until the project and its events are here, the days are placeholders that start today: wait for the real ones
@@ -555,8 +558,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
 
   const handleEventDrop = useCallback(async (draggedEvent, dayDate, hour) => {
     // Calculate new start and end times
-    const newStart = new Date(dayDate);
-    newStart.setHours(hour, 0, 0, 0);
+    const newStart = clock.momentOf(clock.dayOf(dayDate), fullHour(hour));
 
     const duration = new Date(draggedEvent.end) - new Date(draggedEvent.start);
     const newEnd = new Date(newStart.getTime() + duration);
@@ -598,7 +600,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
       
       // Error notification is handled by the semantic command
     }
-  }, [localEvents, project?.id, dispatch]);
+  }, [localEvents, project?.id, dispatch, clock]);
 
 
   const handleTimeEdit = useCallback(async (updatedEvent) => {
@@ -658,9 +660,8 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
       // Create a map of hours that are occupied by events
       const occupiedHours = new Set();
       dayEvents.forEach(event => {
-        const eventStartHour = new Date(event.start).getHours();
-        const eventEndHour = new Date(event.end).getHours();
-        const eventEndMinutes = new Date(event.end).getMinutes();
+        const eventStartHour = parseInt(clock.timeOf(event.start));
+        const [eventEndHour, eventEndMinutes] = clock.timeOf(event.end).split(':').map(Number);
         
         // Mark all hours from start to end as occupied
         for (let h = eventStartHour; h < eventEndHour || (h === eventEndHour && eventEndMinutes > 0); h++) {
@@ -677,16 +678,13 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
         }
 
         const time = `${hour > 12 ? hour - 12 : hour === 12 ? 12 : hour}:00 ${hour >= 12 ? 'PM' : 'AM'}`;
-        const event = dayEvents.find(e => {
-          const eventHour = new Date(e.start).getHours();
-          return eventHour === hour;
-        });
+        const event = dayEvents.find(e => parseInt(clock.timeOf(e.start)) === hour);
 
         slots.push({ time, event, hour });
       }
 
       return slots;
-    }, [dayEvents, project?.project_settings, useProjectTimeRange]);
+    }, [dayEvents, project?.project_settings, useProjectTimeRange, clock]);
 
     return (
       <Box
@@ -750,7 +748,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                   )}
                 </Stack>
                 <Typography variant="body2" color="text.secondary">
-                  {day.date.toLocaleDateString('en-US', {
+                  {clock.print(day.date, {
                     weekday: 'long',
                     month: 'long',
                     day: 'numeric'
@@ -758,8 +756,8 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                 </Typography>
                 {/* Focus of the Day */}
                 <DayFocusField
-                  value={dayFocusMap[dayKeyOf(day.date)] || ''}
-                  onSave={(text) => handleSaveFocus(day.date, text)}
+                  value={dayFocusMap[day.key] || ''}
+                  onSave={(text) => handleSaveFocus(day.key, text)}
                 />
               </Box>
             </Stack>
@@ -806,9 +804,8 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
             /* Compact Mode - Timeline with event cards but no gaps */
             <Box sx={{ p: 3, bgcolor: theme.palette.background.default }}>
               {dayEvents.map((event, index) => {
-                const eventTime = new Date(event.start);
-                const timeString = `${eventTime.getHours() > 12 ? eventTime.getHours() - 12 : eventTime.getHours() === 0 ? 12 : eventTime.getHours()}:${eventTime.getMinutes().toString().padStart(2, '0')} ${eventTime.getHours() >= 12 ? 'PM' : 'AM'}`;
-                
+                const timeString = clock.print(event.start, { hour: 'numeric', minute: '2-digit', hour12: true });
+
                 return (
                   <Box key={event.id} sx={{ position: 'relative', display: 'flex', gap: matchDownSM ? 1 : 2, mb: 0.5 }}>
                     {/* Timeline - Hide on mobile */}
@@ -1085,21 +1082,20 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                   }}
                 >
                   {searchResults.map((event) => {
-                    const eventDate = new Date(event.start);
-                    const timeStr = eventDate.toLocaleTimeString('en-US', {
+                    const timeStr = clock.print(event.start, {
                       hour: 'numeric',
                       minute: '2-digit',
                       hour12: true
                     });
-                    const dateStr = eventDate.toLocaleDateString('en-US', {
+                    const dateStr = clock.print(event.start, {
                       weekday: 'short',
                       month: 'short',
                       day: 'numeric'
                     });
 
                     // Find day number for this event
-                    const eventDayKey = eventDate.toDateString();
-                    const dayInfo = eventsByDay.find(day => day.date.toDateString() === eventDayKey);
+                    const eventDay = clock.dayOf(event.start);
+                    const dayInfo = eventsByDay.find(day => day.key === eventDay);
                     const dayNumber = dayInfo?.dayNumber;
 
                     return (
@@ -1294,7 +1290,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
               startIcon={<AddCircleOutline />}
               disabled={isCreatingEvent || addEventDialogOpen}
               onClick={() => {
-                setSelectedEventTime('9:00 AM');
+                setSelectedEventTime('09:00');
                 setSelectedEventDate(new Date());
                 setAddEventDialogOpen(true);
               }}
