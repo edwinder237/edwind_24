@@ -4,7 +4,7 @@ import NextLink from 'next/link';
 
 // material-ui
 import { useTheme } from '@mui/material/styles';
-import { Box, Button, Grid, Stack, Typography, useMediaQuery } from '@mui/material';
+import { Box, Button, Stack, Typography, useMediaQuery } from '@mui/material';
 
 // project import
 import { APP_DEFAULT_PATH } from 'config';
@@ -22,13 +22,13 @@ function Error500() {
 
   return (
     <Page title="500">
-      <Grid container direction="column" alignItems="center" justifyContent="center" sx={{ minHeight: '100vh' }}>
-        <Grid item xs={12}>
+      <Stack alignItems="center" justifyContent="center" sx={{ minHeight: '100vh' }}>
+        <Box>
           <Box sx={{ width: { xs: 350, sm: 396 } }}>
             <Image src={error500} alt="mantis" layout="fixed" width={matchDownSM ? 350 : 396} height={matchDownSM ? 325 : 370} />
           </Box>
-        </Grid>
-        <Grid item xs={12}>
+        </Box>
+        <Box>
           <Stack justifyContent="center" alignItems="center">
             <Typography align="center" variant={matchDownSM ? 'h2' : 'h1'}>
               Internal Server Error
@@ -42,8 +42,8 @@ function Error500() {
               </Button>
             </NextLink>
           </Stack>
-        </Grid>
-      </Grid>
+        </Box>
+      </Stack>
     </Page>
   );
 }
