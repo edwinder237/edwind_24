@@ -5,6 +5,7 @@ import { listActiveMemberships } from '../../../lib/auth/workosMemberships.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { ServiceUnavailableError } from '../../../lib/errors/index.js';
 import { signInService } from '../../../lib/auth/signInService.js';
 
 function checkAuth(req, res) {
@@ -164,17 +165,12 @@ export default createHandler({
     } = req.body;
 
     if (firstName !== undefined || lastName !== undefined) {
+      // The next sign-in takes the name from the service, so a name that it doesn't have isn't saved here either
       try {
-        if (!userId || userId === 'undefined' || userId === 'null') {
-          // skip - invalid userId
-        } else {
-          const updateOptions = { userId: userId };
-          if (firstName !== undefined) updateOptions.firstName = firstName;
-          if (lastName !== undefined) updateOptions.lastName = lastName;
-          await signInService().userManagement.updateUser(updateOptions);
-        }
-      } catch (workosError) {
-        logFailure('Error updating WorkOS user:', workosError, req);
+        await signInService().userManagement.updateUser({ userId, firstName, lastName });
+      } catch (error) {
+        logFailure('The name could not be changed at the sign-in service:', error, req);
+        throw new ServiceUnavailableError('Your changes could not be saved. Please try again in a few minutes.');
       }
     }
 

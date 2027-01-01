@@ -19,9 +19,13 @@ const ME = 'own-workos-user';
 const SERVICE_WORDS = 'words of the service own-user@example.test';
 const account = () => Response.json({ object: 'user', id: ME, email: 'own-user@example.test', email_verified: true, first_name: 'Own', last_name: 'user' });
 let accountAnswer = account;
-globalThis.fetch = async (request) => {
+const list = () => Response.json({ object: 'list', data: [{ object: 'organization_membership', id: 'own-workos-member-user', user_id: ME, organization_id: 'own-workos-org', status: 'active', role: { slug: 'admin' } }], list_metadata: {} });
+let listAnswer = list;
+let sent; // to change the account there
+globalThis.fetch = async (request, { method, body } = {}) => {
   const { pathname } = new URL(String(request?.url ?? request));
-  if (pathname.endsWith('/organization_memberships')) return Response.json({ object: 'list', data: [{ object: 'organization_membership', id: 'own-workos-member-user', user_id: ME, organization_id: 'own-workos-org', status: 'active', role: { slug: 'admin' } }], list_metadata: {} });
+  if (pathname.endsWith('/organization_memberships')) return listAnswer();
+  if (pathname.startsWith('/user_management/users/') && method === 'PUT') sent.push(JSON.parse(body));
   if (pathname.startsWith('/user_management/users/')) return accountAnswer();
   throw new Error(`no test reaches the network: ${pathname}`);
 };
@@ -37,11 +41,11 @@ const { encrypt } = await import('../../src/lib/crypto/index.js');
 
 const ROUTES = [['GET', 'user'], ['GET', 'user/profile'], ['POST', 'auth/refresh-user']];
 
-async function call(method, route) {
+async function call(method, route, body = {}) {
   const { default: handler } = await import(`../../src/pages/api/${route}.js`);
   const res = makeRes();
   const cookie = `${SESSION_COOKIE_NAME}=${createSessionToken({ userId: ME, sessionId: 'made-up' })}; csrf-token=made-up; edwind_current_org=${encodeURIComponent(encrypt({ organizationId: 'own-org' }))}`;
-  await handler({ method, url: '/', query: {}, body: {}, headers: { cookie, 'x-csrf-token': 'made-up' } }, res);
+  await handler({ method, url: '/', query: {}, body, headers: { cookie, 'x-csrf-token': 'made-up' } }, res);
   const cleared = [res.headers['set-cookie'] ?? res.headers['Set-Cookie'] ?? []].flat().filter((one) => one.startsWith(`${SESSION_COOKIE_NAME}=;`));
   return { status: res.statusCode, body: res.body, endsSession: cleared.length > 0 };
 }
@@ -54,6 +58,8 @@ test.beforeEach(async (t) => {
   for (const one of tables.subscriptions) Object.assign(one, { stripeSubscriptionId: null, stripeCustomerId: null });
   store = createSchemaDb(tables);
   accountAnswer = account;
+  listAnswer = list;
+  sent = [];
   await invalidateClaimsCache(ME);
   // The session check knows the person from here on, as it does for some minutes
   assert.equal((await call('GET', 'user')).status, 200);
@@ -87,3 +93,38 @@ for (const [method, route] of ROUTES) {
     }
   });
 }
+
+test('a refresh that can\'t read the memberships is no empty list: "try again", and everything stays as it was', async () => {
+  const before = structuredClone(store.tables);
+  const { body: known } = await call('GET', 'user');
+  for (const failure of [() => { throw new TypeError(SERVICE_WORDS); }, ...[400, 429, 500].map((status) => () => Response.json({ message: SERVICE_WORDS }, { status }))]) {
+    listAnswer = failure;
+    assert.deepEqual(await call('POST', 'auth/refresh-user'), { status: 503, body: { error: 'Service temporarily unavailable, try again', code: 'SERVICE_UNAVAILABLE', statusCode: 503 }, endsSession: false });
+    listAnswer = list;
+    assert.deepEqual([store.tables, (await call('GET', 'user')).body], [before, known]);
+  }
+  assert.doesNotMatch(lines.join('\n'), /words of|@example/);
+});
+
+const mine = () => store.tables.user.find(({ workos_user_id }) => workos_user_id === ME);
+
+test('a name is saved there and here, and the rest without asking the service', async () => {
+  assert.equal((await call('PUT', 'user/profile', { lastName: 'Another', phone: '1' })).status, 200);
+  assert.deepEqual([sent, mine().lastName, mine().info.phone], [[{ last_name: 'Another' }], 'Another', '1']);
+  accountAnswer = () => { throw new TypeError(SERVICE_WORDS); };
+  assert.equal((await call('PUT', 'user/profile', { phone: '2' })).status, 200);
+  assert.deepEqual([sent.length, mine().info.phone], [1, '2']);
+});
+
+test('a name that the service doesn\'t have isn\'t saved here either, and the person reads that', async () => {
+  const before = structuredClone(mine());
+  for (const failure of [() => { throw new TypeError(SERVICE_WORDS); }, () => Response.json({ message: SERVICE_WORDS }, { status: 500 })]) {
+    accountAnswer = failure;
+    for (const name of [{ firstName: 'Another' }, { lastName: 'Another' }]) {
+      const { status, body: { error }, endsSession } = await call('PUT', 'user/profile', { ...name, phone: '3' });
+      assert.deepEqual([status, error, endsSession], [503, 'Your changes could not be saved. Please try again in a few minutes.', false]);
+      assert.deepEqual(mine(), before);
+    }
+  }
+  assert.doesNotMatch(lines.join('\n'), /words of|@example/);
+});

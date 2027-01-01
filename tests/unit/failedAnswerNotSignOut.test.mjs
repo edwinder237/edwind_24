@@ -156,4 +156,13 @@ test('a failed answer is not a sign-out', async (t) => {
     assert.equal(state().user, null);
     assert.equal(state().unanswered, true, 'but "try again"');
   });
+
+  await t.test('an own profile that was not saved: the page gets the words of the answer, and words of its own without one', async () => {
+    const { updateUserProfile } = await load('store/reducers/user.js');
+    for (const [answer, says] of [[{ status: 503, data: { error: 'Made-up reason' } }, 'Made-up reason'], [{ status: 502, data: '<html>' }, 'Failed to update profile'], ['no connection', 'Failed to update profile']]) {
+      answers = [answer];
+      const { payload } = await store.dispatch(updateUserProfile({ firstName: 'Ann' }));
+      assert.deepEqual([payload.error, state().profileError], [says, says]);
+    }
+  });
 });
