@@ -1,22 +1,16 @@
 import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
 import { requireSurvey } from '../../../lib/learning/ownSurveys';
 
 export default createHandler({
   scope: 'org',
+  accepts: { DELETE: { body: { id: id('The survey\'s number') } } },
   DELETE: async (req, res) => {
-    const { id } = req.body || {};
-
-    if (!id) {
-      return res.status(400).json({
-        success: false,
-        message: 'Survey ID is required'
-      });
-    }
+    const { id: surveyId } = req.body;
 
     // The survey must be of one of the organisation's own curriculums
-    const surveyId = readId(id, 'survey');
     await requireSurvey(prisma, subOrgIdsOf(req.orgContext), surveyId);
 
     // Soft delete - set isActive to false
