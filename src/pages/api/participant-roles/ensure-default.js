@@ -4,7 +4,7 @@
  * ============================================
  *
  * Ensures a default participant role exists for the current organization.
- * If no active role exists, creates one titled "Learner".
+ * If no active role exists, creates one titled "Learner", or brings back a deleted one of that title.
  *
  * Body: projectId (optional): the project that needs a role
  *
@@ -20,6 +20,9 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { id, optional } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
+import { bringBack } from '../../../lib/organization/deletedNames.js';
+
+const DEFAULT_TITLE = 'Learner';
 
 export default createHandler({
   scope: 'org',
@@ -55,9 +58,14 @@ export default createHandler({
     }
 
     // No roles exist — create the default
+    const deleted = await req.db.sub_organization_participant_role.findFirst({ where: { title: DEFAULT_TITLE, sub_organizationId: subOrgId } });
+    if (deleted) {
+      await bringBack(req.db.sub_organization_participant_role, deleted, { updatedBy: orgContext.userId }, 'The role was just added. Try again.');
+      return res.status(201).json({ success: true, role: { ...deleted, isActive: true }, created: true });
+    }
     const defaultRole = await req.db.sub_organization_participant_role.create({
       data: {
-        title: 'Learner',
+        title: DEFAULT_TITLE,
         description: 'Default participant role',
         sub_organizationId: subOrgId,
         isActive: true,

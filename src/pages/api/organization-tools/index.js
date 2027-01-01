@@ -2,6 +2,10 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { id, optional, text } from '../../../lib/api/accepts.js';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { ConflictError } from '../../../lib/errors/index.js';
+import { bringBack } from '../../../lib/organization/deletedNames.js';
+
+const TAKEN = 'A tool with this name already exists in this organization';
 
 export default createHandler({
   scope: 'org',
@@ -39,21 +43,28 @@ export default createHandler({
     }
 
     try {
+      const typed = { toolType, toolUrl, toolDescription, icon };
+      const existing = await req.db.organization_tools.findFirst({ where: { name: name.trim(), sub_organizationId: targetSubOrgId }, select: { id: true, isActive: true } });
+      if (existing?.isActive) return res.status(409).json({ error: TAKEN });
+      if (existing) {
+        // As in a new one, what wasn't typed is empty and not what the deleted one had
+        const all = Object.fromEntries(Object.entries(typed).map(([field, value]) => [field, value ?? null]));
+        await bringBack(req.db.organization_tools, existing, { ...all, updatedBy: orgContext.userId }, TAKEN);
+        return res.status(201).json(await req.db.organization_tools.findFirst({ where: { id: existing.id } }));
+      }
+
       const tool = await req.db.organization_tools.create({
         data: {
           name: name.trim(),
-          toolType,
-          toolUrl,
-          toolDescription,
-          icon,
+          ...typed,
           sub_organizationId: targetSubOrgId,
           createdBy: orgContext.userId
         }
       });
       return res.status(201).json(tool);
     } catch (error) {
-      if (error.code === 'P2002') {
-        return res.status(409).json({ error: 'A tool with this name already exists in this organization' });
+      if (error.code === 'P2002' || error instanceof ConflictError) {
+        return res.status(409).json({ error: TAKEN });
       }
       logFailure('Error creating organization tool:', error, req);
       return res.status(500).json({ error: 'Failed to create organization tool' });

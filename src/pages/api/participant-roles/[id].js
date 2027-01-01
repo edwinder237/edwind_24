@@ -2,6 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { STAYS, id, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { textToSave } from '../../../lib/api/partialUpdate.js';
+import { nameOfDeleted } from '../../../lib/organization/deletedNames.js';
 
 const query = { id: id('The role\'s number') };
 
@@ -93,15 +94,15 @@ export default createHandler({
       where: {
         title: title.trim(),
         sub_organizationId: existingRole.sub_organizationId,
-        isActive: true,
         NOT: {
           id: roleId
         }
-      }
+      },
+      select: { isActive: true }
     });
 
     if (duplicateRole) {
-      return res.status(409).json({ error: 'Role with this title already exists in your organization' });
+      return res.status(409).json({ error: duplicateRole.isActive ? 'Role with this title already exists in your organization' : nameOfDeleted('role') });
     }
 
     // Update role using scoped update

@@ -4,6 +4,9 @@ import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
+import { bringBack } from '../../../lib/organization/deletedNames.js';
+
+const TAKEN = 'Role with this title already exists in your organization';
 
 export default createHandler({
   scope: 'org',
@@ -68,10 +71,6 @@ export default createHandler({
       throw new ValidationError('Role title is required');
     }
 
-    // Check custom roles limit
-    const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.CUSTOM_ROLES);
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-
     const targetSubOrgId = sub_organizationId ?? subOrganizationForNew(orgContext);
 
     // Validate the sub_organizationId belongs to user's organization
@@ -83,24 +82,34 @@ export default createHandler({
     const existingRole = await req.db.sub_organization_participant_role.findFirst({
       where: {
         title: title.trim(),
-        sub_organizationId: targetSubOrgId,
-        isActive: true
-      }
+        sub_organizationId: targetSubOrgId
+      },
+      select: { id: true, isActive: true }
     });
 
-    if (existingRole) {
-      return res.status(409).json({ error: 'Role with this title already exists in your organization' });
+    if (existingRole?.isActive) {
+      return res.status(409).json({ error: TAKEN });
     }
 
-    // Create new participant role with proper organization scoping
-    const newRole = await req.db.sub_organization_participant_role.create({
-      data: {
-        title: title.trim(),
-        description: description?.trim() || null,
-        sub_organizationId: targetSubOrgId,
-        createdBy: orgContext.userId
-      }
-    });
+    const typed = { description: description?.trim() || null };
+    let newRole = existingRole;
+    if (existingRole) {
+      // The limit isn't asked: it counts the deleted roles as well, so this is no role more
+      await bringBack(req.db.sub_organization_participant_role, existingRole, { ...typed, updatedBy: orgContext.userId }, TAKEN);
+    } else {
+      // Check custom roles limit
+      const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.CUSTOM_ROLES);
+      if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
+
+      newRole = await req.db.sub_organization_participant_role.create({
+        data: {
+          title: title.trim(),
+          ...typed,
+          sub_organizationId: targetSubOrgId,
+          createdBy: orgContext.userId
+        }
+      });
+    }
 
     // Fetch the complete role with relations
     const roleWithRelations = await req.db.sub_organization_participant_role.findFirst({

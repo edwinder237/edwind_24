@@ -1,7 +1,9 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, optional, text } from '../../../lib/api/accepts.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { nameOfDeleted } from '../../../lib/organization/deletedNames.js';
 
+const TAKEN = 'A tool with this name already exists in this organization';
 const query = { id: id('The tool\'s number') };
 
 export default createHandler({
@@ -33,7 +35,7 @@ export default createHandler({
   PUT: async (req, res) => {
     const { orgContext } = req;
     const { id: toolId } = req.query;
-    const tool = await req.db.organization_tools.findFirst({ where: { id: toolId }, select: { id: true } });
+    const tool = await req.db.organization_tools.findFirst({ where: { id: toolId }, select: { id: true, sub_organizationId: true } });
 
     if (!tool) {
       return res.status(404).json({ error: 'Tool not found' });
@@ -43,6 +45,14 @@ export default createHandler({
 
     if (name !== undefined && !name.trim()) {
       return res.status(400).json({ error: 'Tool name cannot be empty' });
+    }
+
+    if (name !== undefined) {
+      const other = await req.db.organization_tools.findFirst({
+        where: { name: name.trim(), sub_organizationId: tool.sub_organizationId, NOT: { id: toolId } },
+        select: { isActive: true }
+      });
+      if (other) return res.status(409).json({ error: other.isActive ? TAKEN : nameOfDeleted('tool') });
     }
 
     try {
@@ -60,7 +70,7 @@ export default createHandler({
       return res.json(updated);
     } catch (error) {
       if (error.code === 'P2002') {
-        return res.status(409).json({ error: 'A tool with this name already exists in this organization' });
+        return res.status(409).json({ error: TAKEN });
       }
       logFailure('Error updating organization tool:', error, req);
       return res.status(500).json({ error: 'Failed to update organization tool' });
