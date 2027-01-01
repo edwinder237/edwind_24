@@ -174,8 +174,9 @@ const TabPersonal = () => {
           try {
             // Call the updateProfile API
             const result = await updateProfile({
-              firstName: values.firstname,
-              lastName: values.lastname,
+              // Only a changed name: it needs the sign-in service, and the rest can be saved without it
+              ...(values.firstname !== initialValues.firstname && { firstName: values.firstname }),
+              ...(values.lastname !== initialValues.lastname && { lastName: values.lastname }),
               phone: values.contact,
               countryCode: values.countryCode,
               timezone: values.timezone,

@@ -91,7 +91,8 @@ export const updateUserProfile = createAsyncThunk(
       const response = await axios.put('/api/user/profile', profileData);
       return response.data;
     } catch (error) {
-      return rejectWithValue(error.response?.data || { error: 'Failed to update profile' });
+      // The app's axios rejects with what the server answered
+      return rejectWithValue(error?.error ? error : { error: 'Failed to update profile' });
     }
   }
 );
