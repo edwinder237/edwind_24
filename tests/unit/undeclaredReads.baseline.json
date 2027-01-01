@@ -161,13 +161,7 @@
   "src/pages/api/training-plans/fetch-for-project.js": "GET",
   "src/pages/api/training-plans/fetch.js": "GET",
   "src/pages/api/training-plans/update.js": "PUT",
-  "src/pages/api/training-recipients/create.js": "POST",
-  "src/pages/api/training-recipients/createOrFind.js": "POST",
-  "src/pages/api/training-recipients/delete.js": "DELETE",
-  "src/pages/api/training-recipients/fetch-participants.js": "GET",
-  "src/pages/api/training-recipients/fetchActivity.js": "GET",
   "src/pages/api/training-recipients/fetchSingle.js": "GET",
-  "src/pages/api/training-recipients/update.js": "PUT",
   "src/pages/api/training-records/filter-options.js": "GET",
   "src/pages/api/training-records/index.js": "GET",
   "src/pages/api/training-records/summary.js": "GET"

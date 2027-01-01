@@ -62,8 +62,8 @@ const CASES = [
   ['an item of the parking lot is resolved', 'projects/parking-lot', { table: 'parking_lot_items', id: 1621, query: { projectId: '1301', id: '1621' }, before: { solvedDate: null }, body: { status: 'resolved' } }, { status: 'resolved', solvedDate: NOW }],
 
   ['an instructor is no longer active', 'instructors/updateInstructor', { table: 'instructors', id: 1501, body: { id: 1501, status: 'inactive' } }, { status: 'inactive' }],
-  ['a training recipient\'s name', 'training-recipients/update', { table: 'training_recipients', id: 1101, body: { id: 1101, name: 'Another name' } }, { name: 'Another name' }],
-  ['a training recipient is archived', 'training-recipients/update', { table: 'training_recipients', id: 1101, body: { id: 1101, status: 'archived' } }, { status: 'archived' }],
+  ['a training recipient\'s name', 'training-recipients/update', { table: 'training_recipients', id: 1101, before: { deletedAt: null }, body: { id: 1101, name: 'Another name' } }, { name: 'Another name' }],
+  ['a training recipient is archived', 'training-recipients/update', { table: 'training_recipients', id: 1101, before: { deletedAt: null }, body: { id: 1101, status: 'archived' } }, { status: 'archived' }],
   ['a tool\'s address', 'organization-tools/[id]', { table: 'organization_tools', id: 1861, query: { id: '1861' }, body: { name: 'Own tool', toolType: 'LMS', toolUrl: '', toolDescription: 'Another' } }, { toolType: 'LMS', toolUrl: null, toolDescription: 'Another' }],
   ['a person\'s access to a tool', 'participants/[participantId]/tool-access/[toolAccessId]', { table: 'toolAccesses', id: 1862, query: { participantId: 'own-person', toolAccessId: '1862' }, body: { tool: 'Own tool', username: 'another', accessCode: 'another' } }, { username: 'another', accessCode: 'another' }],
 

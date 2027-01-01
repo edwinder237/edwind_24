@@ -248,7 +248,7 @@ test('a curriculum and a training recipient need a name', async () => {
   twoProjects();
   const before = structuredClone(store.tables);
   for (const title of [undefined, null, '', '  ', 5, ['x']]) assert.deepEqual(await ask('curriculums/update', { method: 'PUT', body: { id: 17, title } }), { status: 400, says: 'The title is missing' }, String(title));
-  for (const name of [undefined, null, '', 5, ['x']]) assert.deepEqual(await ask('training-recipients/update', { method: 'PUT', body: { id: 18, name } }), { status: 400, says: 'The name is missing' }, String(name));
+  for (const name of [undefined, null, '', '  ', 5, ['x']]) assert.deepEqual(await ask('training-recipients/update', { method: 'PUT', body: { id: 18, name } }), { status: 400, says: typeof (name ?? '') === 'string' ? 'The name is missing' : 'The name can\'t be read' }, String(name));
   assert.deepEqual(store.tables, before);
   assert.equal((await ask('training-recipients/update', { method: 'PUT', body: { id: 18, status: 'inactive' } })).status, 200);
   assert.deepEqual([store.tables.training_recipients[0].name, store.tables.training_recipients[0].status], ['R10', 'inactive']);
