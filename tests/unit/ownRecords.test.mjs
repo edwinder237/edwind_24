@@ -215,6 +215,15 @@ test('a part of a deleted one is found when the question says so, at every step 
   assert.equal(await found('groups', { id: foreign.id, project: { deletedAt: {} } }), false);
 });
 
+test('the scores of a person stay with them when the course is deleted, also as a list below their enrolment', async () => {
+  const [score] = await db.participant_assessment_scores.findMany();
+  for (const row of rows('courses')) row.deletedAt = new Date(0);
+  assert.ok((await db.participant_assessment_scores.findMany()).some(({ id }) => id === score.id));
+  const enrolment = await db.project_participants.findUnique({ where: { id: score.participantId }, include: { assessment_scores: true, _count: { select: { assessment_scores: true } } } });
+  assert.ok(enrolment.assessment_scores.some(({ id }) => id === score.id));
+  assert.equal(enrolment._count.assessment_scores, enrolment.assessment_scores.length);
+});
+
 test('a client\'s room stays when the client is deleted: the list shows it, and sessions are in it', async () => {
   for (const row of rows('training_recipients')) row.deletedAt = new Date(0);
   const [{ id }] = await db.rooms.findMany();
