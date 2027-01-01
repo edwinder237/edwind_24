@@ -18,8 +18,6 @@ import { reasonOf } from './reasonOf.js';
 
 const NAME = /^[A-Za-z_][\w.]{0,79}$/;
 const KIND = /^[A-Za-z_$][\w$]{0,79}$/;
-// A status and a code, or a name: one word, no spaces
-const REASON = /^(\d{3} )?[\w.-]{1,60}$/;
 const CONSTRAINT = /^[\w .()-]{1,120}$/;
 const PARAM = /^[A-Za-z_]\w{0,40}$/;
 const METHOD = /^[A-Z]{1,10}$/;
@@ -144,7 +142,7 @@ export function errorFacts(error, req) {
     route: routePatternOf(req),
     method: fits(req?.method, METHOD, undefined),
     kind: error && typeof error === 'object' ? fits(error.constructor?.name, KIND, 'unknown') : typeof error,
-    reason: fits(reasonOf(error), REASON, 'unknown'),
+    reason: reasonOf(error),
     ...(status ? { status } : {}),
     ...databaseNames(error),
     ...providerFacts(error),
