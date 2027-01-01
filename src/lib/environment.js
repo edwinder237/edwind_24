@@ -4,7 +4,7 @@
  * tests/unit/environment.test.mjs compares this list with the code and with docs/keys.md.
  * A new setting starts here, then in docs/keys.md, then on the host.
  *
- * needed   'always': without it the app does not work online
+ * needed   'always': without it the app does not work online. A build on the host stops when it is missing
  *          'part':   without it only the part named in `use` stops
  *          'optional': there is a default, or nothing depends on it. So is what the host sets, or nothing reads
  * secret   true: never sent to a browser, a log, an issue or a chat

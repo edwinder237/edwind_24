@@ -118,28 +118,55 @@ test('the text for the build log has names in it, never a value', () => {
   assert.doesNotMatch(text, /value-of/);
 });
 
-test('only a build on the host writes it, once, and the build goes on when that fails', async (t) => {
-  const { default: config } = await import('../../next.config.js');
-  const { VERCEL_ENV } = process.env;
-  t.after(() => { if (VERCEL_ENV === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = VERCEL_ENV; });
+const { default: config } = await import('../../next.config.js');
+/** The three parts of a build, as Next.js asks for them. What it wrote about the settings, and why it stopped */
+function build(t, env, { dev = false, log = () => {} } = {}) {
+  const real = process.env;
   const written = [];
-  const log = t.mock.method(console, 'log', (text) => written.push(text));
-  /** The three parts of a build, as Next.js asks for them */
-  const build = (dev = false) => {
-    written.length = 0;
+  process.env = env;
+  t.mock.method(console, 'log', (text) => { log(); written.push(text); });
+  try {
     for (const nextRuntime of ['nodejs', 'edge', undefined]) {
       const parts = { plugins: [], resolve: {} };
       assert.equal(config.webpack(parts, { isServer: Boolean(nextRuntime), nextRuntime, dev, webpack: { IgnorePlugin: class {} } }), parts);
     }
-    return written.filter((text) => text.startsWith('Settings:')).length;
-  };
-  for (const [host, dev, times] of [['production', false, 1], ['production', true, 0], ['preview', false, 0], [undefined, false, 0]]) {
-    if (host) process.env.VERCEL_ENV = host; else delete process.env.VERCEL_ENV;
-    assert.equal(build(dev), times, `${host} ${dev}`);
+    return { written };
+  } catch (error) {
+    return { written, stopped: error.message };
+  } finally {
+    process.env = real;
+    console.log.mock.restore();
   }
-  process.env.VERCEL_ENV = 'production';
+}
+
+test('only a build on the host writes it, once', (t) => {
+  for (const [host, dev, times] of [['production', false, 1], ['production', true, 0], ['preview', false, 0], [undefined, false, 0]]) {
+    const { written, stopped } = build(t, { ...FULL, VERCEL_ENV: host }, { dev });
+    assert.deepEqual([written.filter((text) => text.startsWith('Settings:')).length, stopped], [times, undefined], `${host} ${dev}`);
+  }
+});
+
+test('a build on the host stops when the app can\'t work without a setting that is missing, and says which one', (t) => {
+  const HOST = { ...FULL, VERCEL_ENV: 'production' };
+  const always = names.filter((name) => SETTINGS[name].needed === 'always');
+  for (const missing of [...always.map((name) => [name]), always]) {
+    for (const empty of [undefined, '', ' ']) {
+      const env = { ...HOST, ...Object.fromEntries(missing.map((name) => [name, empty])) };
+      const { written, stopped } = build(t, env);
+      assert.equal(stopped, `Settings: the build stops here. Set ${missing.join(', ')} on the host, then deploy again. What is live stays live`);
+      assert.match(written[0], new RegExp(`MISSING, and the app needs it: ${missing.join(', ')}`));
+      assert.doesNotMatch(stopped, /value-of/);
+      // Nowhere else, and never on a developer's computer
+      for (const [host, dev] of [['production', true], ['preview', false], [undefined, false]]) assert.equal(build(t, { ...env, VERCEL_ENV: host }, { dev }).stopped, undefined);
+    }
+  }
+  // Without the others only a part of the app stops, or nothing: the build says so and goes on
+  const others = names.filter((name) => SETTINGS[name].needed !== 'always' && name !== 'VERCEL_ENV');
+  assert.equal(build(t, Object.fromEntries(Object.entries(HOST).filter(([name]) => !others.includes(name)))).stopped, undefined);
+});
+
+test('when the check itself fails, the build goes on', (t) => {
   let calls = 0;
-  log.mock.mockImplementation((text) => { calls += 1; if (calls === 1) throw new Error('no log'); written.push(text); });
-  build();
-  assert.deepEqual(written, ['Settings: could not be checked']);
+  const { written, stopped } = build(t, { VERCEL_ENV: 'production' }, { log: () => { calls += 1; if (calls === 1) throw new Error('no log'); } });
+  assert.deepEqual([written, stopped], [['Settings: could not be checked'], undefined]);
 });

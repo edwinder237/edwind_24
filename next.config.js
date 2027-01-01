@@ -1,11 +1,15 @@
-// On the host, the build says which settings are missing, by name. It goes on, also when this fails
-function writeMissingSettings() {
+// On the host, the build says which settings are missing, by name. It stops when the app can't work without one of
+// them, so that the version that is live stays live. When this check itself fails, the build goes on
+function checkSettings() {
+  let needed = [];
   try {
-    const { describeSettings } = require('./src/lib/environment.js');
+    const { describeSettings, missingSettings } = require('./src/lib/environment.js');
     console.log(describeSettings(process.env));
+    needed = missingSettings(process.env).always;
   } catch (error) {
     console.log('Settings: could not be checked');
   }
+  if (needed.length > 0) throw new Error(`Settings: the build stops here. Set ${needed.join(', ')} on the host, then deploy again. What is live stays live`);
 }
 
 /**
@@ -103,7 +107,7 @@ const nextConfig = {
   },
   webpack: (config, { isServer, webpack, dev, nextRuntime }) => {
     // Called for each part of a build; the server's part is there once
-    if (!dev && nextRuntime === 'nodejs' && process.env.VERCEL_ENV === 'production') writeMissingSettings();
+    if (!dev && nextRuntime === 'nodejs' && process.env.VERCEL_ENV === 'production') checkSettings();
 
     // Exclude WorkOS node package from client bundle
     if (!isServer) {
