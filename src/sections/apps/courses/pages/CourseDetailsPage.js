@@ -244,11 +244,8 @@ const CourseEditPage = ({ courseId }) => {
 
   const handleFormSubmit = async (formData) => {
     try {
-      if (editingItem) {
-        await dispatch(updateChecklistItem(formData));
-      } else {
-        await dispatch(createChecklistItem(formData));
-      }
+      const isSaved = await dispatch(editingItem ? updateChecklistItem(formData) : createChecklistItem(formData));
+      if (!isSaved) return;
       setFormOpen(false);
       setEditingItem(null);
     } catch (error) {

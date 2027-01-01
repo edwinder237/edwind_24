@@ -227,11 +227,18 @@ const CourseSyllabus = ({ course, modules }) => {
 
 
   // Learning objectives management functions
+  // While one is on its way, a second Enter does nothing. After a refusal the field stays, with what was typed
+  const [isSavingObjective, setIsSavingObjective] = useState(false);
+  const saveObjective = async (save, close) => {
+    if (isSavingObjective) return;
+    setIsSavingObjective(true);
+    if (await dispatch(save)) close();
+    setIsSavingObjective(false);
+  };
+
   const handleAddObjective = () => {
     if (newObjective.trim() && course?.id) {
-      dispatch(addCourseObjective(course.id, newObjective.trim()));
-      setNewObjective('');
-      setShowAddField(false);
+      saveObjective(addCourseObjective(course.id, newObjective.trim()), handleCancelAdd);
     }
   };
 
@@ -273,11 +280,11 @@ const CourseSyllabus = ({ course, modules }) => {
     if (editText.trim() && editingObjective !== null) {
       const objectiveToUpdate = courseObjectives[editingObjective];
       if (objectiveToUpdate?.id) {
-        dispatch(updateCourseObjective(objectiveToUpdate.id, editText.trim()));
+        saveObjective(updateCourseObjective(objectiveToUpdate.id, editText.trim()), handleCancelEdit);
+        return;
       }
     }
-    setEditingObjective(null);
-    setEditText('');
+    handleCancelEdit();
   };
 
   const handleCancelEdit = () => {
