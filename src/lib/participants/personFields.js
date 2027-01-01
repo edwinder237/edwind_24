@@ -85,6 +85,12 @@ export function changesOf(sent, saved) {
   return changes;
 }
 
+/** What an import leaves as it is on somebody who is here already. Not their type and status: the window fills those in itself */
+const KEPT = { firstName: 'first name', lastName: 'last name', middleName: 'middle name', derpartement: 'department', externalId: 'external ID', notes: 'note' };
+
+/** What a file says otherwise about somebody who is here already, in words */
+export const saidOtherwise = (given, saved) => Object.entries(KEPT).filter(([field]) => given[field] && given[field] !== saved[field]).map(([, what]) => what);
+
 /** What is there already, when the database refuses somebody for it. Otherwise null */
 export function takenText(error) {
   const fields = error?.code === 'P2002' ? [error.meta?.target].flat().join() : '';

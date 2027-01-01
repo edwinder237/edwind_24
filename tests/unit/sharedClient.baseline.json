@@ -133,7 +133,6 @@
   "src/pages/api/projects/trainer-schedule.js",
   "src/pages/api/projects/training-report-data.js",
   "src/pages/api/projects/update-project-settings.js",
-  "src/pages/api/projects/update-status.js",
   "src/pages/api/projects/updateAttendanceStatus.js",
   "src/pages/api/projects/updateProject.js",
   "src/pages/api/score-cards/configureCurriculumOverride.js",

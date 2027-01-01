@@ -51,11 +51,22 @@ test('a failed transaction leaves nothing behind', async () => {
   assert.equal(tables.events.length, 3);
 });
 
+test('records made together: lists, one of its kind, and one that it points at', async () => {
+  const store = createSchemaDb({ instructors: [{ id: 5, firstName: 'I', lastName: 'One' }] });
+  const { id } = await store.db.projects.create({
+    data: { title: 'New', cuid: 'n', project_settings: { create: { createdBy: 'x' } }, project_instructors: { create: [{ instructorId: 5 }] }, project_curriculums: { create: [{ curriculum: { create: { title: 'Its own', curriculum_courses: { create: [{ courseId: 7 }] } } } }] } },
+    select: { id: true }
+  });
+  const { project_settings: [settings], project_instructors: [link], project_curriculums: [own], curriculums: [curriculum], curriculum_courses: [course] } = store.tables;
+  assert.deepEqual([settings.projectId, settings.startOfDayTime, link.projectId, own.projectId, own.curriculumId, course.curriculumId, curriculum.title], [id, '09:00', id, id, curriculum.id, curriculum.id, 'Its own']);
+  await assert.rejects(store.db.projects.create({ data: { title: 'Two', cuid: 't', project_instructors: { create: [{ instructorId: 5 }], connect: { id: 1 } } } }), /unsupported write/);
+});
+
 test('what it does not know is refused', async () => {
   const { db } = seed();
   await assert.rejects(db.events.findMany({ where: { nope: 1 } }), /no field "nope"/);
   await assert.rejects(db.events.findMany({ where: { title: { search: 'a' } } }), /unsupported filter/);
-  await assert.rejects(db.events.create({ data: { title: 'x', project: { create: {} } } }), /unsupported write/);
+  await assert.rejects(db.events.create({ data: { title: 'x', project: { upsert: {} } } }), /unsupported write/);
   assert.throws(() => createSchemaDb({ nothing: [] }), /no model/);
   assert.throws(() => createSchemaDb({ events: [{ id: 1, project: {} }] }), /is a relation/);
 });

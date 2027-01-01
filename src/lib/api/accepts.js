@@ -210,11 +210,15 @@ export const optional = (kind, { empty = null } = {}) => ({ ...kind, mayBeEmpty:
 /** null on purpose, for "none of them": out of every group, no role. Left out or '' is a mistake, and refused */
 export const orNone = (kind) => ({ ...kind, mayBeNone: true });
 
+/** May be left out, and then it stays as it is. Sent empty it is missing: a record can't be without its title */
+export const orStays = (kind) => ({ ...kind, mayBeLeftOut: true });
+
 // ==============================|| READING A REQUEST ||============================== //
 
 /** One value: { value }, or { wrong } with the reason and the sentence */
 function readOne(kind, sent, dropped, path) {
   if (sent === null && kind.mayBeNone) return { value: null };
+  if (sent === undefined && kind.mayBeLeftOut) return { value: undefined };
   if (sent === undefined || sent === null || sent === '') {
     if (!kind.mayBeEmpty) return { wrong: { reason: 'missing', says: `${kind.what} is missing` } };
     return { value: sent === undefined || kind.empty === STAYS ? undefined : kind.empty };

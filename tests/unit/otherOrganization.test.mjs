@@ -251,7 +251,7 @@ const REQUESTS = {
   'DELETE projects/daily-training-notes': { projectId: '1301', date: DAY, sessionNotes: 'X' },
   'POST projects/db-count-enrollee': { projectId: 1301 },
   'POST projects/db-create-multiple-participants': [{ projectId: 1301, newParticipants: ['own-person-3'] }, { unused: ['newParticipants.0'] }],
-  'POST projects/db-create-project': { newProject: { title: 'N', trainingRecipientId: 1101, curriculumId: 1801, instructorId: 1501, sub_organizationId: 1001 } },
+  'POST projects/db-create-project': { newProject: { cuid: 'n', title: 'N', trainingRecipientId: 1101, curriculumId: 1801, instructorId: 1501, sub_organizationId: 1001 } },
   'POST projects/db-create-project_participant': { projectId: 1301, newParticipant: { participant: { firstName: 'N', lastName: 'N', email: 'n@example.test', roleId: 1201 } } },
   'POST projects/db-delete-many-project_participant': { participantIds: [1401], projectId: 1301 },
   'POST projects/db-delete-project': { projectCUID: 1302 },
