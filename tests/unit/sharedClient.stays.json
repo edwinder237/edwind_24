@@ -65,8 +65,9 @@
     "src/pages/api/user.js",
     "src/pages/api/user/profile.js"
   ],
-  "one step past the filter, the rest through req.db: who a project belongs to, whether anybody uses what is deleted, a transaction's time and turn": [
+  "one step past the filter, the rest through req.db: who a project belongs to, whether anybody uses what is deleted, a transaction's time and turn, a count over many tables": [
     "src/pages/api/courses/deleteCourse.js",
+    "src/pages/api/projects/checklist-progress.js",
     "src/pages/api/projects/db-create-project.js",
     "src/pages/api/projects/import-agenda.js",
     "src/pages/api/projects/reassign.js",
@@ -79,6 +80,8 @@
     "src/pages/api/courses/versions/create-draft.js",
     "src/pages/api/courses/versions/index.js",
     "src/pages/api/courses/versions/publish.js",
+    "src/pages/api/curriculums/createCurriculum.js",
+    "src/pages/api/curriculums/deleteCurriculum.js",
     "src/pages/api/events/[eventId]/index.js",
     "src/pages/api/events/assignInstructor.js",
     "src/pages/api/events/fetchBySubOrganization.js",

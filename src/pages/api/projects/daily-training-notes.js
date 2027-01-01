@@ -1,29 +1,17 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { LONG, day, id, listOf, optional, text } from '../../../lib/api/accepts.js';
-import { NotFoundError } from '../../../lib/errors/index.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-
-async function verifyProjectAccess(orgContext, projectId) {
-  const project = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: projectId }
-  });
-  if (!project) {
-    throw new NotFoundError('Project not found');
-  }
-  return project;
-}
+import { requireProject } from '../../../lib/api/orgGuards.js';
 
 /** Saves the notes of a day: what is sent of them, or a new note */
 async function saveNote(req, res) {
   const { projectId, date } = req.query;
 
-  await verifyProjectAccess(req.orgContext, projectId);
+  await requireProject(req, projectId, { select: { id: true } });
 
   const { keyHighlights, challenges, sessionNotes, author, authorRole } = req.body;
   const sent = { keyHighlights, challenges, sessionNotes, author, authorRole };
 
-  const upsertedNote = await prisma.daily_training_notes.upsert({
+  const upsertedNote = await req.db.daily_training_notes.upsert({
     where: { projectId_date: { date, projectId } },
     update: { ...sent, updatedAt: new Date(), updatedBy: req.orgContext.userId },
     create: { ...sent, date, projectId, createdBy: req.orgContext.userId }
@@ -56,10 +44,10 @@ export default createHandler({
   GET: async (req, res) => {
     const { projectId, date } = req.query;
 
-    await verifyProjectAccess(req.orgContext, projectId);
+    await requireProject(req, projectId, { select: { id: true } });
 
     if (date) {
-      const dailyNote = await prisma.daily_training_notes.findUnique({
+      const dailyNote = await req.db.daily_training_notes.findUnique({
         where: {
           projectId_date: {
             date,
@@ -70,7 +58,7 @@ export default createHandler({
       return res.status(200).json(dailyNote);
     }
 
-    const dailyNotes = await prisma.daily_training_notes.findMany({
+    const dailyNotes = await req.db.daily_training_notes.findMany({
       where: { projectId },
       orderBy: { date: 'desc' }
     });
@@ -84,9 +72,9 @@ export default createHandler({
   DELETE: async (req, res) => {
     const { projectId, date } = req.query;
 
-    await verifyProjectAccess(req.orgContext, projectId);
+    await requireProject(req, projectId, { select: { id: true } });
 
-    await prisma.daily_training_notes.delete({
+    await req.db.daily_training_notes.delete({
       where: {
         projectId_date: {
           date,

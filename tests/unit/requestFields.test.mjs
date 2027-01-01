@@ -119,7 +119,8 @@ function twoProjects() {
     training_recipients: both.map(({ id, own }) => ({ id: id + 8, name: `R${id}`, sub_organizationId: own })),
     notifications: [{ id: 19, title: 'N', isRead: false, sub_organizationId: 1 }],
     instructors: both.map(({ id, own }) => ({ id: id + 10, firstName: 'I', lastName: `${id}`, email: `i${id}@one.test`, sub_organizationId: own })),
-    rooms: both.map(({ id }) => ({ id: id + 11, name: `Room ${id}`, trainingRecipientId: id + 8, capacity: 5 }))
+    rooms: both.map(({ id }) => ({ id: id + 11, name: `Room ${id}`, trainingRecipientId: id + 8, capacity: 5 })),
+    modules: []
   });
 }
 const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number' };
