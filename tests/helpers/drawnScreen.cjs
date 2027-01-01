@@ -32,7 +32,7 @@ const { act } = React;
 // The settings of next.config.js that a card reads
 require('next/config').setConfig({ publicRuntimeConfig: {} });
 
-const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Moving', 'Stepper', 'Step', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'TableCell', 'List', 'ListItemButton', 'Menu']);
+const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Collapse', 'Moving', 'Stepper', 'Step', 'StepContent', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'TableCell', 'List', 'ListItemButton', 'Menu']);
 /** Far more than a screen needs to come to rest */
 const TOO_MANY = 10000;
 
@@ -47,7 +47,7 @@ const standIn = (name) => {
       onScreen.set(own, { name, props });
       return () => onScreen.delete(own);
     });
-    return HOLDS_OTHERS.has(name) && props.open !== false ? props.children : null;
+    return HOLDS_OTHERS.has(name) && props.open !== false && props.in !== false ? props.children : null;
   });
   Part.displayName = name;
   return Part;
@@ -61,7 +61,8 @@ const replace = (name, own = {}) => {
 };
 const styles = require('@mui/material/styles');
 const { alpha } = styles;
-const theme = styles.createTheme();
+// With the one shade that the app's own theme adds and its screens count with
+const theme = styles.createTheme({ palette: { primary: { main: '#1976d2', lighter: '#e3f2fd' } } });
 /** styled(Button)(…) is the Button: a test doesn't look at styles */
 const styled = (Part) => () => Part;
 replace('@mui/material', { alpha, createFilterOptions: () => (options) => options, useTheme: () => theme, useMediaQuery: () => false });
