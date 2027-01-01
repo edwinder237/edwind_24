@@ -1,6 +1,6 @@
 # Status
 
-Kept by pm. Last updated 2027-01-01, after pull request 383 was collected.
+Kept by pm. Last updated 2027-01-01, after the first release went live.
 
 ## Done
 
@@ -66,6 +66,7 @@ Kept by pm. Last updated 2027-01-01, after pull request 383 was collected.
 - 2027-01-01 · Live: a course's activities, objectives and checklist say what they accept, and its version counts real changes (373). This is the last change that went live.
 - 2027-01-01 · The owner decided how schema changes reach production: only adding, by the production build, just before a version goes live (`docs/decisions/2027-01-01-schema-changes-reach-production.md`).
 - 2027-01-01 · The owner decided that changes go live in one release, with his yes to it (`docs/decisions/2027-01-01-changes-go-live-in-one-release.md`).
+- 2027-01-01 · Live: the first collected release (pull request 415, `main` at `740b152`). The database can sleep when nobody works, the app runs next to it, recorded attendance stays, the notes of a session stay, and a sub-organisation's deletion checks first what is still in it. Nothing in the database changed; recording the baseline follows later. The owner signed in and opened a project: it works. The second to fifth releases are ready on branches and wait until the owner asks.
 
 ## Collected, not live
 
