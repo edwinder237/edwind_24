@@ -79,6 +79,28 @@ async function shown() {
 }
 const SHOWN = { record: ['absent', 'late', 'not_needed', 'present'], report: { present: 2, late: 2, absent: 2 } };
 
+test('the report counts twelve people when twelve attended and eleven are still in', async () => {
+  const people = Array.from({ length: 12 }, (_, i) => 501 + i);
+  const counted = async () => (await done('projects/training-report-data', 'GET', { query: { projectId: '10' } })).data.participantCount;
+  store = world(people);
+  store.tables.event_attendees = people.map((enrolleeId, i) => ({ id: i + 1, eventsId: 1, enrolleeId, attendance_status: i % 2 ? 'late' : 'present', attendanceType: 'group' }));
+  assert.equal(await counted(), 12);
+  for (const leaver of [501, 502]) { // present, late
+    await post('projects/db-delete-project_participant', { participantId: leaver });
+    assert.equal(await counted(), 12, `${leaver} left`);
+  }
+
+  // Who left without attending isn't counted, nor for a session of another project
+  const held = store.tables.event_attendees;
+  for (const attendance_status of ['absent', 'not_needed', 'scheduled']) {
+    Object.assign(held[0], { attendance_status });
+    assert.equal(await counted(), 11, attendance_status);
+  }
+  store.tables.events.push({ ...store.tables.events[0], id: 90, projectId: 90 });
+  Object.assign(held[0], { attendance_status: 'present', eventsId: 90 });
+  assert.equal(await counted(), 11);
+});
+
 for (const [road, leave] of Object.entries(LEAVING)) {
   test(`${road}: what is recorded stays in the record and the report, planned sessions and groups go`, async () => {
     assert.deepEqual(await shown(), SHOWN);
