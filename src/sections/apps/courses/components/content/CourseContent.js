@@ -4,7 +4,6 @@ import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { Box, Typography, Grid, Button, Card, CardContent, CardHeader, Avatar, IconButton, Collapse, TextField, Chip, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select, MenuItem, Stack, List, ListItem, ListItemIcon, ListItemText, ListItemSecondaryAction, Popover, Paper } from '@mui/material';
 import { Add, VideocamOutlined, DescriptionOutlined, GroupOutlined, SlideshowOutlined, EditOutlined, DeleteOutlined, FolderOpenOutlined, PlaylistAddOutlined, CheckCircleOutline, ExpandMore, ExpandLess, Circle, NotesOutlined, AccessTimeOutlined, Save, Cancel, BookOutlined, EmojiEvents, Close } from '@mui/icons-material';
-import { Timeline, TimelineItem, TimelineSeparator, TimelineConnector, TimelineDot, TimelineContent } from '@mui/lab';
 import { useTheme } from '@mui/material/styles';
 import MainCard from 'components/MainCard';
 import ActivityCard from 'components/ActivityCard';
