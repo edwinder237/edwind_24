@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { anyRecord, id, listOf, oneOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import {
@@ -80,7 +79,7 @@ async function buildSchedule(req, emptyMessage) {
   const links = projectLinks({ projectId, orgContext: req.orgContext });
 
   const project = await findOwnProject({
-    db: prisma,
+    db: req.db,
     orgContext: req.orgContext,
     projectId,
     include: {
@@ -107,7 +106,7 @@ async function buildSchedule(req, emptyMessage) {
   }
 
   const events = await findProjectEvents({
-    db: prisma,
+    db: req.db,
     projectId: project.id,
     eventIds,
     include: {

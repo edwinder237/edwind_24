@@ -84,7 +84,7 @@ test('linked people, groups and instructors are filtered to the project and the 
     assert.ok(!/participants: \{\s*include/.test(source), `${name} must not write its own group member include`);
     assert.ok(!/instructor: true/.test(source), `${name} must not include instructors without a filter`);
   }
-  assert.match(read('send-single-calendar-invite.js'), /findInviteRecipient\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
+  assert.match(read('send-single-calendar-invite.js'), /findInviteRecipient\(\{\s*db: req\.db,\s*orgContext: req\.orgContext,/);
 });
 
 test('every route reserves its emails and checks the limit in one step, before sending, and corrects the row afterwards', () => {

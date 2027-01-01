@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { sendModuleLink, isValidEmail } from '../../../lib/email';
 import { logEachEmail } from '../../../lib/email/emailLogger';

@@ -44,7 +44,7 @@ test('a made-up address is not used as the reply address, the trainer\'s name is
     db: {
       projects: { findFirst: async () => ({ id: 1, title: 'P', sub_organizationId: 1, project_instructors: [{ instructorType: 'main', instructor: { email, firstName: 'Ana', lastName: 'Diaz' } }] }) },
       participants: { findMany: async () => [] },
-      organizations: { findUnique: async () => null }
+      $raw: { organizations: { findUnique: async () => null } }
     },
     orgContext: { organizationId: 'o', subOrganizationIds: [1] },
     body: { participants: ['p1'], projectId: 1 }

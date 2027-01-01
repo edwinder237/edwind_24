@@ -1,7 +1,6 @@
 import { id, key, listOf, optional, yesNo } from '../../../lib/api/accepts.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
