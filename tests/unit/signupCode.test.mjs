@@ -89,7 +89,7 @@ function browser(userId) {
     const { default: route } = await import(`../../src/pages/api/${path}.js`);
     const res = makeRes();
     const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
-    await route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {}, auth: userId ? { userId } : null, orgContext }, res).catch((error) => {
+    await (async () => route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {}, auth: userId ? { userId } : null, orgContext }, res))().catch((error) => {
       if (typeof error?.statusCode !== 'number') throw error;
       res.status(error.statusCode).json(error.toJSON());
     });
@@ -640,8 +640,39 @@ test('no step starts after eight and a half seconds, so that there is an answer 
   }
 });
 
+test('a field of another kind: a sentence that names it, before anything is asked or changed, and the sign-up can go on', async (t) => {
+  const one = await proven();
+  const before = [service.asked.length, structuredClone(store.tables.user)];
+  for (const [field, says] of [['firstName', 'The first name'], ['lastName', 'The last name'], ['email', 'The email address'], ['password', 'The password'], ['selectedPlan', 'The plan'],
+    ['organizationName', 'The name of the organization'], ['industry', 'The industry'], ['teamSize', 'The size of the team'], ['contactEmail', 'The contact\'s email address']]) {
+    for (const value of [5, ['Made-up-1'], { a: 'Made-up-1' }, 'Made-up-1\0', 'Made-up-1'.repeat(2000)]) {
+      const { status, body } = await one.complete({ [field]: value });
+      assert.deepEqual([status, Object.keys(body.details.fields)], [400, [field]], `${field} ${inspect(value).slice(0, 40)}`);
+      assert.ok(body.error.startsWith(says) && !JSON.stringify(body).includes('Made-up'), body.error);
+    }
+  }
+  assert.deepEqual([service.asked.length, store.tables.user], before);
+  const logged = JSON.stringify(LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments)));
+  assert.ok(!logged.includes('Made-up'));
+  // What is missing is said in the words of the page, as before
+  for (const [given, says] of [[{ password: undefined }, 'Password must be at least 10 characters'], [{ email: '' }, 'Email is required'], [{ firstName: ' ' }, 'First name is required'], [{ organizationName: null }, 'Organization name is required']]) {
+    const { status, body } = await one.complete(given);
+    assert.deepEqual([status, body.error], [400, says]);
+  }
+  assert.equal((await one.complete()).status, 200);
+});
+
+test('for one person: named after them, with a team of one', async () => {
+  const one = await proven();
+  const { status, body: { details, organization } } = await one.complete({ isIndividual: 'perhaps' });
+  assert.deepEqual([status, details, organization], [400, { fields: { isIndividual: 'Whether it is one person isn\'t a yes or a no' } }, undefined]);
+  const { body } = await one.complete({ isIndividual: true, organizationName: '', teamSize: '1' });
+  const { title, type, info } = store.tables.organizations.find(({ id }) => id === body.organization.id);
+  assert.deepEqual([title.includes('Sam'), type, info.teamSize], [true, 'individual', '1']);
+});
+
 test('only the two plans that somebody can choose by themselves', async () => {
-  for (const [given, expected] of [['enterprise', 'essential'], [{ not: 'a plan' }, 'essential'], [undefined, 'essential'], ['professional', 'professional']]) {
+  for (const [given, expected] of [['enterprise', 'essential'], [undefined, 'essential'], ['professional', 'professional']]) {
     store = createSchemaDb(twoOrganizations());
     service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
     const { status, body } = await (await proven()).complete({ selectedPlan: given });

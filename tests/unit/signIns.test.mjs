@@ -258,11 +258,11 @@ function browser(t, name) {
   const sessionId = `s-${++signedIn}`;
   sessions.push({ id: sessionId, user: WORKOS[name], status: 'active' });
   const jar = { [SESSION_COOKIE_NAME]: createSessionToken({ userId: WORKOS[name], sessionId, mark: markNow(name) }) };
-  const ask = async (handler, { method = 'GET', selected = HERE } = {}) => {
+  const ask = async (handler, { method = 'GET', selected = HERE, query = {} } = {}) => {
     const res = makeRes();
     const cookie = Object.entries({ ...jar, ...(selected && { edwind_current_org: encodeURIComponent(encrypt({ organizationId: selected })) }) }).map((one) => one.join('=')).join('; ');
     res.redirect = (status, to) => { res.statusCode = status; res.body = to; };
-    await handler({ method, url: '/', query: {}, body: {}, headers: { cookie } }, res);
+    await handler({ method, url: '/', query, body: {}, headers: { cookie } }, res);
     for (const text of [res.headers?.['Set-Cookie'] ?? res.getHeader?.('Set-Cookie') ?? []].flat()) {
       const [, key, value] = text.match(/^([^=]+)=([^;]*)/);
       if (value) jar[key] = value; else delete jar[key];
@@ -643,6 +643,31 @@ test('who signs out themselves leaves no chosen organization behind; a sign-in t
   assert.deepEqual(await forgets(routes.org, device('sam', 'another-mark'), { method: 'GET' }), [true, false], 'signing in again beside an open page goes on there');
   assert.deepEqual(await forgets(ownRoute, device('sam'), { method: 'POST' }), [true, true]);
   assert.deepEqual(await forgets(adminRoute, device('ada'), { method: 'POST', query: { id: 'ada' } }), [true, true], 'an admin their own, in the list of people');
+});
+
+test('whatever the address to sign out says, the person is signed out and lands on a page; the log names the field only', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  for (const [returnTo, isOdd] of [[undefined, false], ['', false], ['/?error=account_inactive', false], ['https://made-up.test', false], [['/made-up-a', '/made-up-b'], true], [{ a: 'made-up' }, true], ['made-up'.repeat(2000), true]]) {
+    warned.mock.resetCalls();
+    const { ask, jar } = browser(t, 'sam');
+    const { statusCode, body } = await ask(logout, { query: { returnTo } });
+    assert.deepEqual([statusCode, jar], [302, {}], String(returnTo).slice(0, 30));
+    assert.ok(!body.includes('made-up.test'));
+    const lines = warned.mock.calls.map((call) => call.arguments).filter(([line]) => line.startsWith('A request differs'));
+    assert.equal(lines.length, isOdd ? 1 : 0);
+    assert.ok(!JSON.stringify(lines).includes('made-up'));
+  }
+});
+
+test('the address to sign in: beside an open page with again=1 only, and nothing is refused but what can\'t be read', async (t) => {
+  const { default: signInUrl } = await import('../../src/pages/api/auth/signin-url.js');
+  const { isSignInAgain } = await import('../../src/lib/auth/signInState.js');
+  for (const [again, expected] of [[undefined, false], ['', false], ['0', false], ['true', false], ['1', true]]) {
+    const { body, statusCode } = await browser(t, 'sam').ask(signInUrl, { query: { again, utm_source: 'made-up' } });
+    assert.deepEqual([statusCode, isSignInAgain(new URL(body.url).searchParams.get('state'))], [200, expected], String(again));
+  }
+  const { statusCode, body } = await browser(t, 'sam').ask(signInUrl, { query: { again: ['1', '1'] } });
+  assert.deepEqual([statusCode, body.details], [400, { fields: { again: 'Whether it is beside an open page can\'t be read' } }]);
 });
 
 test('when no organization can be looked up at a sign-in, the one of before stays beside an open page only', async () => {
