@@ -107,8 +107,10 @@ const ToolAccessCell = ({ value, row, onRefresh }) => {
           vertical: 'top',
           horizontal: 'left',
         }}
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: { maxWidth: 400, maxHeight: 300 }
+          }
         }}
       >
         <Paper sx={{ p: 2 }}>

@@ -1569,13 +1569,15 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             vertical: 'top',
             horizontal: 'right',
           }}
-          PaperProps={{
+            slotProps={{
+              paper: {
             sx: {
               p: 2,
               borderRadius: 2,
               boxShadow: theme.shadows[3],
               minWidth: 200,
             }
+              }
           }}
         >
           <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>
@@ -1815,9 +1817,9 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             backgroundColor: isLoadingGroups || groupsLoading ? 'rgba(0, 0, 0, 0.3)' : 'transparent',
             pointerEvents: isLoadingGroups || groupsLoading ? 'all' : 'none'
           }
-        }
-      }}
-      PaperProps={{
+          },
+
+          paper: {
         sx: {
           mt: 1,
           minWidth: 200,
@@ -1825,8 +1827,8 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           borderRadius: 2,
           boxShadow: theme.shadows[8]
         }
-      }}
-    >
+          }
+        }}>
       <Box sx={{ p: 1 }}>
         <Typography variant="subtitle2" sx={{ px: 2, py: 1, fontWeight: 600 }}>
           Change Group Assignment
