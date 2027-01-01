@@ -18,7 +18,7 @@ import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from './uploadLimit.js';
 import { PLACES_API } from '../constants.js';
 
 /** Folders an image may be saved in. */
-export const IMAGE_FOLDERS = ['places', 'training-recipients'];
+const IMAGE_FOLDERS = ['places', 'training-recipients'];
 
 /** Largest image kept, in bytes. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -31,19 +31,6 @@ export const MAX_REDIRECTS = 3;
 const PHOTO_HOSTS = /^(maps\.googleapis\.com|lh[3-6]\.googleusercontent\.com)$/;
 
 const EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp' };
-
-/**
- * A folder from a request, or a refusal.
- * @param {unknown} value
- * @param {string[]} allowed - The folders this route may use
- * @returns {string}
- */
-export function readFolder(value, allowed) {
-  if (typeof value !== 'string' || !allowed.includes(value) || !IMAGE_FOLDERS.includes(value)) {
-    throw new ValidationError('Invalid image folder');
-  }
-  return value;
-}
 
 /**
  * The picture type of some bytes, by their content, or null.
@@ -63,7 +50,7 @@ export function sniffImageType(bytes) {
 /**
  * The stored name for an image: folder, organisation, a new random id, and
  * the extension of its real type.
- * @param {string} folder - From readFolder
+ * @param {string} folder - One of IMAGE_FOLDERS: each route has its own
  * @param {string} organizationId - From the org context
  * @param {string} contentType - From sniffImageType
  * @returns {string}
