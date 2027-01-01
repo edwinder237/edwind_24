@@ -256,6 +256,11 @@ export function createSchemaDb(tables = {}) {
   function pointsAtOne(model, where) {
     const empty = MODELS.get(model).fields.find((f) => (f.isId || f.isUnique) && where?.[f.name] === null);
     if (empty) throw Object.assign(new Error(`Argument \`${empty.name}\` must not be null`), { name: 'PrismaClientValidationError' });
+    // A lookup without an id is refused
+    const { fields, uniqueIndexes, primaryKey } = MODELS.get(model);
+    const pairs = [...uniqueIndexes, ...(primaryKey ? [primaryKey] : [])].map(({ name, fields: together }) => name ?? together.join('_'));
+    const isSaid = Object.entries(where ?? {}).some(([name, value]) => value !== undefined && (pairs.includes(name) || fields.some((f) => f.name === name && (f.isId || f.isUnique))));
+    if (!isSaid) throw Object.assign(new Error(`Argument \`where\` of ${model} needs at least one of its unique fields`), { name: 'PrismaClientValidationError' });
     return where;
   }
 

@@ -22,7 +22,7 @@ async function ask(name, { method = 'POST', body = {}, query = {}, cookies = {} 
   const { default: route } = await import(`../../src/pages/api/${name}.js`);
   const res = makeRes();
   try {
-    await route[method]({ method, body, cookies, query, headers: {}, orgContext: { subOrganizationIds: [1], userId: 'user_a' } }, res);
+    await route[method]({ method, body, cookies, query, headers: {}, orgContext: { organizationId: 'org-a', subOrganizationIds: [1], userId: 'user_a' } }, res);
     return { status: res.statusCode, body: res.body };
   } catch (error) {
     if (!error.statusCode) throw error; // that would be a 500

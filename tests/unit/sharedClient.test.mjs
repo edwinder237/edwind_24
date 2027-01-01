@@ -1,8 +1,8 @@
 // Run with: node --test tests/unit/sharedClient.test.mjs
 // A route asks the database through req.db, which puts the organization into every question (src/lib/api/scopedDb.js).
 // Those in sharedClient.baseline.json still do that themselves, with the guards and scopedQueries.js, and
-// otherOrganization.test.mjs asks each of them for another organization's records. That list may only get shorter: a
-// new route on the shared client fails, and so does a listed one that is on req.db now. Then take it off the list.
+// otherOrganization.test.mjs asks each one that takes a record's number for another organization's. That list may only
+// get shorter: a new route on the shared client fails, and so does a listed one that is on req.db now. Then take it off.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
