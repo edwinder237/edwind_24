@@ -2,12 +2,12 @@
  * Google Calendar Service
  *
  * Handles OAuth 2.0 flow and CRUD operations for Google Calendar events.
- * Follows the singleton service pattern from stripeService.js.
  */
 
 import { google } from 'googleapis';
 
-const oauth2Client = new google.auth.OAuth2(
+/** One for every call, because it remembers whose tokens it was given last: several people connect at the same moment */
+const oauthClient = () => new google.auth.OAuth2(
   process.env.GOOGLE_CALENDAR_CLIENT_ID,
   process.env.GOOGLE_CALENDAR_CLIENT_SECRET,
   process.env.GOOGLE_CALENDAR_REDIRECT_URI
@@ -24,7 +24,7 @@ const SCOPES = [
  * @returns {string} Authorization URL
  */
 export function getAuthUrl(state) {
-  return oauth2Client.generateAuthUrl({
+  return oauthClient().generateAuthUrl({
     access_type: 'offline',
     scope: SCOPES,
     state,
@@ -38,6 +38,7 @@ export function getAuthUrl(state) {
  * @returns {Promise<{access_token: string, refresh_token: string, expiry_date: number, email: string}>}
  */
 export async function exchangeCodeForTokens(code) {
+  const oauth2Client = oauthClient();
   const { tokens } = await oauth2Client.getToken(code);
 
   // Get the user's email from the token
@@ -59,6 +60,7 @@ export async function exchangeCodeForTokens(code) {
  * @returns {Promise<{access_token: string, expiry_date: number}>}
  */
 export async function refreshAccessToken(refreshToken) {
+  const oauth2Client = oauthClient();
   oauth2Client.setCredentials({ refresh_token: refreshToken });
   const { credentials } = await oauth2Client.refreshAccessToken();
   return {

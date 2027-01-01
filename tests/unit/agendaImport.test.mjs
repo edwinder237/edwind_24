@@ -208,6 +208,11 @@ test('a day goes around what the days before left in it, and only a day with ses
   store.tables.training_plan_modules = [{ id: 1, trainingPlanDayId: 1, courseId: 5, customDuration: 600, moduleOrder: 1 }, { id: 2, trainingPlanDayId: 2, courseId: 6, customDuration: 60, moduleOrder: 1 }];
   await ask({ preserveExistingEvents: false });
   assert.deepEqual(agenda().map(([session]) => session), ['Course five - Group 1 4 09:00-17:00', 'Course five - Group 1 5 09:00-11:00', 'Course six - Group 1 5 09:00-10:00']);
+  // Sent empty, it isn't a no: the import goes around what is there
+  reset({ groups: [[501]], settings: { lunchTime: null }, events: [{ id: 1, title: 'There', projectId: 10, start: at(4, '09:00'), end: at(4, '10:00'), allDay: false }] });
+  store.tables.training_plan_modules = [{ id: 1, trainingPlanDayId: 1, courseId: 5, moduleOrder: 1 }];
+  await ask({ preserveExistingEvents: null });
+  assert.equal(agenda().at(-1)[0], 'Course five - Group 1 4 10:00-11:00');
   // A session that began the day before doesn't count as something at lunch time
   reset({ groups: [[501]], events: [{ id: 1, title: 'Long', projectId: 10, start: at(3, '10:00'), end: at(4, '14:00'), allDay: false }] });
   await ask();
@@ -280,12 +285,13 @@ test('a second click while the first import runs doesn\'t import twice', async (
 
 test('what can\'t be imported is refused, and nothing is written', async () => {
   for (const [body, status, message] of [
-    [{ projectId: undefined }, 400, 'Project ID and Training Plan ID are required'],
-    [{ trainingPlanId: '' }, 400, 'Project ID and Training Plan ID are required'],
+    [{ projectId: undefined }, 400, 'The project\'s number is missing'],
+    [{ trainingPlanId: '' }, 400, 'The training plan\'s number is missing'],
     [{ trainingPlanId: 999 }, 404, 'Training plan not found'],
-    [{ trainingPlanId: 'a plan' }, 404, 'Training plan not found'],
-    [{ selectedGroups: null }, 400, 'The list of groups is missing'],
-    [{ selectedRoles: 'Lead' }, 400, 'The list of roles is missing'],
+    [{ trainingPlanId: 'a plan' }, 400, 'The training plan\'s number isn\'t a number'],
+    [{ selectedGroups: ['Red'] }, 400, 'The list of groups can\'t be read: a group\'s number isn\'t a number'],
+    [{ selectedRoles: 'Lead' }, 400, 'The list of roles can\'t be read'],
+    [{ timezone: 'Somewhere' }, 400, 'The time zone can\'t be read'],
     [{ selectedGroups: [29] }, 400, 'The import needs at least one group of this project']
   ]) {
     reset();

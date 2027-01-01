@@ -57,10 +57,22 @@ export const id = (what) => ({
   },
 });
 
-const DIGITS = /^-?\d{1,15}(\.\d+)?$/;
+/** What a record goes by when it has no number: people, users. Letters, digits, - and _ */
+export const key = (what) => ({
+  what,
+  read(value) {
+    if (typeof value !== 'string' || !/^[\w-]{1,64}$/.test(value)) throw new DoesNotFit('not a key', 'can\'t be read');
+    return value;
+  },
+});
 
-/** The same, sent on its own or as the record that has it: a window sends the people it lets somebody choose */
-export const idOf = (what) => ({ what, read: (value) => id(what).read(isRecord(value) ? value.id : value) });
+/** A kind that is found in what was sent: foundIn(key('a person'), (sent) => sent.participant.id) */
+export const foundIn = (kind, find) => ({ ...kind, read: (value, ...rest) => kind.read(find(value), ...rest) });
+
+/** The number of a record, on its own or in the record itself: a window sends the people it lets somebody choose */
+export const idOf = (what) => foundIn(id(what), (value) => (isRecord(value) ? value.id : value));
+
+const DIGITS = /^-?\d{1,15}(\.\d+)?$/;
 
 /** An amount, as a number or written in digits. `whole`: without what is behind the point */
 export const number = (what, { min = -Infinity, max = Infinity, whole = false } = {}) => ({
@@ -87,6 +99,16 @@ export const text = (what, { max = LINE } = {}) => ({
     if (typeof value !== 'string' || value.includes('\0') || !value.isWellFormed()) throw new DoesNotFit('not a text', 'can\'t be read');
     if (value.length > max) throw new DoesNotFit('too long', `is longer than ${max} characters`);
     return value;
+  },
+});
+
+/** A text without the spaces around it. Only spaces: it is missing */
+export const trimmed = (kind) => ({
+  ...kind,
+  read(value, ...rest) {
+    const words = kind.read(value, ...rest).trim();
+    if (words === '') throw new DoesNotFit('missing', 'is missing');
+    return words;
   },
 });
 
@@ -119,12 +141,17 @@ export const day = (what, { anyYear = false } = {}) => ({
   },
 });
 
-/** A list of one kind: listOf('The list of modules', id('a module\'s number')) */
-export const listOf = (what, kind, { max = 500 } = {}) => ({
+/**
+ * A list of one kind: listOf('The list of modules', id('a module\'s number')). `filled`: with at least one.
+ * `inAddress`: for a filter in the address, where a list of one comes as that one, and an empty text is none
+ */
+export const listOf = (what, kind, { max = 500, filled = false, inAddress = false } = {}) => ({
   what,
-  read(value, dropped, path) {
+  read(sent, dropped, path) {
+    const value = inAddress ? [sent].flat().filter((one) => one !== '') : sent;
     if (!Array.isArray(value)) throw new DoesNotFit('not a list', 'can\'t be read');
     if (value.length > max) throw new DoesNotFit('too many', `has more than ${max} in it`);
+    if (filled && value.length === 0) throw new DoesNotFit('empty', 'is empty');
     return value.map((one) => {
       const { value: read, wrong } = readOne(kind, one, dropped, path);
       if (wrong) throw new DoesNotFit(wrong.reason, `can't be read: ${wrong.says}`);
@@ -140,6 +167,17 @@ export const recordOf = (what, fields) => ({
     if (!isRecord(value)) throw new DoesNotFit('not a record', 'can\'t be read');
     const { values, wrong } = readAll(fields, value, dropped, `${path}.`);
     if (wrong.length > 0) throw new DoesNotFit(wrong[0].reason, `can't be read: ${wrong[0].says}`);
+    return values;
+  },
+});
+
+/** A record that somebody filled in. What is wrong is said of its fields, and of all of them: 'The first name is missing' */
+export const formOf = (what, fields) => ({
+  what,
+  read(value, dropped, path) {
+    if (!isRecord(value)) throw new DoesNotFit('not a record', 'can\'t be read');
+    const { values, wrong } = readAll(fields, value, dropped, `${path}.`);
+    if (wrong.length > 0) throw Object.assign(new DoesNotFit(wrong[0].reason), { says: sentence(wrong) });
     return values;
   },
 });
@@ -173,10 +211,18 @@ export const STAYS = Symbol('stays as it is');
  */
 export const optional = (kind, { empty = null } = {}) => ({ ...kind, mayBeEmpty: true, empty });
 
+/** null on purpose, for "none of them": out of every group, no role. Left out or '' is a mistake, and refused */
+export const orNone = (kind) => ({ ...kind, mayBeNone: true });
+
+/** May be left out, and then it stays as it is. Sent empty it is missing: a record can't be without its title */
+export const orStays = (kind) => ({ ...kind, mayBeLeftOut: true });
+
 // ==============================|| READING A REQUEST ||============================== //
 
 /** One value: { value }, or { wrong } with the reason and the sentence */
 function readOne(kind, sent, dropped, path) {
+  if (sent === null && kind.mayBeNone) return { value: null };
+  if (sent === undefined && kind.mayBeLeftOut) return { value: undefined };
   if (sent === undefined || sent === null || sent === '') {
     if (!kind.mayBeEmpty) return { wrong: { reason: 'missing', says: `${kind.what} is missing` } };
     return { value: sent === undefined || kind.empty === STAYS ? undefined : kind.empty };
@@ -185,9 +231,11 @@ function readOne(kind, sent, dropped, path) {
     return { value: kind.read(sent, dropped, path) };
   } catch (error) {
     if (!(error instanceof DoesNotFit)) throw error;
-    return { wrong: { reason: error.reason, says: `${kind.what} ${error.message}` } };
+    return { wrong: { reason: error.reason, says: error.says ?? `${kind.what} ${error.message}` } };
   }
 }
+
+const sentence = (wrong) => wrong.map(({ says }) => says).join('. ');
 
 /** Every declared field of a record. The names of the others go into `dropped` */
 function readAll(fields, sent, dropped, path) {
@@ -203,11 +251,25 @@ function readAll(fields, sent, dropped, path) {
   return { values: inProduction() ? values : tellsOnOthers(values, fields, path), wrong };
 }
 
+/**
+ * The fields of one record of a list, for a route that saves or refuses each of them alone.
+ * @returns {{ values?: Object, says?: string }} What was read, or what is wrong with it
+ */
+export function readFields(fields, record) {
+  const { values, wrong } = readAll(fields, record, new Set(), '');
+  return wrong.length > 0 ? { says: sentence(wrong) } : { values };
+}
+
+/**
+ * What is asked of every object, and is no field: by JSON.stringify and await, and by Prisma, which looks whether a value
+ * for a JSON column is one of its own or a decimal number
+ */
+const ASKED_OF_EVERYTHING = ['toJSON', 'then', '$type', '__prismaRawParameters__', 'toStringTag', 's'];
+
 /** In development and in the tests: a route that reads a field it didn't declare fails, with the field's name */
 const tellsOnOthers = (values, fields, path) => new Proxy(values, {
   get(target, name) {
-    // What every object has, and what JSON.stringify and await look for, is no field
-    if (typeof name === 'string' && !Object.hasOwn(fields, name) && !(name in Object.prototype) && !['toJSON', 'then'].includes(name)) {
+    if (typeof name === 'string' && !Object.hasOwn(fields, name) && !(name in Object.prototype) && !ASKED_OF_EVERYTHING.includes(name)) {
       throw new Error(`The route reads "${path}${name}", which it doesn't declare in accepts`);
     }
     return Reflect.get(target, name);
@@ -223,6 +285,12 @@ function sayDropped(route, dropped) {
   console.warn(line);
 }
 
+/** Axios writes a list in the address as `name[]`. Next to a `name` without brackets, a part of the address too, that one counts */
+const withoutBrackets = (query) => Object.fromEntries(Object.entries(query ?? {}).map(([name, value]) => {
+  const plain = name.replace(/\[\]$/, '');
+  return [Object.hasOwn(query, plain) ? name : plain, value];
+}));
+
 /**
  * @param {{ query?: Object, body?: Object, onlyLogs?: boolean }} rules
  * @param {Object} req - Its query and body are replaced by what was read
@@ -230,7 +298,7 @@ function sayDropped(route, dropped) {
  */
 export function readRequest(rules, req) {
   const dropped = new Set();
-  const query = readAll(rules.query ?? {}, req.query, dropped, '');
+  const query = readAll(rules.query ?? {}, withoutBrackets(req.query), dropped, '');
   const body = readAll(rules.body ?? {}, req.body, dropped, '');
   const wrong = [...query.wrong, ...body.wrong];
   const route = `${req.method} ${routePatternOf(req)}`;
@@ -241,7 +309,7 @@ export function readRequest(rules, req) {
   }
   if (!inProduction()) sayDropped(route, dropped);
   if (wrong.length > 0) {
-    throw new ValidationError(wrong.map(({ says }) => says).join('. '), { fields: Object.fromEntries(wrong.map(({ field, says }) => [field, says])) });
+    throw new ValidationError(sentence(wrong), { fields: Object.fromEntries(wrong.map(({ field, says }) => [field, says])) });
   }
   req[QUERY_AS_SENT] = req.query;
   req.query = query.values;

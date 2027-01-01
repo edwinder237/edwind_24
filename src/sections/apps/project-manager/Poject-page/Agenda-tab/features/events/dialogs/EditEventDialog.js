@@ -298,7 +298,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
         participantId: projectParticipant.id,
         attendanceStatus: 'scheduled',
         projectId: project?.id
-      }));
+      })).unwrap();
       // Optimistic update - append to local attendees
       setOptimisticAttendees(prev => [...prev, {
         id: `temp-${Date.now()}`,
@@ -327,7 +327,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
         eventId: parseInt(event.id),
         participantId: enrolleeId,
         projectId: project?.id
-      }));
+      })).unwrap();
       // Optimistic update - remove from local attendees
       setOptimisticAttendees(prev => prev.filter(a => a.enrolleeId !== enrolleeId));
     } catch (error) {
@@ -347,7 +347,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
         participantId: enrolleeId,
         attendanceStatus: newStatus,
         projectId: project?.id
-      }));
+      })).unwrap();
       // Optimistic update - update status in local attendees
       setOptimisticAttendees(prev => prev.map(a =>
         a.enrolleeId === enrolleeId ? { ...a, attendance_status: newStatus } : a
@@ -387,7 +387,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
           textColor: '#fff' // Default text color for contrast
         },
         projectId: project?.id
-      }));
+      })).unwrap();
 
       handleClose();
     } catch (error) {
@@ -411,7 +411,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
       await dispatch(eventCommands.deleteEvent({
         eventId: parseInt(event.id),
         projectId: project?.id
-      }));
+      })).unwrap();
 
       setDeleteDialogOpen(false);
       handleClose();

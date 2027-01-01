@@ -100,10 +100,10 @@ test('a session that is not there, or a time that is none, makes no copy', async
     assert.deepEqual([res.statusCode, store.tables.events.length], [status, count], JSON.stringify(body));
   };
   reset();
-  for (const eventId of [901, 999, 'abc', { id: 101 }]) await refused(404, { eventId });
+  for (const eventId of [901, 999]) await refused(404, { eventId });
   await refused(404, {}, { ...CONTEXT, subOrganizationIds: [9] });
   await refused(404, {}, { ...CONTEXT, subOrganizationIds: [] });
-  for (const body of [{ eventId: undefined }, { start: undefined }, { end: 'tomorrow' }, { start: null }, { end: { gt: 1 } }]) await refused(400, body);
+  for (const body of [{ eventId: undefined }, { eventId: 'abc' }, { eventId: { id: 101 } }, { start: undefined }, { end: 'tomorrow' }, { start: null }, { end: { gt: 1 } }]) await refused(400, body);
 });
 
 test('the whole copy, or nothing', async () => {

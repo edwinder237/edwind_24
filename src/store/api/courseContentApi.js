@@ -18,9 +18,13 @@ const contentChanged = (courseId) => (courseId
   : ['CourseModules', { type: 'Course', id: 'LIST' }, ...SHOWN_IN_PROJECTS]);
 
 /** A change sent as it was before; `courseId` only names what it refreshes, it is not sent */
-const change = (builder, url, method = 'POST') => builder.mutation({
+const change = (builder, url, method = 'POST', { checklist = false } = {}) => builder.mutation({
   query: ({ body, path = '' }) => ({ url: `courses/${url}${path}`, method, body }),
-  invalidatesTags: (answer, _, { courseId }) => contentChanged(answer?.courseId ?? courseId)
+  invalidatesTags: (answer, _, { courseId }) => {
+    const id = answer?.courseId ?? courseId;
+    // The checklist names each item's module, and a module's deletion takes its items with it
+    return checklist ? [...contentChanged(id), id ? checklistOf(id) : 'CourseChecklist'] : contentChanged(id);
+  }
 });
 
 const checklistOf = (courseId) => ({ type: 'CourseChecklist', id: Number(courseId) });
@@ -45,8 +49,8 @@ export const courseContentApi = courseApi.enhanceEndpoints({ addTagTypes: ['Cour
     createModule: change(builder, 'db-create-module'),
     duplicateModule: change(builder, 'duplicate-module'),
     updateModuleLevel: change(builder, 'update-module-level', 'PUT'),
-    updateModule: change(builder, 'db-update-module'),
-    deleteModule: change(builder, 'db-delete-module'),
+    updateModule: change(builder, 'db-update-module', 'POST', { checklist: true }),
+    deleteModule: change(builder, 'db-delete-module', 'POST', { checklist: true }),
     updateModulesOrder: change(builder, 'update-module-order'),
     updateModuleContent: change(builder, 'db-update-module-content'),
     updateActivitiesOrder: change(builder, 'update-activity-order'),
@@ -323,13 +327,16 @@ export const useCourseChecklist = (courseId) => {
 };
 const NO_ITEMS = [];
 
+/** Answers true when saved; false keeps the form open, so nothing typed is lost. As does updateChecklistItem */
 export const createChecklistItem = (itemData) => async (dispatch) => {
   try {
     const item = await dispatch(sendChecklist('createChecklistItem', itemData.courseId, itemData));
     dispatch(showChecklist(itemData.courseId, (items) => { items.push(item); }));
     dispatch(saved('Checklist item created successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to create checklist item')));
+    return false;
   }
 };
 
@@ -343,8 +350,10 @@ export const updateChecklistItem = (itemData) => async (dispatch, getState) => {
       if (index !== -1) items[index] = item;
     }));
     dispatch(saved('Checklist item updated successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to update checklist item')));
+    return false;
   }
 };
 

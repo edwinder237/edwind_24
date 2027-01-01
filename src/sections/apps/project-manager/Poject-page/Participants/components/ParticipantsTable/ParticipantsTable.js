@@ -324,7 +324,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
       index,
       participants,
       groups
-    }));
+    })).unwrap();
   }, [dispatch, projectId, index, participants, groups]);
 
   // Taking people out of the project asks first

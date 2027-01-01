@@ -23,16 +23,18 @@ const methodOf = (args) => (typeof args === 'string' ? 'GET' : (args?.method || 
 const worthAgain = (error) => error?.status === 'FETCH_ERROR' || error?.status === 'TIMEOUT_ERROR'
   || [error?.status, error?.originalStatus].some((status) => status >= 500 && status < 600);
 
-/** A screen still shows an answer of this endpoint: the cache has a subscription to it */
-const stillShown = (state, endpoint) => Object.entries(state?.projectApi?.subscriptions ?? {})
-  .some(([key, subscribers]) => key.startsWith(`${endpoint}(`) && Object.keys(subscribers ?? {}).length > 0);
+/**
+ * A screen still shows this answer: the cache has a subscription to it. Redux Toolkit 2 keeps the subscriptions
+ * in its middleware and copies them to the store only now and then, so the cache passes its own count.
+ */
+const stillShown = (api, subscribers) => subscribers(api) > 0;
 
 const pause = (ms, signal) => new Promise((done) => {
   const timer = setTimeout(done, ms);
   signal?.addEventListener('abort', () => { clearTimeout(timer); done(); }, { once: true });
 });
 
-export const likeTheAppsAxios = (ask) => async (args, api, extraOptions) => {
+export const likeTheAppsAxios = (ask, { subscribers = () => 1 } = {}) => async (args, api, extraOptions) => {
   const method = methodOf(args);
   const csrf = csrfHeader(method);
   const sent = Object.keys(csrf).length ? { ...args, headers: { ...args.headers, ...csrf } } : args;
@@ -47,7 +49,7 @@ export const likeTheAppsAxios = (ask) => async (args, api, extraOptions) => {
   for (const wait of retries.waits) {
     if (!worthAgain(answer.error)) break;
     await pause(wait, api.signal);
-    if (api.signal?.aborted || !stillShown(api.getState(), api.endpoint)) break;
+    if (api.signal?.aborted || !stillShown(api, subscribers)) break;
     answer = await ask(sent, api, extraOptions);
   }
   return answer;

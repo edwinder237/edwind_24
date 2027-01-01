@@ -12,6 +12,7 @@
  * The database is passed in, so the unit tests run without one.
  */
 
+import { listOf, optional } from '../api/accepts.js';
 import { eventWhere, projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
 
 export { toRecordId };
@@ -44,6 +45,15 @@ export function eventIdsFrom(list) {
   }
   return ids.size > 0 ? [...ids] : null;
 }
+
+/**
+ * The sessions that a request names, for a route's `accepts`: their numbers, or the sessions themselves. One without a
+ * usable number is null, and no reason to refuse the others: countEventsLeftOut counts it, and the screen says so.
+ */
+export const NAMED_EVENTS = optional(listOf('The list of sessions', optional({
+  what: 'a session',
+  read: (sent) => toRecordId(typeof sent === 'object' ? sent.id : sent),
+}), { max: MAX_EVENTS_PER_REQUEST }));
 
 /**
  * How many of the events a request named are not among those found: entries

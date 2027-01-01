@@ -35,6 +35,10 @@ test('the check itself can tell a guarded method from an unguarded one', () => {
   const unguarded = guarded.replace('    const project = await requireProject(req, req.query.projectId);\n', '    const project = { id: parseInt(req.query.projectId) };\n');
   assert.deepEqual(checkMethods('sample.js', unguarded), ['sample.js GET: database call with no organization check']);
 
+  const byReqDb = (question) => guarded.replace('await requireProject(req, req.query.projectId)', `await ${question}({ where: { id: 1 } })`);
+  assert.deepEqual(checkMethods('sample.js', byReqDb('req.db.projects.findUnique')), [], 'req.db has the filter');
+  assert.deepEqual(checkMethods('sample.js', byReqDb('req.db.$raw.projects.findUnique')), ['sample.js GET: database call with no organization check'], 'and its $raw has none');
+
   const tooLate = `export default createHandler({
   DELETE: async (req, res) => {
     await prisma.events.delete({ where: { id: 5 } });

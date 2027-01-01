@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 // material-ui
 import {
@@ -19,53 +19,33 @@ import { CloseOutlined } from '@ant-design/icons';
 
 const filter = createFilterOptions();
 
-export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
-  // Ensure initialValue is always an array of strings
-  const sanitizedInitialValue = (() => {
-    if (!initialValue) return [];
-    
-    // If it's a JSON string, parse it
-    let parsed = initialValue;
-    if (typeof initialValue === 'string') {
-      try {
-        parsed = JSON.parse(initialValue);
-      } catch (error) {
-        return [];
-      }
+/** The titles in what a project or a curriculum holds as its topics: a list of titles or of topics, or such a list as JSON */
+const titlesOf = (saved) => {
+  let topics = saved;
+  if (typeof saved === 'string') {
+    try {
+      topics = JSON.parse(saved);
+    } catch (error) {
+      return [];
     }
-    
-    // Convert to string array
-    if (Array.isArray(parsed)) {
-      return parsed.map(item => {
-        if (typeof item === 'string') return item;
-        if (item && typeof item === 'object') {
-          return item.title || item.label || '';
-        }
-        return '';
-      }).filter(Boolean);
-    }
-    
-    return [];
-  })();
-  
+  }
+  if (!Array.isArray(topics)) return [];
+  return topics.map((topic) => (typeof topic === 'string' ? topic : topic?.title || topic?.label || '')).filter(Boolean);
+};
+
+/**
+ * @param {string|Array} value - The chosen topics. The page holds them, this field keeps no copy of its own
+ * @param {(titles: string[]) => void} handleTagsChange - Somebody chose another topic or took one out
+ */
+export default function TagsPicker({ handleTagsChange, value }) {
   const [topics, setTopics] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedTopics, setSelectedTopics] = useState([]);
+  const selectedTopics = useMemo(() => titlesOf(value), [value]);
 
   // Load topics from database
   useEffect(() => {
     fetchTopics();
   }, []);
-
-  // Set initial value if provided (for editing existing projects)
-  useEffect(() => {
-    if (sanitizedInitialValue.length > 0) {
-      setSelectedTopics(sanitizedInitialValue);
-      handleTagsChange(sanitizedInitialValue);
-    } else {
-      setSelectedTopics([]);
-    }
-  }, [sanitizedInitialValue]);
 
   const fetchTopics = async () => {
     setLoading(true);
@@ -140,16 +120,13 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
       }
     }
     
-    setSelectedTopics(processedValue);
     handleTagsChange(processedValue);
   };
 
   // Handle clicking on suggestion chips
   const handleSuggestionClick = (topic) => {
     if (!selectedTopics.includes(topic)) {
-      const newSelection = [...selectedTopics, topic];
-      setSelectedTopics(newSelection);
-      handleTagsChange(newSelection);
+      handleTagsChange([...selectedTopics, topic]);
     }
   };
 

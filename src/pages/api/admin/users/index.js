@@ -1,4 +1,5 @@
 import { createHandler } from '../../../../lib/api/createHandler';
+import { STAYS, id, number, optional, text, yesNo } from '../../../../lib/api/accepts.js';
 import prisma from '../../../../lib/prisma';
 import { findMembershipForOrganization, listMemberships } from '../../../../lib/auth/workosMemberships';
 import { isDeleted } from '../../../../lib/organization/organizationState.js';
@@ -7,24 +8,33 @@ import { signInService } from '../../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'admin',
+  accepts: {
+    GET: {
+      query: {
+        search: optional(text('What to look for')),
+        page: optional(number('The page', { min: 1, whole: true }), { empty: STAYS }),
+        limit: optional(number('The number of people on a page', { min: 1, max: 100, whole: true }), { empty: STAYS }),
+        isActive: optional(yesNo('Whether they are on'), { empty: STAYS }),
+        subOrgId: optional(id('The sub-organization\'s number')),
+        role: optional(text('The role')),
+        appRole: optional(text('The role in the app'))
+      }
+    }
+  },
   GET: async (req, res) => {
     const { organizationId, workosOrgId, subOrganizationIds } = req.orgContext;
 
     const {
-      search = '',
-      page = '1',
-      limit = '25',
-      sortBy = 'createdAt',
-      sortOrder = 'desc',
+      search,
+      page = 1,
+      limit = 25,
       isActive,
       subOrgId,
       role,
       appRole
     } = req.query;
 
-    const pageNum = parseInt(page, 10);
-    const limitNum = parseInt(limit, 10);
-    const skip = (pageNum - 1) * limitNum;
+    const skip = (page - 1) * limit;
 
     // The organization's people: whoever is placed in it, and its members, also one whose membership
     // is off or who works in another organization at the moment
@@ -43,14 +53,20 @@ export default createHandler({
 
     // As in isOnIn: neither the account nor the membership here is off
     const membershipOff = { organization_memberships: { some: { organizationId, status: 'inactive' } } };
-    if (isActive === 'true') conditions.push({ isActive: true, NOT: membershipOff });
+    if (isActive === true) conditions.push({ isActive: true, NOT: membershipOff });
     else if (isActive !== undefined) conditions.push({ OR: [{ isActive: false }, membershipOff] });
 
     if (subOrgId) {
-      const requestedSubOrgId = parseInt(subOrgId, 10);
-      if (subOrganizationIds.includes(requestedSubOrgId)) {
-        conditions.push({ sub_organizationId: requestedSubOrgId });
-      }
+      if (subOrganizationIds.includes(subOrgId)) conditions.push({ sub_organizationId: subOrgId });
+    }
+    // By the role that is stored here. The sign-in service's can be newer, and is shown for who has none stored: they count as members
+    if (role) {
+      const has = { organization_memberships: { some: { organizationId, workos_role: { equals: role, mode: 'insensitive' } } } };
+      const hasNone = { organization_memberships: { none: { organizationId } } };
+      conditions.push(role.toLowerCase() === 'member' ? { OR: [has, hasNone] } : has);
+    }
+    if (appRole) {
+      conditions.push({ role_assignments: { some: { organizationId, isActive: true, role: { slug: { equals: appRole, mode: 'insensitive' } } } } });
     }
     const where = { AND: conditions };
 
@@ -87,9 +103,9 @@ export default createHandler({
             }
           }
         },
-        orderBy: { [sortBy]: sortOrder },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], // the second, so that nobody is on two pages or on none
         skip,
-        take: limitNum
+        take: limit
       }),
       prisma.user.count({ where })
     ]);
@@ -168,26 +184,13 @@ export default createHandler({
       })
     );
 
-    let filteredUsers = usersWithRoles;
-    if (role) {
-      filteredUsers = usersWithRoles.filter(
-        user => user.role?.toLowerCase() === role.toLowerCase()
-      );
-    }
-
-    if (appRole) {
-      filteredUsers = filteredUsers.filter(
-        user => user.appRole?.slug?.toLowerCase() === appRole.toLowerCase()
-      );
-    }
-
     return res.status(200).json({
-      users: filteredUsers,
+      users: usersWithRoles,
       pagination: {
-        page: pageNum,
-        limit: limitNum,
+        page,
+        limit,
         total: totalCount,
-        totalPages: Math.ceil(totalCount / limitNum)
+        totalPages: Math.ceil(totalCount / limit)
       }
     });
   }

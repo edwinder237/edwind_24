@@ -1,4 +1,5 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { text } from '../../../../../lib/api/accepts.js';
 import prisma from '../../../../../lib/prisma';
 import { onDatabaseClock } from '../../../../../lib/prisma/databaseClock.js';
 import { CHANGED_MEANWHILE, LAST_ADMIN, isOneOf, lowerRoleOf } from '../../../../../lib/organization/organizationPeople.js';
@@ -14,14 +15,11 @@ const UNCLEAR = 'The sign-in service didn\'t say whether the role was changed. T
 
 export default createHandler({
   scope: 'admin',
+  accepts: { PUT: { query: { id: text('The person\'s number') }, body: { role: text('The role') } } },
   PUT: async (req, res) => {
     const { organizationId, workosOrgId } = req.orgContext;
     const { id } = req.query;
     const { role } = req.body;
-
-    if (!role) {
-      return res.status(400).json({ error: 'Role is required' });
-    }
 
     // 'owner' is the platform owner role and can never be assigned from here
     const newRole = toAssignableRole(role);
