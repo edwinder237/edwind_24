@@ -4,6 +4,7 @@
  * more of them than a small one.
  */
 
+import { trainingPlanWhere } from '../learning/ownLearning.js';
 import { createPlaces, readWorkingHours, toWorkingDay } from './importSchedule.js';
 
 const GREY = '#9E9E9E';
@@ -14,11 +15,24 @@ const BLUE = '#2196F3';
 const ROLES = { course_participant_roles: { select: { roleId: true } } };
 const COURSE = { select: { id: true, title: true, duration: true, ...ROLES } };
 
-/** The training plan with its days and items, or null when it isn't one of the organization. */
-export function readTrainingPlan(db, id, subOrganizationIds) {
+/**
+ * The training plans that can be imported into a project: its own, and the ones of its curriculums that
+ * weren't made for another project. The import window lists these, and the import takes no other.
+ */
+export function importablePlans(subOrganizationIds, projectId) {
+  return {
+    AND: [
+      trainingPlanWhere(subOrganizationIds),
+      { OR: [{ projectId }, { projectId: null, curriculum: { project_curriculums: { some: { projectId } } } }] }
+    ]
+  };
+}
+
+/** The training plan with its days and items, or null when it can't be imported into this project. */
+export function readTrainingPlan(db, id, subOrganizationIds, projectId) {
   const ownContent = { sub_organizationId: { in: subOrganizationIds } };
   return db.training_plans.findFirst({
-    where: { id, curriculum: ownContent },
+    where: { id, ...importablePlans(subOrganizationIds, projectId) },
     select: {
       id: true,
       title: true,
@@ -41,7 +55,7 @@ export function readTrainingPlan(db, id, subOrganizationIds) {
               customTitle: true,
               customDuration: true,
               course: COURSE,
-              module: { select: { course: COURSE } },
+              module: { select: { duration: true, course: COURSE } },
               supportActivity: { select: { title: true, duration: true } }
             }
           }
@@ -69,23 +83,27 @@ export async function readGroups(db, projectId) {
   }));
 }
 
-/** The courses and support activities of a plan day, in their order. A course is in it once, however many of its modules are. */
+/**
+ * The courses and support activities of a plan day, in their order. A course is in it once, with the length of all its
+ * modules of that day together. The course's own length counts when the plan has none for them.
+ */
 function itemsOf(planDay) {
   const items = [];
   for (const { supportActivityId, supportActivity, customTitle, customDuration, ...item } of planDay.modules) {
     const course = item.course ?? item.module?.course;
     if (supportActivityId) {
       items.push({ activityId: supportActivityId, title: customTitle || supportActivity?.title || 'Support Activity', duration: customDuration || supportActivity?.duration });
-    } else if (course && !items.some(({ courseId }) => courseId === course.id)) {
-      items.push({
-        courseId: course.id,
-        title: course.title || customTitle || 'Course',
-        duration: customDuration || course.duration,
-        roleIds: course.course_participant_roles.map(({ roleId }) => roleId)
-      });
+    } else if (course) {
+      let ofDay = items.find(({ courseId }) => courseId === course.id);
+      if (!ofDay) {
+        ofDay = { courseId: course.id, title: course.title || customTitle || 'Course', duration: 0, roleIds: course.course_participant_roles.map(({ roleId }) => roleId) };
+        items.push(ofDay);
+      }
+      ofDay.duration += customDuration || item.module?.duration || 0;
+      ofDay.ownDuration = course.duration;
     }
   }
-  return items;
+  return items.map(({ ownDuration, ...item }) => ({ ...item, duration: item.duration || ownDuration }));
 }
 
 const isSameDay = (one, other) => new Date(one).setHours(0, 0, 0, 0) === new Date(other).setHours(0, 0, 0, 0);
@@ -105,12 +123,15 @@ export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
   const firstDay = new Date(settings.startDate);
   const places = createPlaces(hours, firstDay);
   const busy = agenda ? [...agenda] : [];
+  busy.forEach(places.take);
   const sessions = [];
   const warnings = [];
 
   const add = (session) => {
     sessions.push(session);
-    if (agenda) busy.push(session);
+    if (!agenda) return;
+    busy.push(session);
+    places.take(session);
   };
 
   for (const planDay of plan.days) {
@@ -124,7 +145,7 @@ export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
 
     /** The next free time for an item. Without one it is named in the warnings. */
     const place = (item, what, group) => {
-      const found = places.find(from, item.duration, busy);
+      const found = places.find(from, item.duration);
       if (!found) {
         warnings.push(`${what} doesn't fit into the project's working hours${group ? ` for the group "${group.groupName}"` : ''}. Add it to the agenda by hand.`);
         return;

@@ -28,7 +28,7 @@ import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
-import { trainingPlanWhere } from '../../../lib/learning/ownLearning';
+import { importablePlans } from '../../../lib/projects/agendaImport.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -138,7 +138,6 @@ export default createHandler({
             participants: true,
             events: true,
             groups: true,
-            training_plans: true,
           }
         }
       }
@@ -168,7 +167,7 @@ export default createHandler({
         }
       }),
       prisma.training_plans.findMany({
-        where: { ...trainingPlanWhere(ids), projectId: project.id },
+        where: importablePlans(ids, project.id),
         select: {
           id: true,
           title: true,
@@ -176,11 +175,9 @@ export default createHandler({
           status: true,
           totalDays: true,
           curriculumId: true,
-          _count: {
-            select: {
-              days: true
-            }
-          }
+          curriculum: { select: { title: true } },
+          // Ids and not _count: Prisma counts the items of every plan there is, and this is asked on every project page
+          days: { select: { modules: { select: { id: true } } } }
         },
         orderBy: {
           title: 'asc'
@@ -335,8 +332,10 @@ export default createHandler({
           description: plan.description,
           status: plan.status,
           totalDays: plan.totalDays,
-          dayCount: plan._count.days,
-          curriculumId: plan.curriculumId
+          actualDays: plan.days.length,
+          totalItems: plan.days.reduce((items, day) => items + day.modules.length, 0),
+          curriculumId: plan.curriculumId,
+          curriculumTitle: plan.curriculum.title
         })),
         
         // Project instructors
@@ -397,7 +396,7 @@ export default createHandler({
           participantCount: project._count.participants,
           eventCount: project._count.events,
           groupCount: project._count.groups,
-          trainingPlanCount: project._count.training_plans,
+          trainingPlanCount: trainingPlans.length,
           roleCount: availableRoles.length,
           instructorCount: project.project_instructors?.length || 0,
           topicCount: project.project_topics?.length || 0,

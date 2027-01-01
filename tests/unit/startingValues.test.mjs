@@ -30,6 +30,7 @@ function reset() {
     projects: [{ id: 10, title: 'Project', sub_organizationId: 1, startDate: START }],
     groups: [{ id: 21, groupName: 'Group', projectId: 10 }],
     curriculums: [{ id: 41, title: 'Curriculum', sub_organizationId: 1 }],
+    project_curriculums: [{ id: 1, projectId: 10, curriculumId: 41 }],
     training_plans: [{ id: 201, title: 'Plan', curriculumId: 41, totalDays: 1 }]
   });
   // What the routes ask the database to store, before it adds defaults of its own
