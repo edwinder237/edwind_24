@@ -187,7 +187,7 @@ test('an import: a database that is silent holds the answer until the time is up
     store.db.$transaction = (work, options) => { limits.push(options); return begin(work, options); };
     store.db.participants[silent] = () => new Promise(() => {});
     const from = Date.now();
-    const outcomes = await save(createScopedDb(orgContext), { project: { id: 10, sub_organizationId: 1, trainingRecipientId: 7 }, roleFor: () => null, rows, until: from + 200 });
+    const outcomes = await save(createScopedDb(orgContext), { project: { id: 10, sub_organizationId: 1, trainingRecipientId: 7 }, roleFor: () => null, rows, here: new Map(), until: from + 200 });
     const took = Date.now() - from;
     assert.ok(took >= 190 && took < 1500, `${took}`);
     assert.deepEqual(rows.map((row) => outcomes.get(row).error.name), ['ImportTimeIsUp', 'ImportTimeIsUp', 'ImportTimeIsUp'], silent);
@@ -196,7 +196,7 @@ test('an import: a database that is silent holds the answer until the time is up
     for (const { maxWait, timeout } of limits) assert.ok(maxWait > 0 && timeout > 0 && maxWait + timeout <= 201, `${maxWait} ${timeout}`);
   }
   start();
-  const late = await save(createScopedDb(orgContext), { project: { id: 10, sub_organizationId: 1, trainingRecipientId: 7 }, roleFor: () => null, rows: rows.slice(0, 1), until: Date.now() - 1 });
+  const late = await save(createScopedDb(orgContext), { project: { id: 10, sub_organizationId: 1, trainingRecipientId: 7 }, roleFor: () => null, rows: rows.slice(0, 1), here: new Map(), until: Date.now() - 1 });
   assert.deepEqual([late.get(rows[0]).error.name, store.tables.participants.length], ['ImportTimeIsUp', 1]);
 });
 
@@ -261,6 +261,105 @@ test('somebody who is here already stays as they are, and the import says what i
   const other = { firstName: 'Anne', lastName: 'Other', middleName: 'N', derpartement: 'Service', externalId: 'X-2', notes: 'Another' };
   assert.deepEqual(await again(person('ann', 'No such role', other)), [{ email: 'ann@example.test', error: says('first name', 'last name', 'middle name', 'department', 'external ID', 'note', 'role') }]);
   assert.deepEqual(store.tables.participants, before);
+});
+
+const withLogins = (...names) => names.map((name) => person(name, 'Learner', { toolAccess: { tool: 'T', username: `login of ${name}`, accessCode: 'c' } }));
+const loginsByPerson = () => store.tables.toolAccesses.map(({ participantId, username }) => [store.tables.participants.find(({ id }) => id === participantId)?.firstName, username]);
+
+test('an import: everybody gets their own tool login, and is in the project for its client', async () => {
+  const names = ['ann', 'known', 'bob', 'cat'];
+  await importPeople(withLogins(...names), () => enrol('known', 'removed'));
+  assert.deepEqual(loginsByPerson(), [['ann', 'login of ann'], ['Known', 'login of known'], ['bob', 'login of bob'], ['cat', 'login of cat']]);
+  assert.deepEqual(store.tables.project_participants.map(({ trainingRecipientId, status }) => [trainingRecipientId, status]), names.map(() => [7, 'active']));
+});
+
+test('an import saves in the organization\'s own projects only, whatever it is asked', async () => {
+  const { importPeople: save } = await import('../../src/lib/participants/importPeople.js');
+  const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+  const own = { id: 10, sub_organizationId: 1, trainingRecipientId: 7 };
+  for (const wrong of [{ id: 90 }, { sub_organizationId: 9 }, { trainingRecipientId: 97 }]) {
+    start();
+    store.tables.projects.push({ id: 90, title: 'Foreign', sub_organizationId: 9, trainingRecipientId: 97 });
+    store.tables.training_recipients.push({ id: 97, name: 'Foreign', sub_organizationId: 9 });
+    const before = structuredClone(store.tables);
+    const rows = [{ person: person('ann') }];
+    const outcomes = await save(createScopedDb(orgContext), { project: { ...own, ...wrong }, roleFor: () => null, rows, here: new Map(), until: Date.now() + 5000 });
+    assert.ok(outcomes.get(rows[0]).error, JSON.stringify(wrong));
+    assert.deepEqual(store.tables, before);
+  }
+});
+
+test('the same file twice at the same moment: nobody and no tool login is saved twice', async () => {
+  const route = (await import('../../src/pages/api/participants/import-csv.js')).default;
+  const file = withLogins('ann', 'known', 'bob');
+  for (const projects of [[10, 10], [10, 11]]) { // also in two projects, for they have the same people
+    start();
+    store.tables.projects.push({ id: 11, title: 'Project B', sub_organizationId: 1, trainingRecipientId: 7 });
+    const answers = await Promise.all(projects.map((projectId) => callRoute(route, 'POST', { body: { projectId, participants: file }, orgContext })));
+    assert.deepEqual(answers.map(({ statusCode, body }) => [statusCode, body.data.errors]), [[200, []], [200, []]]);
+    assert.deepEqual(loginsByPerson(), [['ann', 'login of ann'], ['Known', 'login of known'], ['bob', 'login of bob']]);
+    assert.equal(store.tables.participants.length, 3);
+    assert.equal(store.tables.project_participants.length, new Set(projects).size * 3);
+  }
+});
+
+test('an import that waits for another one ends in time, and imports into other sub-organizations don\'t wait', async () => {
+  const { importPeople: save } = await import('../../src/lib/participants/importPeople.js');
+  const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+  start();
+  store.tables.projects.push({ id: 20, title: 'Elsewhere', sub_organizationId: 2, trainingRecipientId: 8 });
+  store.tables.training_recipients.push({ id: 8, name: 'Recipient B', sub_organizationId: 2 });
+  const importInto = async (project, until) => {
+    const rows = [{ person: person('ann') }];
+    return (await save(createScopedDb(orgContext), { project, roleFor: () => null, rows, here: new Map(), until: Date.now() + until })).get(rows[0]);
+  };
+  const first = { id: 10, sub_organizationId: 1, trainingRecipientId: 7 };
+  // One that hangs while it has the lock
+  const { createMany } = store.db.participants;
+  let goOn;
+  store.db.participants.createMany = async (args) => { await new Promise((resolve) => { goOn = resolve; }); return createMany(args); };
+  const hanging = importInto(first, 5000);
+  while (!goOn) await new Promise(setImmediate);
+  store.db.participants.createMany = createMany;
+  // The database itself ends the waiting, before the answer: nobody waits in there any more
+  assert.match((await importInto(first, 200)).error.message, /55P03/);
+  assert.equal((await importInto({ id: 20, sub_organizationId: 2, trainingRecipientId: 8 }, 2000)).isNew, true);
+  goOn();
+  assert.equal((await hanging).isNew, true);
+  assert.equal((await importInto(first, 2000)).isNew, false, 'the lock ended');
+});
+
+test('an import: an address that is saved with capitals is the same person, and it is never a guess', async () => {
+  const at = (id, email, more) => ({ id, firstName: id, lastName: 'Person', email, sub_organization: 1, roleId: LEARNER, ...more });
+  const sees = async (people, sent = 'sam@example.test') => {
+    const { imported, errors } = await importPeople([{ ...person('sam', 'Learner', { tag: 'A' }), email: sent }], () => store.tables.participants.push(...people));
+    assert.deepEqual(errors, []);
+    return [imported[0].status, imported[0].id, store.tables.participants.length - people.length];
+  };
+  assert.deepEqual(await sees([at('one', 'Sam@Example.test')]), ['existing', 'one', 1]);
+  assert.deepEqual([store.tables.participants[1].email, store.tables.participants[1].tag], ['Sam@Example.test', 'A'], 'the address stays as it is');
+  assert.deepEqual(await sees([at('one', 'Sam@Example.test')], 'SAM@example.TEST'), ['existing', 'one', 1]);
+  // Two who differ in capitals only: the one who has it exactly, and otherwise neither, as before
+  assert.deepEqual(await sees([at('one', 'Sam@Example.test'), at('two', 'sam@example.test')]), ['existing', 'two', 1]);
+  const [status, , count] = await sees([at('one', 'Sam@Example.test'), at('two', 'SAM@example.test')]);
+  assert.deepEqual([status, count], ['created', 2]);
+  // Somebody else: a letter that only looks like one, another sub-organization, a deleted person
+  const [alike] = await sees([at('one', '\u212Aim@example.test')], 'kim@example.test'); // the sign for kelvin
+  assert.equal(alike, 'created');
+  for (const other of [at('one', '\u017Fam@example.test'), at('one', 'Sam@Example.test', { sub_organization: 2 }), at('one', 'Sam@Example.test', { deletedAt: new Date() })]) {
+    assert.equal((await sees([other]))[0], 'created', JSON.stringify(other));
+  }
+});
+
+test('an import: who is here with capitals takes no new place in the plan, and gets a tool login once', async () => {
+  const file = [{ ...withLogins('sam')[0], email: 'sam@example.test' }];
+  const { imported, errors } = await importPeople(file, () => {
+    withRoomFor(1);
+    store.tables.participants.push({ id: 'one', firstName: 'Sam', lastName: 'Person', email: 'Sam@Example.test', sub_organization: 1, roleId: LEARNER });
+    store.tables.toolAccesses.push({ id: 1, participantId: 'one', tool: 'T', username: 'login of sam', accessCode: 'c' });
+    enrol('one');
+  });
+  assert.deepEqual([imported.map(({ id }) => id), errors, store.tables.toolAccesses.length], [['one'], [], 1]);
 });
 
 // The plan's limit counts people who are in a project, each once

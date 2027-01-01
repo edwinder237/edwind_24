@@ -10,6 +10,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { anyRecord, id, listOf, readFields } from '../../../lib/api/accepts.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
+import { findPeopleByAddress } from '../../../lib/participants/byAddress.js';
 import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
 import { MOST_TIME, importPeople } from '../../../lib/participants/importPeople.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
@@ -47,7 +48,8 @@ export default createHandler({
 
     // Before anything is saved: either there is a place for all of these people, or none of them is imported
     const addresses = [...new Set(rows.filter(({ person }) => person).map(({ person }) => person.email))];
-    const newPlaces = await countNewPlaces(req.db, addresses.length, { email: { in: addresses }, sub_organization: project.sub_organizationId });
+    const here = await findPeopleByAddress(req.db, project.sub_organizationId, addresses);
+    const newPlaces = await countNewPlaces(req.db, addresses.length, { id: { in: [...here.values()].map(({ id }) => id) } });
     if (newPlaces > 0) {
       const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.PARTICIPANTS, newPlaces);
       if (!limitCheck.allowed) {
@@ -74,7 +76,7 @@ export default createHandler({
       return (roles.find(({ id }) => id === Number(given)) ?? roles.find((role) => role.title.toLowerCase() === title))?.id ?? null;
     };
 
-    const outcomes = await importPeople(req.db, { project, roleFor, rows: rows.filter(({ person }) => person), until });
+    const outcomes = await importPeople(req.db, { project, roleFor, rows: rows.filter(({ person }) => person), here, until });
     // One line for each refused row, and one for all when it wasn't a row
     for (const error of new Set([...outcomes.values()].flatMap((outcome) => outcome.error ?? []))) logFailure('Error processing participant:', error, req);
     for (const row of rows) {

@@ -71,7 +71,8 @@ function scalarMatches(stored, filter) {
     if (!OPERATORS.has(op)) throw new Error(`unsupported filter "${op}"`);
     if (wanted === undefined || op === 'mode') return true;
     if (op === 'equals') return filter.mode === 'insensitive' ? ilike(String(stored ?? ''), wanted) : same(stored, wanted);
-    if (op === 'in') return wanted.some((v) => same(stored, v));
+    // A list in any capitals: compared in small letters, and here "_" and "%" are only themselves
+    if (op === 'in') return wanted.some((v) => same(stored === null || stored === undefined ? stored : text(stored), text(v)));
     if (op === 'notIn') return stored !== null && stored !== undefined && !wanted.some((v) => same(stored, v));
     if (op === 'not') return isObject(wanted) ? !scalarMatches(stored, wanted) : !same(stored, wanted);
     if (stored === null || stored === undefined) return false;
@@ -361,8 +362,18 @@ export function createSchemaDb(tables = {}) {
       for (const name of free) { locks.add(name); held.push(name); }
       return [{ free: free.length === values[0].length }];
     };
-    // And the one raw command: a person who is really deleted, with everything that goes with them
-    const $executeRaw = async (parts, id) => {
+    // And the two raw commands: a lock that the next one waits for, and a person who is really deleted, with everything
+    // that goes with them
+    const $executeRaw = async (parts, id, ...more) => {
+      if (parts.join('?') === "SELECT set_config('lock_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true), pg_advisory_xact_lock(hashtextextended(?, 0))") {
+        const name = more[1];
+        for (const end = Date.now() + Number(id); locks.has(name); await new Promise(setImmediate)) {
+          if (Date.now() > end) throw Object.assign(new Error('Raw query failed. Code: `55P03`. Message: `ERROR: canceling statement due to lock timeout`'), { code: 'P2010' });
+        }
+        locks.add(name);
+        held.push(name);
+        return 1;
+      }
       if (parts.join('?') !== 'DELETE FROM "users" WHERE "id" = ?') throw new Error(`unsupported command "${parts.join('?')}"`);
       writes.push({ model: 'user', op: 'really delete', args: { where: { id } } });
       const count = rowsOf('user').length;

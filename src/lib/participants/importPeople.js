@@ -9,6 +9,7 @@
 import { NotFoundError } from '../errors/index.js';
 import { inTime } from '../inTime.js';
 import { enrolAll } from '../projects/projectMembers.js';
+import { findPeopleByAddress } from './byAddress.js';
 import { saidOtherwise } from './personFields.js';
 
 // What the import window sends for a row whose role column is empty
@@ -40,11 +41,14 @@ const loginKey = (participantId, { tool, username }) => JSON.stringify([particip
 
 /** All of these rows, each of another person, or an error and none of them. What becomes of each, in their order */
 const saveTogether = (own, { project, roleFor, limits }, rows) => own.$transaction(async (db) => {
+  // One import at a time for all who share these people, or two of the same file both find a login missing and add it.
+  // The next one waits, as long as it has time. The lock ends with this transaction, and when the host freezes this code
+  // halfway, the database ends the transaction itself
+  const most = String(limits.timeout);
+  await db.$raw.$executeRaw`SELECT set_config('lock_timeout', ${most}, true), set_config('idle_in_transaction_session_timeout', ${most}, true), pg_advisory_xact_lock(hashtextextended(${`import-people ${project.sub_organizationId}`}, 0))`;
+
   // Whoever has this address IN THIS SUB-ORGANIZATION is the same person
-  const withAddress = async (emails) => {
-    const people = await db.participants.findMany({ where: { email: { in: emails }, sub_organization: project.sub_organizationId } });
-    return new Map(people.map((participant) => [participant.email, participant]));
-  };
+  const withAddress = (addresses) => findPeopleByAddress(db, project.sub_organizationId, addresses);
   const here = await withAddress(rows.map(({ person }) => person.email));
 
   const added = [];
@@ -118,7 +122,7 @@ const saveTogether = (own, { project, roleFor, limits }, rows) => own.$transacti
  * Who can't be written together with the others: somebody the file has twice, and a new person whose address or
  * external ID is taken. The database refuses those, or not, one by one; the others don't have to be tried again for them.
  */
-async function goAlone(own, project, rows) {
+async function goAlone(own, { project, here }, rows) {
   const addresses = rows.map(({ person }) => person.email);
   const externalIds = rows.flatMap(({ person }) => person.externalId ?? []);
   const taken = await own.participants.findMany({
@@ -129,10 +133,9 @@ async function goAlone(own, project, rows) {
         { externalId: { in: externalIds }, trainingRecipientId: project.trainingRecipientId }
       ]
     },
-    select: { email: true, sub_organization: true, externalId: true, trainingRecipientId: true, deletedAt: true }
+    select: { email: true, sub_organization: true, externalId: true, trainingRecipientId: true }
   });
   const sameAddress = taken.filter((one) => one.sub_organization === project.sub_organizationId);
-  const isHere = new Set(sameAddress.filter((one) => !one.deletedAt).map(({ email }) => email));
   const takenAddresses = new Set(sameAddress.map(({ email }) => email));
   const takenIds = new Set(taken.filter((one) => one.trainingRecipientId === project.trainingRecipientId).map(({ externalId }) => externalId));
 
@@ -141,7 +144,7 @@ async function goAlone(own, project, rows) {
   for (const row of rows) {
     const { email, externalId } = row.person;
     const marks = [`address ${email}`, ...(externalId ? [`external ID ${externalId}`] : [])];
-    const isTaken = !isHere.has(email) && (takenAddresses.has(email) || (externalId && takenIds.has(externalId)));
+    const isTaken = !here.has(email) && (takenAddresses.has(email) || (externalId && takenIds.has(externalId)));
     if (isTaken || marks.some((mark) => seen.has(mark))) alone.add(row);
     marks.forEach((mark) => seen.add(mark));
   }
@@ -154,11 +157,12 @@ async function goAlone(own, project, rows) {
  * @param {{ id: number, sub_organizationId: number, trainingRecipientId: number }} file.project - Found through req.db
  * @param {(given: string) => number|null} file.roleFor - The project's role that a row names
  * @param {Array<{ person: Object }>} file.rows - As personFields.js reads them, the address in small letters
+ * @param {Map<string, Object>} file.here - Who of them is here already, by address (byAddress.js)
  * @param {number} file.until - When the time is up: the request's start and MOST_TIME
  * @returns {Promise<Map<Object, { participant: Object, isNew: boolean, roleNotFound: boolean, notTaken: string[] }|{ error: Error }>>}
  *   What became of each row
  */
-export async function importPeople(own, { project, roleFor, rows, until }) {
+export async function importPeople(own, { project, roleFor, rows, here, until }) {
   const outcomes = new Map();
   let stopped = null;
   const before = (work) => inTime(work, until - Date.now(), () => { throw new TimeIsUp(); });
@@ -195,7 +199,7 @@ export async function importPeople(own, { project, roleFor, rows, until }) {
   let alone = new Set();
   if (rows.length > 1) {
     try {
-      alone = await before(goAlone(own, project, rows));
+      alone = await before(goAlone(own, { project, here }, rows));
     } catch (error) {
       stopped = error;
     }
