@@ -1,6 +1,7 @@
 import { WorkOS } from '@workos-inc/node';
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { readOwnAccount } from '../../../lib/auth/ownAccount.js';
 import { listActiveMemberships } from '../../../lib/auth/workosMemberships.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
@@ -23,10 +24,7 @@ export default createHandler({
     const userId = checkAuth(req, res);
     if (!userId) return;
 
-    const workosUser = await workos.userManagement.getUser(userId);
-    if (!workosUser) {
-      return res.status(404).json({ error: 'User not found in WorkOS' });
-    }
+    const workosUser = await readOwnAccount(workos, userId, { req, res });
 
     const dbUser = await prisma.user.findUnique({
       where: { workos_user_id: userId },

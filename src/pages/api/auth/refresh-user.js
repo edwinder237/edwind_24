@@ -2,6 +2,7 @@ import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
+import { readOwnAccount } from '../../../lib/auth/ownAccount.js';
 import { isPlatformAdmin } from '../../../lib/auth/platformAdmins.js';
 import { isActiveMembership } from '../../../lib/auth/workosMemberships.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession';
@@ -29,14 +30,7 @@ export default createHandler({
 
     const workosClient = getWorkOS();
 
-    const workosUser = await workosClient.userManagement.getUser(workosUserId);
-
-    if (!workosUser) {
-      return res.status(404).json({
-        success: false,
-        error: 'User not found in WorkOS'
-      });
-    }
+    const workosUser = await readOwnAccount(workosClient, workosUserId, { req, res });
 
     const askedAt = Date.now();
     const { data: listed } = await workosClient.userManagement.listOrganizationMemberships({

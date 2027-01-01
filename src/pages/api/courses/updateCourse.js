@@ -3,6 +3,29 @@ import prisma from '../../../lib/prisma';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { readAmount, requireDate } from '../../../lib/api/requestFields.js';
+
+/*
+ * The screens send a part of a course: the author dialog only the name. What isn't sent is undefined, and the
+ * database leaves such a field as it is. What is sent empty (null or '') is emptied. The defaults of a new
+ * course are for createCourse only.
+ */
+const isEmpty = (sent) => sent === null || sent === '';
+const textOf = (sent) => (isEmpty(sent) ? null : sent);
+/** Never empty: a course is published or it isn't */
+const yesOrNo = (sent) => (isEmpty(sent) ? false : sent);
+
+function wholeNumberOf(sent, what) {
+  if (sent === undefined) return undefined;
+  const amount = readAmount(sent, what);
+  return amount === null ? null : Math.trunc(amount);
+}
+
+/** A form sends the dates that it didn't touch as they were saved: those need no check */
+function dateOf(sent, saved, what) {
+  if (sent === undefined || sent === saved?.toISOString()) return undefined;
+  return isEmpty(sent) ? null : requireDate(sent, what);
+}
 
 export default createHandler({
   scope: 'org',
@@ -63,28 +86,28 @@ export default createHandler({
       where: { id: courseId },
       data: {
         title,
-        translatedTitle: translatedTitle !== undefined ? (translatedTitle || null) : existingCourse.translatedTitle,
-        summary: summary || null,
-        language: language || 'english',
-        deliveryMethod: deliveryMethod || null,
-        level: level || null,
-        courseCategory: courseCategory || null,
-        courseStatus: courseStatus || 'draft',
-        CourseType: CourseType || null,
-        targetAudience: targetAudience || null,
-        maxParticipants: maxParticipants ? parseInt(maxParticipants) : null,
-        code: code || null,
-        version: version || existingCourse.version,
-        tags: tags || null,
-        accessRestrictions: accessRestrictions || null,
-        certification: certification || null,
-        resources: resources || null,
-        goLiveDate: goLiveDate ? new Date(goLiveDate) : null,
-        deadline: deadline ? new Date(deadline) : null,
-        published: published || false,
-        isMandatoryToAllRole: isMandatoryToAllRole || false,
-        backgroundImg: backgroundImg || null,
-        authorName: authorName !== undefined ? authorName : existingCourse.authorName,
+        translatedTitle: textOf(translatedTitle),
+        summary: textOf(summary),
+        language: textOf(language),
+        deliveryMethod: textOf(deliveryMethod),
+        level: textOf(level),
+        courseCategory: textOf(courseCategory),
+        courseStatus: textOf(courseStatus),
+        CourseType: textOf(CourseType),
+        targetAudience: textOf(targetAudience),
+        maxParticipants: wholeNumberOf(maxParticipants, 'The number of participants'),
+        code: textOf(code),
+        version: version || undefined, // a course keeps its version
+        tags: textOf(tags),
+        accessRestrictions: textOf(accessRestrictions),
+        certification: textOf(certification),
+        resources: textOf(resources),
+        goLiveDate: dateOf(goLiveDate, existingCourse.goLiveDate, 'The go-live date'),
+        deadline: dateOf(deadline, existingCourse.deadline, 'The deadline'),
+        published: yesOrNo(published),
+        isMandatoryToAllRole: yesOrNo(isMandatoryToAllRole),
+        backgroundImg: textOf(backgroundImg),
+        authorName,
         lastUpdated: new Date(),
       },
     });

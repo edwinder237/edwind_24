@@ -8,6 +8,7 @@
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { createHandler } from '../../../lib/api/createHandler';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { reasonOf } from '../../../lib/errors/reasonOf.js';
 import { PLACES_API } from '../../../lib/constants.js';
 
 export default createHandler({
@@ -73,7 +74,7 @@ export default createHandler({
         inputSize: input?.length || 0,
         durationMs,
         success: false,
-        errorCode: error.message?.slice(0, 100)
+        errorCode: reasonOf(error)
       });
 
       logFailure('[Maps Proxy] Autocomplete error:', error, req);
