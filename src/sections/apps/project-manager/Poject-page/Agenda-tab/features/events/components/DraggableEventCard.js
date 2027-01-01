@@ -29,6 +29,7 @@ import {
   Tooltip,
   CircularProgress,
   useMediaQuery,
+  MenuList,
 } from '@mui/material';
 import {
   AccessTime,
@@ -1834,7 +1835,8 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           Change Group Assignment
         </Typography>
         <Divider />
-        <Box sx={{ mt: 1 }}>
+        {/* A MenuList, as MUI 9 requires for MenuItems; no padding of its own, so it looks as before */}
+        <MenuList disablePadding sx={{ mt: 1 }}>
           {(() => {
             // Show loading state
             if (isLoadingGroups || groupsLoading) {
@@ -1878,9 +1880,10 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
 
             return menuItems.map((item, index) => {
               if (item.isRemove) {
-                return (
-                  <React.Fragment key="remove-group-fragment">
+                // Two items, not a Fragment: the MenuList sees each of them
+                return [
                     <MenuItem
+                      key="remove-group"
                       onClick={handleRemoveGroup}
                       sx={{
                         borderRadius: 1,
@@ -1898,10 +1901,9 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                           Remove Group
                         </Typography>
                       </Stack>
-                    </MenuItem>
-                    <Divider sx={{ my: 0.5 }} />
-                  </React.Fragment>
-                );
+                    </MenuItem>,
+                    <Divider key="remove-group-divider" sx={{ my: 0.5 }} />
+                ];
               } else {
                 return (
                   <MenuItem
@@ -1939,7 +1941,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               }
             });
           })()}
-        </Box>
+        </MenuList>
       </Box>
     </Popover>
 
