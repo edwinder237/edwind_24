@@ -4,10 +4,8 @@
  * ============================================
  *
  * Deletes a participant and all related records.
- * FIXED: Previously deleted any participant without org validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { key } from '../../../lib/api/accepts.js';
 import { requireParticipant } from '../../../lib/participants/toolAccessScope';
@@ -20,10 +18,10 @@ export default createHandler({
     const { participantId } = req.query;
 
     // The participant must be the organisation's own, before anything else
-    await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
+    await requireParticipant(req.db, participantId);
 
     // Soft delete the participant (data retained for audit trail)
-    await prisma.participants.update({
+    await req.db.participants.update({
       where: { id: participantId },
       data: {
         deletedAt: new Date(),

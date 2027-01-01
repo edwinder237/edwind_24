@@ -1,4 +1,3 @@
-import prisma from '../../../../../lib/prisma';
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { STAYS, id, optional, text, yesNo } from '../../../../../lib/api/accepts.js';
 import { ConflictError } from '../../../../../lib/errors/index.js';
@@ -27,8 +26,8 @@ export default createHandler({
 async function ownToolAccess(req) {
   const participantId = readParticipantId(req.query.participantId);
   const { toolAccessId } = req.query;
-  await requireParticipant(prisma, req.orgContext.subOrganizationIds, participantId);
-  const toolAccess = await requireToolAccess(prisma, participantId, toolAccessId);
+  await requireParticipant(req.db, participantId);
+  const toolAccess = await requireToolAccess(req.db, participantId, toolAccessId);
   return { participantId, toolAccessId, toolAccess };
 }
 
@@ -38,10 +37,10 @@ async function updateToolAccess(req, res) {
   // Strings of limited length; a link only http(s). A value left as saved is kept as it is.
   const { tool, toolType, toolUrl, toolDescription, username, accessCode } = readToolAccessFields(req.body, existingToolAccess);
   const { isActive } = req.body;
-  const organizationToolId = await readOwnOrganizationToolId(prisma, req.orgContext.subOrganizationIds, req.body.organizationToolId);
+  const organizationToolId = await readOwnOrganizationToolId(req.db, req.body.organizationToolId);
 
   // Check for duplicate tool/username combination (excluding current record)
-  const duplicateToolAccess = await prisma.toolAccesses.findFirst({
+  const duplicateToolAccess = await req.db.toolAccesses.findFirst({
     where: {
       participantId: participantId,
       tool: tool,
@@ -55,7 +54,7 @@ async function updateToolAccess(req, res) {
     throw new ConflictError('Another tool access with the same tool and username already exists');
   }
 
-  const toolAccess = await prisma.toolAccesses.update({
+  const toolAccess = await req.db.toolAccesses.update({
     where: { id: toolAccessId },
     data: {
       tool,
@@ -65,7 +64,7 @@ async function updateToolAccess(req, res) {
       username,
       accessCode,
       isActive,
-      organizationToolId: organizationToolId !== undefined ? organizationToolId : existingToolAccess.organizationToolId,
+      organizationToolId, // when it isn't sent, it stays
       updatedBy: req.orgContext.userId,
     }
   });
@@ -80,7 +79,7 @@ async function deleteToolAccess(req, res) {
   const { toolAccessId } = await ownToolAccess(req);
 
   // Soft delete by setting isActive to false
-  await prisma.toolAccesses.update({
+  await req.db.toolAccesses.update({
     where: { id: toolAccessId },
     data: {
       isActive: false,

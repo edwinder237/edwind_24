@@ -215,6 +215,17 @@ test('an import: more people than one request may hold are refused, and nobody i
   assert.equal((await answerFor(people(PEOPLE_PER_REQUEST), () => {})).statusCode, 200);
 });
 
+test('an import: a project without a client of the organization is refused with the reason, and nobody is saved', async () => {
+  const noClient = () => { store.tables.projects[0].trainingRecipientId = null; };
+  const anothersClient = () => { store.tables.training_recipients[0].sub_organizationId = 3; };
+  for (const prepare of [noClient, anothersClient]) {
+    const { statusCode, body } = await answerFor([person('ann')], prepare).catch((error) => ({ statusCode: error.statusCode, body: { error: error.message } }));
+    assert.equal(statusCode, 400);
+    assert.match(body.error, /^Project has no training recipient/);
+    assert.equal(saved('ann'), undefined);
+  }
+});
+
 test('an import: a person with the same address in another sub-organization is somebody else', async () => {
   const { imported } = await importPeople([person('known', 'Learner', { tag: 'new' })], () => { store.tables.participants[0].sub_organization = 2; });
   assert.deepEqual(imported.map(({ status }) => status), ['created']);

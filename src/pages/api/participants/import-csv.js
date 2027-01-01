@@ -4,10 +4,8 @@
  * ============================================
  *
  * Imports participants from CSV data into a project.
- * FIXED: Previously accepted any projectId without validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { anyRecord, id, listOf, readFields } from '../../../lib/api/accepts.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
@@ -15,7 +13,6 @@ import { RESOURCES } from '../../../lib/features/featureAccess';
 import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
 import { IMPORTED_PERSON, saidOtherwise, takenText } from '../../../lib/participants/personFields.js';
-import { findOwnProject } from '../../../lib/projects/ownProject.js';
 import { enrol } from '../../../lib/projects/projectMembers';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -38,8 +35,9 @@ export default createHandler({
     const { orgContext } = req;
     const { participants, projectId } = req.body;
 
-    const project = await findOwnProject({ db: prisma, orgContext, projectId, select: { id: true, trainingRecipientId: true, sub_organizationId: true } });
-    if (!project) throw new NotFoundError('Project not found');
+    const found = await req.db.projects.findUnique({ where: { id: projectId }, select: { id: true, sub_organizationId: true, training_recipient: { select: { id: true } } } });
+    if (!found) throw new NotFoundError('Project not found');
+    const project = { id: found.id, sub_organizationId: found.sub_organizationId, trainingRecipientId: found.training_recipient?.id };
     if (!project.trainingRecipientId) {
       throw new ValidationError('Project has no training recipient. Cannot import participants: project must be linked to a training recipient');
     }
@@ -51,7 +49,7 @@ export default createHandler({
 
     // Before anything is saved: either there is a place for all of these people, or none of them is imported
     const addresses = [...new Set(rows.filter(({ person }) => person).map(({ person }) => person.email))];
-    const newPlaces = await countNewPlaces(prisma, addresses.length, { email: { in: addresses }, sub_organization: project.sub_organizationId });
+    const newPlaces = await countNewPlaces(req.db, addresses.length, { email: { in: addresses }, sub_organization: project.sub_organizationId });
     if (newPlaces > 0) {
       const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.PARTICIPANTS, newPlaces);
       if (!limitCheck.allowed) {
@@ -68,7 +66,7 @@ export default createHandler({
     const withoutRole = [];
     const alreadyHere = [];
 
-    const roles = await prisma.sub_organization_participant_role.findMany({
+    const roles = await req.db.sub_organization_participant_role.findMany({
       where: { isActive: true, sub_organizationId: project.sub_organizationId },
       select: { id: true, title: true }
     });
@@ -85,9 +83,9 @@ export default createHandler({
         continue;
       }
       try {
-        const { participant, isNew, roleNotFound, notTaken } = await prisma.$transaction(async (tx) => {
+        const { participant, isNew, roleNotFound, notTaken } = await req.db.$transaction(async (db) => {
           // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
-          const existingParticipant = await tx.participants.findFirst({
+          const existingParticipant = await db.participants.findFirst({
             where: { email: person.email, sub_organization: project.sub_organizationId }
           });
 
@@ -99,7 +97,7 @@ export default createHandler({
 
           if (existingParticipant) {
             // Use existing participant, but update tag if provided
-            if (person.tag) await tx.participants.update({ where: { id: participant.id }, data: { tag: person.tag } });
+            if (person.tag) await db.participants.update({ where: { id: participant.id }, data: { tag: person.tag } });
             notTaken = saidOtherwise(person, existingParticipant);
             if (isRoleGiven && roleFor(givenRole) !== existingParticipant.roleId) notTaken.push('role');
           } else {
@@ -107,7 +105,7 @@ export default createHandler({
             roleNotFound = !roleId && isRoleGiven;
 
             // Create new participant
-            participant = await tx.participants.create({
+            participant = await db.participants.create({
               data: {
                 ...details,
                 tag: person.tag ?? null,
@@ -127,7 +125,7 @@ export default createHandler({
           // Their tool login. When it can't be saved, the person isn't either, and the answer says so
           if (toolAccess?.tool && toolAccess.username && toolAccess.accessCode) {
             // Check if tool access already exists for this participant and tool
-            const existingToolAccess = await tx.toolAccesses.findFirst({
+            const existingToolAccess = await db.toolAccesses.findFirst({
               where: {
                 participantId: participant.id,
                 tool: toolAccess.tool,
@@ -136,7 +134,7 @@ export default createHandler({
             });
 
             if (!existingToolAccess) {
-              await tx.toolAccesses.create({
+              await db.toolAccesses.create({
                 data: {
                   tool: toolAccess.tool,
                   toolType: toolAccess.toolType || toolAccess.tool.toLowerCase(),
@@ -153,7 +151,7 @@ export default createHandler({
             }
           }
 
-          await enrol(tx, project, participant.id);
+          await enrol(db, project, participant.id);
           return { participant, isNew: !existingParticipant, roleNotFound, notTaken };
         }, {
           timeout: 30000, // 30 second timeout per person

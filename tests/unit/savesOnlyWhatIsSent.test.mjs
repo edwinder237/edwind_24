@@ -145,7 +145,7 @@ const FIXED_FIELDS = `
   courses/update-activity-order courses/update-module-level courses/update-module-order courses/updateModuleDuration courses/versions/create-draft courses/versions/publish
   curriculum-surveys/delete curriculums/archive events/save-module-progress events/sync-course-progress
   internal/organizations/[id]/change-plan internal/role-permissions internal/subscription-limits notifications/mark-read
-  participants/bulk-assign-role participants/import-csv participants/update-note
+  participants/import-csv participants/update-note
   projects/daily-focus projects/db-delete-project projects/instructors
   projects/update-group
   score-cards/configureCurriculumOverride score-cards/configureProjectOverride score-cards/overrideScore score-cards/recordScore score-cards/toggleAssessmentForProject

@@ -7,7 +7,7 @@ import { register } from 'node:module';
 import { inspect } from 'node:util';
 import { callRoute } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
-import { OWN_CONTEXT, twoOrganizations } from '../helpers/twoOrganizations.mjs';
+import { OWN_CONTEXT, twinOf, twoOrganizations } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
@@ -48,6 +48,18 @@ test('a tick and a note: as the checklist and the window about the person send t
   marks.length = 0;
   await put({ participantId: 'own-person', projectId: 1302, completed: true });
   assert.deepEqual([marks.length, marks[0].projectId, marks[0].participantId], [1, 1302, 9001]);
+});
+
+test('the checklist of a person names a module of the organization, and no other', async () => {
+  const item = store.tables.course_checklist_items.find(({ id }) => id === 1751);
+  const modules = async (moduleId) => {
+    Object.assign(item, { participantOnly: true, moduleId });
+    const { body } = await send('participants/checklist-items', 'GET', { participantId: 'own-person' });
+    return body.flatMap(({ items }) => items.map(({ moduleId: id, module }) => [id, module?.title ?? null]));
+  };
+  assert.deepEqual(await modules(1711), [[1711, 'Own module']]);
+  assert.deepEqual(await modules(twinOf(1711)), [[null, null]]);
+  assert.deepEqual(await modules(null), [[null, null]]);
 });
 
 test('the needs of a project: each field by itself, and a new cause or measure starts empty', async () => {

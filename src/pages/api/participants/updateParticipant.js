@@ -4,14 +4,11 @@
  * ============================================
  *
  * Updates a participant's information.
- * FIXED: Previously updated any participant without org validation.
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
 import { formOf, key } from '../../../lib/api/accepts.js';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import prisma from '../../../lib/prisma';
 import { CHANGED_PERSON, changesOf, takenText } from '../../../lib/participants/personFields.js';
 import { requireParticipantRole, withOwnLinks } from '../../../lib/participants/toolAccessScope';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -23,7 +20,7 @@ async function updateHandler(req, res) {
   const { participantId, updates: { role, ...texts } } = req.body;
 
   // The participant must be the organisation's own, before anything else
-  const saved = await scopedFindUnique(orgContext, 'participants', { where: { id: participantId } });
+  const saved = await req.db.participants.findUnique({ where: { id: participantId } });
   if (!saved) throw new NotFoundError('Participant not found');
   const changes = { ...changesOf(texts, saved), updatedby: orgContext.userId, lastUpdated: new Date() };
 
@@ -32,12 +29,11 @@ async function updateHandler(req, res) {
     if (role) {
       // The role must be one of the participant's own sub-organisation, and
       // active unless it is the one already set
-      await requireParticipantRole(prisma, saved.sub_organization, role, saved.roleId ?? null);
+      await requireParticipantRole(req.db, saved.sub_organization, role, saved.roleId ?? null);
       changes.role = { connect: { id: role } };
     }
 
-    // Update the participant with org scoping
-    const updatedParticipant = await scopedUpdate(orgContext, 'participants', {
+    const updatedParticipant = await req.db.participants.update({
       where: { id: participantId },
       data: changes,
       include: {

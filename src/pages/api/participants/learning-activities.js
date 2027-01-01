@@ -1,9 +1,7 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, key } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectClock } from '../../../lib/projects/projectClock.js';
 import { lengthOf, modulesDone, MODULES_WITH_LENGTH } from '../../../lib/learning/courseProgress.js';
 
@@ -13,15 +11,11 @@ export default createHandler({
   GET: async (req, res) => {
     const { participantId, projectId } = req.query;
 
-    // The project must be one of the caller's organization.
-    // Courses and progress are read only where they are the caller's too.
     const project = await requireProject(req, projectId, { select: { id: true, project_settings: { select: { timezone: true } } } });
     const { dayOf } = projectClock(project.project_settings?.timezone);
-    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-    const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
 
     // The person must be enrolled in the project
-    const participant = await prisma.project_participants.findFirst({
+    const participant = await req.db.project_participants.findFirst({
       where: {
         projectId: project.id,
         participant: { id: participantId }, // Use relation to find by participants.id
@@ -37,16 +31,10 @@ export default createHandler({
     }
 
     // Get all course progress for this participant (not just from project_participants relation)
-    const [allParticipantProgress, eventCourses] = await Promise.all([
-      // Get all course progress for this participant across the system
-      prisma.courses_enrollee_progress.findMany({
-        where: {
-          enrollee: {
-            participant: { id: participantId },
-            project: { sub_organizationId: { in: subOrganizationIds } }
-          },
-          course: ownCourse
-        },
+    const [allParticipantProgress, courseSessions] = await Promise.all([
+      // Get all course progress for this participant, in every project of the organization
+      req.db.courses_enrollee_progress.findMany({
+        where: { enrollee: { participant: { id: participantId } } },
         include: {
           enrollee: { select: { projectId: true } },
           course: { include: { modules: MODULES_WITH_LENGTH } }
@@ -54,11 +42,10 @@ export default createHandler({
       }),
 
       // Get courses from events the participant is assigned to (with module progress and attendance)
-      prisma.events.findMany({
+      req.db.events.findMany({
         where: {
           projectId: project.id,
           courseId: { not: null },
-          course: ownCourse,
           OR: [
             {
               event_attendees: {
@@ -108,6 +95,9 @@ export default createHandler({
         }
       })
     ]);
+
+    // An older session can name another organization's course: req.db leaves that link empty
+    const eventCourses = courseSessions.filter(({ course }) => course);
 
     // Each course once. What is saved about it comes first. Each project counts for itself: what another one says is
     // only shown for a course that isn't given in this one

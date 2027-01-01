@@ -13,7 +13,7 @@ export default createHandler({
     const subOrganizationIds = req.orgContext.subOrganizationIds;
 
     // The event must be in a project of the caller's organisation
-    const event = await requireEvent(req.db, subOrganizationIds, req.body.eventId);
+    const event = await requireEvent(req.db, req.body.eventId);
 
     // Attendees enrolled in this event's own project, with their tool logins
     const eventAttendees = await req.db.event_attendees.findMany({
