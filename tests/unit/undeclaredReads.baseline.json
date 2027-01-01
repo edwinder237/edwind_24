@@ -254,6 +254,5 @@
   "src/pages/api/training-recipients/update.js": "PUT",
   "src/pages/api/training-records/filter-options.js": "GET",
   "src/pages/api/training-records/index.js": "GET",
-  "src/pages/api/training-records/summary.js": "GET",
-  "src/pages/api/user/profile.js": "PUT"
+  "src/pages/api/training-records/summary.js": "GET"
 }

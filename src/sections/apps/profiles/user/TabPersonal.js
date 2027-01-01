@@ -162,8 +162,8 @@ const TabPersonal = () => {
         initialValues={initialValues}
         enableReinitialize
         validationSchema={Yup.object().shape({
-          firstname: Yup.string().max(255).required('First Name is required.'),
-          lastname: Yup.string().max(255).required('Last Name is required.'),
+          firstname: Yup.string().max(100, 'First Name can have 100 characters at most.').required('First Name is required.'),
+          lastname: Yup.string().max(100, 'Last Name can have 100 characters at most.').required('Last Name is required.'),
           email: Yup.string().email('Invalid email address.').max(255).required('Email is required.'),
           contact: Yup.string(),
           designation: Yup.string(),

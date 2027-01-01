@@ -49,6 +49,22 @@ test('a new trainer and a new course belong to the signed-in person\'s organizat
   assert.deepEqual([last('courses').sub_organizationId, last('courses').createdBy], [t(1001), SECOND.userId]);
 });
 
+test('the author of a new course is who creates it, unless another name is typed, and can be changed later', async () => {
+  const authorOf = async (values, prepare) => {
+    fresh((tables) => prepare?.(tables.user.find(({ workos_user_id }) => workos_user_id === SECOND.userId)));
+    await send('courses/createCourse', 'POST', { title: 'N', ...values });
+    return last('courses').authorName;
+  };
+  const named = (person) => Object.assign(person, { firstName: 'Ann', lastName: 'Lee' });
+  assert.equal(await authorOf({}, named), 'Ann Lee');
+  assert.equal(await authorOf({ authorName: '' }, named), 'Ann Lee');
+  assert.equal(await authorOf({ authorName: 'Typed' }, named), 'Typed');
+  assert.equal(await authorOf({}, (person) => Object.assign(person, { firstName: null, lastName: null, name: 'ann@example.test' })), null, 'never an email address');
+  await authorOf({}, named);
+  await send('courses/updateCourse', 'PUT', { id: last('courses').id, title: 'N', authorName: 'Another' });
+  assert.equal(last('courses').authorName, 'Another');
+});
+
 test('a trainer can be changed without naming who changes it', async () => {
   fresh();
   await send('instructors/updateInstructor', 'PUT', { id: t(1501), status: 'inactive', updatedBy: undefined });
