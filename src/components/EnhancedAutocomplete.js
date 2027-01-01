@@ -89,7 +89,7 @@ export default function EnhancedAutocomplete({
       {...autocompleteProps}
       renderOption={enhancedRenderOption}
       filterOptions={enhancedFilterOptions}
-      ListboxProps={{
+      slotProps={{ listbox: {
         sx: {
           maxHeight: 250,
           overflow: 'auto',
@@ -109,7 +109,7 @@ export default function EnhancedAutocomplete({
           }
         },
         ...autocompleteProps.ListboxProps
-      }}
+      }, ...autocompleteProps.slotProps }}
     />
   );
 }

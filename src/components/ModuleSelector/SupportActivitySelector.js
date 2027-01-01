@@ -176,12 +176,12 @@ const SupportActivitySelector = ({
             )}
             renderOption={renderOption}
             groupBy={(option) => option.courseTitle}
-            ListboxProps={{ 
+            slotProps={{ listbox: { 
               style: { 
                 maxHeight: '400px',
                 padding: 0
               }
-            }}
+            } }}
             clearOnEscape
             selectOnFocus
             handleHomeEndKeys

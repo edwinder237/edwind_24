@@ -205,7 +205,7 @@ export default function InstructorPicker({
       handleHomeEndKeys
       freeSolo
       forcePopupIcon
-      ListboxProps={{
+      slotProps={{ listbox: {
         sx: {
           maxHeight: 250,
           overflow: 'auto',
@@ -224,7 +224,7 @@ export default function InstructorPicker({
             }
           }
         }
-      }}
+      } }}
       renderOption={(props, option) => {
         if (option.isNew) {
           return (

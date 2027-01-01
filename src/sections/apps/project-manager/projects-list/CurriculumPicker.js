@@ -133,7 +133,7 @@ export default function CurriculumPicker({
         );
         return filtered;
       }}
-      ListboxProps={{
+      slotProps={{ listbox: {
         sx: {
           maxHeight: 250,
           overflow: 'auto',
@@ -152,7 +152,7 @@ export default function CurriculumPicker({
             }
           }
         }
-      }}
+      } }}
       renderOption={(props, option) => {
         const { key, ...otherProps } = props;
         return (
