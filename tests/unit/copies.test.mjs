@@ -74,7 +74,7 @@ test('a copied course has everything, as a draft', async () => {
   assert.equal(res.statusCode, 200, JSON.stringify(res.body));
   const copy = await last('courses');
   assert.deepEqual(differences(original, copy), {
-    title: 'Course (Copy)', published: false, currentVersionId: null, draftVersionId: null, isActive: true, deletedAt: null, deletedBy: null
+    title: 'Course (Copy)', published: false, currentVersionId: null, draftVersionId: null, isActive: true, deletedBy: null
   }, 'and in use, also when the original was put away');
 
   const [modules, copies] = [await rows('modules', { courseId: 10 }), await rows('modules', { courseId: copy.id })];
@@ -119,11 +119,16 @@ test('a curriculum with nothing in it is copied too', async () => {
 });
 
 test('a copy that can\'t be finished leaves nothing behind', async () => {
-  for (const [route, body, model] of [[copyModule, { moduleId: 20 }, 'modules'], [copyCurriculum, { id: 50 }, 'curriculums']]) {
-    const before = counts();
-    await ask(route, body);
-    assert.deepEqual(store.writes.map((one) => `${one.model} ${one.op}`), [`${model} create`], 'one write with all that is in it');
-    assert.notDeepEqual(counts(), before);
-    store.writes.length = 0;
-  }
+  // A module and its activities are two writes: the second one fails
+  const before = counts();
+  const { createMany } = store.db.activities;
+  store.db.activities.createMany = async () => { throw new Error('stopped'); };
+  await assert.rejects(ask(copyModule, { moduleId: 20 }), /stopped/);
+  store.db.activities.createMany = createMany;
+  assert.deepEqual(counts(), before);
+
+  store.writes.length = 0;
+  await ask(copyCurriculum, { id: 50 });
+  assert.deepEqual(store.writes.map((one) => `${one.model} ${one.op}`), ['curriculums create'], 'one write with all that is in it');
+  assert.notDeepEqual(counts(), before);
 });

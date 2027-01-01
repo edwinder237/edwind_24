@@ -27,9 +27,10 @@ import {
 import { CloseOutlined, UploadOutlined, FileTextOutlined, DownOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
 import axios from 'utils/axios';
+import { readChosenTable } from 'lib/files/tableFile';
+import { LOGIN_COLUMNS, LOGIN_INSTRUCTIONS, REQUIRED_LOGIN_COLUMNS } from 'lib/participants/loginFile';
+import { uploadLoginsInParts } from 'store/commands/uploadLoginsInParts';
 import * as XLSX from 'xlsx';
-
-const requiredCredentialFields = ['email', 'toolId', 'username', 'accessCode'];
 
 const BulkCredentialUploadDialog = ({
   open,
@@ -47,6 +48,7 @@ const BulkCredentialUploadDialog = ({
   const [importResult, setImportResult] = useState(null);
   const [importErrors, setImportErrors] = useState([]);
   const [importSkipped, setImportSkipped] = useState([]);
+  const [stopped, setStopped] = useState(null);
   const [showResults, setShowResults] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef(null);
@@ -76,6 +78,7 @@ const BulkCredentialUploadDialog = ({
     setImportResult(null);
     setImportErrors([]);
     setImportSkipped([]);
+    setStopped(null);
     setShowResults(false);
     setIsSubmitting(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -105,7 +108,7 @@ const BulkCredentialUploadDialog = ({
     const errors = [];
 
     // Check required headers
-    const missingHeaders = requiredCredentialFields.filter(field => !headers.includes(field));
+    const missingHeaders = REQUIRED_LOGIN_COLUMNS.filter(field => !headers.includes(field));
     if (missingHeaders.length > 0) {
       errors.push(`Missing required columns: ${missingHeaders.join(', ')}`);
     }
@@ -113,7 +116,7 @@ const BulkCredentialUploadDialog = ({
     // Validate each row
     rows.forEach((row) => {
       // Check required fields
-      requiredCredentialFields.forEach(field => {
+      REQUIRED_LOGIN_COLUMNS.forEach(field => {
         if (!row[field] || String(row[field]).trim() === '') {
           errors.push(`Row ${row._rowIndex}: Missing required field '${field}'`);
         }
@@ -143,95 +146,21 @@ const BulkCredentialUploadDialog = ({
     return errors;
   }, [participantEmailMap]);
 
-  const handleFileSelect = (event) => {
-    const file = event.target.files[0];
-    if (!file) return;
+  const handleFileSelect = async (event) => {
+    const chosen = await readChosenTable(event.target, { asWritten: ['accessCode'] });
+    if (!chosen) return;
 
-    const name = file.name.toLowerCase();
-    const isCSV = name.endsWith('.csv');
-    const isExcel = name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.numbers');
-
-    if (!isCSV && !isExcel) {
-      setCsvErrors(['Please select a CSV or Excel file (.csv, .xlsx, .xls, .numbers)']);
-      return;
-    }
-
-    setFileName(file.name);
-    const reader = new FileReader();
-
-    reader.onload = (e) => {
-      try {
-        let headers, rows;
-
-        if (isExcel) {
-          const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-          if (jsonData.length < 2) {
-            setCsvErrors(['File must contain at least a header row and one data row']);
-            return;
-          }
-
-          headers = jsonData[0].map(h => String(h || '').trim());
-          setCsvHeaders(headers);
-
-          rows = jsonData.slice(1)
-            .filter(row => row.some(cell => cell !== undefined && cell !== ''))
-            .map((row, index) => {
-              const rowObj = {};
-              headers.forEach((header, i) => {
-                rowObj[header] = row[i] !== undefined ? String(row[i]).trim() : '';
-              });
-              rowObj._rowIndex = index + 2;
-              return rowObj;
-            });
-        } else {
-          const text = e.target.result;
-          const lines = text.split('\n').filter(line => line.trim());
-
-          if (lines.length < 2) {
-            setCsvErrors(['CSV file must contain at least a header row and one data row']);
-            return;
-          }
-
-          headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
-          setCsvHeaders(headers);
-
-          rows = lines.slice(1).map((line, index) => {
-            const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
-            const row = {};
-            headers.forEach((header, i) => {
-              row[header] = values[i] || '';
-            });
-            row._rowIndex = index + 2;
-            return row;
-          });
-        }
-
-        const validationErrors = validateCredentialData(headers, rows);
-        setCsvErrors(validationErrors);
-        setCsvData(rows);
-
-      } catch (error) {
-        setCsvErrors(['Error parsing file: ' + error.message]);
-      }
-    };
-
-    if (isExcel) {
-      reader.readAsArrayBuffer(file);
-    } else {
-      reader.readAsText(file);
-    }
+    const { name, headers, rows, errors } = chosen;
+    setFileName(name);
+    setCsvHeaders(headers);
+    setCsvErrors(rows.length > 0 ? [...errors, ...validateCredentialData(headers, rows)] : errors);
+    setCsvData(rows);
   };
 
   const downloadTemplate = useCallback(() => {
     const wb = XLSX.utils.book_new();
 
     // Sheet 1: Credentials template pre-populated with participant data
-    const headers = ['email', 'externalId', 'firstName', 'lastName', 'toolId', 'username', 'accessCode'];
     const rows = participants.map(p => [
       p.participant?.email || '',
       p.participant?.externalId || '',
@@ -239,7 +168,7 @@ const BulkCredentialUploadDialog = ({
       p.participant?.lastName || '',
       '', '', '' // Empty credential columns for user to fill
     ]);
-    const sheetData = [headers, ...rows];
+    const sheetData = [LOGIN_COLUMNS, ...rows];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     ws['!cols'] = [
       { wch: 30 }, // email
@@ -253,22 +182,7 @@ const BulkCredentialUploadDialog = ({
     XLSX.utils.book_append_sheet(wb, ws, 'credentials_template');
 
     // Sheet 2: Instructions
-    const instrData = [
-      ['Bulk Credential Upload Instructions'],
-      [''],
-      ['Required columns: email, toolId, username, accessCode'],
-      ['Optional columns: externalId'],
-      ['Reference columns (pre-filled): firstName, lastName'],
-      [''],
-      ['Notes:'],
-      ['- email must match an existing participant in the project'],
-      ['- toolId must match an ID from the "Tool Templates" sheet'],
-      ['- Each row creates one tool access record'],
-      ['- A participant can have multiple rows for multiple tools (duplicate the row)'],
-      ['- Duplicates (same tool + username for same participant) will be skipped'],
-      ['- If email is missing, externalId will be used as a fallback match key'],
-    ];
-    const instrSheet = XLSX.utils.aoa_to_sheet(instrData);
+    const instrSheet = XLSX.utils.aoa_to_sheet(LOGIN_INSTRUCTIONS.map((line) => [line]));
     instrSheet['!cols'] = [{ wch: 80 }];
     XLSX.utils.book_append_sheet(wb, instrSheet, 'Instructions');
 
@@ -303,43 +217,38 @@ const BulkCredentialUploadDialog = ({
 
     setIsSubmitting(true);
     try {
-      const response = await axios.post('/api/participants/bulk-upload-credentials', {
-        projectId,
-        credentials: csvData.map(row => ({
-          email: row.email?.trim() || '',
-          externalId: row.externalId?.trim() || '',
-          toolId: row.toolId ? parseInt(row.toolId, 10) : null,
-          username: row.username?.trim() || '',
-          accessCode: row.accessCode?.trim() || '',
-        }))
-      });
-
-      const data = response.data?.data || response.data;
+      const rows = csvData.map(row => ({
+        email: row.email?.trim() || '',
+        externalId: row.externalId?.trim() || '',
+        toolId: row.toolId ? parseInt(row.toolId, 10) : null,
+        username: row.username?.trim() || '',
+        accessCode: row.accessCode || '', // as it is in the file
+      }));
+      const data = await uploadLoginsInParts(rows, async (credentials) => (
+        (await axios.post('/api/participants/bulk-upload-credentials', { projectId, credentials })).data.data
+      ));
       setImportResult(data.summary);
-      setImportErrors(data.errors || []);
-      setImportSkipped(data.skipped || []);
+      setImportErrors(data.errors);
+      setImportSkipped(data.skipped);
+      setStopped(data.stopped);
       setShowResults(true);
 
       // Refresh participant data to show new credentials
       if (onComplete) onComplete();
 
       // Auto-close after 2s if no errors
-      if ((!data.errors || data.errors.length === 0) && (!data.skipped || data.skipped.length === 0)) {
+      if (!data.stopped && data.errors.length === 0 && data.skipped.length === 0) {
         setTimeout(() => {
           handleCloseDialog();
         }, 2000);
       }
-    } catch (error) {
-      console.error('Credential upload failed:', error);
-      setImportErrors([{
-        email: 'System Error',
-        error: error.message || 'Upload failed unexpectedly'
-      }]);
-      setShowResults(true);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  /** A row as the person finds it in the file. The server says only its place in the list */
+  const rowName = ({ row }) => `Row ${csvData[row - 1]?._rowIndex ?? row}: ${csvData[row - 1]?.email || ''}`;
 
   return (
     <Dialog
@@ -463,7 +372,7 @@ const BulkCredentialUploadDialog = ({
                           <TableCell key={header}>
                             <Stack direction="row" alignItems="center" spacing={1}>
                               <Typography variant="body2">{header}</Typography>
-                              {requiredCredentialFields.includes(header) && (
+                              {REQUIRED_LOGIN_COLUMNS.includes(header) && (
                                 <Chip label="Required" size="small" color="primary" />
                               )}
                             </Stack>
@@ -505,9 +414,15 @@ const BulkCredentialUploadDialog = ({
                   Upload Results:
                 </Typography>
 
+                {stopped && (
+                  <Alert severity="error" sx={{ mb: 2 }}>
+                    {stopped}
+                  </Alert>
+                )}
+
                 {importResult && (
                   <Alert
-                    severity={importErrors.length > 0 ? 'warning' : 'success'}
+                    severity={importErrors.length > 0 || stopped ? 'warning' : 'success'}
                     sx={{ mb: 2 }}
                   >
                     <Typography variant="body2">
@@ -532,7 +447,7 @@ const BulkCredentialUploadDialog = ({
                           <Box key={index}>
                             <ListItem>
                               <ListItemText
-                                primary={`${item.email} - ${item.tool} (${item.username})`}
+                                primary={`${rowName(item)} - ${item.tool} (${csvData[item.row - 1]?.username || ''})`}
                                 secondary={item.reason}
                               />
                             </ListItem>
@@ -557,7 +472,7 @@ const BulkCredentialUploadDialog = ({
                           <Box key={index}>
                             <ListItem>
                               <ListItemText
-                                primary={error.email}
+                                primary={rowName(error)}
                                 secondary={error.error}
                               />
                             </ListItem>

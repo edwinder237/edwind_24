@@ -1,9 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import { NotFoundError } from '../../../lib/errors/index.js';
-import { isVersionLocked } from '../../../lib/utils/versionProtection';
+import { VERSION_OF_COURSE, lockedVersion } from '../../../lib/utils/versionProtection';
 import { LONG, STAYS, id, number, optional, text } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireActivity } from '../../../lib/learning/ownLearning';
 import { readContentUrl } from '../../../lib/learning/activityLinks';
 import { recordChange } from '../../../lib/learning/courseChange.js';
 
@@ -26,46 +24,22 @@ export default createHandler({
     const { id: activityId, contentUrl, ...sent } = req.body;
 
     // The activity must be in one of the organisation's own courses
-    await requireActivity(prisma, subOrgIdsOf(req.orgContext), activityId);
-
-    // Check if activity exists
-    const existingActivity = await prisma.activities.findUnique({
+    const existingActivity = await req.db.activities.findUnique({
       where: { id: activityId },
-      include: {
-        module: {
-          select: {
-            courseId: true,
-            course: {
-              select: { currentVersionId: true, version: true }
-            }
-          }
-        }
-      }
+      include: { module: { select: { courseId: true, course: { select: VERSION_OF_COURSE } } } }
     });
-
     if (!existingActivity) throw new NotFoundError('Activity not found');
 
-    // Check if the course's current version is locked
-    if (existingActivity.module.course.currentVersionId) {
-      const locked = await isVersionLocked(prisma, existingActivity.module.course.currentVersionId);
-      if (locked) {
-        return res.status(403).json({
-          success: false,
-          error: 'Version locked',
-          message: `This course version (${existingActivity.module.course.version}) has participants who have started. Create a new draft version to make changes.`,
-          requiresNewVersion: true,
-          courseId: existingActivity.module.courseId
-        });
-      }
-    }
+    const { courseId, course } = existingActivity.module;
+    const locked = await lockedVersion(req.db, courseId, course);
+    if (locked) return res.status(403).json(locked);
 
     // What wasn't sent stays. A link is empty, http or https; an unchanged saved one is kept
-    const updatedActivity = await prisma.activities.update({
+    const updatedActivity = await req.db.activities.update({
       where: { id: activityId },
       data: { ...sent, contentUrl: readContentUrl(contentUrl, existingActivity.contentUrl) },
     });
 
-    const { courseId } = existingActivity.module;
     const courseVersion = await recordChange(req, 'activity', courseId, existingActivity, updatedActivity);
 
     res.status(200).json({

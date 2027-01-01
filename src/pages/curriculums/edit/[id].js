@@ -88,7 +88,9 @@ import {
 } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { changeCourses } from 'utils/curriculumCourses';
 import { refusalText } from 'utils/refusalText';
+import { questionBeforeDaysGo, withDays } from 'utils/trainingDays';
 import { 
   askTrainingPlans, 
   createTrainingPlan, 
@@ -99,10 +101,12 @@ import {
 import { useModuleUsage } from '../../../hooks/useModuleUsage';
 import { useTrainingPlan } from '../../../hooks/useTrainingPlan';
 import { createModuleOptions, createSupportActivityOptions, formatDuration } from '../../../utils/moduleUtils';
+import { courseMinutes } from '../../../utils/durationCalculations';
 import { ModuleSelector, SupportActivitySelector, ModuleDropdownCell } from '../../../components/ModuleSelector';
 import SupportActivitiesManager from 'components/curriculum/SupportActivitiesManager';
 import CurriculumChecklistManager from 'components/curriculum/CurriculumChecklistManager';
 import { CurriculumSurveyManager } from 'components/curriculum/surveys';
+import { UnsavedChangesDialog } from 'components/Dialogs';
 import MainCard from 'components/MainCard';
 import CourseTransferList from 'components/CourseTransferList';
 import TagsPicker from 'sections/apps/project-manager/projects-list/tagsPicker';
@@ -139,14 +143,19 @@ const CurriculumEditPage = () => {
   
   // Training Plan states
   const [trainingDays, setTrainingDays] = useState(5);
+  // What is in its field while that isn't the number of days, and the smaller number somebody is asked about
+  const [typedDays, setTypedDays] = useState(null);
+  const [fewerDays, setFewerDays] = useState(null);
   const [trainingPlan, setTrainingPlan] = useState([]);
+  const [savedPlan, setSavedPlan] = useState(trainingPlan); // the plan as the server has it
+  const hasUnsavedChanges = trainingPlan !== savedPlan;
   const [openModuleSelectors, setOpenModuleSelectors] = useState({});
   const [openSupportActivitySelectors, setOpenSupportActivitySelectors] = useState({});
   const [existingTrainingPlanId, setExistingTrainingPlanId] = useState(null);
   const [savingTrainingPlan, setSavingTrainingPlan] = useState(false);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState(null);
+  const [isLeaving, setIsLeaving] = useState(false);
   
   // Training plan operations hook
   const {
@@ -157,7 +166,7 @@ const CurriculumEditPage = () => {
     removeModule,
     updateModuleFromSelection,
     updateSupportActivityFromSelection
-  } = useTrainingPlan(trainingPlan, setTrainingPlan, setHasUnsavedChanges);
+  } = useTrainingPlan(trainingPlan, setTrainingPlan);
   
   // Bulk selection state
   const [selectedRows, setSelectedRows] = useState(new Set());
@@ -296,24 +305,13 @@ const CurriculumEditPage = () => {
     try {
       setActionLoading(true);
       
-      await Promise.all(
-        selectedCourses.map(courseId =>
-          fetch('/api/curriculums/add-course', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              curriculumId: parseInt(id),
-              courseId
-            })
-          })
-        )
-      );
+      const { notDone } = await changeCourses(parseInt(id), { add: selectedCourses }, courses);
 
       dispatch(openSnackbar({
         open: true,
-        message: 'Courses added successfully',
+        message: notDone || 'Courses added successfully',
         variant: 'alert',
-        alert: { color: 'success' }
+        alert: { color: notDone ? 'warning' : 'success' }
       }));
 
       setAddCourseDialogOpen(false);
@@ -464,12 +462,13 @@ const CurriculumEditPage = () => {
   };
 
   const handleDiscardChanges = () => {
-    setHasUnsavedChanges(false);
-    setShowUnsavedDialog(false);
-    if (pendingNavigation) {
-      pendingNavigation();
-      setPendingNavigation(null);
-    }
+    setSavedPlan(trainingPlan);
+    setIsLeaving(true);
+  };
+
+  const handleSaveAndContinue = async () => {
+    if (await saveTrainingPlan()) setIsLeaving(true);
+    else handleCancelNavigation();
   };
 
   const handleCancelNavigation = () => {
@@ -477,30 +476,74 @@ const CurriculumEditPage = () => {
     setPendingNavigation(null);
   };
 
-  // Initialize training plan when days change
-  const initializeTrainingPlan = (days) => {
-    const newPlan = [];
-    for (let i = 0; i < days; i++) {
-      const existingDay = trainingPlan[i] || {};
-      newPlan.push({
-        day: i + 1,
-        modules: existingDay.modules || [],
-        objectives: existingDay.objectives || '',
-        trainer: existingDay.trainer || '',
-        resources: existingDay.resources || '',
-        notes: existingDay.notes || '',
-        sequences: existingDay.sequences || []
-      });
-    }
-    setTrainingPlan(newPlan);
+  const openPlan = (plan) => {
+    setTrainingPlan(plan);
+    setSavedPlan(plan);
   };
 
-  // Handle training days change
-  const handleTrainingDaysChange = (event) => {
-    const days = parseInt(event.target.value) || 1;
+  const canSavePlan = !savingTrainingPlan && trainingPlan.some(day => day.modules.length > 0);
+
+  /** Says whether the plan was saved. The command itself shows the message */
+  const saveTrainingPlan = async () => {
+    setSavingTrainingPlan(true);
+    try {
+      const trainingPlanData = {
+        curriculumId: parseInt(id),
+        title: `Training Plan for ${curriculum?.title || 'Curriculum'}`,
+        description: `${trainingDays}-day training plan`,
+        totalDays: trainingDays,
+        days: trainingPlan.map((day, index) => ({
+          dayTitle: day.dayTitle || `Day ${index + 1}`,
+          dayDescription: day.dayDescription,
+          date: day.date,
+          modules: day.modules.map(module => ({
+            moduleId: module.moduleId,
+            courseId: module.courseId,
+            supportActivityId: module.supportActivityId || module.activityId,
+            title: module.title,
+            duration: module.duration,
+            activities: module.activities,
+            learningObjectives: module.learningObjectives,
+            notes: module.notes
+          }))
+        }))
+      };
+
+      if (existingTrainingPlanId) {
+        await dispatch(updateTrainingPlan({ ...trainingPlanData, id: existingTrainingPlanId }));
+      } else {
+        const created = await dispatch(createTrainingPlan(trainingPlanData));
+        setExistingTrainingPlanId(created.id);
+      }
+      setSavedPlan(trainingPlan); // what is changed while it is being saved stays unsaved
+      return true;
+    } catch (error) {
+      console.error('Error saving training plan:', error);
+      return false;
+    } finally {
+      setSavingTrainingPlan(false);
+    }
+  };
+
+  const changeTrainingDays = (days) => {
+    setTypedDays(null);
     setTrainingDays(days);
-    initializeTrainingPlan(days);
-    setHasUnsavedChanges(true);
+    setTrainingPlan(withDays(trainingPlan, days));
+  };
+
+  // A number that would take filled days away waits until the field is left: "1" can be the beginning of "12"
+  const handleTrainingDaysChange = (event) => {
+    const days = parseInt(event.target.value);
+    if (days >= 1 && !questionBeforeDaysGo(trainingPlan, days)) changeTrainingDays(days);
+    else setTypedDays(event.target.value);
+  };
+
+  const handleTrainingDaysLeft = () => {
+    if (typedDays === null) return;
+    const days = parseInt(typedDays);
+    const question = days >= 1 && questionBeforeDaysGo(trainingPlan, days);
+    if (question) setFewerDays({ days, ...question });
+    else setTypedDays(null);
   };
 
   // Update a specific day's field
@@ -575,7 +618,7 @@ const CurriculumEditPage = () => {
     fetchCurriculum();
     fetchCourses();
     fetchCurriculumAssessments();
-    initializeTrainingPlan(trainingDays);
+    openPlan(withDays([], trainingDays));
     // Fetch existing training plan if exists
     if (id) {
       fetchExistingTrainingPlan();
@@ -584,6 +627,7 @@ const CurriculumEditPage = () => {
 
   // Warn user about unsaved changes when leaving
   useEffect(() => {
+    const here = { state: window.history.state, address: window.location.href };
     const handleBeforeUnload = (e) => {
       if (hasUnsavedChanges) {
         e.preventDefault();
@@ -595,6 +639,8 @@ const CurriculumEditPage = () => {
     const handleRouteChange = (url) => {
       if (hasUnsavedChanges) {
         router.events.emit('routeChangeError');
+        // The browser's own back and forward have changed the address already, although the page stays
+        if (window.location.href !== here.address) window.history.pushState(here.state, '', here.address);
         setPendingNavigation(() => () => router.push(url));
         setShowUnsavedDialog(true);
         throw 'Route change aborted - showing confirmation dialog';
@@ -612,6 +658,14 @@ const CurriculumEditPage = () => {
       router.events.off('routeChangeStart', handleRouteChange);
     };
   }, [hasUnsavedChanges, router]);
+
+  // After the listener above has heard that nothing is unsaved any more: it would ask again
+  useEffect(() => {
+    if (!isLeaving) return;
+    setIsLeaving(false);
+    handleCancelNavigation();
+    pendingNavigation();
+  }, [isLeaving]);
   
   const fetchExistingTrainingPlan = async () => {
     try {
@@ -640,7 +694,7 @@ const CurriculumEditPage = () => {
               courseName: module.course?.title
             }))
           }));
-          setTrainingPlan(convertedPlan);
+          openPlan(convertedPlan);
           setTrainingDays(existingPlan.totalDays || convertedPlan.length);
         }
       }
@@ -757,10 +811,6 @@ const CurriculumEditPage = () => {
                 </Stack>
               </Box>
             </Stack>
-            
-            <Button variant="contained" color="primary">
-              Save Changes
-            </Button>
           </Stack>
         </MainCard>
 
@@ -880,10 +930,8 @@ const CurriculumEditPage = () => {
                       </Stack>
 
                       <TagsPicker
-                        handleTagsChange={(topics) => {
-                          setCurriculumTopics(topics);
-                        }}
-                        initialValue={JSON.stringify(curriculumTopics)}
+                        handleTagsChange={setCurriculumTopics}
+                        value={curriculumTopics}
                       />
 
                       <Button
@@ -1025,11 +1073,7 @@ const CurriculumEditPage = () => {
                           {curriculum.curriculum_courses?.map((curriculumCourse) => {
                             const course = curriculumCourse.course;
                             const moduleCount = course?.modules?.length || 0;
-                            const duration = course?.modules?.reduce((total, module) => {
-                              const moduleTotal = module.customDuration ||
-                                module.activities?.reduce((sum, activity) => sum + (activity.duration || 0), 0) || 0;
-                              return total + moduleTotal;
-                            }, 0) || 0;
+                            const duration = courseMinutes(course?.modules);
                             const assessmentCount = assessmentsByCourse[curriculumCourse.courseId]?.assessments?.length || 0;
 
                             return (
@@ -1074,7 +1118,7 @@ const CurriculumEditPage = () => {
                                   </TableCell>
                                   <TableCell align="center">
                                     <Typography variant="body2">
-                                      {duration} min
+                                      {duration > 0 ? `${duration} min` : '-'}
                                     </Typography>
                                   </TableCell>
                                   <TableCell align="center">
@@ -1202,6 +1246,7 @@ const CurriculumEditPage = () => {
               <SupportActivitiesManager
                 curriculumId={curriculum.id}
                 curriculumTitle={curriculum.title}
+                onRead={(supportActivities) => setCurriculum((shown) => ({ ...shown, supportActivities }))}
               />
             </TabPanel>
 
@@ -1259,51 +1304,8 @@ const CurriculumEditPage = () => {
                         variant={hasUnsavedChanges ? "contained" : "outlined"}
                         color={hasUnsavedChanges ? "warning" : "primary"}
                         data-save-button="true"
-                        onClick={async () => {
-                          setSavingTrainingPlan(true);
-                          try {
-                            const trainingPlanData = {
-                              curriculumId: parseInt(id),
-                              title: `Training Plan for ${curriculum?.title || 'Curriculum'}`,
-                              description: `${trainingDays}-day training plan`,
-                              totalDays: trainingDays,
-                              days: trainingPlan.map((day, index) => ({
-                                dayTitle: day.dayTitle || `Day ${index + 1}`,
-                                dayDescription: day.dayDescription,
-                                date: day.date,
-                                modules: day.modules.map(module => ({
-                                  moduleId: module.moduleId,
-                                  courseId: module.courseId,
-                                  supportActivityId: module.supportActivityId || module.activityId,
-                                  title: module.title,
-                                  duration: module.duration,
-                                  activities: module.activities,
-                                  learningObjectives: module.learningObjectives,
-                                  notes: module.notes
-                                }))
-                              }))
-                            };
-                            
-                            if (existingTrainingPlanId) {
-                              // Update existing plan
-                              trainingPlanData.id = existingTrainingPlanId;
-                              await dispatch(updateTrainingPlan(trainingPlanData));
-                              setHasUnsavedChanges(false); // Reset unsaved changes flag
-                            } else {
-                              // Create new plan
-                              const result = await dispatch(createTrainingPlan(trainingPlanData));
-                              if (result && result.id) {
-                                setExistingTrainingPlanId(result.id);
-                                setHasUnsavedChanges(false); // Reset unsaved changes flag
-                              }
-                            }
-                          } catch (error) {
-                            console.error('Error saving training plan:', error);
-                          } finally {
-                            setSavingTrainingPlan(false);
-                          }
-                        }}
-                        disabled={savingTrainingPlan || !trainingPlan.some(day => day.modules.length > 0)}
+                        onClick={saveTrainingPlan}
+                        disabled={!canSavePlan}
                         sx={{
                           textTransform: 'none',
                           fontWeight: 600
@@ -1329,8 +1331,14 @@ const CurriculumEditPage = () => {
                         </Typography>
                         <TextField
                           type="number"
-                          value={trainingDays}
+                          value={typedDays ?? trainingDays}
                           onChange={handleTrainingDaysChange}
+                          onBlur={handleTrainingDaysLeft}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'Enter') return;
+                            event.preventDefault(); // or the same key presses the button of the question
+                            handleTrainingDaysLeft();
+                          }}
                           inputProps={{ min: 1, max: 30 }}
                           size="small"
                           sx={{ width: 100 }}
@@ -2314,48 +2322,12 @@ const CurriculumEditPage = () => {
                     try {
                       setActionLoading(true);
 
-                      // Add new courses
-                      if (toAdd.length > 0) {
-                        await Promise.all(
-                          toAdd.map(courseId =>
-                            fetch('/api/curriculums/add-course', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                curriculumId: parseInt(id),
-                                courseId
-                              })
-                            })
-                          )
-                        );
-                      }
-
-                      // Remove courses
-                      if (toRemove.length > 0) {
-                        await Promise.all(
-                          toRemove.map(courseId =>
-                            fetch('/api/curriculums/remove-course', {
-                              method: 'DELETE',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                curriculumId: parseInt(id),
-                                courseId
-                              })
-                            })
-                          )
-                        );
-                      }
-
-                      // Show success message
-                      const actions = [];
-                      if (toAdd.length > 0) actions.push(`${toAdd.length} added`);
-                      if (toRemove.length > 0) actions.push(`${toRemove.length} removed`);
-
+                      const { done, notDone } = await changeCourses(parseInt(id), { add: toAdd, remove: toRemove }, courses);
                       dispatch(openSnackbar({
                         open: true,
-                        message: `Courses updated: ${actions.join(', ')}`,
+                        message: [done && `Courses updated: ${done}`, notDone].filter(Boolean).join('. '),
                         variant: 'alert',
-                        alert: { color: 'success' }
+                        alert: { color: notDone ? 'warning' : 'success' }
                       }));
 
                       // Refresh curriculum data
@@ -2396,6 +2368,18 @@ const CurriculumEditPage = () => {
             </Box>
           </MainCard>
         </Dialog>
+
+        {fewerDays && (
+          <UnsavedChangesDialog
+            open
+            title={fewerDays.title}
+            message={fewerDays.message}
+            keepEditingLabel="Keep all days"
+            discardLabel="Remove"
+            onClose={() => { setFewerDays(null); setTypedDays(null); }}
+            onDiscard={() => { setFewerDays(null); changeTrainingDays(fewerDays.days); }}
+          />
+        )}
 
         {/* Unsaved Changes Warning Dialog */}
         <Dialog
@@ -2447,11 +2431,8 @@ const CurriculumEditPage = () => {
               Discard
             </Button>
             <Button 
-              onClick={async () => {
-                setShowUnsavedDialog(false);
-                // Trigger save
-                document.querySelector('[data-save-button]')?.click();
-              }} 
+              onClick={handleSaveAndContinue}
+              disabled={!canSavePlan}
               variant="contained"
               color="warning"
               sx={{ textTransform: 'none' }}

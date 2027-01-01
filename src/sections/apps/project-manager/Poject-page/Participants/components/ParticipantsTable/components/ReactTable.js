@@ -67,14 +67,16 @@ import GroupDropdownCell from './GroupDropdownCell';
 import TagSelectorCell from './TagSelectorCell';
 
 // Editable Cell Component - simple and self-contained
-const EditableCell = ({ value, row, column, updateMyData, editableRowIndex, onSave }) => {
+const EditableCell = ({ value, row, column, updateMyData, typedIn, editableRowIndex, onSave }) => {
   const isEditing = editableRowIndex === row.index;
-  const [localValue, setLocalValue] = React.useState(value || '');
+  // The table builds its cells anew when a save begins and ends: what was typed is still in them after a refusal
+  const shown = () => typedIn(row.index, column.id) ?? (value || '');
+  const [localValue, setLocalValue] = React.useState(shown);
 
   // Update local value when entering edit mode or value changes
   React.useEffect(() => {
-    setLocalValue(value || '');
-  }, [value, editableRowIndex]);
+    setLocalValue(shown());
+  }, [value, editableRowIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && onSave) {
@@ -92,7 +94,7 @@ const EditableCell = ({ value, row, column, updateMyData, editableRowIndex, onSa
       value={localValue}
       onChange={(e) => {
         setLocalValue(e.target.value);
-        updateMyData(column.id, e.target.value);
+        updateMyData(column.id, e.target.value, row.index);
       }}
       onKeyDown={handleKeyDown}
       size="small"
@@ -150,17 +152,22 @@ const ReactTable = ({
   const editValuesRef = useRef(editValues);
   editValuesRef.current = editValues;
 
+  const typedRowRef = useRef(null);
+  const typedIn = useCallback((rowIndex, field) => (rowIndex === typedRowRef.current ? editValuesRef.current[field] : undefined), []);
+
   // Clear edit values when row changes
   useEffect(() => {
     setEditValues({});
   }, [editableRowIndex]);
 
   // Stable update handler
-  const updateField = useCallback((field, value) => {
+  const updateField = useCallback((field, value, rowIndex) => {
+    typedRowRef.current = rowIndex;
     setEditValues(prev => ({ ...prev, [field]: value }));
   }, []);
 
   // Move handleSubmit here before tableColumns to avoid reference error
+  // Answers false when it wasn't saved: the row stays open then, with what was typed
   const handleSubmit = useCallback(async () => {
     // Get current editValues from ref (always up-to-date, no closure issues)
     const currentEditValues = editValuesRef.current;
@@ -188,6 +195,7 @@ const ReactTable = ({
         setEditableRowIndex(null);
       } catch (error) {
         console.error('Update failed:', error);
+        return false;
       } finally {
         setIsSaving(false);
       }
@@ -234,6 +242,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -252,6 +261,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -282,6 +292,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -300,6 +311,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -363,6 +375,7 @@ const ReactTable = ({
             row={row}
             column={column}
             updateMyData={updateField}
+            typedIn={typedIn}
             editableRowIndex={editableRowIndex}
             onSave={handleSubmit}
           />
@@ -403,8 +416,7 @@ const ReactTable = ({
 
         const handleSave = async () => {
           try {
-            await handleSubmit();
-            setEditableRowIndex(null);
+            if (await handleSubmit() !== false) setEditableRowIndex(null);
           } catch (error) {
             console.error('[Actions] Save failed:', error);
           }

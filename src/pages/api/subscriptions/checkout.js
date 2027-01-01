@@ -21,6 +21,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { oneOf, optional } from '../../../lib/api/accepts.js';
 import { appAddress } from '../../../lib/appAddress.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { assertNotDeactivated, checkoutUnavailable, createCheckoutSession, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
@@ -31,24 +32,20 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
 export default createHandler({
   scope: 'admin',
   skipSubscriptionCheck: true,
+  accepts: {
+    POST: {
+      body: {
+        planId: oneOf('The plan', ['essential', 'professional', 'enterprise']),
+        interval: optional(oneOf('The billing period', ['monthly', 'annual']))
+      }
+    }
+  },
   POST: async (req, res) => {
     const { orgContext } = req;
   const { planId, interval = 'monthly' } = req.body;
 
-  // Validate input
-  if (!planId) {
-    throw new ValidationError('planId is required');
-  }
-
-  const validPlans = ['essential', 'professional', 'enterprise'];
-  if (!validPlans.includes(planId)) {
-    throw new ValidationError(`Invalid planId. Must be one of: ${validPlans.join(', ')}`);
-  }
-
-  const validIntervals = ['monthly', 'annual'];
-  if (!validIntervals.includes(interval)) {
-    throw new ValidationError(`Invalid interval. Must be one of: ${validIntervals.join(', ')}`);
-  }
+  // Left out is monthly. Sent empty isn't a choice, and nobody is taken to a payment on a guess
+  if (interval === null) throw new ValidationError('The billing period is missing');
 
   // Get the Stripe Price ID for this plan
   const priceId = await getPriceIdForPlan(planId, interval);

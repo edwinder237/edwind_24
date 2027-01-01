@@ -1,28 +1,22 @@
 import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withOwn } from '../../../lib/prisma/tenancy.js';
 import { publicSurvey } from '../../../lib/learning/surveySettings';
-import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { subOrgIdsOf, requireCurriculum } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { curriculumId: id('The curriculum\'s number') } } },
   GET: async (req, res) => {
     const { curriculumId } = req.query;
 
-    if (!curriculumId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Curriculum ID is required'
-      });
-    }
-
     // The curriculum must be the organisation's own
-    const parsedCurriculumId = readId(curriculumId, 'curriculum');
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), parsedCurriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     const surveys = await prisma.curriculum_surveys.findMany({
       where: {
-        curriculumId: parsedCurriculumId,
+        curriculumId,
         isActive: true
       },
       include: {

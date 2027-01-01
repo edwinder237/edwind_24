@@ -12,7 +12,9 @@
  * The database is passed in, so the unit tests run without one.
  */
 
-import { eventWhere, projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
+import { listOf, optional } from '../api/accepts.js';
+import { projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
+import { inAnyCapitals } from '../users/addresses.js';
 
 export { toRecordId };
 
@@ -44,6 +46,15 @@ export function eventIdsFrom(list) {
   }
   return ids.size > 0 ? [...ids] : null;
 }
+
+/**
+ * The sessions that a request names, for a route's `accepts`: their numbers, or the sessions themselves. One without a
+ * usable number is null, and no reason to refuse the others: countEventsLeftOut counts it, and the screen says so.
+ */
+export const NAMED_EVENTS = optional(listOf('The list of sessions', optional({
+  what: 'a session',
+  read: (sent) => toRecordId(typeof sent === 'object' ? sent.id : sent),
+}), { max: MAX_EVENTS_PER_REQUEST }));
 
 /**
  * How many of the events a request named are not among those found: entries
@@ -88,19 +99,17 @@ export async function findOwnProject({ db, orgContext, projectId, include, selec
  * An event of a project of the signed-in organization.
  *
  * @param {Object} params
- * @param {Object} params.db
- * @param {Object} params.orgContext
+ * @param {Object} params.db - req.db
  * @param {unknown} params.eventId - Event id from the request
  * @param {unknown} [params.projectId] - Project id from the request; when given, the event must belong to it
  * @param {Object|Function} [params.include] - An include, or a function that builds one from the event's project id
  * @returns {Promise<Object|null>}
  */
-export async function findOwnEvent({ db, orgContext, eventId, projectId, include }) {
+export async function findOwnEvent({ db, eventId, projectId, include }) {
   const id = toRecordId(eventId);
-  const subOrganizationIds = ownSubOrganizationIds(orgContext);
-  if (!id || subOrganizationIds.length === 0) return null;
+  if (!id) return null;
 
-  const where = eventWhere(id, subOrganizationIds);
+  const where = { id };
   if (projectId !== undefined && projectId !== null && projectId !== '') {
     const ownProjectId = toRecordId(projectId);
     if (!ownProjectId) return null;
@@ -166,6 +175,11 @@ export async function findProjectEvents({ db, projectId, eventIds, include }) {
   });
 }
 
+/** Of the people with an address in any capitals: who has it exactly, or else the only one. With several, nobody: never a guess. */
+function whoHasAddress(people, address) {
+  return people.find(({ email }) => email === address) ?? (new Set(people.map(({ email }) => email)).size === 1 ? people[0] : null);
+}
+
 /**
  * The person an invitation goes to, taken from the project's own records:
  * an enrolled participant, an instructor of the event, or an instructor of
@@ -183,15 +197,15 @@ export async function findInviteRecipient({ db, orgContext, projectId, eventId, 
   if (typeof email !== 'string') return null;
   const address = email.trim();
   if (!address || address.length > 320) return null;
-  const sameAddress = { equals: address, mode: 'insensitive' };
+  const sameAddress = inAnyCapitals(address);
 
-  const enrolled = await db.project_participants.findFirst({
+  const enrolled = await db.project_participants.findMany({
     where: { projectId, status: { not: 'removed' }, participant: { email: sameAddress } },
     select: { participant: { select: { id: true, email: true, firstName: true, lastName: true } } }
   });
-  if (enrolled?.participant?.email) {
-    const person = enrolled.participant;
-    return {
+  if (enrolled.length > 0) {
+    const person = whoHasAddress(enrolled.map(({ participant }) => participant), address);
+    return person && {
       email: person.email,
       firstName: person.firstName || 'Participant',
       lastName: person.lastName || '',
@@ -205,20 +219,15 @@ export async function findInviteRecipient({ db, orgContext, projectId, eventId, 
 
   const instructorSelect = { instructor: { select: { email: true, firstName: true, lastName: true } } };
   const ownInstructor = scopeWhere('instructors', subOrganizationIds, { email: sameAddress });
-  const teaching =
-    (await db.event_instructors.findFirst({ where: { eventId, instructor: ownInstructor }, select: instructorSelect })) ||
-    (await db.project_instructors.findFirst({ where: { projectId, instructor: ownInstructor }, select: instructorSelect }));
-  if (teaching?.instructor?.email) {
-    const person = teaching.instructor;
-    return {
-      email: person.email,
-      firstName: person.firstName || 'Instructor',
-      lastName: person.lastName || '',
-      type: 'instructor'
-    };
-  }
-
-  return null;
+  const ofEvent = await db.event_instructors.findMany({ where: { eventId, instructor: ownInstructor }, select: instructorSelect });
+  const teaching = ofEvent.length > 0 ? ofEvent : await db.project_instructors.findMany({ where: { projectId, instructor: ownInstructor }, select: instructorSelect });
+  const person = whoHasAddress(teaching.map(({ instructor }) => instructor), address);
+  return person && {
+    email: person.email,
+    firstName: person.firstName || 'Instructor',
+    lastName: person.lastName || '',
+    type: 'instructor'
+  };
 }
 
 /** Most people one request may name. */

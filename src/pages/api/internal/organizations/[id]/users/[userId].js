@@ -4,6 +4,7 @@
  */
 
 import { createHandler } from '../../../../../../lib/api/createHandler';
+import { STAYS, id, oneOf, optional, text, yesNo } from '../../../../../../lib/api/accepts.js';
 import { asksToDeactivate } from '../../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../../lib/prisma';
 import { invitationService } from '../../../../../../lib/users/newUsers.js';
@@ -14,6 +15,8 @@ import { accountOf, deleteAccount, endMembership } from '../../../../../../lib/u
 import { MEMBERSHIPS, PLACED, leaveOrganization, whenRemoved } from '../../../../../../lib/organization/organizationPeople.js';
 import { movedTo } from '../../../../../../lib/organization/personPlace.js';
 import { signInService } from '../../../../../../lib/auth/signInService.js';
+
+const query = { id: text('The organization\'s number'), userId: text('The person\'s number') };
 
 // ── PUT — Edit user fields ──
 async function handlePut(req, res) {
@@ -183,7 +186,7 @@ async function handleDelete(req, res) {
   }
 
   // The window said that the account stays, and that is no longer so
-  if (req.query.keepsAccount === 'true') {
+  if (req.query.keepsAccount) {
     return res.status(409).json(CHANGED);
   }
 
@@ -207,6 +210,18 @@ async function handleDelete(req, res) {
 
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    PUT: {
+      query,
+      body: {
+        firstName: optional(text('The first name'), { empty: '' }),
+        lastName: optional(text('The last name'), { empty: '' }),
+        isActive: optional(oneOf('Whether the person is on', [true, false]), { empty: STAYS }), // a word switches nobody off
+        sub_organizationId: optional(id('The sub-organization\'s number')) // none: not placed anywhere
+      }
+    },
+    DELETE: { query: { ...query, keepsAccount: optional(yesNo('Whether the account stays')) } }
+  },
   PUT: handlePut,
   DELETE: handleDelete
 });

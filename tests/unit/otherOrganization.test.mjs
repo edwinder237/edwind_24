@@ -24,6 +24,7 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 // Read when a service's client is made. None is real, and nothing leaves this machine:
 for (const name of ['STRIPE_SECRET_KEY', 'WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'RESEND_API_KEY', 'GOOGLE_MAPS_API_KEY', 'GOOGLE_CALENDAR_CLIENT_ID', 'GOOGLE_CALENDAR_CLIENT_SECRET', 'GOOGLE_CALENDAR_REDIRECT_URI', 'MICROSOFT_CALENDAR_CLIENT_ID', 'MICROSOFT_CALENDAR_CLIENT_SECRET', 'MICROSOFT_CALENDAR_REDIRECT_URI']) process.env[name] = 'made_up';
 process.env.CALENDAR_TOKEN_ENCRYPTION_KEY = '0'.repeat(64);
+process.env.WORKOS_COOKIE_PASSWORD = 'made up, for the cookie with the chosen organization';
 const refuse = (request) => { current.getStore()?.outside.push(JSON.stringify(request ?? null)); throw new Error('no test reaches the network'); };
 globalThis.fetch = async (...request) => {
   // Some routes first ask the sign-in service who the signed-in person is
@@ -212,7 +213,7 @@ const REQUESTS = {
   'POST participants/bulk-assign-group': { participantIds: [1401], groupId: 1901, projectId: 1301 },
   'POST participants/bulk-assign-role': { participantIds: ['own-person'], roleId: 1203 },
   'POST participants/bulk-upload-credentials': [{ projectId: 1301, credentials: [{ email: 'own-person@example.test', toolId: 1861, username: 'u', accessCode: 'c' }] }, { unused: ['credentials.0.email', 'credentials.0.toolId'] }],
-  'GET participants/check-training-recipient': [{ email: 'own-person@example.test' }, { unused: ['email'] }],
+  'POST participants/check-training-recipient': [{ email: 'own-person@example.test' }, { unused: ['email'] }],
   'GET participants/checklist-items': { participantId: 'own-person', projectId: '1301' },
   'PUT participants/checklist-items': { participantId: 1401, checklistItemId: 1751, completed: true, projectId: 1301 },
   'DELETE participants/delete': { participantId: 'own-person-3' },
@@ -251,7 +252,7 @@ const REQUESTS = {
   'DELETE projects/daily-training-notes': { projectId: '1301', date: DAY, sessionNotes: 'X' },
   'POST projects/db-count-enrollee': { projectId: 1301 },
   'POST projects/db-create-multiple-participants': [{ projectId: 1301, newParticipants: ['own-person-3'] }, { unused: ['newParticipants.0'] }],
-  'POST projects/db-create-project': { newProject: { title: 'N', trainingRecipientId: 1101, curriculumId: 1801, instructorId: 1501, sub_organizationId: 1001 } },
+  'POST projects/db-create-project': { newProject: { cuid: 'n', title: 'N', trainingRecipientId: 1101, curriculumId: 1801, instructorId: 1501, sub_organizationId: 1001 } },
   'POST projects/db-create-project_participant': { projectId: 1301, newParticipant: { participant: { firstName: 'N', lastName: 'N', email: 'n@example.test', roleId: 1201 } } },
   'POST projects/db-delete-many-project_participant': { participantIds: [1401], projectId: 1301 },
   'POST projects/db-delete-project': { projectCUID: 1302 },
@@ -305,13 +306,13 @@ const REQUESTS = {
   'POST rooms/index': { name: 'N', trainingRecipientId: 1101 },
   'POST score-cards/configureCurriculumOverride': { curriculumId: 1801, courseAssessmentId: 1761, isActive: false },
   'POST score-cards/configureProjectOverride': { projectId: 1301, courseAssessmentId: 1761, isActive: false },
-  'POST score-cards/createAssessment': { courseId: 1701, title: 'N' },
+  'POST score-cards/createAssessment': { courseId: 1701, title: 'N', maxScore: 20, passingScore: 70 },
   'DELETE score-cards/deleteAssessment': { id: 1765 },
   'GET score-cards/getAssessmentStatus': { assessmentId: '1761', projectId: '1301', curriculumId: '1801' },
   'GET score-cards/getAttemptHistory': { assessmentId: '1761', participantId: '1401' },
   'GET score-cards/getCourseAssessments': { courseId: '1701' },
   'GET score-cards/getCurriculumAssessments': { curriculumId: '1801' },
-  'GET score-cards/getParticipantScores': [{ participantId: '1401', courseId: '1701', projectId: '1301' }, { unused: ['courseId', 'projectId'] }],
+  'GET score-cards/getParticipantScores': [{ participantId: '1401', courseId: '1701' }, { unused: ['courseId'] }],
   'GET score-cards/getProjectAssessments': { projectId: '1301' },
   'PUT score-cards/overrideScore': { scoreId: 1762, passed: true, overrideReason: 'X' },
   'POST score-cards/recordScore': { courseAssessmentId: 1761, participantId: 1401, instructorId: 1501, scoreEarned: 80, scoreMaximum: 100, assessmentDate: DAY },
@@ -376,6 +377,8 @@ const NOT_ASKED = {
 const current = new AsyncLocalStorage();
 useAsSharedClient(() => current.getStore());
 const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+const { hasOwner, ownQuery } = await import('../../src/lib/prisma/ownRecords.js');
+const { OTHER_OWNERS } = await import('../../src/lib/prisma/tenancy.js');
 
 const pathOf = (name) => name.slice(name.indexOf(' ') + 1);
 const methodOf = (name) => name.slice(0, name.indexOf(' '));
@@ -409,20 +412,26 @@ function watched(value, path, missing) {
 }
 
 /** `failure`: { at, error } makes one call to the database fail */
-async function send(name, values, failure, prepare = (rows) => rows) {
+const { encrypt } = await import('../../src/lib/crypto/index.js');
+const { ORGANIZATION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
+const SIGNED_IN = { // as the browser and the session check say it
+  headers: { cookie: `${ORGANIZATION_COOKIE_NAME}=${encodeURIComponent(encrypt({ organizationId: OWN_CONTEXT.organizationId }))}` },
+  cookies: { workos_user_id: OWN_CONTEXT.userId }, auth: { userId: OWN_CONTEXT.userId }
+};
+async function send(name, values, failure, prepare = (rows) => rows, through = (db) => db) {
   const route = await load(pathOf(name));
   const method = methodOf(name);
   const store = Object.assign(createSchemaDb(prepare(twoOrganizations())), { outside: [] });
   const before = filled(store);
   const counted = { calls: 0 };
-  store.db = failingAt(store.db, failure?.at, failure?.error, counted);
+  store.db = through(failingAt(store.db, failure?.at, failure?.error, counted));
   const res = makeRes();
   const missing = new Set();
   const orgContext = structuredClone(OWN_CONTEXT);
   const query = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value !== null && typeof value === 'object' ? value : String(value)]));
   await quietly(() => current.run(store, async () => {
     try {
-      await route[method]({ method, url: '/', query: watched(query, [], missing), body: watched(structuredClone(values), [], missing), orgContext, headers: {}, cookies: { workos_user_id: orgContext.userId }, db: createScopedDb(orgContext) }, res);
+      await route[method]({ method, url: '/', query: watched(query, [], missing), body: watched(structuredClone(values), [], missing), orgContext, ...structuredClone(SIGNED_IN), db: createScopedDb(orgContext) }, res);
     } catch (error) {
       // As createHandler answers: an error with a status of its own, or a record the database did not find
       const status = error?.statusCode ?? (error?.code === 'P2025' ? 404 : undefined);
@@ -639,7 +648,7 @@ const STAYS = {
   'GET curriculums/fetchCurriculums': [['Own course', 'Own project', 'Own topic']],
   'GET events/[eventId]/index': [[...PERSON, 'Own course', 'Own group']],
   'GET events/fetchBySubOrganization': [['Own group']],
-  'GET participants/check-training-recipient': [['Own recipient']],
+  'POST participants/check-training-recipient': [['Own recipient']],
   'POST participants/fetch-event-participants-with-tools': [['Own role']],
   'GET participants/fetchSingle': [[...PERSON, 'Own group', 'Own event', 'Own course', 'Own assessment', 'Own course item']],
   'PUT participants/updateParticipant': [PERSON],
@@ -751,6 +760,138 @@ test('every table a request reads has a row in twoOrganizations, so that its lin
   const read = new Set([...(await readTables()).values()].flatMap((tables) => [...tables]));
   const empty = [...read].filter((table) => ownRows(table).length === 0 && linksOf(table).some(([, other]) => (FOREIGN[other] ?? []).length > 0));
   assert.deepEqual(empty, []);
+});
+
+// Every question to the database goes through the filter of req.db, also in the routes that don't use req.db yet
+// (src/lib/prisma/ownRecords.js). On normal data the filter changes no answer and nothing that is saved.
+function filtered(db) {
+  return new Proxy(db, {
+    get(client, name) {
+      if (name === '$transaction') return (work, options) => client.$transaction(typeof work === 'function' ? (tx) => work(filtered(tx)) : work, options);
+      const table = client[name];
+      if (!hasOwner(name) || !table) return table;
+      const ask = (operation) => (args) => table[operation](operation === 'upsert' ? args : ownQuery(name, operation, args, OWN_CONTEXT.subOrganizationIds).args);
+      return new Proxy(table, { get: (_, operation) => (typeof table[operation] === 'function' ? ask(operation) : table[operation]) });
+    }
+  });
+}
+
+test('the filter of req.db changes no answer and nothing that is saved, in any route', async () => {
+  // What is never the same twice: a moment, how long a service took, a mark made of random letters
+  const withoutTimes = (value) => JSON.stringify(value).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|\b1\d{12}\b|(?<="signInMark":)"[^"]+"|(?<="durationMs":)\d+/g, 'a time');
+  const changed = [];
+  for (const [name, entry] of Object.entries(REQUESTS)) {
+    const [values] = [entry].flat();
+    const [plain, own] = [await send(name, values), await send(name, values, undefined, undefined, filtered)];
+    if (own.status !== plain.status || withoutTimes(own.text) !== withoutTimes(plain.text)) changed.push(`${name}: answers ${own.status}, not ${plain.status}`);
+    for (const table of Object.keys(plain.after)) if (withoutTimes(own.after[table]) !== withoutTimes(plain.after[table])) changed.push(`${name}: ${table}`);
+  }
+  assert.deepEqual(changed, []);
+});
+
+/** What still answers when every course, or every project, is deleted. A list of everything, or a part that isn't named */
+const WITHOUT_IT = {
+  courses: {
+    'GET courses/fetchCourses': 'a list', 'POST courses/createCourse': 'a new one',
+    'GET score-cards/getCurriculumAssessments': 'of a curriculum', 'GET score-cards/getParticipantScores': 'of a person', 'GET score-cards/getProjectAssessments': 'of a project',
+    'GET courses/versions/[id]': 'no screen calls it (issue 252)', 'POST courses/versions/publish': 'no screen calls it (issue 252)'
+  },
+  projects: {
+    'GET projects/fetchProjects': 'a list', 'GET events/fetchBySubOrganization': 'a list', 'POST projects/db-create-project': 'a new one', 'GET projects/employees': 'made up',
+    'POST projects/db-delete-many-project_participant': 'a list of people', 'POST projects/fetchEnrolleCourseProgress': 'a list of people'
+  }
+};
+const PLACES = { courses: ['courses/', 'score-cards/'], projects: ['projects/', 'groups/', 'events/', 'calendar/'] };
+
+test('a part of a deleted course or project isn\'t found, and nothing changes, whichever route is asked', async () => {
+  for (const [whole, places] of Object.entries(PLACES)) {
+    const deleted = (rows) => { for (const row of rows[whole]) row.deletedAt = new Date(0); return rows; };
+    const answering = [];
+    for (const name of Object.keys(REQUESTS).filter((one) => places.some((place) => pathOf(one).startsWith(place)))) {
+      if ((await send(name, requestOf(REQUESTS[name]))).status >= 300) continue; // not asked as a screen does
+      const { status, before, after } = await send(name, requestOf(REQUESTS[name]), undefined, deleted);
+      if (status !== 404) answering.push(name);
+      else assert.deepEqual(after, before, `${name} answers "not found", and nothing changes`);
+    }
+    assert.deepEqual(answering.sort(), Object.keys(WITHOUT_IT[whole]).sort(), `The ${whole} are deleted: ask for the part by its number, through req.db`);
+  }
+});
+
+// The routes that stay on the shared client (sharedClient.stays.json): req.db refuses what they ask about, because it is of
+// the organization itself or of the signed-in person. So each question has to say whose: the caller's organization, their sub-organizations, they
+// themselves, a record that the request names, which is swapped above, or one that an earlier question of this kind found.
+const STAYS_SHARED = JSON.parse(readFileSync(new URL('./sharedClient.stays.json', import.meta.url), 'utf8'));
+const [OF_THE_ORGANIZATION, CHOOSES, OF_THE_PLATFORM, OF_THE_PERSON, ONE_STEP] = Object.keys(STAYS_SHARED);
+/** Those that name no record and so aren't in REQUESTS */
+const ALSO_ASKED = {
+  'POST organization/sub-organizations/create': { title: 'N' },
+  'GET user': {}, 'GET user/profile': {}, 'PUT user/profile': { firstName: 'N' }, 'POST auth/sign-out-everywhere': {},
+  'POST onboarding/complete': { organizationName: 'N' }, 'POST onboarding/invitations': { teamInvites: [{ email: 'n@example.test', role: 'member' }] }
+};
+/** And the questions that are about everybody, with the reason */
+const ABOUT_EVERYBODY = {
+  'POST admin/users/invite: user.findUnique {"email":"n@example.test"}': 'an address has one account, whatever the organization',
+  'POST admin/users/invite: user.findMany {"email":{"equals":"n@example.test","mode":"insensitive"}}': 'the same, in other capitals'
+};
+const valuesIn = (value) => (value !== null && typeof value === 'object' && !(value instanceof Date) ? Object.values(value).flatMap(valuesIn) : [value]);
+const idsOf = (found) => [found].flat().flatMap((row) => (row && typeof row === 'object' ? [row.id, row.userId, row.organizationId, row.workos_user_id, row.stripeSubscriptionId, row.stripeCustomerId].filter(Boolean) : []));
+
+/** Notes in `unclear` each question that doesn't say whose records it is about. `known`: what may be named */
+function questioned(db, known, unclear) {
+  const noted = (what, named, work) => async (...args) => {
+    if (!valuesIn(named(args)).some((value) => known.has(value))) { unclear.push(`${what} ${JSON.stringify(named(args))}`); return work(...args); }
+    const found = await work(...args);
+    for (const id of idsOf(found)) known.add(id);
+    return found;
+  };
+  return new Proxy(db, {
+    get(client, name) {
+      if (name === '$transaction') return (work, options) => client.$transaction(typeof work === 'function' ? (tx) => work(questioned(tx, known, unclear)) : work, options);
+      const table = client[name];
+      if (typeof name === 'string' && /^\$(query|execute)Raw/.test(name)) return (...args) => (args.length > 1 ? noted(name, (given) => given.slice(1), table)(...args) : table(...args));
+      if (!table || typeof table !== 'object' || OTHER_OWNERS[name] === OTHER_OWNERS.permissions) return table; // the same for everybody
+      return new Proxy(table, { get: (_, operation) => (typeof table[operation] !== 'function' ? table[operation]
+        : noted(`${name}.${operation}`, ([args]) => (operation.startsWith('create') ? args?.data : args?.where) ?? {}, table[operation].bind(table))) });
+    }
+  });
+}
+const OWN = [OWN_CONTEXT.organizationId, OWN_CONTEXT.workosOrgId, OWN_CONTEXT.userId, ...OWN_CONTEXT.subOrganizationIds];
+
+test('a route that stays on the shared client for the organization itself, or for the person, asks with the caller\'s own', async () => {
+  const every = { ...REQUESTS, ...ALSO_ASKED };
+  const problems = [];
+  for (const file of [...STAYS_SHARED[OF_THE_ORGANIZATION], ...STAYS_SHARED[OF_THE_PERSON]]) {
+    const code = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+    const path = file.replace(/^src\/pages\/api\/|\.js$/g, '');
+    const served = [...code.matchAll(/\b(?:prisma|tx|\$raw)\.(\w+)\.\w+\(/g)].map(([, model]) => model).filter(hasOwner);
+    if (served.length > 0) problems.push(`${path}: req.db has ${[...new Set(served)].join(', ')}`);
+    for (const method of Object.keys(await quietly(() => load(path))).filter((key) => /^[A-Z]+$/.test(key))) {
+      const entry = every[`${method} ${path}`];
+      if (!entry) { problems.push(`${method} ${path}: no request here`); continue; }
+      const values = requestOf(entry);
+      const unclear = [];
+      const known = new Set([...OWN, ...idsIn(values).map((way) => way.reduce((value, key) => value[key], values))]);
+      await send(`${method} ${path}`, values, undefined, undefined, (db) => questioned(db, known, unclear));
+      problems.push(...unclear.map((question) => `${method} ${path}: ${question}`));
+    }
+  }
+  assert.deepEqual(problems.sort(), Object.keys(ABOUT_EVERYBODY).sort(), 'Ask with req.orgContext, or through req.db. A question that has to be about everybody goes into ABOUT_EVERYBODY, with the reason');
+});
+
+test('a route that takes one step past the filter takes only that one, with the reason next to it', () => {
+  for (const file of STAYS_SHARED[ONE_STEP]) {
+    const lines = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8').split('\n');
+    const steps = lines.flatMap((line, at) => (/\$raw\b/.test(line.replace(/\/\/.*$/, '')) ? [at] : []));
+    assert.equal(steps.length, 1, file);
+    assert.match(lines.slice(Math.max(0, steps[0] - 3), steps[0]).join('\n'), /\/\//, `${file}: say why, in a line above`);
+    assert.doesNotMatch(lines.join('\n'), /lib\/prisma(\.js)?['"]/, `${file}: and nothing else on the shared client`);
+  }
+});
+
+test('and the others that stay there are for the platform owner, or choose the organization', async () => {
+  for (const file of STAYS_SHARED[OF_THE_PLATFORM]) assert.equal((await quietly(() => load(file.replace(/^src\/pages\/api\/|\.js$/g, '')))).scope, 'platform', file);
+  const choosing = NOT_ASKED[CHOOSES].map((name) => `src/pages/api/${pathOf(name)}.js`);
+  assert.deepEqual(STAYS_SHARED[CHOOSES].filter((file) => !choosing.includes(file)), []);
 });
 
 const DATABASE_WORDS = 'words of the database';

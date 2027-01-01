@@ -10,10 +10,9 @@
  * Can also unmark (revert) by deleting those records.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, oneOf, optional } from '../../../lib/api/accepts.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -35,18 +34,11 @@ export default createHandler({
     try {
     const { courseId, enrolleeId, projectId, action } = req.body;
 
-    // Verify project ownership
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: projectId }
-    });
-
-    if (!project) {
-      throw new NotFoundError('Project not found');
-    }
+    await requireProject(req, projectId, { select: { id: true } });
 
     // Verify participant belongs to this project
     // enrolleeId is actually project_participants.id
-    const participant = await prisma.project_participants.findFirst({
+    const participant = await req.db.project_participants.findFirst({
       where: {
         id: enrolleeId,
         projectId,
@@ -59,7 +51,7 @@ export default createHandler({
     }
 
     // Find all events for this course in the project
-    const courseEvents = await prisma.events.findMany({
+    const courseEvents = await req.db.events.findMany({
       where: {
         projectId,
         courseId
@@ -75,7 +67,7 @@ export default createHandler({
 
     if (action !== 'unmark') {
       // In one step: a planned place becomes "not needed", and so does a session they aren't on. What is recorded stays
-      const eventsUpdated = await prisma.$transaction(async (tx) => {
+      const eventsUpdated = await req.db.$transaction(async (tx) => {
         const planned = await tx.event_attendees.updateMany({
           where: { eventsId: { in: eventIds }, enrolleeId, attendance_status: 'scheduled' },
           data: { attendance_status: 'not_needed', updatedby: orgContext.userId }
@@ -101,7 +93,7 @@ export default createHandler({
 
     } else {
       // Unmark: Delete all "not_needed" records for this participant and course events
-      const deleteResult = await prisma.event_attendees.deleteMany({
+      const deleteResult = await req.db.event_attendees.deleteMany({
         where: {
           eventsId: { in: eventIds },
           enrolleeId: enrolleeId,

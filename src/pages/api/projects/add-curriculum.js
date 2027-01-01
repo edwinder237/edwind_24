@@ -7,26 +7,23 @@
  * FIXED: Previously accepted any projectId without validation.
  */
 
-import prisma from '../../../lib/prisma';
-import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { NotFoundError } from '../../../lib/errors/index.js';
-import { logFailure } from '../../../lib/errors/errorLog.js';
+import { id } from '../../../lib/api/accepts.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { CURRICULUM_WITH_ITS_COURSES, withPlacesOnly } from '../../../lib/projects/projectFields.js';
+import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number'), curriculumId: id('The curriculum\'s number') } } },
   POST: async (req, res) => {
-    const { orgContext } = req;
-
-    try {
-    const projectId = requireId(req.body.projectId, 'The project\'s number');
-    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
+    const { projectId, curriculumId } = req.body;
 
     // Verify project ownership
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: projectId }
+    const project = await req.db.projects.findUnique({
+      where: { id: projectId },
+      select: { id: true }
     });
 
     if (!project) {
@@ -34,8 +31,9 @@ export default createHandler({
     }
 
     // Verify curriculum belongs to same organization
-    const curriculum = await scopedFindUnique(orgContext, 'curriculums', {
-      where: { id: curriculumId }
+    const curriculum = await req.db.curriculums.findUnique({
+      where: { id: curriculumId },
+      select: { id: true }
     });
 
     if (!curriculum) {
@@ -43,87 +41,34 @@ export default createHandler({
     }
 
     // Check if curriculum is already assigned to this specific project
-    const existingRelation = await prisma.project_curriculums.findUnique({
-      where: {
-        projectId_curriculumId: {
-          projectId,
-          curriculumId
-        }
-      }
-    });
-
-    if (existingRelation) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Curriculum is already added to this project' 
-      });
-    }
-
-    // Create the relationship
-    const projectCurriculum = await prisma.project_curriculums.create({
-      data: {
-        projectId,
-        curriculumId
-      },
-      include: {
-        curriculum: {
-          include: {
-            curriculum_courses: {
-              include: {
-                course: {
-                  select: {
-                    id: true,
-                    title: true,
-                    summary: true,
-                    level: true,
-                    modules: {
-                      include: {
-                        activities: {
-                          select: {
-                            duration: true
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    });
-
-    // Automatically add the curriculum to all existing groups in the project
-    const projectGroups = await prisma.groups.findMany({
-      where: { projectId },
+    const existingRelation = await req.db.project_curriculums.findUnique({
+      where: { projectId_curriculumId: { projectId, curriculumId } },
       select: { id: true }
     });
 
-    if (projectGroups.length > 0) {
-      const groupCurriculums = projectGroups.map(group => ({
-        groupId: group.id,
-        curriculumId,
-        isActive: true,
-        assignedAt: new Date(),
-        assignedBy: 'system'
-      }));
+    if (existingRelation) {
+      throw new ValidationError('Curriculum is already added to this project');
+    }
 
-      await prisma.group_curriculums.createMany({
-        data: groupCurriculums,
+    // To the project and to all of its groups, or to none of them
+    const projectCurriculum = await req.db.$transaction(async (tx) => {
+      const added = await tx.project_curriculums.create({
+        data: { projectId, curriculumId },
+        include: { curriculum: CURRICULUM_WITH_ITS_COURSES }
+      });
+
+      const groups = await tx.groups.findMany({ where: { projectId }, select: { id: true } });
+      await tx.group_curriculums.createMany({
+        data: groups.map((group) => ({ groupId: group.id, curriculumId, assignedBy: 'system' })),
         skipDuplicates: true
       });
-    }
+      return { ...added, curriculum: withPlacesOnly(added.curriculum) };
+    });
 
     res.status(201).json({
       success: true,
       message: 'Curriculum added to project and synced with all groups successfully',
-      data: projectCurriculum
+      data: projectAnswer(projectCurriculum, readSubOrganizationIds(req.orgContext))
     });
-
-    } catch (error) {
-      logFailure('Error adding curriculum to project:', error, req);
-      throw error;
-    }
   }
 });

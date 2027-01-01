@@ -1,16 +1,33 @@
 import prisma from "../../../lib/prisma";
+import { LONG, STAYS, anyRecord, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { ValidationError } from '../../../lib/errors/index.js';
 import { withOwn } from '../../../lib/prisma/tenancy.js';
-import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
 import { requireSurvey, readTriggerCourseId } from '../../../lib/learning/ownSurveys';
 import { readSettings, publicSettings, publicSurvey } from '../../../lib/learning/surveySettings';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    PUT: {
+      body: {
+        id: id('The survey\'s number'),
+        title: optional(text('The title'), { empty: STAYS }),
+        description: optional(text('The description', { max: LONG })),
+        surveyType: optional(text('The kind of survey'), { empty: STAYS }),
+        provider: optional(text('The provider'), { empty: STAYS }),
+        providerConfig: optional(anyRecord('The settings of the form'), { empty: STAYS }), // read by readSettings, which has a limit of its own
+        isRequired: optional(yesNo('Required'), { empty: STAYS }),
+        triggerCourseId: optional(id('The course\'s number')),
+        customTriggerDays: optional(number('The number of days', { whole: true })),
+        status: optional(text('The status'), { empty: STAYS }),
+        displayOrder: optional(number('The order', { whole: true })),
+      },
+    },
+  },
   PUT: async (req, res) => {
     const {
-      id,
+      id: surveyId,
       title,
       description,
       surveyType,
@@ -21,33 +38,24 @@ export default createHandler({
       customTriggerDays,
       status,
       displayOrder
-    } = req.body || {};
-
-    if (!id) {
-      return res.status(400).json({
-        success: false,
-        message: 'Survey ID is required'
-      });
-    }
+    } = req.body;
 
     // The survey must be of one of the organisation's own curriculums
     const ownIds = subOrgIdsOf(req.orgContext);
-    const surveyId = readId(id, 'survey');
-    const savedSurvey = await requireSurvey(prisma, ownIds, surveyId);
+    const savedSurvey = await requireSurvey(req.db, surveyId);
 
-    if ((title !== undefined && typeof title !== 'string') || (description != null && typeof description !== 'string')) {
-      throw new ValidationError('Invalid title or description');
-    }
-
-    // Build update data object with only provided fields
+    // What isn't sent is undefined, and stays as it is
     const updateData = {
+      title: title?.trim() || undefined,
+      description: description && (description.trim() || null),
+      surveyType,
+      provider,
+      isRequired,
+      customTriggerDays: customTriggerDays === 0 ? null : customTriggerDays,
+      status,
+      displayOrder,
       updatedBy: req.orgContext.userId || null
     };
-
-    if (title !== undefined) updateData.title = title.trim();
-    if (description !== undefined) updateData.description = description?.trim() || null;
-    if (surveyType !== undefined) updateData.surveyType = surveyType;
-    if (provider !== undefined) updateData.provider = provider;
 
     // Settings: the form link must be http(s); a key left empty keeps the
     // stored one for the same provider and form, null clears it, and a key
@@ -57,13 +65,9 @@ export default createHandler({
       const input = providerConfig !== undefined ? providerConfig : publicSettings(savedSurvey.providerConfig);
       updateData.providerConfig = readSettings(input, { saved: savedSurvey.providerConfig, sameProvider });
     }
-    if (isRequired !== undefined) updateData.isRequired = isRequired;
     if (triggerCourseId !== undefined) {
-      updateData.triggerCourseId = await readTriggerCourseId(prisma, ownIds, triggerCourseId, savedSurvey.triggerCourseId ?? null);
+      updateData.triggerCourseId = await readTriggerCourseId(req.db, triggerCourseId, savedSurvey.triggerCourseId ?? null);
     }
-    if (customTriggerDays !== undefined) updateData.customTriggerDays = customTriggerDays ? parseInt(customTriggerDays) : null;
-    if (status !== undefined) updateData.status = status;
-    if (displayOrder !== undefined) updateData.displayOrder = parseInt(displayOrder);
 
     const survey = await prisma.curriculum_surveys.update({
       where: { id: surveyId },

@@ -17,7 +17,7 @@
 
 import { ValidationError } from '../errors/index.js';
 
-const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+export const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const USUAL_DAYS = DAY_NAMES.slice(1, 6);
 const DAY = 24 * 60 * 60 * 1000;
 

@@ -1,7 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { toId } from '../../../lib/calendar/eventLinks.js';
-import { subOrgIdsOf, readId, requireModule } from '../../../lib/learning/ownLearning';
+import { readId, requireModule } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -14,7 +14,7 @@ export default createHandler({
 
     // The module must be in one of the organisation's own courses
     const parsedModuleId = readId(moduleId, 'module');
-    await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
+    await requireModule(req.db, parsedModuleId);
 
     // If customDuration is null or undefined, we're resetting to calculated duration
     const resetting = customDuration === null || customDuration === undefined;

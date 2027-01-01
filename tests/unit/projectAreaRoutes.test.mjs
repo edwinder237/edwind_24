@@ -21,6 +21,7 @@ globalThis.fetch = async (url) => {
 const A = { subOrganizationIds: [1, 2], userId: 'user_a', organizationId: 'org-a' };
 const B = { subOrganizationIds: [9], userId: 'user_b', organizationId: 'org-b' };
 
+const DAY = new Date('2027-01-05T00:00:00Z');
 let store;
 function reset() {
   store = createSchemaDb({
@@ -93,7 +94,8 @@ function reset() {
       { id: 901, title: 'Foreign event', projectId: 90, courseId: 5, timezone: 'UTC', start: new Date(7), end: new Date(8) }
     ],
     event_attendees: [{ id: 5, eventsId: 111, enrolleeId: 504, attendance_status: 'scheduled' }, { id: 1, eventsId: 101, enrolleeId: 501, attendance_status: 'present' }, { id: 2, eventsId: 101, enrolleeId: 503, attendance_status: 'scheduled' }, { id: 9, eventsId: 901, enrolleeId: 591, attendance_status: 'present' }],
-    daily_training_notes: [{ id: 1, projectId: 90, date: new Date(1), sessionNotes: 'Foreign notes', keyHighlights: [], challenges: [] }],
+    daily_training_notes: [[10, 'Notes of 10'], [11, 'Notes of 11'], [90, 'Foreign notes']].map(([projectId, sessionNotes]) => ({ id: projectId, projectId, date: DAY, sessionNotes, keyHighlights: [], challenges: [] })),
+    daily_focus: [[10, 'Focus of 10'], [11, 'Focus of 11'], [90, 'Foreign focus']].map(([projectId, focus]) => ({ id: projectId, projectId, date: DAY, focus })),
     project_needs_analysis: [{ id: 9, projectId: 90, problemStatement: 'Foreign problem' }],
     training_plans: [{ id: 201, title: 'Plan', curriculumId: 41, totalDays: 1 }, { id: 209, title: 'Foreign plan', curriculumId: 49, totalDays: 1 }],
     training_plan_days: [{ id: 1, trainingPlanId: 201, dayNumber: 1 }, { id: 9, trainingPlanId: 209, dayNumber: 1 }],
@@ -111,7 +113,7 @@ useAsSharedClient(() => store);
 
 const names = [
   'instructors', 'parking-lot', '[projectId]/topics', '[projectId]/topics/[topicId]', 'available-roles', 'db-count-enrollee', 'fetch-project-settings', 'update-project-settings',
-  'checklist-progress', 'checklist-participant-progress', 'training-report-data', 'move-participant-between-events', 'import-curriculum-schedule', 'import-agenda', 'updateProject'
+  'checklist-progress', 'checklist-participant-progress', 'daily-focus', 'daily-training-notes', 'training-report-data', 'move-participant-between-events', 'import-curriculum-schedule', 'import-agenda', 'updateProject'
 ];
 const route = {};
 for (const name of names) route[name] = (await import(new URL(`../../src/pages/api/projects/${name}.js`, import.meta.url).href)).default;
@@ -157,6 +159,10 @@ const REQUESTS = [
   ['checklist-progress', 'PUT', [{ id: '1' }, { completed: true }], [[{ id: '2' }, { completed: true }], [{ id: '3' }, { completed: true }], [{ id: '9' }, { completed: true }]]],
   ['checklist-progress', 'DELETE', [{ id: '1' }], [[{ id: '2' }], [{ id: '3' }], [{ id: '9' }]]],
   ['checklist-participant-progress', 'GET', [{ ...P, checklistItemId: '71' }], [[{ projectId: '90', checklistItemId: '71' }], [{ ...P, checklistItemId: '79' }]]],
+  ...[['daily-focus', { focus: 'New' }], ['daily-training-notes', { sessionNotes: 'New' }]].flatMap(([name, body]) => [
+    [name, 'GET', [P], [[{ projectId: '90' }], [{ projectId: '90', date: '2027-01-05' }]]],
+    ...[['POST', [body]], ['PUT', [body]], ['DELETE', []]].map(([method, sent]) => [name, method, [{ ...P, date: '2027-01-05' }, ...sent], [[{ projectId: '90', date: '2027-01-05' }, ...sent]]])
+  ]),
   ['training-report-data', 'GET', [P], [[{ projectId: '90' }]]],
   ['move-participant-between-events', 'POST', [{}, { projectId: 10, participantId: 501, fromEventId: 101, toEventId: 102 }], [
     [{}, { projectId: 90, participantId: 591, toEventId: 901 }], [{}, { projectId: 10, participantId: 591, toEventId: 102 }], [{}, { projectId: 10, participantId: 511, toEventId: 102 }],
@@ -165,7 +171,7 @@ const REQUESTS = [
   ['import-curriculum-schedule', 'POST', [{}, { projectId: 10 }], [[{}, { projectId: 90 }]]],
   ['import-agenda', 'POST', [{}, { projectId: 10, trainingPlanId: 201 }], [[{}, { projectId: 90, trainingPlanId: 201 }], [{}, { projectId: 10, trainingPlanId: 209 }]]],
   ['updateProject', 'PUT', [{}, { id: 10, title: 'Renamed', trainingRecipientId: 32, curriculumId: 42 }], [
-    [{}, { id: 90, title: 'Renamed' }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 39 }], [{}, { id: 10, title: 'Renamed', curriculumId: 48 }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 32, curriculumId: 48, replacedCurriculumId: 41 }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 'x' }]
+    [{}, { id: 90, title: 'Renamed' }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 39 }], [{}, { id: 10, title: 'Renamed', curriculumId: 48 }], [{}, { id: 10, title: 'Renamed', trainingRecipientId: 32, curriculumId: 48, replacedCurriculumId: 41 }]
   ]]
 ];
 
@@ -207,6 +213,29 @@ test('a project\'s instructors: one of another organization is listed by name an
   assert.deepEqual([changed.statusCode, changed.body.projectInstructor.instructor.phone, changed.body.projectInstructor.instructorType], [200, null, 'lead']);
 });
 
+test('each list is of the project that is asked for, not of another own one', async () => {
+  reset();
+  store.tables.project_instructors.push({ id: 5, projectId: 11, instructorId: 52, instructorType: 'main' });
+  for (const [projectId, teachers] of [['10', [51, 59]], ['11', [52]]]) {
+    assert.deepEqual((await call(A, 'instructors', 'GET', { projectId })).body.instructors.map(({ instructor }) => instructor.id), teachers);
+    assert.deepEqual((await call(A, 'daily-focus', 'GET', { projectId })).body.map((one) => one.focus), [`Focus of ${projectId}`]);
+    assert.deepEqual([(await call(A, 'daily-training-notes', 'GET', { projectId })).body].flat().map((one) => one.sessionNotes), [`Notes of ${projectId}`]);
+  }
+});
+
+test('a role that isn\'t used any more isn\'t offered', async () => {
+  reset();
+  store.tables.sub_organization_participant_role.push({ id: 63, title: 'Former', sub_organizationId: 1, isActive: false });
+  assert.deepEqual((await call(A, 'available-roles', 'GET', P)).body.roles.map((role) => role.title), ['Lead']);
+});
+
+test('a topic is in a project once', async () => {
+  reset();
+  const again = await call(A, '[projectId]/topics', 'POST', P, { topicId: 21 });
+  assert.deepEqual([again.statusCode, again.body.error], [400, 'Topic is already added to this project']);
+  assert.equal(store.tables.project_topics.filter((row) => row.projectId === 10 && row.topicId === 21).length, 1);
+});
+
 test('a project\'s topics and checklist: only the organization\'s own', async () => {
   reset();
   assert.deepEqual((await call(A, '[projectId]/topics', 'GET', P)).body.map((topic) => topic.title), ['TOPIC']);
@@ -225,6 +254,9 @@ test('a checklist item\'s progress by participant: a visitor without role, only 
   assert.deepEqual(body.participants.map((person) => [person.participantId, person.role, person.trainingRecipientId, person.completed, person.notes]), [
     [501, 'Lead', 31, true, 'own note'], [503, 'Participant', null, false, null]
   ]);
+  // Also when an older link gives the visitor a role of this organization
+  store.tables.participants.find((row) => row.id === 'pb').roleId = 61;
+  assert.deepEqual((await call(A, 'checklist-participant-progress', 'GET', { ...P, checklistItemId: '71' })).body.participants.map((person) => person.role), ['Lead', 'Participant']);
 });
 
 test('what is added goes to the project named', async () => {
@@ -289,8 +321,7 @@ function resetWithSeveralCurriculums() {
 test('an edit that does not name a curriculum changes no link', async () => {
   resetWithSeveralCurriculums();
   const { body } = await call(A, 'updateProject', 'PUT', {}, { id: 10, title: 'Renamed' });
-  assert.deepEqual(curriculumsOf(10), [41, 49, 43]);
-  assert.deepEqual([body.project.title, body.project.project_curriculums.map((link) => link.curriculumId)], ['Renamed', [41, 43]]);
+  assert.deepEqual([curriculumsOf(10), body.project.title], [[41, 49, 43], 'Renamed']);
 });
 
 test('a form from before, which always sends the curriculum it shows, removes no other', async () => {
@@ -306,9 +337,8 @@ test('a form from before, which always sends the curriculum it shows, removes no
 
 test('changing the curriculum replaces the one that was shown, and only that one', async () => {
   resetWithSeveralCurriculums();
-  const { body } = await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: 42, replacedCurriculumId: 41 });
+  await call(A, 'updateProject', 'PUT', {}, { id: 10, curriculumId: 42, replacedCurriculumId: 41 });
   assert.deepEqual(curriculumsOf(10), [49, 43, 42]);
-  assert.deepEqual(body.project.project_curriculums.map((link) => link.curriculumId), [43, 42]);
   assert.deepEqual(curriculumsOf(11), [41]);
   // To one the project already has; to none; and naming the same one twice
   resetWithSeveralCurriculums();

@@ -5,7 +5,7 @@ import prisma from '../lib/prisma';
 import { buildAndCacheClaims } from '../lib/auth/claimsManager';
 import { encrypt } from '../lib/crypto/index.js';
 import { generateCsrfToken, csrfCookieHeader } from '../lib/security/csrf';
-import { buildSessionCookie, buildClearLegacyCookies, buildClearSessionCookies } from '../lib/auth/sessionIdentity.js';
+import { buildClearLegacyCookies, buildClearOrganizationCookie, buildClearSessionCookies, buildSessionCookie } from '../lib/auth/sessionIdentity.js';
 import { checkSignInReturn, describeSignInReturn, isSignInAgain, readStateCookie, buildClearStateCookie } from '../lib/auth/signInState.js';
 import { markAtSignIn } from '../lib/auth/signIns.js';
 import { startSignIn } from '../lib/auth/signInStart.js';
@@ -308,8 +308,11 @@ async function completeSignIn(context) {
     ];
 
     // Add organization cookie if we have one
+    // Without one, the choice of whoever used this browser before doesn't stay. Beside an open page it does: it is theirs
     if (orgCookie) {
       cookies.push(orgCookie);
+    } else if (!isAgain) {
+      cookies.push(buildClearOrganizationCookie());
     }
 
     context.res.setHeader('Set-Cookie', cookies);

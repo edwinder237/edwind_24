@@ -1,8 +1,5 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { ownContent, withOwn } from '../../../lib/prisma/tenancy.js';
 import { STAYS, id, optional, yesNo } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord, ownModuleSubOrganization, requireActiveRoleOf } from '../../../lib/learning/ownRecords';
 
 export default createHandler({
@@ -18,13 +15,10 @@ export default createHandler({
     const { moduleId } = req.query;
 
     // The module must be the organisation's own
-    const subOrganizationId = await ownModuleSubOrganization(prisma, subOrgIdsOf(req.orgContext), moduleId);
+    const subOrganizationId = await ownModuleSubOrganization(req.db, moduleId);
 
-    const assignments = await prisma.module_participant_roles.findMany({
-      where: {
-        moduleId,
-        role: ownContent(subOrgIdsOf(req.orgContext))
-      },
+    const assignments = await req.db.module_participant_roles.findMany({
+      where: { moduleId },
       include: {
         role: true
       },
@@ -35,7 +29,7 @@ export default createHandler({
       }
     });
 
-    const availableRoles = await prisma.sub_organization_participant_role.findMany({
+    const availableRoles = await req.db.sub_organization_participant_role.findMany({
       where: {
         sub_organizationId: subOrganizationId,
         isActive: true
@@ -57,11 +51,11 @@ export default createHandler({
 
     // The module must be the organisation's own, and the role an active one of
     // the same sub-organisation
-    const subOrganizationId = await ownModuleSubOrganization(prisma, subOrgIdsOf(req.orgContext), moduleId);
-    await requireActiveRoleOf(prisma, subOrganizationId, roleId);
+    const subOrganizationId = await ownModuleSubOrganization(req.db, moduleId);
+    await requireActiveRoleOf(req.db, subOrganizationId, roleId);
 
     // Check if assignment already exists
-    const existing = await prisma.module_participant_roles.findUnique({
+    const existing = await req.db.module_participant_roles.findUnique({
       where: {
         moduleId_roleId: {
           moduleId,
@@ -74,7 +68,7 @@ export default createHandler({
       return res.status(400).json({ error: 'This role is already assigned to the module' });
     }
 
-    const newAssignment = await prisma.module_participant_roles.create({
+    const newAssignment = await req.db.module_participant_roles.create({
       data: {
         moduleId,
         roleId,
@@ -94,9 +88,9 @@ export default createHandler({
     const { id: assignmentId, isRequired } = req.body;
 
     // The assignment must be of one of the organisation's own modules
-    await requireOwnRecord(prisma, 'module_participant_roles', subOrgIdsOf(req.orgContext), assignmentId, 'Role assignment');
+    await requireOwnRecord(req.db, 'module_participant_roles', assignmentId, 'Role assignment');
 
-    const updatedAssignment = await prisma.module_participant_roles.update({
+    const updatedAssignment = await req.db.module_participant_roles.update({
       where: { id: assignmentId },
       data: {
         isRequired,
@@ -107,7 +101,7 @@ export default createHandler({
       }
     });
 
-    return res.status(200).json(withOwn(updatedAssignment, ['role'], subOrgIdsOf(req.orgContext)));
+    return res.status(200).json(updatedAssignment);
   },
 
   DELETE: async (req, res) => {
@@ -115,9 +109,9 @@ export default createHandler({
     const { id: assignmentId } = req.query;
 
     // The assignment must be of one of the organisation's own modules
-    await requireOwnRecord(prisma, 'module_participant_roles', subOrgIdsOf(req.orgContext), assignmentId, 'Role assignment');
+    await requireOwnRecord(req.db, 'module_participant_roles', assignmentId, 'Role assignment');
 
-    await prisma.module_participant_roles.delete({
+    await req.db.module_participant_roles.delete({
       where: { id: assignmentId }
     });
 

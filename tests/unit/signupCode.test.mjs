@@ -89,7 +89,7 @@ function browser(userId) {
     const { default: route } = await import(`../../src/pages/api/${path}.js`);
     const res = makeRes();
     const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
-    await route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {}, auth: userId ? { userId } : null, orgContext }, res).catch((error) => {
+    await (async () => route.POST({ method: 'POST', url: '/', query: {}, body, headers: { cookie, 'x-vercel-forwarded-for': '192.0.2.1' }, cookies: {}, auth: userId ? { userId } : null, orgContext }, res))().catch((error) => {
       if (typeof error?.statusCode !== 'number') throw error;
       res.status(error.statusCode).json(error.toJSON());
     });
@@ -224,9 +224,13 @@ test('a code: wrong, too old, or replaced by a newer one; and what is no code is
   assert.equal((await one.confirm(wrongFor())).body.reason, 'wrong');
   const count = service.asked.length;
   store.db.$transaction = async () => { throw new Error('counted'); };
-  for (const code of ['', '12345', '1234567', 'abcdef', undefined, null, 123456, ['123456'], { length: 6 }]) {
+  for (const code of ['', '12345', '1234567', 'abcdef', undefined, null]) {
     const { status, body } = await one.confirm(code);
     assert.deepEqual([status, body.reason], [400, 'wrong'], String(code));
+  }
+  for (const code of [123456, ['123456'], { length: 6 }]) {
+    const { status, body } = await one.confirm(code);
+    assert.deepEqual([status, body.error], [400, 'The code can\'t be read'], String(code));
   }
   delete store.db.$transaction;
   store = { ...store, db: createSchemaDb(twoOrganizations()).db };
@@ -405,10 +409,37 @@ test('sending a code says the same to everybody; only the email tells who has an
   assert.equal(service.accounts.length, 0);
 });
 
+test('a field of another kind: the same answer to everybody, without what was sent; no email, no try, nobody asked', async () => {
+  await person({ workos_user_id: 'w-1' });
+  newAccount({ email: SAM, password: 'their own' });
+  const one = browser('w-1');
+  await one.code();
+  const before = [structuredClone(store.tables), service.asked.length]; // with what the limits count
+  const WRONG = [5, true, ['made-up'], { a: 'made-up' }, 'made-up\0', 'made-up'.repeat(2000)];
+  for (const [path, fields] of [['signup/code', ['email']], ['signup/confirm', ['email', 'code']], ['onboarding/confirm-email', ['email', 'code']], ['signin/confirm', ['code']]]) {
+    for (const field of fields) {
+      for (const value of WRONG) {
+        const said = [];
+        for (const [who, email] of [[one, SAM], [browser(), SAM], [browser(), 'nobody@two.test']]) {
+          const { status, body, headers } = await who.post(path, { ...(path !== 'signin/confirm' && { email }), ...(path !== 'signup/code' && { code: codeFor() }), [field]: value });
+          assert.deepEqual([status, Object.keys(body.details?.fields ?? {})], [400, [field]], `${path} ${field} ${inspect(value).slice(0, 30)}`);
+          said.push(JSON.stringify([body, headers]));
+        }
+        assert.equal(new Set(said).size, 1, said.join('\n'));
+        assert.ok(!said[0].includes('made-up'));
+      }
+    }
+  }
+  assert.deepEqual([store.tables, service.asked.length], before);
+  assert.ok(!JSON.stringify(LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments))).includes('made-up'));
+  assert.equal((await one.post('onboarding/confirm-email', { email: SAM, code: codeFor() })).status, 200, 'and the code still works');
+});
+
 test('only what a browser takes for an address: nobody chooses a name in our email, or a second address', async () => {
   for (const email of [
     undefined, '', 'sam', 'sam@two', 'a b@two.test', ['sam@two.test'], `${'a'.repeat(250)}@two.test`, 'Win<sam@two.test', 'Win<sam@two.test>', '"Win"sam@two.test', 'a@two.test,sam@two.test', 'sam@two.test,x.test', 'sam@two.test;x', 'sam@two..test', 'sam@-two.test', 'sam@two.test\nBcc:x', '\u212Aim@two.test', 'sam@tw\u00f6.test',
   ]) assert.equal((await browser().post('signup/code', { email })).status, 400, String(email));
+  for (const email of [undefined, null, '', ' ', 'sam']) assert.equal((await browser().post('signup/code', { email })).body.error, 'Please enter a valid email address');
   assert.equal(service.asked.length, 0);
   assert.equal((store.tables.usage_logs ?? []).length, 0, 'and it is not counted');
   const [one, email] = [browser(), "o'Neil+tag_1@mail.two-1.test"];
@@ -640,8 +671,39 @@ test('no step starts after eight and a half seconds, so that there is an answer 
   }
 });
 
+test('a field of another kind: a sentence that names it, before anything is asked or changed, and the sign-up can go on', async (t) => {
+  const one = await proven();
+  const before = [service.asked.length, structuredClone(store.tables.user)];
+  for (const [field, says] of [['firstName', 'The first name'], ['lastName', 'The last name'], ['email', 'The email address'], ['password', 'The password'], ['selectedPlan', 'The plan'],
+    ['organizationName', 'The name of the organization'], ['industry', 'The industry'], ['teamSize', 'The size of the team'], ['contactEmail', 'The contact\'s email address']]) {
+    for (const value of [5, ['Made-up-1'], { a: 'Made-up-1' }, 'Made-up-1\0', 'Made-up-1'.repeat(2000)]) {
+      const { status, body } = await one.complete({ [field]: value });
+      assert.deepEqual([status, Object.keys(body.details.fields)], [400, [field]], `${field} ${inspect(value).slice(0, 40)}`);
+      assert.ok(body.error.startsWith(says) && !JSON.stringify(body).includes('Made-up'), body.error);
+    }
+  }
+  assert.deepEqual([service.asked.length, store.tables.user], before);
+  const logged = JSON.stringify(LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments)));
+  assert.ok(!logged.includes('Made-up'));
+  // What is missing is said in the words of the page, as before
+  for (const [given, says] of [[{ password: undefined }, 'Password must be at least 10 characters'], [{ email: '' }, 'Email is required'], [{ firstName: ' ' }, 'First name is required'], [{ organizationName: null }, 'Organization name is required']]) {
+    const { status, body } = await one.complete(given);
+    assert.deepEqual([status, body.error], [400, says]);
+  }
+  assert.equal((await one.complete()).status, 200);
+});
+
+test('for one person: named after them, with a team of one', async () => {
+  const one = await proven();
+  const { status, body: { details, organization } } = await one.complete({ isIndividual: 'perhaps' });
+  assert.deepEqual([status, details, organization], [400, { fields: { isIndividual: 'Whether it is one person isn\'t a yes or a no' } }, undefined]);
+  const { body } = await one.complete({ isIndividual: true, organizationName: '', teamSize: '1' });
+  const { title, type, info } = store.tables.organizations.find(({ id }) => id === body.organization.id);
+  assert.deepEqual([title.includes('Sam'), type, info.teamSize], [true, 'individual', '1']);
+});
+
 test('only the two plans that somebody can choose by themselves', async () => {
-  for (const [given, expected] of [['enterprise', 'essential'], [{ not: 'a plan' }, 'essential'], [undefined, 'essential'], ['professional', 'professional']]) {
+  for (const [given, expected] of [['enterprise', 'essential'], [undefined, 'essential'], ['professional', 'professional']]) {
     store = createSchemaDb(twoOrganizations());
     service = { accounts: [], memberships: [], sessions: [], factors: [], asked: [] };
     const { status, body } = await (await proven()).complete({ selectedPlan: given });
@@ -740,8 +802,10 @@ test('while sign-ups are paused only a platform admin can try one, and nothing o
   const waits = async (userId) => {
     const one = browser(userId);
     for (const path of ['signup/code', 'signup/confirm', 'signup/complete', 'onboarding/confirm-email']) {
-      const { status, body, headers } = await one.post(path, { ...SIGN_UP, code: '123456' });
-      assert.deepEqual([status, body.paused, headers['Retry-After']], [503, true, '3600'], `${path} for ${userId}`);
+      for (const sent of [{ ...SIGN_UP, code: '123456' }, {}, undefined]) {
+        const { status, body, headers } = await one.post(path, sent);
+        assert.deepEqual([status, body.paused, headers['Retry-After']], [503, true, '3600'], `${path} for ${userId}, with ${sent ? Object.keys(sent).length : 'no'} fields`);
+      }
     }
   };
   await person({ email: 'member@one.test', workos_user_id: 'user_member', isActive: true });

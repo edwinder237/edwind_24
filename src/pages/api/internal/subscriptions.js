@@ -4,23 +4,33 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { STAYS, number, optional, text } from '../../../lib/api/accepts.js';
 import prisma from '../../../lib/prisma';
 
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    GET: {
+      query: {
+        search: optional(text('What to look for')),
+        status: optional(text('The state')),
+        planId: optional(text('The plan')),
+        page: optional(number('The page', { min: 1, whole: true }), { empty: STAYS }),
+        limit: optional(number('The number of subscriptions on a page', { min: 1, max: 100, whole: true }), { empty: STAYS })
+      }
+    }
+  },
   GET: async (req, res) => {
     // Parse query params
     const {
       search,
       status,
       planId,
-      page = '1',
-      limit = '25'
+      page = 1,
+      limit = 25
     } = req.query;
 
-    const pageNum = parseInt(page, 10);
-    const limitNum = parseInt(limit, 10);
-    const skip = (pageNum - 1) * limitNum;
+    const skip = (page - 1) * limit;
 
     // Build where clause
     const where = {};
@@ -64,7 +74,7 @@ export default createHandler({
           createdAt: 'desc'
         },
         skip,
-        take: limitNum
+        take: limit
       }),
       prisma.subscriptions.count({ where })
     ]);
@@ -132,10 +142,10 @@ export default createHandler({
     return res.status(200).json({
       subscriptions: formattedSubscriptions,
       pagination: {
-        page: pageNum,
-        limit: limitNum,
+        page,
+        limit,
         total,
-        totalPages: Math.ceil(total / limitNum)
+        totalPages: Math.ceil(total / limit)
       },
       stats: {
         byPlan: planCounts,

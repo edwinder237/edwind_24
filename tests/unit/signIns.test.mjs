@@ -213,10 +213,11 @@ test('nor for somebody who is off here, whose account goes on elsewhere', async 
 });
 
 /** Sam comes back from the sign-in service */
-async function signIn({ again = false, selected, goesTo } = {}) {
+async function signIn({ again = false, selected, goesTo, sets } = {}) {
   const state = createSignInState({ again });
   let cookies = [];
   const { redirect } = await getServerSideProps({ query: { code: 'c', state }, req: { headers: { cookie: `${stateCookieName()}=${state}${selected ? `; edwind_current_org=${encodeURIComponent(encrypt({ organizationId: selected }))}` : ''}` } }, res: { setHeader: (_, value) => { cookies = [value].flat(); } } });
+  if (sets) return cookies.filter((cookie) => cookie.startsWith(`${sets}=`)).map((cookie) => cookie.split(';')[0]);
   if (goesTo) return [redirect.destination, decrypt(decodeURIComponent(cookies.find((one) => one.startsWith('edwind_current_org=')).split(/[=;]/)[1])).organizationId];
   return cookies.find((cookie) => new RegExp(`^${SESSION_COOKIE_NAME}=[^;]`).test(cookie))?.split(';')[0];
 }
@@ -257,11 +258,11 @@ function browser(t, name) {
   const sessionId = `s-${++signedIn}`;
   sessions.push({ id: sessionId, user: WORKOS[name], status: 'active' });
   const jar = { [SESSION_COOKIE_NAME]: createSessionToken({ userId: WORKOS[name], sessionId, mark: markNow(name) }) };
-  const ask = async (handler, { method = 'GET', selected = HERE } = {}) => {
+  const ask = async (handler, { method = 'GET', selected = HERE, query = {} } = {}) => {
     const res = makeRes();
     const cookie = Object.entries({ ...jar, ...(selected && { edwind_current_org: encodeURIComponent(encrypt({ organizationId: selected })) }) }).map((one) => one.join('=')).join('; ');
     res.redirect = (status, to) => { res.statusCode = status; res.body = to; };
-    await handler({ method, url: '/', query: {}, body: {}, headers: { cookie } }, res);
+    await handler({ method, url: '/', query, body: {}, headers: { cookie } }, res);
     for (const text of [res.headers?.['Set-Cookie'] ?? res.getHeader?.('Set-Cookie') ?? []].flat()) {
       const [, key, value] = text.match(/^([^=]+)=([^;]*)/);
       if (value) jar[key] = value; else delete jar[key];
@@ -628,4 +629,51 @@ test('the info of an organization is written in one place, which holds it first,
   const changes = sources.flatMap(([file, text]) => text.split(/await changeOrganization\(/).slice(1).map((rest) => [file, rest.slice(0, 700)]));
   assert.equal(changes.length, 7);
   for (const [file, change] of changes) assert.match(change, /\binfo: \{\s*\.\.\.info\b/, file);
+});
+
+test('who signs out themselves leaves no chosen organization behind; a sign-in that ends in another way does', async () => {
+  const forgets = async (handler, cookie, options) => {
+    const res = makeRes();
+    await handler({ url: '/', query: {}, body: {}, ...options, headers: { cookie: [cookie, 'csrf-token=made-up', `edwind_current_org=${encodeURIComponent(encrypt({ organizationId: HERE }))}`].join('; '), 'x-csrf-token': 'made-up' } }, res);
+    const set = [res.headers?.['Set-Cookie'] ?? res.getHeader?.('Set-Cookie') ?? []].flat();
+    return [set.some((one) => one.startsWith(`${SESSION_COOKIE_NAME}=;`)), set.some((one) => /^edwind_current_org=; HttpOnly; Path=\/; Max-Age=0/.test(one))];
+  };
+  assert.deepEqual(await forgets(logout, device('sam'), { method: 'GET' }), [true, true]);
+  assert.deepEqual(await forgets(adminRoute, device('ada'), { method: 'POST', query: { id: 'sam' } }), [false, false], 'somebody else\'s is not in this browser');
+  assert.deepEqual(await forgets(routes.org, device('sam', 'another-mark'), { method: 'GET' }), [true, false], 'signing in again beside an open page goes on there');
+  assert.deepEqual(await forgets(ownRoute, device('sam'), { method: 'POST' }), [true, true]);
+  assert.deepEqual(await forgets(adminRoute, device('ada'), { method: 'POST', query: { id: 'ada' } }), [true, true], 'an admin their own, in the list of people');
+});
+
+test('whatever the address to sign out says, the person is signed out and lands on a page; the log names the field only', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  for (const [returnTo, isOdd] of [[undefined, false], ['', false], ['/?error=account_inactive', false], ['https://made-up.test', false], [['/made-up-a', '/made-up-b'], true], [{ a: 'made-up' }, true], ['made-up'.repeat(2000), true]]) {
+    warned.mock.resetCalls();
+    const { ask, jar } = browser(t, 'sam');
+    const { statusCode, body } = await ask(logout, { query: { returnTo } });
+    assert.deepEqual([statusCode, jar], [302, {}], String(returnTo).slice(0, 30));
+    assert.ok(!body.includes('made-up.test'));
+    const lines = warned.mock.calls.map((call) => call.arguments).filter(([line]) => line.startsWith('A request differs'));
+    assert.equal(lines.length, isOdd ? 1 : 0);
+    assert.ok(!JSON.stringify(lines).includes('made-up'));
+  }
+});
+
+test('the address to sign in: beside an open page with again=1 only, and nothing is refused but what can\'t be read', async (t) => {
+  const { default: signInUrl } = await import('../../src/pages/api/auth/signin-url.js');
+  const { isSignInAgain } = await import('../../src/lib/auth/signInState.js');
+  for (const [again, expected] of [[undefined, false], ['', false], ['0', false], ['true', false], ['1', true]]) {
+    const { body, statusCode } = await browser(t, 'sam').ask(signInUrl, { query: { again, utm_source: 'made-up' } });
+    assert.deepEqual([statusCode, isSignInAgain(new URL(body.url).searchParams.get('state'))], [200, expected], String(again));
+  }
+  const { statusCode, body } = await browser(t, 'sam').ask(signInUrl, { query: { again: ['1', '1'] } });
+  assert.deepEqual([statusCode, body.details], [400, { fields: { again: 'Whether it is beside an open page can\'t be read' } }]);
+});
+
+test('when no organization can be looked up at a sign-in, the one of before stays beside an open page only', async () => {
+  const { findMany } = store.db.organizations;
+  store.db.organizations.findMany = async () => { throw new Error('no answer'); };
+  const set = [await signIn({ selected: THERE, sets: 'edwind_current_org' }), await signIn({ again: true, selected: THERE, sets: 'edwind_current_org' })];
+  store.db.organizations.findMany = findMany;
+  assert.deepEqual(set, [['edwind_current_org='], []]);
 });

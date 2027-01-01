@@ -7,20 +7,21 @@
  * Verifies curriculum belongs to user's organization before updating.
  */
 
+import { LONG, id, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError } from '../../../lib/errors/index.js';
-import { textToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    PUT: { body: { id: id('The curriculum\'s number'), title: text('The title'), description: optional(text('The description', { max: LONG })) } },
+  },
   PUT: async (req, res) => {
     const { orgContext } = req;
-    const { title, description } = req.body;
-    const curriculumId = requireId(req.body.id, 'The curriculum\'s number');
+    const { id: curriculumId, title, description } = req.body;
 
-    if (typeof title !== 'string' || !title.trim()) {
+    if (!title.trim()) {
       throw new ValidationError('The title is missing');
     }
 
@@ -29,7 +30,7 @@ export default createHandler({
       { id: curriculumId },
       {
         title: title.trim(),
-        description: textToSave(description?.trim()),
+        description: description && (description.trim() || null),
         updatedAt: new Date()
       }
     );

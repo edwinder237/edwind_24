@@ -892,6 +892,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
   };
 
   const formatTime = (date, onClock = clock) => onClock.print(date, { hour: 'numeric', minute: '2-digit', hour12: true });
+  const zoneName = (timeZone) => getTimezoneOffset(timeZone, event.start);
 
   return (
     <>
@@ -1343,7 +1344,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               {/* Show timezone conversion if different from project - show what time it is for participants in event timezone */}
               {event.timezone && project?.project_settings?.timezone && ![project.project_settings.timezone, clock.timeZone].includes(event.timezone) && (
                 <Tooltip
-                  title={`Event is in ${getTimezoneOffset(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${getTimezoneOffset(clock.timeZone)} is ${formatTime(event.start, agendaClock(event.timezone))} ${getTimezoneOffset(event.timezone)}`}
+                  title={`Event is in ${zoneName(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${zoneName(clock.timeZone)} is ${formatTime(event.start, agendaClock(event.timezone))} ${zoneName(event.timezone)}`}
                   arrow
                 >
                   <Typography
@@ -1354,7 +1355,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    ({formatTime(event.start, agendaClock(event.timezone))} {getTimezoneOffset(event.timezone)})
+                    ({formatTime(event.start, agendaClock(event.timezone))} {zoneName(event.timezone)})
                   </Typography>
                 </Tooltip>
               )}

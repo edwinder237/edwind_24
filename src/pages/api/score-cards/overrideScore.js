@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireScore } from '../../../lib/api/orgGuards.js';
@@ -46,7 +45,7 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
     }
 
     // Update the score with override
-    const updatedScore = await prisma.participant_assessment_scores.update({
+    const updatedScore = await req.db.participant_assessment_scores.update({
       where: { id: existingScore.id },
       data: {
         passed,

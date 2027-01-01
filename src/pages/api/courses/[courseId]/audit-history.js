@@ -1,8 +1,6 @@
-import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
 import { day, id, number, optional, text } from '../../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../../lib/errors/index.js';
-import { subOrgIdsOf } from '../../../../lib/learning/ownLearning';
 import { projectClock } from '../../../../lib/projects/projectClock.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -29,9 +27,8 @@ export default createHandler({
     const { courseId, entityType, actionType, startDate, endDate, timezone, limit = 20, offset = 0 } = req.query;
 
     // Get course info: the organisation's own course only
-    const ownIds = subOrgIdsOf(req.orgContext);
-    const course = ownIds.length === 0 ? null : await prisma.courses.findFirst({
-      where: { id: courseId, sub_organizationId: { in: ownIds } },
+    const course = await req.db.courses.findUnique({
+      where: { id: courseId },
       select: {
         id: true,
         title: true,
@@ -56,12 +53,12 @@ export default createHandler({
     };
 
     // Get total count for pagination
-    const total = await prisma.course_audit_logs.count({
+    const total = await req.db.course_audit_logs.count({
       where,
     });
 
     // Fetch audit logs
-    const history = await prisma.course_audit_logs.findMany({
+    const history = await req.db.course_audit_logs.findMany({
       where,
       orderBy: { changedAt: 'desc' },
       take: limit,

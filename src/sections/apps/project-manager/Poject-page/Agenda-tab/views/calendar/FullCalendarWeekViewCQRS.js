@@ -480,7 +480,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         eventId: parseInt(eventToDelete.id),
         eventTitle: eventToDelete.title,
         projectId: project?.id
-      }));
+      })).unwrap();
 
       setDeleteDialogOpen(false);
       setEventToDelete(null);
@@ -1217,6 +1217,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
             minHeight: 0,
             position: 'relative',
             '& .fc': {
+              '--fc-page-bg-color': theme.palette.background.paper, // white if not set: the ground of the weekday row
               height: '100%',
               fontFamily: theme.typography.fontFamily,
               margin: 0
@@ -1419,7 +1420,8 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
                     sx={{ 
                       fontSize: '0.75rem', 
                       fontWeight: 500,
-                      color: '#666',
+                      color: 'text.primary',
+                      opacity: 0.7,
                       textTransform: 'uppercase',
                       letterSpacing: '0.05em',
                       mb: 0.25,
@@ -1432,7 +1434,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
                     sx={{ 
                       fontSize: '0.9rem', 
                       fontWeight: isToday ? 700 : 600,
-                      color: isToday ? theme.palette.primary.main : '#333',
+                      color: isToday ? theme.palette.primary.main : 'text.primary',
                       lineHeight: 1.2
                     }}
                   >

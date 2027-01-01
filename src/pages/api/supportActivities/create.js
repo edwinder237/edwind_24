@@ -1,9 +1,21 @@
 import prisma from "../../../lib/prisma";
+import { LONG, id, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { requireCurriculum } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        title: text('The title'),
+        description: optional(text('The description', { max: LONG })),
+        activityType: optional(text('The kind of activity')),
+        duration: optional(number('The duration', { whole: true })),
+        curriculumId: id('The curriculum\'s number'),
+      },
+    },
+  },
   POST: async (req, res) => {
     const {
       title,
@@ -11,26 +23,18 @@ export default createHandler({
       activityType,
       duration,
       curriculumId
-    } = req.body || {};
-
-    if (!title || !curriculumId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Title and curriculum ID are required'
-      });
-    }
+    } = req.body;
 
     // The curriculum must be the organisation's own
-    const parsedCurriculumId = readId(curriculumId, 'curriculum');
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), parsedCurriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     const supportActivity = await prisma.supportActivities.create({
       data: {
         title,
         description,
         activityType: activityType || 'General',
-        duration: duration ? parseInt(duration) : null,
-        curriculumId: parsedCurriculumId,
+        duration: duration || null,
+        curriculumId,
         createdBy: req.orgContext.userId
       },
       include: {

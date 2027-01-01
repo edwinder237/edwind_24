@@ -1,26 +1,37 @@
 import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { sendModuleLink, isValidEmail } from '../../../lib/email';
-import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { logEachEmail } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
+import { id, listOf, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { findOwnEvent, projectLinks, shortText } from '../../../lib/projects/ownProject';
+import { findOwnEvent, MAX_PEOPLE_PER_REQUEST, projectLinks, shortText } from '../../../lib/projects/ownProject';
 import { safeHttpUrl } from '../../../lib/email/safeHtml';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        eventId: id('The session\'s number'),
+        participantIds: listOf('The list of people', text('a person\'s number', { max: 64 }), { max: MAX_PEOPLE_PER_REQUEST }),
+        moduleTitle: text('The title of the module'),
+        activityTitle: text('The title of the activity'),
+        moduleUrl: text('The module link'),
+      },
+    },
+  },
   POST: async (req, res) => {
     const { eventId } = req.body;
-    const participantIds = Array.isArray(req.body.participantIds) ? req.body.participantIds : [];
 
     // Titles are text from the sender; the link must be a web address
     const moduleTitle = shortText(req.body.moduleTitle);
     const activityTitle = shortText(req.body.activityTitle);
     const moduleUrl = safeHttpUrl(req.body.moduleUrl);
 
-    if (!eventId || !moduleTitle || !req.body.moduleUrl || !activityTitle) {
-      return res.status(400).json({ message: 'Event ID, module title, module URL, and activity title are required' });
+    if (!moduleTitle || !activityTitle) {
+      return res.status(400).json({ message: 'The title of the module or of the activity is missing' });
     }
 
     if (!moduleUrl) {
@@ -29,8 +40,7 @@ export default createHandler({
 
     // Fetch event with participants and project details, inside the signed-in organization only
     const event = await findOwnEvent({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       eventId,
       // Attendees must be enrolled in the event's project and not removed
       include: projectId => ({
@@ -58,17 +68,9 @@ export default createHandler({
       return res.status(400).json({ message: 'No participants found for this event' });
     }
 
-    // Filter attendees if participantIds is provided
-    let attendeesToSend = event.event_attendees;
-    if (participantIds && participantIds.length > 0) {
-      // Participant ids are compared as text: they are not numbers
-      const participantIdSet = new Set(participantIds.map(id => String(id)));
-
-      attendeesToSend = event.event_attendees.filter(attendee => {
-        const participantId = attendee.enrollee?.participant?.id;
-        return participantId && participantIdSet.has(String(participantId));
-      });
-    }
+    // Only to those who were chosen. Nobody chosen is nobody, and not everybody at the session
+    const chosen = new Set(req.body.participantIds);
+    const attendeesToSend = event.event_attendees.filter(attendee => chosen.has(attendee.enrollee?.participant?.id));
 
     if (attendeesToSend.length === 0) {
       return res.status(400).json({ message: 'No valid participants found to send to' });
@@ -90,13 +92,33 @@ export default createHandler({
     const usage = reservation.usage;
 
     const emailResults = [];
+    const emailLog = logEachEmail();
+    const keep = (r) => {
+      emailResults.push(r);
+      emailLog.add({
+        sub_organizationId: event.project.sub_organizationId,
+        recipientEmail: r.participantEmail,
+        recipientName: r.participantName,
+        recipientType: 'participant',
+        subject: `Module: ${moduleTitle} - ${activityTitle}`,
+        emailType: 'module_link',
+        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
+        errorMessage: logText(r),
+        resendEmailId: r.emailId || null,
+        projectId: event?.project?.id || null,
+        projectTitle: event?.project?.title || null,
+        eventId: event.id,
+        participantId: r.participantId ? String(r.participantId) : null,
+        sentByUserId: req.orgContext?.userId || null,
+      });
+    };
 
     // Send emails to selected participants using centralized email service
     for (const eventAttendee of attendeesToSend) {
       const participant = eventAttendee.enrollee.participant;
 
       if (!participant?.email || !isValidEmail(participant.email)) {
-        emailResults.push({
+        keep({
           participantId: participant?.id,
           participantName: `${participant?.firstName || ''} ${participant?.lastName || ''}`.trim(),
           error: 'No valid email address',
@@ -127,7 +149,7 @@ export default createHandler({
       }
 
       if (result.success) {
-        emailResults.push({
+        keep({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName: `${participant.firstName} ${participant.lastName}`,
@@ -135,7 +157,7 @@ export default createHandler({
           status: 'sent'
         });
       } else {
-        emailResults.push({
+        keep({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName: `${participant.firstName} ${participant.lastName}`,
@@ -149,30 +171,10 @@ export default createHandler({
     const failureCount = emailResults.filter(result => result.status === 'failed').length;
     const skippedCount = emailResults.filter(result => result.status === 'skipped').length;
 
-    const userId = req.orgContext?.userId;
     // Correct the usage row to what was really sent (awaited)
     if (usage) await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
-    // Log individual emails (awaited; a failed log does not fail the send)
-    const subOrgId = event.project.sub_organizationId;
-    if (subOrgId) {
-      await logEmailsNow(emailResults.filter(r => r.participantEmail).map(r => ({
-        sub_organizationId: subOrgId,
-        recipientEmail: r.participantEmail,
-        recipientName: r.participantName,
-        recipientType: 'participant',
-        subject: `Module: ${moduleTitle} - ${activityTitle}`,
-        emailType: 'module_link',
-        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
-        errorMessage: logText(r),
-        resendEmailId: r.emailId || null,
-        projectId: event?.project?.id || null,
-        projectTitle: event?.project?.title || null,
-        eventId: event.id,
-        participantId: r.participantId ? String(r.participantId) : null,
-        sentByUserId: userId || null,
-      })));
-    }
+    await emailLog.written();
 
     res.status(200).json({
       message: `Module link sent to ${successCount} participant(s)`,

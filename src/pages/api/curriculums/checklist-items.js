@@ -1,24 +1,34 @@
 import prisma from "../../../lib/prisma";
+import { LONG, STAYS, id, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { requireCurriculum } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord } from '../../../lib/learning/ownRecords';
+
+/** What the window of an item has, besides its title */
+const ITEM = {
+  description: optional(text('The description', { max: LONG })),
+  category: optional(text('The category'), { empty: STAYS }),
+  priority: optional(text('The priority'), { empty: STAYS }),
+  itemOrder: optional(number('The order', { whole: true })),
+};
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { curriculumId: id('The curriculum\'s number') } },
+    POST: { body: { curriculumId: id('The curriculum\'s number'), title: text('The title'), ...ITEM } },
+    PUT: { query: { id: id('The item\'s number') }, body: { title: optional(text('The title'), { empty: STAYS }), ...ITEM } },
+    DELETE: { query: { id: id('The item\'s number') } },
+  },
   GET: async (req, res) => {
     const { curriculumId } = req.query;
 
-    if (!curriculumId) {
-      return res.status(400).json({ error: 'Curriculum ID is required' });
-    }
-
     // The curriculum must be the organisation's own
-    const parsedCurriculumId = readId(curriculumId, 'curriculum');
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), parsedCurriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     const checklistItems = await prisma.curriculum_checklist_items.findMany({
       where: {
-        curriculumId: parsedCurriculumId
+        curriculumId
       },
       orderBy: [
         { itemOrder: 'asc' },
@@ -37,21 +47,16 @@ export default createHandler({
       category = 'trainer_prep',
       priority = 'medium',
       itemOrder
-    } = req.body || {};
-
-    if (!curriculumId || !title) {
-      return res.status(400).json({ error: 'Curriculum ID and title are required' });
-    }
+    } = req.body;
 
     // The curriculum must be the organisation's own
-    const parsedCurriculumId = readId(curriculumId, 'curriculum');
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), parsedCurriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     // If no order specified, get the max order and add 1
     let order = itemOrder;
     if (order === undefined || order === null) {
       const maxOrderItem = await prisma.curriculum_checklist_items.findFirst({
-        where: { curriculumId: parsedCurriculumId },
+        where: { curriculumId },
         orderBy: { itemOrder: 'desc' }
       });
       order = maxOrderItem?.itemOrder ? maxOrderItem.itemOrder + 1 : 0;
@@ -59,7 +64,7 @@ export default createHandler({
 
     const newItem = await prisma.curriculum_checklist_items.create({
       data: {
-        curriculumId: parsedCurriculumId,
+        curriculumId,
         title,
         description,
         category,
@@ -72,31 +77,26 @@ export default createHandler({
     res.status(201).json(newItem);
   },
   PUT: async (req, res) => {
-    const { id } = req.query;
+    const { id: itemId } = req.query;
     const {
       title,
       description,
       category,
       priority,
       itemOrder
-    } = req.body || {};
-
-    if (!id) {
-      return res.status(400).json({ error: 'Item ID is required' });
-    }
+    } = req.body;
 
     // The item must be of one of the organisation's own curriculums
-    const itemId = readId(id, 'item');
-    await requireOwnRecord(prisma, 'curriculum_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
+    await requireOwnRecord(req.db, 'curriculum_checklist_items', itemId, 'Checklist item');
 
     const updatedItem = await prisma.curriculum_checklist_items.update({
       where: { id: itemId },
       data: {
-        ...(title !== undefined && { title }),
-        ...(description !== undefined && { description }),
-        ...(category !== undefined && { category }),
-        ...(priority !== undefined && { priority }),
-        ...(itemOrder !== undefined && { itemOrder }),
+        title,
+        description,
+        category,
+        priority,
+        itemOrder,
         updatedBy: req.orgContext.userId,
         updatedAt: new Date()
       }
@@ -105,15 +105,10 @@ export default createHandler({
     res.status(200).json(updatedItem);
   },
   DELETE: async (req, res) => {
-    const { id } = req.query;
-
-    if (!id) {
-      return res.status(400).json({ error: 'Item ID is required' });
-    }
+    const { id: itemId } = req.query;
 
     // The item must be of one of the organisation's own curriculums
-    const itemId = readId(id, 'item');
-    await requireOwnRecord(prisma, 'curriculum_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
+    await requireOwnRecord(req.db, 'curriculum_checklist_items', itemId, 'Checklist item');
 
     // This will cascade delete all progress records
     await prisma.curriculum_checklist_items.delete({

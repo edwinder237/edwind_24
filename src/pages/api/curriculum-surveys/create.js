@@ -1,12 +1,29 @@
 import prisma from "../../../lib/prisma";
+import { LONG, STAYS, anyRecord, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
-import { subOrgIdsOf, readId, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { requireCurriculum } from '../../../lib/learning/ownLearning';
 import { readTriggerCourseId } from '../../../lib/learning/ownSurveys';
 import { readSettings, publicSurvey } from '../../../lib/learning/surveySettings';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        curriculumId: id('The curriculum\'s number'),
+        title: text('The title'),
+        description: optional(text('The description', { max: LONG })),
+        surveyType: optional(text('The kind of survey'), { empty: STAYS }),
+        provider: text('The provider'),
+        providerConfig: anyRecord('The settings of the form'), // read by readSettings, which has a limit of its own
+        isRequired: optional(yesNo('Required'), { empty: STAYS }),
+        triggerCourseId: optional(id('The course\'s number')),
+        customTriggerDays: optional(number('The number of days', { whole: true })),
+        status: optional(text('The status'), { empty: STAYS }),
+      },
+    },
+  },
   POST: async (req, res) => {
     const {
       curriculumId,
@@ -17,56 +34,38 @@ export default createHandler({
       providerConfig,
       isRequired = true,
       triggerCourseId,
-      customTriggerDays
-    } = req.body || {};
+      customTriggerDays,
+      status
+    } = req.body;
 
-    // Validation
-    if (!curriculumId || !title || !provider || !providerConfig) {
-      return res.status(400).json({
-        success: false,
-        message: 'Curriculum ID, title, provider, and providerConfig are required'
-      });
-    }
-
-    // Validate providerConfig has formUrl
-    if (!providerConfig?.formUrl) {
-      return res.status(400).json({
-        success: false,
-        message: 'Provider configuration must include formUrl'
-      });
-    }
-
-    if (typeof title !== 'string' || (description != null && typeof description !== 'string')) {
-      throw new ValidationError('Invalid title or description');
-    }
+    if (!title.trim()) throw new ValidationError('The title is missing');
 
     // The form link must be http(s); a provider key is kept on the server
     const settings = readSettings(providerConfig);
 
     // The curriculum, and the trigger course if any, must be the organisation's own
-    const ownIds = subOrgIdsOf(req.orgContext);
-    const parsedCurriculumId = readId(curriculumId, 'curriculum');
-    await requireCurriculum(prisma, ownIds, parsedCurriculumId);
-    const parsedTriggerCourseId = await readTriggerCourseId(prisma, ownIds, triggerCourseId);
+    await requireCurriculum(req.db, curriculumId);
+    const ownTriggerCourseId = await readTriggerCourseId(req.db, triggerCourseId);
 
     // Get next display order
     const maxOrderSurvey = await prisma.curriculum_surveys.findFirst({
-      where: { curriculumId: parsedCurriculumId },
+      where: { curriculumId },
       orderBy: { displayOrder: 'desc' }
     });
     const displayOrder = (maxOrderSurvey?.displayOrder || 0) + 1;
 
     const survey = await prisma.curriculum_surveys.create({
       data: {
-        curriculumId: parsedCurriculumId,
+        curriculumId,
         title: title.trim(),
         description: description?.trim() || null,
         surveyType,
         provider,
         providerConfig: settings,
         isRequired,
-        triggerCourseId: parsedTriggerCourseId,
-        customTriggerDays: customTriggerDays ? parseInt(customTriggerDays) : null,
+        triggerCourseId: ownTriggerCourseId,
+        customTriggerDays: customTriggerDays || null,
+        status,
         displayOrder,
         createdBy: req.orgContext.userId || 'system'
       },
