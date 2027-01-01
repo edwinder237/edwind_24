@@ -337,6 +337,9 @@ export function createSchemaDb(tables = {}) {
         writes.push({ model: 'user', op: 'hold', args: { where: { id: values[0] } } });
         return rowsOf('user').filter(({ id }) => id === values[0]).map(({ id }) => ({ id }));
       }
+      if (text === 'SELECT "id" FROM "sub_organizations" WHERE "organizationId" = ? ORDER BY "id" FOR UPDATE') {
+        return rowsOf('sub_organizations').filter((row) => row.organizationId === values[0]).map(({ id }) => ({ id })).sort((a, b) => a.id - b.id);
+      }
       if (text === "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true), pg_try_advisory_xact_lock(hashtextextended(?, 0)) AS free") {
         const name = values[2];
         const free = !locks.has(name);
