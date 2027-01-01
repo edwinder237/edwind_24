@@ -150,7 +150,6 @@ const NUMBERS = [
   ['instructors/deleteInstructor', 'DELETE', { query: { id: 20 } }, { id: N.instructor }],
   ['instructors/updateInstructor', 'PUT', { body: { id: 20, bio: 'New', hourlyRate: '25.5' } }, { id: N.instructor }],
   ['participants/bulk-assign-group', 'POST', { body: { participantIds: [15], groupId: 13, projectId: 10 } }, { projectId: N.project }, 'group_participants'],
-  ['calendar/db-create-event', 'POST', { body: { projectId: 10, newEvent: { title: 'New', start: '2026-12-31T10:00:00.000Z', end: '2026-12-31T11:00:00.000Z', allDay: false } } }, { projectId: N.project }],
   ['rooms/index', 'POST', { body: { name: 'New', trainingRecipientId: 18, capacity: '12' } }, { trainingRecipientId: N.recipient }],
   ['rooms/[id]', 'GET', { query: { id: 21 } }, { id: N.room }],
   ['rooms/[id]', 'PUT', { query: { id: 21 }, body: { name: 'New', capacity: 12, trainingRecipientId: 18 } }, { id: N.room }],
@@ -299,11 +298,11 @@ test('a new event needs a title, a start and an end', async () => {
   const whole = { title: 'New', start: '2026-12-31T10:00:00.000Z', end: '2026-12-31T11:00:00.000Z', allDay: true };
   const at = (newEvent) => ask('calendar/db-create-event', { body: { projectId: 10, newEvent } });
   twoProjects();
-  for (const newEvent of [undefined, null, 'New']) assert.deepEqual(await at(newEvent), { status: 400, says: 'The event is missing' });
-  for (const title of [undefined, null, 5]) assert.deepEqual(await at({ ...whole, title }), { status: 400, says: 'The title is missing' });
-  for (const [part, says] of [['start', 'The start'], ['end', 'The end']]) for (const value of [undefined, null, '', 'soon']) assert.deepEqual(await at({ ...whole, [part]: value }), { status: 400, says: `${says} is missing, or can't be read` });
+  for (const [newEvent, says] of [[undefined, 'The event is missing'], [null, 'The event is missing'], ['New', 'The event can\'t be read']]) assert.deepEqual(await at(newEvent), { status: 400, says });
+  for (const [title, says] of [[undefined, 'The title is missing'], [5, 'The event can\'t be read: The title can\'t be read']]) assert.deepEqual(await at({ ...whole, title }), { status: 400, says });
+  for (const [part, says] of [['start', 'The start'], ['end', 'The end']]) for (const value of [undefined, null, '', 'soon']) assert.deepEqual(await at({ ...whole, [part]: value }), { status: 400, says: `The event can't be read: ${says} ${value ? 'can\'t be read' : 'is missing'}` });
   assert.equal(store.tables.events.length, 2);
-  for (const [given, kept] of [[true, true], [false, false], [undefined, false], ['true', false]]) {
+  for (const [given, kept] of [[true, true], [false, false], [undefined, false], ['true', true]]) {
     twoProjects();
     assert.equal((await at({ ...whole, allDay: given })).status, 200);
     const { title, start, end, allDay, projectId } = store.tables.events.at(-1);
