@@ -7,14 +7,15 @@ import { signedInName } from '../api/signedInPerson.js';
 const RAISES = {
   module: { part: 'minor', fields: ['summary', 'content', 'customDuration', 'moduleStatus', 'backgroundImg'] },
   activity: { part: 'patch', fields: TRACKED_FIELDS.activity },
+  course: { part: null, fields: [] }, // people type its version themselves
 };
 
 /**
- * After a module or an activity was saved: a line in the course's history, and a new version of the course when its
+ * After a course, a module or an activity was saved: a line in the course's history, and a new version of the course when its
  * content is another one now. What was sent doesn't count: a screen sends the whole record. Saved as it was: neither.
  *
  * @param {Object} req - For who did it
- * @param {'module' | 'activity'} entityType
+ * @param {'course' | 'module' | 'activity'} entityType
  * @param {number} courseId
  * @param {Object} before - The whole record
  * @param {Object} after
