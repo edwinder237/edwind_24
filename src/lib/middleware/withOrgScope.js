@@ -47,8 +47,10 @@ import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { hasLeft, isNewcomer } from '../onboarding/newcomers.js';
 import { getUserPermissions } from '../auth/permissionService.js';
 import { buildClearSessionCookies, forgetIdentity, getVerifiedUserId } from '../auth/sessionIdentity.js';
-import { stillCounts } from '../auth/signIns.js';
+import { whyEnded } from '../auth/signIns.js';
+import { organizationsOf } from '../organization/organizationsOf.js';
 import prisma from '../prisma.js';
+import { endSessionAtService } from '../signup/provenAddress.js';
 import {
   NoOrganizationError,
   OrganizationAccessDeniedError,
@@ -71,6 +73,14 @@ const workos = new WorkOS(process.env.WORKOS_API_KEY);
  * @property {boolean} requireAdmin - Require admin role (default: false)
  * @property {boolean} allowPublic - Allow access without authentication (default: false)
  */
+
+/** Without this the next sign-in would need no password. Nothing to end after a sign-up: our own code signed them in */
+const endThere = async ({ sessionId }) => !sessionId || endSessionAtService(sessionId);
+
+const signedOut = (res) => {
+  res.setHeader('Set-Cookie', buildClearSessionCookies());
+  return new UnauthorizedError('You were signed out. Please sign in again.');
+};
 
 /**
  * Middleware to enforce organization scoping on API routes
@@ -98,6 +108,13 @@ export function withOrgScope(handler, options = {}) {
       // From the verified session only (set by the session check in createHandler)
       const workosUserId = getVerifiedUserId(req);
 
+      if (req.overSession) {
+        const hasEnded = await endThere(req.overSession);
+        res.setHeader('Set-Cookie', buildClearSessionCookies());
+        // Who signs out is sent there then, as with a sign-in that is not over
+        if (endsSession && !hasEnded) req.cookies.workos_session_id = req.overSession.sessionId;
+      }
+
       if (!allowPublic && !workosUserId) {
         throw new UnauthorizedError('Authentication required');
       }
@@ -114,15 +131,16 @@ export function withOrgScope(handler, options = {}) {
       // Nobody gets a session without a record, also not a newcomer. So who has none was deleted since
       const dbUser = await prisma.user.findUnique({
         where: { workos_user_id: workosUserId },
-        select: { isActive: true, sub_organizationId: true, info: true }
+        select: { id: true, isActive: true, sub_organizationId: true, info: true }
       });
 
-      const isSignedOut = Boolean(dbUser) && !stillCounts(req.auth, dbUser);
+      const ended = dbUser && whyEnded(req.auth, dbUser);
+      const hasEndedAtService = ended === 'time' && await endThere(req.auth);
 
-      if (allowPublic && (!dbUser || isSignedOut)) {
+      if (allowPublic && (!dbUser || ended)) {
         // A public route goes on as for a visitor
         res.setHeader('Set-Cookie', buildClearSessionCookies());
-        forgetIdentity(req);
+        forgetIdentity(req, hasEndedAtService);
         return await handler(req, res);
       }
 
@@ -132,10 +150,7 @@ export function withOrgScope(handler, options = {}) {
         throw new AccountInactiveError('Your account has been deactivated');
       }
 
-      if (isSignedOut) {
-        res.setHeader('Set-Cookie', buildClearSessionCookies());
-        throw new UnauthorizedError('You were signed out. Please sign in again.');
-      }
+      if (ended) throw signedOut(res);
 
       // ============================================
       // 2. Get User Claims (Two-Tier Cache)
@@ -189,12 +204,18 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       // 4. Validate Organization Membership and State
       // ============================================
-      const orgContext = currentOrgId ? await getOrganizationContext(currentOrgId) : null;
+      const orgContext = currentOrgId ? await getOrganizationContext(currentOrgId, dbUser.id) : null;
 
       // Check user has access to this organization
       const userOrg = orgContext && claims.organizations.find(
         org => org.workos_org_id === orgContext.workosOrgId
       );
+
+      // An organization can have shorter times than the ones above, also while none of theirs is selected
+      if (whyEnded(req.auth, dbUser, userOrg ? orgContext.ofPerson : await organizationsOf(prisma, dbUser.id))) {
+        await endThere(req.auth);
+        throw signedOut(res);
+      }
 
       let refusal = null;
       if (currentOrgId && !orgContext) {

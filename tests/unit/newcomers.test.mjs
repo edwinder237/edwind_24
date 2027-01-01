@@ -76,7 +76,7 @@ async function call(route, { workosUserId }, { method = 'GET', body = {}, query 
 }
 
 /** The routes for somebody who may not have chosen an organization, each with a request it would take */
-const FOR_NEWCOMERS = { user: 'GET', 'onboarding/complete': 'POST', 'onboarding/confirm-email': 'POST' };
+const FOR_NEWCOMERS = { user: 'GET', 'auth/in-use': 'POST', 'onboarding/complete': 'POST', 'onboarding/confirm-email': 'POST' };
 const FOR_MEMBERS = {
   'auth/sign-out-everywhere': ['POST'],
   'calendar-integrations/[id]/disconnect': ['POST', { query: { id: '1' } }],

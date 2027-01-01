@@ -2,9 +2,13 @@
  * Session token: a signed, expiring statement of who is signed in.
  *
  * Format: v1.<payload>.<signature>
- *   payload   = base64url(JSON { uid, sid, iat, exp, mark, org, role, perms }); org and role only when a role was
- *               granted, mark only when the person has one (signIns.js)
+ *   payload   = base64url(JSON { uid, sid, iat, exp, use, mark, org, role, perms }); org and role only when a role
+ *               was granted, mark only when the person has one (signIns.js)
  *   signature = base64url(HMAC-SHA256(key, "v1." + payload))
+ *
+ * When it was last used is said by a second token, which counts for this sign-in only:
+ * u1.<seconds>.<signature>. Without one, that is the moment of the sign-in. `use` tells a sign-in
+ * with that rule from one of before it.
  *
  * The token is issued once, at sign-in, after the identity provider has
  * confirmed the user server-to-server. A later request is trusted only if
@@ -18,9 +22,13 @@
 import crypto from 'crypto';
 
 export const SESSION_TOKEN_VERSION = 'v1';
+const USE_TOKEN_VERSION = 'u1';
 
 /** How long a sign-in lasts, in seconds (7 days). */
 export const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+
+/** How long the browser keeps the cookie after that, in seconds (90 days): whoever comes back in that time, their sign-in is seen to be over. */
+export const KEPT_AFTER_SECONDS = 90 * 24 * 60 * 60;
 
 // Keeps the cookie under the 4096-byte limit browsers apply, name and attributes included.
 const MAX_TOKEN_LENGTH = 3800;
@@ -159,6 +167,7 @@ export function createSessionToken({ userId, sessionId = null, mark = null, perm
     sid: typeof sessionId === 'string' && ID_PATTERN.test(sessionId) ? sessionId : null,
     iat: issuedAt,
     exp: issuedAt + SESSION_MAX_AGE_SECONDS,
+    use: 1,
     ...(mark !== null && { mark }),
     ...(role !== undefined && { org: nameOrNull(organizationId), role: nameOrNull(role) })
   };
@@ -182,10 +191,29 @@ export function createSessionToken({ userId, sessionId = null, mark = null, perm
  * @param {Object} [options]
  * @param {number} [options.now] - Current time in milliseconds (tests)
  * @param {Object} [options.env] - Environment variables (tests)
- * @returns {{userId: string, sessionId: string|null, mark: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
+ * @returns {{userId: string, sessionId: string|null, mark: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number, followsUse: boolean}|null}
  *   Without `role`: a token from before it was part of it, or one that nothing was granted in
  */
-export function verifySessionToken(token, { now = Date.now(), env = process.env } = {}) {
+export function verifySessionToken(token, options = {}) {
+  const session = readSessionToken(token, options);
+  return session && !session.isOver ? withoutIsOver(session) : null;
+}
+
+/**
+ * The id at the provider of a sign-in that this app issued and whose time is over. It identifies nobody any more.
+ *
+ * @param {unknown} token
+ * @param {Object} [options] - { now, env } for tests
+ * @returns {{sessionId: string|null}|null} Null for anything else, also for a sign-in that is still within its time
+ */
+export function verifyOverSessionToken(token, options = {}) {
+  const session = readSessionToken(token, options);
+  return session?.isOver ? { sessionId: session.sessionId } : null;
+}
+
+const withoutIsOver = ({ isOver, ...session }) => session;
+
+function readSessionToken(token, { now = Date.now(), env = process.env } = {}) {
   if (typeof token !== 'string' || token.length === 0 || token.length > MAX_TOKEN_LENGTH) {
     return null;
   }
@@ -228,7 +256,7 @@ export function verifySessionToken(token, { now = Date.now(), env = process.env 
     return null;
   }
 
-  const { uid, sid, mark = null, perms, org, role, iat, exp } = payload;
+  const { uid, sid, mark = null, perms, org, role, iat, exp, use } = payload;
 
   if (typeof uid !== 'string' || !ID_PATTERN.test(uid)) {
     return null;
@@ -247,9 +275,6 @@ export function verifySessionToken(token, { now = Date.now(), env = process.env 
   }
 
   const nowSeconds = Math.floor(now / 1000);
-  if (exp <= nowSeconds) {
-    return null;
-  }
   if (iat > nowSeconds + MAX_CLOCK_SKEW_SECONDS) {
     return null;
   }
@@ -264,6 +289,44 @@ export function verifySessionToken(token, { now = Date.now(), env = process.env 
     permissions: perms,
     ...(role !== undefined && { role: nameOrNull(role), organizationId: nameOrNull(org) }),
     issuedAt: iat,
-    expiresAt: exp
+    expiresAt: exp,
+    followsUse: use === 1,
+    isOver: exp <= nowSeconds
   };
+}
+
+// The sign-in is part of what is signed, not of the token: next to another one it says nothing
+const signedAboutUse = ({ userId, sessionId, issuedAt }, seconds) => [USE_TOKEN_VERSION, userId, sessionId ?? '', issuedAt, seconds].join('.');
+
+/**
+ * Says that a verified sign-in is in use now.
+ *
+ * @param {Object} session - What verifySessionToken returned
+ * @param {Object} [options] - { now, env } for tests
+ * @returns {string} The token
+ */
+export function createUseToken(session, { now = Date.now(), env = process.env } = {}) {
+  const seconds = Math.floor(now / 1000);
+  return `${USE_TOKEN_VERSION}.${seconds}.${sign(getSigningKey(env), signedAboutUse(session, seconds))}`;
+}
+
+/**
+ * When a verified sign-in was last used, in seconds. Null for anything that this app didn't issue for it.
+ *
+ * @param {unknown} token
+ * @param {Object} session - What verifySessionToken returned
+ * @param {Object} [options] - { now, env } for tests
+ * @returns {number|null}
+ */
+export function verifyUseToken(token, session, { now = Date.now(), env = process.env } = {}) {
+  const [, digits, signature] = (typeof token === 'string' && token.match(/^u1\.(\d{1,12})\.([\w-]{43})$/)) || [];
+  if (!digits) {
+    return null;
+  }
+  const seconds = Number(digits);
+  const expected = Buffer.from(sign(getSigningKey(env), signedAboutUse(session, seconds)), 'utf8');
+  if (!crypto.timingSafeEqual(Buffer.from(signature, 'utf8'), expected)) {
+    return null;
+  }
+  return seconds <= Math.floor(now / 1000) + MAX_CLOCK_SKEW_SECONDS ? seconds : null;
 }

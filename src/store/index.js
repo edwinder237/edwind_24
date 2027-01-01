@@ -9,6 +9,7 @@ import { notificationApi } from './api/notificationApi';
 import { createEventMiddleware, initializeEventHandlers } from './events/eventIntegration';
 import { initializeCrossDomainHandlers } from './events/crossDomainEventHandlers';
 import { createSessionWatch, listenToOtherTabs } from './sessionWatch';
+import { noteUse } from 'utils/signInUse';
 
 // Nothing cached stays once the signed-in person or their organisation changes, here or in another tab
 const sessionWatch = createSessionWatch();
@@ -41,7 +42,10 @@ initializeEventHandlers(store);
 // Initialize cross-domain event handlers for Groups ↔ Agenda communication
 initializeCrossDomainHandlers(store);
 
-if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') listenToOtherTabs(sessionWatch.shown);
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  listenToOtherTabs(sessionWatch.shown);
+  noteUse({ isSignedIn: () => sessionWatch.shown() !== null });
+}
 
 const { dispatch } = store;
 

@@ -10,14 +10,19 @@
  */
 
 import prisma from '../prisma.js';
+import { endSessionAtService } from '../signup/provenAddress.js';
 import { createPlatformScope } from '../auth/platformAdmins.js';
+import { organizationsOf } from '../organization/organizationsOf.js';
 
 export const withPlatformScope = createPlatformScope({
-  findAccount: (userId) =>
-    prisma.user.findUnique({
+  endAtService: endSessionAtService,
+  findAccount: async (userId) => {
+    const account = await prisma.user.findUnique({
       where: { workos_user_id: userId },
       select: { id: true, isActive: true, info: true }
-    })
+    });
+    return account && { ...account, organizations: await organizationsOf(prisma, account.id) };
+  }
 });
 
 /**

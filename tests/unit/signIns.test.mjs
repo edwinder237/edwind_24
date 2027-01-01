@@ -1,8 +1,9 @@
 // Run with: node --test tests/unit/signIns.test.mjs
-// Which sign-in still counts, and "Sign out everywhere". The real routes and the real checks behind them; only the
+// Which sign-in still counts: automatic sign-out and "Sign out everywhere". The real routes and the real checks behind them; only the
 // sign-in service is a stand-in.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac, hkdfSync } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { makeRes } from '../helpers/stubDb.mjs';
@@ -46,7 +47,7 @@ globalThis.fetch = async (request, { method = 'GET', body } = {}) => {
   }
   if (pathname.endsWith('/organization_memberships')) {
     await meanwhile?.();
-    return listOf(store.tables.organization_memberships.filter(({ userId }) => WORKOS[userId] === searchParams.get('user_id')).map((one) => ({
+    return listOf(store.tables.organization_memberships.filter(({ userId, status }) => status === 'active' && WORKOS[userId] === searchParams.get('user_id')).map((one) => ({
       object: 'organization_membership', id: one.workos_membership_id, user_id: WORKOS[one.userId], status: 'active', role: { slug: one.workos_role },
       organization_id: store.tables.organizations.find(({ id }) => id === one.organizationId).workos_org_id
     })));
@@ -63,13 +64,15 @@ useAsSharedClient(() => store);
 const { createHandler } = await import('../../src/lib/api/createHandler.js');
 const { invalidateClaimsCache } = await import('../../src/lib/auth/claimsCache.js');
 const { createSessionToken, verifySessionToken } = await import('../../src/lib/auth/sessionToken.js');
-const { SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
+const { attachVerifiedIdentity, buildSessionCookie, SESSION_COOKIE_NAME, USE_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
-const { endAllSignIns, markOf, stillCounts } = await import('../../src/lib/auth/signIns.js');
+const { endAllSignIns, markOf, TIMES, timesOf, whyEnded } = await import('../../src/lib/auth/signIns.js');
 const { encrypt } = await import('../../src/lib/crypto/index.js');
 const { invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
 const { publicUserInfo } = await import('../../src/lib/onboarding/onboardingClaim.js');
 const { getServerSideProps } = await import('../../src/pages/callback.js');
+const { default: inUse } = await import('../../src/pages/api/auth/in-use.js');
+const { default: logout } = await import('../../src/pages/api/auth/logout.js');
 const { default: ownRoute } = await import('../../src/pages/api/auth/sign-out-everywhere.js');
 const { default: adminRoute } = await import('../../src/pages/api/admin/users/[id]/sign-out.js');
 const { default: ownerConsole } = await import('../../src/pages/api/internal/organizations/[id]/users/[userId].js');
@@ -148,8 +151,9 @@ test('a sign-in from before there were marks counts until the person signs out e
   assert.equal(await opens(before), 200);
   await endOwn(device('sam'));
   assert.equal(await opens(before), 401);
-  assert.equal(stillCounts({ mark: 'made-up' }, { info: null }), false, 'a mark that the person does not have');
-  for (const info of [null, undefined, {}, [], 'text', { signInMark: null }]) assert.equal(stillCounts({ mark: null }, { info }), true);
+  const now = { issuedAt: Date.now() / 1000, lastUsedAt: null };
+  assert.equal(whyEnded({ mark: 'made-up', ...now }, { info: null }), 'signedOut', 'a mark that the person does not have');
+  for (const info of [null, undefined, {}, [], 'text', { signInMark: null }]) assert.equal(whyEnded({ mark: null, ...now }, { info }), null);
 });
 
 test('the sessions at the sign-in service end first, and only those that are open', async () => {
@@ -239,6 +243,259 @@ test('the mark never goes to the browser, and a cookie takes nothing that is no 
   }
 });
 
+// ---- Automatic sign-out ----
+
+const MINUTE = 60000;
+const HOUR = 60 * MINUTE;
+let signedIn = 100;
+/** A browser that keeps its cookies as long as it is told to, on a clock that the test moves. Each is a new sign-in */
+function browser(t, name) {
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 5, 9) });
+  const sessionId = `s-${++signedIn}`;
+  sessions.push({ id: sessionId, user: WORKOS[name], status: 'active' });
+  const jar = { [SESSION_COOKIE_NAME]: createSessionToken({ userId: WORKOS[name], sessionId, mark: markNow(name) }) };
+  const ask = async (handler, { method = 'GET', selected = HERE } = {}) => {
+    const res = makeRes();
+    const cookie = Object.entries({ ...jar, ...(selected && { edwind_current_org: encodeURIComponent(encrypt({ organizationId: selected })) }) }).map((one) => one.join('=')).join('; ');
+    res.redirect = (status, to) => { res.statusCode = status; res.body = to; };
+    await handler({ method, url: '/', query: {}, body: {}, headers: { cookie } }, res);
+    for (const text of [res.headers?.['Set-Cookie'] ?? res.getHeader?.('Set-Cookie') ?? []].flat()) {
+      const [, key, value] = text.match(/^([^=]+)=([^;]*)/);
+      if (value) jar[key] = value; else delete jar[key];
+    }
+    return res;
+  };
+  return {
+    jar,
+    sessionId,
+    pass: (ms) => t.mock.timers.setTime(Date.now() + ms),
+    asks: async (scope = 'org', selected = HERE) => (await ask(routes[scope], { selected })).statusCode,
+    uses: async (selected = HERE) => (await ask(inUse, { method: 'POST', selected })).statusCode,
+    ask
+  };
+}
+const strict = (id) => { store.tables.organizations.find((one) => one.id === id).info = { signInTimes: 'strict' }; };
+
+test('a sign-in ends 8 hours after it was last used, and what a page asks by itself is no use', async (t) => {
+  const { pass, asks, uses, jar } = browser(t, 'sam');
+  for (let hours = 0; hours < 7; hours++) { pass(HOUR); assert.equal(await asks(), 200); }
+  pass(HOUR - MINUTE);
+  assert.equal(await uses(), 200);
+  for (let hours = 0; hours < 7; hours++) { pass(HOUR); assert.equal(await asks(), 200); }
+  pass(HOUR - 1000);
+  assert.equal(await asks(), 200, 'one second before');
+  pass(1000);
+  assert.equal(await asks(), 401);
+  assert.deepEqual(jar, {}, 'all its cookies are gone');
+});
+
+test('it ends 7 days after it began, however much it is used', async (t) => {
+  const { pass, asks, uses } = browser(t, 'sam');
+  for (let hours = 0; hours < 7 * 24 - 1; hours += 1) { pass(HOUR); assert.equal(await uses(), 200); }
+  pass(HOUR - 1000);
+  assert.equal(await asks(), 200);
+  pass(1000);
+  assert.equal(await asks(), 401);
+});
+
+test('an organization with the strict times: 30 minutes without use, 12 hours in all', async (t) => {
+  strict(HERE);
+  const first = browser(t, 'sam');
+  first.pass(30 * MINUTE - 1000);
+  assert.deepEqual([await first.asks(), await first.uses()], [200, 200]);
+  first.pass(30 * MINUTE);
+  assert.equal(await first.asks(), 401);
+  const second = browser(t, 'sam');
+  for (let minutes = 0; minutes < 12 * 60 - 20; minutes += 20) { second.pass(20 * MINUTE); assert.equal(await second.uses(), 200); }
+  second.pass(20 * MINUTE);
+  assert.equal(await second.asks(), 401);
+});
+
+test('the strictest organization of a person counts, wherever they work, and nobody else\'s', async (t) => {
+  strict(HERE);
+  const sams = browser(t, 'sam');
+  sams.pass(30 * MINUTE);
+  assert.deepEqual([await sams.asks('org', THERE), await sams.asks('org', HERE)], [401, 401], 'not even by switching');
+  const eves = browser(t, 'eve');
+  eves.pass(HOUR);
+  assert.equal(await eves.asks('org', THERE), 200, 'she belongs to the other one only');
+  // Not any more: they left, or it is switched off
+  const membership = store.tables.organization_memberships.find((one) => one.userId === 'sam' && one.organizationId === HERE);
+  const here = store.tables.organizations.find(({ id }) => id === HERE);
+  for (const [row, status, before] of [[membership, 'inactive', 'active'], [here, 'inactive', here.status]]) {
+    row.status = status;
+    const later = browser(t, 'sam');
+    later.pass(HOUR);
+    assert.equal(await later.asks('org', THERE), 200);
+    assert.equal(await later.uses(null), 200, 'nor while none is selected');
+    row.status = before;
+  }
+});
+
+test('all organizations of a person come with the one that each request reads anyway', async (t) => {
+  const { asks } = browser(t, 'sam');
+  await asks();
+  const reads = [];
+  for (const [table, calls] of Object.entries(store.db)) {
+    for (const name of ['findMany', 'findUnique', 'findFirst', 'count']) {
+      const real = calls?.[name];
+      if (typeof real === 'function') calls[name] = (args) => { reads.push(`${table}.${name}`); return real(args); };
+    }
+  }
+  assert.equal(await asks(), 200);
+  assert.deepEqual(reads.filter((one) => one.startsWith('organizations.')), ['organizations.findMany']);
+});
+
+test('the strict times count without an organization selected too, or with one that is not theirs', async (t) => {
+  strict(HERE);
+  for (const selected of [null, THERE, 'unknown-org']) {
+    const one = browser(t, 'ada');
+    one.pass(30 * MINUTE - 1000);
+    assert.equal(await one.uses(selected), 200, `${selected}: still in time`);
+    one.pass(30 * MINUTE);
+    assert.equal(await one.uses(selected), 401, `${selected}: nothing to bring back`);
+    assert.deepEqual([one.jar, asked.at(-1)], [{}, `revoke ${one.sessionId}`]);
+  }
+});
+
+test('the owner console ends a sign-in by itself: unused, over, and by the strict times', async (t) => {
+  for (const [time, isStrict] of [[8 * HOUR], [7 * 24 * HOUR], [8 * 24 * HOUR], [30 * MINUTE, true]]) {
+    if (isStrict) strict(HERE);
+    const one = browser(t, 'boss');
+    assert.equal(await one.asks('platform'), 200);
+    one.pass(time);
+    asked = [];
+    assert.deepEqual([await one.asks('platform'), asked, one.jar], [401, [`revoke ${one.sessionId}`], {}], String(time));
+  }
+});
+
+test('only the word "strict" makes the times shorter', () => {
+  for (const info of [null, undefined, {}, [], 'strict', { signInTimes: 'Strict' }, { signInTimes: 5 }]) assert.equal(timesOf([{ info }]), TIMES.normal);
+  assert.equal(timesOf([]), TIMES.normal);
+  assert.equal(timesOf([{ info: null }, { info: { signInTimes: 'strict' } }]), TIMES.strict);
+});
+
+test('the session at the sign-in service ends too, once for all requests of a page', async (t) => {
+  for (const [scope, selected, isStrict] of [['org', HERE], ['auth', HERE], ['public', HERE], ['platform', HERE], ['org', THERE, true]]) {
+    if (isStrict) strict(selected);
+    const one = browser(t, scope === 'platform' ? 'boss' : 'sam');
+    one.pass(isStrict ? HOUR : 8 * HOUR);
+    const kept = { ...one.jar };
+    const secondTab = () => { Object.assign(one.jar, kept); };
+    asked = [];
+    // Three at once, one of them saying that the app is in use, and one that was sent then and arrives later
+    const first = one.asks(scope, selected);
+    secondTab();
+    const use = one.uses(selected);
+    secondTab();
+    const answers = [await first, await use, await one.asks(scope, selected)];
+    secondTab();
+    one.pass(20000);
+    answers.push(await one.asks(scope, selected));
+    const no = scope === 'public' ? 200 : 401;
+    assert.deepEqual([answers, asked], [[no, 401, no, no], [`revoke ${one.sessionId}`]], scope);
+    assert.deepEqual(one.jar, {}, 'saying that it is in use brings nothing back');
+  }
+});
+
+test('the end after 7 days is seen: the browser keeps the cookie longer, and the session at the service ends', async (t) => {
+  for (const [scope, days] of [['org', 7], ['public', 8], ['auth', 96]]) {
+    const one = browser(t, 'sam');
+    const { [SESSION_COOKIE_NAME]: cookie } = one.jar;
+    assert.equal(Number(buildSessionCookie({ userId: WORKOS.sam }).match(/Max-Age=(\d+)/)[1]), (7 + 90) * 24 * 3600);
+    one.pass(days * 24 * HOUR);
+    asked = [];
+    const { statusCode, body } = await one.ask(routes[scope]);
+    assert.deepEqual([statusCode, asked, one.jar], [scope === 'public' ? 200 : 401, [`revoke ${one.sessionId}`], {}], scope);
+    if (scope === 'public') assert.equal(body.who, null);
+    one.jar[SESSION_COOKIE_NAME] = cookie;
+    assert.equal(await one.uses(), 401);
+    assert.equal(one.jar[USE_COOKIE_NAME], undefined);
+  }
+});
+
+test('a cookie that this app didn\'t issue ends nothing at the service', async (t) => {
+  const one = browser(t, 'sam');
+  const [version, payload, signature] = one.jar[SESSION_COOKIE_NAME].split('.');
+  const old = { ...JSON.parse(Buffer.from(payload, 'base64url')), sid: 's-3', iat: 1, exp: 1 + 7 * 24 * 3600 };
+  one.jar[SESSION_COOKIE_NAME] = [version, Buffer.from(JSON.stringify(old)).toString('base64url'), signature].join('.');
+  assert.deepEqual([await one.asks(), asked], [401, []]);
+});
+
+test('when the service can\'t be reached, the sign-in ends here all the same, and the next request asks again', async (t) => {
+  refuses = (pathname) => pathname.endsWith('/revoke');
+  const { pass, asks, jar, sessionId } = browser(t, 'sam');
+  pass(8 * HOUR);
+  const kept = { ...jar };
+  assert.deepEqual([await asks(), jar], [401, {}]);
+  assert.equal(console.error.mock.callCount(), 1);
+  assert.doesNotMatch(String(console.error.mock.calls[0].arguments), /two\.test/);
+  refuses = () => false;
+  Object.assign(jar, kept);
+  assert.deepEqual([await asks(), asked], [401, [`revoke ${sessionId}`]]);
+});
+
+test('signing out works for a sign-in that is over too, and it ends at the service in every case', async (t) => {
+  for (const [time, isReached, goesThere] of [[8 * HOUR, true, true], [8 * HOUR, false, true], [8 * 24 * HOUR, true, false], [8 * 24 * HOUR, false, true]]) {
+    for (const canRead of [true, false]) {
+      asked.length = 0;
+      refuses = (pathname) => !isReached && pathname.endsWith('/revoke');
+      const { pass, ask, jar, sessionId } = browser(t, 'sam');
+      pass(time);
+      const { findUnique } = store.db.user;
+      if (!canRead) store.db.user.findUnique = async () => { throw new Error('no answer'); };
+      const { statusCode, body } = await ask(logout);
+      store.db.user.findUnique = findUnique;
+      const where = `${time / HOUR} hours, reached ${isReached}, read ${canRead}`;
+      assert.deepEqual([statusCode, body.includes(`session_id=${sessionId}`), jar], [302, goesThere, {}], where);
+      if (!goesThere) assert.deepEqual(asked, [`revoke ${sessionId}`], where);
+    }
+  }
+});
+
+test('a sign-in from before there was this rule goes on, and follows it from its first use', async (t) => {
+  const { pass, asks, uses, jar } = browser(t, 'sam');
+  const [version, payload] = jar[SESSION_COOKIE_NAME].split('.');
+  const { use, ...before } = JSON.parse(Buffer.from(payload, 'base64url'));
+  assert.equal(use, 1);
+  const key = Buffer.from(hkdfSync('sha256', process.env.WORKOS_COOKIE_PASSWORD, 'edbahn-session', 'session-token-v1', 32));
+  const signed = `${version}.${Buffer.from(JSON.stringify(before)).toString('base64url')}`;
+  jar[SESSION_COOKIE_NAME] = `${signed}.${createHmac('sha256', key).update(signed).digest('base64url')}`;
+  pass(6 * 24 * HOUR);
+  assert.deepEqual([await asks(), await uses()], [200, 200]);
+  pass(8 * HOUR);
+  assert.equal(await asks(), 401);
+});
+
+test('what says that a sign-in is in use counts for that sign-in only, and can\'t be made up', async (t) => {
+  const mine = browser(t, 'sam');
+  mine.pass(7 * HOUR);
+  await mine.uses();
+  const good = mine.jar[USE_COOKIE_NAME];
+  const usedAt = (sessionToken, use) => attachVerifiedIdentity({ headers: { cookie: `${SESSION_COOKIE_NAME}=${sessionToken}; ${USE_COOKIE_NAME}=${use}` } }).lastUsedAt;
+  const [own, now] = [mine.jar[SESSION_COOKIE_NAME], Math.floor(Date.now() / 1000)];
+  assert.equal(usedAt(own, good), now);
+  const began = verifySessionToken(own).issuedAt;
+  const [u1, seconds, signature] = good.split('.');
+  for (const bad of ['', 'x', `${u1}.${Number(seconds) + 60}.${signature}`, `${u1}.${seconds}.${'A'.repeat(43)}`, `v1.${seconds}.${signature}`, `${good}x`, own]) assert.equal(usedAt(own, bad), began, bad);
+  mine.pass(-HOUR);
+  assert.equal(usedAt(own, good), began, 'nor from later than now');
+  // Other sign-ins, that began before this one was used
+  const others = [{ userId: WORKOS.ada, sessionId: mine.sessionId }, { userId: WORKOS.sam, sessionId: 's-2' }, { userId: WORKOS.sam, sessionId: mine.sessionId }].map((one) => createSessionToken(one));
+  mine.pass(HOUR);
+  for (const other of others) assert.equal(usedAt(other, good), now - 3600, 'it was last used when it began');
+});
+
+test('a late answer, after signing out, does not bring the sign-in back', async (t) => {
+  const { ask, asks, uses, jar } = browser(t, 'sam');
+  await uses();
+  const late = jar[USE_COOKIE_NAME];
+  await ask(logout);
+  jar[USE_COOKIE_NAME] = late;
+  assert.equal(await asks(), 401);
+});
+
 // ---- The info of a person is written as a whole, by several places ----
 
 test('switching somebody off or on in the owner console keeps the mark, also one made at that moment', async () => {
@@ -290,4 +547,15 @@ test('every place that changes a person is known, and none brings back a mark th
   const root = new URL('../../', import.meta.url);
   const found = globSync('src/**/*.js', { cwd: root }).filter((file) => /\.user\.(update|updateMany|upsert)\(/.test(readFileSync(new URL(file.split('/').map(encodeURIComponent).join('/'), root), 'utf8')));
   assert.deepEqual(found.sort(), Object.keys(WRITERS).sort(), 'a new one that writes the info has to hold the person first (signIns.js), and then goes on this list');
+});
+
+test('the info of an organization is written in one place, which holds it first, and every change keeps the rest', () => {
+  const root = new URL('../../', import.meta.url);
+  const sources = globSync('src/**/*.js', { cwd: root }).map((file) => [file, readFileSync(new URL(file.split('/').map(encodeURIComponent).join('/'), root), 'utf8')]);
+  const writes = sources.flatMap(([file, text]) => [...text.matchAll(/\borganizations\.(?:update|updateMany|upsert)\((?:[^()]|\([^()]*\))*\)/g)].map(([call]) => [file, /\binfo\b/.test(call)]));
+  assert.deepEqual([...new Set(writes.filter(([, isInfo]) => isInfo).map(([file]) => file))], ['src/lib/organization/changeOrganization.js']);
+  assert.ok(writes.length >= 5, 'the others are found too');
+  const changes = sources.flatMap(([file, text]) => text.split(/await changeOrganization\(/).slice(1).map((rest) => [file, rest.slice(0, 700)]));
+  assert.equal(changes.length, 6);
+  for (const [file, change] of changes) assert.match(change, /\binfo: \{\s*\.\.\.info\b/, file);
 });
