@@ -9,9 +9,7 @@
 import prisma from '../prisma';
 import { saveEmailLogs } from './emailLogStore.js';
 import { logFailure } from '../errors/errorLog.js';
-
-/** How long an answer waits for the log of its emails, once they are all sent */
-export const LOG_WAIT_MS = 3000;
+import { soonWritten } from './afterSending.js';
 
 /**
  * Log a single email send (fire-and-forget).
@@ -88,12 +86,8 @@ export function logEachEmail() {
       open += 1;
       writes.push(logEmailsNow([record]).finally(() => { open -= 1; }));
     },
-    written: async () => {
-      let timer;
-      const longEnough = new Promise((resolve) => { timer = setTimeout(resolve, LOG_WAIT_MS); });
-      await Promise.race([Promise.all(writes), longEnough]);
-      clearTimeout(timer);
-      if (open > 0) console.error(`[EmailLogger] The database didn't answer in time: ${open} of ${writes.length} emails may be missing in the log`);
-    },
+    written: () => soonWritten(Promise.all(writes).then(() => {}), () => {
+      console.error(`[EmailLogger] The database didn't answer in time: ${open} of ${writes.length} emails may be missing in the log`);
+    }),
   };
 }
