@@ -211,6 +211,10 @@ test('a project\'s topics and checklist: only the organization\'s own', async ()
   reset();
   assert.deepEqual((await call(A, '[projectId]/topics', 'GET', P)).body.map((topic) => topic.title), ['TOPIC']);
   assert.deepEqual((await call(A, 'checklist-progress', 'GET', P)).body.map((item) => item.title), ['Curriculum item', 'Course item']);
+  // The screen shows the day on which each was made
+  const made = [new Date('2026-12-01T10:00:00Z'), new Date('2026-12-02T10:00:00Z')];
+  store.tables.curriculum_checklist_items[0].createdAt = made[0]; store.tables.course_checklist_items[0].createdAt = made[1];
+  assert.deepEqual((await call(A, 'checklist-progress', 'GET', P)).body.map((item) => item.createdAt), made);
   assert.deepEqual((await call(A, 'available-roles', 'GET', P)).body.roles.map((role) => role.title), ['Lead']);
   assert.equal((await call(A, 'db-count-enrollee', 'POST', {}, { projectId: 10 })).body.count, 3);
 });

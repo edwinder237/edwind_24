@@ -5,6 +5,7 @@ import {
 } from '../../../lib/prisma/scopedQueries.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { textToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -110,7 +111,7 @@ export default createHandler({
     // Update role using scoped update
     const updatedRole = await scopedUpdate(orgContext, 'sub_organization_participant_role', { id: roleId }, {
       title: title.trim(),
-      description: description?.trim() || null,
+      description: textToSave(description?.trim()),
       isActive: isActive !== undefined ? isActive : existingRole.isActive,
       updatedBy: orgContext.userId
     });

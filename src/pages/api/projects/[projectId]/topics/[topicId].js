@@ -3,6 +3,7 @@ import { createHandler } from '../../../../../lib/api/createHandler';
 import { scopedFindFirst, scopedUpdate } from '../../../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
+import { textToSave } from '../../../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -101,9 +102,9 @@ export default createHandler({
         where: { id: ownTopic.id },
         data: {
           title: title.trim().toUpperCase(),
-          description: description?.trim() || null,
-          color: color?.trim() || '#1976d2',
-          icon: icon?.trim() || null
+          description: textToSave(description?.trim()),
+          color: color === undefined ? undefined : color?.trim() || '#1976d2',
+          icon: textToSave(icon?.trim())
         }
       });
 

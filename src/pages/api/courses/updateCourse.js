@@ -3,17 +3,8 @@ import prisma from '../../../lib/prisma';
 import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { isEmpty, neededToSave, textToSave, yesOrNoToSave } from '../../../lib/api/partialUpdate.js';
 import { readAmount, requireDate } from '../../../lib/api/requestFields.js';
-
-/*
- * The screens send a part of a course: the author dialog only the name. What isn't sent is undefined, and the
- * database leaves such a field as it is. What is sent empty (null or '') is emptied. The defaults of a new
- * course are for createCourse only.
- */
-const isEmpty = (sent) => sent === null || sent === '';
-const textOf = (sent) => (isEmpty(sent) ? null : sent);
-/** Never empty: a course is published or it isn't */
-const yesOrNo = (sent) => (isEmpty(sent) ? false : sent);
 
 function wholeNumberOf(sent, what) {
   if (sent === undefined) return undefined;
@@ -86,27 +77,27 @@ export default createHandler({
       where: { id: courseId },
       data: {
         title,
-        translatedTitle: textOf(translatedTitle),
-        summary: textOf(summary),
-        language: textOf(language),
-        deliveryMethod: textOf(deliveryMethod),
-        level: textOf(level),
-        courseCategory: textOf(courseCategory),
-        courseStatus: textOf(courseStatus),
-        CourseType: textOf(CourseType),
-        targetAudience: textOf(targetAudience),
+        translatedTitle: textToSave(translatedTitle),
+        summary: textToSave(summary),
+        language: textToSave(language),
+        deliveryMethod: textToSave(deliveryMethod),
+        level: textToSave(level),
+        courseCategory: textToSave(courseCategory),
+        courseStatus: textToSave(courseStatus),
+        CourseType: textToSave(CourseType),
+        targetAudience: textToSave(targetAudience),
         maxParticipants: wholeNumberOf(maxParticipants, 'The number of participants'),
-        code: textOf(code),
-        version: version || undefined, // a course keeps its version
-        tags: textOf(tags),
-        accessRestrictions: textOf(accessRestrictions),
-        certification: textOf(certification),
-        resources: textOf(resources),
+        code: textToSave(code),
+        version: neededToSave(version),
+        tags: textToSave(tags),
+        accessRestrictions: textToSave(accessRestrictions),
+        certification: textToSave(certification),
+        resources: textToSave(resources),
         goLiveDate: dateOf(goLiveDate, existingCourse.goLiveDate, 'The go-live date'),
         deadline: dateOf(deadline, existingCourse.deadline, 'The deadline'),
-        published: yesOrNo(published),
-        isMandatoryToAllRole: yesOrNo(isMandatoryToAllRole),
-        backgroundImg: textOf(backgroundImg),
+        published: yesOrNoToSave(published),
+        isMandatoryToAllRole: yesOrNoToSave(isMandatoryToAllRole),
+        backgroundImg: textToSave(backgroundImg),
         authorName,
         lastUpdated: new Date(),
       },

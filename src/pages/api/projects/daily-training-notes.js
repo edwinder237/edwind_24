@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireDate, requireId } from '../../../lib/api/requestFields.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { listToSave, textToSave } from '../../../lib/api/partialUpdate.js';
 
 async function verifyProjectAccess(orgContext, projectId) {
   const project = await scopedFindUnique(orgContext, 'projects', {
@@ -12,6 +13,31 @@ async function verifyProjectAccess(orgContext, projectId) {
     throw new NotFoundError('Project not found');
   }
   return project;
+}
+
+/** Saves the notes of a day: what is sent of them, or a new note */
+async function saveNote(req, res) {
+  const projectId = requireId(req.query.projectId, 'The project\'s number');
+  const day = requireDate(req.query.date, 'The day');
+
+  await verifyProjectAccess(req.orgContext, projectId);
+
+  const { keyHighlights, challenges, sessionNotes, author, authorRole } = req.body;
+  const sent = {
+    keyHighlights: listToSave(keyHighlights),
+    challenges: listToSave(challenges),
+    sessionNotes: textToSave(sessionNotes),
+    author: textToSave(author),
+    authorRole: textToSave(authorRole)
+  };
+
+  const upsertedNote = await prisma.daily_training_notes.upsert({
+    where: { projectId_date: { date: day, projectId } },
+    update: { ...sent, updatedAt: new Date(), updatedBy: req.orgContext.userId },
+    create: { ...sent, date: day, projectId, createdBy: req.orgContext.userId }
+  });
+
+  return res.status(200).json(upsertedNote);
 }
 
 export default createHandler({
@@ -40,83 +66,9 @@ export default createHandler({
     return res.status(200).json(dailyNotes);
   },
 
-  POST: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const day = requireDate(req.query.date, 'The day');
+  POST: saveNote,
 
-    await verifyProjectAccess(req.orgContext, projectId);
-
-    const { keyHighlights, challenges, sessionNotes, author, authorRole } = req.body;
-
-    const upsertedNote = await prisma.daily_training_notes.upsert({
-      where: {
-        projectId_date: {
-          date: day,
-          projectId
-        }
-      },
-      update: {
-        keyHighlights: keyHighlights || [],
-        challenges: challenges || [],
-        sessionNotes: sessionNotes || null,
-        author: author || null,
-        authorRole: authorRole || null,
-        updatedAt: new Date(),
-        updatedBy: req.orgContext.userId
-      },
-      create: {
-        date: day,
-        projectId,
-        keyHighlights: keyHighlights || [],
-        challenges: challenges || [],
-        sessionNotes: sessionNotes || null,
-        author: author || null,
-        authorRole: authorRole || null,
-        createdBy: req.orgContext.userId
-      }
-    });
-
-    return res.status(200).json(upsertedNote);
-  },
-
-  PUT: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const day = requireDate(req.query.date, 'The day');
-
-    await verifyProjectAccess(req.orgContext, projectId);
-
-    const { keyHighlights, challenges, sessionNotes, author, authorRole } = req.body;
-
-    const upsertedNote = await prisma.daily_training_notes.upsert({
-      where: {
-        projectId_date: {
-          date: day,
-          projectId
-        }
-      },
-      update: {
-        keyHighlights: keyHighlights || [],
-        challenges: challenges || [],
-        sessionNotes: sessionNotes || null,
-        author: author || null,
-        authorRole: authorRole || null,
-        updatedAt: new Date(),
-        updatedBy: req.orgContext.userId
-      },
-      create: {
-        date: day,
-        projectId,
-        keyHighlights: keyHighlights || [],
-        challenges: challenges || [],
-        sessionNotes: sessionNotes || null,
-        author: author || null,
-        authorRole: authorRole || null,
-        createdBy: req.orgContext.userId
-      }
-    });
-
-    return res.status(200).json(upsertedNote);
-  },
+  PUT: saveNote,
 
   DELETE: async (req, res) => {
     const projectId = requireId(req.query.projectId, 'The project\'s number');

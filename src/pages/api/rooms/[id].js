@@ -1,6 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { readAmount, requireId } from '../../../lib/api/requestFields.js';
 import prisma from '../../../lib/prisma';
+import { listToSave, neededToSave, textToSave } from '../../../lib/api/partialUpdate.js';
 
 export default createHandler({
   scope: 'org',
@@ -78,13 +79,13 @@ export default createHandler({
       where: { id: roomId },
       data: {
         name: name.trim(),
-        location: location || null,
-        capacity: Math.trunc(seats) || null,
-        type: type || 'Physical',
-        roomType: roomType || 'Conference',
-        status: status || 'Available',
-        equipment: equipment || [],
-        notes: notes || null,
+        location: textToSave(location),
+        capacity: capacity === undefined ? undefined : Math.trunc(seats) || null,
+        type: neededToSave(type),
+        roomType: neededToSave(roomType),
+        status: neededToSave(status),
+        equipment: listToSave(equipment),
+        notes: textToSave(notes),
         trainingRecipientId,
         updatedBy: orgContext.userId
       },

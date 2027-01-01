@@ -31,6 +31,28 @@ export function withDefaults(model, rows) {
   return rows.map((row) => ({ ...structuredClone(Object.fromEntries(fixed)), ...row }));
 }
 
+/**
+ * Gives every field of a row a value that isn't the schema's default, unless the row has such a value already. Then a
+ * save that empties a field, or puts it back to what a new record starts with, is seen. Links to other records and
+ * isActive stay as they are.
+ */
+export function fillRow(model, row) {
+  const { fields } = MODELS.get(model);
+  const links = new Set(fields.flatMap((field) => field.relationFromFields ?? []));
+  const value = (field) => ({
+    String: `Kept ${field.name}`, Boolean: !field.default, Int: 7, Float: 7.5, Decimal: 7.5, DateTime: new Date('2026-03-04T05:06:00.000Z'), Json: { kept: field.name }
+  })[field.type];
+  for (const field of fields) {
+    if (field.kind === 'object' || field.isId || links.has(field.name) || field.name === 'isActive') continue;
+    const stored = row[field.name] ?? null;
+    const isDefault = stored === null || JSON.stringify(stored) === JSON.stringify(field.isList ? [] : storedDefault(field));
+    if (!isDefault) continue;
+    if (value(field) === undefined) throw new Error(`no value yet for the kind ${field.type}`);
+    row[field.name] = field.isList ? [value(field)] : value(field);
+  }
+  return row;
+}
+
 // What PostgreSQL makes of "equal, whatever the capitals": a pattern, in which "_" and "%" are
 // wildcards unless a "\" comes first
 const ilike = (stored, pattern) => {
