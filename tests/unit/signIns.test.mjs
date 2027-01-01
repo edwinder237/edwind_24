@@ -65,7 +65,7 @@ const { invalidateClaimsCache } = await import('../../src/lib/auth/claimsCache.j
 const { createSessionToken, verifySessionToken } = await import('../../src/lib/auth/sessionToken.js');
 const { SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
-const { markOf, stillCounts } = await import('../../src/lib/auth/signIns.js');
+const { endAllSignIns, markOf, stillCounts } = await import('../../src/lib/auth/signIns.js');
 const { encrypt } = await import('../../src/lib/crypto/index.js');
 const { invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
 const { publicUserInfo } = await import('../../src/lib/onboarding/onboardingClaim.js');
@@ -193,6 +193,20 @@ test('nobody else can: not for another organization, not on the platform\'s admi
   assert.equal((await call(ownRoute, device('sam'))).status, 405, 'and not by opening an address');
 });
 
+test('nor for somebody who is off here, whose account goes on elsewhere', async () => {
+  const theirs = device('sam');
+  const membership = store.tables.organization_memberships.find(({ id }) => id === `row-sam-${HERE}`);
+  for (const [record, change, before] of [[membership, { status: 'inactive' }, { status: 'active' }], [row('sam'), { isActive: false }, { isActive: true }]]) {
+    Object.assign(record, change);
+    assert.equal((await end('sam')).status, 403);
+    assert.deepEqual([markNow('sam'), asked], [undefined, []]);
+    Object.assign(record, before);
+  }
+  membership.status = 'inactive';
+  assert.equal(await opens(theirs, 'org', THERE), 200, 'they go on working in the other organization');
+  assert.equal((await end('sam', 'eve')).status, 200, 'whose admin can do it');
+});
+
 /** Sam comes back from the sign-in service */
 async function signIn() {
   const state = createSignInState();
@@ -236,7 +250,7 @@ test('switching somebody off or on in the owner console keeps the mark, also one
     // Right after the console has read the person
     store.db.user.findUnique = async (args) => {
       const read = await findUnique(args);
-      if (args.where.id === 'sam' && args.select?.sub_organization && ends--) await end('sam');
+      if (args.where.id === 'sam' && args.select?.sub_organization && ends--) await endAllSignIns(store.db, row('sam'), async () => true);
       return read;
     };
     assert.equal((await change(isActive)).status, 200);

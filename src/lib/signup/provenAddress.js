@@ -5,6 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { WorkOS } from '@workos-inc/node';
+import { logFailure } from '../errors/errorLog.js';
 import { isSameAddress, toAddress } from '../users/addresses.js';
 import { reasonOf } from '../users/newUsers.js';
 
@@ -88,7 +89,7 @@ export async function endSessionsAtService(userId) {
     await endSessions(withLimits(AbortSignal.timeout(CLEAN_UP_LIMIT)), userId);
     return true;
   } catch (error) {
-    console.error('The sessions at the sign-in service could not be ended:', reasonOf(error));
+    logFailure('The sessions at the sign-in service could not be ended:', error);
     return false;
   }
 }

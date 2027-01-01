@@ -66,10 +66,11 @@ async function handlePut(req, res) {
     updateData.sub_organizationId = sub_organizationId || null;
   }
 
-  const { updated, isSwitchedOff } = await prisma.$transaction(async (tx) => {
+  const changed = await prisma.$transaction(async (tx) => {
     // The person is held first: their info holds more than what this page changes
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
     const person = await tx.user.findUnique({ where: { id: userId }, select: { isActive: true, info: true } });
+    if (!person) return null; // deleted meanwhile
     // Sent only when the switch was changed. "Off" counts, also for somebody who was off already or is only
     // invited: from then on only the owner console switches them on. An earlier note stays as it is
     const isOff = isActive === false && !isOffByPlatform(person);
@@ -92,6 +93,8 @@ async function handlePut(req, res) {
       })
     };
   });
+  if (!changed) return res.status(404).json({ error: 'User not found' });
+  const { updated, isSwitchedOff } = changed;
   if (isSwitchedOff) await revokeInvitationOf(invitationService(), user, user.sub_organization?.organization?.workos_org_id);
 
   return res.status(200).json({ success: true, user: updated });

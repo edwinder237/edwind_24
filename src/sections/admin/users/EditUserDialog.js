@@ -47,6 +47,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  // As in the list: neither their account nor their membership here is off
+  const isOnHere = user?.isActive !== false;
+
   // Check if user has admin WorkOS role (Level 0-1)
   const isAdminUser = user?.role && ADMIN_WORKOS_ROLES.includes(user.role.toLowerCase());
 
@@ -398,18 +401,20 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
             Sign-ins
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {user.isLinked ? 'For a lost device, for example. They can sign in again.' : 'This person has not signed in yet.'}
+            {!user.isLinked && 'This person has not signed in yet.'}
+            {user.isLinked && (isOnHere ? 'For a lost device, for example. They can sign in again.' : 'This person is switched off here.')}
           </Typography>
-          <SignOutEverywhere
-            address={`/api/admin/users/${user.id}/sign-out`}
-            question="This signs them out on all devices, also from other organizations they may belong to. What they have not saved is lost."
-            unfinished="They are signed out. But the sign-in service could not be reached, so a device may still get in again without a password. Please do this once more in a few minutes."
-            onEnded={() => {
-              setError('');
-              setSuccess('Signed out on all devices');
-            }}
-            disabled={!user.isLinked}
-          />
+          {user.isLinked && isOnHere && (
+            <SignOutEverywhere
+              address={`/api/admin/users/${user.id}/sign-out`}
+              question="This signs them out on all devices, also from other organizations they may belong to. What they have not saved is lost."
+              unfinished="They are signed out. But the sign-in service could not be reached, so a device may still get in again without a password. Please do this once more in a few minutes."
+              onEnded={() => {
+                setError('');
+                setSuccess('Signed out on all devices');
+              }}
+            />
+          )}
         </Grid>
       </Grid>
     </MainCard>
