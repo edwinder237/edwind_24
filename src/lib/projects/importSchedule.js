@@ -1,13 +1,15 @@
 /**
  * Where an import puts its sessions: the project's working hours, and the next free place in them.
  *
- * The rules, on every day that is looked at:
- *   - a session starts after the sessions that are already there, and never outside the working hours
- *   - a course that would run into lunch, taken at its whole length, starts after lunch
- *   - what doesn't fit into the day goes on with the next working day
+ * The rules:
+ *   - a course is never outside the working hours, at lunch, or at the time of a session that is there
+ *   - only lunch and the end of the day interrupt it: it goes on after lunch, and with the next working day
+ *   - no part of an interrupted course is shorter than SHORTEST_PART: it starts later, or stops a little earlier
+ *   - where a session is in its way it starts after that one, or goes on after it on a later day
+ *   - every minute of it is planned, or it gets no place at all
  *
  * Every import ends: a place is looked for only up to MOST_DAYS_AHEAD, and all courses of one import
- * together look at no more than MOST_DAYS_LOOKED_AT days.
+ * together take no more than MOST_DAYS_LOOKED_AT days.
  */
 
 import { ValidationError } from '../errors/index.js';
@@ -20,9 +22,12 @@ const DAY = 24 * 60 * 60 * 1000;
 // typed wrong doesn't fill the agenda for decades.
 export const MOST_DAYS_AHEAD = 730;
 
-// A course takes at least one look, and one more for each day it is carried over or finds full. Two
-// years have about 520 working days, so this is every day of them for about twenty courses.
+// A course takes a day, and one more each time it is carried over. Two years have about 520 working
+// days, so this is every day of them for about twenty courses.
 export const MOST_DAYS_LOOKED_AT = 10000;
+
+// In minutes: nobody starts a course for less, or comes back for less. A course that is shorter itself isn't interrupted.
+export const SHORTEST_PART = 15;
 
 // What the settings screen asks of a time as well
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/;
@@ -79,8 +84,6 @@ export function requireImportHours(settings) {
   return requireWorkingHours(settings);
 }
 
-const minuteOfDay = (date) => date.getHours() * 60 + date.getMinutes();
-
 function atMinute(date, minute) {
   const moment = new Date(date);
   moment.setHours(0, minute, 0, 0);
@@ -102,73 +105,99 @@ export function toWorkingDay(date, workingDays) {
   return new Date(NaN); // no working day at all
 }
 
-/** The same moment, or the next one in the working hours. */
-function toWorkingHours(date, hours) {
-  if (minuteOfDay(date) < hours.start) return atMinute(date, hours.start);
-  if (minuteOfDay(date) >= hours.end) return toWorkingDay(atMinute(daysLater(date, 1), hours.start), hours.workingDays);
-  return date;
-}
-
 /**
- * The places of one import.
+ * The places of one import. All times in it are in milliseconds.
  * @param {ReturnType<typeof readWorkingHours>} hours
  * @param {Date} firstDay - The project's start
- * @returns {{ find: (from: Date, minutes: number, busy: {start: Date, end: Date}[]) => {start: Date, end: Date}[]|null }}
  */
-export function createPlaces(hours, firstDay) {
-  const { lunch } = hours;
+export function createPlaces({ start: dayStart, end: dayEnd, lunch, workingDays }, firstDay) {
   const lastMoment = firstDay.getTime() + MOST_DAYS_AHEAD * DAY;
+  // The working time of a day in minutes after midnight: before lunch, and after it
+  const workingTimes = (lunch?.end > lunch?.start ? [[dayStart, Math.min(lunch.start, dayEnd)], [Math.max(lunch.end, dayStart), dayEnd]] : [[dayStart, dayEnd]])
+    .filter(([opens, closes]) => closes > opens);
+  const taken = []; // in their order, and apart from each other
+  // Half the longest stretch when that is less, so that every day has room for a part
+  const shortestPart = Math.min(SHORTEST_PART * 60000, Math.max(0, ...workingTimes.map(([opens, closes]) => closes - opens)) * 30000);
   const foundNone = new Map(); // a length, and the earliest start that found no place for it
-  let looksLeft = MOST_DAYS_LOOKED_AT;
+  let daysLeft = MOST_DAYS_LOOKED_AT;
 
-  /** Where a course of this length can start on this day, and how many minutes it gets there. */
-  function lookAt(moment, minutes, busy) {
-    let start = toWorkingHours(toWorkingDay(moment, hours.workingDays), hours);
-    for (const session of busy) {
-      if (start < session.end && start.getTime() + minutes * 60000 > session.start.getTime()) {
-        start = toWorkingHours(new Date(session.end), hours);
+  /** This moment, or the next one that is working time. NaN when there is none. */
+  function toWorkingTime(moment) {
+    const today = toWorkingDay(atMinute(moment, 0), workingDays);
+    for (const day of [today, toWorkingDay(daysLater(today, 1), workingDays)]) {
+      for (const [opens, closes] of workingTimes) {
+        if (moment < atMinute(day, closes)) return Math.max(moment, atMinute(day, opens));
       }
     }
+    return NaN;
+  }
 
-    let end = atMinute(start, hours.end);
-    if (lunch) {
-      const lunchStart = atMinute(start, lunch.start);
-      const lunchEnd = atMinute(start, lunch.end);
-      if (hours.end <= lunch.end && minutes > lunch.start - hours.start) {
-        // No time after lunch, and longer than the time before it: a part of it each day before lunch
-        end = new Date(Math.min(end, lunchStart));
-      } else if (start < lunchEnd && start.getTime() + minutes * 60000 > lunchStart.getTime()) {
-        start = lunchEnd;
+  /** Keep the time of a session free of courses. It counts until work goes on, so that days that are full join into one. */
+  function take(session) {
+    if (!(session.end > session.start)) return;
+    let start = session.start.getTime();
+    let end = toWorkingTime(session.end.getTime());
+    let first = taken.findIndex((time) => time.end >= start);
+    if (first < 0) first = taken.length;
+    let after = first;
+    for (; taken[after]?.start <= end; after += 1) {
+      start = Math.min(start, taken[after].start);
+      end = Math.max(end, taken[after].end);
+    }
+    taken.splice(first, after - first, { start, end });
+  }
+
+  /** The working time of a day from this moment on, as much of it as a course needs. */
+  function partsOfDay(moment, length) {
+    const parts = [];
+    let left = length;
+    for (const [opens, closes] of workingTimes) {
+      const start = Math.max(moment, atMinute(moment, opens));
+      const free = atMinute(moment, closes) - start;
+      const part = free >= left ? left : Math.min(free, left - shortestPart); // interrupted, it leaves enough for the next part
+      if (part > 0 && (part === left || part >= shortestPart)) {
+        parts.push({ start, end: start + part });
+        left -= part;
       }
     }
-    return { start, free: Math.max(0, (end - start) / 60000) };
+    return parts;
   }
 
   /**
+   * The next place for a course.
    * @param {Date} from - Not before this moment
-   * @param {number} minutes - The length of the course
-   * @param {{start: Date, end: Date}[]} busy - The sessions it has to go around
-   * @returns {{start: Date, end: Date}[]|null} One session per day it needs, all or none: null when it has no place
+   * @param {number} minutes - Its length
+   * @returns {{start: Date, end: Date}[]|null} Its sessions, one for each stretch without a break, or null when it has no place
    */
-  function find(from, minutes, busy) {
+  function find(from, minutes) {
     if (from >= foundNone.get(minutes)) return null;
 
     const sessions = [];
-    let left = minutes;
-    for (let moment = from; left > 0;) {
-      const { start, free } = looksLeft > 0 ? lookAt(moment, minutes, busy) : {};
-      looksLeft -= 1;
-      if (!(start < lastMoment)) { // also when there is no such day
+    let left = minutes * 60000;
+    let moment = toWorkingTime(from.getTime());
+    let next = 0; // the first taken time that isn't over yet
+    while (left > 0) {
+      if (!(moment < lastMoment) || daysLeft <= 0) { // also when there is no working time at all
         foundNone.set(minutes, from);
         return null;
       }
-      const today = Math.min(left, free);
-      if (today > 0) sessions.push({ start, end: new Date(start.getTime() + today * 60000) });
-      left -= today;
-      moment = atMinute(toWorkingDay(daysLater(start, 1), hours.workingDays), hours.start);
+      const parts = partsOfDay(moment, left);
+      while (taken[next]?.end <= moment) next += 1;
+      let inTheWay = null;
+      for (let i = next; !inTheWay && taken[i]?.start < parts.at(-1)?.end; i += 1) {
+        if (parts.some((part) => part.start < taken[i].end && part.end > taken[i].start)) inTheWay = taken[i];
+      }
+      if (inTheWay) {
+        moment = inTheWay.end;
+      } else {
+        daysLeft -= 1;
+        sessions.push(...parts);
+        for (const { start, end } of parts) left -= end - start;
+        moment = toWorkingTime(atMinute(moment, workingTimes.at(-1)[1]).getTime());
+      }
     }
-    return sessions;
+    return sessions.map((session) => ({ start: new Date(session.start), end: new Date(session.end) }));
   }
 
-  return { find };
+  return { take, find };
 }

@@ -628,6 +628,7 @@ export function addCurriculumToProject(projectId, curriculumId) {
 
         // Add the curriculum to store without refetching
         if (isProjectOnScreen(getState(), projectId)) dispatch(slice.actions.addProjectCurriculum(formattedData));
+        dispatch(fetchProjectSettings(projectId, true)); // the training plans to import follow the curriculums
         return { success: true };
       } else {
         throw new Error(response.data.message || 'Failed to add curriculum');
@@ -659,6 +660,7 @@ export function removeCurriculumFromProject(projectId, curriculumId, projectCurr
         dispatch(refreshCurriculums(projectId));
         // Remove from store without refetching (use junction table ID)
         dispatch(slice.actions.removeProjectCurriculum(projectCurriculumId));
+        dispatch(fetchProjectSettings(projectId, true)); // the training plans to import follow the curriculums
         return { success: true };
       } else {
         throw new Error(response.data.message || 'Failed to remove curriculum');

@@ -20,7 +20,12 @@ const MONDAY = new Date('2027-01-04T00:00:00');
 const at = (day, time) => new Date(`2027-01-${String(day).padStart(2, '0')}T${time}:00`);
 const pad = (number) => String(number).padStart(2, '0');
 const show = ({ start, end }) => `${start.getDate()} ${pad(start.getHours())}:${pad(start.getMinutes())}-${pad(end.getHours())}:${pad(end.getMinutes())}`;
-const plan = (settings, minutes, { from = at(4, '09:00'), busy = [] } = {}) => createPlaces(readWorkingHours({ ...USUAL, ...settings }), MONDAY).find(from, minutes, busy)?.map(show) ?? null;
+function placesIn(settings, busy = []) {
+  const places = createPlaces(readWorkingHours({ ...USUAL, ...settings }), MONDAY);
+  busy.forEach(places.take);
+  return places;
+}
+const plan = (settings, minutes, { from = at(4, '09:00'), busy } = {}) => placesIn(settings, busy).find(from, minutes)?.map(show) ?? null;
 
 // ---------- the hours
 
@@ -54,29 +59,107 @@ test('hours in which nothing can be planned are refused with one sentence', () =
 
 // ---------- the places
 
-test('a usual working day is planned as before', () => {
+test('a course starts at the first free moment, and only lunch and the end of the day interrupt it', () => {
   assert.deepEqual(plan({}, 120), ['4 09:00-11:00']);
   assert.deepEqual(plan({}, 180), ['4 09:00-12:00']);
-  // Longer than the time before lunch: after lunch, and on with the next day
-  assert.deepEqual(plan({}, 240), ['4 13:00-17:00']);
-  assert.deepEqual(plan({}, 480), ['4 13:00-17:00', '5 13:00-17:00']);
+  assert.deepEqual(plan({}, 240), ['4 09:00-12:00', '4 13:00-14:00']);
+  assert.deepEqual(plan({}, 480), ['4 09:00-12:00', '4 13:00-17:00', '5 09:00-10:00']);
+  assert.deepEqual(plan({}, 60, { from: at(4, '11:30') }), ['4 11:30-12:00', '4 13:00-13:30']);
+  assert.deepEqual(plan({}, 60, { from: at(4, '12:30') }), ['4 13:00-14:00']);
   assert.deepEqual(plan({ lunchTime: null }, 480), ['4 09:00-17:00']);
-  // Around what is there already, and over the weekend
-  assert.deepEqual(plan({}, 120, { busy: [{ start: at(4, '10:00'), end: at(4, '11:30') }] }), ['4 13:00-15:00']);
-  assert.deepEqual(plan({}, 300, { from: at(8, '14:00') }), ['8 14:00-17:00', '11 13:00-15:00']);
+  // Lunch at a time that is no working time, or that ends when it starts, interrupts nothing
+  for (const lunchTime of ['12:00-12:00', '18:00-19:00', '07:00-08:00']) assert.deepEqual(plan({ lunchTime }, 600), ['4 09:00-17:00', '5 09:00-11:00'], lunchTime);
+  assert.deepEqual(plan({ lunchTime: '08:00-09:30' }, 60), ['4 09:30-10:30']);
+  // Over the weekend, and from a day without work
+  assert.deepEqual(plan({}, 300, { from: at(8, '14:00') }), ['8 14:00-17:00', '11 09:00-11:00']);
+  assert.deepEqual(plan({}, 60, { from: at(9, '14:00') }), ['11 09:00-10:00']);
   assert.deepEqual(plan({ workingDays: ['sunday'] }, 60), ['10 09:00-10:00']);
 });
 
 test('a half day with lunch at its end takes a long course in parts, each before lunch', () => {
-  const halfDay = { endOfDayTime: '13:00' };
-  assert.deepEqual(plan(halfDay, 240), ['4 09:00-12:00', '5 09:00-10:00']);
-  assert.deepEqual(plan(halfDay, 480), ['4 09:00-12:00', '5 09:00-12:00', '6 09:00-11:00']);
-  assert.deepEqual(plan(halfDay, 240, { from: at(5, '10:00') }), ['5 10:00-12:00', '6 09:00-11:00']);
-  assert.deepEqual(plan(halfDay, 240, { busy: [{ start: at(4, '11:00'), end: at(4, '12:00') }] }), ['5 09:00-12:00', '6 09:00-10:00']);
-  assert.deepEqual(plan({ endOfDayTime: '12:00' }, 240), ['4 09:00-12:00', '5 09:00-10:00']);
-  assert.deepEqual(plan({ endOfDayTime: '12:30' }, 240), ['4 09:00-12:00', '5 09:00-10:00']);
-  // One that fits before lunch stays in one piece, as before
-  assert.deepEqual(plan(halfDay, 120, { from: at(4, '11:00') }), ['5 09:00-11:00']);
+  for (const endOfDayTime of ['12:00', '12:30', '13:00']) {
+    assert.deepEqual(plan({ endOfDayTime }, 240), ['4 09:00-12:00', '5 09:00-10:00']);
+    assert.deepEqual(plan({ endOfDayTime }, 480), ['4 09:00-12:00', '5 09:00-12:00', '6 09:00-11:00']);
+    assert.deepEqual(plan({ endOfDayTime }, 120, { from: at(4, '11:00') }), ['4 11:00-12:00', '5 09:00-10:00']);
+  }
+});
+
+test('no part of an interrupted course is shorter than 15 minutes, and no minute is lost for it', () => {
+  // Too late to start before lunch, or before the end of the day
+  assert.deepEqual(plan({}, 60, { from: at(4, '11:46') }), ['4 13:00-14:00']);
+  assert.deepEqual(plan({}, 60, { from: at(4, '11:45') }), ['4 11:45-12:00', '4 13:00-13:45']);
+  assert.deepEqual(plan({}, 60, { from: at(4, '16:50') }), ['5 09:00-10:00']);
+  assert.deepEqual(plan({}, 60, { from: at(8, '16:50') }), ['11 09:00-10:00']);
+  // It stops a little earlier, so that enough is left for afterwards
+  assert.deepEqual(plan({}, 190), ['4 09:00-11:55', '4 13:00-13:15']);
+  assert.deepEqual(plan({}, 425), ['4 09:00-12:00', '4 13:00-16:50', '5 09:00-09:15']);
+  assert.deepEqual(plan({}, 260, { from: at(4, '11:45') }), ['4 11:45-12:00', '4 13:00-16:50', '5 09:00-09:15']);
+  // Less than two parts of 15 minutes: not interrupted at all, but whole where it fits
+  assert.deepEqual(plan({}, 25, { from: at(4, '11:40') }), ['4 13:00-13:25']);
+  assert.deepEqual(plan({}, 30, { from: at(4, '11:40') }), ['4 11:40-11:55', '4 13:00-13:15']);
+  assert.deepEqual(plan({}, 10, { from: at(4, '11:50') }), ['4 11:50-12:00']);
+  assert.deepEqual(plan({}, 10, { from: at(4, '11:55') }), ['4 13:00-13:10']);
+  // A morning or a day that is too short for it: the minutes come first
+  assert.deepEqual(plan({ lunchTime: '09:10-10:00' }, 430), ['4 10:00-16:55', '5 10:00-10:15']);
+  assert.deepEqual(plan({ endOfDayTime: '09:20' }, 45), ['4 09:00-09:20', '5 09:00-09:15', '6 09:00-09:10']);
+  assert.deepEqual(plan({ endOfDayTime: '09:10' }, 12), ['4 09:00-09:07', '5 09:00-09:05']);
+});
+
+test('a course goes around the sessions that are there, before and after lunch and on every day', () => {
+  const session = (day, start, end) => ({ start: at(day, start), end: at(day, end) });
+  // None of them interrupts it: it starts after the one in its way
+  assert.deepEqual(plan({}, 120, { busy: [session(4, '10:00', '11:30')] }), ['4 11:30-12:00', '4 13:00-14:30']);
+  assert.deepEqual(plan({}, 240, { busy: [session(4, '13:00', '17:00')] }), ['5 09:00-12:00', '5 13:00-14:00']);
+  assert.deepEqual(plan({}, 240, { busy: [session(4, '13:30', '14:00')] }), ['4 14:00-17:00', '5 09:00-10:00']);
+  // Right before and right after another one is free, and so is what a session at lunch leaves
+  assert.deepEqual(plan({}, 60, { busy: [session(4, '10:00', '11:00')] }), ['4 09:00-10:00']);
+  assert.deepEqual(plan({}, 60, { busy: [session(4, '09:00', '10:00')] }), ['4 10:00-11:00']);
+  assert.deepEqual(plan({}, 240, { busy: [session(4, '12:00', '13:00')] }), ['4 09:00-12:00', '4 13:00-14:00']);
+  assert.deepEqual(plan({}, 240, { busy: [session(4, '12:30', '13:30')] }), ['4 13:30-17:00', '5 09:00-09:30']);
+  // It goes on after the one that is there on the next day
+  assert.deepEqual(plan({}, 600, { busy: [session(5, '09:00', '09:15')] }), ['4 09:00-12:00', '4 13:00-17:00', '5 09:15-12:00', '5 13:00-13:15']);
+  // Sessions over several days, at the same time as each other, listed in any order, or without a length
+  assert.deepEqual(plan({}, 60, { busy: [{ start: at(1, '08:00'), end: at(5, '15:00') }] }), ['5 15:00-16:00']);
+  assert.deepEqual(plan({}, 120, { busy: [session(4, '10:00', '10:00')] }), ['4 09:00-11:00']);
+  const several = [session(4, '09:00', '10:00'), session(4, '09:30', '11:00'), session(4, '11:00', '11:15'), session(4, '14:00', '15:00'), session(4, '09:00', '09:00'), session(4, '16:00', '09:00')];
+  for (const busy of [several, several.toReversed()]) {
+    assert.deepEqual(plan({}, 60, { busy }), ['4 11:15-12:00', '4 13:00-13:15']);
+    assert.deepEqual(plan({}, 120, { busy }), ['4 15:00-17:00']);
+  }
+});
+
+test('the same places as when every quarter of an hour is tried, for a thousand agendas', () => {
+  // Slow and simple: on each day the first start from which nothing is in the way until the course or the day ends
+  const slowly = (busy, minutes, from) => {
+    const isFree = (moment) => !busy.some(({ start, end }) => start <= moment && moment < end);
+    const quarters = (day) => ['09', '10', '11', '13', '14', '15', '16'].flatMap((hour) => ['00', '15', '30', '45'].map((minute) => at(day, `${hour}:${minute}`)));
+    const taken = [];
+    for (let day = from.getDate(); taken.length < minutes / 15; day += 1) {
+      if (!WEEK.includes(at(day, '00:00').toLocaleDateString('en', { weekday: 'long' }).toLowerCase())) continue;
+      const open = quarters(day).filter((moment) => moment >= from);
+      const stretches = open.map((_, i) => open.slice(i, i + minutes / 15 - taken.length));
+      taken.push(...(stretches.find((stretch) => stretch.every(isFree)) ?? []));
+    }
+    return taken.map(show15);
+  };
+  const show15 = (moment) => show({ start: moment, end: new Date(moment.getTime() + 15 * 60000) });
+  let seed = 7;
+  const random = (below) => { seed = (seed * 48271) % 2147483647; return seed % below; };
+  const parts = { several: 0, moved: 0 };
+  for (let i = 0; i < 1000; i += 1) {
+    const busy = Array.from({ length: random(9) }, () => {
+      const start = new Date(at(4 + random(4), '08:00').getTime() + random(40) * 15 * 60000);
+      return { start, end: new Date(start.getTime() + (1 + random(12)) * 15 * 60000) };
+    });
+    const minutes = 15 * (1 + random(60));
+    const from = new Date(at(4 + random(3), '09:00').getTime() + random(32) * 15 * 60000);
+    const found = placesIn({}, busy).find(from, minutes);
+    const inQuarters = found.flatMap(({ start, end }) => Array.from({ length: (end - start) / 900000 }, (_, n) => show15(new Date(start.getTime() + n * 900000))));
+    assert.deepEqual(inQuarters, slowly(busy, minutes, from), JSON.stringify({ busy, minutes, from }));
+    parts.several += found.length > 1 ? 1 : 0;
+    parts.moved += show(found[0]) === show(placesIn({}).find(from, minutes)[0]) ? 0 : 1;
+  }
+  assert.ok(parts.several > 300 && parts.moved > 300, JSON.stringify(parts));
 });
 
 test('a course that has no place gets none, not a part of one', () => {
@@ -91,12 +174,23 @@ test('a course that has no place gets none, not a part of one', () => {
 
 test('one course without a place leaves room for the others, and all of them together have a limit', () => {
   const places = createPlaces(readWorkingHours(USUAL), MONDAY);
-  for (let group = 0; group < 1000; group += 1) assert.equal(places.find(at(4, '09:00'), 1e9, []), null);
-  assert.deepEqual(places.find(at(4, '09:00'), 60, []).map(show), ['4 09:00-10:00']);
+  for (let group = 0; group < 1000; group += 1) assert.equal(places.find(at(4, '09:00'), 1e9), null);
+  assert.deepEqual(places.find(at(4, '09:00'), 60).map(show), ['4 09:00-10:00']);
+  // No place from a late day on says nothing about an earlier one
+  assert.equal(places.find(new Date(MONDAY.getTime() + (MOST_DAYS_AHEAD + 1) * 86400000), 60), null);
+  assert.deepEqual(places.find(at(4, '09:00'), 60).map(show), ['4 09:00-10:00']);
 
   // Each of these has a length of its own, and none has a place
-  for (let more = 1; more < MOST_DAYS_LOOKED_AT; more += 1) assert.equal(places.find(at(4, '09:00'), 1e9 + more, []), null);
-  assert.equal(places.find(at(4, '09:00'), 60, []), null);
+  for (let more = 1; more < MOST_DAYS_LOOKED_AT; more += 1) assert.equal(places.find(at(4, '09:00'), 1e9 + more), null);
+  assert.equal(places.find(at(4, '09:00'), 60), null);
+});
+
+test('days that are full don\'t count: a large import finds its places however often it starts from the first day', () => {
+  const places = placesIn({});
+  const plannedFrom = (from) => { const found = places.find(from, 420); found.forEach(places.take); return show(found[0]); };
+  for (let day = 0; day < 500; day += 1) plannedFrom(at(4, '09:00')); // 500 working days, each filled by one course around lunch
+  assert.equal(plannedFrom(at(4, '09:00')), '4 09:00-12:00'); // of December 2028, after 700 days
+  for (let more = 0; more < 15; more += 1) assert.ok(places.find(at(4, '09:00'), 420), 'there is place left');
 });
 
 // ---------- every import ends
@@ -117,9 +211,10 @@ for (const startOfDayTime of times) for (const endOfDayTime of times) for (const
   const hours = readWorkingHours({ startOfDayTime, endOfDayTime, lunchTime, workingDays });
   for (const busy of agendas) {
     const places = createPlaces(hours, day(4, 0));
+    busy.forEach(places.take);
     for (const minutes of lengths) for (const from of [day(4, 9), new Date(NaN)]) {
       asked += 1;
-      const sessions = places.find(from, minutes, busy);
+      const sessions = places.find(from, minutes);
       if (sessions === null) continue;
       const wrong = sessions.some(({ start, end }) => !(end >= start))
         || (minutes >= 1 && sessions.reduce((sum, { start, end }) => sum + (end - start) / 60000, 0) !== minutes);
@@ -155,6 +250,7 @@ function reset({ settings = {}, items = [{ courseId: 5, customDuration: 240 }], 
     groups: Array.from({ length: groups }, (_, i) => ({ id: 21 + i, groupName: `Group ${i + 1}`, projectId: 10 })),
     courses: [{ id: 5, title: 'Course five', sub_organizationId: 1 }, { id: 6, title: 'Course six', sub_organizationId: 1 }],
     curriculums: [{ id: 41, title: 'Curriculum', sub_organizationId: 1 }],
+    project_curriculums: [{ id: 1, projectId: 10, curriculumId: 41 }],
     curriculum_courses: [{ id: 1, curriculumId: 41, courseId: 5 }],
     group_curriculums: [{ id: 1, groupId: 21, curriculumId: 41, isActive: true }],
     supportActivities: [{ id: 7, title: 'Welcome', curriculumId: 41 }],
@@ -212,7 +308,7 @@ test('import-agenda: a project without hours, or with some of them, gets the usu
   reset({ settings: null });
   const job = await runImport();
   assert.deepEqual([job.status, job.warnings], ['completed', 0]);
-  assert.deepEqual(agenda().map((line) => line.replace(/: \d+ /, ': ')), ['Course five - Group 1: 13:00-17:00', 'Lunch Break: 12:00-13:00']);
+  assert.deepEqual(agenda().map((line) => line.replace(/: \d+ /, ': ')), ['Course five - Group 1: 09:00-12:00', 'Course five - Group 1: 13:00-14:00', 'Lunch Break: 12:00-13:00']);
 });
 
 test('import-agenda: what has no place or no duration is named, and the rest is imported', async () => {
