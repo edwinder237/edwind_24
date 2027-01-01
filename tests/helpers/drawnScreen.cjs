@@ -94,11 +94,11 @@ async function drawScreen(t, screen) {
 }
 
 /** The same for a page or a part that reads the address or the store. Gives the store */
-async function drawInApp(t, file, query = {}, props = {}) {
+async function drawInApp(t, file, query = {}, props = {}, address = {}) {
   const { RouterContext } = require('next/dist/shared/lib/router-context.shared-runtime');
   const { Provider } = require('react-redux');
   const [{ store }, { default: Screen }] = [await load('store/index.js'), await load(file)];
-  const router = { query, events: { on: nothing, off: nothing }, push: nothing };
+  const router = { query, events: { on: nothing, off: nothing }, push: nothing, replace: nothing, ...address };
   await drawScreen(t, React.createElement(RouterContext.Provider, { value: router }, React.createElement(Provider, { store }, React.createElement(Screen, props))));
   return store;
 }
