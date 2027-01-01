@@ -12,12 +12,14 @@ import { motion } from 'framer-motion';
 import useConfig from 'hooks/useConfig';
 import AnimateButton from 'components/@extended/AnimateButton';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
-import LegalModal from 'components/LegalModal';
+import { dialogWhenOpened } from 'components/loadWhenOpened';
 import Logo from 'components/logo';
 import publicPagePart from 'utils/publicPagePart';
 
 // assets
 import { SendOutlined } from '@ant-design/icons';
+
+const LegalModal = dialogWhenOpened(() => import('components/LegalModal'));
 
 // link - custom style
 const FooterLink = styled(Link)(({ theme }) => ({
