@@ -14,8 +14,26 @@
 set -euo pipefail
 
 if [ "${VERCEL_ENV:-}" = "production" ] && [ -n "${DIRECT_URL:-}" ]; then
-  echo "[migrate] applying pending migrations before the build"
   # migrate needs the direct (unpooled) address; the app keeps using DATABASE_URL.
+  pnpm exec prisma generate > /dev/null
+  before=$(node scripts/migration-counts.mjs)
+  echo "[migrate] before: $before"
+
+  # An unfinished history entry blocks every migration (P3009). Stop before writing anything.
+  if echo "$before" | grep -q '"unfinished":[1-9]'; then
+    echo "[migrate] an earlier migration is recorded as unfinished; nothing was written and the current version stays live."
+    echo "[migrate] look at the structure first: if the change is there, 'prisma migrate resolve --applied <name>', if not, '--rolled-back <name>'."
+    exit 1
+  fi
+
+  # Once only: tell the history that the baseline is already in place. This adds ONE row to
+  # _prisma_migrations and changes nothing else.
+  if echo "$before" | grep -q '"baselineRecorded":false'; then
+    echo "[migrate] recording the baseline in the migration history (one row)"
+    DATABASE_URL="$DIRECT_URL" pnpm exec prisma migrate resolve --applied 20261231000000_baseline
+  fi
+
+  echo "[migrate] applying pending migrations before the build"
   # P1002: another build holds Prisma's lock (it gives up after 10 s). Wait and try again.
   for attempt in 1 2 3; do
     if DATABASE_URL="$DIRECT_URL" pnpm exec prisma migrate deploy 2>&1 | tee /tmp/migrate.log; then break; fi
@@ -26,6 +44,13 @@ if [ "${VERCEL_ENV:-}" = "production" ] && [ -n "${DIRECT_URL:-}" ]; then
     echo "[migrate] look at the structure first: if the change is there, 'prisma migrate resolve --applied <name>', if not, '--rolled-back <name>'."
     exit 1
   done
+
+  echo "[migrate] after: $(node scripts/migration-counts.mjs)"
+  if DATABASE_URL="$DIRECT_URL" pnpm exec prisma migrate diff --from-url "$DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code > /dev/null; then
+    echo "[migrate] structure matches prisma/schema.prisma: yes"
+  else
+    echo "[migrate] WARNING: structure does not match prisma/schema.prisma"
+  fi
 else
   if [ -z "${DIRECT_URL:-}" ]; then reason="DIRECT_URL is not set"; else reason="not production (${VERCEL_ENV:-unset})"; fi
   echo "[migrate] skipped: $reason"
