@@ -45,31 +45,40 @@ Kept by pm. Last updated 2026-12-31.
 - 2026-12-31 · Live: the training report covers all records, in its totals, groups, sorting, export and sign-off sheet (251, M7.9 step 2), and its people filter holds only what it shows (279). Reading its records by date was measured and is fast enough: nothing more is built for it. The agenda leaves removed people out in code (248).
 - 2026-12-31 · Live: screens. The public pages' header fits a phone and reads in light mode (258, 267). The clients page really saves people, and a failed change keeps the project list (282). The test database reads list defaults as the database gives them (242).
 - 2026-12-31 · Live: in an organisation with several sub-organisations, new records go into the one the person selected (288, M4.12, issue 59).
+- 2026-12-31 · Live: access. A change of role or plan counts at the next request, also when it gives more, and people are counted one way for the plan's limit (301, 303, 316). Issue 52 is closed. Another tab follows a switch, a sign-out or any other change of organisation (309, 315). The sign-in code logs the facts of a failure only (322).
+- 2026-12-31 · Live: the training plan import. It keeps to the working hours, answers when it is done, goes on after lunch, never overlaps and counts every module of a course (291, 305, 328). A session can't end before it starts (299).
+- 2026-12-31 · Live: people are imported one by one with the same checks as adding one, and the import says what was saved (294, 297).
+- 2026-12-31 · Live: screens. MUI 6 with date pickers 7 (298, 321). Pages with example numbers say "Example" (311). The contact form's answer shows in the form (290). Dates stay and a refusal gives its reason (302). Each notice stays six seconds (327).
+- 2026-12-31 · Live: the organisation, its subscription, the owner console, and users and roles are on the shared cache (295, 313, 318).
+- 2026-12-31 · Live: server. Every call goes to a route that takes it (296). Fixed values are written once, and a build says which settings are missing (304, 320). The logo follows the rules of every other picture (308). The AI summary says when it couldn't be made or takes too long (310, 317). The sign-up counter ends its step when it is stopped halfway (314).
 
 ## In progress
 
-- The front page shows the contact form's answer inside the form (pull request 290, issue 289). In review.
+- M4.18, issue 306: "Sign out everywhere" is built and security-reviewed (pull request 324). It waits for the owner's look. Automatic sign-out is being built and goes live together with its warning.
+- A failed answer about the signed-in person is not a sign-out (pull request 323). In review.
+- M7.5, issue 293: sub-organisations, my team, configuration and the header's switcher are left.
+- Issue 326: attendance counts only people who are marked.
+- M5.9 and M5.10, issues 151 and 152: the next steps are being built.
 - Issue 180 stays open until the owner has tried a sign-up.
 - M1.12: one unused route is left. Deleting it is the owner's decision.
 - M1.7, one key per job, is built and tested on the branch `claude/session-keys`, without a pull request. It waits for the owner: one new setting on the host first, then the merge, then everyone signs in once more.
 
 ## Next
 
-- M7.5: admin and organisation screens on the shared cache (issue being filed).
-- The look update with Front-End: step B, the date pickers, then step C, MUI 6 (M6.1, issue 195). The owner said it may go live; label colours are not part of it.
-- M4.5: subscription state read fresh at every request (issue 52).
-- Checks on the imports.
+- The real Dashboard, when the owner has chosen A or B.
+- M4.19, issue 312: the page for a new password, after two readings at the sign-in service.
 - The rest of wave 1 in `docs/plan.md`: M0 (a protected `main`, M0.2, is still open), M1 and M2.
 
 ## Blocked
 
-Nothing.
+- Saving logos and pictures on the live site needs one storage setting on the host. The owner has the steps.
 
 ## Waiting on the owner
 
 Questions for the owner are the open issues labelled `needs-owner`. New sign-ups are paused, by the owner's choice.
 
 1. Look at two settings of the sign-in service, then try one sign-up, before sign-ups open again.
-2. Label colours: a question of their own, apart from the MUI 6 update.
-3. The rest is in "Waiting on the owner" in `docs/plan.md`.
-4. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
+2. The Dashboard: version A or B. Then the look of "Sign out everywhere", and the storage setting.
+3. Label colours: a question of their own, apart from the MUI 6 update.
+4. The rest is in "Waiting on the owner" in `docs/plan.md`.
+5. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.

@@ -30,18 +30,18 @@ Security detail is not written here: the repository is public. Where an issue sa
 
 In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, packages), **Tenancy** (sign-in, roles, Stripe), **Back end** (API, server services, data layer), **Front end** (MUI and screens).
 
-Counts are the issues on GitHub on 2026-12-31, in the evening. Later epics get their issues when their wave starts, so some plan items have none yet.
+Counts are the issues on GitHub on 2026-12-31, at the end of the evening. Later epics get their issues when their wave starts, so some plan items have none yet.
 
 | Epic | What it is | Stream | Depends on | Gates | Issues on GitHub | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | 8 of 14 done |
-| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 18 | 10 of 18 done. The sign-up and first sign-in codes (issues 180 and 244) are live |
+| M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 18 | 11 of 18 done. The sign-up and first sign-in codes (issues 180 and 244) are live |
 | M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is live and waits for one real Microsoft calendar connection |
 | M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 2 | Done, 2 of 2 |
-| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 17 | 2 of 17 done (M4.8 and M4.12). More work is live while its issues stay open |
+| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 19 | 3 of 19 done (M4.5, M4.8 and M4.12). More work is live while its issues stay open |
 | M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 4 | 0 of 4 done. 7 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs |
-| M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 2 | 0 of 2 done. 3 more plan items have no issue yet. The app's own code is ready for MUI 6, and the owner said MUI 6 may go live |
-| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 19 | 15 of 19 done. 6 plan items have no issue yet (M7.5's is being filed). Started early, data part only: see M7 below |
+| M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 3 | 1 of 3 done. 3 more plan items have no issue yet. MUI 6 is live; its issue closes after the owner's look |
+| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 21 | 16 of 21 done. 5 plan items have no issue yet. Started early, data part only: see M7 below |
 | M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6 | needs-owner, needs-security | None yet (7 plan items, no milestone on GitHub) | Not started |
 | Release | Live payments | Tenancy | Only if the owner asks | needs-security, needs-owner | None yet (2 plan items) | Not planned yet |
 
@@ -208,7 +208,13 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 24. ~~The new screen for a code at a first sign-in.~~ Approved with its wording, 2026-12-31 (`docs/decisions/2026-12-31-code-screen-approved.md`).
 25. **An instructor who teaches for several organisations** (M4.17, issue 245): a change to the production database.
 26. **Label colours,** apart from the MUI 6 update.
-27. **The parked items** below, and live payments (Release).
+27. **The Dashboard:** version A or B.
+28. **The look of "Sign out everywhere"** (M4.18), before it goes live.
+29. **One storage setting** on the host, so that logos and pictures can be saved.
+30. **Two new fields on courses** for the import (`docs/decisions/2026-12-31-import-goes-on-after-lunch.md`): a change to the production database.
+31. **"% Complete" on a project:** with attendance in it, as today, or without.
+32. **Two readings at the sign-in service** for Change Password (M4.19, issue 312).
+33. **The parked items** below, and live payments (Release).
 
 ## Risks
 
@@ -303,7 +309,7 @@ The boundary with M5: this service answers "who is calling, for which organisati
 2. Hand-over: Back-End hands the sign-in, organisation-context and platform-admin code to Tenancy and access, with a short note on the issue. **eng** (Back-End) · Done when the note is on the issue and the file table above is updated.
 3. One access module: caller, organisation, role and billing state from the verified session; one WorkOS client; the older auth code removed. **eng** · `needs-security` · Done when WorkOS is created in one place, the auth tests pass and the older middleware is gone.
 4. A permission option on the shared route wrapper, read from the approved table. **eng** · `needs-security` · Done when a test shows a role without the permission is refused.
-5. No per-instance caches for roles or subscription state. **eng** · `needs-security` · Done when a role change takes effect on the next request.
+5. No per-instance caches for roles or subscription state (issue 52, done 2026-12-31: pull requests 301, 303 and 316). **eng** · `needs-security` · Done when a role change takes effect on the next request.
 6. Subscription status checked by the server on every request that needs it. **eng** · `needs-security` · Done when a test shows an unpaid organisation refused by the API and an exempt one let through.
 7. The billing-exempt setting in the owner console, behind platform-admin access. **eng** · `needs-security` · Done when a listed account can set it and a test shows no one else can.
 8. The locked page gets a way out other than logging out (approved 2026-12-28). **eng** · Done when a locked user can reach checkout from that page.
@@ -316,6 +322,8 @@ The boundary with M5: this service answers "who is calling, for which organisati
 15. A reactivation can bring back the people switched off with it (issue 204). **eng** · `needs-security`.
 16. A person's place is kept per organisation (issue 214). **eng** · `needs-security`.
 17. An instructor can teach for several organisations, each with its own record (issue 245). **eng** · `needs-security`, `needs-owner` (a change to the production database).
+18. Sign-in rules, all in one module (issue 306, `docs/decisions/2026-12-31-sign-in-rules.md`): "Sign out everywhere", then automatic sign-out with its warning. **eng** · `needs-security`, `needs-owner` (the screens) · Done when both are live and the owner has tried them.
+19. Change Password: the link in the mail gets its page (issue 312). **eng** · `needs-security` · Done when a changed password works at the next sign-in.
 
 Also live on 2026-12-31, ahead of their items: one person switched off in one organisation, with a way back (pull request 239); the last admin who is on stays an admin (269); inviting somebody holds nothing while the sign-in service is asked (272). For M4.12 (issue 59): screens use the signed-in organisation (pull request 186), and new records go into the selected sub-organisation (pull request 288, merged 2026-12-31).
 
@@ -327,7 +335,7 @@ Led by the Back-End session.
 
 Items 9, 10 and 11 (issues 151, 152 and 153) have first halves that started before M1 is finished: they touch no sign-in, organisation or route-wrapper code. Item 9's is being built, item 10's is in review (pull request 159), item 11's is live (pull request 156).
 
-Since then, live: one shape for every refusal, the first step of item 10 (pull request 259); one address for help in one constant, part of item 9 (pull request 261, `docs/decisions/2026-12-31-one-support-address.md`); item 7's PDFs made without a browser (pull requests 194 and 219, issue 192).
+Since then, live: one shape for every refusal, the first step of item 10 (pull request 259); one address for help in one constant, part of item 9 (pull request 261, `docs/decisions/2026-12-31-one-support-address.md`); item 7's PDFs made without a browser (pull requests 194 and 219, issue 192). The import of a training plan answers when it is done, keeps to the working hours, goes on after lunch and never overlaps (pull requests 291, 305 and 328, `docs/decisions/2026-12-31-import-goes-on-after-lunch.md`). Fixed values are written once, and a build says which settings are missing (304 and 320, item 9). The sign-in code logs the facts of a failure only (322, item 10).
 
 1. [P10] The shared route wrapper checks a declared input schema. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
 2. Organisation filter and soft delete in one database-client extension, using M4's organisation context, nested reads included. It replaces the old middleware. **eng** · `needs-security` · Done when tests show both apply to nested reads.
@@ -347,14 +355,14 @@ Since then, live: one shape for every refusal, the first step of item 10 (pull r
 
 Led by the Front-End session. Each stage: run the codemods, fix what they miss, check the theme overrides, click through the key screens on a preview.
 
-1. [P11] MUI 6, taking the second Emotion copy along. **eng** · Done when the build passes and the key-screen list passes on a preview.
+1. [P11] MUI 6, taking the second Emotion copy along (issue 195, live since 2026-12-31: the date pickers 298, MUI 6 itself 321). **eng** · Done when the build passes and the key-screen list passes on a preview.
 2. [P12] MUI 7. **eng** · Same check.
 3. [P13] MUI 9: new Grid sizes, spacing props into `sx`, `slotProps`, the `@mui/lab` replacements. **eng** · Same check.
 4. [P14] MUI X to the matching version: one date-picker version, the tree view, the temporary pin dropped. **eng** · Same check, and only one date-picker version installed.
 
 Also in M6 on GitHub: labels readable in light mode (issue 196; the first fixes are live, pull requests 200 and 202).
 
-The owner said on 2026-12-31 that MUI 6 may go live (`docs/decisions/2026-12-31-mui-6-may-go-live.md`): step B, the date pickers, then step C, MUI 6 itself, with Front-End. Label colours are not part of it.
+The owner said on 2026-12-31 that MUI 6 may go live (`docs/decisions/2026-12-31-mui-6-may-go-live.md`), and it is. Label colours are not part of it. A notice stays its full six seconds, and the unused notice package is gone (issue 325, pull request 327).
 
 ### M7 · One way to fetch data
 
@@ -366,7 +374,7 @@ Led by the Front-End session, with the Back-End session's report as the brief.
 2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. **eng** · Done when the build and the key-screen list pass.
 3. Courses on RTK Query; its old reducer deleted (issue 255, done 2026-12-31: pull requests 256, 264, 265, 270, 273, 280, 284 and 285). **eng** · Done when courses screens work on a preview and the old reducer is gone.
 4. Projects list on RTK Query. **eng** · Same.
-5. Admin and organisation screens on RTK Query, no direct fetch calls (its issue is being filed). **eng** · Same.
+5. Admin and organisation screens on RTK Query, no direct fetch calls (issue 293; live: the organisation and its subscription 295, the owner console 313, users and roles 318, other tabs follow a change 309 and 315). **eng** · Same.
 6. Project page reads RTK Query hooks directly; the copied entity state deleted. **eng** (Fable 5.2) · Same.
 7. The commands layer and the event bus deleted. **eng** (Fable 5.2) · Done when neither exists and the project page passes the key-screen list.
 8. Agenda: a date window and narrower reads (issue 230; 8a, narrower reads, is live, pull requests 234 and 248. 8b and 8c were measured, nothing built; the advice is to measure again if one project passes about 1,000 events). **eng** · Done when the agenda request is bounded and the page still shows the right events.
@@ -378,9 +386,10 @@ Led by the Front-End session, with the Back-End session's report as the brief.
 Also in M7 on GitHub, found along the way:
 
 - Done: Groups tab, "Manage Group" adds and removes (issue 220); a second edit of an event in a row (232); removing people from a project asks first (237); the course list sends only what the screens show (249); "Duplicate" in a session's menu makes a copy (254); the public pages' header fits a phone (257) and reads in light mode (262); a project shows its real number of days (263); making a project sends one call (274); the timeline's date filters no longer crash (275); the clients page saves people (276); a failed change keeps the project list (281).
-- Open: Groups tab, "Individual Progress" always shows 0% (issue 221).
+- Done: pages with example numbers say so (issue 307, pull request 311, `docs/decisions/2026-12-31-example-numbers-are-labelled.md`).
+- Open: Groups tab, "Individual Progress" always shows 0% (issue 221). Attendance counts sessions still to come as missed (issue 326).
 
-Outside any milestone on GitHub: the front page's contact form answer (issue 289, pull request 290).
+Outside any milestone on GitHub: the front page shows the contact form's answer in the form (issue 289, pull request 290, live).
 
 **M7 is done when** server data is read only through RTK Query hooks.
 
