@@ -294,6 +294,31 @@ test('back with only seconds left, which pass while it asks: the server is asked
   assert.equal(one.phase(), 'over');
 });
 
+test('the other tabs hear times only from a page whose person is confirmed', async (t) => {
+  // An open page, answered about somebody else; and covered ones, while nobody can say who it is
+  for (const [phase, unsaid] of [['on', 'somebody else'], ['over', 'busy'], ['unreachable', 'busy'], ['over', 'somebody else']]) {
+    const where = `${phase}: ${unsaid}`;
+    tabs = [];
+    Object.assign(server, { status: null, busy: null, usedAt: Date.now(), person: SAM });
+    const one = tab();
+    await settle();
+    await PHASES[phase](t);
+    assert.equal(one.phase(), phase);
+    delete storage[ENDS_KEY];
+    Object.assign(server, { usedAt: Date.now(), person: unsaid === 'busy' ? SAM : ALEX, busy: unsaid === 'busy' ? '/api/user' : null });
+    await one.time.use();
+    one.fire('focus');
+    await settle();
+    assert.equal(storage[ENDS_KEY], undefined, where);
+    if (unsaid === 'busy') {
+      server.busy = null;
+      await pass(t, ASKED_AGAIN);
+      assert.equal(JSON.parse(storage[ENDS_KEY]).signIn, 'of sam', `${where}: confirmed since`);
+    }
+    one.time.stop();
+  }
+});
+
 test('the tabs of one sign-in take each other\'s times without asking', async () => {
   const [one, two] = [tab(), tab()];
   await settle();
@@ -358,9 +383,11 @@ test('only our own server saying that the sign-in is over covers the page: a ref
   await save();
   one.answers = async () => ({ status: 503, ok: false });
   await save();
-  await save('https://elsewhere.test/api/x');
   await save('/_next/data/x.json');
   await save('/api/user', {});
+  one.answers = async () => ({ status: 401, ok: false });
+  await save('https://elsewhere.test/api/x');
+  await save('https://elsewhere.test/api/x', { method: 'GET' });
   assert.equal(asked.length, before, 'only a refusal of the app asks');
   await sleep(t, 31 * MINUTE);
   await backAgain(one);
