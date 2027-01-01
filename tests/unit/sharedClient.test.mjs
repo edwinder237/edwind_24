@@ -6,8 +6,8 @@
 // Three of training-recipients wait for the owner: fetch-participants, fetchActivity and fetchSingle. Through req.db their
 // figures would leave out deleted records, and whether they should is the owner's to say.
 // Those in sharedClient.stays.json stay there, each under its reason. Most ask about what isn't in req.db, because it is of
-// the organization itself or of the signed-in person, and not of a sub-organization: otherOrganization.test.mjs looks at
-// every question they ask.
+// the organization itself or of the signed-in person, and not of a sub-organization, or count the links of every
+// organization in one question (linkedFromElsewhere.test.mjs): otherOrganization.test.mjs looks at every question they ask.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

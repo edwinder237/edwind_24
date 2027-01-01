@@ -19,8 +19,8 @@ function buildDb() {
   const roleA2 = { id: 62, title: 'Coach', sub_organizationId: 2 };
   // Own sub-organisation, switched off
   const roleOld = { id: 64, title: 'Former', sub_organizationId: 1, isActive: false };
-  const toolA = { id: 81, participantId: 'pa-1', tool: 'LMS', username: 'ua', accessCode: 'code-a', isActive: true, organizationToolId: null };
-  const toolB = { id: 82, participantId: 'pb-1', tool: 'LMS', username: 'ub', accessCode: 'code-b', isActive: true, organizationToolId: null };
+  const toolA = { id: 81, participantId: 'pa-1', tool: 'LMS', username: 'ua', accessCode: 'code-a', isActive: true, organizationToolId: null, participant: { sub_organization: 1 } };
+  const toolB = { id: 82, participantId: 'pb-1', tool: 'LMS', username: 'ub', accessCode: 'code-b', isActive: true, organizationToolId: null, participant: { sub_organization: 3 } };
   const pa = { id: 'pa-1', sub_organization: 1, roleId: 61, firstName: 'Own', lastName: 'One', email: 'own@example.test', participantStatus: 'active', role: roleA, toolAccesses: [toolA] };
   const pb = {
     id: 'pb-1', sub_organization: 3, firstName: 'Other', lastName: 'One', email: 'other@example.test', profileImg: 'b.png', participantStatus: 'active',
@@ -330,8 +330,8 @@ test('updateParticipant: an inactive role is refused unless it is the one alread
 test('bulk-assign-role (POST): own participants, a role of each one\'s own sub-organisation, all or nothing', async () => {
   // A second own participant, in another sub-organisation of the same organisation
   db.participants.rows.push({ id: 'pa-2', sub_organization: 2, roleId: null, firstName: 'Own', lastName: 'Two' });
-  const roleOf = (id) => db.participants.rows.find((p) => p.id === id).role;
-  const before = () => db.participants.rows.map((p) => JSON.stringify(p.role ?? null));
+  const roleOf = (id) => db.participants.rows.find((p) => p.id === id).roleId;
+  const before = () => db.participants.rows.map((p) => p.roleId ?? null);
   const untouched = before();
 
   const call = (body) => callRoute(routes.bulkRole, 'POST', { orgContext: A, body });
@@ -351,10 +351,12 @@ test('bulk-assign-role (POST): own participants, a role of each one\'s own sub-o
   }
   assert.deepEqual(before(), untouched, 'nothing changed');
 
+  db.participants.rows[0].roleId = null;
   const own = await call({ participantIds: ['pa-1', 'pa-1'], roleId: '61' });
   assert.equal(own.statusCode, 200);
   assert.equal(own.body.updatedCount, 1, 'repeats counted once');
-  assert.deepEqual(roleOf('pa-1'), { connect: { id: 61 } });
+  assert.equal(roleOf('pa-1'), 61);
+  assert.equal(roleOf('pa-2'), null, 'nobody else');
   assert.equal(db.participants.rows[0].updatedby, 'user_a');
 
   // Inactive role already set on the participant: accepted
@@ -364,16 +366,40 @@ test('bulk-assign-role (POST): own participants, a role of each one\'s own sub-o
   // null removes the role, across sub-organisations
   const cleared = await call({ participantIds: ['pa-1', 'pa-2'], roleId: null });
   assert.equal(cleared.statusCode, 200);
-  assert.deepEqual([roleOf('pa-1'), roleOf('pa-2')], [{ disconnect: true }, { disconnect: true }]);
+  assert.deepEqual([roleOf('pa-1'), roleOf('pa-2')], [null, null]);
 });
 
-test('bulk-assign-role: if one update fails, no participant changes', async () => {
+test('bulk-assign-role: somebody of another organisation gets the same words as somebody who doesn\'t exist', async () => {
+  for (const roleId of [61, null]) {
+    const [foreign, unknown, both] = await Promise.all([['pb-1'], ['nobody'], ['pa-1', 'pb-1']].map(async (participantIds) => {
+      const { statusCode, body } = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds, roleId } });
+      return [statusCode, body];
+    }));
+    assert.equal(foreign[0], 404);
+    assert.match(JSON.stringify(foreign[1]), /Participants not found or not accessible/);
+    assert.deepEqual(foreign, unknown);
+    assert.deepEqual(both, unknown);
+  }
+});
+
+test('bulk-assign-role: if somebody is deleted at that moment, no participant changes', async () => {
   db.participants.rows.push({ id: 'pa-3', sub_organization: 1, roleId: null, firstName: 'Own', lastName: 'Three' });
-  const update = db.participants.update;
-  db.participants.update = (args) => (args.where.id === 'pa-3' ? failing() : update(args));
-  await assert.rejects(callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds: ['pa-1', 'pa-3'], roleId: 61 } }), /stopped/);
-  assert.equal(db.participants.rows[0].role.id, 61, 'pa-1 kept its role as it was');
-  assert.equal(db.participants.rows[0].role.connect, undefined);
+  const begin = db.$transaction;
+  db.$transaction = (work) => {
+    db.participants.rows.find((p) => p.id === 'pa-3').deletedAt = new Date();
+    return begin(work);
+  };
+  const gone = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds: ['pa-1', 'pa-3'], roleId: null } });
+  assert.equal(gone.statusCode, 404);
+  assert.equal(db.participants.rows[0].roleId, 61, 'pa-1 kept its role as it was');
+});
+
+test('bulk-assign-role: the answer has the people in the order they were named', async () => {
+  db.participants.rows.push({ id: 'pa-0', sub_organization: 1, roleId: null, firstName: 'Own', lastName: 'Zero' });
+  for (const participantIds of [['pa-1', 'pa-0'], ['pa-0', 'pa-1']]) {
+    const { body } = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds, roleId: 61 } });
+    assert.deepEqual(body.participants.map(({ id }) => id), participantIds);
+  }
 });
 
 test('bulk removal: if one step fails, nothing changes', async () => {

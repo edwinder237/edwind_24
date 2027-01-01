@@ -6,6 +6,7 @@
 function matchValue(value, condition) {
   if (condition === null) return value === null || value === undefined;
   if (condition && typeof condition === 'object' && !Array.isArray(condition) && !(condition instanceof Date)) {
+    if (Object.keys(condition).length === 0) return true; // deletedAt: {}, whatever it is
     if ('in' in condition || 'not' in condition || 'gte' in condition || 'contains' in condition) {
       if ('in' in condition && !condition.in.includes(value)) return false;
       if ('not' in condition) {

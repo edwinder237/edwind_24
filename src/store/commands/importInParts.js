@@ -2,7 +2,7 @@ import { PEOPLE_PER_REQUEST } from '../../lib/participants/peoplePerRequest.js';
 
 /**
  * Import people in as many requests as it takes, one after the other. When a request fails, the rest is not sent:
- * the result says so, next to what was saved until then.
+ * the result says so, next to what was saved until then, and in `summary.stopped` as one text.
  *
  * @param {Array<Object>} people
  * @param {(part: Array<Object>) => Promise<{data: Object}>} send - One request; its answer is the one of /api/participants/import-csv
@@ -25,10 +25,10 @@ export async function importInParts(people, send) {
       console.error('An import stopped:', error);
       const isRefused = error?.status >= 400 && error.status < 500;
       const reason = isRefused && (error.data?.message || error.data?.error);
-      errors.push({
-        email: `The import stopped after ${start} of ${people.length} people`,
-        error: reason || 'Some of the people after those can be saved too. Import the same file again: nobody is added twice.'
-      });
+      const where = `The import stopped after ${start} of ${people.length} people`;
+      const whatToDo = reason || 'Some of the people after those can be saved too. Import the same file again: nobody is added twice.';
+      errors.push({ email: where, error: whatToDo });
+      summary.stopped = `${where}. ${whatToDo}`;
       break;
     }
   }

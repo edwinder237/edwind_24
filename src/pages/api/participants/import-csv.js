@@ -4,24 +4,21 @@
  * ============================================
  *
  * Imports participants from CSV data into a project.
- * FIXED: Previously accepted any projectId without validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { anyRecord, id, listOf, readFields } from '../../../lib/api/accepts.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
+import { findPeopleByAddress } from '../../../lib/participants/byAddress.js';
 import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
+import { MOST_TIME, importPeople } from '../../../lib/participants/importPeople.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
-import { IMPORTED_PERSON, saidOtherwise, takenText } from '../../../lib/participants/personFields.js';
-import { findOwnProject } from '../../../lib/projects/ownProject.js';
-import { enrol } from '../../../lib/projects/projectMembers';
+import { IMPORTED_PERSON, takenText } from '../../../lib/participants/personFields.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
-// What the import window sends for a row whose role column is empty
-const NO_ROLE_GIVEN = 'participant';
+const STOPPED = 'The import had to stop before this person was saved. Nothing is wrong with the row: import the same file again, nobody is added twice.';
 
 export default createHandler({
   scope: 'org',
@@ -35,11 +32,13 @@ export default createHandler({
     }
   },
   POST: async (req, res) => {
+    const until = Date.now() + MOST_TIME;
     const { orgContext } = req;
     const { participants, projectId } = req.body;
 
-    const project = await findOwnProject({ db: prisma, orgContext, projectId, select: { id: true, trainingRecipientId: true, sub_organizationId: true } });
-    if (!project) throw new NotFoundError('Project not found');
+    const found = await req.db.projects.findUnique({ where: { id: projectId }, select: { id: true, sub_organizationId: true, training_recipient: { select: { id: true } } } });
+    if (!found) throw new NotFoundError('Project not found');
+    const project = { id: found.id, sub_organizationId: found.sub_organizationId, trainingRecipientId: found.training_recipient?.id };
     if (!project.trainingRecipientId) {
       throw new ValidationError('Project has no training recipient. Cannot import participants: project must be linked to a training recipient');
     }
@@ -51,7 +50,8 @@ export default createHandler({
 
     // Before anything is saved: either there is a place for all of these people, or none of them is imported
     const addresses = [...new Set(rows.filter(({ person }) => person).map(({ person }) => person.email))];
-    const newPlaces = await countNewPlaces(prisma, addresses.length, { email: { in: addresses }, sub_organization: project.sub_organizationId });
+    const here = await findPeopleByAddress(req.db, project.sub_organizationId, addresses);
+    const newPlaces = await countNewPlaces(req.db, addresses.length, { id: { in: [...here.values()].map(({ id }) => id) } });
     if (newPlaces > 0) {
       const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.PARTICIPANTS, newPlaces);
       if (!limitCheck.allowed) {
@@ -68,7 +68,7 @@ export default createHandler({
     const withoutRole = [];
     const alreadyHere = [];
 
-    const roles = await prisma.sub_organization_participant_role.findMany({
+    const roles = await req.db.sub_organization_participant_role.findMany({
       where: { isActive: true, sub_organizationId: project.sub_organizationId },
       select: { id: true, title: true }
     });
@@ -78,111 +78,40 @@ export default createHandler({
       return (roles.find(({ id }) => id === Number(given)) ?? roles.find((role) => role.title.toLowerCase() === title))?.id ?? null;
     };
 
-    // Each person is saved, or refused, alone: a row that the database refuses undoes only itself
-    for (const { sent, says, person } of rows) {
+    const outcomes = await importPeople(req.db, { project, roleFor, rows: rows.filter(({ person }) => person), here, until });
+    // One line for each refused row, and one for all when it wasn't a row
+    for (const error of new Set([...outcomes.values()].flatMap((outcome) => outcome.error ?? []))) logFailure('Error processing participant:', error, req);
+    for (const row of rows) {
+      const { sent, says, person } = row;
       if (says) {
         errors.push({ email: sent.email, error: `${says}.` });
         continue;
       }
-      try {
-        const { participant, isNew, roleNotFound, notTaken } = await prisma.$transaction(async (tx) => {
-          // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
-          const existingParticipant = await tx.participants.findFirst({
-            where: { email: person.email, sub_organization: project.sub_organizationId }
-          });
-
-          const { toolAccess, roleId: givenRole, ...details } = person;
-          let participant = existingParticipant;
-          const isRoleGiven = Boolean(givenRole) && givenRole !== NO_ROLE_GIVEN;
-          let roleNotFound = false;
-          let notTaken = [];
-
-          if (existingParticipant) {
-            // Use existing participant, but update tag if provided
-            if (person.tag) await tx.participants.update({ where: { id: participant.id }, data: { tag: person.tag } });
-            notTaken = saidOtherwise(person, existingParticipant);
-            if (isRoleGiven && roleFor(givenRole) !== existingParticipant.roleId) notTaken.push('role');
-          } else {
-            const roleId = givenRole ? roleFor(givenRole) : null;
-            roleNotFound = !roleId && isRoleGiven;
-
-            // Create new participant
-            participant = await tx.participants.create({
-              data: {
-                ...details,
-                tag: person.tag ?? null,
-                roleId,
-                participantType: person.participantType ?? 'student',
-                participantStatus: person.participantStatus ?? 'active',
-                profilePrefs: {},
-                credentials: {},
-                trainingRecipientId: project.trainingRecipientId,
-                sub_organization: project.sub_organizationId, // Use project's sub-organization
-                createdBy: 'csv-import',
-                updatedby: 'csv-import',
-              }
-            });
-          }
-
-          // Their tool login. When it can't be saved, the person isn't either, and the answer says so
-          if (toolAccess?.tool && toolAccess.username && toolAccess.accessCode) {
-            // Check if tool access already exists for this participant and tool
-            const existingToolAccess = await tx.toolAccesses.findFirst({
-              where: {
-                participantId: participant.id,
-                tool: toolAccess.tool,
-                username: toolAccess.username
-              }
-            });
-
-            if (!existingToolAccess) {
-              await tx.toolAccesses.create({
-                data: {
-                  tool: toolAccess.tool,
-                  toolType: toolAccess.toolType || toolAccess.tool.toLowerCase(),
-                  toolUrl: toolAccess.toolUrl || null,
-                  toolDescription: toolAccess.toolDescription || null,
-                  username: toolAccess.username,
-                  accessCode: toolAccess.accessCode,
-                  participantId: participant.id,
-                  isActive: true,
-                  createdBy: 'csv-import',
-                  updatedBy: 'csv-import'
-                }
-              });
-            }
-          }
-
-          await enrol(tx, project, participant.id);
-          return { participant, isNew: !existingParticipant, roleNotFound, notTaken };
-        }, {
-          timeout: 30000, // 30 second timeout per person
-        });
-
-        createdParticipants.push({
-          id: participant.id,
-          email: participant.email,
-          firstName: participant.firstName,
-          lastName: participant.lastName,
-          status: isNew ? 'created' : 'existing'
-        });
-        if (roleNotFound) {
-          withoutRole.push({
-            email: sent.email,
-            error: `Imported without a role: this project has no role "${person.roleId}".`
-          });
-        }
-        if (notTaken.length > 0) {
-          alreadyHere.push({
-            email: sent.email,
-            error: `Was here already, and stays as they are. Not taken from the file: ${notTaken.join(', ')}.`
-          });
-        }
-      } catch (error) {
-        logFailure('Error processing participant:', error, req);
+      const { error, isStopped, participant, isNew, roleNotFound, notTaken } = outcomes.get(row);
+      if (error) {
         errors.push({
           email: sent.email,
-          error: takenText(error) ?? 'This person could not be imported. Check the row and try again.'
+          error: isStopped ? STOPPED : takenText(error) ?? 'This person could not be imported. Check the row and try again.'
+        });
+        continue;
+      }
+      createdParticipants.push({
+        id: participant.id,
+        email: participant.email,
+        firstName: participant.firstName,
+        lastName: participant.lastName,
+        status: isNew ? 'created' : 'existing'
+      });
+      if (roleNotFound) {
+        withoutRole.push({
+          email: sent.email,
+          error: `Imported without a role: this project has no role "${person.roleId}".`
+        });
+      }
+      if (notTaken.length > 0) {
+        alreadyHere.push({
+          email: sent.email,
+          error: `Was here already, and stays as they are. Not taken from the file: ${notTaken.join(', ')}.`
         });
       }
     }

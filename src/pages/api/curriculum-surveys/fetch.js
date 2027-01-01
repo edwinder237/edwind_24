@@ -1,8 +1,6 @@
-import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { withOwn } from '../../../lib/prisma/tenancy.js';
-import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
+import { withoutOlderLinks } from '../../../lib/prisma/olderLinks.js';
 import { requireSurvey } from '../../../lib/learning/ownSurveys';
 import { publicSurvey } from '../../../lib/learning/surveySettings';
 
@@ -18,13 +16,13 @@ export default createHandler({
         select: { id: true, title: true }
       },
       triggerCourse: {
-        select: { id: true, title: true, sub_organizationId: true }
+        select: { id: true, title: true }
       }
     });
 
     res.status(200).json({
       success: true,
-      survey: publicSurvey(withOwn(survey, ['triggerCourse'], subOrgIdsOf(req.orgContext)))
+      survey: publicSurvey(withoutOlderLinks(survey, ['triggerCourse']))
     });
   }
 });

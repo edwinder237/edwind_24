@@ -93,5 +93,10 @@
     "src/pages/api/projects/fetchGroupsDetails.js",
     "src/pages/api/projects/fetchProjectDashboard.js",
     "src/pages/api/projects/import-curriculum-schedule.js"
+  ],
+  "of every organization on purpose, in one question: what a record of another organization still uses isn't deleted underneath it, and a link that is there stays. With the filter the route would count the own ones only. The rest is on req.db": [
+    "src/pages/api/curriculums/delete.js",
+    "src/pages/api/curriculums/updateCurriculum.js",
+    "src/pages/api/training-recipients/delete.js"
   ]
 }

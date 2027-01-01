@@ -9,7 +9,6 @@
 
 import { LONG, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
@@ -30,9 +29,11 @@ export default createHandler({
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
     // Create curriculum with automatic org scoping
-    const curriculum = await scopedCreate(orgContext, 'curriculums', {
-      title: title.trim(),
-      description: description?.trim() || null,
+    const curriculum = await req.db.curriculums.create({
+      data: {
+        title: title.trim(),
+        description: description?.trim() || null,
+      }
     });
 
     res.status(201).json({

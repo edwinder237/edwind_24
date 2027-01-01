@@ -1,17 +1,8 @@
 /**
- * Participant tools: participants, their tool logins, organisation tools and
- * events are looked up through the caller's organisation (its
- * sub-organisations).
+ * Participant tools: participants, their tool logins, organisation tools and events.
  *
- * Ownership:
- *   participant        participants.sub_organization
- *   tool login         toolAccesses.participantId (a participant of the organisation)
- *   organisation tool  organization_tools.sub_organizationId
- *   event              events -> project.sub_organizationId
- *
- * The database client is passed in, so unit tests can check the rules
- * directly. A record outside the organisation answers "not found", the same
- * as one that does not exist.
+ * `own` is req.db, which finds the caller's own records only (lib/api/scopedDb.js). A record outside the organisation
+ * answers "not found", the same as one that does not exist.
  */
 
 import { LONG, id, optional, text, trimmed } from '../api/accepts.js';
@@ -57,14 +48,9 @@ function ownIds(subOrganizationIds, label) {
 /**
  * The caller's own participant, or "not found".
  */
-export async function requireParticipant(db, subOrganizationIds, participantId) {
-  const ids = ownIds(subOrganizationIds, 'Participant');
-  const participant = await db.participants.findFirst({
-    where: { id: participantId, sub_organization: { in: ids } },
-    select: { id: true, sub_organization: true, roleId: true },
-  });
+export async function requireParticipant(own, participantId) {
+  const participant = await own.participants.findFirst({ where: { id: participantId }, select: { id: true } });
   if (!participant) throw new NotFoundError('Participant not found');
-  return participant;
 }
 
 /** Most participants one request may change. */
@@ -77,15 +63,11 @@ export const MAX_PARTICIPANTS_PER_REQUEST = 500;
  *   number     one of the caller's organisation tools
  * @returns {Promise<number|null|undefined>}
  */
-export async function readOwnOrganizationToolId(db, subOrganizationIds, value) {
+export async function readOwnOrganizationToolId(own, value) {
   if (value === undefined) return undefined;
   if (value === null || value === '') return null;
   const id = readNumericId(value, 'organisation tool');
-  const ids = ownIds(subOrganizationIds, 'Organisation tool');
-  const tool = await db.organization_tools.findFirst({
-    where: { id, sub_organizationId: { in: ids } },
-    select: { id: true },
-  });
+  const tool = await own.organization_tools.findFirst({ where: { id }, select: { id: true } });
   if (!tool) throw new NotFoundError('Organisation tool not found');
   return id;
 }
@@ -93,8 +75,8 @@ export async function readOwnOrganizationToolId(db, subOrganizationIds, value) {
 /**
  * The participant's own tool login, or "not found".
  */
-export async function requireToolAccess(db, participantId, toolAccessId) {
-  const toolAccess = await db.toolAccesses.findFirst({ where: { id: toolAccessId, participantId } });
+export async function requireToolAccess(own, participantId, toolAccessId) {
+  const toolAccess = await own.toolAccesses.findFirst({ where: { id: toolAccessId, participantId } });
   if (!toolAccess) throw new NotFoundError('Tool access not found');
   return toolAccess;
 }
@@ -103,12 +85,8 @@ export async function requireToolAccess(db, participantId, toolAccessId) {
  * An event in a project of the caller's organisation, or "not found".
  * @returns {Promise<{ id: number, projectId: number }>}
  */
-export async function requireEvent(db, subOrganizationIds, eventId) {
-  const ids = ownIds(subOrganizationIds, 'Event');
-  const event = await db.events.findFirst({
-    where: { id: eventId, project: { sub_organizationId: { in: ids } } },
-    select: { id: true, projectId: true },
-  });
+export async function requireEvent(own, eventId) {
+  const event = await own.events.findFirst({ where: { id: eventId }, select: { id: true, projectId: true } });
   if (!event) throw new NotFoundError('Event not found');
   return event;
 }
@@ -155,15 +133,15 @@ export function shapeEventParticipants(attendees, subOrganizationIds) {
  * Checks a participant role belongs to the participant's own sub-organisation
  * and is active. An inactive role is accepted only when it is the one the
  * participant already has, so saving an unchanged participant still works.
- * @param {Object} db
+ * @param {Object} own
  * @param {number} participantSubOrganization - participants.sub_organization
  * @param {number} roleId
  * @param {number|null} [currentRoleId] - participants.roleId
  * @returns {Promise<number>} The role id
  */
-export async function requireParticipantRole(db, participantSubOrganization, roleId, currentRoleId = null) {
+export async function requireParticipantRole(own, participantSubOrganization, roleId, currentRoleId = null) {
   if (!Number.isInteger(participantSubOrganization)) throw new NotFoundError('Role not found');
-  const role = await db.sub_organization_participant_role.findFirst({
+  const role = await own.sub_organization_participant_role.findFirst({
     where: { id: roleId, sub_organizationId: participantSubOrganization },
     select: { id: true, isActive: true },
   });
@@ -220,16 +198,10 @@ export const MAX_ENROLMENTS_PER_REQUEST = 500;
 
 /**
  * The caller's own enrolment (through its project), or "not found".
- * @returns {Promise<{ id: number, projectId: number }>}
  */
-export async function requireEnrolment(db, subOrganizationIds, enrolmentId) {
-  const ids = ownIds(subOrganizationIds, 'Participant');
-  const enrolment = await db.project_participants.findFirst({
-    where: { id: enrolmentId, project: { sub_organizationId: { in: ids } } },
-    select: { id: true, projectId: true },
-  });
+export async function requireEnrolment(own, enrolmentId) {
+  const enrolment = await own.project_participants.findFirst({ where: { id: enrolmentId }, select: { id: true } });
   if (!enrolment) throw new NotFoundError('Participant not found');
-  return enrolment;
 }
 
 /**

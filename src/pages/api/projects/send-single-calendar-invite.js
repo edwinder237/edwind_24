@@ -1,6 +1,5 @@
 import { id, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import {
   isValidEmail,
   cleanEmail,
@@ -39,7 +38,7 @@ export default createHandler({
 
     // The project and the event are looked up inside the signed-in organization only
     const project = await findOwnProject({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       projectId,
       select: {
@@ -75,7 +74,7 @@ export default createHandler({
 
     // The recipient comes from the project's records; the address in the request only finds the record
     const recipient = await findInviteRecipient({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       projectId: project.id,
       eventId: event.id,

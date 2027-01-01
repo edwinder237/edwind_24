@@ -22,10 +22,8 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
 import { text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 import { holds } from '../../../lib/prisma/typedText.js';
 
 const RESULTS_PER_TYPE = 5;
@@ -54,10 +52,10 @@ export default createHandler({
 
     const searchTerm = query.trim();
     // Run all searches in parallel for performance
-    // MULTI-TENANCY: Each query is scoped to user's subOrganizationIds
+    // MULTI-TENANCY: req.db keeps each query to the signed-in organization
     const [projects, courses, curriculums, participants] = await Promise.all([
-      // Search Projects (uses scopedFindMany which adds sub_organizationId filter)
-      scopedFindMany(orgContext, 'projects', {
+      // Search Projects
+      req.db.projects.findMany({
         where: {
           OR: [
             { title: holds(searchTerm) },
@@ -75,8 +73,8 @@ export default createHandler({
         orderBy: { createdAt: 'desc' }
       }),
 
-      // Search Courses (uses scopedFindMany which adds sub_organizationId filter)
-      scopedFindMany(orgContext, 'courses', {
+      // Search Courses
+      req.db.courses.findMany({
         where: {
           isActive: true,
           OR: [
@@ -96,8 +94,8 @@ export default createHandler({
         orderBy: { createdAt: 'desc' }
       }),
 
-      // Search Curriculums (uses scopedFindMany which adds sub_organizationId filter)
-      scopedFindMany(orgContext, 'curriculums', {
+      // Search Curriculums
+      req.db.curriculums.findMany({
         where: {
           OR: [
             { title: holds(searchTerm) },
@@ -114,8 +112,7 @@ export default createHandler({
         orderBy: { createdAt: 'desc' }
       }),
 
-      // Search Participants (custom query - participants table uses 'sub_organization' field, not 'sub_organizationId')
-      // MULTI-TENANCY: Explicitly filter by sub_organization to match user's accessible orgs
+      // Search Participants
       // Supports full name search by splitting terms and matching each part against firstName OR lastName
       (async () => {
         const searchParts = searchTerm.split(/\s+/).filter(part => part.length > 0);
@@ -127,7 +124,6 @@ export default createHandler({
         if (searchParts.length > 1) {
           // Multi-word search: each part must match firstName OR lastName
           participantWhere = {
-            sub_organization: { in: orgContext.subOrganizationIds },
             AND: searchParts.map(part => ({
               OR: [
                 { firstName: holds(part) },
@@ -138,7 +134,6 @@ export default createHandler({
         } else {
           // Single word: match firstName, lastName, or email
           participantWhere = {
-            sub_organization: { in: orgContext.subOrganizationIds },
             OR: [
               { firstName: holds(searchTerm) },
               { lastName: holds(searchTerm) },
@@ -147,7 +142,7 @@ export default createHandler({
           };
         }
 
-        return prisma.participants.findMany({
+        return req.db.participants.findMany({
           where: participantWhere,
           select: {
             id: true,

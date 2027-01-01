@@ -1,8 +1,6 @@
-import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
-import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -11,9 +9,8 @@ export default createHandler({
     const { projectId } = req.body;
 
     // Get all curriculums for this project: the organisation's own project only
-    const ownIds = subOrgIdsOf(req.orgContext);
-    const project = ownIds.length === 0 ? null : await prisma.projects.findFirst({
-      where: { id: projectId, sub_organizationId: { in: ownIds } },
+    const project = await req.db.projects.findUnique({
+      where: { id: projectId },
       select: {
         project_curriculums: {
           select: {
@@ -40,13 +37,11 @@ export default createHandler({
       });
     }
 
-    const supportActivities = await prisma.supportActivities.findMany({
+    const supportActivities = await req.db.supportActivities.findMany({
       where: {
         curriculumId: {
           in: curriculumIds
         },
-        // Only support activities of the organisation's own curriculums
-        curriculum: { sub_organizationId: { in: ownIds } },
         isActive: true
       },
       include: {

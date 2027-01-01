@@ -72,7 +72,8 @@ function scalarMatches(stored, filter) {
     if (!OPERATORS.has(op)) throw new Error(`unsupported filter "${op}"`);
     if (wanted === undefined || op === 'mode') return true;
     if (op === 'equals') return filter.mode === 'insensitive' ? ilike(String(stored ?? ''), wanted) : same(stored, wanted);
-    if (op === 'in') return wanted.some((v) => same(stored, v));
+    // A list in any capitals: compared in small letters, and here "_" and "%" are only themselves
+    if (op === 'in') return wanted.some((v) => same(stored === null || stored === undefined ? stored : text(stored), text(v)));
     if (op === 'notIn') return stored !== null && stored !== undefined && !wanted.some((v) => same(stored, v));
     if (op === 'not') return isObject(wanted) ? !scalarMatches(stored, wanted) : !same(stored, wanted);
     if (stored === null || stored === undefined) return false;

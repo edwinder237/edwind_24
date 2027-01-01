@@ -111,7 +111,7 @@ test('records to make together with a new one come apart from its data, and chan
   const routes = readdirSync(new URL('../../src/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.js') && !file.endsWith('scopedQueries.js'));
   const sourceOf = (file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
   const given = routes.flatMap((file) => sourceOf(file).match(/\bmadeTogether\b[^()]*\(?/g) ?? []);
-  assert.deepEqual([...new Set(given)], ['madeTogether: contentOfCurriculum(']);
+  assert.deepEqual([...new Set(given)], []);
 });
 
 test('plain values, dates, lists and JSON fields are written as before', async () => {

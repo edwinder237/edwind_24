@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireSupportActivity } from '../../../lib/learning/ownLists';
@@ -13,7 +12,7 @@ export default createHandler({
     await requireSupportActivity(req.db, activityId);
 
     // Soft delete by setting isActive to false
-    const deletedActivity = await prisma.supportActivities.update({
+    const deletedActivity = await req.db.supportActivities.update({
       where: {
         id: activityId
       },

@@ -8,7 +8,6 @@
  * project's time zone, as in the trainer schedule, or the day a note was saved for.
  */
 
-import prisma from '../../../lib/prisma';
 import { id, oneOf, optional } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
@@ -36,11 +35,7 @@ export default createHandler({
 
   GET: async (req, res) => {
     // The project must be one of the caller's organization; everything below is read by its id
-    const { id: projectId } = await requireProject(req, req.query.projectId, { select: { id: true } });
-
-    // Fetch project with relations
-    const project = await prisma.projects.findUnique({
-      where: { id: projectId },
+    const project = await requireProject(req, req.query.projectId, {
       include: {
         project_instructors: {
           include: { instructor: true }
@@ -56,49 +51,38 @@ export default createHandler({
       }
     });
 
-    if (!project) return res.status(404).json({ error: 'Project not found' });
+    const projectId = project.id;
     const clock = projectClock(project.project_settings?.timezone);
 
     // Fetch daily training notes (chronological)
-    const dailyNotes = await prisma.daily_training_notes.findMany({
+    const dailyNotes = await req.db.daily_training_notes.findMany({
       where: { projectId },
       orderBy: { date: 'asc' }
     });
 
     // Fetch events with attendees for attendance computation
-    const events = await prisma.events.findMany({
+    const events = await req.db.events.findMany({
       where: { projectId },
       orderBy: { start: 'asc' },
       include: {
-        event_attendees: {
-          include: {
-            enrollee: {
-              include: {
-                participant: {
-                  select: { firstName: true, lastName: true }
-                }
-              }
-            }
-          }
-        },
-        course: { select: { title: true } }
+        event_attendees: { select: { attendance_status: true } }
       }
     });
 
     // Fetch needs analysis
-    const needsAnalysis = await prisma.project_needs_analysis.findUnique({
+    const needsAnalysis = await req.db.project_needs_analysis.findUnique({
       where: { projectId }
     });
 
     // Fetch parking lot items
-    const parkingLotItems = await prisma.parking_lot_items.findMany({
+    const parkingLotItems = await req.db.parking_lot_items.findMany({
       where: { projectId },
       orderBy: { createdAt: 'desc' }
     });
 
     // Who is in the project, and who attended and left: the attendance below counts both
     const attended = { event: { projectId }, attendance_status: { in: ['present', 'late'] } };
-    const participantCount = await prisma.project_participants.count({
+    const participantCount = await req.db.project_participants.count({
       where: { projectId, OR: [{ status: 'active' }, { event_attendees: { some: attended } }] }
     });
 

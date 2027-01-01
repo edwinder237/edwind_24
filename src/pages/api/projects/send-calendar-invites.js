@@ -1,6 +1,5 @@
 import { anyRecord, id, listOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
@@ -75,7 +74,7 @@ export default createHandler({
 
     // Fetch project details and groups with participants, inside the signed-in organization only
     const project = await findOwnProject({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       projectId,
       include: {
@@ -106,7 +105,7 @@ export default createHandler({
 
     // Only events of this project are used, as they are stored
     const events = (await findProjectEvents({
-      db: prisma,
+      db: req.db,
       projectId: project.id,
       eventIds,
       include: {

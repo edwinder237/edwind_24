@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, optional, text } from '../../../lib/api/accepts.js';
 import { requireEnrolment } from '../../../lib/participants/toolAccessScope';
@@ -19,9 +18,9 @@ export default createHandler({
     const { projectParticipantId: enrolmentId, note } = req.body;
 
     // The enrolment must be in one of the organisation's own projects
-    await requireEnrolment(prisma, req.orgContext.subOrganizationIds, enrolmentId);
+    await requireEnrolment(req.db, enrolmentId);
 
-    const updated = await prisma.project_participants.update({
+    const updated = await req.db.project_participants.update({
       where: { id: enrolmentId },
       data: { note },
       select: { id: true, note: true }

@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { LONG, STAYS, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireSupportActivity } from '../../../lib/learning/ownLists';
@@ -30,7 +29,7 @@ export default createHandler({
     // The support activity must be of one of the organisation's own curriculums
     await requireSupportActivity(req.db, activityId);
 
-    const updatedActivity = await prisma.supportActivities.update({
+    const updatedActivity = await req.db.supportActivities.update({
       where: {
         id: activityId
       },

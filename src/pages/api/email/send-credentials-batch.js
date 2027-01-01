@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
@@ -34,7 +33,7 @@ export default createHandler({
 
     // The request names the people; who they are and which credentials they hold is read from the database
     const context = await loadBatchEmailContext({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       body: req.body,
       withToolAccesses: true

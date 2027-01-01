@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { LONG, STAYS, id, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireCurriculum } from '../../../lib/learning/ownLearning';
@@ -26,7 +25,7 @@ export default createHandler({
     // The curriculum must be the organisation's own
     await requireCurriculum(req.db, curriculumId);
 
-    const checklistItems = await prisma.curriculum_checklist_items.findMany({
+    const checklistItems = await req.db.curriculum_checklist_items.findMany({
       where: {
         curriculumId
       },
@@ -55,14 +54,14 @@ export default createHandler({
     // If no order specified, get the max order and add 1
     let order = itemOrder;
     if (order === undefined || order === null) {
-      const maxOrderItem = await prisma.curriculum_checklist_items.findFirst({
+      const maxOrderItem = await req.db.curriculum_checklist_items.findFirst({
         where: { curriculumId },
         orderBy: { itemOrder: 'desc' }
       });
       order = maxOrderItem?.itemOrder ? maxOrderItem.itemOrder + 1 : 0;
     }
 
-    const newItem = await prisma.curriculum_checklist_items.create({
+    const newItem = await req.db.curriculum_checklist_items.create({
       data: {
         curriculumId,
         title,
@@ -89,7 +88,7 @@ export default createHandler({
     // The item must be of one of the organisation's own curriculums
     await requireOwnRecord(req.db, 'curriculum_checklist_items', itemId, 'Checklist item');
 
-    const updatedItem = await prisma.curriculum_checklist_items.update({
+    const updatedItem = await req.db.curriculum_checklist_items.update({
       where: { id: itemId },
       data: {
         title,
@@ -111,7 +110,7 @@ export default createHandler({
     await requireOwnRecord(req.db, 'curriculum_checklist_items', itemId, 'Checklist item');
 
     // This will cascade delete all progress records
-    await prisma.curriculum_checklist_items.delete({
+    await req.db.curriculum_checklist_items.delete({
       where: { id: itemId }
     });
 

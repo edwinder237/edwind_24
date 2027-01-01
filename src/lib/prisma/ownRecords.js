@@ -80,6 +80,15 @@ export function ownWhere(model, ids, named = null) {
 /** A `where` that asks for one record by its own number, as a request names it */
 const naming = (where) => (typeof where?.id === 'number' ? where : null);
 
+/**
+ * The records of a list whose parent isn't another organization's: the same ones as with "is own", because that link is
+ * always there. Said this way PostgreSQL can't begin with all that the organization has, and goes by the list.
+ */
+function notOthers(model, parent, ids) {
+  const isOwn = ownWhere(linkOf(model, parent).other, ids);
+  return { NOT: { [parent]: { NOT: isOwn } } };
+}
+
 /** A `where` with more conditions. What it says itself stays where it is: the client looks for deletedAt there */
 const withMore = (where, more) => (more.length > 0 ? { ...where, AND: [where?.AND ?? [], more].flat() } : where);
 
@@ -116,10 +125,18 @@ function withOwnLinks(model, args, ids, isVisited, leftOut) {
   return [out, needs];
 
   function conditions(link) {
+    if (!hasOwner(link.other)) return [];
     // What hangs under an own record is own, and so is its parent. Not for a visitor: theirs is another organization's
-    if (!hasOwner(link.other) || ((link.isParent || link.hangsUnder) && !isVisited)) return [];
-    leftOut.push([model, link.name]);
-    return [ownWhere(link.other, ids)];
+    const isOwnBy = isVisited ? null : link.isParent ? 'parent' : link.hangsUnder ? link.back : null;
+    if (isOwnBy === 'parent') return [];
+    if (isOwnBy === null) {
+      leftOut.push([model, link.name]);
+      return [ownWhere(link.other, ids)];
+    }
+    // Of two parents only the other one is left to ask for: a score under an own enrolment is of an own assessment
+    const others = parentsOf(link.other).filter((name) => name !== isOwnBy);
+    if (others.length > 0) leftOut.push([model, link.name]);
+    return others.map((name) => notOthers(link.other, name, ids));
   }
 }
 

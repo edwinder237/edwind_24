@@ -77,6 +77,7 @@ function setup() {
       }
     }
   };
+  db.$raw = db; // req.db has the unfiltered client as $raw: the organization itself is read there
   return { db, calls, data };
 }
 

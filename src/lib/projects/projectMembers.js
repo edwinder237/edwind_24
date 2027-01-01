@@ -275,13 +275,14 @@ export async function takeOffUnlessRecorded(tx, { eventId, enrolleeId }) {
  * @param {number[]} enrolmentIds - Already found to be the caller's own
  * @returns {Promise<{ groups: number, sessions: number, people: number }>} How many of each ended
  */
-export async function takeOutOfProject(db, enrolmentIds) {
-  return db.$transaction(async tx => {
-    const groups = await tx.group_participants.deleteMany({ where: { participantId: { in: enrolmentIds } } });
-    const sessions = await tx.event_attendees.deleteMany({ where: { enrolleeId: { in: enrolmentIds }, ...NOT_RECORDED } });
-    const people = await tx.project_participants.updateMany({ where: { id: { in: enrolmentIds } }, data: { status: 'removed' } });
-    return { groups: groups.count, sessions: sessions.count, people: people.count };
-  });
+export const takeOutOfProject = (db, enrolmentIds) => db.$transaction(tx => leaveProject(tx, enrolmentIds));
+
+/** The same as part of a larger step: `tx` is its transaction */
+export async function leaveProject(tx, enrolmentIds) {
+  const groups = await tx.group_participants.deleteMany({ where: { participantId: { in: enrolmentIds } } });
+  const sessions = await tx.event_attendees.deleteMany({ where: { enrolleeId: { in: enrolmentIds }, ...NOT_RECORDED } });
+  const people = await tx.project_participants.updateMany({ where: { id: { in: enrolmentIds } }, data: { status: 'removed' } });
+  return { groups: groups.count, sessions: sessions.count, people: people.count };
 }
 
 /**
@@ -473,6 +474,30 @@ export async function enrol(tx, project, participantId) {
     ? await tx.project_participants.update({ where: { id: enrolled.id }, data, select: { id: true } })
     : await tx.project_participants.create({ data: { ...place, ...data }, select: { id: true } });
   return id;
+}
+
+/**
+ * Puts several people in a project, each as `enrol` does.
+ *
+ * @param {Object} tx
+ * @param {{ id: number, trainingRecipientId: number }} project - Found inside the signed-in organization
+ * @param {string[]} participantIds - The same, each once
+ */
+export async function enrolAll(tx, project, participantIds) {
+  const enrolled = await tx.project_participants.findMany({
+    where: { projectId: project.id, participantId: { in: participantIds } },
+    select: { id: true, participantId: true, status: true }
+  });
+  const data = { status: 'active', trainingRecipientId: project.trainingRecipientId };
+
+  const again = enrolled.filter(({ status }) => status !== 'active').map(({ id }) => id);
+  if (again.length > 0) await tx.project_participants.updateMany({ where: { id: { in: again } }, data });
+
+  const already = new Set(enrolled.map(({ participantId }) => participantId));
+  const joining = participantIds.filter((participantId) => !already.has(participantId));
+  if (joining.length > 0) {
+    await tx.project_participants.createMany({ data: joining.map((participantId) => ({ projectId: project.id, participantId, ...data })) });
+  }
 }
 
 /**

@@ -19,7 +19,6 @@
  * }
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, listOf, orNone } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
@@ -39,7 +38,7 @@ export default createHandler({
   POST: async (req, res) => {
     const { participantIds, projectId, groupId } = req.body;
 
-    const { error, result } = await assignParticipantsToGroup({ db: prisma, orgContext: req.orgContext, projectId, participantIds, groupId });
+    const { error, result } = await assignParticipantsToGroup({ db: req.db, orgContext: req.orgContext, projectId, participantIds, groupId });
     if (error) throw new NotFoundError(error.message);
 
     return res.status(200).json({
