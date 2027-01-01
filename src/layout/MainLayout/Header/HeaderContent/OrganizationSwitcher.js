@@ -26,7 +26,7 @@ import {
 import MainCard from 'components/MainCard';
 import Transitions from 'components/@extended/Transitions';
 import useUser from 'hooks/useUser';
-import { useGetSwitchableSubOrganizationsQuery, useSwitchSubOrganizationMutation } from 'store/api/switchApi';
+import { useSwitchableSubOrganizations, useSwitchSubOrganizationMutation } from 'store/api/switchApi';
 import { refusalOf } from 'store/api/organizationApi';
 import { tellOtherTabs } from 'store/sessionWatch';
 
@@ -51,14 +51,7 @@ const OrganizationSwitcher = () => {
 
   // The sub-organizations to switch to: asked when the header first shows the person, again each time the list
   // opens, and when the person's sub-organization changes, as before
-  const answer = useGetSwitchableSubOrganizationsQuery(undefined, { skip: !user });
-  const { refetch } = answer;
-  const listed = answer.data?.success ? answer.data : null;
-  const subOrganizations = listed?.subOrganizations || [];
-  const currentSubOrgId = listed?.currentSubOrganizationId ?? null;
-  const loading = answer.isFetching;
-  const initialLoaded = !answer.isUninitialized;
-  const listError = !answer.isFetching && (answer.isError || (answer.data && !answer.data.success)) ? 'Failed to load sub-organizations' : null;
+  const { subOrganizations, currentSubOrgId, loading, initialLoaded, listError, refetch } = useSwitchableSubOrganizations({ skip: !user });
   const error = switchError || listError;
   const [switchSubOrganization] = useSwitchSubOrganizationMutation();
 
