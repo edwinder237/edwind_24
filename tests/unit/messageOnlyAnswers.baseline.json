@@ -1,12 +1,6 @@
 {
   "src/pages/api/courses/getModulesWithActivities.js": 2,
   "src/pages/api/courses/updateModuleDuration.js": 2,
-  "src/pages/api/curriculum-surveys/create.js": 2,
-  "src/pages/api/curriculum-surveys/delete.js": 1,
-  "src/pages/api/curriculum-surveys/fetch.js": 1,
-  "src/pages/api/curriculum-surveys/list.js": 1,
-  "src/pages/api/curriculum-surveys/results/fetch.js": 1,
-  "src/pages/api/curriculum-surveys/update.js": 1,
   "src/pages/api/curriculums/deleteCurriculum.js": 1,
   "src/pages/api/curriculums/ensureDefault.js": 1,
   "src/pages/api/email/send-credentials-batch.js": 2,
@@ -44,11 +38,6 @@
   "src/pages/api/subscriptions/invoices.js": 1,
   "src/pages/api/subscriptions/reactivate.js": 1,
   "src/pages/api/subscriptions/sync.js": 1,
-  "src/pages/api/supportActivities/create.js": 1,
-  "src/pages/api/supportActivities/delete.js": 1,
-  "src/pages/api/supportActivities/getByCurriculum.js": 1,
-  "src/pages/api/supportActivities/getByProject.js": 2,
-  "src/pages/api/supportActivities/update.js": 1,
   "src/pages/api/training-plans/create.js": 1,
   "src/pages/api/training-plans/fetch-for-project.js": 1
 }
