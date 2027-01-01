@@ -3,6 +3,7 @@ import { STAYS, id, number, optional, text, yesNo } from '../../../../lib/api/ac
 import prisma from '../../../../lib/prisma';
 import { findMembershipForOrganization, listMemberships } from '../../../../lib/auth/workosMemberships';
 import { isDeleted } from '../../../../lib/organization/organizationState.js';
+import { holds } from '../../../../lib/prisma/typedText.js';
 import { isOffByPlatform } from '../../../../lib/users/signInRecord.js';
 import { signInService } from '../../../../lib/auth/signInService.js';
 
@@ -43,10 +44,10 @@ export default createHandler({
     if (search) {
       conditions.push({
         OR: [
-          { name: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-          { firstName: { contains: search, mode: 'insensitive' } },
-          { lastName: { contains: search, mode: 'insensitive' } }
+          { name: holds(search) },
+          { email: holds(search) },
+          { firstName: holds(search) },
+          { lastName: holds(search) }
         ]
       });
     }

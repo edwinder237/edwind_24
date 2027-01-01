@@ -7,11 +7,14 @@ import { callRoute } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
-process.env.STRIPE_SECRET_KEY = 'made-up';
+for (const name of ['STRIPE_SECRET_KEY', 'WORKOS_API_KEY', 'WORKOS_CLIENT_ID']) process.env[name] = 'made-up';
+globalThis.fetch = async () => Response.json({ object: 'list', data: [], list_metadata: {} }); // the sign-in service knows nobody
 let store;
 useAsSharedClient(() => store);
 const search = (await import('../../src/pages/api/search/global.js')).default;
 const emailLog = (await import('../../src/pages/api/communications/email-log.js')).default;
+const people = (await import('../../src/pages/api/admin/users/index.js')).default;
+const organizations = (await import('../../src/pages/api/internal/organizations.js')).default;
 
 const orgContext = { userId: 'user', organizationId: 'org', subOrganizationIds: [1] };
 const TITLES = ['Sales 50% off', 'Sales 500 cars', 'Part_A', 'PartsA', 'C:\\parts'];
@@ -39,4 +42,27 @@ for (const [typed, found] of [['50%', ['Sales 50% off']], ['part_', ['Part_A']],
 test('a person is found by an address with "_", and nobody else with it', async () => {
   const { body } = await callRoute(search, 'GET', { query: { q: 'ann_lee@' }, orgContext });
   assert.deepEqual(body.results.participants.map((person) => person.id), ['p1']);
+});
+
+test('the people of an organization, by name and by address', async () => {
+  store.tables.user = TITLES.map((name, i) => ({ id: `u${i}`, workos_user_id: `w${i}`, name, email: `x${i}@example.test`, sub_organizationId: 1, isActive: true }));
+  Object.assign(store.tables.user[0], { email: 'ann_lee@example.test' });
+  Object.assign(store.tables.user[1], { email: 'annxlee@example.test', firstName: 'O_K', lastName: 'Le%e' });
+  Object.assign(store.tables.user[3], { firstName: 'OxK', lastName: 'Lexe' });
+  const found = async (typed) => {
+    const { statusCode, body } = await callRoute(people, 'GET', { query: { search: typed }, orgContext: { ...orgContext, isAdmin: true } });
+    assert.equal(statusCode, 200, JSON.stringify(body));
+    return body.users.map(({ id }) => id).sort();
+  };
+  assert.deepEqual([await found('part_'), await found('50%'), await found('ann_lee'), await found('o_k'), await found('le%'), await found('sales')], [['u2'], ['u0'], ['u0'], ['u1'], ['u1'], ['u0', 'u1']]);
+});
+
+test('the organizations in the owner console', async () => {
+  store.tables.organizations.push(...TITLES.map((title, i) => ({ id: `o${i}`, title, status: 'active' })));
+  const found = async (typed) => {
+    const { statusCode, body } = await callRoute(organizations, 'GET', { query: { search: typed }, orgContext });
+    assert.equal(statusCode, 200, JSON.stringify(body));
+    return body.organizations.map(({ title }) => title).sort();
+  };
+  assert.deepEqual([await found('part_'), await found('50%'), await found('SALES')], [['Part_A'], ['Sales 50% off'], ['Sales 50% off', 'Sales 500 cars']]);
 });
