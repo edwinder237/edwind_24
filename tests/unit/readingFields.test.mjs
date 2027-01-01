@@ -57,6 +57,20 @@ for (const name of READING) {
   });
 }
 
+for (const name of ['projects/fetchParticipants', 'projects/fetchParticipantsDetails']) {
+  test(`${name}: the people of that project, and nobody of another project or who left`, async () => {
+    const { projects, project_participants: enrolments } = store.tables;
+    const project = own('projects');
+    const first = own('project_participants', (row) => row.projectId === project.id);
+    projects.push({ ...project, id: 77, cuid: 'another' });
+    enrolments.push({ ...first, id: 771, projectId: 77, status: 'active' }, { ...first, id: 772, status: 'removed' }, { ...first, id: 773, status: 'active' });
+    const numbersOf = async (projectId) => (await send(name, { projectId }))[1].map((row) => row.id).sort((one, other) => one - other);
+    const people = await numbersOf(project.id);
+    assert.ok(people.includes(773) && !people.includes(771) && !people.includes(772), String(people));
+    assert.deepEqual(await numbersOf(77), [771]);
+  });
+}
+
 const activity = () => own('activities', (row) => own('events', (event) => event.courseId === own('modules', (module) => module.id === row.moduleId)?.courseId));
 const eventOf = ({ moduleId }) => own('events', (event) => event.courseId === own('modules', (module) => module.id === moduleId).courseId);
 const marked = () => [store.tables.event_module_progress, store.tables.event_activity_progress].map((rows) => JSON.stringify(rows));
