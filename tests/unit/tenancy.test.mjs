@@ -113,10 +113,15 @@ test('the filter is always added, and the caller\'s own clause cannot widen it',
   assert.deepEqual(scopeWhere('participants', [3], { email: 'a@example.com' }), { email: 'a@example.com', sub_organization: { in: [3] } });
   assert.deepEqual(scopeWhere('courses', [3]), { sub_organizationId: { in: [3] } });
 
-  // A clause that names the field itself, with someone else's value, is overwritten.
-  assert.deepEqual(scopeWhere('projects', [3], { id: 9, sub_organizationId: 77 }), { id: 9, sub_organizationId: { in: [3] } });
-  assert.deepEqual(scopeWhere('projects', [3], { sub_organizationId: { in: [77, 78] } }), { sub_organizationId: { in: [3] } });
-  assert.deepEqual(scopeWhere('participants', [3], { sub_organization: { not: 3 } }), { sub_organization: { in: [3] } });
+  // A clause that names the field itself keeps what it chose, and the filter holds as well: someone else's value finds nothing
+  const own = { sub_organizationId: { in: [3, 4] } };
+  assert.deepEqual(scopeWhere('projects', [3, 4], { id: 9, sub_organizationId: 4 }), { id: 9, sub_organizationId: 4, AND: [own] });
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: { in: [77, 78] } }), { sub_organizationId: { in: [77, 78] }, AND: [own] });
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: undefined }), { sub_organizationId: undefined, AND: [own] }, 'undefined is no condition to the client');
+  assert.deepEqual(scopeWhere('participants', [3], { sub_organization: { not: 3 } }), { sub_organization: { not: 3 }, AND: [{ sub_organization: { in: [3] } }] });
+  // What the clause has in AND stays, as one condition or as a list
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: 4, AND: { id: 9 } }).AND, [{ id: 9 }, own]);
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: 4, AND: [{ id: 9 }, { title: 'x' }] }).AND, [{ id: 9 }, { title: 'x' }, own]);
 
   // An OR in the clause stays inside the filter: both conditions must hold.
   assert.deepEqual(scopeWhere('projects', [3], { OR: [{ id: 1 }, { sub_organizationId: 77 }] }), {

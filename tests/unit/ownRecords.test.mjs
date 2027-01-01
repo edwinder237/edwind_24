@@ -59,6 +59,31 @@ test('every kind of record: the own ones are found, listed, counted, changed and
   }
 });
 
+test('a sub-organization that the question chooses stays chosen, in req.db and in the older helpers', async () => {
+  const helpers = await import('../../src/lib/prisma/scopedQueries.js');
+  let models = 0;
+  for (const [model, field] of Object.entries(TENANCY_FIELDS).filter(([name]) => hasOwner(name) && name !== 'user')) {
+    store = createSchemaDb(twoOrganizations());
+    const row = rows(model).find(({ id }) => !isForeign(id));
+    if (!row) continue;
+    models += 1;
+    store.tables[model] = [{ ...row, id: 1, [field]: 1001 }, { ...row, id: 2, [field]: 1002 }, { ...row, id: 3, [field]: 1002 + SHIFT }];
+    const ids = (found) => found.map(({ id }) => id);
+    for (const [chosen, expected] of [[1001, [1]], [1002, [2]], [1002 + SHIFT, []], [{ in: [1002, 1002 + SHIFT] }, [2]], [{ not: 1001 }, [2]], [undefined, [1, 2]]]) {
+      const where = { [field]: chosen };
+      const what = `${model} ${JSON.stringify(chosen)}`;
+      assert.deepEqual(ids(await db[model].findMany({ where })), expected, what);
+      assert.deepEqual(ids(await helpers.scopedFindMany(OWN_CONTEXT, model, { where })), expected, what);
+      assert.equal((await db[model].findFirst({ where }))?.id, expected[0], what);
+      assert.equal((await helpers.scopedFindFirst(OWN_CONTEXT, model, { where }))?.id, expected[0], what);
+      assert.deepEqual([await db[model].count({ where }), await helpers.scopedCount(OWN_CONTEXT, model, { where })], [expected.length, expected.length], what);
+    }
+    await db[model].deleteMany({ where: { [field]: 1002 } });
+    assert.ok(ids(rows(model).filter((one) => !one.deletedAt)).includes(1) && ids(rows(model)).includes(3), `${model}: only the chosen one`);
+  }
+  assert.ok(models >= 9, `${models} models`);
+});
+
 test('a new record and a changed link point to own records only, whichever link it is', async () => {
   let links = 0;
   for (const model of MODELS) {

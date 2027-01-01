@@ -121,7 +121,7 @@ export function subOrganizationForNew(orgContext) {
 
 /**
  * Adds the sub-organization filter to a where clause.
- * It is written last, so a filter on the same field in the caller's clause cannot widen it.
+ * Both hold: a sub-organization that the caller's clause chooses stays chosen, and can't lead out of the caller's own.
  *
  * @param {string} model - Prisma model name
  * @param {number[]} subOrganizationIds - From readSubOrganizationIds
@@ -130,7 +130,9 @@ export function subOrganizationForNew(orgContext) {
  */
 export function scopeWhere(model, subOrganizationIds, where = {}) {
   const field = tenancyFieldOf(model);
-  return { ...where, [field]: { in: subOrganizationIds } };
+  const own = { [field]: { in: subOrganizationIds } };
+  if (!Object.hasOwn(where ?? {}, field)) return { ...where, ...own };
+  return { ...where, AND: [where.AND ?? [], own].flat() };
 }
 
 /**
