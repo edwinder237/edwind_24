@@ -1,4 +1,5 @@
 {
+  "buildCommand": "bash scripts/vercel-build.sh",
   "schedules": {
     "signup-limits": {
       "schedule": "17 */8 * * *",
