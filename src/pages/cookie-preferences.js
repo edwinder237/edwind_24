@@ -20,6 +20,7 @@ import {
 } from '@mui/material';
 import { ExpandMore, Cookie, Analytics, Campaign, Settings } from '@mui/icons-material';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
+import LegalLink from 'components/LegalLink';
 import Layout from 'layout';
 
 const CookiePreferencesPage = () => {
@@ -213,14 +214,9 @@ const CookiePreferencesPage = () => {
 
           <Typography variant="body2" color="text.secondary">
             For more detailed information about our data practices, please review our{' '}
-            <Button 
-              variant="text" 
-              href="/privacy-policy" 
-              target="_blank"
-              sx={{ p: 0, textTransform: 'none', verticalAlign: 'baseline' }}
-            >
+            <LegalLink type="privacy" underline="hover">
               Privacy Policy
-            </Button>.
+            </LegalLink>.
           </Typography>
         </Paper>
       </Container>

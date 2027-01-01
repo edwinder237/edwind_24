@@ -5,12 +5,12 @@ import {
   Paper,
   Typography,
   Button,
-  Link,
   useTheme,
   useMediaQuery
 } from '@mui/material';
 import { Settings, Cookie } from '@mui/icons-material';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
+import LegalLink from 'components/LegalLink';
 
 const CookieConsentBanner = () => {
   const router = useRouter();
@@ -37,7 +37,7 @@ const CookieConsentBanner = () => {
         bottom: 0,
         left: 0,
         right: 0,
-        zIndex: 9999,
+        zIndex: theme.zIndex.modal - 1, // the windows that it opens come over it
         p: 2,
         background: 'rgba(0, 0, 0, 0.8)',
         backdropFilter: 'blur(10px)'
@@ -82,14 +82,9 @@ const CookieConsentBanner = () => {
               non-essential cookies to improve user experience, personalize content, and analyze 
               website traffic. By clicking "Accept All," you agree to allow us to use cookies for 
               these purposes.{' '}
-              <Link 
-                href="/privacy-policy" 
-                color="primary" 
-                underline="hover"
-                target="_blank"
-              >
+              <LegalLink type="privacy" color="primary" underline="hover">
                 Learn more about our Privacy Policy
-              </Link>
+              </LegalLink>
             </Typography>
 
             {/* Action Buttons */}

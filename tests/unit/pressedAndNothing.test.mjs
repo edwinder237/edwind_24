@@ -15,6 +15,15 @@ const buttons = () => [...shown('Button'), ...shown('IconButton'), ...shown('Too
 
 const signIn = async () => (await load('store/index.js')).store.dispatch({ type: 'user/fetchUser/fulfilled', payload: { id: 1, email: 'somebody@made-up.test', role: 'owner', isPlatformAdmin: true } });
 
+test('a link with an address in the code leads to a page that exists', () => {
+  // _document.js names pictures; no page shows the mega menu
+  const files = globSync('src/**/*.js').filter((file) => !/^src\/(pages\/api|lib)\/|_document\.js|MegaMenuSection\.js/.test(file));
+  const pages = globSync('src/pages/**/*.js').map((file) => new RegExp(`^${file.slice('src/pages'.length).replace(/(\/index)?\.js$/, '').replace(/\[[^\]]+\]/g, '[^/]+')}/?$`));
+  const leads = (address) => address !== '#' && (!/^\/(?!\/|api\/)/.test(address) || pages.some((page) => page.test(address.split(/[?#]/)[0])));
+  const lost = files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\b(?:href|to)="([^"]*)"/g)].filter(([, address]) => !leads(address)).map(([, address]) => `${file}: ${address}`));
+  assert.deepEqual(lost, []);
+});
+
 test('the prices on the public page: to the sign-up, and to the page for larger organizations', async (t) => {
   const { default: PricingBlock } = await load('sections/landing/PricingBlock.js');
   const { IntlProvider } = require('react-intl');
@@ -23,6 +32,18 @@ test('the prices on the public page: to the sign-up, and to the page for larger 
   const Asked = () => { page = PricingBlock(); return null; };
   await drawScreen(t, React.createElement(IntlProvider, { locale: 'en', onError() {} }, React.createElement(Asked)));
   assert.deepEqual(inside(page, 'Button').map(({ href }) => href), ['/signup', '/signup', '/enterprise']);
+});
+
+test('"Privacy" and "Terms" at the foot of every page open their text', async (t) => {
+  await drawInApp(t, 'layout/MainLayout/Footer.js');
+  const links = () => shown('Link').filter(({ component }) => component === 'button');
+  assert.deepEqual(links().map(({ children }) => children), ['Privacy', 'Terms']);
+  for (const [says, title] of [['Privacy', 'Privacy Policy'], ['Terms', 'Terms of Service']]) {
+    assert.equal(shown('DialogTitle').length, 0);
+    await act(async () => links().find(({ children }) => children === says).onClick());
+    assert.equal(wordsIn(shown('DialogTitle')[0].children), title);
+    await press('Close');
+  }
 });
 
 test('the system page shows no state that nobody has read, and nothing to press that does nothing', async (t) => {
