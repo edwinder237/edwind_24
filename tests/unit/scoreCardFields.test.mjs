@@ -79,6 +79,7 @@ test('a new assessment: as the window sends it, and with what may be left out', 
 const WRONG = [
   [{ title: 5 }, 'title', 'The title can\'t be read'], [{ description: [] }, 'description', 'The description can\'t be read'],
   [{ maxScore: 'many' }, 'maxScore', 'The maximum score isn\'t a number'], [{ maxScore: -1 }, 'maxScore', 'The maximum score is lower than 0'],
+  ...[0, '0', -0].map((maxScore) => [{ maxScore }, 'maxScore', 'The maximum score has to be more than 0']),
   [{ passingScore: 'x' }, 'passingScore', 'The passing score isn\'t a number'], [{ passingScore: -1 }, 'passingScore', 'The passing score is lower than 0'], [{ passingScore: 100.1 }, 'passingScore', 'The passing score is higher than 100'],
   [{ isActive: 'perhaps' }, 'isActive', 'Whether it is active isn\'t a yes or a no'], [{ allowRetakes: 5 }, 'allowRetakes', 'Whether it can be taken again isn\'t a yes or a no'],
   [{ maxAttempts: 'two' }, 'maxAttempts', 'The number of attempts isn\'t a number'], [{ maxAttempts: -1 }, 'maxAttempts', 'The number of attempts is lower than 0'],
@@ -95,6 +96,18 @@ test('an assessment that can\'t be saved says why', async () => {
   }
   await refused('updateAssessment', { title: 'T' }, 400, { id: 'The assessment\'s number is missing' });
   await refused('updateAssessment', { id: 79, title: 'T' }, 404, 'Assessment not found');
+});
+
+test('an older assessment of 0 points: switched on and off as it is, and saved once it has points', async () => {
+  store.tables.course_assessments[0].maxScore = 0;
+  const before = assessment(71);
+  assert.equal((await send('updateAssessment', { id: 71, isActive: false })).status, 200);
+  assert.deepEqual(assessment(71), before.with(-1, 'user_a').with(5, false));
+  // Its window opens with 100 in place of the 0
+  assert.equal((await send('updateAssessment', { ...FORM, id: 71, maxScore: 100 })).status, 200);
+  assert.deepEqual(assessment(71).slice(1, 5), ['Exam', null, 100, 70]);
+  assert.equal((await send('updateAssessment', { id: 71, maxScore: 0.5 })).status, 200);
+  assert.equal(assessment(71)[3], 0.5);
 });
 
 test('an assessment is changed: what isn\'t sent stays, and what it needs can\'t be emptied', async () => {

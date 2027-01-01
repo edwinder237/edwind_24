@@ -3,7 +3,7 @@ import { STAYS, id as idKind, optional, text } from '../../../lib/api/accepts.js
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
-import { MAX_SCORE, MAY_BE_LEFT_OUT, PASSING_SCORE } from '../../../lib/learning/assessmentFields.js';
+import { MAX_SCORE, MAY_BE_LEFT_OUT, PASSING_SCORE, requirePoints } from '../../../lib/learning/assessmentFields.js';
 
 export default createHandler({
   scope: 'org',
@@ -20,6 +20,7 @@ export default createHandler({
   },
   PUT: async (req, res) => {
     const { id, ...values } = req.body;
+    requirePoints(values.maxScore);
 
     // The assessment must belong to a course of the caller's organization
     const existingAssessment = await requireAssessment(req, id);
