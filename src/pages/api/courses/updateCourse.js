@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
+import { requireCourse } from '../../../lib/learning/ownLearning';
 import { recordChange } from '../../../lib/learning/courseChange.js';
 import { LONG, STAYS, day, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
@@ -73,7 +73,7 @@ export default createHandler({
     } = req.body;
 
     // The course must be the organisation's own
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    await requireCourse(req.db, courseId);
 
     // Check if course exists
     const existingCourse = await prisma.courses.findUnique({

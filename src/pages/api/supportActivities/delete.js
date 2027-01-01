@@ -1,7 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
 import { requireSupportActivity } from '../../../lib/learning/ownLists';
 
 export default createHandler({
@@ -11,7 +10,7 @@ export default createHandler({
     const { id: activityId } = req.body;
 
     // The support activity must be of one of the organisation's own curriculums
-    await requireSupportActivity(prisma, subOrgIdsOf(req.orgContext), activityId);
+    await requireSupportActivity(req.db, activityId);
 
     // Soft delete by setting isActive to false
     const deletedActivity = await prisma.supportActivities.update({

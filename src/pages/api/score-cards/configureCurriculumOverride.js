@@ -4,7 +4,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
 import { madeMeanwhile } from '../../../lib/errors/index.js';
-import { requireCurriculum, subOrgIdsOf } from '../../../lib/learning/ownLearning.js';
+import { requireCurriculum } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({
   scope: 'org',
@@ -22,7 +22,7 @@ export default createHandler({
     const createdBy = req.orgContext.userId;
 
     // The curriculum must be one of the caller's organization
-    const curriculum = await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), curriculumId);
+    const curriculum = await requireCurriculum(req.db, curriculumId);
 
     // The assessment must belong to a course of the caller's organization
     const assessment = await requireAssessment(req, courseAssessmentId, {

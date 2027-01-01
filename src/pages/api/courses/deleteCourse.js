@@ -12,7 +12,7 @@ export default createHandler({
     const { id: courseId } = req.query;
 
     // The course must be the organisation's own
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    await requireCourse(req.db, courseId);
 
     // Check if course exists
     const existingCourse = await prisma.courses.findUnique({

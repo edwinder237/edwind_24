@@ -3,7 +3,7 @@ import prisma from '../../../lib/prisma';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { LONG, STAYS, id, number, optional, text } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireActivity } from '../../../lib/learning/ownLearning';
+import { requireActivity } from '../../../lib/learning/ownLearning';
 import { readContentUrl } from '../../../lib/learning/activityLinks';
 import { recordChange } from '../../../lib/learning/courseChange.js';
 
@@ -26,7 +26,7 @@ export default createHandler({
     const { id: activityId, contentUrl, ...sent } = req.body;
 
     // The activity must be in one of the organisation's own courses
-    await requireActivity(prisma, subOrgIdsOf(req.orgContext), activityId);
+    await requireActivity(req.db, activityId);
 
     // Check if activity exists
     const existingActivity = await prisma.activities.findUnique({

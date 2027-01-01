@@ -12,7 +12,7 @@ export default createHandler({
     const { curriculumId } = req.query;
 
     // The curriculum must be the organisation's own
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), curriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     const surveys = await prisma.curriculum_surveys.findMany({
       where: {

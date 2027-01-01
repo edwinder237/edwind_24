@@ -1,7 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireAssessment, requireProject } from '../../../lib/api/orgGuards.js';
-import { requireCurriculum, subOrgIdsOf, readId } from '../../../lib/learning/ownLearning.js';
+import { requireCurriculum, readId } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({ scope: 'org', GET: async (req, res) => {
   const { assessmentId, projectId, curriculumId } = req.query;
@@ -28,7 +28,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
     // A project or a curriculum, when one is named, must be the caller's too
     const project = projectId ? await requireProject(req, projectId, { select: { id: true } }) : null;
     const curriculum = curriculumId
-      ? await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), readId(curriculumId, 'curriculum'))
+      ? await requireCurriculum(req.db, readId(curriculumId, 'curriculum'))
       : null;
 
     let finalStatus = {

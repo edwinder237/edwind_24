@@ -7,7 +7,7 @@ import { verifyInstructor } from '../../../lib/calendar/eventLinks';
 // The course must be the organisation's own
 async function ownCourseId(req) {
   const { courseId } = req.query;
-  await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+  await requireCourse(req.db, courseId);
   return courseId;
 }
 

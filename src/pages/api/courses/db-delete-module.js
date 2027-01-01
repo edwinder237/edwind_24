@@ -1,7 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { id } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { requireModule } from '../../../lib/learning/ownLearning';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
@@ -14,7 +14,7 @@ export default createHandler({
     const { moduleId } = req.body;
 
     // The module must be in one of the organisation's own courses
-    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
+    await requireModule(req.db, moduleId);
 
     // Get the module info before deletion
     const moduleToDelete = await prisma.modules.findUnique({

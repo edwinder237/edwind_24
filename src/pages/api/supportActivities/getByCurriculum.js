@@ -1,7 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { requireCurriculum } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -10,7 +10,7 @@ export default createHandler({
     const { curriculumId } = req.body;
 
     // The curriculum must be the organisation's own
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), curriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     const supportActivities = await prisma.supportActivities.findMany({
       where: {

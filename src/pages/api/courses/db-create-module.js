@@ -4,7 +4,7 @@ import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { LONG, STAYS, anyRecord, id, number, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
+import { requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -32,7 +32,7 @@ export default createHandler({
     const { courseId } = module;
 
     // The module goes into one of the organisation's own courses
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    await requireCourse(req.db, courseId);
 
     // Check if the course's current version is locked before creating
     const courseForVersionCheck = await prisma.courses.findUnique({

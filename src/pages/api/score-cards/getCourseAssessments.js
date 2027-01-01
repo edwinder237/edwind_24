@@ -12,7 +12,7 @@ export default createHandler({
 
     // The course must be one of the caller's organization
     const subOrganizationIds = subOrgIdsOf(req.orgContext);
-    const course = await requireCourse(prisma, subOrganizationIds, courseId);
+    const course = await requireCourse(req.db, courseId);
 
     // Scores are counted only for enrolments in the caller's own projects
     const ownScores = { participant: { project: { sub_organizationId: { in: subOrganizationIds } } } };

@@ -29,14 +29,19 @@ export const PLAN_DAYS = listOf('The list of days', recordOf('a day', {
 }), { max: 5000 });
 
 /**
- * Prisma nested create for checked plan days.
+ * Saves the days of a plan that has none, in the order they come in: all days together, then all their parts.
+ *
+ * @param {Object} db - req.db of a transaction
+ * @param {number} trainingPlanId - The organisation's own
+ * @param {Object[]} days - As PLAN_DAYS reads them
  */
-export function planDaysCreate(days) {
-  return days.map(({ modules = [], ...planDay }, dayIndex) => ({
-    ...planDay,
-    dayNumber: dayIndex + 1,
-    modules: {
-      create: modules.map(({ title, duration, ...part }, partIndex) => ({ ...part, customTitle: title, customDuration: duration, moduleOrder: partIndex + 1 })),
-    },
-  }));
+export async function savePlanDays(db, trainingPlanId, days) {
+  if (days.length === 0) return;
+  await db.training_plan_days.createMany({ data: days.map(({ modules, ...planDay }, index) => ({ ...planDay, trainingPlanId, dayNumber: index + 1 })) });
+  const saved = await db.training_plan_days.findMany({ where: { trainingPlanId }, select: { id: true, dayNumber: true } });
+  const idOf = new Map(saved.map(({ id: dayId, dayNumber }) => [dayNumber, dayId]));
+  const parts = days.flatMap(({ modules = [] }, index) => modules.map(({ title, duration, ...part }, partIndex) => ({
+    ...part, trainingPlanDayId: idOf.get(index + 1), customTitle: title, customDuration: duration, moduleOrder: partIndex + 1
+  })));
+  if (parts.length > 0) await db.training_plan_modules.createMany({ data: parts });
 }

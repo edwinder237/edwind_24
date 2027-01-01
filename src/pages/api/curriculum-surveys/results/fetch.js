@@ -1,8 +1,6 @@
-import prisma from "../../../../lib/prisma";
 import { google } from 'googleapis';
 import { id } from '../../../../lib/api/accepts.js';
 import { createHandler } from '../../../../lib/api/createHandler';
-import { subOrgIdsOf } from '../../../../lib/learning/ownLearning';
 import { requireSurvey } from '../../../../lib/learning/ownSurveys';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
 
@@ -15,7 +13,7 @@ export default createHandler({
     const { surveyId } = req.query;
 
     // Get survey details: of one of the organisation's own curriculums only
-    const survey = await requireSurvey(prisma, subOrgIdsOf(req.orgContext), surveyId);
+    const survey = await requireSurvey(req.db, surveyId);
 
     // Route to appropriate provider
     let results;

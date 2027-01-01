@@ -26,7 +26,7 @@ async function getChecklistItems(req, res) {
   const { courseId } = req.query;
 
   // The course must be the organisation's own
-  await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+  await requireCourse(req.db, courseId);
 
   const checklistItems = await prisma.course_checklist_items.findMany({
     where: {
@@ -59,7 +59,7 @@ async function createChecklistItem(req, res) {
   } = req.body;
 
   // The course must be the organisation's own
-  await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+  await requireCourse(req.db, courseId);
 
   const newItem = await prisma.course_checklist_items.create({
     data: {
@@ -95,7 +95,7 @@ async function updateChecklistItem(req, res) {
   } = req.body;
 
   // The item must be of one of the organisation's own courses
-  const existingItem = await requireOwnRecord(prisma, 'course_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
+  const existingItem = await requireOwnRecord(req.db, 'course_checklist_items', itemId, 'Checklist item');
 
   const updatedItem = await prisma.course_checklist_items.update({
     where: { id: itemId },
@@ -124,7 +124,7 @@ async function deleteChecklistItem(req, res) {
   const { id: itemId } = req.query;
 
   // The item must be of one of the organisation's own courses
-  await requireOwnRecord(prisma, 'course_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
+  await requireOwnRecord(req.db, 'course_checklist_items', itemId, 'Checklist item');
 
   await prisma.course_checklist_items.delete({
     where: { id: itemId }

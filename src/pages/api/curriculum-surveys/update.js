@@ -42,7 +42,7 @@ export default createHandler({
 
     // The survey must be of one of the organisation's own curriculums
     const ownIds = subOrgIdsOf(req.orgContext);
-    const savedSurvey = await requireSurvey(prisma, ownIds, surveyId);
+    const savedSurvey = await requireSurvey(req.db, surveyId);
 
     // What isn't sent is undefined, and stays as it is
     const updateData = {
@@ -66,7 +66,7 @@ export default createHandler({
       updateData.providerConfig = readSettings(input, { saved: savedSurvey.providerConfig, sameProvider });
     }
     if (triggerCourseId !== undefined) {
-      updateData.triggerCourseId = await readTriggerCourseId(prisma, ownIds, triggerCourseId, savedSurvey.triggerCourseId ?? null);
+      updateData.triggerCourseId = await readTriggerCourseId(req.db, triggerCourseId, savedSurvey.triggerCourseId ?? null);
     }
 
     const survey = await prisma.curriculum_surveys.update({

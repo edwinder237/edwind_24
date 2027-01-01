@@ -12,7 +12,7 @@ export default createHandler({
     // The curriculum must be one of the caller's organization.
     // Its courses are listed only where they are the caller's too: an assessment belongs to its course.
     const subOrganizationIds = subOrgIdsOf(req.orgContext);
-    const ownCurriculum = await requireCurriculum(prisma, subOrganizationIds, curriculumId);
+    const ownCurriculum = await requireCurriculum(req.db, curriculumId);
     const curriculum = await prisma.curriculums.findUnique({
       where: { id: ownCurriculum.id },
       include: {

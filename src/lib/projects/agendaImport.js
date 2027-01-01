@@ -4,7 +4,6 @@
  * more of them than a small one.
  */
 
-import { trainingPlanWhere } from '../learning/ownLearning.js';
 import { createPlaces, readWorkingHours, toWorkingDay } from './importSchedule.js';
 import { projectClock } from './projectClock.js';
 import { membersStillIn } from './projectMembers.js';
@@ -23,10 +22,8 @@ const COURSE = { select: { id: true, title: true, duration: true, ...ROLES } };
  */
 export function importablePlans(subOrganizationIds, projectId) {
   return {
-    AND: [
-      trainingPlanWhere(subOrganizationIds),
-      { OR: [{ projectId }, { projectId: null, curriculum: { project_curriculums: { some: { projectId } } } }] }
-    ]
+    curriculum: { sub_organizationId: { in: subOrganizationIds } },
+    OR: [{ projectId }, { projectId: null, curriculum: { project_curriculums: { some: { projectId } } } }]
   };
 }
 
