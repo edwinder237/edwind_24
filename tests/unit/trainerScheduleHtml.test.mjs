@@ -168,6 +168,12 @@ test('without a logo of the organization the page has no logo', () => {
   assert.equal(pictures(schedule()).length, withoutRow.length + 1);
 });
 
+test('the two strips of colour say nothing when they don\'t load', () => {
+  const pictures = schedule().match(/<img[^>]*>/g).filter((picture) => !picture.includes('Organization Logo'));
+  assert.equal(pictures.length, 2);
+  for (const picture of pictures) assert.ok(picture.includes(' alt=""') && !picture.includes('title='), picture);
+});
+
 test('with no groups and no events the page is still complete', () => {
   const html = buildTrainerScheduleHtml({ projectTitle: 'Empty', projectGroups: [], events: [], timezone: 'UTC' });
   assert.ok(html.includes('<strong>Empty</strong>'));
