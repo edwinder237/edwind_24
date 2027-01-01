@@ -215,6 +215,14 @@ test('an invitation goes out only after the part of the organization is checked'
   assert.equal(store.tables.user.find((row) => row.email === INVITE.email).sub_organizationId ?? 1001, 1001);
 });
 
+/** The usage log is written after the answer */
+const usageIsWritten = async () => { for (let turn = 0; turn < 3; turn += 1) await new Promise(setImmediate); };
+/** Why the usage log says that it went wrong */
+async function usageReasons() {
+  await usageIsWritten();
+  return store.tables.usage_logs.map(({ errorCode }) => errorCode);
+}
+
 const SUMMARY = { candidates: [{ content: { role: 'model', parts: [{ text: JSON.stringify({ keyHighlights: ['One'], challenges: ['Two'] }) }] } }] };
 const NOTES = { sessionNotes: 'The notes of a whole day of training.' };
 test('the AI summary: a database that fails before or after the service answered', async () => {
@@ -234,6 +242,7 @@ test('the AI summary: a database that fails before or after the service answered
   }
   assert.ok(texts.some((text) => text.includes('Failed to generate AI summary')), texts.join('\n'));
   assert.doesNotMatch(texts.join('\n'), /words of/);
+  await usageIsWritten();
 });
 
 test('the AI summary: a service that is silent, before or in the middle of its answer, is left after ten seconds', async (t) => {
@@ -251,6 +260,7 @@ test('the AI summary: a service that is silent, before or in the middle of its a
     t.mock.timers.reset();
     assert.deepEqual([answer.status, answer.body.error, answer.body.errorType], [504, 'AI request timed out. Please try again with shorter session notes.', 'timeout']);
     assert.deepEqual(seen, [false, true]);
+    assert.deepEqual(await usageReasons(), ['timeout']);
   }
 });
 
@@ -271,5 +281,26 @@ for (const [words, status, text] of AI_ERRORS) {
     reply = () => { throw new Error(`${words}: ${SERVICE_WORDS}`); };
     const answer = await call('ai/summarize-session-notes', 'POST', NOTES);
     assert.deepEqual([answer.status, answer.body.error], [status, text]);
+    assert.deepEqual(await usageReasons(), [answer.body.errorType]);
+  });
+}
+
+const MAPS = { 'maps/autocomplete': { input: 'Main street' }, 'maps/place-details': { placeId: 'p-1' } };
+for (const [path, query] of Object.entries(MAPS)) {
+  test(`${path}: what goes wrong is counted with a short reason, never with the words of the service`, async () => {
+    for (const [answer, reason] of [
+      [() => { throw Object.assign(new TypeError(SERVICE_WORDS), { cause: Object.assign(new Error(SERVICE_WORDS), { name: 'ConnectTimeoutError' }) }); }, 'ConnectTimeoutError'],
+      [() => new Response(`<p>${SERVICE_WORDS}</p>`), 'SyntaxError'],
+      [() => Response.json({ status: 'OVER_QUERY_LIMIT', predictions: [] }), 'OVER_QUERY_LIMIT'],
+      [() => Response.json({ status: SERVICE_WORDS, predictions: [] }), 'unknown'],
+      [() => Response.json({ status: 'OK', predictions: [] }), null],
+    ]) {
+      reset();
+      reply = answer;
+      process.env.GOOGLE_MAPS_API_KEY = 'made-up';
+      const { logged } = await call(path, 'GET', query);
+      assert.deepEqual(await usageReasons(), [reason]);
+      assert.doesNotMatch(logged, /words of/);
+    }
   });
 }

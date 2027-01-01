@@ -8,6 +8,7 @@
 import prisma from '../prisma';
 import { COST_PER_EMAIL_USD, startEmailUsage as startEmailUsageIn, finishEmailUsage as finishEmailUsageIn } from './emailUsage.js';
 import { logFailure } from '../errors/errorLog.js';
+import { shortReason } from '../errors/reasonOf.js';
 
 // Provider constants
 export const PROVIDERS = {
@@ -104,7 +105,7 @@ function calculateCost(provider, action, inputSize, outputSize, actualInputToken
  * @param {number} [params.outputSize] - Output size
  * @param {number} [params.durationMs] - Request duration in milliseconds
  * @param {boolean} [params.success=true] - Success status
- * @param {string} [params.errorCode] - Error code if failed
+ * @param {string} [params.errorCode] - Why it failed: a code or reasonOf(error). A text is not kept
  * @param {number} [params.inputTokens] - Actual input tokens from API response
  * @param {number} [params.outputTokens] - Actual output tokens from API response
  * @param {number} [params.totalTokens] - Total tokens from API response
@@ -141,7 +142,7 @@ export function logUsage({
           outputSize,
           durationMs,
           success,
-          errorCode,
+          errorCode: errorCode && shortReason(errorCode),
           estimatedCostUsd,
           inputTokens,
           outputTokens,

@@ -93,16 +93,6 @@ export default createHandler({
     } catch (error) {
       logFailure('[AI Summarization] Error:', error, req);
 
-      // Log failed usage (organizationId may not be available in error case)
-      logUsage({
-        provider: PROVIDERS.GEMINI,
-        action: 'summarize_session_notes',
-        userId: req.orgContext.userId,
-        inputSize: req.body?.sessionNotes?.length || 0,
-        success: false,
-        errorCode: error.message?.slice(0, 100)
-      });
-
       // Determine appropriate status code based on error type
       let statusCode = 500;
       const userMessage = error instanceof AiError ? error.message : 'Failed to generate AI summary';
@@ -120,14 +110,26 @@ export default createHandler({
         statusCode = 502; // Bad Gateway
       }
 
+      const errorType = statusCode === 429 ? 'rate_limit' :
+                        statusCode === 503 ? 'service_unavailable' :
+                        statusCode === 504 ? 'timeout' :
+                        statusCode === 502 ? 'connection_error' : 'server_error';
+
+      // Log failed usage (organizationId may not be available in error case)
+      logUsage({
+        provider: PROVIDERS.GEMINI,
+        action: 'summarize_session_notes',
+        userId: req.orgContext.userId,
+        inputSize: req.body?.sessionNotes?.length || 0,
+        success: false,
+        errorCode: errorType
+      });
+
       // Return user-friendly error message
       return res.status(statusCode).json({
         success: false,
         error: userMessage,
-        errorType: statusCode === 429 ? 'rate_limit' :
-                   statusCode === 503 ? 'service_unavailable' :
-                   statusCode === 504 ? 'timeout' :
-                   statusCode === 502 ? 'connection_error' : 'server_error'
+        errorType
       });
     }
   }
