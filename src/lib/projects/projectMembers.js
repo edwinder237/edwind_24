@@ -466,6 +466,26 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
 }
 
 /**
+ * Puts a person in a project. Whoever was taken out of it gets the same enrolment again, with what is recorded there.
+ *
+ * @param {Object} tx
+ * @param {{ id: number, trainingRecipientId: number }} project - Found inside the signed-in organization
+ * @param {string} participantId - The same
+ * @returns {Promise<number>} The number of the enrolment
+ */
+export async function enrol(tx, project, participantId) {
+  const place = { projectId: project.id, participantId };
+  const enrolled = await tx.project_participants.findFirst({ where: place, select: { id: true, status: true } });
+  if (enrolled?.status === 'active') return enrolled.id;
+
+  const data = { status: 'active', trainingRecipientId: project.trainingRecipientId };
+  const { id } = enrolled
+    ? await tx.project_participants.update({ where: { id: enrolled.id }, data, select: { id: true } })
+    : await tx.project_participants.create({ data: { ...place, ...data }, select: { id: true } });
+  return id;
+}
+
+/**
  * Enrols people the organization already holds into one of its projects.
  * People already enrolled are left alone, or made active again if they were
  * not. Ids that are not people of this organization are counted and skipped.
@@ -534,6 +554,24 @@ export async function enrolParticipants({ db, orgContext, projectId, participant
 }
 
 /**
+ * Puts people of a project in one of its groups, and on the sessions that the group is on. Who is in it already stays.
+ *
+ * @param {Object} tx
+ * @param {{ projectId: number, groupId: number, enrolleeIds: number[] }} params - All of one project
+ * @returns {Promise<number>} How many joined
+ */
+export async function joinGroup(tx, { projectId, groupId, enrolleeIds }) {
+  const members = await tx.group_participants.findMany({ where: { groupId, participantId: { in: enrolleeIds } }, select: { participantId: true } });
+  const already = new Set(members.map(member => member.participantId));
+  const joining = enrolleeIds.filter(id => !already.has(id));
+  if (joining.length === 0) return 0;
+
+  await tx.group_participants.createMany({ data: joining.map(participantId => ({ groupId, participantId })), skipDuplicates: true });
+  await scheduleOnEvents(tx, await eventIdsOfGroup(tx, projectId, groupId), joining);
+  return joining.length;
+}
+
+/**
  * Puts several people of one project in a group, with its events, or takes them out of all their groups.
  * Runs in one transaction. An id that isn't of this project is refused before anything is written.
  *
@@ -570,18 +608,7 @@ export async function assignParticipantsToGroup({ db, orgContext, projectId, par
   const group = await db.groups.findFirst({ where: { id: groupId, projectId: project.id }, select: { id: true } });
   if (!group) return notFound('Group not found or does not belong to this project');
 
-  const assignedCount = await db.$transaction(async tx => {
-    const already = new Set((await tx.group_participants.findMany({
-      where: { groupId: group.id, participantId: { in: named } },
-      select: { participantId: true }
-    })).map(membership => membership.participantId));
-    const joining = named.filter(id => !already.has(id));
-    if (joining.length === 0) return 0;
-
-    await tx.group_participants.createMany({ data: joining.map(participantId => ({ groupId: group.id, participantId })), skipDuplicates: true });
-    await scheduleOnEvents(tx, await eventIdsOfGroup(tx, project.id, group.id), joining);
-    return joining.length;
-  });
+  const assignedCount = await db.$transaction(tx => joinGroup(tx, { projectId: project.id, groupId: group.id, enrolleeIds: named }));
   return { result: { assignedCount, removedCount: 0 } };
 }
 

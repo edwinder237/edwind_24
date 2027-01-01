@@ -5,8 +5,8 @@
 //
 // It understands what the routes use: where (fields, relations, some/every/none, AND/OR/NOT,
 // compound keys), select and include with their own where, _count, sums, orderBy on fields and on those of a linked record, take,
-// single-record or many-record writes of scalar fields, and new records made together with
-// their parent (a list relation's create). Anything else throws, so a test
+// single-record or many-record writes of scalar fields, and new records made together (create inside
+// a create). Anything else throws, so a test
 // never passes because a filter was silently ignored.
 //
 // As the app's shared client (src/lib/prisma/softDelete.js): a question leaves deleted records out unless its `where`
@@ -202,8 +202,9 @@ export function createSchemaDb(tables = {}) {
     return row;
   }
 
-  // New records made together with their parent: a list relation's { create: one or many }
-  const isNestedCreate = (field, value) => field.kind === 'object' && field.isList && isObject(value) && Object.keys(value).join() === 'create';
+  // New records made together with this one, { create: one or many }: those that point at it
+  const isCreate = (value) => isObject(value) && Object.keys(value).join() === 'create';
+  const isNestedCreate = (field, value) => field.kind === 'object' && !field.relationFromFields?.length && isCreate(value);
 
   function insertNested(model, row, data) {
     for (const [key, value] of Object.entries(data)) {
@@ -222,9 +223,10 @@ export function createSchemaDb(tables = {}) {
       const field = fieldOf(model, key);
       if (isNestedCreate(field, value)) continue; // insertNested, once the parent exists
       if (field.kind === 'object') {
-        // the two single links routes make: connect by id, and disconnect
+        // the single links routes make: connect by id, disconnect, and a new record that this one points at
         const [name] = field.relationFromFields || [];
-        if (name && isObject(value) && isObject(value.connect)) row[name] = value.connect[field.relationToFields[0]];
+        if (name && isCreate(value)) row[name] = insert(clientName(field.type), value.create)[field.relationToFields[0]];
+        else if (name && isObject(value) && isObject(value.connect)) row[name] = value.connect[field.relationToFields[0]];
         else if (name && value?.disconnect === true) row[name] = null;
         else throw new Error(`unsupported write through the relation ${model}.${key}`);
       } else if (isObject(value) && field.type !== 'Json') {

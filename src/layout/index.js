@@ -1,6 +1,5 @@
 import PropTypes from "prop-types";
 import { lazy, Suspense } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 // material-ui
 import { styled } from "@mui/material/styles";
@@ -13,10 +12,6 @@ import AuthGuard from "components/AuthGuard";
 
 const Header = lazy(() => import("./Header"));
 const FooterBlock = lazy(() => import("./FooterBlock"));
-
-// ==============================|| REACT QUERY ||============================== //
-// Create a client
-const queryClient = new QueryClient();
 
 // ==============================|| Loader ||============================== //
 
@@ -63,11 +58,9 @@ export default function Layout({ variant = "main", children }) {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <AuthGuard>
-        <MainLayout>{children}</MainLayout>
-      </AuthGuard>
-    </QueryClientProvider>
+    <AuthGuard>
+      <MainLayout>{children}</MainLayout>
+    </AuthGuard>
   );
 }
 

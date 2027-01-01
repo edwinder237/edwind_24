@@ -20,5 +20,5 @@ First filled by the main session at the GOMAD install (2026-12-28), from the hos
 
 ## To look at
 
-- The app and the database are in different regions, so every query crosses from Washington, D.C. to Ohio.
+- The app and the database are in different regions, so every query crosses from Washington, D.C. to Ohio. `vercel.json` `"regions": ["cle1"]` (Cleveland, next to the database) moves the functions with the release that carries it, once the owner has said yes (M2.7, issue 44). Until then the table above stays as it is.
 - No error-alert library is installed and no uptime check is recorded. GOMAD asks for both on every live part.

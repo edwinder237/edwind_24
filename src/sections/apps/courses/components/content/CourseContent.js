@@ -1477,11 +1477,18 @@ const CourseContent = ({ courseId }) => {
   const selectedModuleObjectives = useModuleObjectives(selectedModuleId);
   const getCurrentModuleObjectives = () => (selectedModuleId ? selectedModuleObjectives : []);
 
+  // While one is on its way, a second Enter does nothing. After a refusal the field stays, with what was typed
+  const [isSavingObjective, setIsSavingObjective] = useState(false);
+  const saveObjective = async (save, close) => {
+    if (isSavingObjective) return;
+    setIsSavingObjective(true);
+    if (await dispatch(save)) close();
+    setIsSavingObjective(false);
+  };
+
   const handleAddObjective = () => {
     if (newObjective.trim() && selectedModuleId) {
-      dispatch(addModuleObjective(selectedModuleId, newObjective.trim()));
-      setNewObjective('');
-      setShowAddObjectiveField(false);
+      saveObjective(addModuleObjective(selectedModuleId, newObjective.trim()), handleCancelAddObjective);
     }
   };
 
@@ -1528,11 +1535,11 @@ const CourseContent = ({ courseId }) => {
       const currentObjectives = getCurrentModuleObjectives();
       const objectiveToUpdate = currentObjectives[editingObjective];
       if (objectiveToUpdate?.id) {
-        dispatch(updateModuleObjective(selectedModuleId, objectiveToUpdate.id, editObjectiveText.trim()));
+        saveObjective(updateModuleObjective(selectedModuleId, objectiveToUpdate.id, editObjectiveText.trim()), handleCancelObjectiveEdit);
+        return;
       }
     }
-    setEditingObjective(null);
-    setEditObjectiveText('');
+    handleCancelObjectiveEdit();
   };
 
   const handleCancelObjectiveEdit = () => {

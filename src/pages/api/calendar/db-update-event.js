@@ -1,6 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { LONG, STAYS, anyRecord, day, id, listOf, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import {
   readEventLinks,
@@ -10,29 +11,49 @@ import {
   verifyInstructor,
   readGroupIds,
   verifyGroups,
-  toId,
   groupMembersToAddWhere,
 } from '../../../lib/calendar/eventLinks';
 import { readChangedTimes } from '../../../lib/calendar/eventTimes.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { membersOfGroups, takeOffWithoutGroup } from '../../../lib/projects/projectMembers';
 
+// Each screen sends something else: the window its form, a card its new times, the calendars the whole session as it
+// was read. So what isn't sent stays, and what isn't kept here is left out, not refused. A session saved long ago
+// comes back as it is: any year, and kinds of event or time zones that no window offers now.
+const CHANGES = {
+  title: optional(text('The title'), { empty: STAYS }),
+  description: optional(text('The description', { max: LONG })),
+  eventType: optional(text('The kind of event')),
+  start: optional(day('The start', { anyYear: true }), { empty: STAYS }),
+  end: optional(day('The end', { anyYear: true }), { empty: STAYS }),
+  allDay: optional(yesNo('"All day"'), { empty: STAYS }),
+  color: optional(text('The colour')),
+  textColor: optional(text('The colour of the text')),
+  backgroundColor: optional(text('The colour behind it')),
+  borderColor: optional(text('The colour of the border')),
+  editable: optional(yesNo('"Can be changed"')),
+  eventStatus: optional(text('The status')),
+  timezone: optional(text('The time zone')),
+  deliveryMode: optional(text('In person or remote')),
+  meetingLink: optional(text('The link to the meeting')),
+  location: optional(text('The place'), { empty: '' }),
+  extendedProps: optional(anyRecord('What is kept with the event'), { empty: STAYS }),
+  courseId: optional(id('The course\'s number')),
+  supportActivityId: optional(id('The support activity\'s number')),
+  roomId: optional(id('The room\'s number')),
+  // Sent without one: the session has no instructor any more
+  instructor: optional(recordOf('The instructor', { id: optional(id('The instructor\'s number')) })),
+  selectedGroups: optional(listOf('The list of groups', id('a group\'s number')), { empty: STAYS }),
+};
+
 export default createHandler({
+  accepts: { POST: { body: { eventId: id('The event\'s number'), event: recordOf('The event', CHANGES) } } },
   POST: async (req, res) => {
     const { event, eventId } = req.body;
 
-    if (!eventId) {
-      throw new ValidationError('Event ID is required');
-    }
-
-    const parsedEventId = toId(eventId);
-    if (parsedEventId === null) {
-      throw new ValidationError('Invalid event ID');
-    }
-
     // Verify the event belongs to a project in the user's org
     const existingEvent = await prisma.events.findUnique({
-      where: { id: parsedEventId },
+      where: { id: eventId },
       include: { project: { select: { sub_organizationId: true } } }
     });
 
@@ -47,22 +68,26 @@ export default createHandler({
     // The instructor must be the organisation's own; groups must be this event's project's
     const instructorId = readInstructorId(event);
     await verifyInstructor(prisma, req.orgContext.subOrganizationIds, instructorId);
-    const newGroupIds = readGroupIds(event?.selectedGroups);
+    const newGroupIds = readGroupIds(event.selectedGroups);
     await verifyGroups(prisma, existingEvent.projectId, newGroupIds);
 
     const times = readChangedTimes(event, existingEvent);
 
-    // Clean the event data to only include database fields
+    // The place of a session is kept together with its notes and with what an import noted. The window of a session
+    // sends the place alone: the others stay then.
+    const sentProps = Object.keys(event.extendedProps ?? {}).length > 0 ? event.extendedProps : undefined;
+    const changesProps = sentProps !== undefined || event.location !== undefined || event.deliveryMode === 'remote';
     const extendedProps = {
-      ...(event.extendedProps || {}),
+      ...(sentProps ?? existingEvent.extendedProps),
       ...(event.location !== undefined && { location: event.location })
     };
 
-    // Clear physical location from extendedProps when switching to remote
+    // A remote session has no place
     if (event.deliveryMode === 'remote') {
       delete extendedProps.location;
     }
 
+    // Only the fields of the database
     const updateData = {
       title: event.title,
       description: event.description,
@@ -75,7 +100,7 @@ export default createHandler({
       borderColor: event.borderColor,
       editable: event.editable,
       eventStatus: event.eventStatus,
-      extendedProps: Object.keys(extendedProps).length > 0 ? extendedProps : undefined,
+      extendedProps: changesProps ? extendedProps : undefined,
       timezone: event.timezone,
       deliveryMode: event.deliveryMode,
       meetingLink: event.meetingLink,
@@ -94,7 +119,7 @@ export default createHandler({
     // Use transaction to update both event and groups
     const result = await prisma.$transaction(async (tx) => {
       const updatedEvent = await tx.events.update({
-        where: { id: parsedEventId },
+        where: { id: eventId },
         data: updateData,
       });
 
@@ -102,13 +127,13 @@ export default createHandler({
       if (instructorId !== undefined) {
 
         await tx.event_instructors.deleteMany({
-          where: { eventId: parsedEventId }
+          where: { eventId }
         });
 
         if (instructorId) {
           await tx.event_instructors.create({
             data: {
-              eventId: parsedEventId,
+              eventId,
               instructorId: instructorId,
               role: 'lead'
             }
@@ -119,7 +144,7 @@ export default createHandler({
       // Handle group assignments if selectedGroups is provided
       if (newGroupIds !== undefined) {
         const currentGroupAssignments = await tx.event_groups.findMany({
-          where: { eventsId: parsedEventId },
+          where: { eventsId: eventId },
           select: { groupId: true }
         });
 
@@ -130,12 +155,12 @@ export default createHandler({
 
         // Update group assignments
         await tx.event_groups.deleteMany({
-          where: { eventsId: parsedEventId }
+          where: { eventsId: eventId }
         });
 
         if (newGroupIds.length > 0) {
           const groupAssignments = newGroupIds.map(groupId => ({
-            eventsId: parsedEventId,
+            eventsId: eventId,
             groupId: groupId
           }));
 
@@ -155,7 +180,7 @@ export default createHandler({
             if (groupParticipants.length > 0) {
               await tx.event_attendees.createMany({
                 data: groupParticipants.map(gp => ({
-                  eventsId: parsedEventId,
+                  eventsId: eventId,
                   enrolleeId: gp.participantId,
                   attendance_status: 'scheduled',
                   attendanceType: 'group',
@@ -169,7 +194,7 @@ export default createHandler({
 
         // Who came with a group that left goes too, where nothing is recorded of them yet
         if (groupsToRemove.length > 0) {
-          await takeOffWithoutGroup(tx, { eventIds: [parsedEventId], enrolleeIds: await membersOfGroups(tx, groupsToRemove) });
+          await takeOffWithoutGroup(tx, { eventIds: [eventId], enrolleeIds: await membersOfGroups(tx, groupsToRemove) });
         }
       }
 
@@ -199,7 +224,7 @@ export default createHandler({
 
     // Calendar sync (non-blocking, fire-and-forget)
     if (calendarSyncTriggered) {
-      syncEventToCalendars(parsedEventId, 'update', dbUser.id, { subOrganizationIds: req.orgContext.subOrganizationIds }).catch(err =>
+      syncEventToCalendars(eventId, 'update', dbUser.id, { subOrganizationIds: req.orgContext.subOrganizationIds }).catch(err =>
         logFailure('[CALENDAR_SYNC] Update sync failed:', err, req)
       );
     }

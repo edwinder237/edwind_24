@@ -51,10 +51,13 @@ export default createHandler({
         return res.status(200).json({ success: false, ...result });
       }
 
-      const scopeLabel = futureOnly ? 'upcoming' : '';
+      const sessions = futureOnly ? 'upcoming sessions' : 'sessions';
+      const message = result.total === 0
+        ? `Nothing was sent: ${result.inClosedProjects ? `the ${sessions} are in projects that are on hold, completed, cancelled or archived` : `there are no ${sessions}`}`
+        : `Synced ${result.synced} ${futureOnly ? 'upcoming ' : ''}events${result.errors > 0 ? ` with ${result.errors} errors` : ''}`;
       res.status(200).json({
         success: true,
-        message: `Synced ${result.synced} ${scopeLabel} events${result.errors > 0 ? ` with ${result.errors} errors` : ''}`.replace('  ', ' '),
+        message,
         ...result,
       });
     } catch (error) {
