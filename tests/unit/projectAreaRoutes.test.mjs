@@ -236,6 +236,32 @@ test('a topic is in a project once', async () => {
   assert.equal(store.tables.project_topics.filter((row) => row.projectId === 10 && row.topicId === 21).length, 1);
 });
 
+test('a topic is saved with its own title, and not with that of another one', async () => {
+  reset();
+  const save = (title) => call(A, '[projectId]/topics/[topicId]', 'PUT', { ...P, topicId: '21' }, { title, color: '#111111' });
+  assert.equal((await save('Topic')).statusCode, 200);
+  assert.deepEqual([store.tables.topics[0].title, store.tables.topics[0].color], ['TOPIC', '#111111']);
+  const taken = await save('Second');
+  assert.deepEqual([taken.statusCode, taken.body.error, store.tables.topics[0].title], [400, 'A topic with this title already exists', 'TOPIC']);
+});
+
+test('an instructor is in a project once', async () => {
+  reset();
+  const again = await call(A, 'instructors', 'POST', P, { instructorId: 51, instructorType: 'main' });
+  assert.deepEqual([again.statusCode, again.body.message], [400, 'Instructor is already assigned to this project']);
+  assert.equal(store.tables.project_instructors.filter((row) => row.projectId === 10 && row.instructorId === 51).length, 1);
+});
+
+test('the checklist has two lists, a curriculum\'s and a course\'s: an item is looked for, and marked, in the one that is named', async () => {
+  reset();
+  const mark = (checklistItemId, itemType) => call(A, 'checklist-progress', 'POST', {}, { projectId: 10, checklistItemId, itemType, completed: true });
+  const marked = () => [store.tables.project_curriculum_checklist_progress, store.tables.project_course_checklist_progress].map((rows = []) => rows.filter((row) => row.completed).map((row) => row.checklistItemId));
+  for (const [id, itemType] of [[75, 'course'], [71, 'curriculum']]) assert.equal((await mark(id, itemType)).statusCode, 404);
+  assert.deepEqual(marked(), [[], []]);
+  for (const [id, itemType] of [[75, 'curriculum'], [71, 'course']]) assert.equal((await mark(id, itemType)).statusCode, 200);
+  assert.deepEqual(marked(), [[75], [71]]);
+});
+
 test('a project\'s topics and checklist: only the organization\'s own', async () => {
   reset();
   assert.deepEqual((await call(A, '[projectId]/topics', 'GET', P)).body.map((topic) => topic.title), ['TOPIC']);
@@ -257,6 +283,9 @@ test('a checklist item\'s progress by participant: a visitor without role, only 
   // Also when an older link gives the visitor a role of this organization
   store.tables.participants.find((row) => row.id === 'pb').roleId = 61;
   assert.deepEqual((await call(A, 'checklist-participant-progress', 'GET', { ...P, checklistItemId: '71' })).body.participants.map((person) => person.role), ['Lead', 'Participant']);
+  // Who left isn't asked for it
+  store.tables.project_participants.find((row) => row.id === 503).status = 'removed';
+  assert.deepEqual((await call(A, 'checklist-participant-progress', 'GET', { ...P, checklistItemId: '71' })).body.participants.map((person) => person.participantId), [501]);
 });
 
 test('what is added goes to the project named', async () => {
