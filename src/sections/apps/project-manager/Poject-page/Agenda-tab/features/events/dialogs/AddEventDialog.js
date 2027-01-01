@@ -913,7 +913,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      disableEscapeKeyDown={isCreatingEvent}
       slotProps={{
         paper: {
         sx: {
