@@ -129,7 +129,7 @@ const AddParticipantOptionsDialog = ({
 
   // CSV field definitions
   const requiredFields = ['firstName', 'lastName', 'email'];
-  const optionalFields = ['middleName', 'derpartement', 'roleId', 'participantType', 'participantStatus', 'notes', 'toolAccess_tool', 'toolAccess_username', 'toolAccess_accessCode', 'toolAccess_toolType', 'toolAccess_toolUrl', 'toolAccess_toolDescription'];
+  const optionalFields = ['middleName', 'externalId', 'derpartement', 'tag', 'roleId', 'participantType', 'participantStatus', 'notes', 'toolAccess_tool', 'toolAccess_username', 'toolAccess_accessCode', 'toolAccess_toolType', 'toolAccess_toolUrl', 'toolAccess_toolDescription'];
 
   // Get existing emails for validation
   const existingEmails = existingParticipants.map(p =>
@@ -494,6 +494,8 @@ const AddParticipantOptionsDialog = ({
         lastName: row.lastName,
         email: row.email,
         middleName: row.middleName || '',
+        externalId: row.externalId || '',
+        derpartement: row.derpartement || '',
         tag: row.tag ? row.tag.trim().toUpperCase() : '',
         roleId: row.roleId || 'participant',
         participantType: row.participantType || 'student',
@@ -806,7 +808,7 @@ const AddParticipantOptionsDialog = ({
                 </Typography>
                 <Typography variant="body2" component="div">
                   • Required columns: firstName, lastName, email<br/>
-                  • Optional columns: middleName, derpartement, roleId, participantType, participantStatus, notes<br/>
+                  • Optional columns: middleName, externalId, derpartement, tag, roleId, participantType, participantStatus, notes<br/>
                   • Make sure each participant has a unique email address<br/>
                   • Download the template below for the correct format
                 </Typography>
