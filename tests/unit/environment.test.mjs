@@ -3,6 +3,7 @@
 // docs/keys.md, by name. No value is read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { globSync, readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -83,7 +84,7 @@ test('docs/keys.md and the list name the same settings', () => {
 
 test('the list says which settings a browser can see, and none of them is a secret', async () => {
   const { default: config } = await import('../../next.config.js');
-  const sent = new Set([...names.filter((name) => name.startsWith('NEXT_PUBLIC_')), ...Object.keys(config.env ?? {})]);
+  const sent = new Set([...names.filter((name) => name.startsWith('NEXT_PUBLIC_')), ...Object.keys(config('phase-production-server').env ?? {})]);
   assert.deepEqual(names.filter((name) => SETTINGS[name].browser).sort(), [...sent].sort());
   assert.deepEqual(names.filter((name) => SETTINGS[name].browser && SETTINGS[name].secret), []);
 });
@@ -119,17 +120,20 @@ test('the text for the build log has names in it, never a value', () => {
 });
 
 const { default: config } = await import('../../next.config.js');
-/** The three parts of a build, as Next.js asks for them. What it wrote about the settings, and why it stopped */
+const { PHASE_PRODUCTION_BUILD, PHASE_DEVELOPMENT_SERVER } = createRequire(import.meta.url)('next/constants');
+const { forgetCheck } = createRequire(import.meta.url)('../../scripts/check-settings.js');
+/**
+ * A build as Next.js runs it: it loads its settings more than once. What it wrote about the settings, and why it
+ * stopped
+ */
 function build(t, env, { dev = false, log = () => {} } = {}) {
   const real = process.env;
   const written = [];
   process.env = env;
+  forgetCheck();
   t.mock.method(console, 'log', (text) => { log(); written.push(text); });
   try {
-    for (const nextRuntime of ['nodejs', 'edge', undefined]) {
-      const parts = { plugins: [], resolve: {} };
-      assert.equal(config.webpack(parts, { isServer: Boolean(nextRuntime), nextRuntime, dev, webpack: { IgnorePlugin: class {} } }), parts);
-    }
+    for (let load = 0; load < 3; load += 1) config(dev ? PHASE_DEVELOPMENT_SERVER : PHASE_PRODUCTION_BUILD);
     return { written };
   } catch (error) {
     return { written, stopped: error.message };
