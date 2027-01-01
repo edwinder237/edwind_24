@@ -11,7 +11,7 @@ import { anyRecord, id, listOf, readFields } from '../../../lib/api/accepts.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
-import { importPeople } from '../../../lib/participants/importPeople.js';
+import { MOST_TIME, importPeople } from '../../../lib/participants/importPeople.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
 import { IMPORTED_PERSON, takenText } from '../../../lib/participants/personFields.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
@@ -29,6 +29,7 @@ export default createHandler({
     }
   },
   POST: async (req, res) => {
+    const until = Date.now() + MOST_TIME;
     const { orgContext } = req;
     const { participants, projectId } = req.body;
 
@@ -73,7 +74,9 @@ export default createHandler({
       return (roles.find(({ id }) => id === Number(given)) ?? roles.find((role) => role.title.toLowerCase() === title))?.id ?? null;
     };
 
-    const outcomes = await importPeople(req.db, { project, roleFor, rows: rows.filter(({ person }) => person) });
+    const outcomes = await importPeople(req.db, { project, roleFor, rows: rows.filter(({ person }) => person), until });
+    // One line for each refused row, and one for all when it wasn't a row
+    for (const error of new Set([...outcomes.values()].flatMap((outcome) => outcome.error ?? []))) logFailure('Error processing participant:', error, req);
     for (const row of rows) {
       const { sent, says, person } = row;
       if (says) {
@@ -82,7 +85,6 @@ export default createHandler({
       }
       const { error, participant, isNew, roleNotFound, notTaken } = outcomes.get(row);
       if (error) {
-        logFailure('Error processing participant:', error, req);
         errors.push({
           email: sent.email,
           error: takenText(error) ?? 'This person could not be imported. Check the row and try again.'

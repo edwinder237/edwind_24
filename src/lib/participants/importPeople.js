@@ -3,8 +3,11 @@
  *
  * Each row is saved whole or refused whole, and a refused one takes nobody else with it. They are still written
  * together, which costs the database a few questions instead of a few for each person: when it refuses, nobody of them
- * is saved, and each half is tried by itself, until the row that it refuses is alone.
+ * is saved, and each half is tried by itself, until the row that it refuses is alone. When it isn't a row that is the
+ * reason, or the time is up, nothing more is tried: who was saved stays saved, and the others are refused.
  */
+import { NotFoundError } from '../errors/index.js';
+import { inTime } from '../inTime.js';
 import { enrolAll } from '../projects/projectMembers.js';
 import { saidOtherwise } from './personFields.js';
 
@@ -12,11 +15,31 @@ import { saidOtherwise } from './personFields.js';
 const NO_ROLE_GIVEN = 'participant';
 const BY_IMPORT = 'csv-import';
 
+/** The host stops a request after 15 seconds. All of an import ends before it, so that the person still gets an answer */
+export const MOST_TIME = 10_000;
+
+class TimeIsUp extends Error {
+  name = 'ImportTimeIsUp';
+}
+
+/**
+ * What the database says of a value or a link (Prisma's numbers), or of somebody who writes the same record at the
+ * moment (P2034). Not in here: no connection, no free one, a transaction whose time is up
+ */
+const OF_A_ROW = new Set(['P2000', 'P2002', 'P2003', 'P2004', 'P2005', 'P2006', 'P2007', 'P2011', 'P2012', 'P2013', 'P2020', 'P2023', 'P2025', 'P2033', 'P2034']);
+/** The same where Prisma only passes on what PostgreSQL said: its classes for data, links, conflicts and lengths */
+const OF_A_ROW_IN_POSTGRES = /\bcode: "(22|23|40|54)\w{3}"/;
+
+/** Can one row be the reason, so that the others are worth another try? */
+const isOfARow = (error) => error instanceof NotFoundError // what a row points to is gone
+  || OF_A_ROW.has(error?.code)
+  || (error?.name === 'PrismaClientUnknownRequestError' && OF_A_ROW_IN_POSTGRES.test(error.message));
+
 /** What a login is known by. JSON, so that no two different ones look the same */
 const loginKey = (participantId, { tool, username }) => JSON.stringify([participantId, tool, username]);
 
 /** All of these rows, each of another person, or an error and none of them. What becomes of each, in their order */
-const saveTogether = (own, { project, roleFor }, rows) => own.$transaction(async (db) => {
+const saveTogether = (own, { project, roleFor, limits }, rows) => own.$transaction(async (db) => {
   // Whoever has this address IN THIS SUB-ORGANIZATION is the same person
   const withAddress = async (emails) => {
     const people = await db.participants.findMany({ where: { email: { in: emails }, sub_organization: project.sub_organizationId } });
@@ -89,7 +112,7 @@ const saveTogether = (own, { project, roleFor }, rows) => own.$transaction(async
 
   await enrolAll(db, project, outcomes.map(({ participant }) => participant.id));
   return outcomes;
-}, { timeout: 30000 });
+}, limits);
 
 /**
  * Who can't be written together with the others: somebody the file has twice, and a new person whose address or
@@ -131,28 +154,52 @@ async function goAlone(own, project, rows) {
  * @param {{ id: number, sub_organizationId: number, trainingRecipientId: number }} file.project - Found through req.db
  * @param {(given: string) => number|null} file.roleFor - The project's role that a row names
  * @param {Array<{ person: Object }>} file.rows - As personFields.js reads them, the address in small letters
+ * @param {number} file.until - When the time is up: the request's start and MOST_TIME
  * @returns {Promise<Map<Object, { participant: Object, isNew: boolean, roleNotFound: boolean, notTaken: string[] }|{ error: Error }>>}
  *   What became of each row
  */
-export async function importPeople(own, { project, roleFor, rows }) {
+export async function importPeople(own, { project, roleFor, rows, until }) {
   const outcomes = new Map();
+  let stopped = null;
+  const before = (work) => inTime(work, until - Date.now(), () => { throw new TimeIsUp(); });
+
   const save = async (some) => {
     if (some.length === 0) return;
-    try {
-      const saved = await saveTogether(own, { project, roleFor }, some);
-      some.forEach((row, index) => outcomes.set(row, saved[index]));
-    } catch (error) {
-      if (some.length === 1) {
-        outcomes.set(some[0], { error });
+    const left = until - Date.now();
+    if (left <= 0) stopped ??= new TimeIsUp();
+    if (!stopped) {
+      try {
+        // Both together are what is left. So what is saved after the time is up is taken back, and nobody is saved of whom
+        // the answer said that they aren't
+        const maxWait = Math.ceil(Math.min(2000, left / 2));
+        const saved = await before(saveTogether(own, { project, roleFor, limits: { maxWait, timeout: Math.ceil(left - maxWait) } }, some));
+        some.forEach((row, index) => outcomes.set(row, saved[index]));
         return;
+      } catch (error) {
+        if (!isOfARow(error)) {
+          stopped = error;
+        } else if (some.length === 1) {
+          outcomes.set(some[0], { error });
+          return;
+        } else {
+          const half = Math.ceil(some.length / 2);
+          await save(some.slice(0, half));
+          await save(some.slice(half));
+          return;
+        }
       }
-      const half = Math.ceil(some.length / 2);
-      await save(some.slice(0, half));
-      await save(some.slice(half));
     }
+    for (const row of some) outcomes.set(row, { error: stopped });
   };
 
-  const alone = rows.length > 1 ? await goAlone(own, project, rows) : new Set();
+  let alone = new Set();
+  if (rows.length > 1) {
+    try {
+      alone = await before(goAlone(own, project, rows));
+    } catch (error) {
+      stopped = error;
+    }
+  }
   await save(rows.filter((row) => !alone.has(row)));
   for (const row of alone) await save([row]);
   return outcomes;

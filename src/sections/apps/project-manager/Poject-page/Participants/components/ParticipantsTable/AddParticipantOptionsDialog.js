@@ -844,6 +844,7 @@ const AddParticipantOptionsDialog = ({
                     sx={{ mb: 2 }}
                   >
                     <Typography variant="body2">
+                      {importResult.stopped && <><strong>{importResult.stopped}</strong><br/></>}
                       <strong>Total processed:</strong> {importResult.total}<br/>
                       <strong>Successful:</strong> {importResult.successful}<br/>
                       <strong>Failed:</strong> {importResult.failed}<br/>
