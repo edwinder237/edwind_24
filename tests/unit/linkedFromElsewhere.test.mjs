@@ -12,8 +12,8 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 let store;
 useAsSharedClient(() => store);
 const load = async (path) => (await import(new URL(`../../src/pages/api/${path}.js`, import.meta.url).href)).default;
-const [deleteCurriculum, deleteClient, records, summary, ensureDefault] = await Promise.all(
-  ['curriculums/delete', 'training-recipients/delete', 'training-records/index', 'training-records/summary', 'curriculums/ensureDefault'].map(load)
+const [deleteCurriculum, deleteClient, records, summary, ensureDefault, topics, topic] = await Promise.all(
+  ['curriculums/delete', 'training-recipients/delete', 'training-records/index', 'training-records/summary', 'curriculums/ensureDefault', 'topics/index', 'topics/[id]'].map(load)
 );
 /** Asks with the two organizations, after `change` of their rows */
 async function ask(route, method, change, { query, body } = {}) {
@@ -37,6 +37,21 @@ test('a curriculum and a client stay while any project uses them, another organi
   assert.equal((await ask(deleteClient, 'DELETE', clientOf(null), { body: { id: 1101 } })).statusCode, 200);
   const client = await ask(deleteClient, 'DELETE', clientOf(1101), { body: { id: 1101 } });
   assert.deepEqual([client.statusCode, there('training_recipients', 1101).deletedAt ?? null], [400, null]);
+});
+
+test('a topic stays while any course uses it, another organization\'s too, and the list says the same number', async () => {
+  const usedBy = (...courses) => (rows) => { rows.course_topics = courses.map((courseId, i) => ({ id: i + 1, courseId, topicId: 1601 })); };
+  const isActive = () => there('topics', 1601).isActive;
+  const query = { id: '1601' };
+  for (const [courses, seen] of [[[], []], [[1701], [1701]], [[SHIFT + 1701], []], [[1701, SHIFT + 1701], [1701]]]) {
+    const count = courses.length;
+    const listed = (await ask(topics, 'GET', usedBy(...courses))).body;
+    assert.deepEqual(listed.map(({ id, usageCount }) => [id, usageCount]).sort(), [[1601, count], [1602, 0]], `${courses}`);
+    const one = (await ask(topic, 'GET', usedBy(...courses), { query })).body;
+    assert.deepEqual([one.usageCount, one.courses.map(({ id }) => id)], [count, seen], 'the number of all, the names of the own ones');
+    const answer = await ask(topic, 'DELETE', usedBy(...courses), { query });
+    assert.deepEqual([answer.statusCode, answer.body.usageCount, isActive()], count > 0 ? [409, count, true] : [200, undefined, false], `${courses}`);
+  }
 });
 
 test('a curriculum is deleted in one transaction with its links to courses and its support activities', async () => {

@@ -1,13 +1,15 @@
-import {
-  scopedFindUnique,
-  scopedFindFirst,
-  scopedUpdate
-} from '../../../lib/prisma/scopedQueries.js';
 import { LONG, STAYS, id as numberOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 const TOPIC = { id: numberOf('The topic\'s number') };
+const SUB_ORGANIZATION = { sub_organization: { select: { id: true, title: true } } };
+
+/**
+ * In how many courses a topic is. By the link and not through req.db, which counts the own courses only: then a topic
+ * could be deleted that another organization's course uses. Nothing is deleted underneath a course, whoever's
+ */
+const countCourses = (req, topicId) => req.db.$raw.course_topics.count({ where: { topicId } });
 
 export default createHandler({
   scope: 'org',
@@ -26,31 +28,13 @@ export default createHandler({
     DELETE: { query: TOPIC },
   },
   GET: async (req, res) => {
-    const { orgContext, query } = req;
-    const { id: topicId } = query;
+    const { id: topicId } = req.query;
 
-    // Find topic with organization scoping
-    const topic = await scopedFindUnique(orgContext, 'topics', {
+    const topic = await req.db.topics.findUnique({
       where: { id: topicId },
       include: {
-        course_topics: {
-          select: {
-            id: true,
-            course: {
-              select: {
-                id: true,
-                title: true,
-                courseStatus: true
-              }
-            }
-          }
-        },
-        sub_organization: {
-          select: {
-            id: true,
-            title: true
-          }
-        }
+        course_topics: { select: { course: { select: { id: true, title: true, courseStatus: true } } } },
+        ...SUB_ORGANIZATION
       }
     });
 
@@ -65,7 +49,7 @@ export default createHandler({
       color: topic.color,
       icon: topic.icon,
       isActive: topic.isActive,
-      usageCount: topic.course_topics.length,
+      usageCount: await countCourses(req, topicId),
       courses: topic.course_topics.map(ct => ct.course),
       organization: topic.sub_organization.title,
       sub_organizationId: topic.sub_organizationId,
@@ -83,26 +67,15 @@ export default createHandler({
 
     if (!title.trim()) throw new ValidationError('The title is missing');
 
-    // Verify topic exists and belongs to user's organization
-    const existingTopic = await scopedFindUnique(orgContext, 'topics', {
-      where: { id: topicId },
-      include: {
-        sub_organization: {
-          select: {
-            id: true,
-            title: true
-          }
-        }
-      }
-    });
+    const existingTopic = await req.db.topics.findUnique({ where: { id: topicId }, select: { sub_organizationId: true } });
 
     if (!existingTopic) {
       throw new NotFoundError('Topic not found');
     }
 
-    // Check if another topic of the same sub-organization has this title (in AND: next to it, the scope would take its place)
-    const duplicateTopic = await scopedFindFirst(orgContext, 'topics', {
-      where: { AND: [{ title: title.trim(), sub_organizationId: existingTopic.sub_organizationId, NOT: { id: topicId } }] }
+    // Check if another topic of the same sub-organization has this title
+    const duplicateTopic = await req.db.topics.findFirst({
+      where: { title: title.trim(), sub_organizationId: existingTopic.sub_organizationId, NOT: { id: topicId } }
     });
 
     if (duplicateTopic) {
@@ -113,62 +86,46 @@ export default createHandler({
       });
     }
 
-    // Update topic using scoped update
-    const updatedTopic = await scopedUpdate(orgContext, 'topics', { id: topicId }, {
-      title: title.trim(),
-      description: description && (description.trim() || null),
-      color,
-      icon,
-      isActive,
-      updatedBy: orgContext.userId
-    });
-
-    // Fetch the updated topic with relations
-    const topicWithRelations = await scopedFindUnique(orgContext, 'topics', {
-      where: { id: updatedTopic.id },
-      include: {
-        sub_organization: {
-          select: {
-            id: true,
-            title: true
-          }
-        }
-      }
+    const topic = await req.db.topics.update({
+      where: { id: topicId },
+      data: {
+        title: title.trim(),
+        description: description && (description.trim() || null),
+        color,
+        icon,
+        isActive,
+        updatedBy: orgContext.userId
+      },
+      include: SUB_ORGANIZATION
     });
 
     return res.status(200).json({
-      id: topicWithRelations.id,
-      title: topicWithRelations.title,
-      description: topicWithRelations.description,
-      color: topicWithRelations.color,
-      icon: topicWithRelations.icon,
-      isActive: topicWithRelations.isActive,
-      organization: topicWithRelations.sub_organization.title,
-      sub_organizationId: topicWithRelations.sub_organizationId,
-      createdAt: topicWithRelations.createdAt,
-      updatedAt: topicWithRelations.updatedAt,
-      createdBy: topicWithRelations.createdBy,
-      updatedBy: topicWithRelations.updatedBy
+      id: topic.id,
+      title: topic.title,
+      description: topic.description,
+      color: topic.color,
+      icon: topic.icon,
+      isActive: topic.isActive,
+      organization: topic.sub_organization.title,
+      sub_organizationId: topic.sub_organizationId,
+      createdAt: topic.createdAt,
+      updatedAt: topic.updatedAt,
+      createdBy: topic.createdBy,
+      updatedBy: topic.updatedBy
     });
   },
   DELETE: async (req, res) => {
     const { orgContext, query } = req;
     const { id: topicId } = query;
 
-    // Verify topic exists and belongs to user's organization
-    const existingTopic = await scopedFindUnique(orgContext, 'topics', {
-      where: { id: topicId },
-      include: {
-        course_topics: true
-      }
-    });
+    const existingTopic = await req.db.topics.findUnique({ where: { id: topicId }, select: { id: true } });
 
     if (!existingTopic) {
       throw new NotFoundError('Topic not found');
     }
 
     // Check if topic is being used by courses
-    const usageCount = existingTopic.course_topics.length;
+    const usageCount = await countCourses(req, topicId);
     if (usageCount > 0) {
       return res.status(409).json({
         error: `Cannot delete topic. It is currently used by ${usageCount} course(s).`,
@@ -177,9 +134,9 @@ export default createHandler({
     }
 
     // Soft delete - set isActive to false instead of hard delete
-    await scopedUpdate(orgContext, 'topics', { id: topicId }, {
-      isActive: false,
-      updatedBy: orgContext.userId
+    await req.db.topics.update({
+      where: { id: topicId },
+      data: { isActive: false, updatedBy: orgContext.userId }
     });
 
     return res.status(200).json({ message: 'Topic deleted successfully' });

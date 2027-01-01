@@ -96,6 +96,8 @@
   "of every organization on purpose, in one question: what a record of another organization still uses isn't deleted underneath it, and a link that is there stays. With the filter the route would count the own ones only. The rest is on req.db": [
     "src/pages/api/curriculums/delete.js",
     "src/pages/api/curriculums/updateCurriculum.js",
+    "src/pages/api/topics/[id].js",
+    "src/pages/api/topics/index.js",
     "src/pages/api/training-recipients/delete.js"
   ],
   "of the signed-in person, and the sessions that go into their calendars, with a filter of its own (lib/calendar/syncScope.js): the same service runs after a request too, for other people's calendars, where there is no req.db": [
