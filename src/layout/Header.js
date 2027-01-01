@@ -36,6 +36,7 @@ import AnimateButton from 'components/@extended/AnimateButton';
 import Logo from 'components/logo';
 import LanguageSelector from 'components/LanguageSelector';
 import useUser from 'hooks/useUser';
+import publicPagePart from 'utils/publicPagePart';
 
 // assets
 import { MenuOutlined, LineOutlined } from '@ant-design/icons';
@@ -127,42 +128,26 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                 spacing={0.5}
               >
                 <Link
-                  href="#why-edbahn"
+                  {...publicPagePart('why-edbahn')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('why-edbahn')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.whyEdbahn" />
                 </Link>
                 <Link
-                  href="#features"
+                  {...publicPagePart('features')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.features" />
                 </Link>
                 <Link
-                  href="#pricing"
+                  {...publicPagePart('pricing')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.pricing" />
                 </Link>
                 <Link
-                  href="#contact"
+                  {...publicPagePart('contact')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.contact" />
                 </Link>
@@ -362,11 +347,8 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                 >
                   <List>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('why-edbahn')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('why-edbahn')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
@@ -377,11 +359,8 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       />
                     </ListItemButton>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('features')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
@@ -392,11 +371,8 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       />
                     </ListItemButton>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('pricing')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
@@ -407,11 +383,8 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       />
                     </ListItemButton>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('contact')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
