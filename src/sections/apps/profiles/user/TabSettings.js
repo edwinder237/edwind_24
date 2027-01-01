@@ -134,8 +134,10 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnProjectUpdate')}
             checked={settings.emailOnProjectUpdate}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-project'
+              }
             }}
           />
         </ListItem>
@@ -152,8 +154,10 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnNewParticipant')}
             checked={settings.emailOnNewParticipant}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-participant'
+              }
             }}
           />
         </ListItem>
@@ -170,8 +174,10 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnEventReminder')}
             checked={settings.emailOnEventReminder}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-event'
+              }
             }}
           />
         </ListItem>
@@ -188,8 +194,10 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnReportReady')}
             checked={settings.emailOnReportReady}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-report'
+              }
             }}
           />
         </ListItem>

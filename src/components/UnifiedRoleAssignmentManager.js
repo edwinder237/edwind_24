@@ -485,7 +485,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
       say('Role assignments saved successfully', 'success');
     } catch (failure) {
       // An assignment that is gone, or there already: somebody else was faster, or an earlier answer got lost
-      const overtaken = ['NOT_FOUND', 'CONFLICT'].includes(failure?.code) && await refreshData();
+      const overtaken = ['NOT_FOUND', 'CONFLICT'].includes(failure?.code) && (await refreshData());
       const message = overtaken
         ? 'The roles have changed in the meantime, so this was not saved. You see them as they are now.'
         : refusalText(failure, 'The roles could not be saved. Please try again.');

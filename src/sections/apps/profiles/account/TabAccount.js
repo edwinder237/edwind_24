@@ -108,8 +108,10 @@ const TabAccount = () => {
                 edge="end"
                 onChange={handleToggle('sb')}
                 checked={checked.indexOf('sb') !== -1}
-                inputProps={{
+                slotProps={{
+                  input: {
                   'aria-labelledby': 'switch-list-label-sb'
+                  }
                 }}
               />
             </ListItem>
@@ -123,8 +125,10 @@ const TabAccount = () => {
                 edge="end"
                 onChange={handleToggle('ln')}
                 checked={checked.indexOf('ln') !== -1}
-                inputProps={{
+                slotProps={{
+                  input: {
                   'aria-labelledby': 'switch-list-label-ln'
+                  }
                 }}
               />
             </ListItem>
@@ -138,8 +142,10 @@ const TabAccount = () => {
                 edge="end"
                 onChange={handleToggle('la')}
                 checked={checked.indexOf('la') !== -1}
-                inputProps={{
+                slotProps={{
+                  input: {
                   'aria-labelledby': 'switch-list-label-la'
+                  }
                 }}
               />
             </ListItem>
