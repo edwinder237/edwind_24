@@ -263,7 +263,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
   const handleDownloadPdf = async () => {
     setDownloadingPdf(true);
     setIsWindowBlocked(false);
-    const htmlContent = previewHtml || await handleOpenPreview();
+    const htmlContent = previewHtml || (await handleOpenPreview());
     if (!htmlContent) {
       setDownloadingPdf(false);
       return;
