@@ -8,7 +8,8 @@
  *
  * The beginning of a transaction does throw it away. So here, with the shared client (lib/prisma.js):
  *
- * - After a P1017, empty transactions begin until one works: then no closed connection is waiting any more.
+ * - A question that was running when the database ended its connection gets another error, 57P01. It counts the same.
+ * - After such an error, empty transactions begin until one works: then no closed connection is waiting any more.
  * - A question that only reads is asked again. A change isn't, because it may have arrived, and neither is a raw question,
  *   because it may be one: the caller gets the error.
  * - When no connection can be had nothing is asked again either, so nobody waits for that twice.
@@ -21,8 +22,11 @@ const MOST_CONNECTIONS = 100;
 /** Other requests can put a closed one back in the meantime */
 const MOST_TRIES = 3;
 
+/** "Ended by an administrator", as a restart does it. The client knows no code of its own for it, so it stands in the text only */
+const ENDED_MEANWHILE = /PostgresError \{ code: "57P01"/;
+
 /** @param {unknown} error */
-const isClosed = (error) => error instanceof Error && 'code' in error && error.code === 'P1017';
+const isClosed = (error) => error instanceof Error && (('code' in error && error.code === 'P1017') || ENDED_MEANWHILE.test(error.message));
 
 /**
  * @param {import('@prisma/client').PrismaClient<any>} client

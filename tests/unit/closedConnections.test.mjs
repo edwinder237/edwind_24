@@ -6,8 +6,11 @@ import assert from 'node:assert/strict';
 
 process.env.DATABASE_URL ||= 'postgresql://nobody@127.0.0.1:1/none'; // read when the client is made; never connected to
 const { default: db } = await import('../../src/lib/prisma.js');
+const { outliveClosedConnections } = await import('../../src/lib/prisma/closedConnections.js');
 
-const failure = (code) => Object.assign(new Error('Words of the database'), { code });
+// As the client gave it when a real database was restarted under a question (PrismaClientUnknownRequestError, no code)
+const ENDED = 'Error occurred during query execution:\nConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "57P01", message: "terminating connection due to administrator command", severity: "FATAL", detail: None, column: None, hint: None }), transient: false })';
+const failure = (code) => (code === ENDED ? new Error(ENDED) : Object.assign(new Error('Words of the database'), { code }));
 /** What happened, in order, and what fails: for 'ask' and for 'begin' a list of codes, one for each time */
 let steps; let fails;
 beforeEach(() => { steps = []; fails = { ask: [], begin: [] }; });
@@ -48,6 +51,28 @@ test('a change isn\'t sent again, because it may have arrived, and neither is a 
     await assert.rejects(async () => change(), { code: 'P1017' });
     assert.deepEqual(steps.slice(1), ['begin', 'begin', 'commit'], steps[0]);
   }
+});
+
+test('a question that was running when the database ended its connection: the same, a reading one is asked again and a change isn\'t', async () => {
+  fails = { ask: [ENDED], begin: [ENDED, 'P1017'] };
+  assert.equal(await person(), null);
+  assert.deepEqual(steps, ['findUnique User', 'begin', 'begin', 'begin', 'commit', 'findUnique User']);
+  steps = []; fails.ask = [ENDED];
+  await assert.rejects(async () => db.topics.updateMany({ data: { title: 'x' } }), /57P01/);
+  assert.deepEqual(steps, ['updateMany topics', 'begin', 'commit']);
+  steps = []; fails.ask = [ENDED];
+  await assert.rejects(db.$transaction(async (tx) => { await tx.user.findFirst(); }), /57P01/);
+  assert.deepEqual(steps, ['begin', 'findFirst User in it', 'rollback']);
+});
+
+test('a client that doesn\'t say whether a question is in a transaction: it counts as being in one', async () => {
+  const begun = [];
+  const plain = { $extends: ({ query }) => query, $transaction: async () => { begun.push('begin'); } };
+  const { $allOperations } = outliveClosedConnections(plain);
+  const ask = (more) => { let times = 0; return $allOperations({ operation: 'findMany', args: {}, query: async () => { times += 1; if (times === 1) throw failure('P1017'); return times; }, ...more }); };
+  await assert.rejects(ask({}), { code: 'P1017' });
+  assert.deepEqual(begun, []);
+  assert.equal(await ask({ __internalParams: {} }), 2, 'and with it, asked again');
 });
 
 test('in a transaction nothing is asked again: it is over', async () => {
