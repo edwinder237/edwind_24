@@ -79,7 +79,7 @@ import { TAB_ASKS_AFTER, useDeleteDailyTrainingNotesMutation, useGetDailyTrainin
 import { useDateUtils } from 'hooks/useDateUtils';
 import { attendanceOf, NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { dayKeyOf, readDay } from 'utils/days';
-import { safeTimeZone } from 'lib/email/safeHtml';
+import { projectZone } from 'utils/projectZone';
 import axios from 'utils/axios';
 import dynamic from 'next/dynamic';
 
@@ -208,9 +208,9 @@ const DailyNotes = ({ project }) => {
   // Get events from normalized Redux store (CQRS architecture)
   const events = useSelector(selectAllEvents);
 
-  // A session belongs to the day it has in the project's time zone, also in the training report
+  // A session belongs to the day it has in the project's time zone, or on this clock while the project has none
   const savedTimeZone = useSelector((state) => state.projectSettings?.settings?.timezone);
-  const timeZone = safeTimeZone(savedTimeZone || project?.project_settings?.timezone);
+  const { timeZone } = projectZone(savedTimeZone || project?.project_settings?.timezone);
 
   // Fetch daily notes from database via RTK Query
   const { data: dailyNotesData, isLoading: isLoadingNotes } = useGetDailyTrainingNotesQuery(
