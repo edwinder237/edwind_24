@@ -30,7 +30,12 @@ export default function OutlinedInput(theme) {
     MuiOutlinedInput: {
       styleOverrides: {
         input: {
-          padding: '10.5px 14px 10.5px 12px'
+          padding: '10.5px 14px 10.5px 12px',
+          // Small and multiline (MUI 9 no longer reads inputSizeSmall and inputMultiline)
+          variants: [
+            { props: { size: 'small' }, style: { padding: '7.5px 8px 7.5px 12px' } },
+            { props: { multiline: true }, style: { padding: 0 } }
+          ]
         },
         notchedOutline: {
           borderColor: theme.palette.mode === 'dark' ? theme.palette.grey[200] : theme.palette.grey[300]
@@ -40,12 +45,6 @@ export default function OutlinedInput(theme) {
           '&.Mui-error': {
             ...getColor({ variant: 'error', theme })
           }
-        },
-        inputSizeSmall: {
-          padding: '7.5px 8px 7.5px 12px'
-        },
-        inputMultiline: {
-          padding: 0
         },
         colorSecondary: getColor({ variant: 'secondary', theme }),
         colorError: getColor({ variant: 'error', theme }),
