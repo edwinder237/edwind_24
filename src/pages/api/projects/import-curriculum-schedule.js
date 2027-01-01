@@ -4,6 +4,7 @@ import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import prisma from '../../../lib/prisma';
 import { requireImportHours, toWorkingDay } from '../../../lib/projects/importSchedule.js';
+import { projectClock } from '../../../lib/projects/projectClock.js';
 import { calculateCourseDurationFromModules } from '../../../utils/durationCalculations';
 
 export default createHandler({
@@ -56,8 +57,10 @@ export default createHandler({
     const [startOfDay, endOfDay, lunchStart, lunchEnd] = [start, end, lunch?.start, lunch?.end].map((minute) => Math.floor(minute / 60));
 
     // Use dates from project_settings, not the main project table
-    const projectEndDate = new Date(projectSettings.endDate);
-    const projectStartDate = new Date(projectSettings.startDate);
+    // They and every time below are on the project's clock, until a session is written
+    const clock = projectClock(projectSettings.timezone);
+    const projectEndDate = clock.at(projectSettings.endDate);
+    const projectStartDate = clock.at(projectSettings.startDate);
     
 
     // Fetch groups first
@@ -121,14 +124,14 @@ export default createHandler({
     // Helper function to check if a day is a working day
     const isWorkingDay = (date) => {
       const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-      const dayName = dayNames[date.getDay()];
+      const dayName = dayNames[date.getUTCDay()];
       return workingDays.includes(dayName);
     };
 
     // Helper function to advance to next working day
     const advanceToNextWorkingDay = (date) => {
       const nextDay = new Date(date);
-      nextDay.setDate(nextDay.getDate() + 1);
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1);
       return toWorkingDay(nextDay, workingDays);
     };
 
@@ -136,7 +139,7 @@ export default createHandler({
     const setTimeOnDate = (date, timeString) => {
       const [hours, minutes] = timeString.split(':').map(Number);
       const newDate = new Date(date);
-      newDate.setHours(hours, minutes, 0, 0);
+      newDate.setUTCHours(hours, minutes, 0, 0);
       return newDate;
     };
 
@@ -149,13 +152,13 @@ export default createHandler({
       currentScheduleTime = advanceToNextWorkingDay(currentScheduleTime);
     }
     
-    currentScheduleTime.setHours(startOfDay, 0, 0, 0);
+    currentScheduleTime.setUTCHours(startOfDay, 0, 0, 0);
 
     // Check if project end date allows for any scheduling
     if (currentScheduleTime >= projectEndDate) {
       return res.status(400).json({
         success: false,
-        message: `Cannot schedule courses: Project end date (${projectEndDate.toLocaleDateString()}) is before the project start date (${projectStartDate.toLocaleDateString()}). Please extend the project end date.`
+        message: `Cannot schedule courses: Project end date (${projectEndDate.toLocaleDateString(undefined, { timeZone: 'UTC' })}) is before the project start date (${projectStartDate.toLocaleDateString(undefined, { timeZone: 'UTC' })}). Please extend the project end date.`
       });
     }
 
@@ -210,7 +213,7 @@ export default createHandler({
         
         // Check if we can fit this course before project end date
         const estimatedEndDate = new Date(currentScheduleTime);
-        estimatedEndDate.setMinutes(estimatedEndDate.getMinutes() + courseDuration);
+        estimatedEndDate.setUTCMinutes(estimatedEndDate.getUTCMinutes() + courseDuration);
         
         if (estimatedEndDate > projectEndDate) {
           break;
@@ -219,19 +222,20 @@ export default createHandler({
         // Ensure we start at the beginning of a working day if needed
         if (!isWorkingDay(currentScheduleTime)) {
           currentScheduleTime = advanceToNextWorkingDay(currentScheduleTime);
-          currentScheduleTime.setHours(startOfDay, 0, 0, 0);
+          currentScheduleTime.setUTCHours(startOfDay, 0, 0, 0);
         }
 
         const eventStart = new Date(currentScheduleTime);
         const eventEnd = new Date(eventStart);
-        eventEnd.setMinutes(eventEnd.getMinutes() + courseDuration);
+        eventEnd.setUTCMinutes(eventEnd.getUTCMinutes() + courseDuration);
 
 
         // Create the course event
         const eventData = {
           title: `${course.title} - ${group.groupName}`,
-          start: eventStart.toISOString(),
-          end: eventEnd.toISOString(),
+          start: clock.toMoment(eventStart).toISOString(),
+          end: clock.toMoment(eventEnd).toISOString(),
+          timezone: clock.timeZone,
           eventType: 'course',
           courseId: course.id,
           projectId: verifiedProjectId,
@@ -257,20 +261,21 @@ export default createHandler({
         createdEvents.push(createdEvent);
 
         // Check if we need to create a lunch event for this day
-        const eventDate = eventStart.toDateString();
+        const eventDate = eventStart.toISOString().slice(0, 10);
         if (lunch && !lunchDatesCreated.has(eventDate)) {
           
           // Create lunch event based on project settings time
           const lunchDate = new Date(eventStart);
-          lunchDate.setHours(lunchStart, 0, 0, 0); // Use lunchStart from project settings
+          lunchDate.setUTCHours(lunchStart, 0, 0, 0); // Use lunchStart from project settings
           
           const lunchEndDate = new Date(lunchDate);
-          lunchEndDate.setHours(lunchEnd, 0, 0, 0); // Use lunchEnd from project settings
+          lunchEndDate.setUTCHours(lunchEnd, 0, 0, 0); // Use lunchEnd from project settings
 
           const lunchEventData = {
             title: 'Lunch',
-            start: lunchDate.toISOString(),
-            end: lunchEndDate.toISOString(),
+            start: clock.toMoment(lunchDate).toISOString(),
+            end: clock.toMoment(lunchEndDate).toISOString(),
+            timezone: clock.timeZone,
             eventType: 'other',
             projectId: verifiedProjectId,
             extendedProps: {
@@ -296,9 +301,9 @@ export default createHandler({
         currentScheduleTime = new Date(eventEnd);
         
         // If we're past the end of day, move to next working day
-        if (currentScheduleTime.getHours() >= endOfDay) {
+        if (currentScheduleTime.getUTCHours() >= endOfDay) {
           currentScheduleTime = advanceToNextWorkingDay(currentScheduleTime);
-          currentScheduleTime.setHours(startOfDay, 0, 0, 0);
+          currentScheduleTime.setUTCHours(startOfDay, 0, 0, 0);
         }
       }
       

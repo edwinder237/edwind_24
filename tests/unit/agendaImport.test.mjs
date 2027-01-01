@@ -9,7 +9,7 @@ import { callRoute } from '../helpers/stubDb.mjs';
 register('../helpers/routeLoader.mjs', import.meta.url);
 
 const CONTEXT = { userId: 'user_a', organizationId: 'org-a', subOrganizationIds: [1], permissions: [] };
-const at = (day, time) => new Date(`2027-01-${String(day).padStart(2, '0')}T${time}:00`);
+const at = (day, time) => new Date(`2027-01-${String(day).padStart(2, '0')}T${time}:00Z`);
 const PEOPLE = [{ id: 501, role: 61 }, { id: 502, role: 62 }, { id: 503, role: null }];
 
 const HOURS = { startOfDayTime: '09:00', endOfDayTime: '17:00', lunchTime: '12:00-13:00', workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] };
@@ -49,9 +49,9 @@ const { planImport } = await import('../../src/lib/projects/agendaImport.js');
 const ask = (body = {}) => callRoute(route, 'POST', { body: { projectId: 10, trainingPlanId: 201, ...body }, orgContext: CONTEXT });
 /** The tables with something in them: the database here also lists those that were only looked at */
 const filled = () => Object.fromEntries(Object.entries(structuredClone(store.tables)).filter(([, rows]) => rows.length > 0));
-const time = (date) => new Date(date).toTimeString().slice(0, 5);
+const time = (date) => new Date(date).toISOString().slice(11, 16);
 const agenda = () => store.tables.events.map(({ id, title, start, end }) => [
-  `${title} ${new Date(start).getDate()} ${time(start)}-${time(end)}`,
+  `${title} ${new Date(start).getUTCDate()} ${time(start)}-${time(end)}`,
   (store.tables.event_groups ?? []).filter((row) => row.eventsId === id).map((row) => row.groupId),
   (store.tables.event_attendees ?? []).filter((row) => row.eventsId === id).map((row) => row.enrolleeId)
 ]);
@@ -156,7 +156,7 @@ test('no session is at the time of another one, none is outside the hours or at 
     let until = 0; // when the last one of the import ends, or one that was there
     for (const { start, end, isOld, lunchOfDay } of inOrder) {
       if (!isOld) {
-        assert.ok(start >= until, `${time(start)} on day ${start.getDate()} in round ${round}`);
+        assert.ok(start >= until, `${time(start)} on day ${start.getUTCDate()} in round ${round}`);
         const hours = [time(start), time(end)].join('-');
         assert.ok(lunchOfDay ? hours === '12:00-13:00' : (hours >= '09:00' && hours.slice(6) <= '12:00') || (hours >= '13:00' && hours.slice(6) <= '17:00'), hours);
       }

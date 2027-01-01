@@ -8,6 +8,9 @@
  *   - where a session is in its way it starts after that one, or goes on after it on a later day
  *   - every minute of it is planned, or it gets no place at all
  *
+ * All times here are on the project's clock (see projectClock.js), so they are read as UTC: 9:00 is 9:00 in the
+ * project, whatever the server's own clock is.
+ *
  * Every import ends: a place is looked for only up to MOST_DAYS_AHEAD, and all courses of one import
  * together take no more than MOST_DAYS_LOOKED_AT days.
  */
@@ -86,13 +89,13 @@ export function requireImportHours(settings) {
 
 function atMinute(date, minute) {
   const moment = new Date(date);
-  moment.setHours(0, minute, 0, 0);
+  moment.setUTCHours(0, minute, 0, 0);
   return moment;
 }
 
 function daysLater(date, days) {
   const later = new Date(date);
-  later.setDate(later.getDate() + days);
+  later.setUTCDate(later.getUTCDate() + days);
   return later;
 }
 
@@ -100,7 +103,7 @@ function daysLater(date, days) {
 export function toWorkingDay(date, workingDays) {
   for (let days = 0; days < 7; days += 1) {
     const day = daysLater(date, days);
-    if (workingDays.includes(DAY_NAMES[day.getDay()])) return day;
+    if (workingDays.includes(DAY_NAMES[day.getUTCDay()])) return day;
   }
   return new Date(NaN); // no working day at all
 }
@@ -108,7 +111,7 @@ export function toWorkingDay(date, workingDays) {
 /**
  * The places of one import. All times in it are in milliseconds.
  * @param {ReturnType<typeof readWorkingHours>} hours
- * @param {Date} firstDay - The project's start
+ * @param {Date} firstDay - The project's start, on its clock
  */
 export function createPlaces({ start: dayStart, end: dayEnd, lunch, workingDays }, firstDay) {
   const lastMoment = firstDay.getTime() + MOST_DAYS_AHEAD * DAY;

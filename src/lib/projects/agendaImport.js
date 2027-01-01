@@ -6,6 +6,7 @@
 
 import { trainingPlanWhere } from '../learning/ownLearning.js';
 import { createPlaces, readWorkingHours, toWorkingDay } from './importSchedule.js';
+import { projectClock } from './projectClock.js';
 
 const GREY = '#9E9E9E';
 const ORANGE = '#FFA726';
@@ -106,23 +107,31 @@ function itemsOf(planDay) {
   return items.map(({ ownDuration, ...item }) => ({ ...item, duration: item.duration || ownDuration }));
 }
 
-const isSameDay = (one, other) => new Date(one).setHours(0, 0, 0, 0) === new Date(other).setHours(0, 0, 0, 0);
+const isSameDay = (one, other) => new Date(one).setUTCHours(0, 0, 0, 0) === new Date(other).setUTCHours(0, 0, 0, 0);
+
+/** A session that was planned on the project's clock. It stays as long as it was planned. */
+function atItsMoment(session, clock) {
+  const start = clock.toMoment(session.start);
+  return { ...session, start, end: new Date(start.getTime() + (session.end - session.start)), timezone: clock.timeZone };
+}
 
 /**
- * Every session of an import, and in a sentence each what is left for the person to do.
+ * Every session of an import, and in a sentence each what is left for the person to do. It is planned on the
+ * project's clock, and each session is turned into its real moment at the end.
  * @param {object} plan - From readTrainingPlan
  * @param {object} project
  * @param {object} project.settings - With a start date, and hours that requireImportHours accepts
  * @param {object[]} project.groups - From readGroups, only those to import for
  * @param {{start: Date, end: Date}[]|null} project.agenda - The sessions to plan around. With null, not even around its own
  * @param {number[]} roleIds - With roles in it, a course that asks for some of them is only for the people who have one
- * @returns {{ sessions: { start: Date, end: Date, enrolleeIds: number[] }[], warnings: string[] }}
+ * @returns {{ sessions: { start: Date, end: Date, timezone: string, enrolleeIds: number[] }[], warnings: string[] }}
  */
 export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
   const hours = readWorkingHours(settings);
-  const firstDay = new Date(settings.startDate);
+  const clock = projectClock(settings.timezone);
+  const firstDay = clock.at(settings.startDate);
   const places = createPlaces(hours, firstDay);
-  const busy = agenda ? [...agenda] : [];
+  const busy = (agenda ?? []).map(({ start, end }) => ({ start: clock.at(start), end: clock.at(end) }));
   busy.forEach(places.take);
   const sessions = [];
   const warnings = [];
@@ -137,10 +146,10 @@ export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
   for (const planDay of plan.days) {
     // Day 1 is the project's first day, day 2 the one after it, each of them or the first working day after it
     const day = new Date(firstDay);
-    day.setDate(day.getDate() + planDay.dayNumber - 1);
+    day.setUTCDate(day.getUTCDate() + planDay.dayNumber - 1);
     let from = toWorkingDay(day, hours.workingDays);
-    from.setHours(0, hours.start, 0, 0);
-    const [lunchStart, lunchEnd] = [hours.lunch?.start, hours.lunch?.end].map((minute) => new Date(new Date(from).setHours(0, minute, 0, 0)));
+    from.setUTCHours(0, hours.start, 0, 0);
+    const [lunchStart, lunchEnd] = [hours.lunch?.start, hours.lunch?.end].map((minute) => new Date(new Date(from).setUTCHours(0, minute, 0, 0)));
     const before = sessions.length;
 
     /** The next free time for an item. Without one it is named in the warnings. */
@@ -180,11 +189,11 @@ export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
       add({ start: lunchStart, end: lunchEnd, lunchOfDay: planDay.dayNumber, enrolleeIds: [] });
     }
   }
-  return { sessions, warnings };
+  return { sessions: sessions.map((session) => atItsMoment(session, clock)), warnings };
 }
 
 /** A planned session as the agenda keeps it. */
-function toEvent({ start, end, item, group, lunchOfDay }, projectId, plan) {
+function toEvent({ start, end, timezone, item, group, lunchOfDay }, projectId, plan) {
   const color = lunchOfDay ? GREY : (group ? group.chipColor || BLUE : ORANGE);
   const kind = item?.courseId ? 'course' : 'supportActivity';
   const audit = (source) => [{ action: 'created', timestamp: new Date().toISOString(), source, trainingPlanId: plan.id }];
@@ -192,6 +201,7 @@ function toEvent({ start, end, item, group, lunchOfDay }, projectId, plan) {
     title: lunchOfDay ? 'Lunch Break' : [item.title, group?.groupName].filter((part) => part !== undefined).join(' - '),
     start,
     end,
+    timezone,
     eventType: item?.courseId ? 'course' : 'other',
     courseId: item?.courseId ?? null,
     projectId,

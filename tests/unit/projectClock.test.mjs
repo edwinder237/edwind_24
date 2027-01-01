@@ -1,0 +1,175 @@
+// Run with: node --test tests/unit/projectClock.test.mjs
+// An import starts at 9:00 in the project's own time zone, whatever the clock of the server says.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { callRoute } from '../helpers/stubDb.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+
+const CONTEXT = { userId: 'user_a', organizationId: 'org-a', subOrganizationIds: [1], permissions: [] };
+const HOURS = { startOfDayTime: '09:00', endOfDayTime: '17:00', lunchTime: '12:00-13:00', workingDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] };
+// The start of Monday the 4th of January 2027 in each zone, and how its 9:00 is saved
+const ZONES = {
+  UTC: ['2027-01-04T00:00Z', '2027-01-04T09:00:00.000Z'],
+  'America/Toronto': ['2027-01-04T05:00Z', '2027-01-04T14:00:00.000Z'],
+  'America/St_Johns': ['2027-01-04T03:30Z', '2027-01-04T12:30:00.000Z'],
+  'America/Los_Angeles': ['2027-01-04T08:00Z', '2027-01-04T17:00:00.000Z'],
+  'Europe/Paris': ['2027-01-03T23:00Z', '2027-01-04T08:00:00.000Z'],
+  'Asia/Kolkata': ['2027-01-03T18:30Z', '2027-01-04T03:30:00.000Z'],
+  'Pacific/Auckland': ['2027-01-03T11:00Z', '2027-01-03T20:00:00.000Z']
+};
+const HOUR = 60 * 60 * 1000;
+const SERVER_CLOCKS = ['UTC', 'America/Los_Angeles', 'Pacific/Auckland'];
+
+/** A moment as the agenda of a project in this zone shows it. */
+const shownIn = (timeZone) => (moment) => {
+  const { weekday, day, hour, minute } = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(moment)).map(({ type, value }) => [type, value]));
+  return `${weekday} ${day} ${hour}:${minute}`;
+};
+
+let store;
+/** A project with one group, and a plan whose first day has a course of four hours, and its second one of an hour. */
+function reset({ timezone, startDate, events = [], settings = {} }) {
+  store = createSchemaDb({
+    projects: [{ id: 10, title: 'Project', sub_organizationId: 1 }],
+    project_settings: [{ id: 1, projectId: 10, startDate: new Date(startDate), endDate: new Date('2027-12-31T12:00Z'), ...HOURS, timezone, ...settings }],
+    groups: [{ id: 21, groupName: 'Group', projectId: 10, chipColor: '#111111' }],
+    courses: [{ id: 5, title: 'Long', sub_organizationId: 1 }, { id: 6, title: 'Short', sub_organizationId: 1 }],
+    curriculums: [{ id: 41, title: 'Curriculum', sub_organizationId: 1 }],
+    project_curriculums: [{ id: 1, projectId: 10, curriculumId: 41 }],
+    curriculum_courses: [{ id: 1, curriculumId: 41, courseId: 5 }],
+    group_curriculums: [{ id: 1, groupId: 21, curriculumId: 41, isActive: true }],
+    training_plans: [{ id: 201, title: 'Plan', curriculumId: 41, totalDays: 2 }],
+    training_plan_days: [1, 2].map((dayNumber) => ({ id: dayNumber, trainingPlanId: 201, dayNumber })),
+    training_plan_modules: [{ id: 1, trainingPlanDayId: 1, courseId: 5, customDuration: 240, moduleOrder: 1 }, { id: 2, trainingPlanDayId: 2, courseId: 6, customDuration: 60, moduleOrder: 1 }],
+    events
+  });
+}
+reset({ timezone: 'UTC', startDate: '2027-01-04T00:00Z' });
+useAsSharedClient(() => store);
+const load = async (name) => (await import(`../../src/pages/api/projects/${name}.js`)).default;
+const importAgenda = await load('import-agenda');
+const importCurriculum = await load('import-curriculum-schedule');
+const { projectClock } = await import('../../src/lib/projects/projectClock.js');
+
+const serverClock = process.env.TZ;
+test.afterEach(() => { if (serverClock === undefined) delete process.env.TZ; else process.env.TZ = serverClock; });
+
+/** What an import adds to the agenda, in the order of time. */
+async function agendaAfter(route, project) {
+  reset(project);
+  const { statusCode, body } = await callRoute(route, 'POST', { body: { projectId: 10, trainingPlanId: 201 }, orgContext: CONTEXT });
+  assert.ok(statusCode < 300, JSON.stringify(body));
+  return store.tables.events.filter(({ title }) => title !== 'There').sort((one, other) => new Date(one.start) - new Date(other.start));
+}
+const lines = (events, timezone) => events.map(({ title, start, end }) => `${title}: ${shownIn(timezone)(start)}-${shownIn(timezone)(end).slice(-5)}`);
+const iso = (moment) => new Date(moment).toISOString();
+
+for (const clock of SERVER_CLOCKS) {
+  test(`an import starts at 9:00 in the project, and lunch is at 12:00, with the server's clock on ${clock}`, async () => {
+    process.env.TZ = clock;
+    for (const [timezone, [startDate, nine]] of Object.entries(ZONES)) {
+      const events = await agendaAfter(importAgenda, { timezone, startDate });
+      assert.equal(iso(events[0].start), nine, timezone);
+      assert.deepEqual(lines(events, timezone), [
+        'Long - Group: Mon 4 09:00-12:00', 'Lunch Break: Mon 4 12:00-13:00', 'Long - Group: Mon 4 13:00-14:00',
+        'Short - Group: Tue 5 09:00-10:00', 'Lunch Break: Tue 5 12:00-13:00'
+      ], timezone);
+      // The invitations say the hour in the zone of the session
+      assert.deepEqual([...new Set(events.map((event) => event.timezone))], [timezone]);
+
+      const older = await agendaAfter(importCurriculum, { timezone, startDate });
+      assert.equal(iso(older[0].start), nine, timezone);
+      assert.deepEqual([lines(older, timezone), older[0].timezone], [['Long - Group: Mon 4 09:00-10:00', 'Lunch: Mon 4 12:00-13:00'], timezone], timezone);
+    }
+  });
+
+  test(`the first day is the project's, early and late in it and on a weekend, with the server's clock on ${clock}`, async () => {
+    process.env.TZ = clock;
+    for (const [timezone, [startDate, nine]] of Object.entries(ZONES)) {
+      const startOfMonday = new Date(startDate).getTime();
+      // A project that was made on its first day can have any time of it: here Monday 23:30, and Saturday 0:00 and 23:30
+      for (const start of [startOfMonday + 23.5 * HOUR, startOfMonday - 48 * HOUR, startOfMonday - 24.5 * HOUR]) {
+        for (const route of [importAgenda, importCurriculum]) {
+          const [first] = await agendaAfter(route, { timezone, startDate: start });
+          assert.equal(iso(first.start), nine, `${timezone} from ${iso(start)}`);
+        }
+      }
+    }
+  });
+}
+
+test('the sessions that are there count at their real moment', async () => {
+  for (const [timezone, [startDate, nine]] of Object.entries(ZONES)) {
+    const start = new Date(nine);
+    const there = { id: 1, title: 'There', projectId: 10, start, end: new Date(start.getTime() + 1.5 * HOUR), allDay: false };
+    const events = await agendaAfter(importAgenda, { timezone, startDate, events: [there] });
+    assert.deepEqual(lines(events, timezone).slice(0, 3), ['Long - Group: Mon 4 10:30-12:00', 'Lunch Break: Mon 4 12:00-13:00', 'Long - Group: Mon 4 13:00-15:30'], timezone);
+  }
+});
+
+for (const clock of SERVER_CLOCKS) {
+  test(`9:00 stays 9:00 over the weekend on which the clocks change, with the server's clock on ${clock}`, async () => {
+    process.env.TZ = clock;
+    for (const [timezone, startDate, friday, monday] of [
+      ['America/Toronto', '2027-03-12T05:00Z', '2027-03-12T14:00:00.000Z', '2027-03-15T13:00:00.000Z'],
+      ['America/Toronto', '2027-11-05T04:00Z', '2027-11-05T13:00:00.000Z', '2027-11-08T14:00:00.000Z'],
+      ['Europe/Paris', '2027-03-25T23:00Z', '2027-03-26T08:00:00.000Z', '2027-03-29T07:00:00.000Z'],
+      ['Pacific/Auckland', '2027-04-01T11:00Z', '2027-04-01T20:00:00.000Z', '2027-04-04T21:00:00.000Z'],
+      // Here no clock changes, except the server's
+      ['UTC', '2027-03-12T00:00Z', '2027-03-12T09:00:00.000Z', '2027-03-15T09:00:00.000Z'],
+      ['UTC', '2027-04-02T00:00Z', '2027-04-02T09:00:00.000Z', '2027-04-05T09:00:00.000Z']
+    ]) {
+      const events = await agendaAfter(importAgenda, { timezone, startDate, settings: { endOfDayTime: '12:00', lunchTime: null } });
+      assert.deepEqual(events.slice(0, 2).map(({ start }) => iso(start)), [friday, monday], `${timezone} ${startDate}`);
+      assert.equal(events.filter(({ title }) => title.startsWith('Long')).reduce((sum, { start, end }) => sum + (new Date(end) - new Date(start)), 0), 4 * HOUR);
+    }
+    // Day 1 and day 2 of the plan are the Sunday of the change and the Monday after it, where people work on both
+    for (const [timezone, startDate] of [['UTC', '2027-03-14T00:00Z'], ['UTC', '2027-04-04T00:00Z'], ['America/Toronto', '2027-03-14T05:00Z'], ['Pacific/Auckland', '2027-04-03T11:00Z']]) {
+      const events = await agendaAfter(importAgenda, { timezone, startDate, settings: { lunchTime: null, workingDays: [...HOURS.workingDays, 'saturday', 'sunday'] } });
+      assert.deepEqual(events.map(({ start }) => shownIn(timezone)(start).replace(/ \d+/, '')), ['Sun 09:00', 'Mon 09:00'], `${timezone} ${startDate}`);
+    }
+    // And where people only work on Mondays, the next one is the one after it
+    const mondays = await agendaAfter(importAgenda, { timezone: 'UTC', startDate: '2027-03-09T00:00Z', settings: { lunchTime: null, workingDays: ['monday'] } });
+    assert.deepEqual(lines(mondays, 'UTC'), ['Long - Group: Mon 15 09:00-13:00', 'Short - Group: Mon 15 13:00-14:00']);
+  });
+}
+
+test('Vancouver, where the rules of the clock changed in 2026: by those that the server knows', async () => {
+  const events = await agendaAfter(importAgenda, { timezone: 'America/Vancouver', startDate: '2027-01-04T20:00Z' });
+  assert.equal(lines(events, 'America/Vancouver')[0], 'Long - Group: Mon 4 09:00-12:00');
+});
+
+test('a project without a readable time zone is in UTC, as its agenda shows it', async () => {
+  for (const timezone of ['', 'Mars/Base', null, undefined]) {
+    const events = await agendaAfter(importAgenda, { timezone, startDate: '2027-01-04T00:00Z' });
+    assert.deepEqual([iso(events[0].start), events[0].timezone], ['2027-01-04T09:00:00.000Z', 'UTC'], String(timezone));
+  }
+});
+
+test('the clock there and back, every half hour of a year, and the night in which it changes', () => {
+  for (const timezone of ['America/Toronto', 'America/St_Johns', 'Europe/Paris', 'Pacific/Auckland', 'Australia/Lord_Howe', 'Africa/Casablanca']) {
+    const clock = projectClock(timezone);
+    let twice = 0;
+    for (let moment = Date.UTC(2027, 0, 1); moment < Date.UTC(2028, 0, 1); moment += HOUR / 2) {
+      const shown = clock.at(new Date(moment));
+      const back = clock.toMoment(shown).getTime();
+      if (back !== moment) { twice += 1; assert.ok(back < moment && clock.at(back).getTime() === shown.getTime(), `${timezone} ${iso(moment)}`); }
+    }
+    assert.ok(twice <= 2, `${timezone}: ${twice} half hours are there twice`);
+  }
+  const toronto = projectClock('America/Toronto');
+  assert.equal(iso(toronto.toMoment(new Date('2027-03-14T02:30Z'))), '2027-03-14T07:30:00.000Z'); // there is no 2:30, this is 3:30
+  assert.equal(iso(toronto.toMoment(new Date('2027-11-07T01:30Z'))), '2027-11-07T05:30:00.000Z'); // the first of two
+});
+
+test('a session in that night is as long as it was planned', async () => {
+  const night = { startOfDayTime: '02:00', endOfDayTime: '03:00', lunchTime: null, workingDays: ['sunday'] };
+  for (const startDate of ['2027-03-14T05:00Z', '2027-11-07T04:00Z']) {
+    const events = await agendaAfter(importAgenda, { timezone: 'America/Toronto', startDate, settings: night });
+    assert.deepEqual(events.map(({ start, end }) => new Date(end) - new Date(start)), Array(5).fill(HOUR));
+  }
+});
