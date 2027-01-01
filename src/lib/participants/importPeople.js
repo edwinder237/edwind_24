@@ -20,7 +20,10 @@ const BY_IMPORT = 'csv-import';
 export const MOST_TIME = 10_000;
 
 class TimeIsUp extends Error {
-  name = 'ImportTimeIsUp';
+  constructor(...args) {
+    super(...args);
+    this.name = 'TimeIsUp';
+  }
 }
 
 /**

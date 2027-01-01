@@ -191,14 +191,14 @@ test('an import: a database that is silent holds the answer until the time is up
     const outcomes = await save(createScopedDb(orgContext), { project: { id: 10, sub_organizationId: 1, trainingRecipientId: 7 }, roleFor: () => null, rows, here: new Map(), until: from + 200 });
     const took = Date.now() - from;
     assert.ok(took >= 190 && took < 1500, `${took}`);
-    assert.deepEqual(rows.map((row) => outcomes.get(row).error.name), ['ImportTimeIsUp', 'ImportTimeIsUp', 'ImportTimeIsUp'], silent);
+    assert.deepEqual(rows.map((row) => outcomes.get(row).error.name), ['TimeIsUp', 'TimeIsUp', 'TimeIsUp'], silent);
     assert.equal(limits.length, tries);
     // A transaction that goes on after the answer must not save anybody: its own time is up by then
     for (const { maxWait, timeout } of limits) assert.ok(maxWait > 0 && timeout > 0 && maxWait + timeout <= 201, `${maxWait} ${timeout}`);
   }
   start();
   const late = await save(createScopedDb(orgContext), { project: { id: 10, sub_organizationId: 1, trainingRecipientId: 7 }, roleFor: () => null, rows: rows.slice(0, 1), here: new Map(), until: Date.now() - 1 });
-  assert.deepEqual([late.get(rows[0]).error.name, store.tables.participants.length], ['ImportTimeIsUp', 1]);
+  assert.deepEqual([late.get(rows[0]).error.name, store.tables.participants.length], ['TimeIsUp', 1]);
 });
 
 test('an import: there is an answer after ten seconds, whatever the database does', async (t) => {
@@ -350,7 +350,7 @@ test('an import that waits for another one ends in time, and imports into other 
   for (let look = 0; look < 20; look += 1) { await new Promise((resolve) => { setTimeout(resolve, 20); }); seen.push(open); }
   assert.ok(seen.filter((count) => count === 0).length >= 15, `${seen}`);
   const { error, isStopped } = await waiting;
-  assert.deepEqual([error.name, isStopped], ['ImportTimeIsUp', true], 'it waited, and its time is up');
+  assert.deepEqual([error.name, isStopped], ['TimeIsUp', true], 'it waited, and its time is up');
   assert.ok(tries >= 2 && tries <= 7, `asked ${tries} times in 600 ms`);
   store.db.$transaction = begin;
   assert.equal((await importInto({ id: 20, sub_organizationId: 2, trainingRecipientId: 8 }, 2000)).isNew, true);
