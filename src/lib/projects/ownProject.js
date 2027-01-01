@@ -13,7 +13,7 @@
  */
 
 import { listOf, optional } from '../api/accepts.js';
-import { eventWhere, projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
+import { projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
 import { inAnyCapitals } from '../users/addresses.js';
 
 export { toRecordId };
@@ -99,19 +99,17 @@ export async function findOwnProject({ db, orgContext, projectId, include, selec
  * An event of a project of the signed-in organization.
  *
  * @param {Object} params
- * @param {Object} params.db
- * @param {Object} params.orgContext
+ * @param {Object} params.db - req.db
  * @param {unknown} params.eventId - Event id from the request
  * @param {unknown} [params.projectId] - Project id from the request; when given, the event must belong to it
  * @param {Object|Function} [params.include] - An include, or a function that builds one from the event's project id
  * @returns {Promise<Object|null>}
  */
-export async function findOwnEvent({ db, orgContext, eventId, projectId, include }) {
+export async function findOwnEvent({ db, eventId, projectId, include }) {
   const id = toRecordId(eventId);
-  const subOrganizationIds = ownSubOrganizationIds(orgContext);
-  if (!id || subOrganizationIds.length === 0) return null;
+  if (!id) return null;
 
-  const where = eventWhere(id, subOrganizationIds);
+  const where = { id };
   if (projectId !== undefined && projectId !== null && projectId !== '') {
     const ownProjectId = toRecordId(projectId);
     if (!ownProjectId) return null;

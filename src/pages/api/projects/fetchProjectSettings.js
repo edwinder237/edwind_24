@@ -151,8 +151,8 @@ export default createHandler({
           title: 'asc'
         }
       }),
-      prisma.training_plans.findMany({
-        where: importablePlans(ids, project.id),
+      req.db.training_plans.findMany({
+        where: importablePlans(project.id),
         select: {
           id: true,
           title: true,

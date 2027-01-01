@@ -306,6 +306,25 @@ test('what can\'t be imported is refused, and nothing is written', async () => {
   assert.deepEqual(store.tables.project_settings, []);
 });
 
+test('a plan item that an older link takes to another organization is left out, and so is its person in a group', async () => {
+  reset();
+  const expected = (await ask()).body;
+  reset();
+  store.tables.courses.push({ id: 95, title: 'Theirs', sub_organizationId: 9, duration: 60 });
+  store.tables.modules.push({ id: 960, title: 'Theirs', courseId: 95 });
+  store.tables.curriculums.push({ id: 49, title: 'Theirs', sub_organizationId: 9 });
+  store.tables.supportActivities.push({ id: 97, title: 'Theirs', curriculumId: 49, duration: 30 });
+  store.tables.training_plan_modules.push(...[{ courseId: 95 }, { moduleId: 960 }, { supportActivityId: 97 }].map((item, n) => ({ id: 900 + n, trainingPlanDayId: 1, moduleOrder: 9 + n, ...item })));
+  store.tables.projects.push({ id: 90, title: 'Theirs', sub_organizationId: 9 });
+  store.tables.participants.push({ id: 'p590', firstName: 'B', lastName: 'Person', email: 'b@example.test', sub_organization: 9, roleId: null });
+  store.tables.project_participants.push({ id: 590, projectId: 90, participantId: 'p590', status: 'active' });
+  store.tables.group_participants.push({ id: 590, groupId: 21, participantId: 590 });
+  const { statusCode, body } = await ask();
+  assert.equal(statusCode, 200);
+  assert.deepEqual(body, expected);
+  assert.deepEqual(agenda(), WHOLE_DAY);
+});
+
 test('a window from before: it closes after its own import, and stops waiting for any other', async () => {
   const progress = async (jobId) => (await callRoute(route, 'GET', { query: { jobId }, orgContext: CONTEXT })).body;
   reset();

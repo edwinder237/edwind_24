@@ -57,7 +57,7 @@ const addInstructor = async (req, res) => {
   const { instructorId, role } = req.body;
 
   // The instructor must be the organisation's own
-  await verifyInstructor(prisma, subOrgIdsOf(req.orgContext), instructorId);
+  await verifyInstructor(req.db, instructorId);
 
   // Check if instructor already assigned to this course
   const existingAssignment = await prisma.course_instructors.findUnique({

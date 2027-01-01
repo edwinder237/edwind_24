@@ -9,12 +9,11 @@
  *   - a group put on an event must be a group of the event's project.
  * Anything else is reported as not found, and nothing is written for it.
  *
- * The database is passed in, so the unit tests run without one.
+ * The database is passed in: req.db, which finds the organization's own records only.
  */
 
 import { countNewPlaces } from '../participants/newPlaces.js';
-import { groupWhere, scopeWhere } from '../prisma/tenancy.js';
-import { findOwnEvent, findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, toRecordId } from './ownProject.js';
+import { findOwnEvent, findOwnParticipants, findOwnProject, participantIdsFrom, toRecordId } from './ownProject.js';
 
 /** Most people or groups one request may name. */
 export const MAX_LINKS_PER_REQUEST = 500;
@@ -30,20 +29,13 @@ const invalid = message => ({ error: { status: 400, message } });
  * A group of a project of the signed-in organization.
  *
  * @param {Object} params
- * @param {Object} params.db
- * @param {Object} params.orgContext
+ * @param {Object} params.db - req.db
  * @param {unknown} params.groupId
  * @returns {Promise<{ id: number, projectId: number }|null>}
  */
-export async function findOwnGroup({ db, orgContext, groupId }) {
+export async function findOwnGroup({ db, groupId }) {
   const id = toRecordId(groupId);
-  const subOrganizationIds = ownSubOrganizationIds(orgContext);
-  if (!id || subOrganizationIds.length === 0) return null;
-
-  return db.groups.findFirst({
-    where: groupWhere(id, subOrganizationIds),
-    select: { id: true, projectId: true }
-  });
+  return id && db.groups.findFirst({ where: { id }, select: { id: true, projectId: true } });
 }
 
 /**
@@ -107,7 +99,7 @@ export async function addParticipantToEvent({ db, orgContext, eventId, participa
     return invalid('Unknown attendance status or type');
   }
 
-  const event = await findOwnEvent({ db, orgContext, eventId });
+  const event = await findOwnEvent({ db, eventId });
   if (!event) return notFound('Event not found');
 
   const enrolmentId = toRecordId(participantId);
@@ -152,7 +144,7 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
   const groupIds = recordIdsFrom(groups);
   if (!enrolmentIds || !groupIds) return invalid('Participants and groups must be lists of ids');
 
-  const event = await findOwnEvent({ db, orgContext, eventId });
+  const event = await findOwnEvent({ db, eventId });
   if (!event) return notFound('Event not found');
 
   const results = { addedParticipants: [], addedGroups: [], errors: [] };
@@ -342,15 +334,14 @@ async function scheduleOnEvents(db, eventIds, enrolleeIds) {
  *
  * @param {Object} params
  * @param {Object} params.db
- * @param {Object} params.orgContext
  * @param {unknown} params.groupId
  * @param {unknown} params.participantId - Id of the person's enrolment in the project
  * @returns {Promise<{ group: Object, affectedEventIds: number[] }|{ error: { status: number, message: string } }>}
  */
-export async function addParticipantToGroup({ db, orgContext, groupId, participantId }) {
+export async function addParticipantToGroup({ db, groupId, participantId }) {
   if (!groupId || !participantId) return invalid('Group ID and Participant ID are required');
 
-  const group = await findOwnGroup({ db, orgContext, groupId });
+  const group = await findOwnGroup({ db, groupId });
   if (!group) return notFound('Group not found');
 
   const enrolmentId = toRecordId(participantId);
@@ -399,18 +390,17 @@ export async function addParticipantToGroup({ db, orgContext, groupId, participa
  *
  * @param {Object} params
  * @param {Object} params.db
- * @param {Object} params.orgContext
  * @param {unknown} params.participantId - Id of the person's enrolment in the project
  * @param {unknown} [params.fromGroupId]
  * @param {unknown} [params.toGroupId]
  * @returns {Promise<{ result: Object }|{ error: { status: number, message: string } }>}
  */
-export async function moveParticipantBetweenGroups({ db, orgContext, participantId, fromGroupId, toGroupId }) {
+export async function moveParticipantBetweenGroups({ db, participantId, fromGroupId, toGroupId }) {
   if (!participantId) return invalid('Participant ID is required');
   if (!fromGroupId && !toGroupId) return invalid('At least one of fromGroupId or toGroupId must be specified');
 
-  const fromGroup = fromGroupId ? await findOwnGroup({ db, orgContext, groupId: fromGroupId }) : null;
-  const toGroup = toGroupId ? await findOwnGroup({ db, orgContext, groupId: toGroupId }) : null;
+  const fromGroup = fromGroupId ? await findOwnGroup({ db, groupId: fromGroupId }) : null;
+  const toGroup = toGroupId ? await findOwnGroup({ db, groupId: toGroupId }) : null;
   if ((fromGroupId && !fromGroup) || (toGroupId && !toGroup)) return notFound('Group not found');
   if (fromGroup && toGroup && fromGroup.projectId !== toGroup.projectId) return notFound('Group not found');
 
@@ -697,14 +687,14 @@ export async function createGroupWithMembers({ db, orgContext, projectId, newGro
 
     // A new group gets every curriculum of its project that the organization has itself
     const curriculums = await tx.project_curriculums.findMany({
-      where: { projectId: project.id, curriculum: scopeWhere('curriculums', ownSubOrganizationIds(orgContext)) },
-      select: { curriculumId: true }
+      where: { projectId: project.id },
+      select: { curriculum: { select: { id: true } } } // asked for, so an older link to another organization's isn't in the list
     });
     if (curriculums.length > 0) {
       await tx.group_curriculums.createMany({
         data: curriculums.map(link => ({
           groupId: created.id,
-          curriculumId: link.curriculumId,
+          curriculumId: link.curriculum.id,
           isActive: true,
           assignedAt: new Date(),
           assignedBy: 'system'

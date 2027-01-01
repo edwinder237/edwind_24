@@ -4,6 +4,7 @@
  * more of them than a small one.
  */
 
+import { withOwnParts } from '../learning/ownLearning.js';
 import { createPlaces, readWorkingHours, toWorkingDay } from './importSchedule.js';
 import { projectClock } from './projectClock.js';
 import { membersStillIn } from './projectMembers.js';
@@ -20,18 +21,17 @@ const COURSE = { select: { id: true, title: true, duration: true, ...ROLES } };
  * The training plans that can be imported into a project: its own, and the ones of its curriculums that
  * weren't made for another project. The import window lists these, and the import takes no other.
  */
-export function importablePlans(subOrganizationIds, projectId) {
-  return {
-    curriculum: { sub_organizationId: { in: subOrganizationIds } },
-    OR: [{ projectId }, { projectId: null, curriculum: { project_curriculums: { some: { projectId } } } }]
-  };
-}
+export const importablePlans = (projectId) => ({
+  OR: [{ projectId }, { projectId: null, curriculum: { project_curriculums: { some: { projectId } } } }]
+});
 
-/** The training plan with its days and items, or null when it can't be imported into this project. */
-export function readTrainingPlan(db, id, subOrganizationIds, projectId) {
-  const ownContent = { sub_organizationId: { in: subOrganizationIds } };
-  return db.training_plans.findFirst({
-    where: { id, ...importablePlans(subOrganizationIds, projectId) },
+/**
+ * The training plan with its days and items, or null when it can't be imported into this project. A plan item that names
+ * another organization's course, module or activity is left out.
+ */
+export async function readTrainingPlan(db, id, projectId) {
+  const plan = await db.training_plans.findFirst({
+    where: { id, ...importablePlans(projectId) },
     select: {
       id: true,
       title: true,
@@ -40,16 +40,10 @@ export function readTrainingPlan(db, id, subOrganizationIds, projectId) {
         select: {
           dayNumber: true,
           modules: {
-            // A plan item that names another organization's course, module or activity is left out
-            where: {
-              AND: [
-                { OR: [{ courseId: null }, { course: ownContent }] },
-                { OR: [{ moduleId: null }, { module: { course: ownContent } }] },
-                { OR: [{ supportActivityId: null }, { supportActivity: { curriculum: ownContent } }] }
-              ]
-            },
             orderBy: { moduleOrder: 'asc' },
             select: {
+              courseId: true,
+              moduleId: true,
               supportActivityId: true,
               customTitle: true,
               customDuration: true,
@@ -62,6 +56,7 @@ export function readTrainingPlan(db, id, subOrganizationIds, projectId) {
       }
     }
   });
+  return plan && withOwnParts(plan);
 }
 
 /** The groups of a project, each with the people in it who are still in the project: their enrolment, and their role. */

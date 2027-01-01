@@ -3,41 +3,26 @@
 // Two organizations. Links that should not exist are planted between them:
 // a person of the other organization as an attendee and as a group member,
 // a group of the other organization on an own event, and an instructor of the
-// other organization on an own event and an own project. None of them may come
+// other organization on an own event and an own project. The same with a person
+// and a group of another project of one's own. None of them may come
 // back from the lookups the invitation and schedule routes use.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFakeDb } from './helpers/fakeRelationalDb.mjs';
-import { findInviteRecipient, findOwnEvent, findOwnProject, findProjectEvents, projectLinks } from '../../src/lib/projects/ownProject.js';
+import { register } from 'node:module';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+register('../helpers/routeLoader.mjs', import.meta.url);
+let store;
+useAsSharedClient(() => store);
+const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+const { findInviteRecipient, findOwnEvent, findOwnProject, findProjectEvents, projectLinks } = await import('../../src/lib/projects/ownProject.js');
 
 const ORG_A = { organizationId: 'org-a', subOrganizationIds: [1] };
-
-const schema = {
-  projects: {
-    groups: { model: 'groups', many: true, our: 'id', their: 'projectId' },
-    project_instructors: { model: 'project_instructors', many: true, our: 'id', their: 'projectId' }
-  },
-  events: {
-    project: { model: 'projects', our: 'projectId', their: 'id' },
-    event_groups: { model: 'event_groups', many: true, our: 'id', their: 'eventsId' },
-    event_attendees: { model: 'event_attendees', many: true, our: 'id', their: 'eventsId' },
-    event_instructors: { model: 'event_instructors', many: true, our: 'id', their: 'eventId' }
-  },
-  groups: { participants: { model: 'group_participants', many: true, our: 'id', their: 'groupId' } },
-  group_participants: { participant: { model: 'project_participants', our: 'participantId', their: 'id' } },
-  event_groups: { groups: { model: 'groups', our: 'groupId', their: 'id' } },
-  event_attendees: { enrollee: { model: 'project_participants', our: 'enrolleeId', their: 'id' } },
-  event_instructors: { instructor: { model: 'instructors', our: 'instructorId', their: 'id' } },
-  project_instructors: { instructor: { model: 'instructors', our: 'instructorId', their: 'id' } },
-  project_participants: { participant: { model: 'participants', our: 'participantId', their: 'id' } },
-  participants: {},
-  instructors: {}
-};
 
 function setup() {
   const data = {
     projects: [
       { id: 10, title: 'A project', sub_organizationId: 1 },
+      { id: 11, title: 'A second project', sub_organizationId: 1 },
       { id: 90, title: 'B project', sub_organizationId: 9 }
     ],
     events: [
@@ -47,6 +32,7 @@ function setup() {
     participants: [
       { id: 'pa-1', email: 'ana@example.test', firstName: 'Ana', lastName: 'Own', sub_organization: 1 },
       { id: 'pa-2', email: 'gone@example.test', firstName: 'Gone', lastName: 'Away', sub_organization: 1 },
+      { id: 'pa-3', email: 'next@example.test', firstName: 'Next', lastName: 'Door', sub_organization: 1 },
       { id: 'pb-1', email: 'bo@example.test', firstName: 'Bo', lastName: 'Other', sub_organization: 9 },
       // An older record: a person kept under the other organization, enrolled in A's project
       { id: 'pb-2', email: 'shared@example.test', firstName: 'Sha', lastName: 'Red', sub_organization: 9 }
@@ -55,27 +41,32 @@ function setup() {
       { id: 1, projectId: 10, participantId: 'pa-1', status: 'active' },
       { id: 2, projectId: 10, participantId: 'pa-2', status: 'removed' },
       { id: 3, projectId: 10, participantId: 'pb-2', status: 'active' },
+      { id: 4, projectId: 11, participantId: 'pa-3', status: 'active' },
       { id: 9, projectId: 90, participantId: 'pb-1', status: 'active' }
     ],
     groups: [
       { id: 20, groupName: 'A group', projectId: 10 },
+      { id: 21, groupName: 'A second group', projectId: 11 },
       { id: 29, groupName: 'B group', projectId: 90 }
     ],
     group_participants: [
       { id: 1, groupId: 20, participantId: 1 },
       { id: 2, groupId: 20, participantId: 2 },
       { id: 3, groupId: 20, participantId: 3 },
-      { id: 4, groupId: 20, participantId: 9 } // planted: B's person in A's group
+      { id: 4, groupId: 20, participantId: 9 }, // planted: B's person in A's group
+      { id: 5, groupId: 20, participantId: 4 } // planted: a person of A's other project
     ],
     event_groups: [
       { id: 1, eventsId: 100, groupId: 20 },
-      { id: 2, eventsId: 100, groupId: 29 } // planted: B's group on A's event
+      { id: 2, eventsId: 100, groupId: 29 }, // planted: B's group on A's event
+      { id: 3, eventsId: 100, groupId: 21 } // planted: a group of A's other project
     ],
     event_attendees: [
       { id: 1, eventsId: 100, enrolleeId: 1 },
       { id: 2, eventsId: 100, enrolleeId: 2 },
       { id: 3, eventsId: 100, enrolleeId: 3 },
-      { id: 4, eventsId: 100, enrolleeId: 9 } // planted: B's person on A's event
+      { id: 4, eventsId: 100, enrolleeId: 9 }, // planted: B's person on A's event
+      { id: 5, eventsId: 100, enrolleeId: 4 } // planted: a person of A's other project
     ],
     instructors: [
       { id: 50, email: 'lead@example.test', firstName: 'Lee', lastName: 'Lead', sub_organizationId: 1 },
@@ -90,26 +81,26 @@ function setup() {
       { id: 2, projectId: 10, instructorId: 59 } // planted: B's instructor on A's project
     ]
   };
-  return { db: createFakeDb(schema, data), data };
+  store = createSchemaDb(data);
+  return { db: createScopedDb(ORG_A) };
 }
 
 const names = list => list.map(item => item.email).sort();
 
 test('the stand-in really returns the planted links when nothing filters them', async () => {
-  const { db } = setup();
-  const event = await db.events.findFirst({
+  setup();
+  const event = await store.db.events.findFirst({
     where: { id: 100 },
     include: { event_attendees: { include: { enrollee: { include: { participant: true } } } }, event_groups: { include: { groups: true } } }
   });
   assert.ok(names(event.event_attendees.map(a => a.enrollee.participant)).includes('bo@example.test'));
-  assert.ok(event.event_groups.some(link => link.groups.groupName === 'B group'));
+  assert.deepEqual(event.event_groups.map(link => link.groups.groupName), ['A group', 'B group', 'A second group']);
 });
 
 test('an event gives only attendees enrolled in its project and not removed', async () => {
   const { db } = setup();
   const event = await findOwnEvent({
     db,
-    orgContext: ORG_A,
     eventId: 100,
     include: projectId => ({ event_attendees: projectLinks({ projectId, orgContext: ORG_A }).eventAttendees })
   });

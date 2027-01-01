@@ -82,6 +82,10 @@ function ownModel(client, orgContext, model) {
     if (place === null) throw new ValidationError('No sub-organizations available');
     return { ...data, [field]: place };
   };
+  const addMany = (operation) => (args) => {
+    const data = [args.data].flat().map(placed);
+    return afterCheck(data, () => ask(operation, { ...args, data }));
+  };
 
   return {
     ...Object.fromEntries(ASKS.map((operation) => [operation, (args) => ask(operation, args)])),
@@ -91,10 +95,8 @@ function ownModel(client, orgContext, model) {
       const data = placed(args.data);
       return afterCheck([data], () => ask('create', { ...args, data }));
     },
-    createMany: (args) => {
-      const data = [args.data].flat().map(placed);
-      return afterCheck(data, () => ask('createMany', { ...args, data }));
-    },
+    createMany: addMany('createMany'),
+    createManyAndReturn: addMany('createManyAndReturn'),
     upsert: (args) => {
       const create = placed(args.create);
       // Looked up by the same parent that the new one gets: that one is checked, so what is found is own. Without a

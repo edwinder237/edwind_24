@@ -3,14 +3,7 @@
  * points to must belong to the caller's organisation, and its groups to the
  * event's own project (a group brings its participants into the event).
  *
- * Ownership:
- *   course            courses.sub_organizationId
- *   support activity  supportActivities -> curriculum.sub_organizationId
- *   room              rooms -> training_recipient.sub_organizationId
- *   instructor        instructors.sub_organizationId
- *   group             groups.projectId (the event's project)
- *
- * The database client is passed in, so unit tests can check the rule directly.
+ * The database is passed in: req.db, which finds the organization's own records only.
  */
 
 import { NotFoundError, ValidationError } from '../errors/index.js';
@@ -32,21 +25,12 @@ export function toId(value) {
 }
 
 const LINKS = {
-  courseId: {
-    label: 'Course',
-    find: (db, id, ids) => db.courses.findFirst({ where: { id, sub_organizationId: { in: ids } }, select: { id: true } }),
-  },
-  supportActivityId: {
-    label: 'Support activity',
-    find: (db, id, ids) =>
-      db.supportActivities.findFirst({ where: { id, curriculum: { sub_organizationId: { in: ids } } }, select: { id: true } }),
-  },
-  roomId: {
-    label: 'Room',
-    find: (db, id, ids) =>
-      db.rooms.findFirst({ where: { id, training_recipient: { sub_organizationId: { in: ids } } }, select: { id: true } }),
-  },
+  courseId: { label: 'Course', model: 'courses' },
+  supportActivityId: { label: 'Support activity', model: 'supportActivities' },
+  roomId: { label: 'Room', model: 'rooms' },
 };
+
+const isThere = async (db, model, id) => (await db[model].findFirst({ where: { id }, select: { id: true } })) !== null;
 
 /**
  * Reads the link ids an event request gives.
@@ -77,40 +61,31 @@ export function readEventLinks(input = {}) {
 }
 
 /**
- * Checks every linked record belongs to one of the caller's sub-organisations.
+ * Checks every linked record is one of the organisation's own.
  *
- * @param {Object} db - Prisma client (or a stand-in with the same calls)
- * @param {number[]} subOrganizationIds - From the org context
+ * @param {Object} db - req.db
  * @param {Object} links - From readEventLinks
  * @throws {NotFoundError} For a record that does not exist in the organisation
  */
-export async function verifyEventLinks(db, subOrganizationIds, links) {
-  const ids = Array.isArray(subOrganizationIds) ? subOrganizationIds.filter((id) => Number.isInteger(id)) : [];
+export async function verifyEventLinks(db, links) {
   for (const [key, id] of Object.entries(links)) {
     if (id === null || id === undefined) continue; // unlinking needs no check
-    if (ids.length === 0) {
-      throw new NotFoundError(`${LINKS[key].label} not found`);
-    }
-    const found = await LINKS[key].find(db, id, ids);
-    if (!found) {
-      throw new NotFoundError(`${LINKS[key].label} not found`);
-    }
+    if (!(await isThere(db, LINKS[key].model, id))) throw new NotFoundError(`${LINKS[key].label} not found`);
   }
 }
 
 /**
- * The links a stored event has to records of the caller's own sub-organisations. An older event can
- * name a record of another organization; that link is left out.
+ * The links a stored event has to records of the organization itself. An older event can name a record of another
+ * one; that link is left out.
  *
- * @param {Object} db - Prisma client (or a stand-in with the same calls)
- * @param {number[]} subOrganizationIds - From the org context
+ * @param {Object} db - req.db
  * @param {Object} saved - The event as it is stored
  * @returns {Promise<{ courseId?: number, supportActivityId?: number, roomId?: number }>}
  */
-export async function ownEventLinks(db, subOrganizationIds, saved) {
+export async function ownEventLinks(db, saved) {
   const own = {};
-  for (const key of Object.keys(LINKS)) {
-    if (saved[key] && (await LINKS[key].find(db, saved[key], subOrganizationIds))) own[key] = saved[key];
+  for (const [key, { model }] of Object.entries(LINKS)) {
+    if (saved[key] && (await isThere(db, model, saved[key]))) own[key] = saved[key];
   }
   return own;
 }
@@ -119,22 +94,21 @@ export async function ownEventLinks(db, subOrganizationIds, saved) {
  * Leaves out what is not a change: an older event can name a record of another organization, which is
  * not shown, so a form sends that link back empty. The stored link then stays as it is.
  *
- * @param {Object} db - Prisma client (or a stand-in with the same calls)
- * @param {number[]} subOrganizationIds - From the org context
+ * @param {Object} db - req.db
  * @param {Object} links - From readEventLinks
  * @param {Object} saved - The event as it is stored
  * @param {Object} [event] - The other fields sent. Another kind of event clears its course and support
  *   activity on purpose, and an event that becomes remote its room, as the form does; also hidden ones.
  * @returns {Promise<Object>}
  */
-export async function withoutHiddenLinks(db, subOrganizationIds, links, saved, event = {}) {
+export async function withoutHiddenLinks(db, links, saved, event = {}) {
   // An event without a stored kind is shown, and sent back, as "other". An empty text is no kind.
   const isOtherKind = (event.eventType || saved.eventType || 'other') !== (saved.eventType || 'other');
   const becomesRemote = event.deliveryMode === 'remote' && saved.deliveryMode !== 'remote';
   const cleared = { courseId: isOtherKind, supportActivityId: isOtherKind, roomId: becomesRemote };
   const changed = { ...links };
   for (const [key, id] of Object.entries(links)) {
-    if (id === null && !cleared[key] && saved[key] && !(await LINKS[key].find(db, saved[key], subOrganizationIds))) delete changed[key];
+    if (id === null && !cleared[key] && saved[key] && !(await isThere(db, LINKS[key].model, saved[key]))) delete changed[key];
   }
   return changed;
 }
@@ -161,21 +135,14 @@ export function readInstructorId(input = {}) {
 }
 
 /**
- * Checks an instructor belongs to one of the caller's sub-organisations.
- * @param {Object} db - Prisma client (or a stand-in)
- * @param {number[]} subOrganizationIds
+ * Checks an instructor is one of the organisation's own.
+ * @param {Object} db - req.db
  * @param {number|null|undefined} instructorId - From readInstructorId
  * @throws {NotFoundError}
  */
-export async function verifyInstructor(db, subOrganizationIds, instructorId) {
+export async function verifyInstructor(db, instructorId) {
   if (instructorId === null || instructorId === undefined) return;
-  const ids = Array.isArray(subOrganizationIds) ? subOrganizationIds.filter((id) => Number.isInteger(id)) : [];
-  const found = ids.length
-    ? await db.instructors.findFirst({ where: { id: instructorId, sub_organizationId: { in: ids } }, select: { id: true } })
-    : null;
-  if (!found) {
-    throw new NotFoundError('Instructor not found');
-  }
+  if (!(await isThere(db, 'instructors', instructorId))) throw new NotFoundError('Instructor not found');
 }
 
 /**
@@ -198,7 +165,7 @@ export function readGroupIds(selectedGroups) {
 
 /**
  * Checks every group belongs to the event's own project.
- * @param {Object} db - Prisma client (or a stand-in)
+ * @param {Object} db - req.db
  * @param {number} projectId - The event's project
  * @param {number[]|undefined} groupIds - From readGroupIds
  * @throws {NotFoundError}

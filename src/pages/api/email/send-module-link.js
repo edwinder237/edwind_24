@@ -40,8 +40,7 @@ export default createHandler({
 
     // Fetch event with participants and project details, inside the signed-in organization only
     const event = await findOwnEvent({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       eventId,
       // Attendees must be enrolled in the event's project and not removed
       include: projectId => ({
