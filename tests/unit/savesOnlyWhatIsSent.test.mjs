@@ -137,7 +137,6 @@ const FIXED_FIELDS = `
   courses/bulk-role-assignments courses/clear-duration-override courses/course-objectives courses/db-delete-module courses/db-update-activities-order
   courses/db-update-module-content courses/instructors courses/manage-module-role-assignments courses/manage-role-assignments courses/module-objectives
   courses/update-activity-order courses/update-module-level courses/update-module-order courses/updateModuleDuration courses/versions/create-draft courses/versions/publish
-  courses/duplicate-module
   curriculum-surveys/delete curriculums/archive events/save-module-progress events/sync-course-progress
   internal/organizations/[id]/change-plan internal/role-permissions internal/subscription-limits notifications/mark-read
   organization/switch-organization organization/switch-parent-organization participants/bulk-assign-role participants/import-csv participants/update-note
