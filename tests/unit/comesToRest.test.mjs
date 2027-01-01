@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const { React, act, load, drawScreen, shown } = createRequire(import.meta.url)('../helpers/drawnScreen.cjs');
+const { React, act, load, drawScreen, drawInApp, shown, press } = createRequire(import.meta.url)('../helpers/drawnScreen.cjs');
 
 test('the field for topics shows what the page holds, and then rests', async (t) => {
   globalThis.fetch = async () => Response.json([{ id: 1, title: 'FIRST' }, { id: 2, title: 'SECOND' }]);
@@ -72,4 +72,16 @@ test('the shared table hides the columns it is told to, and then rests', async (
       assert.deepEqual(columnsShown(), ['city', 'phone']);
     });
   }
+});
+
+test('the list of projects rests behind the window for a new one', async (t) => {
+  const { default: axios } = await load('utils/axios.js');
+  axios.defaults.adapter = async (config) => ({ data: config.url.endsWith('/fetchProjects') ? { projects: [] } : [], status: 200, headers: {}, config });
+  const store = await drawInApp(t, 'sections/apps/project-manager/projects-list/ProjectsList.js');
+  await act(async () => { store.dispatch({ type: 'user/fetchUser/fulfilled', payload: { id: 'made-up', role: 'admin' } }); });
+
+  // From its second step on, the window tells the list after each draw that something would be lost
+  await press('Add Project');
+  await act(async () => shown('StepLabel')[1].onClick());
+  assert.equal(shown('Stepper')[0].activeStep, 1);
 });

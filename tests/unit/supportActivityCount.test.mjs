@@ -5,9 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url);
-const { React, act, load, drawScreen, shown, press } = require('../helpers/drawnScreen.cjs');
-const { RouterContext } = require('next/dist/shared/lib/router-context.shared-runtime');
+const { act, drawInApp, shown, press } = createRequire(import.meta.url)('../helpers/drawnScreen.cjs');
 
 const activities = [];
 const asked = [];
@@ -27,11 +25,7 @@ globalThis.fetch = async (request, init) => {
 };
 
 test('the head of the page counts a new support activity at once', async (t) => {
-  const { store } = await load('store/index.js');
-  const { default: Page } = await load('pages/curriculums/edit/[id].js');
-  const { Provider } = require('react-redux');
-  const router = { query: { id: '7' }, events: { on() {}, off() {} }, push() {} };
-  await drawScreen(t, React.createElement(RouterContext.Provider, { value: router }, React.createElement(Provider, { store }, React.createElement(Page))));
+  await drawInApp(t, 'pages/curriculums/edit/[id].js', { id: '7' });
   const head = () => shown('Chip').map(({ label }) => label).filter((label) => /Support Activities/.test(label));
   assert.deepEqual(head(), ['0 Support Activities']);
 

@@ -1,6 +1,6 @@
 // Draws a screen of the app in a test, with React itself and without a browser. MUI's parts are stand-ins: they show
 // nothing, and a test reads what each was given (its value, its onClick). Parts that hold others show those.
-// usage: const { act, drawScreen, shown, press } = require('../helpers/drawnScreen.cjs');
+// usage: const { act, drawInApp, shown, press } = require('../helpers/drawnScreen.cjs');
 const load = require('./appModules.cjs');
 
 // The smallest browser React and a page can work in
@@ -25,9 +25,12 @@ const React = require('react');
 const { createRoot } = require('react-dom/client');
 const { act } = React;
 
-const HOLDS_OTHERS = new Set(['Container', 'Box', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'List']);
+// The settings of next.config.js that a card reads
+require('next/config').setConfig({ publicRuntimeConfig: {} });
+
+const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Moving', 'Stepper', 'Step', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'List']);
 /** Far more than a screen needs to come to rest */
-const TOO_MANY = 1000;
+const TOO_MANY = 10000;
 
 const onScreen = new Map();
 let draws = 0;
@@ -52,11 +55,17 @@ const replace = (name, own = {}) => {
   const parts = {};
   require.cache[file] = { id: file, filename: file, loaded: true, exports: new Proxy(own, { get: (_, key) => own[key] ?? (parts[key] ??= standIn(key)) }) };
 };
-const { alpha, createTheme } = require('@mui/material/styles');
-const theme = createTheme();
+const styles = require('@mui/material/styles');
+const { alpha } = styles;
+const theme = styles.createTheme();
+/** styled(Button)(…) is the Button: a test doesn't look at styles */
+const styled = (Part) => () => Part;
 replace('@mui/material', { alpha, createFilterOptions: () => (options) => options, useTheme: () => theme, useMediaQuery: () => false });
+replace('@mui/material/styles', { ...styles, styled, useTheme: () => theme });
 replace('@mui/icons-material');
 replace('@ant-design/icons');
+const Moving = standIn('Moving');
+replace('framer-motion', { motion: new Proxy({}, { get: () => Moving }), AnimatePresence: Moving });
 replace('../../src/components/MainCard.js', { __esModule: true, default: standIn('MainCard') });
 replace('../../src/layout/index.js'); // the frame around a page
 replace('../../src/components/third-party/ReactTable.js'); // what stands around a table: sorting, pages, export
@@ -79,4 +88,14 @@ async function drawScreen(t, screen) {
   await act(async () => { root.render(screen); });
 }
 
-module.exports = { React, act, load, drawScreen, shown, press };
+/** The same for a page or a part that reads the address or the store. Gives the store */
+async function drawInApp(t, file, query = {}) {
+  const { RouterContext } = require('next/dist/shared/lib/router-context.shared-runtime');
+  const { Provider } = require('react-redux');
+  const [{ store }, { default: Screen }] = [await load('store/index.js'), await load(file)];
+  const router = { query, events: { on: nothing, off: nothing }, push: nothing };
+  await drawScreen(t, React.createElement(RouterContext.Provider, { value: router }, React.createElement(Provider, { store }, React.createElement(Screen))));
+  return store;
+}
+
+module.exports = { React, act, load, drawScreen, drawInApp, shown, press };
