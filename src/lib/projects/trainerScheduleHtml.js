@@ -339,14 +339,15 @@ export function scheduleDaysOf({ events = [], timezone = DEFAULT_TIME_ZONE, lang
   }, {});
 
   return Object.keys(eventsByDate).sort().map(dateKey => {
-    const date = new Date(dateKey + 'T12:00:00');
+    // The day is known already, so it is only written out: read and printed in UTC it stays the same one
+    const date = new Date(dateKey);
     // Sort events by start time
     const sortedDayEvents = eventsByDate[dateKey].sort((a, b) => new Date(a.start) - new Date(b.start));
     return {
       dateKey,
-      month: translateMonth(formatInTimeZone(date, timezone, 'MMM').toUpperCase(), language),
-      day: formatInTimeZone(date, timezone, 'dd'),
-      dayName: translateDayName(formatInTimeZone(date, timezone, 'EEEE').toUpperCase(), language),
+      month: translateMonth(formatInTimeZone(date, 'UTC', 'MMM').toUpperCase(), language),
+      day: formatInTimeZone(date, 'UTC', 'dd'),
+      dayName: translateDayName(formatInTimeZone(date, 'UTC', 'EEEE').toUpperCase(), language),
       focus: focusFor(dateKey),
       events: sortedDayEvents.map(evt => {
         const startTime = formatInTimeZone(new Date(evt.start), timezone, 'HH:mm');

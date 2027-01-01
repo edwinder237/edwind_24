@@ -3,6 +3,9 @@
  *
  * Aggregates all data needed for the training report PDF:
  * project info, organization + logo, daily notes, events/attendance, parking lot items.
+ *
+ * Every day in it is text like "2027-01-04", to be printed as it stands: the day a session has in the
+ * project's time zone, as in the trainer schedule, or the day a note was saved for.
  */
 
 import prisma from '../../../lib/prisma';
@@ -10,10 +13,14 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { generateLearningSummary } from '../../../lib/ai/gemini';
 import { ownLogoAddress, ownLogoAsData } from '../../../lib/projects/pdfImages';
+import { projectClock } from '../../../lib/projects/projectClock.js';
 import { safeHttpUrl } from '../../../lib/email/safeHtml';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 const NO_SUMMARY = 'The AI summary of the daily notes could not be made this time. The report lists their key highlights and challenges instead.';
+
+/** The day a note was saved for. It is a day in the database as well, without a time or a time zone */
+const savedDay = (date) => date.toISOString().slice(0, 10);
 
 export default createHandler({
   scope: 'org',
@@ -44,6 +51,7 @@ export default createHandler({
     });
 
     if (!project) return res.status(404).json({ error: 'Project not found' });
+    const clock = projectClock(project.project_settings?.timezone);
 
     // Fetch daily training notes (chronological)
     const dailyNotes = await prisma.daily_training_notes.findMany({
@@ -95,7 +103,7 @@ export default createHandler({
     let totalScheduled = 0;
 
     events.forEach(event => {
-      const dateKey = new Date(event.start).toISOString().split('T')[0];
+      const dateKey = clock.dayOf(event.start);
       if (!attendanceByDate[dateKey]) {
         attendanceByDate[dateKey] = { present: 0, late: 0, absent: 0, total: 0, sessions: 0 };
       }
@@ -114,11 +122,11 @@ export default createHandler({
     // Build session notes from events (grouped by date)
     const sessionNotesByDate = {};
     events.forEach(event => {
-      const dateKey = new Date(event.start).toISOString().split('T')[0];
+      const dateKey = clock.dayOf(event.start);
       const notes = event.extendedProps?.notes;
       if (notes) {
         if (!sessionNotesByDate[dateKey]) sessionNotesByDate[dateKey] = [];
-        const timeStr = new Date(event.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+        const timeStr = clock.at(event.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
         sessionNotesByDate[dateKey].push(`[${timeStr}] ${event.title}: ${notes}`);
       }
     });
@@ -143,7 +151,7 @@ export default createHandler({
     try {
       // Merge DB daily notes with event session notes for the AI
       const notesForAI = dailyNotes.map(n => {
-        const dateKey = new Date(n.date).toISOString().split('T')[0];
+        const dateKey = savedDay(n.date);
         return {
           date: dateKey,
           sessionNotes: n.sessionNotes || '',
@@ -197,8 +205,9 @@ export default createHandler({
           id: project.id,
           title: project.title,
           summary: project.summary,
-          startDate: project.startDate,
-          endDate: project.endDate,
+          // The settings have them, and the project itself only when somebody edited it
+          startDate: clock.chosenDay(project.project_settings?.startDate ?? project.startDate),
+          endDate: clock.chosenDay(project.project_settings?.endDate ?? project.endDate),
           language: project.language,
           projectStatus: project.projectStatus
         },
@@ -214,7 +223,7 @@ export default createHandler({
         participantCount,
         totalSessions: events.length,
         dailyNotes: dailyNotes.map(n => ({
-          date: n.date,
+          date: savedDay(n.date),
           keyHighlights: n.keyHighlights,
           challenges: n.challenges,
           sessionNotes: n.sessionNotes,

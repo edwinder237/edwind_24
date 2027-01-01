@@ -1,6 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
-import { format } from 'date-fns';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
@@ -18,6 +17,7 @@ import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
 import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
+import { projectClock } from '../../../lib/projects/projectClock.js';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
 import { knownEmail } from '../../../utils/placeholderEmail';
 
@@ -67,6 +67,7 @@ export default createHandler({
       orgContext: req.orgContext,
       projectId,
       include: {
+        project_settings: { select: { timezone: true } },
         sub_organization: {
           select: {
             title: true
@@ -211,11 +212,12 @@ export default createHandler({
     if (!reservation.allowed) return res.status(reservation.status).json(reservation.body);
     const usage = reservation.usage;
 
-    // Create calendar events data
+    // Create calendar events data. The focus of a day is for the sessions of that day in the project's time zone
+    const clock = projectClock(project.project_settings?.timezone);
     const calendarEvents = events.map(event => {
       const startDate = new Date(event.start);
       const endDate = event.end ? new Date(event.end) : null;
-      const dateKey = format(startDate, 'yyyy-MM-dd');
+      const dateKey = clock.dayOf(startDate);
       // The day's focus is text from the sender: kept as text, with a length cap
       const focusText = dailyFocusData && typeof dailyFocusData === 'object' ? dailyFocusData[dateKey] : null;
       const dailyFocus = typeof focusText === 'string' ? focusText.slice(0, DAILY_FOCUS_MAX_LENGTH) : null;

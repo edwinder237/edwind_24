@@ -128,18 +128,19 @@ test('it is read once per request, however many ask for it', async () => {
 
 test('requests at the same time each have their own answer', async () => {
   await start();
-  const seen = [];
-  const request = (wait) => withRequestMemory(async () => {
-    seen.push((await getOrgSubscription('own-org')).status);
-    await new Promise((resolve) => { setTimeout(resolve, wait); });
-    seen.push((await getOrgSubscription('own-org')).status);
+  const request = (between) => withRequestMemory(async () => {
+    const first = (await getOrgSubscription('own-org')).status;
+    await between();
+    return [first, (await getOrgSubscription('own-org')).status];
   })();
-  const slow = request(20);
-  await new Promise((resolve) => { setTimeout(resolve, 5); });
+  // The first one has read it, and waits until the second is done
+  const [hasRead, isDone] = [Promise.withResolvers(), Promise.withResolvers()];
+  const first = request(() => { hasRead.resolve(); return isDone.promise; });
+  await hasRead.promise;
   row().status = 'suspended';
-  await request(1);
-  await slow;
-  assert.deepEqual(seen, ['active', 'suspended', 'suspended', 'active']);
+  const second = await request(async () => {});
+  isDone.resolve();
+  assert.deepEqual([await first, second], [['active', 'active'], ['suspended', 'suspended']]);
 });
 
 test('after a change in the same request, the new one is read', async () => {
