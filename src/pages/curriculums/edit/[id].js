@@ -65,7 +65,7 @@ import {
   Save as SaveIcon,
   ContentCopy as CopyIcon,
   Remove as RemoveIcon,
-  PlayCircleOutline as PlayCircleOutlineIcon,
+  PlayCircleOutlineOutlined as PlayCircleOutlineIcon,
   Quiz as QuizIcon,
   Groups as GroupsIcon,
   Folder as FolderIcon,

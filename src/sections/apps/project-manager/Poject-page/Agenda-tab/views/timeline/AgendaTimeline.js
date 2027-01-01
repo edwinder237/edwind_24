@@ -34,7 +34,7 @@ import {
   Person,
   Group,
   CalendarToday,
-  AddCircleOutline,
+  AddCircleOutlineOutlined as AddCircleOutline,
   CheckCircle,
   Cancel,
   Schedule,

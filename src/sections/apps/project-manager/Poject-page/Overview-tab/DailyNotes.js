@@ -41,7 +41,7 @@ import {
   TrendingDown,
   Warning,
   CheckCircle,
-  ErrorOutline,
+  ErrorOutlineOutlined as ErrorOutline,
   School,
   Groups,
   Psychology,
@@ -55,7 +55,7 @@ import {
   Description,
   AutoAwesome,
   LocalParking,
-  HelpOutline,
+  HelpOutlineOutlined as HelpOutline,
   ReportProblem,
   Settings,
   Download

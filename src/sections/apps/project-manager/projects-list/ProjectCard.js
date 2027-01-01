@@ -39,7 +39,7 @@ import {
   ListItemIcon,
   ListItemText,
 } from "@mui/material";
-import { EditOutlined, CheckOutlined, CloseOutlined, DeleteOutline, SwapHoriz, RestoreOutlined } from "@mui/icons-material";
+import { EditOutlined, CheckOutlined, CloseOutlined, DeleteOutlineOutlined as DeleteOutline, SwapHoriz, RestoreOutlined } from "@mui/icons-material";
 import { MoreOutlined } from "@ant-design/icons";
 
 // Project Components
