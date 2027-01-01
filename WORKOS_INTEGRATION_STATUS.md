@@ -114,49 +114,10 @@
 
 ---
 
-### Phase 5: Fast Permission Middleware ✅
+### Phase 5: Permission checks in one place ✅
 **Status:** Complete
 
-**Components Created:**
-
-#### Permission Middleware (`src/lib/auth/middleware.js`)
-- Fast, claims-based authorization for API routes
-- Uses cached claims for 1-2ms permission checks
-- Multiple authorization strategies
-
-**Middleware Functions:**
-1. `requireAuth(req, res)` - Requires authentication (401 if not logged in)
-2. `requirePermission(req, res, permission, orgId)` - Requires specific permission (403 if denied)
-3. `requireSubOrgAccess(req, res, subOrgId)` - Requires sub_org access (403 if denied)
-4. `requireRole(req, res, roles, orgId)` - Requires specific role(s) (403 if denied)
-
-**Higher-Order Functions (Wrappers):**
-- `withAuth(handler)` - Wrap handler with auth check
-- `withPermission(permission)(handler)` - Wrap handler with permission check
-- `withRole(roles)(handler)` - Wrap handler with role check
-
-**Helper Functions:**
-- `getAccessibleSubOrgs(req)` - Get all sub_org IDs user can access
-- `isAdmin(req)` - Check if user is admin
-
-**Usage Example:**
-```javascript
-// Option 1: Explicit checks
-export default async function handler(req, res) {
-  if (!await requirePermission(req, res, 'projects:create')) {
-    return; // 403 already sent
-  }
-
-  // User has permission, proceed...
-}
-
-// Option 2: Wrapper pattern
-export default withPermission('projects:create')(async (req, res) => {
-  // User automatically has permission
-  // req.userClaims is available
-  // req.userId is available
-});
-```
+Every API route uses `createHandler` (`src/lib/api/createHandler.js`). It checks the sign-in, the organization and the role. The module that did this before, `src/lib/auth/middleware.js`, is gone.
 
 ---
 
@@ -242,7 +203,6 @@ src/lib/auth/
 ├── claims.js               # Claims structure and utilities
 ├── claimsBuilder.js        # Build claims from WorkOS data
 ├── claimsManager.js        # High-level claims management API
-├── middleware.js           # Permission middleware for API routes
 └── policyMap.js           # WorkOS roles → app permissions mapping
 
 src/pages/
@@ -262,67 +222,7 @@ backups/
 
 ## 🎯 How to Use
 
-### 1. In API Routes
-
-```javascript
-import { requirePermission, requireSubOrgAccess } from '@/lib/auth/middleware';
-
-export default async function handler(req, res) {
-  // Check authentication + permission
-  if (!await requirePermission(req, res, 'projects:read')) {
-    return; // 403 already sent
-  }
-
-  // Get project and check sub_org access
-  const project = await prisma.projects.findUnique({
-    where: { id: req.query.id }
-  });
-
-  if (!await requireSubOrgAccess(req, res, project.sub_organizationId)) {
-    return; // 403 already sent
-  }
-
-  // User has permission and access, proceed...
-  res.json(project);
-}
-```
-
-### 2. Using Wrappers
-
-```javascript
-import { withPermission, getAccessibleSubOrgs } from '@/lib/auth/middleware';
-
-export default withPermission('projects:read')(async (req, res) => {
-  // User automatically has permission
-  // req.userClaims is available
-  // req.userId is available
-
-  const accessibleSubOrgs = getAccessibleSubOrgs(req);
-
-  const projects = await prisma.projects.findMany({
-    where: {
-      sub_organizationId: { in: accessibleSubOrgs }
-    }
-  });
-
-  res.json(projects);
-});
-```
-
-### 3. Checking Roles
-
-```javascript
-import { requireRole } from '@/lib/auth/middleware';
-
-export default async function handler(req, res) {
-  // Only admins can access
-  if (!await requireRole(req, res, ['Admin', 'Organization Admin'])) {
-    return;
-  }
-
-  // Admin-only operations...
-}
-```
+See "API Route Pattern" in `CLAUDE.md`.
 
 ---
 

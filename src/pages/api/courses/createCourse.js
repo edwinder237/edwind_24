@@ -4,14 +4,11 @@ import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
-import { attachUserClaims } from '../../../lib/auth/middleware';
+import { signedInName } from '../../../lib/api/signedInPerson.js';
 
 export default createHandler({
   scope: 'org',
   POST: async (req, res) => {
-    // Get user info for author name
-    await attachUserClaims(req, res);
-
     const { orgContext } = req;
 
     const {
@@ -38,9 +35,6 @@ export default createHandler({
       backgroundImg,
       authorName
     } = req.body;
-
-    // Get author name from request, user claims, or default
-    const courseAuthorName = authorName || req.userClaims?.name || null;
 
     const sub_organizationId = subOrganizationForNew(orgContext);
 
@@ -84,7 +78,7 @@ export default createHandler({
         isMandatoryToAllRole,
         backgroundImg: backgroundImg || null,
         createdBy: orgContext.userId,
-        authorName: courseAuthorName,
+        authorName: authorName || await signedInName(req),
         sub_organizationId,
         version: '1.0.0'
       }

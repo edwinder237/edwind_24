@@ -1,4 +1,5 @@
 import prisma from '../../../lib/prisma';
+import { LONG, STAYS, listOf, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { readOwnAccount } from '../../../lib/auth/ownAccount.js';
 import { listActiveMemberships } from '../../../lib/auth/workosMemberships.js';
@@ -17,8 +18,32 @@ function checkAuth(req, res) {
   return userId;
 }
 
+/** Both are needed, so an empty one changes nothing */
+const ownName = (what) => optional(text(what, { max: 100 }), { empty: STAYS });
+const line = (what, options) => optional(text(what, options), { empty: '' });
+
 export default createHandler({
   scope: 'auth',
+  accepts: {
+    PUT: {
+      body: {
+        firstName: ownName('Your first name'),
+        lastName: ownName('Your last name'),
+        phone: line('Your phone number'),
+        countryCode: line('The country code'),
+        timezone: line('Your time zone'),
+        designation: line('Your designation'),
+        skills: optional(listOf('The list of skills', text('a skill')), { empty: [] }),
+        bio: line('The text about you', { max: LONG }),
+        notificationSettings: optional(recordOf('The notification settings', {
+          emailOnProjectUpdate: optional(yesNo('the setting for projects'), { empty: false }),
+          emailOnNewParticipant: optional(yesNo('the setting for participants'), { empty: false }),
+          emailOnEventReminder: optional(yesNo('the setting for events'), { empty: false }),
+          emailOnReportReady: optional(yesNo('the setting for reports'), { empty: false })
+        }), { empty: STAYS })
+      }
+    }
+  },
   GET: async (req, res) => {
     const userId = checkAuth(req, res);
     if (!userId) return;
