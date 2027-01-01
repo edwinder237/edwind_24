@@ -3,8 +3,10 @@
  *
  * The records are filtered, counted and put in the order of their dates in the database. Several columns are made here
  * and not stored: to group a report or to sort it by one of them, four short fields of every record are read, and each
- * event and person once. That has a limit, MAX_COUNTED, and above it the answer says so in place of numbers. An event belongs to the organization of its project. What an event or a person is linked to is
- * shown only when it is the organization's own (src/lib/prisma/tenancy.js).
+ * event and person once. That has a limit, MAX_COUNTED, and above it the answer says so in place of numbers.
+ *
+ * `db` is req.db, and it finds the records: attendees of events in the organization's own projects. What belongs to them
+ * is then read by its id without that filter (`$raw`), and is shown only when it is the organization's own.
  */
 
 import { day, id, key, listOf, number, oneOf, optional, text } from '../api/accepts.js';
@@ -73,10 +75,10 @@ function periodOn(clock, query) {
  * The period of a report, as a `where` on its events. A day begins at another moment in each time zone, so the events
  * are asked for zone by zone: the ones that these projects have in their settings. Without a readable one it is UTC.
  */
-async function periodWhere(db, query, project) {
+async function periodWhere(db, query, ofProjects) {
   const inUtc = periodOn(projectClock(), query);
   if (Object.keys(inUtc).length === 0) return {};
-  const settings = await db.project_settings.groupBy({ by: ['timezone'], where: { project } });
+  const settings = await db.project_settings.groupBy({ by: ['timezone'], where: ofProjects });
   const zones = settings.map(({ timezone }) => ({ timezone, clock: projectClock(timezone) })).filter(({ clock }) => clock.timeZone !== 'UTC');
   if (zones.length === 0) return inUtc;
   return {
@@ -106,14 +108,13 @@ async function recordsWhere(db, query, subOrganizationIds) {
   // A company is a training recipient by another name: a person has to match both filters
   const clients = [query.companies, query.trainingRecipients].filter((names) => names?.length > 0);
 
-  const period = await periodWhere(db, query, { ...own, ...(projects.length > 0 && { id: { in: projects } }) });
+  const period = await periodWhere(db, query, projects.length > 0 ? { projectId: { in: projects } } : {});
 
   return {
     event: {
       deletedAt: null, // the shared client adds this only to a query on the events themselves
       eventType: 'course',
       courseId: courses.length > 0 ? { in: courses } : { not: null },
-      project: own,
       ...(projects.length > 0 && { projectId: { in: projects } }),
       // An own event can be linked to a course or an instructor of another organization: that is no way to find it
       ...(instructors.length > 0 && { event_instructors: { some: { instructorId: { in: instructors }, instructor: own } } }),
@@ -189,9 +190,8 @@ function assessmentOf(score) {
 }
 
 /** What a record says of its event */
-function ofEvent(event, subOrganizationIds) {
-  const course = ownOrNull(event.course, subOrganizationIds);
-  const [lead] = event.event_instructors;
+function ofEvent(event) {
+  const { course, event_instructors: [lead] } = event;
   return {
     courseId: course ? event.courseId : null,
     courseName: course?.title || event.title,
@@ -242,13 +242,13 @@ function ofScore(score) {
   };
 }
 
-function toRecord(attendee, event, enrollee, score, subOrganizationIds) {
+function toRecord(attendee, event, enrollee, score) {
   const attendance = ofAttendance(attendee.attendance_status, event);
   const clock = projectClock(event.project?.project_settings?.timezone); // the days are the project's
   return {
     id: `${event.id}-${attendee.id}`,
     ...ofPerson(enrollee),
-    ...ofEvent(event, subOrganizationIds),
+    ...ofEvent(event),
     startedDate: clock.dayOf(event.start),
     ...attendance,
     completionDate: attendance.status === 'Completed' ? clock.dayOf(event.end) : null,
@@ -262,9 +262,9 @@ function toRecord(attendee, event, enrollee, score, subOrganizationIds) {
   };
 }
 
-/** Per enrolment: its current score for one assessment of the organization */
+/** Per enrolment: its current score for one assessment of the organization. Without req.db's filter, as the enrolments */
 function currentScores(db, enrolleeIds, { assessmentId, subOrganizationIds }) {
-  return db.participant_assessment_scores.findMany({
+  return db.$raw.participant_assessment_scores.findMany({
     where: {
       participantId: { in: enrolleeIds },
       courseAssessmentId: assessmentId,
@@ -283,17 +283,24 @@ async function readById(ids, read) {
   return (await Promise.all(parts.map(read))).flat();
 }
 
-const readEvents = async (db, ids, { subOrganizationIds }, how = { isShort: true }) =>
-  new Map((await readById(ids, (part) => db.events.findMany({ where: { id: { in: part } }, select: eventFields(ownContent(subOrganizationIds), how) }))).map((event) => [event.id, event]));
+/**
+ * The events of attendees, with what is the organization's own of their links. Not through req.db: the attendees were
+ * found through it, and with its condition next to thousands of ids PostgreSQL can compare every event with every id.
+ */
+async function readEvents(db, ids, { subOrganizationIds }, how = { isShort: true }) {
+  const events = await readById(ids, (part) => db.$raw.events.findMany({ where: { id: { in: part } }, select: eventFields(ownContent(subOrganizationIds), how) }));
+  return new Map(events.map((event) => [event.id, { ...event, course: ownOrNull(event.course, subOrganizationIds) }]));
+}
 
 /**
  * Enrolments with their person. Somebody can be enrolled in many projects, and is read once: with the first of them, not
- * on their own, because the shared client leaves out deleted people then, and their records count.
+ * on their own, because the client leaves out deleted people then, and their records count. Not through req.db: the ids
+ * are those of people at own events, and an enrolment in another organization's project is a record too.
  */
 async function readEnrollees(db, ids, { subOrganizationIds }, how = { isShort: true }) {
-  const enrollees = await readById(ids, (part) => db.project_participants.findMany({ where: { id: { in: part } }, select: { id: true, participantId: true } }));
+  const enrollees = await readById(ids, (part) => db.$raw.project_participants.findMany({ where: { id: { in: part } }, select: { id: true, participantId: true } }));
   const firsts = new Map(enrollees.map(({ id, participantId }) => [participantId, id]));
-  const people = new Map((await readById([...firsts.values()], (part) => db.project_participants.findMany({ where: { id: { in: part } }, select: { participantId: true, participant: { select: personFields(how) } } })))
+  const people = new Map((await readById([...firsts.values()], (part) => db.$raw.project_participants.findMany({ where: { id: { in: part } }, select: { participantId: true, participant: { select: personFields(how) } } })))
     .map(({ participantId, participant }) => [participantId, participant]));
   const found = enrollees.filter(({ participantId }) => people.has(participantId)).map(({ id, participantId }) => ({ id, participant: people.get(participantId) }));
   return new Map(withForeignParticipantsReduced(found, subOrganizationIds).map((enrollee) => [enrollee.id, enrollee]));
@@ -311,7 +318,7 @@ async function recordsOf(db, attendees, report) {
   return attendees.flatMap((attendee) => {
     const [event, enrollee] = [events.get(attendee.eventsId), enrollees.get(attendee.enrolleeId)];
     if (!event || !enrollee) return []; // deleted between the two questions
-    return [toRecord(attendee, event, enrollee, scores.get(enrollee.id), report.subOrganizationIds)];
+    return [toRecord(attendee, event, enrollee, scores.get(enrollee.id))];
   });
 }
 
@@ -327,7 +334,7 @@ const NEWEST_FIRST = [{ event: { start: 'desc' } }, { eventsId: 'desc' }, { id: 
 
 /** Where a column gets its value from: what has to be read for it, by which id of an attendee, and what makes it */
 const FROM_PERSON = [readEnrollees, 'enrolleeId', (enrollee) => ofPerson(enrollee)];
-const FROM_EVENT = [readEvents, 'eventsId', (event, { subOrganizationIds }) => ofEvent(event, subOrganizationIds)];
+const FROM_EVENT = [readEvents, 'eventsId', (event) => ofEvent(event)];
 const FROM_SCORE = [readScores, 'enrolleeId', (score) => ofScore(score)];
 const SOURCE_OF = Object.freeze({
   participantName: FROM_PERSON, participantCompany: FROM_PERSON, participantRole: FROM_PERSON, participantTrainingRecipient: FROM_PERSON,
@@ -396,7 +403,7 @@ async function newestPage(db, { where }, { skip, limit }) {
  * One page of a report and how many records there are in all. The newest events come first, unless `sortBy` names a column.
  * By its date a report of any size is sorted. By another column it is up to MAX_COUNTED records: above that the
  * answer has no records and says `tooMany`.
- * @param {Object} db - Prisma client
+ * @param {Object} db - req.db
  * @param {Object} query - What was read of REPORT_FILTERS and REPORT_PAGE
  * @param {number[]} subOrganizationIds - The caller's own
  */
@@ -474,7 +481,7 @@ async function factsFor(db, counts, report) {
   const [events, enrollees, scores] = await Promise.all([readEvents(db, eventIds, report), readEnrollees(db, enrolleeIds, report), readScores(db, enrolleeIds, report)]);
   if (events.size < eventIds.length || enrollees.size < enrolleeIds.length) return null;
   return {
-    events: new Map([...events].map(([id, event]) => [id, { minutes: ofAttendance('present', event).duration, record: ofEvent(event, report.subOrganizationIds) }])),
+    events: new Map([...events].map(([id, event]) => [id, { minutes: ofAttendance('present', event).duration, record: ofEvent(event) }])),
     people: new Map([...enrollees].map(([id, enrollee]) => [id, { score: ofScore(scores.get(id)).score, record: ofPerson(enrollee) }]))
   };
 }
@@ -532,7 +539,7 @@ function groupsOf(attendees, column, facts) {
 /**
  * The totals of a report and, with `groupBy`, its groups. Made from every record that matches the filters. Above
  * MAX_COUNTED records there are none: the answer says `tooMany`, and how many records there are.
- * @param {Object} db - Prisma client
+ * @param {Object} db - req.db
  * @param {Object} query - What was read of REPORT_FILTERS and REPORT_GROUPS
  * @param {number[]} subOrganizationIds - The caller's own
  */
