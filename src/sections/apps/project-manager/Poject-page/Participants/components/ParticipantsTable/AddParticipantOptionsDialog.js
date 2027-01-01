@@ -845,7 +845,7 @@ const AddParticipantOptionsDialog = ({
                   >
                     <Typography variant="body2">
                       {importResult.stopped && <><strong>{importResult.stopped}</strong><br/></>}
-                      <strong>Total processed:</strong> {importResult.total}<br/>
+                      <strong>{importResult.stopped ? 'In the file' : 'Total processed'}:</strong> {importResult.total}<br/>
                       <strong>Successful:</strong> {importResult.successful}<br/>
                       <strong>Failed:</strong> {importResult.failed}<br/>
                       {importResult.newParticipants !== undefined && (
@@ -1025,9 +1025,10 @@ const AddParticipantOptionsDialog = ({
     }
 
     if (selectedOption === 'import') {
+      const result = importResult?.stopped ? 'Import stopped' : 'Import complete';
       return {
         title: 'Import from CSV',
-        subtitle: showResults ? 'Import complete' : 'Upload a CSV file to bulk import participants'
+        subtitle: showResults ? result : 'Upload a CSV file to bulk import participants'
       };
     }
 
