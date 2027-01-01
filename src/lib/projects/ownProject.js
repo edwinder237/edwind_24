@@ -14,6 +14,7 @@
 
 import { listOf, optional } from '../api/accepts.js';
 import { eventWhere, projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
+import { inAnyCapitals } from '../users/addresses.js';
 
 export { toRecordId };
 
@@ -176,6 +177,11 @@ export async function findProjectEvents({ db, projectId, eventIds, include }) {
   });
 }
 
+/** Of the people with an address in any capitals: who has it exactly, or else the only one. With several, nobody: never a guess. */
+function whoHasAddress(people, address) {
+  return people.find(({ email }) => email === address) ?? (new Set(people.map(({ email }) => email)).size === 1 ? people[0] : null);
+}
+
 /**
  * The person an invitation goes to, taken from the project's own records:
  * an enrolled participant, an instructor of the event, or an instructor of
@@ -193,15 +199,15 @@ export async function findInviteRecipient({ db, orgContext, projectId, eventId, 
   if (typeof email !== 'string') return null;
   const address = email.trim();
   if (!address || address.length > 320) return null;
-  const sameAddress = { equals: address, mode: 'insensitive' };
+  const sameAddress = inAnyCapitals(address);
 
-  const enrolled = await db.project_participants.findFirst({
+  const enrolled = await db.project_participants.findMany({
     where: { projectId, status: { not: 'removed' }, participant: { email: sameAddress } },
     select: { participant: { select: { id: true, email: true, firstName: true, lastName: true } } }
   });
-  if (enrolled?.participant?.email) {
-    const person = enrolled.participant;
-    return {
+  if (enrolled.length > 0) {
+    const person = whoHasAddress(enrolled.map(({ participant }) => participant), address);
+    return person && {
       email: person.email,
       firstName: person.firstName || 'Participant',
       lastName: person.lastName || '',
@@ -215,20 +221,15 @@ export async function findInviteRecipient({ db, orgContext, projectId, eventId, 
 
   const instructorSelect = { instructor: { select: { email: true, firstName: true, lastName: true } } };
   const ownInstructor = scopeWhere('instructors', subOrganizationIds, { email: sameAddress });
-  const teaching =
-    (await db.event_instructors.findFirst({ where: { eventId, instructor: ownInstructor }, select: instructorSelect })) ||
-    (await db.project_instructors.findFirst({ where: { projectId, instructor: ownInstructor }, select: instructorSelect }));
-  if (teaching?.instructor?.email) {
-    const person = teaching.instructor;
-    return {
-      email: person.email,
-      firstName: person.firstName || 'Instructor',
-      lastName: person.lastName || '',
-      type: 'instructor'
-    };
-  }
-
-  return null;
+  const ofEvent = await db.event_instructors.findMany({ where: { eventId, instructor: ownInstructor }, select: instructorSelect });
+  const teaching = ofEvent.length > 0 ? ofEvent : await db.project_instructors.findMany({ where: { projectId, instructor: ownInstructor }, select: instructorSelect });
+  const person = whoHasAddress(teaching.map(({ instructor }) => instructor), address);
+  return person && {
+    email: person.email,
+    firstName: person.firstName || 'Instructor',
+    lastName: person.lastName || '',
+    type: 'instructor'
+  };
 }
 
 /** Most people one request may name. */

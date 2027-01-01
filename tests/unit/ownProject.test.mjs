@@ -45,7 +45,8 @@ function setup() {
     ]
   };
 
-  const sameEmail = (stored, filter) => stored.toLowerCase() === filter.equals.toLowerCase() && filter.mode === 'insensitive';
+  // "_" is any sign, unless a "\" comes first
+  const sameEmail = (stored, filter) => filter.mode === 'insensitive' && new RegExp(`^${filter.equals.replace(/\./g, '\\.').replace(/\\_|_/g, (sign) => (sign === '_' ? '.' : '_'))}$`, 'i').test(stored);
   const calls = [];
 
   const db = {
@@ -74,22 +75,22 @@ function setup() {
       }
     },
     project_participants: {
-      findFirst: async ({ where }) =>
-        data.participants.find(row =>
+      findMany: async ({ where }) =>
+        data.participants.filter(row =>
           row.projectId === where.projectId && row.status !== where.status.not && sameEmail(row.participant.email, where.participant.email)
-        ) || null
+        )
     },
     event_instructors: {
-      findFirst: async ({ where }) =>
-        data.eventInstructors.find(row => row.eventId === where.eventId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId)) || null
+      findMany: async ({ where }) =>
+        data.eventInstructors.filter(row => row.eventId === where.eventId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId))
     },
     project_instructors: {
-      findFirst: async ({ where }) =>
-        data.projectInstructors.find(row => row.projectId === where.projectId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId)) || null
+      findMany: async ({ where }) =>
+        data.projectInstructors.filter(row => row.projectId === where.projectId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId))
     }
   };
 
-  return { db, calls };
+  return { db, calls, data };
 }
 
 test('an id from a request must be a positive whole number', () => {
@@ -185,6 +186,24 @@ test('an instructor of the event or of the project is found', async () => {
   assert.deepEqual(await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 101, email: 'coach@example.test' }), {
     email: 'coach@example.test', firstName: 'Instructor', lastName: '', type: 'instructor'
   });
+});
+
+test('an address with a "_" is that address, and of two that differ in capitals only the exact one', async () => {
+  const { db, data } = setup();
+  const find = async (email) => (await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 100, email }))?.email ?? null;
+  const people = (...emails) => emails.map((email, i) => ({ projectId: 10, status: 'active', participant: { id: `n-${i}`, email, firstName: 'N', lastName: '' } }));
+  data.participants.push(...people('annxlee@example.test', 'ann_lee@example.test', 'Sam@example.test', 'sam@example.test'));
+  assert.equal(await find('ann_lee@example.test'), 'ann_lee@example.test');
+  assert.equal(await find('Ann_Lee@example.test'), 'ann_lee@example.test');
+  assert.equal(await find('lea_@example.test'), null, 'not the instructor "lead@…"');
+  assert.equal(await find('sam@example.test'), 'sam@example.test');
+  assert.equal(await find('SAM@example.test'), null, 'two people have it, in other capitals: nobody is chosen');
+
+  // The same for an instructor
+  data.eventInstructors.unshift(...['le_d@example.test', 'Le_d@example.test'].map((email) => ({ eventId: 100, instructor: { email, firstName: 'X', lastName: '', sub_organizationId: 1 } })));
+  assert.equal(await find('le_d@example.test'), 'le_d@example.test');
+  assert.equal(await find('LE_D@example.test'), null);
+  assert.equal(await find('lead@example.test'), 'lead@example.test');
 });
 
 test('an address that is not in the project records is not a recipient', async () => {
