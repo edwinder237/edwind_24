@@ -45,3 +45,31 @@ test('the field for topics shows what the page holds, and then rests', async (t)
     });
   }
 });
+
+test('the shared table hides the columns it is told to, and then rests', async (t) => {
+  const { default: AppTable } = await load('components/AppTable.js');
+  const COLUMNS = ['name', 'city', 'phone'].map((accessor) => ({ Header: accessor, accessor }));
+  const DATA = [{ name: 'A', city: 'B', phone: 'C' }];
+  const columnsShown = () => shown('HidingSelect')[0].allColumns.filter(({ isVisible }) => isVisible).map(({ id }) => id);
+
+  // A page writes its lists in place, so each of its draws brings new ones. Or it has none
+  for (const [kind, lists, visible] of [
+    ['no lists', () => ({}), ['name', 'city', 'phone']],
+    ['lists written in place', () => ({ initialHiddenColumns: ['phone'], responsiveHiddenColumns: ['city'] }), ['name', 'city']]
+  ]) {
+    await t.test(kind, async (t) => {
+      let drawPage;
+      const Page = () => {
+        drawPage = React.useReducer((count) => count + 1, 0)[1];
+        return React.createElement(AppTable, { columns: COLUMNS, data: DATA, showColumnToggle: true, ...lists() });
+      };
+      await drawScreen(t, React.createElement(Page));
+      assert.deepEqual(columnsShown(), visible);
+
+      // What a person hides stays hidden when the page is drawn again
+      await act(async () => shown('HidingSelect')[0].setHiddenColumns(['name']));
+      await act(async () => drawPage());
+      assert.deepEqual(columnsShown(), ['city', 'phone']);
+    });
+  }
+});

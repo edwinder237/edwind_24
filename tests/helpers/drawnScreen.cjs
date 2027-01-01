@@ -20,6 +20,7 @@ Object.assign(globalThis, {
   Request: class extends Request { constructor(address, init) { super(new URL(address, location), init); } }
 });
 
+require('regenerator-runtime/runtime'); // as in _app.js
 const React = require('react');
 const { createRoot } = require('react-dom/client');
 const { act } = React;
@@ -58,6 +59,7 @@ replace('@mui/icons-material');
 replace('@ant-design/icons');
 replace('../../src/components/MainCard.js', { __esModule: true, default: standIn('MainCard') });
 replace('../../src/layout/index.js'); // the frame around a page
+replace('../../src/components/third-party/ReactTable.js'); // what stands around a table: sorting, pages, export
 
 /** What the parts of this name on the screen were given, in the order in which they came */
 const shown = (name) => [...onScreen.values()].filter((part) => part.name === name).map(({ props }) => props);
