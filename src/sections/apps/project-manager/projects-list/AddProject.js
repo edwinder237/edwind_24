@@ -1425,7 +1425,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             </Typography>
             <TagsPicker
               handleTagsChange={handleTopicsChange}
-              initialValue={projectTopics}
+              value={projectTopics}
             />
           </Grid>
 

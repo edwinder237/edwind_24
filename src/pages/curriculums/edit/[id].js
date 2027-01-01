@@ -881,10 +881,8 @@ const CurriculumEditPage = () => {
                       </Stack>
 
                       <TagsPicker
-                        handleTagsChange={(topics) => {
-                          setCurriculumTopics(topics);
-                        }}
-                        initialValue={JSON.stringify(curriculumTopics)}
+                        handleTagsChange={setCurriculumTopics}
+                        value={curriculumTopics}
                       />
 
                       <Button
