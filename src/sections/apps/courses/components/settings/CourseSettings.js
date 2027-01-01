@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 import { courseSaved } from 'store/api/courseApi';
 import { dayToSave, readDay } from 'utils/days';
 
@@ -127,13 +128,13 @@ const CourseSettings = ({ course, courseId }) => {
         // Refresh what shows the course
         dispatch(courseSaved(courseId));
       } else {
-        throw new Error(result.message || 'Failed to update course settings');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error updating course settings:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update course settings',
+        message: refusalText(error, 'Failed to update course settings'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

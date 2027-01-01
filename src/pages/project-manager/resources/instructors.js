@@ -17,6 +17,7 @@ import { EditTwoTone, DeleteTwoTone, MailOutlined, CloseOutlined } from '@ant-de
 import React, { useState, useMemo, useEffect } from 'react';
 import axios from 'utils/axios';
 import { isPlaceholderEmail, knownEmail } from 'utils/placeholderEmail';
+import { refusalText } from 'utils/refusalText';
 
 // project import
 import Layout from 'layout';
@@ -138,7 +139,7 @@ const Instructors = () => {
         }
       } catch (err) {
         console.error('Error creating instructor:', err);
-        setError(err.response?.data?.message || 'Failed to create instructor');
+        setError(refusalText(err, 'Failed to create instructor'));
       } finally {
         setSubmitting(false);
       }
@@ -175,7 +176,7 @@ const Instructors = () => {
         }
       } catch (err) {
         console.error('Error updating instructor:', err);
-        setError(err.response?.data?.message || 'Failed to update instructor');
+        setError(refusalText(err, 'Failed to update instructor'));
       } finally {
         setSubmitting(false);
       }

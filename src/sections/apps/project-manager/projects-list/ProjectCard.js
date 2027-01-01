@@ -4,6 +4,7 @@ import getConfig from "next/config";
 import NextLink from "next/link";
 import { format, isValid } from "date-fns";
 import axios from "utils/axios";
+import { refusalText } from "utils/refusalText";
 import useUser from "hooks/useUser";
 
 // Redux
@@ -613,7 +614,7 @@ const ProjectCard = ({ Project, projectId }) => {
       console.error('Error reassigning project:', err);
       dispatch(openSnackbar({
         open: true,
-        message: err.response?.data?.message || 'Failed to reassign project',
+        message: refusalText(err, 'Failed to reassign project'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

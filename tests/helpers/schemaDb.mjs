@@ -259,6 +259,9 @@ export function createSchemaDb(tables = {}) {
 
   function table(model) {
     const find = (where) => rowsOf(model).filter((row) => matches(model, row, where));
+    const insertMany = ({ data, skipDuplicates }) => [data].flat().flatMap((one) => {
+      try { return [insert(model, one)]; } catch (error) { if (!skipDuplicates || error.code !== 'P2002') throw error; return []; }
+    });
     const one = (where) => {
       const row = find(where)[0];
       if (!row) throw Object.assign(new Error(`No ${model} record found`), { code: 'P2025' });
@@ -297,15 +300,8 @@ export function createSchemaDb(tables = {}) {
         throw new Error(`unsupported total "${name}"`);
       })),
       create: async (args) => { wrote('create', args); return shaped(model, insert(model, args.data), args); },
-      createMany: async (args) => {
-        wrote('createMany', args);
-        let count = 0;
-        for (const data of [args.data].flat()) {
-          try { insert(model, data); count += 1; } catch (error) { if (!args.skipDuplicates || error.code !== 'P2002') throw error; }
-        }
-        return { count };
-      },
-      createManyAndReturn: async (args) => { wrote('createManyAndReturn', args); return [args.data].flat().map((data) => shaped(model, insert(model, data), args)); },
+      createMany: async (args) => { wrote('createMany', args); return { count: insertMany(args).length }; },
+      createManyAndReturn: async (args) => { wrote('createManyAndReturn', args); return insertMany(args).map((row) => shaped(model, row, args)); },
       update: async (args) => { const row = one(pointsAtOne(model, args.where)); wrote('update', args); assign(model, row, args.data); touch(model, row, args.data); insertNested(model, row, args.data); return shaped(model, row, args); },
       updateMany: async (args) => { wrote('updateMany', args); const rows = find(args.where); rows.forEach((row) => { assign(model, row, args.data); touch(model, row, args.data); }); return { count: rows.length }; },
       upsert: async (args) => {
@@ -336,6 +332,9 @@ export function createSchemaDb(tables = {}) {
       if (text === 'SELECT "id" FROM "users" WHERE "id" = ? FOR UPDATE') {
         writes.push({ model: 'user', op: 'hold', args: { where: { id: values[0] } } });
         return rowsOf('user').filter(({ id }) => id === values[0]).map(({ id }) => ({ id }));
+      }
+      if (text === 'SELECT "id" FROM "sub_organizations" WHERE "organizationId" = ? ORDER BY "id" FOR UPDATE') {
+        return rowsOf('sub_organizations').filter((row) => row.organizationId === values[0]).map(({ id }) => ({ id })).sort((a, b) => a.id - b.id);
       }
       if (text === "SELECT set_config('statement_timeout', ?, true), set_config('idle_in_transaction_session_timeout', ?, true), pg_try_advisory_xact_lock(hashtextextended(?, 0)) AS free") {
         const name = values[2];

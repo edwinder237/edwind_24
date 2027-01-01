@@ -11,11 +11,11 @@ import {
   readGroupIds,
   verifyGroups,
   toId,
-  attendeesToRemoveWhere,
   groupMembersToAddWhere,
 } from '../../../lib/calendar/eventLinks';
 import { readChangedTimes } from '../../../lib/calendar/eventTimes.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersOfGroups, takeOffWithoutGroup } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -52,17 +52,21 @@ export default createHandler({
 
     const times = readChangedTimes(event, existingEvent);
 
-    // Clean the event data to only include database fields
+    // The place of a session is kept together with its notes and with what an import noted. The window of a session
+    // sends the place alone: the others stay then.
+    const sentProps = Object.keys(event.extendedProps ?? {}).length > 0 ? event.extendedProps : undefined;
+    const changesProps = sentProps !== undefined || event.location !== undefined || event.deliveryMode === 'remote';
     const extendedProps = {
-      ...(event.extendedProps || {}),
+      ...(sentProps ?? existingEvent.extendedProps),
       ...(event.location !== undefined && { location: event.location })
     };
 
-    // Clear physical location from extendedProps when switching to remote
+    // A remote session has no place
     if (event.deliveryMode === 'remote') {
       delete extendedProps.location;
     }
 
+    // Only the fields of the database
     const updateData = {
       title: event.title,
       description: event.description,
@@ -75,7 +79,7 @@ export default createHandler({
       borderColor: event.borderColor,
       editable: event.editable,
       eventStatus: event.eventStatus,
-      extendedProps: Object.keys(extendedProps).length > 0 ? extendedProps : undefined,
+      extendedProps: changesProps ? extendedProps : undefined,
       timezone: event.timezone,
       deliveryMode: event.deliveryMode,
       meetingLink: event.meetingLink,
@@ -128,11 +132,6 @@ export default createHandler({
         const groupsToRemove = currentGroupIds.filter(currentId => !newGroupIds.includes(currentId));
         const groupsToAdd = newGroupIds.filter(newId => !currentGroupIds.includes(newId));
 
-        // Remove attendees from groups that are being removed
-        if (groupsToRemove.length > 0) {
-          await tx.event_attendees.deleteMany({ where: attendeesToRemoveWhere(parsedEventId, groupsToRemove, newGroupIds) });
-        }
-
         // Update group assignments
         await tx.event_groups.deleteMany({
           where: { eventsId: parsedEventId }
@@ -170,6 +169,11 @@ export default createHandler({
               });
             }
           }
+        }
+
+        // Who came with a group that left goes too, where nothing is recorded of them yet
+        if (groupsToRemove.length > 0) {
+          await takeOffWithoutGroup(tx, { eventIds: [parsedEventId], enrolleeIds: await membersOfGroups(tx, groupsToRemove) });
         }
       }
 

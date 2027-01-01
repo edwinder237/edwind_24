@@ -2,16 +2,14 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ownContent, withOwn } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
-import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { STAYS, id, listOf, oneOf, optional, recordOf, yesNo } from '../../../lib/api/accepts.js';
+import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
 import {
   requireOwnRecord,
   ownCourseSubOrganization,
   ownModuleSubOrganization,
   requireActiveRoleOf,
 } from '../../../lib/learning/ownRecords';
-
-/** Most operations one request may send. */
-const MAX_OPERATIONS = 500;
 
 const ASSIGNMENT_TABLE = { course: 'course_participant_roles', module: 'module_participant_roles' };
 
@@ -21,56 +19,55 @@ function refuseRepeat(seen, key) {
 }
 
 /**
- * Checks every operation before any runs: known type and entity, strict ids,
- * an own course or module, an active role of the same sub-organisation, and
- * an own assignment. Returns the operations with their ids read.
+ * Checks every operation before any runs: what its type needs, an own course or
+ * module, an active role of the same sub-organisation, and an own assignment.
  */
 async function readOperations(db, subOrganizationIds, operations) {
-  if (operations.length > MAX_OPERATIONS) {
-    throw new ValidationError(`At most ${MAX_OPERATIONS} operations at a time`);
-  }
   const checked = [];
   const seen = new Set();
   for (const operation of operations) {
-    const { type, entityType, entityId, roleId, assignmentId, isRequired } = operation || {};
-    if (!ASSIGNMENT_TABLE[entityType] || !['CREATE', 'UPDATE', 'DELETE'].includes(type)) {
-      throw new ValidationError('Invalid operation');
-    }
+    const { type, entityType, entityId, roleId, assignmentId, isRequired } = operation;
+    if (type === 'CREATE' ? !entityId || !roleId : !assignmentId) throw new ValidationError('Invalid operation');
     if (type === 'CREATE') {
-      const id = readId(entityId, entityType);
-      const parsedRoleId = readId(roleId, 'role');
       const subOrganizationId = entityType === 'course'
-        ? await ownCourseSubOrganization(db, subOrganizationIds, id)
-        : await ownModuleSubOrganization(db, subOrganizationIds, id);
-      await requireActiveRoleOf(db, subOrganizationId, parsedRoleId);
-      refuseRepeat(seen, `${type}:${entityType}:${id}:${parsedRoleId}`);
-      checked.push({ operation, type, entityType, entityId: id, roleId: parsedRoleId, isRequired });
+        ? await ownCourseSubOrganization(db, subOrganizationIds, entityId)
+        : await ownModuleSubOrganization(db, subOrganizationIds, entityId);
+      await requireActiveRoleOf(db, subOrganizationId, roleId);
+      refuseRepeat(seen, `${type}:${entityType}:${entityId}:${roleId}`);
+      checked.push({ operation, type, entityType, entityId, roleId, isRequired });
     } else {
-      const id = readId(assignmentId, 'assignment');
-      await requireOwnRecord(db, ASSIGNMENT_TABLE[entityType], subOrganizationIds, id, 'Role assignment');
+      await requireOwnRecord(db, ASSIGNMENT_TABLE[entityType], subOrganizationIds, assignmentId, 'Role assignment');
       // One change per assignment in a list
-      refuseRepeat(seen, `assignment:${entityType}:${id}`);
-      checked.push({ operation, type, entityType, assignmentId: id, isRequired });
+      refuseRepeat(seen, `assignment:${entityType}:${assignmentId}`);
+      checked.push({ operation, type, entityType, assignmentId, isRequired });
     }
   }
   return checked;
 }
 
+const operation = recordOf('an operation', {
+  type: oneOf('its type', ['CREATE', 'UPDATE', 'DELETE']),
+  entityType: oneOf('its place', Object.keys(ASSIGNMENT_TABLE)),
+  entityId: optional(id('the number of its course or module')),
+  roleId: optional(id('its role\'s number')),
+  assignmentId: optional(id('its assignment\'s number')),
+  isRequired: optional(yesNo('required'), { empty: STAYS }),
+});
+
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { courseId: id('The course\'s number') } },
+    POST: { body: { operations: listOf('The list of operations', operation, { max: 500 }) } },
+  },
   GET: async (req, res) => {
     // Get ALL role assignments for a course and its modules in one efficient query
     const { courseId } = req.query;
 
-    if (!courseId) {
-      return res.status(400).json({ error: 'Course ID is required' });
-    }
-
     // Get course info with its modules in one query: the organisation's own course only
-    const parsedCourseId = readId(courseId, 'course');
     const ownIds = subOrgIdsOf(req.orgContext);
     const courseWithModules = ownIds.length === 0 ? null : await prisma.courses.findFirst({
-      where: { id: parsedCourseId, sub_organizationId: { in: ownIds } },
+      where: { id: courseId, sub_organizationId: { in: ownIds } },
       select: {
         id: true,
         sub_organizationId: true,
@@ -99,7 +96,7 @@ export default createHandler({
       // Course role assignments
       prisma.course_participant_roles.findMany({
         where: {
-          courseId: parsedCourseId,
+          courseId,
           role: ownContent(ownIds)
         },
         include: {
@@ -181,11 +178,7 @@ export default createHandler({
 
   POST: async (req, res) => {
     // Bulk update multiple assignments at once
-    const { operations } = req.body || {};
-
-    if (!operations || !Array.isArray(operations)) {
-      return res.status(400).json({ error: 'Operations array is required' });
-    }
+    const { operations } = req.body;
 
     // All or nothing: every operation is checked before any runs
     const ownIds = subOrgIdsOf(req.orgContext);
@@ -231,7 +224,7 @@ export default createHandler({
               const updated = await tx.course_participant_roles.update({
                 where: { id: assignmentId },
                 data: {
-                  isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
+                  isRequired,
                   updatedBy: userId
                 },
                 include: { role: true }
@@ -241,7 +234,7 @@ export default createHandler({
               const updated = await tx.module_participant_roles.update({
                 where: { id: assignmentId },
                 data: {
-                  isRequired: typeof isRequired === 'boolean' ? isRequired : undefined,
+                  isRequired,
                   updatedBy: userId
                 },
                 include: { role: true }

@@ -20,6 +20,7 @@ Project `edbahn` on Vercel has 35 variables. Every one is set for production, pr
 | Project | Variables | Comes from | 1Password copy | Can it be remade? | Renew by |
 | --- | --- | --- | --- | --- | --- |
 | edbahn | `DATABASE_URL` | Neon | Not checked | Not checked | Not recorded |
+| edbahn | `DIRECT_URL` (Production only, Sensitive; not set yet) | Neon: the direct address, without the pooler. Used only by migrations in the production build | To do, in the same step as the host | Yes | Not recorded |
 | edbahn | `NEON_API_KEY`, `NEON_PROJECT_ID`, `NEON_BRANCH_LIMIT`, `NEON_COMPUTE_LIMIT`, `NEON_NETWORK_LIMIT`, `NEON_STORAGE_LIMIT` | Neon (the usage page; the limits are settings, not secrets) | Not checked | Not checked | Not recorded |
 | edbahn | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `NEXT_PUBLIC_WORKOS_REDIRECT_URI` | WorkOS | Not checked | Not checked | Not recorded |
 | edbahn | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe | Not checked | Not checked | Not recorded |

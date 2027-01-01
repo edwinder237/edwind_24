@@ -24,11 +24,12 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const ORG_A = { organizationId: 'org-a', subOrganizationIds: [1], userId: 'user-a' };
 
 const schema = {
-  projects: {},
+  projects: { events: { model: 'events', many: true, our: 'id', their: 'projectId' } },
   events: { project: { model: 'projects', our: 'projectId', their: 'id' } },
   groups: {
     project: { model: 'projects', our: 'projectId', their: 'id' },
-    participants: { model: 'group_participants', many: true, our: 'id', their: 'groupId' }
+    participants: { model: 'group_participants', many: true, our: 'id', their: 'groupId' },
+    event_groups: { model: 'event_groups', many: true, our: 'id', their: 'groupId' }
   },
   group_participants: {
     participant: { model: 'project_participants', our: 'participantId', their: 'id' },
@@ -40,7 +41,7 @@ const schema = {
     event: { model: 'events', our: 'eventsId', their: 'id' },
     $unique: [['eventsId', 'groupId']]
   },
-  event_attendees: { $unique: [['eventsId', 'enrolleeId']] },
+  event_attendees: { enrollee: { model: 'project_participants', our: 'enrolleeId', their: 'id' }, $unique: [['eventsId', 'enrolleeId']] },
   project_curriculums: {},
   group_curriculums: { $unique: [['groupId', 'curriculumId']] },
   project_participants: {
@@ -108,6 +109,8 @@ function setup() {
 
 const attendeesOf = (data, eventsId) => data.event_attendees.filter(row => row.eventsId === eventsId).map(row => row.enrolleeId).sort();
 const membersOf = (data, groupId) => data.group_participants.filter(row => row.groupId === groupId).map(row => row.participantId).sort();
+/** Nothing is recorded yet of who is on a session */
+const onlyPlanned = (data) => { for (const row of data.event_attendees) row.attendance_status = 'scheduled'; };
 const snapshot = data => JSON.stringify([data.event_attendees, data.group_participants, data.event_groups]);
 
 test('ids are read from ids or from objects', () => {
@@ -227,6 +230,7 @@ test('a person of another organization or another project does not join a group'
 
 test('moving between two groups of one project keeps the events in step', async () => {
   const { db, data } = setup();
+  onlyPlanned(data);
   const { result } = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20, toGroupId: 21 });
   assert.deepEqual(membersOf(data, 20), [3]);
   assert.deepEqual(membersOf(data, 21), [1]);
@@ -254,6 +258,7 @@ test('a move is refused across organizations, across projects, and for a person 
 
 test('leaving a group only, and joining a group only', async () => {
   const { db, data } = setup();
+  onlyPlanned(data);
   const left = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
   assert.deepEqual(left.result.operations, [{ type: 'remove', groupId: 20, count: 1 }]);
   assert.deepEqual(attendeesOf(data, 100), []);
@@ -387,7 +392,7 @@ test('the group and enrolment routes use the shared module', () => {
   assert.match(group, /await createGroupWithMembers\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
   assert.ok(!/prisma\.groups\.create\(|group_participants\.createMany\(|group_curriculums\.createMany\(/.test(group), 'the group, its members and its curriculums are written by the shared module');
   assert.ok(!/parseInt\(/.test(group));
-  assert.match(group, /where: \{ participant: \{ projectId \} \},/);
+  assert.match(group, /where: \{ participant: \{ projectId, status: \{ not: 'removed' \} \} \},/);
   const enrol = readFileSync(`${root}src/pages/api/projects/db-create-multiple-participants.js`, 'utf8');
   assert.match(enrol, /await listProjectEnrolments\(\{ db: prisma, projectId \}\);/);
   assert.ok(!/prisma\.project_participants\./.test(enrol), 'the list is read by the shared module');
@@ -429,21 +434,22 @@ test('taking someone out of a group they are not in leaves their attendance alon
   assert.equal(JSON.stringify(data.event_attendees), before);
 });
 
-test('leaving a group removes group attendance only; a person added on their own stays', async () => {
+test('leaving a group takes off a session who came with the group; a person added on their own stays', async () => {
   const { db, data } = setup();
-  // Enrolment 1 is in group 20 and attends event 100 through the group: that row goes
+  onlyPlanned(data);
+  // Enrolment 1 is in group 20 and is planned for event 100 through the group: that row goes
   const first = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
   assert.deepEqual(first.result.eventsToRemoveFrom, [100]);
   assert.deepEqual(attendeesOf(data, 100), []);
 
   // Put them back in the group, but on the event as an individual: that row stays
   data.group_participants.push({ id: 50, groupId: 20, participantId: 1 });
-  data.event_attendees.push({ id: 51, eventsId: 100, enrolleeId: 1, attendance_status: 'present', attendanceType: 'individual' });
+  data.event_attendees.push({ id: 51, eventsId: 100, enrolleeId: 1, attendance_status: 'scheduled', attendanceType: 'individual' });
   const second = await moveParticipantBetweenGroups({ db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });
   assert.deepEqual(second.result.operations, [{ type: 'remove', groupId: 20, count: 1 }]);
   assert.deepEqual(second.result.eventsToRemoveFrom, []);
   assert.deepEqual(attendeesOf(data, 100), [1]);
-  assert.equal(data.event_attendees.find(row => row.id === 51).attendance_status, 'present');
+  assert.equal(data.event_attendees.find(row => row.id === 51).attendance_status, 'scheduled');
 });
 
 test('joining a group keeps the attendance already recorded on its events', async () => {
@@ -507,6 +513,7 @@ test('the answer after joining a group shows only members enrolled in the projec
 
 test('a group of another project does not keep someone on an event when they leave a group', async () => {
   const { db, data } = setup();
+  onlyPlanned(data);
   // planted: group 29 (another organization's project) is linked to event 100 and holds enrolment 1
   data.event_groups.push({ id: 80, eventsId: 100, groupId: 29 });
   data.group_participants.push({ id: 81, groupId: 29, participantId: 1 });
@@ -516,6 +523,7 @@ test('a group of another project does not keep someone on an event when they lea
 
   // a second group of the SAME project on the event does keep them
   const again = setup();
+  onlyPlanned(again.data);
   again.data.event_groups.push({ id: 82, eventsId: 100, groupId: 21 });
   again.data.group_participants.push({ id: 83, groupId: 21, participantId: 1 });
   const kept = await moveParticipantBetweenGroups({ db: again.db, orgContext: ORG_A, participantId: 1, fromGroupId: 20 });

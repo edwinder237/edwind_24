@@ -27,6 +27,7 @@ import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 // Helper function to calculate individual participant progress
 async function calculateIndividualParticipantProgress(participantId, projectParticipantId, groupId, projectId) {
@@ -240,6 +241,7 @@ export default createHandler({
             participant: {
               select: {
                 id: true,
+                status: true,
                 participant: {
                   select: {
                     id: true,
@@ -284,7 +286,7 @@ export default createHandler({
     const optimizedGroups = groups.map(group => ({
       ...group,
       progress: null, // Will be calculated lazily when expanded
-      participants: group.participants.map(p => ({
+      participants: membersStillIn(group.participants).map(p => ({
         ...p,
         participant: {
           ...p.participant,
