@@ -65,25 +65,6 @@ test('the database fails while it is read or written: the event comes again, and
   assert.deepEqual(marks(), ['delivered', null, null]);
 });
 
-test('a mail that isn\'t written down yet: the event comes again, and is marked then', async () => {
-  const delivered = event('email.delivered', 'mail-4', 1000);
-  assert.deepEqual([await send(delivered), marks()], [503, [null, null, null]]);
-  store.tables.email_logs.push({ id: 4, resendEmailId: 'mail-4', deliveryStatus: null });
-  assert.deepEqual([await send(delivered), marks()], [200, [null, null, null, 'delivered']]);
-});
-
-test('a mail that is never written down: the event isn\'t asked for again once it is some minutes old', async () => {
-  const answers = [];
-  for (const age of [0, 5 * 1000, 5 * 60 * 1000]) answers.push(await send(event('email.delivered', 'mail-9', age)));
-  assert.deepEqual(answers, [503, 503, 200]);
-  for (const created_at of [undefined, null, 'x', {}, new Date(Date.now() + 24 * HOUR).toISOString()]) {
-    assert.equal(await send({ ...event('email.delivered', 'mail-9'), created_at }), 200, String(created_at));
-  }
-  assert.equal(await send(event('email.sent', 'mail-9', 0)), 200, 'nothing to mark');
-  assert.equal(await send(event('email.delivered', { not: null }, 0)), 200);
-  assert.deepEqual(marks(), [null, null, null]);
-});
-
 test('a wrong signature is refused, and nothing is marked', async () => {
   assert.equal(await send(event('email.bounced', 'mail-1'), { secret: `whsec_${Buffer.from('another-another-another').toString('base64')}` }), 400);
   assert.deepEqual(marks(), [null, null, null]);

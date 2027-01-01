@@ -31,12 +31,6 @@ const STATUS_PRIORITY = {
   clicked: 1
 };
 
-// Mails that are sent together are written down when the last one is sent, at most some seconds after the first
-const LOG_MAY_FOLLOW = 2 * 60 * 1000;
-
-/** By the event's own time. One without a time that can be read isn't new */
-const isNew = (event) => Math.abs(Date.now() - Date.parse(event.created_at)) < LOG_MAY_FOLLOW;
-
 export default createHandler({
   scope: 'public',
   POST: async (req, res) => {
@@ -73,10 +67,6 @@ export default createHandler({
         where: { resendEmailId },
         select: { id: true, deliveryStatus: true }
       });
-
-      // Maybe not written down yet: the service sends the event again after seconds, and then after minutes. By then
-      // it isn't new any more, so one of a mail that we never write down (a code to sign in) ends there
-      if (!existing && isNew(event)) return res.status(503).json({ error: 'This mail is not known yet' });
 
       if (existing) {
         const currentPriority = STATUS_PRIORITY[existing.deliveryStatus] || 0;
