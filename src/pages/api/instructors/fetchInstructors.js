@@ -7,7 +7,6 @@
  * FIXED: Previously leaked instructor data across organizations.
  *
  * Query Params:
- * - sub_organizationId (optional): Filter by specific sub-organization
  * - instructorType (optional): Filter by instructor type
  * - status (optional): Filter by status
  *
@@ -23,12 +22,13 @@
  * ]
  */
 
-import prisma from '../../../lib/prisma';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { instructorType: optional(text('The type of instructor')), status: optional(text('The status')) } } },
   GET: async (req, res) => {
     const { orgContext } = req;
     const { instructorType, status } = req.query;
