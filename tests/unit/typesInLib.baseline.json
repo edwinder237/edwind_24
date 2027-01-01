@@ -45,7 +45,7 @@
  "src/lib/r2-client-simple.js": 1,
  "src/lib/r2-client.js": 5,
  "src/lib/security/csrf.js": 1,
- "src/lib/session/organizationSession.js": 10,
+ "src/lib/session/organizationSession.js": 9,
  "src/lib/signup/arrival.js": 1,
  "src/lib/signup/codeStep.js": 3,
  "src/lib/signup/provenAddress.js": 4,

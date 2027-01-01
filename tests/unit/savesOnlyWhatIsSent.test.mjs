@@ -127,8 +127,6 @@ const withText = (body, name, value) => ({ ...Object.fromEntries(Object.entries(
 
 const STAYS_WITHOUT_ONE = new Set([
   'courses/updateCourse version ""', 'courses/updateCourse version null', // on purpose: a course always has one
-  // No screen does this; the page of the topics empties them with topics/[id]
-  'projects/[projectId]/topics/[topicId] description null', 'projects/[projectId]/topics/[topicId] icon null',
 ]);
 
 test('a text that a route saves can be emptied: with an empty text, as a field sends it, and with null', async (t) => {
