@@ -659,9 +659,11 @@ const ProjectCard = ({ Project, projectId }) => {
               anchorEl={anchorEl}
               open={Boolean(anchorEl)}
               onClose={handleMenuClose}
-              TransitionComponent={Fade}
               anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
               transformOrigin={{ vertical: "top", horizontal: "right" }}
+              slots={{
+                transition: Fade
+              }}
             >
               <MenuItem onClick={handleOpenReassignDialog}>
                 <ListItemIcon>

@@ -1832,7 +1832,9 @@ const DailyNotes = ({ project }) => {
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
         onClose={handleMenuClose}
-        TransitionProps={{ onExited: handleMenuClosed }}
+        slotProps={{
+          transition: { onExited: handleMenuClosed }
+        }}
       >
         <MenuItem onClick={() => { copyNoteToClipboard(selectedNote); handleMenuClose(); }}>
           <ContentCopy fontSize="small" sx={{ mr: 1 }} />

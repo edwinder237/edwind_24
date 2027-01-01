@@ -119,8 +119,10 @@ const ColumnCell = ({ row, handleCRUD, handleManageCurriculums, handleEditGroup 
           onClose={handleCloseSort}
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
           transformOrigin={{ vertical: "top", horizontal: "right" }}
-          MenuListProps={{ "aria-labelledby": `group-action-button-${row.id}` }}
           sx={{ p: 0, "& .MuiMenu-list": { p: 0 } }}
+          slotProps={{
+            list: { "aria-labelledby": `group-action-button-${row.id}` }
+          }}
         >
           <MenuItem onClick={() => { handleEditGroup?.(row.original); handleCloseSort(); }}>
             <EditOutlined style={{ paddingRight: 8 }} />
