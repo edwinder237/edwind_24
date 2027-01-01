@@ -1139,7 +1139,7 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color={costs.writtenData?.cost > 0 ? 'warning.main' : 'text.secondary'} sx={{
+                  <Typography variant="caption" sx={{ color: costs.writtenData?.cost > 0 ? 'warning.main' : 'text.secondary',
                     fontWeight: costs.writtenData?.cost > 0 ? 'medium' : 'normal'
                   }}>
                     {formatCost(costs.writtenData?.cost || 0)}
@@ -1194,7 +1194,7 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color={costs.dataTransfer?.cost > 0 ? 'warning.main' : 'text.secondary'} sx={{
+                  <Typography variant="caption" sx={{ color: costs.dataTransfer?.cost > 0 ? 'warning.main' : 'text.secondary',
                     fontWeight: costs.dataTransfer?.cost > 0 ? 'medium' : 'normal'
                   }}>
                     {formatCost(costs.dataTransfer?.cost || 0)}
@@ -1533,7 +1533,7 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
                 }}>
                   {metrics.delivered || 0} successful
                 </Typography>
-                <Typography variant="caption" color={(metrics.bounced || 0) > 0 ? 'error.main' : 'text.secondary'}>
+                <Typography sx={{ color: (metrics.bounced || 0) > 0 ? 'error.main' : 'text.secondary' }} variant="caption">
                   {metrics.bounced || 0} failed
                 </Typography>
               </Stack>
@@ -1856,7 +1856,7 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                 }}>
                   ${pricing.mapLoad}/load
                 </Typography>
-                <Typography variant="caption" color={displayMetrics.mapLoad.cost > 0 ? 'warning.main' : 'text.secondary'} sx={{
+                <Typography variant="caption" sx={{ color: displayMetrics.mapLoad.cost > 0 ? 'warning.main' : 'text.secondary',
                   fontWeight: 500
                 }}>
                   {formatCost(displayMetrics.mapLoad.cost)}
@@ -1900,7 +1900,7 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                 }}>
                   ${pricing.autocomplete}/req
                 </Typography>
-                <Typography variant="caption" color={displayMetrics.autocomplete.cost > 0 ? 'warning.main' : 'text.secondary'} sx={{
+                <Typography variant="caption" sx={{ color: displayMetrics.autocomplete.cost > 0 ? 'warning.main' : 'text.secondary',
                   fontWeight: 500
                 }}>
                   {formatCost(displayMetrics.autocomplete.cost)}
@@ -1944,7 +1944,7 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                 }}>
                   ${pricing.placeDetails}/req
                 </Typography>
-                <Typography variant="caption" color={displayMetrics.placeDetails.cost > 0 ? 'warning.main' : 'text.secondary'} sx={{
+                <Typography variant="caption" sx={{ color: displayMetrics.placeDetails.cost > 0 ? 'warning.main' : 'text.secondary',
                   fontWeight: 500
                 }}>
                   {formatCost(displayMetrics.placeDetails.cost)}
@@ -1988,7 +1988,7 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                 }}>
                   {metrics.successCalls || 0} successful
                 </Typography>
-                <Typography variant="caption" color={(metrics.failedCalls || 0) > 0 ? 'error.main' : 'text.secondary'}>
+                <Typography sx={{ color: (metrics.failedCalls || 0) > 0 ? 'error.main' : 'text.secondary' }} variant="caption">
                   {metrics.failedCalls || 0} failed
                 </Typography>
               </Stack>
@@ -2365,7 +2365,7 @@ const WorkosUsageCard = ({ data, loading }) => {
                 }}>
                   {costs.mau > 0 ? `MAU: ${formatCost(costs.mau)}` : 'Within free tier'}
                 </Typography>
-                <Typography variant="caption" color={costs.total > 0 ? 'warning.main' : 'success.main'} sx={{
+                <Typography variant="caption" sx={{ color: costs.total > 0 ? 'warning.main' : 'success.main',
                   fontWeight: 500
                 }}>
                   {costs.total > 0 ? 'Overage' : 'Free'}
@@ -3039,8 +3039,7 @@ const GeminiUsageCard = ({ data, loading }) => {
                 </Typography>
                 <Typography
                   variant="caption"
-                  color={metrics.failedRequests > 0 ? 'error.main' : 'success.main'}
-                  sx={{
+                  sx={{ color: metrics.failedRequests > 0 ? 'error.main' : 'success.main',
                     fontWeight: 500
                   }}
                 >

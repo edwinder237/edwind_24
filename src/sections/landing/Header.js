@@ -47,8 +47,7 @@ const HeaderPage = () => {
               >
                 <Typography
                   variant="h1"
-                  color="white"
-                  sx={{
+                  sx={{ color: 'white',
                     fontSize: { xs: '1.825rem', sm: '2rem', md: '2.5rem' },
                     fontWeight: 700,
                     lineHeight: { xs: 1.3, sm: 1.3, md: 1.3 }
@@ -72,8 +71,7 @@ const HeaderPage = () => {
                 <Typography
                   variant="h6"
                   component="div"
-                  color="white"
-                  sx={{
+                  sx={{ color: 'white',
                     fontSize: { xs: '0.875rem', md: '1rem' },
                     fontWeight: 400,
                     lineHeight: { xs: 1.4, md: 1.6 },

@@ -270,7 +270,7 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                   )}
                   {data.hasGrading && data.responses?.length > 0 && (
                     <Box>
-                      <Typography variant="h4" color={getAverageScoreColor(data.responses)}>
+                      <Typography sx={{ color: getAverageScoreColor(data.responses) }} variant="h4">
                         {getAverageScore(data.responses)}%
                       </Typography>
                       <Typography variant="body2" sx={{

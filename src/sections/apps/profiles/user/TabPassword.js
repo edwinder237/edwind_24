@@ -70,8 +70,7 @@ const TabPassword = () => {
           {error && (
             <Typography
               variant="body2"
-              color={error.includes('sent') || error.includes('check') ? 'success.main' : 'error.main'}
-              sx={{ mt: 2 }}
+              sx={{ color: error.includes('sent') || error.includes('check') ? 'success.main' : 'error.main', mt: 2 }}
             >
               {error}
             </Typography>

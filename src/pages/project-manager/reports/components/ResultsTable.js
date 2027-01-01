@@ -196,8 +196,7 @@ const ResultsTableCell = ({ value, column, result, groupBy }) => {
   return (
     <Typography
       variant="body2"
-      color={isGroupedColumn ? 'primary.main' : 'text.primary'}
-      sx={{
+      sx={{ color: isGroupedColumn ? 'primary.main' : 'text.primary',
         fontWeight: isGroupedColumn ? 'bold' : 'medium',
         fontSize: isGroupedColumn ? '0.95rem' : '0.875rem'
       }}

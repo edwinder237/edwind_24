@@ -607,7 +607,7 @@ const ParkingLot = () => {
                     <Typography variant="body2">{formatDate(item.reportedDate)}</Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" color={item.solvedDate ? 'success.main' : 'text.secondary'}>
+                    <Typography sx={{ color: item.solvedDate ? 'success.main' : 'text.secondary' }} variant="body2">
                       {formatDate(item.solvedDate)}
                     </Typography>
                   </TableCell>

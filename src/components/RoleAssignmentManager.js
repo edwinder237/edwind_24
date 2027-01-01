@@ -440,9 +440,8 @@ const RoleAssignmentManager = ({
                             }}
                           />
                           <Typography 
-                            variant="caption" 
-                            color={!selectedRoles.has(role.id) ? 'text.disabled' : 'text.secondary'}
-                            sx={{ fontWeight: 500, textAlign: 'center' }}
+                            variant="caption"
+                            sx={{ color: !selectedRoles.has(role.id) ? 'text.disabled' : 'text.secondary', fontWeight: 500, textAlign: 'center' }}
                           >
                             {roleRequirements.get(role.id) ? 'Required' : 'Optional'}
                           </Typography>

@@ -224,28 +224,28 @@ const ProjectComparisonTable = ({ projects }) => {
                 <Chip label={project.participants} size="small" variant="outlined" />
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" color={getScoreColor(project.level1)} sx={{
+                <Typography variant="body2" sx={{ color: getScoreColor(project.level1),
                   fontWeight: "medium"
                 }}>
                   {project.level1}%
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" color={getScoreColor(project.level2)} sx={{
+                <Typography variant="body2" sx={{ color: getScoreColor(project.level2),
                   fontWeight: "medium"
                 }}>
                   {project.level2}%
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" color={getScoreColor(project.level3)} sx={{
+                <Typography variant="body2" sx={{ color: getScoreColor(project.level3),
                   fontWeight: "medium"
                 }}>
                   {project.level3}%
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" color={getScoreColor(project.level4)} sx={{
+                <Typography variant="body2" sx={{ color: getScoreColor(project.level4),
                   fontWeight: "medium"
                 }}>
                   {project.level4}%

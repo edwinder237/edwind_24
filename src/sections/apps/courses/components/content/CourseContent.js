@@ -509,7 +509,7 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                         <>
                           <Icon sx={{ color: theme.palette.primary.main, fontSize: 24 }} />
                           <Box>
-                            <Typography variant="subtitle1" color={theme.palette.primary.main} sx={{
+                            <Typography variant="subtitle1" sx={{ color: theme.palette.primary.main,
                               fontWeight: 600
                             }}>
                               Creating {selectedType?.label} Activity

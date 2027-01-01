@@ -40,13 +40,13 @@ function ReaderCard() {
           }}
         >
           <Stack>
-            <Typography variant="h5" color="white">
+            <Typography sx={{ color: 'white' }} variant="h5">
               What would you want to learn today
             </Typography>
-            <Typography color={theme.palette.grey[0]} variant="caption" sx={{ maxWidth: '55%', pt: 1 }}>
+            <Typography variant="caption" sx={{ color: theme.palette.grey[0], maxWidth: '55%', pt: 1 }}>
               Your learning capacity is 80% as daily analytics
             </Typography>
-            <Typography variant="h4" color="white" sx={{ pt: 8, pb: 1, zIndex: 1 }}>
+            <Typography variant="h4" sx={{ color: 'white', pt: 8, pb: 1, zIndex: 1 }}>
               35% Completed
             </Typography>
             <Box sx={{ maxWidth: '60%' }}>

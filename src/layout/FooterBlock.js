@@ -167,7 +167,7 @@ const FooterBlock = ({ isFull }) => {
               <Grid container spacing={{ xs: 5, md: 2 }}>
                 <Grid item xs={6} sm={4}>
                   <Stack spacing={{ xs: 3, md: 5 }}>
-                    <Typography variant="h5" color={textColor} sx={{ fontWeight: 500 }}>
+                    <Typography variant="h5" sx={{ color: textColor, fontWeight: 500 }}>
                       Company
                     </Typography>
                     <Stack spacing={{ xs: 1.5, md: 2.5 }}>
@@ -182,7 +182,7 @@ const FooterBlock = ({ isFull }) => {
                 </Grid>
                 <Grid item xs={6} sm={4}>
                   <Stack spacing={{ xs: 3, md: 5 }}>
-                    <Typography variant="h5" color={textColor} sx={{ fontWeight: 500 }}>
+                    <Typography variant="h5" sx={{ color: textColor, fontWeight: 500 }}>
                       Legal
                     </Typography>
                     <Stack spacing={{ xs: 1.5, md: 2.5 }}>

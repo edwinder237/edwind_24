@@ -261,7 +261,7 @@ const ProjectDashboard = ({ project, styles }) => {
             fontWeight: 500
           }}>{label}</Typography>
         </Box>
-        <Typography variant="body2" color={theme.palette[color].main} sx={{
+        <Typography variant="body2" sx={{ color: theme.palette[color].main,
           fontWeight: 700
         }}>
           {value === null ? NO_ATTENDANCE_YET : `${value}%`}

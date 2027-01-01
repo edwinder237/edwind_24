@@ -1703,7 +1703,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                     Created: {new Date(item.createdAt).toLocaleDateString()}
                                   </Typography>
                                   {item.completed && item.completedAt && (
-                                    <Typography variant="caption" color={colors.good}>
+                                    <Typography sx={{ color: colors.good }} variant="caption">
                                       Completed: {new Date(item.completedAt).toLocaleDateString()}
                                     </Typography>
                                   )}

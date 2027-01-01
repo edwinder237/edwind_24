@@ -180,7 +180,7 @@ const SimpleCalendar = ({
               borderRight: `1px solid ${theme.palette.divider}`,
               '&:last-child': { borderRight: 'none' }
             }}>
-                <Typography variant="body2" color={theme.palette.text.secondary} sx={{
+                <Typography variant="body2" sx={{ color: theme.palette.text.secondary,
                   fontWeight: 600
                 }}>
                 {dayName}
@@ -271,7 +271,7 @@ const SimpleCalendar = ({
                       );
                     })}
                     {day.events.length > 3 && (
-                      <Typography variant="caption" color={theme.palette.text.secondary}>
+                      <Typography sx={{ color: theme.palette.text.secondary }} variant="caption">
                         +{day.events.length - 3} more
                       </Typography>
                     )}
@@ -419,7 +419,7 @@ const SimpleCalendar = ({
                     {getEventDisplayTitle(event)}
                   </Typography>
                   {event.start && (
-                    <Typography variant="body2" color={theme.palette.text.secondary}>
+                    <Typography sx={{ color: theme.palette.text.secondary }} variant="body2">
                       {new Date(event.start).toLocaleTimeString()}
                     </Typography>
                   )}
@@ -432,7 +432,7 @@ const SimpleCalendar = ({
               );
             })
           ) : (
-            <Typography variant="body1" color={theme.palette.text.secondary}>
+            <Typography sx={{ color: theme.palette.text.secondary }} variant="body1">
               No events for this day
             </Typography>
           )}
@@ -504,12 +504,12 @@ const SimpleCalendar = ({
                     </Box>
                     <Box>
                       {event.start && (
-                        <Typography variant="body2" color={theme.palette.text.secondary}>
+                        <Typography sx={{ color: theme.palette.text.secondary }} variant="body2">
                           {new Date(event.start).toLocaleDateString()}
                         </Typography>
                       )}
                       {event.start && (
-                        <Typography variant="body2" color={theme.palette.text.secondary}>
+                        <Typography sx={{ color: theme.palette.text.secondary }} variant="body2">
                           {new Date(event.start).toLocaleTimeString()}
                         </Typography>
                       )}
@@ -519,7 +519,7 @@ const SimpleCalendar = ({
               );
             })
           ) : (
-            <Typography variant="body1" color={theme.palette.text.secondary}>
+            <Typography sx={{ color: theme.palette.text.secondary }} variant="body1">
               No events found
             </Typography>
           )}

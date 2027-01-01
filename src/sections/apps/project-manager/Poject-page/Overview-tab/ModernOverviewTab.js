@@ -1284,8 +1284,7 @@ const ModernOverviewTab = () => {
               >
                 <Typography
                   variant="body2"
-                  color={activeSection === tab.key ? 'primary.main' : 'text.secondary'}
-                  sx={{
+                  sx={{ color: activeSection === tab.key ? 'primary.main' : 'text.secondary',
                     fontWeight: activeSection === tab.key ? 600 : 400
                   }}
                 >

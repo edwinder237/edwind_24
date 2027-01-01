@@ -133,7 +133,7 @@ const DashboardAnalytics = () => {
                       alignItems: "center"
                     }}>
                       <CaretDownOutlined style={{ color: theme.palette.error.main, paddingRight: '4px' }} />
-                      <Typography color={theme.palette.error.main}>$1,12,900 (45.67%)</Typography>
+                      <Typography sx={{ color: theme.palette.error.main }}>$1,12,900 (45.67%)</Typography>
                     </Stack>
                     <Typography color="textSecondary" sx={{ display: 'block' }}>
                       Compare to : 01 Dec 2021-08 Jan 2022
