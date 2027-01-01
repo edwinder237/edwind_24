@@ -2,7 +2,7 @@
 import { useRouter } from 'next/router';
 
 // material-ui
-import { Grid } from '@mui/material';
+import { Grid, Stack } from '@mui/material';
 
 // project import
 import Layout from 'layout';
@@ -11,6 +11,7 @@ import ProfileCard from 'sections/apps/profiles/user/ProfileCard';
 import ProfileTabs from 'sections/apps/profiles/user/ProfileTabs';
 import TabPersonal from 'sections/apps/profiles/user/TabPersonal';
 import TabPassword from 'sections/apps/profiles/user/TabPassword';
+import SignInsCard from 'sections/apps/profiles/user/SignInsCard';
 import TabIntegrations from 'sections/apps/profiles/user/TabIntegrations';
 
 // ==============================|| PROFILE - USER ||============================== //
@@ -30,7 +31,12 @@ const UserProfile = () => {
         </Grid>
         <Grid item xs={12} md={9}>
           {tab === 'personal' && <TabPersonal />}
-          {tab === 'password' && <TabPassword />}
+          {tab === 'password' && (
+            <Stack spacing={3}>
+              <TabPassword />
+              <SignInsCard />
+            </Stack>
+          )}
           {tab === 'integrations' && <TabIntegrations />}
         </Grid>
       </Grid>

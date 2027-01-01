@@ -47,6 +47,7 @@ import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { hasLeft, isNewcomer } from '../onboarding/newcomers.js';
 import { getUserPermissions } from '../auth/permissionService.js';
 import { buildClearSessionCookies, forgetIdentity, getVerifiedUserId } from '../auth/sessionIdentity.js';
+import { stillCounts } from '../auth/signIns.js';
 import prisma from '../prisma.js';
 import {
   NoOrganizationError,
@@ -113,10 +114,12 @@ export function withOrgScope(handler, options = {}) {
       // Nobody gets a session without a record, also not a newcomer. So who has none was deleted since
       const dbUser = await prisma.user.findUnique({
         where: { workos_user_id: workosUserId },
-        select: { isActive: true, sub_organizationId: true }
+        select: { isActive: true, sub_organizationId: true, info: true }
       });
 
-      if (allowPublic && !dbUser) {
+      const isSignedOut = Boolean(dbUser) && !stillCounts(req.auth, dbUser);
+
+      if (allowPublic && (!dbUser || isSignedOut)) {
         // A public route goes on as for a visitor
         res.setHeader('Set-Cookie', buildClearSessionCookies());
         forgetIdentity(req);
@@ -127,6 +130,11 @@ export function withOrgScope(handler, options = {}) {
         // Clear auth cookies
         res.setHeader('Set-Cookie', buildClearSessionCookies());
         throw new AccountInactiveError('Your account has been deactivated');
+      }
+
+      if (isSignedOut) {
+        res.setHeader('Set-Cookie', buildClearSessionCookies());
+        throw new UnauthorizedError('You were signed out. Please sign in again.');
       }
 
       // ============================================

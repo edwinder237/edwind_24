@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { appendSetCookie, buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
+import { markOf } from '../../../lib/auth/signIns.js';
 import { firstCheckout, organizationCookie, toPlan } from '../../../lib/onboarding/onboardingAnswer.js';
 import { completeOnboarding } from '../../../lib/onboarding/onboardingFlow.js';
 import { isPausedFor, signupStep } from '../../../lib/signup/codeStep.js';
@@ -123,7 +124,7 @@ export default createHandler({
 
     res.setHeader('Set-Cookie', [
       // The signed session, issued the same way as at sign-in
-      buildSessionCookie({ userId: workosUser.id, permissions: [] }),
+      buildSessionCookie({ userId: workosUser.id, mark: markOf(user), permissions: [] }),
       ...buildClearLegacyCookies(),
       clearSignupPass(),
       organizationCookie(organization)

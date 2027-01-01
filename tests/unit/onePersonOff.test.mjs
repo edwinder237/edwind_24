@@ -625,6 +625,19 @@ test('"off" in the owner console counts, also for somebody whose organization ha
   assert.deepEqual([row('sam').isActive, row('sam').info], [true, { kept: 'sam' }]);
 });
 
+test('the owner console changes somebody who is deleted at that moment: they are not found', async () => {
+  await people({ sam: { [HERE]: 'member' }, boss: { [HERE]: 'member' } });
+  const real = store.db.$transaction;
+  let sam;
+  for (const isActive of [undefined, true, false]) {
+    store.db.$transaction = (work, options) => { [sam] = store.tables.user.splice(store.tables.user.indexOf(row('sam')), 1); return real(work, options); };
+    const { status, body } = await inConsole('sam', isActive);
+    store.db.$transaction = real;
+    assert.deepEqual([status, body.error], [404, 'User not found'], String(isActive));
+    store.tables.user.push(sam);
+  }
+});
+
 test('switched off by the owner console at the very same moment: that counts', async () => {
   const off = () => Object.assign(row('sam'), { isActive: false, info: { ...row('sam').info, switchedOffAt: 'now', switchedOffBy: 'platform' } });
   /** The console is first, just before the first write of the other request */

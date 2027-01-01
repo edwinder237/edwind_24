@@ -5,6 +5,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { WorkOS } from '@workos-inc/node';
+import { logFailure } from '../errors/errorLog.js';
 import { isSameAddress, toAddress } from '../users/addresses.js';
 import { reasonOf } from '../users/newUsers.js';
 
@@ -77,6 +78,20 @@ async function listOf(workos, userId, kind) {
 async function endSessions(workos, userId, ownId) {
   const open = (await listOf(workos, userId, 'sessions')).filter(({ id, status }) => status === 'active' && id !== ownId);
   await Promise.all(open.map(({ id }) => workos.userManagement.revokeSession({ sessionId: id })));
+}
+
+/**
+ * Ends every session that an account has at the sign-in service. One that is left there makes a new sign-in without a password.
+ * @returns {Promise<boolean>} Whether all of them ended
+ */
+export async function endSessionsAtService(userId) {
+  try {
+    await endSessions(withLimits(AbortSignal.timeout(CLEAN_UP_LIMIT)), userId);
+    return true;
+  } catch (error) {
+    logFailure('The sessions at the sign-in service could not be ended:', error);
+    return false;
+  }
 }
 
 /** A second factor is an app that shows codes, for example */

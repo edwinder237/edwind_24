@@ -2,7 +2,8 @@
  * Session token: a signed, expiring statement of who is signed in.
  *
  * Format: v1.<payload>.<signature>
- *   payload   = base64url(JSON { uid, sid, iat, exp, org, role, perms }); org and role only when a role was granted
+ *   payload   = base64url(JSON { uid, sid, iat, exp, mark, org, role, perms }); org and role only when a role was
+ *               granted, mark only when the person has one (signIns.js)
  *   signature = base64url(HMAC-SHA256(key, "v1." + payload))
  *
  * The token is issued once, at sign-in, after the identity provider has
@@ -128,6 +129,7 @@ export function normalizePermissions(permissions) {
  * @param {Object} identity
  * @param {string} identity.userId - The user's id at the identity provider
  * @param {string|null} [identity.sessionId] - The provider's session id, used at sign-out
+ * @param {string|null} [identity.mark] - The person's mark at this moment (signIns.js)
  * @param {string[]} [identity.permissions] - Permissions the provider granted at sign-in
  * @param {string|null} [identity.role] - The role that they came with, null for none
  * @param {string|null} [identity.organizationId] - The organization of that role, by its id at the provider
@@ -137,7 +139,7 @@ export function normalizePermissions(permissions) {
  * @returns {string} The token
  * @throws {Error} If no signing key is configured or the user id is malformed
  */
-export function createSessionToken({ userId, sessionId = null, permissions = [], role, organizationId } = {}, { now = Date.now(), env = process.env } = {}) {
+export function createSessionToken({ userId, sessionId = null, mark = null, permissions = [], role, organizationId } = {}, { now = Date.now(), env = process.env } = {}) {
   const key = getSigningKey(env);
   if (!key) {
     throw new Error('Session signing key is not configured');
@@ -157,6 +159,7 @@ export function createSessionToken({ userId, sessionId = null, permissions = [],
     sid: typeof sessionId === 'string' && ID_PATTERN.test(sessionId) ? sessionId : null,
     iat: issuedAt,
     exp: issuedAt + SESSION_MAX_AGE_SECONDS,
+    ...(mark !== null && { mark }),
     ...(role !== undefined && { org: nameOrNull(organizationId), role: nameOrNull(role) })
   };
 
@@ -179,7 +182,7 @@ export function createSessionToken({ userId, sessionId = null, permissions = [],
  * @param {Object} [options]
  * @param {number} [options.now] - Current time in milliseconds (tests)
  * @param {Object} [options.env] - Environment variables (tests)
- * @returns {{userId: string, sessionId: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
+ * @returns {{userId: string, sessionId: string|null, mark: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
  *   Without `role`: a token from before it was part of it, or one that nothing was granted in
  */
 export function verifySessionToken(token, { now = Date.now(), env = process.env } = {}) {
@@ -225,12 +228,15 @@ export function verifySessionToken(token, { now = Date.now(), env = process.env 
     return null;
   }
 
-  const { uid, sid, perms, org, role, iat, exp } = payload;
+  const { uid, sid, mark = null, perms, org, role, iat, exp } = payload;
 
   if (typeof uid !== 'string' || !ID_PATTERN.test(uid)) {
     return null;
   }
   if (sid !== null && (typeof sid !== 'string' || !ID_PATTERN.test(sid))) {
+    return null;
+  }
+  if (mark !== null && (typeof mark !== 'string' || !ID_PATTERN.test(mark))) {
     return null;
   }
   if (!Array.isArray(perms) || perms.some((permission) => typeof permission !== 'string' || !PERMISSION_PATTERN.test(permission))) {
@@ -254,6 +260,7 @@ export function verifySessionToken(token, { now = Date.now(), env = process.env 
   return {
     userId: uid,
     sessionId: sid,
+    mark,
     permissions: perms,
     ...(role !== undefined && { role: nameOrNull(role), organizationId: nameOrNull(org) }),
     issuedAt: iat,

@@ -77,7 +77,7 @@ test('a platform admin\'s account is not switched off by mistake or from a custo
   const consoleRoute = withoutComments(read('src/pages/api/internal/organizations/[id]/users/[userId].js'));
   const selfGuard = consoleRoute.indexOf('if (asksToDeactivate(isActive) && userId === req.platformAdmin.accountId) {');
   assert.ok(selfGuard > 0, 'the edit call refuses to deactivate the caller');
-  assert.ok(selfGuard < consoleRoute.indexOf('prisma.user.update('), 'before anything is written');
+  assert.ok(selfGuard < consoleRoute.indexOf('prisma.$transaction('), 'before anything is written');
   // ...nor delete it.
   assert.match(consoleRoute, /if \(userId === req\.platformAdmin\.accountId\) \{\s*return res\.status\(400\)\.json\(\{ error: 'Cannot delete yourself' \}\);/);
 
@@ -94,7 +94,7 @@ test('a platform admin\'s account is not switched off by mistake or from a custo
   assert.doesNotMatch(customerRoute, /prisma\.\w+\.(update|upsert|create|delete)/, 'nothing else in this route writes');
   assert.equal((customerRoute.match(/switchedOff\(person\)/g) || []).length, 1, 'the edit and the remove call do the same');
   // Noted only by the console, and read again where the account is written
-  assert.match(consoleRoute, /switchedOff\(user, \{ byPlatform: true \}\)/);
+  assert.match(consoleRoute, /switchedOff\(person, \{ byPlatform: true \}\)/);
   assert.doesNotMatch(customerRoute, /byPlatform: true/);
   assert.match(customerRoute, /isOffByPlatform\(person\) \? null/);
 });

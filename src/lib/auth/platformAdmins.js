@@ -12,6 +12,7 @@
  */
 
 import { getVerifiedUserId } from './sessionIdentity.js';
+import { stillCounts } from './signIns.js';
 import { logFailure } from '../errors/errorLog.js';
 
 /** Name of the host setting that holds the list. */
@@ -105,7 +106,7 @@ let listDescribed = false;
  * account here. Everything else is refused before the route code runs.
  *
  * @param {Object} deps
- * @param {(userId: string) => Promise<{id: string, isActive: boolean}|null>} deps.findAccount - Looks the account up
+ * @param {(userId: string) => Promise<{id: string, isActive: boolean, info: Object}|null>} deps.findAccount - Looks the account up
  * @param {Object} [deps.env] - Environment variables (for tests)
  * @returns {(handler: Function) => Function}
  */
@@ -140,6 +141,10 @@ export function createPlatformScope({ findAccount, env = process.env }) {
 
       if (!account || account.isActive !== true) {
         return res.status(403).json({ error: 'Owner access required', code: 'PLATFORM_ADMIN_REQUIRED' });
+      }
+
+      if (!stillCounts(req.auth, account)) {
+        return res.status(401).json({ error: 'You were signed out. Please sign in again.', code: 'UNAUTHORIZED' });
       }
 
       req.platformAdmin = { userId, accountId: account.id };
