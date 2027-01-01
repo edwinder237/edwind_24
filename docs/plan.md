@@ -14,6 +14,16 @@ Security detail is not written here: the repository is public. Where an issue sa
 - **Then two big tracks side by side:** the server work ("one way to do each thing", with the new tenancy and access service) and the MUI upgrade to 9. They touch different files.
 - **Then the browser side:** one way to fetch data. Next.js 16 comes before MUI 7 and 9, by the owner's choice on 2027-01-01; the database clean-up after.
 
+## Live and collected
+
+Since 2027-01-01 changes go live in one release (`docs/decisions/2027-01-01-changes-go-live-in-one-release.md`). So a change is in one of three states:
+
+- **Live:** in production. The last change that went live is pull request 373.
+- **Collected:** reviewed and on the collecting branch, **not live**. It goes live with the next release, when the owner says yes to it. Collected now: 376 (two parts), 377, 378, 379, 380 (two parts), 381, 382 and 383.
+- **Prepared:** reviewed, not collected, because it waits for the owner's yes to it first. Now: 385 (functions in the database's region, M2.7).
+
+"Done" in the table below counts closed issues. A collected change does not close its issue: it closes when the change is live.
+
 ## Story
 
 - **Problem:** EDWIND is live and every merge goes straight to production with nothing checking it. Sign-in and organisation boundaries need hardening, the main libraries are behind and carry published advisories, and the code does the same jobs in several different ways on the server and in the browser.
@@ -30,19 +40,19 @@ Security detail is not written here: the repository is public. Where an issue sa
 
 In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, packages), **Tenancy** (sign-in, roles, Stripe), **Back end** (API, server services, data layer), **Front end** (MUI and screens).
 
-Counts are the issues on GitHub on 2027-01-01. Later epics get their issues when their wave starts, so some plan items have none yet.
+Counts are the issues on GitHub on 2027-01-01, checked again after pull request 383 was collected. Later epics get their issues when their wave starts, so some plan items have none yet.
 
 | Epic | What it is | Stream | Depends on | Gates | Issues on GitHub | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | 8 of 14 done |
+| M0 | Safety net: pull-request check, protected `main`, rollback, tests, error tracking, previews | Platform | Nothing | needs-owner (3), needs-security (3) | 14 | 8 of 14 done. M0.4, how schema changes reach production, is collected (379; `docs/decisions/2027-01-01-schema-changes-reach-production.md`) |
 | M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 18 | 11 of 18 done. The sign-up and first sign-in codes (issues 180 and 244) are live |
-| M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is live and waits for one real Microsoft calendar connection |
+| M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is live and waits for one real Microsoft calendar connection. M2.7 is prepared (385) and waits for the owner's yes |
 | M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 2 | Done, 2 of 2 |
-| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 19 | 6 of 19 done (M4.2, M4.3, M4.5, M4.8, M4.12 and M4.16). More work is live while its issues stay open |
-| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 7 | 0 of 7 done. 5 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs. M5.1 (issue 355) goes area by area; M5.2 (issue 372) has an agreed design |
+| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 19 | 6 of 19 done (M4.2, M4.3, M4.5, M4.8, M4.12 and M4.16). More work is live while its issues stay open. M4.15 waits for the owner |
+| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 7 | 0 of 7 done. 5 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs. M5.1 (issue 355) goes area by area: courses are collected, the people of a session too. M5.2 (issue 372) has an agreed design |
 | M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 3 | 1 of 3 done. 3 more plan items have no issue yet. MUI 6 is live; its issue closes after the owner's look. MUI 7 and 9 wait for Next.js 16 |
-| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 22 | 17 of 22 done. 4 plan items have no issue yet. Started early, data part only: see M7 below. M7.2 (issue 362) is built and opens next |
-| M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6; M8.1 only M7.2 | needs-owner, needs-security | 1 | 0 of 1 done. 6 more plan items have no issue yet. M8.1, Next.js 16 (issue 374), moved up: after M7.2, before MUI 7 and 9 |
+| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 22 | 17 of 22 done. 4 plan items have no issue yet. Started early, data part only: see M7 below. M7.2, Redux Toolkit 2 (issue 362), is under way |
+| M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6; M8.1 only M7.2 | needs-owner, needs-security | 1 | 0 of 1 done. 6 more plan items have no issue yet. M8.1, Next.js 16 (issue 374), moved up: after M7.2, before MUI 7 and 9. M8.2, the migration baseline, is collected (379) |
 | Release | Live payments | Tenancy | Only if the owner asks | needs-security, needs-owner | None yet (2 plan items) | Not planned yet |
 
 ## Waves
@@ -174,8 +184,8 @@ Never stop with a sign-in change half-merged: finish and merge the open pull req
 1. **eng hands over** a pull request that references its issue, with the three checks run (the M0 check once it exists) and tests for anything touching sign-in, organisations or billing.
 2. **The main session reviews:** code review, tests, and a Fable review where security is involved.
 3. **The security reviewer** looks at every `needs-security` pull request. While the repository is public, findings go to the main session, never into the pull request.
-4. **The main session merges.** That is a production deploy. One merge at a time; the next waits until the deploy is confirmed.
-5. **ops watches the deploy** and has the rollback ready for sign-in and billing merges.
+4. **The main session collects it** on the collecting branch, after the tests and the full build there. Nothing merges into `main` by itself: a merge is a production deploy.
+5. **A release** is one pull request from the collecting branch into `main`, with the owner's yes to that release. ops watches the deploy and has the rollback ready.
 6. **The owner logs in** after any change to sign-in or billing, and replies "login ok". No second sign-in or billing merge before that.
 7. **pm closes the issue,** updates the status and logs any lesson.
 
@@ -197,7 +207,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 10. **Error tracking and uptime alerts:** which provider (M0.11).
 11. **Previews:** the build cost and a separate database copy (M0.13).
 12. **Key screens to click through** after UI changes (M0.14).
-13. **Hosting:** functions in the database's region (M2.7) and Fluid compute (M2.8).
+13. **Hosting:** functions in the database's region (M2.7; prepared, pull request 385, nothing extra to pay) and Fluid compute (M2.8).
 14. **Check the database connection address** in the host (M2.9). Only you can see it.
 15. **Read the Stripe webhook's API version** (M4.9), through Claude in Chrome.
 16. **Which spreadsheet parser** replaces the unpatched one (M2.6).
@@ -221,6 +231,8 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 34. **Lists hide deleted records** or not (M5.2, issue 372, piece c).
 35. **Each package Next.js 16 could replace:** removing it needs a yes (M8.1).
 36. **The parked items** below, and live payments (Release).
+37. **The release:** yes to putting the collected changes live in one release (`docs/decisions/2027-01-01-changes-go-live-in-one-release.md`).
+38. **Removing old packages:** asked, no answer yet.
 
 ## Risks
 
@@ -229,7 +241,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 | A sign-in change locks everyone out, with few tests | Tests in the same pull request, rollback steps ready (M0.3), one sign-in merge at a time, the owner logs in right after, ops watches the first hour |
 | Two sessions in the same files | The file ownership table, the merge order, one open pull request per shared file, one package slot at a time |
 | Usage runs out mid-epic | Small issues that each end in a merge, the drop order above, one ultracode task at a time, never a half-merged sign-in change |
-| A production database change goes wrong | M0.4 first: check the migration state on a copy, branch before each change, additive changes only until M8. M8.2 (the migration rebuild) goes to the owner |
+| A production database change goes wrong | Only adding, applied by the production build just before a version goes live; if it fails, the live version stays; a restore point before each release with migrations (`docs/decisions/2027-01-01-schema-changes-reach-production.md`). Anything else needs the owner's own permission |
 | A merge breaks production with no check | M0.1 and M0.2 before anything else |
 | MUI regressions are visual and the build misses them | Previews on a separate database (M0.13), the key-screen list (M0.14), one MUI version per pull request |
 | Security detail ends up in a public file | This plan names purposes only; findings go to the main session; the owner decides on visibility (M1.14) |
@@ -251,7 +263,7 @@ Each issue: what, the role that acts, done when, and its gate. "[P1]" marks a pa
 1. A check on every pull request: frozen install, full build, API route lint. It uses no secrets. **eng** · Done when a pull request shows it passing and a branch with a deliberate build error shows it failing.
 2. Protect `main`: pull requests only, the check must pass, no force pushes. **ops** · Done when a direct push to `main` is refused.
 3. Rollback steps: promote the previous production deployment. **ops** · Done when the steps are in `docs/operations.md` and ops has confirmed through the host's API that an earlier deployment can be promoted.
-4. How schema changes reach production: check production's migration state on a database copy, then write the steps (copy first, apply, verify). **ops** · Done when the steps are in `docs/operations.md` and were tried once on a copy.
+4. How schema changes reach production: check production's migration state on a database copy, then write the steps (copy first, apply, verify). **ops** · Done when the steps are in `docs/operations.md` and were tried once on a copy. The owner chose the method on 2027-01-01 (`docs/decisions/2027-01-01-schema-changes-reach-production.md`). Built and collected, not live: pull request 379, with the baseline of M8.2 and two migration checks in the pull-request check.
 5. [P2] Test runner and a `test` script, run by the check. **eng** · Done when the check runs a real test and fails when it fails.
 6. [P3] Pin Node to the version production runs, in `package.json` and `.nvmrc`. **eng** · Done when both files and the host agree and the build log shows that version.
 7. Compare the environment variable names the code reads with those set on the host; report gaps to the main session privately. **ops** · Done when the report is delivered and `docs/keys.md` lists the agreed names.
@@ -262,6 +274,8 @@ Each issue: what, the role that acts, done when, and its gate. "[P1]" marks a pa
 12. [P7] The error tracking library in the app, with personal data filtered out. **eng** · `needs-security` · Done when production errors arrive with only the data the reviewer approved.
 13. Previews for pull requests: behind the host's login, on a separate database copy, with keys that are not production's. **ops** · `needs-owner` (cost), `needs-security` (keys and data) · Done when a pull request gets a private preview where you can sign in, using a non-production database.
 14. The key-screen list to click through after UI changes, agreed with the owner. **pm** · `needs-owner` · Done when the list is in this file.
+
+Also collected, not live: only `main` deploys, so a push to another branch makes no deployment (pull request 382).
 
 ### M1 · Locked doors (urgent security fixes)
 
@@ -296,7 +310,7 @@ The owner gave his go for these on 2026-12-28. Detail in the private report and 
 4. [P6] Remove the packages nothing imports (listed in the private report). **eng** · Done when they are gone and the build passes.
 5. [P8] Microsoft calendar library and uuid to patched versions; Microsoft token refresh works. **eng** · `needs-security` · Done when a Microsoft calendar connects, syncs and refreshes its token on a preview.
 6. [P9] Replace the unpatched spreadsheet parser in the two participant import dialogs. **eng** · `needs-owner` (which parser), `needs-security` (it reads uploaded personal data) · Done when both dialogs import a sample file correctly.
-7. Functions in the database's region. **ops** · `needs-owner` · Done when the host shows the new region and production works.
+7. Functions in the database's region. **ops** · `needs-owner` · Done when the host shows the new region and production works. Prepared as pull request 385: one line in the repository, nothing extra to pay. Not collected: it waits for the owner's yes.
 8. Fluid compute on. **ops** · `needs-owner` (changes how functions are billed) · Done when it is on and production works.
 9. Confirm the database connection uses the pooled address, with a direct address for migrations. **ops** (eng adds the setting if needed) · `needs-owner` (only the owner can see the value) · Done when the owner confirms and the schema has what migrations need.
 
@@ -325,13 +339,15 @@ The boundary with M5: this service answers "who is calling, for which organisati
 12. Screens use the signed-in organisation, with no fixed defaults. **eng** · `needs-security` · Done when a second test organisation sees only its own people in those screens.
 13. Emails carry no single customer's wording. **eng** · `needs-owner` (wording of messages sent to people) · Done when every organisation's emails use the wording the owner approved.
 14. The organisations the old code marked canceled: finish checkout or mark exempt. **pm** · `needs-owner` · Done when each is active or exempt.
-15. A reactivation can bring back the people switched off with it (issue 204). Built; it waits for the owner's answer on its pictures. **eng** · `needs-security`.
+15. A reactivation can bring back the people switched off with it (issue 204). Built; it waits for the owner's answer on its pictures. **eng** · `needs-security`, `needs-owner` (the pictures).
 16. A person's place is kept per organisation (issue 214, done 2027-01-01, pull request 369). **eng** · `needs-security`.
 17. An instructor can teach for several organisations, each with its own record (issue 245). **eng** · `needs-security`, `needs-owner` (a change to the production database).
 18. Sign-in rules, all in one module (issue 306, `docs/decisions/2026-12-31-sign-in-rules.md`): "Sign out everywhere", then automatic sign-out with its warning. **eng** · `needs-security`, `needs-owner` (the screens) · Done when both are live and the owner has tried them. Both are live: "Sign out everywhere" (pull request 324) and automatic sign-out with its warning (347, and its tests, 353). The owner said the sign-out looks OK (`docs/decisions/2027-01-01-sign-out-looks-ok.md`); the issue closes after his try.
 19. Change Password: the link in the mail gets its page (issue 312). **eng** · `needs-security` · Done when a changed password works at the next sign-in.
 
 Also live on 2026-12-31, ahead of their items: one person switched off in one organisation, with a way back (pull request 239); the last admin who is on stays an admin (269); inviting somebody holds nothing while the sign-in service is asked (272). For M4.12 (issue 59): screens use the signed-in organisation (pull request 186), and new records go into the selected sub-organisation (pull request 288, merged 2026-12-31).
+
+Collected, not live: deleting a sub-organisation says everything that is still in it, and two small checks when the place where somebody works changes (pull request 376, two parts).
 
 **M4 is done when** sign-in, roles, permissions and billing are answered by one module, any route can declare a permission, and the owner has logged in after the last merge.
 
@@ -345,8 +361,10 @@ Since then, live: one shape for every refusal, the first step of item 10 (pull r
 
 Live on 2027-01-01: a build on the host stops when a needed setting is missing (333, item 9). Item 10: a failed lookup in the session check answers "try again" (334), one's own account tells "no longer there" from "the service didn't answer" (341), the usage log keeps a short reason for a failure (345), and every screen says why the server refused (352); its second half comes after the agenda's clock (issue 335). The import plans on the project's own clock, can give a project its time zone, and says which one it uses (337, 339, 343). Saving part of a record keeps the rest, for a course (346) and every other route that updates a record (350, issue 344). Copies are whole and answers say what the database holds (365, issue 360).
 
-1. [P10] The shared route wrapper checks a declared input schema (issue 355, no new package: `docs/decisions/2027-01-01-input-checks-without-a-package.md`). The wrapper takes what a route accepts (357, live). Area by area: a course's modules are done (370); its activities, objectives and checklist are next. It goes before M4.4 on the same wrapper. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
-2. Organisation filter and soft delete in one database-client extension, using M4's organisation context, nested reads included. It replaces the old middleware (issue 372; design agreed in two parts: the organisation filter stays in `req.db`, soft delete becomes an extension of the shared client; `docs/decisions/2027-01-01-organisation-filter-and-soft-delete.md`. Whether lists hide deleted records waits for the owner). **eng** · `needs-security` · Done when tests show both apply to nested reads.
+Collected on 2027-01-01, not live: a course, its instructors and its roles say what they accept (377). The people of a session say what they accept (383). Item 10: a refused change says why, a page that couldn't be loaded can be tried again, and notifications are asked for only while somebody is there (380, two parts). Recorded attendance stays when groups change, when somebody leaves a project or moves to another session (378, 381, 383; `docs/decisions/2027-01-01-recorded-attendance-stays.md`).
+
+1. [P10] The shared route wrapper checks a declared input schema (issue 355, no new package: `docs/decisions/2027-01-01-input-checks-without-a-package.md`). The wrapper takes what a route accepts (357, live). Area by area: a course's modules (370) and its activities, objectives and checklist (373) are live; the course itself (377) and the people of a session (383) are collected. The people of a project are next. It goes before M4.4 on the same wrapper. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
+2. Organisation filter and soft delete in one database-client extension, using M4's organisation context, nested reads included. It replaces the old middleware (issue 372; design agreed in two parts: the organisation filter stays in `req.db`, soft delete becomes an extension of the shared client; `docs/decisions/2027-01-01-organisation-filter-and-soft-delete.md`. Whether lists hide deleted records waits for the owner. Piece a, the list of who owns each model, is under way). **eng** · `needs-security` · Done when tests show both apply to nested reads.
 3. (split) Move the routes onto it, one area per pull request: the scoped client, an input schema and a declared permission, so each route is touched once. Ultracode on. **eng** · `needs-security` · Done when no route imports the raw database client and the route lint fails on one that does.
 4. Background jobs: pick a provider, as a short spike with a time limit the owner sets. **pm** · `needs-owner`, `needs-security` · Done when the decision is in `docs/decisions/`.
 5. [P15] Bulk email through the job queue and the provider's batch sending. **eng** · Done when a send larger than one request can hold completes.
@@ -379,7 +397,7 @@ Led by the Front-End session, with the Back-End session's report as the brief.
 **Note:** M7 started before M6 is finished, for the data part only: narrower reads, paging and one ID type. No screens change in it until M6 is done.
 
 1. Project page: one ID type, narrower cache invalidation (issue 228; steps 1 to 3 are live: one ID type, a change refreshes only its own project, a tab asks again after a minute, pull requests 240, 247 and 253). **eng** · Done when a cold load makes no duplicate project requests and one attendance change refreshes only that project.
-2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. Issue 362: built at Platform, which holds the package slot; its pull request opens next. **eng** · Done when the build and the key-screen list pass.
+2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. Issue 362: under way at Platform, which holds the package slot. **eng** · Done when the build and the key-screen list pass.
 3. Courses on RTK Query; its old reducer deleted (issue 255, done 2026-12-31: pull requests 256, 264, 265, 270, 273, 280, 284 and 285). **eng** · Done when courses screens work on a preview and the old reducer is gone.
 4. Projects list on RTK Query. **eng** · Same.
 5. Admin and organisation screens on RTK Query, no direct fetch calls (issue 293; live: the organisation and its subscription 295, the owner console 313, users and roles 318, other tabs follow a change 309 and 315; sub-organisations 330, my team 338, configuration 349 and 351; a failed answer about the signed-in person is not a sign-out 323 and 336; the header's switcher and feedback 354 and 364. Done 2027-01-01). **eng** · Same.
@@ -405,7 +423,7 @@ Outside any milestone on GitHub: the front page shows the contact form's answer 
 ### M8 · Platform and schema
 
 1. [P17] Next.js 16: the webpack block ported or kept with a flag, outdated settings removed, matching lint and analyzer packages (issue 374; moved up by the owner on 2027-01-01, after M7.2 and before MUI 7 and 9). Then a look at what Next.js can take over, so that heavy packages can go: each replacement its own pull request, and removing things needs the owner's yes. **eng** · Done when production runs 16 and the key-screen list passes.
-2. A migration baseline that replays on an empty database, without changing production data. **ops** with eng · `needs-owner` (production database) · Done when migrations replay on an empty copy and production's history matches.
+2. A migration baseline that replays on an empty database, without changing production data. **ops** with eng · `needs-owner` (production database) · Done when migrations replay on an empty copy and production's history matches. Built and collected with M0.4 (pull request 379): the first release records the baseline in one history row; nothing is deleted.
 3. [P18] Prisma to the current version. **eng** · Done when the build, tests and key screens pass.
 4. Status and type columns as enums. **eng** · `needs-owner` (production database) · Done when the migration runs on a copy, then production.
 5. Emails and usernames unique per organisation, not across all; instructors too. **eng** · `needs-owner`, `needs-security` · Done when a second organisation can add a person with the same email.
