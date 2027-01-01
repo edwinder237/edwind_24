@@ -6,6 +6,7 @@ const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 export default createHandler({
   scope: 'public',
+  endsSession: true,
   GET: async (req, res) => {
     // The session id comes from the verified session only
     const sessionId = req.cookies.workos_session_id;

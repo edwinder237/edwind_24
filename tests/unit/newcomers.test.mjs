@@ -189,7 +189,7 @@ test('the check for newcomers says so by itself', async () => {
 test('when the records cannot be read nobody gets through', async () => {
   const person = somebody();
   store.db.organization_memberships.findMany = async () => { throw new Error('no answer'); };
-  assert.equal((await call('user', person)).status, 500);
+  assert.equal((await call('user', person)).status, 503);
 });
 
 test('only scope auth takes newcomers, and only where the route says so', async () => {

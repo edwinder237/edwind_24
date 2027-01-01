@@ -274,7 +274,7 @@ test('when the records can\'t be read nobody is told that they were deleted', as
   store.db.user.findUnique = async () => { throw new Error('no answer'); };
   for (const route of [SCOPES.org, SCOPES['auth, newcomers too'], createHandler({ scope: 'public', GET })]) {
     const { status, isSignedOut } = await call(route, person);
-    assert.deepEqual([status, isSignedOut], [500, false]);
+    assert.deepEqual([status, isSignedOut], [503, false]);
   }
 });
 
@@ -283,5 +283,5 @@ test('when the records can\'t be read nobody is told that their organization is 
   await call(SCOPES.auth, person);
   store.db.organizations.findMany = async () => { throw new Error('no answer'); };
   const { status, isSignedOut } = await call(SCOPES.auth, person);
-  assert.deepEqual([status, isSignedOut], [500, false]);
+  assert.deepEqual([status, isSignedOut], [503, false]);
 });

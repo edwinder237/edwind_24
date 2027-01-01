@@ -66,36 +66,31 @@ export async function buildUserClaims(workosUserId, workOSMemberships, askedAt =
  * Processes a single WorkOS organization membership into a claim
  *
  * @param {Object} workOSMembership - WorkOS membership object
- * @returns {Promise<OrganizationClaim|null>} Organization claim or null if org not found
+ * @returns {Promise<OrganizationClaim|null>} Organization claim or null if org not found. A failure is thrown
  */
 async function processOrganizationMembership(workOSMembership) {
-  try {
-    // Normalize role - WorkOS returns role as an object {slug: "admin"} or string
-    const role = typeof workOSMembership.role === 'object' ? workOSMembership.role.slug : workOSMembership.role;
+  // Normalize role - WorkOS returns role as an object {slug: "admin"} or string
+  const role = typeof workOSMembership.role === 'object' ? workOSMembership.role.slug : workOSMembership.role;
 
-    // 1. Find the local organization by WorkOS org ID
-    const organization = await prisma.organizations.findUnique({
-      where: { workos_org_id: workOSMembership.organizationId },
-      select: { id: true }
-    });
+  // 1. Find the local organization by WorkOS org ID
+  const organization = await prisma.organizations.findUnique({
+    where: { workos_org_id: workOSMembership.organizationId },
+    select: { id: true }
+  });
 
-    if (!organization) {
-      return null;
-    }
-
-    // 2. Build organization claim
-    return {
-      orgId: organization.id,
-      workos_org_id: workOSMembership.organizationId,
-      workos_membership_id: workOSMembership.id,
-      role: role,
-      permissions: mapRoleToPermissions(role),
-      status: workOSMembership.status
-    };
-  } catch (error) {
-    logFailure('Error processing organization membership:', error);
+  if (!organization) {
     return null;
   }
+
+  // 2. Build organization claim
+  return {
+    orgId: organization.id,
+    workos_org_id: workOSMembership.organizationId,
+    workos_membership_id: workOSMembership.id,
+    role: role,
+    permissions: mapRoleToPermissions(role),
+    status: workOSMembership.status
+  };
 }
 
 /**

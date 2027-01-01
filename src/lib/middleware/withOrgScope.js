@@ -26,12 +26,16 @@
  *   // Your route logic with guaranteed org context
  * });
  *
+ * What decides here and can't be read is no "no". The answer is 503 then: the person stays signed in, in the
+ * organization they selected, and no cookie changes.
+ *
  * Options:
  * - requireOrg: true (default) - Throw error if no org selected
  * - requireAdmin: false - Require admin role
  * - skipSubscriptionCheck: false - Skip subscription status validation (for billing routes)
  * - newcomers: false - Let through somebody who never belonged to an organization (for the onboarding)
  * - switching: false - Let through somebody who can't work in the selected organization but has another (to select it)
+ * - endsSession: false - A public route that only signs out: nothing about the person is asked
  */
 
 import { WorkOS } from '@workos-inc/node';
@@ -51,8 +55,11 @@ import {
   UnauthorizedError,
   AccountInactiveError,
   OrganizationInactiveError,
+  ServiceUnavailableError,
+  AppError,
   errorHandler
 } from '../errors/index.js';
+import { logFailure } from '../errors/errorLog.js';
 
 const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
@@ -78,7 +85,8 @@ export function withOrgScope(handler, options = {}) {
     allowPublic = false,
     skipSubscriptionCheck = false,
     newcomers = false,
-    switching = false
+    switching = false,
+    endsSession = false
   } = options;
 
   return async (req, res) => {
@@ -93,8 +101,9 @@ export function withOrgScope(handler, options = {}) {
         throw new UnauthorizedError('Authentication required');
       }
 
-      if (allowPublic && !workosUserId) {
-        // Public route, no org context needed
+      if (allowPublic && (!workosUserId || endsSession)) {
+        // Public route, no org context needed. And who signs out needs no record: it works whatever state the
+        // person is in, and also while nothing can be read. The session it ends is the verified one, their own
         return await handler(req, res);
       }
 
@@ -123,7 +132,15 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       // 2. Get User Claims (Two-Tier Cache)
       // ============================================
-      const claims = await getCachedClaims(req, workos);
+      let claims;
+      try {
+        claims = await getCachedClaims(req, workos);
+      } catch (error) {
+        if (!allowPublic) throw error;
+        // A public route doesn't need them. The session stays as it is
+        logFailure('Memberships could not be read:', error, req);
+        return await handler(req, res);
+      }
 
       if (!claims) {
         if (allowPublic) {
@@ -264,8 +281,10 @@ export function withOrgScope(handler, options = {}) {
       return await handler(req, res);
 
     } catch (error) {
-      // Handle errors consistently
-      return errorHandler(error, req, res);
+      // Only the checks end here: a route answers for its own failures. Either they said no, or they got no answer
+      if (error instanceof AppError) return errorHandler(error, req, res);
+      logFailure('The session could not be checked:', error, req);
+      return errorHandler(new ServiceUnavailableError(), req, res);
     }
   };
 }
@@ -304,10 +323,12 @@ export function withOptionalOrgScope(handler, { newcomers = false, switching = f
 /**
  * Shortcut for public routes (no auth required)
  * @param {Function} handler - API route handler
+ * @param {Object} [options]
+ * @param {boolean} [options.endsSession=false] - The route only signs out: nothing about the person is asked
  * @returns {Function} Wrapped handler allowing public access
  */
-export function withPublicScope(handler) {
-  return withOrgScope(handler, { allowPublic: true, requireOrg: false });
+export function withPublicScope(handler, { endsSession = false } = {}) {
+  return withOrgScope(handler, { allowPublic: true, requireOrg: false, endsSession });
 }
 
 /**

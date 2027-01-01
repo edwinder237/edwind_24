@@ -30,8 +30,9 @@ export default createHandler({
       return res.status(401).json({ error: 'User not found' });
     }
 
-    // True when it couldn't be found out who the person is with us, or where. The app then offers to try again: it takes
-    // this neither for somebody without an organization, nor for somebody who went to another one.
+    // True when it couldn't be found out who the person is with us, where, or what they have there. The app then offers to
+    // try again: it takes this neither for somebody without an organization, nor for somebody who went to another one, who
+    // still has to pay, or who isn't allowed to do anything.
     let dbUnavailable = false;
 
     let memberships = [];
@@ -163,6 +164,7 @@ export default createHandler({
         }
       } catch (subError) {
         logFailure('Error fetching subscription:', subError, req);
+        dbUnavailable = true;
       }
     }
 
@@ -175,6 +177,7 @@ export default createHandler({
         appRole = permissionData.appRole;
       } catch (permError) {
         logFailure('Error fetching user permissions:', permError, req);
+        dbUnavailable = true;
       }
     }
 

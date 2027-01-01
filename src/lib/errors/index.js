@@ -10,6 +10,7 @@
  * - 404 Not Found: Resource doesn't exist OR user doesn't have access (hides existence)
  * - 400 Bad Request: Invalid input or validation failure
  * - 500 Internal Server Error: Unexpected server error
+ * - 503 Service Unavailable: Something that decides about the person couldn't be read. Neither a yes nor a no
  */
 
 /**
@@ -96,6 +97,16 @@ export class ConflictError extends AppError {
 export class InternalServerError extends AppError {
   constructor(message = 'Internal server error', details = null) {
     super(message, 500, 'INTERNAL_ERROR', details);
+  }
+}
+
+/**
+ * 503 Service Unavailable
+ * What the answer depends on couldn't be read, so it says neither yes nor no: trying again can help
+ */
+export class ServiceUnavailableError extends AppError {
+  constructor(message = 'Service temporarily unavailable, try again', details = null) {
+    super(message, 503, 'SERVICE_UNAVAILABLE', details);
   }
 }
 
@@ -296,6 +307,7 @@ export default {
   ValidationError,
   ConflictError,
   InternalServerError,
+  ServiceUnavailableError,
   NoOrganizationError,
   OrganizationAccessDeniedError,
   ResourceNotInOrganizationError,

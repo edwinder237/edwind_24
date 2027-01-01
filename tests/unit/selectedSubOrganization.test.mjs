@@ -179,8 +179,9 @@ test('when something can\'t be read, the app is told so, and never that the pers
       if (isHalfAnswer(body)) incomplete += 1;
       else assert.equal(whoAndWhere(body), whoAndWhere(whole.body), `question ${at} of ${whole.questions}`);
     }
-    // The person's record, the organization and its sub-organizations; without a selection also finding and selecting one
-    assert.equal(incomplete, cookie ? 3 : 7);
+    // The person's record, the organization, its sub-organizations and its plan; without a selection also finding and
+    // selecting one
+    assert.equal(incomplete, cookie ? 4 : 8);
   }
 });
 

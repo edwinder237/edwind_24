@@ -207,50 +207,44 @@ export function clearOrganizationCookie(res) {
 
 /**
  * Get full organization context with sub-organizations
- * Used by middleware to build req.orgContext
+ * Used by middleware to build req.orgContext. Null says that there is no such organization; a failure is thrown
  *
  * @param {string} organizationId - DB organization.id
- * @returns {Object} Full org context with sub-org IDs, and `isOff`
+ * @returns {Object|null} Full org context with sub-org IDs, and `isOff`
  */
 export async function getOrganizationContext(organizationId) {
-  try {
-    const organization = await prisma.organizations.findUnique({
-      where: { id: organizationId },
-      select: {
-        id: true,
-        workos_org_id: true,
-        title: true,
-        status: true,
-        deletedAt: true
-      }
-    });
-
-    if (!organization) {
-      return null;
+  const organization = await prisma.organizations.findUnique({
+    where: { id: organizationId },
+    select: {
+      id: true,
+      workos_org_id: true,
+      title: true,
+      status: true,
+      deletedAt: true
     }
+  });
 
-    // Get all sub-organizations for this organization
-    const subOrganizations = await prisma.sub_organizations.findMany({
-      where: { organizationId: organizationId },
-      select: {
-        id: true,
-        title: true
-      },
-      orderBy: { id: 'asc' } // the first one stays the first
-    });
-
-    const subOrganizationIds = subOrganizations.map(so => so.id);
-
-    return {
-      organizationId: organization.id,
-      workosOrgId: organization.workos_org_id,
-      title: organization.title,
-      isOff: isOff(organization),
-      subOrganizationIds
-    };
-
-  } catch (error) {
-    logFailure('Error fetching organization context:', error);
+  if (!organization) {
     return null;
   }
+
+  // Get all sub-organizations for this organization
+  const subOrganizations = await prisma.sub_organizations.findMany({
+    where: { organizationId: organizationId },
+    select: {
+      id: true,
+      title: true
+    },
+    orderBy: { id: 'asc' } // the first one stays the first
+  });
+
+  const subOrganizationIds = subOrganizations.map(so => so.id);
+
+  return {
+    organizationId: organization.id,
+    workosOrgId: organization.workos_org_id,
+    title: organization.title,
+    isOff: isOff(organization),
+    subOrganizationIds
+  };
 }

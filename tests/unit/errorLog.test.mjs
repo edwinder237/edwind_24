@@ -13,6 +13,7 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 const fresh = await import('../../src/lib/errors/index.js?before-registration');
 const errors = await import('../../src/lib/errors/index.js');
 const { errorFacts, logFailure, routePatternOf, OWN_REASONS } = await import('../../src/lib/errors/errorLog.js');
+const { reasonOf } = await import('../../src/lib/errors/reasonOf.js');
 
 const NAME = 'Jane Example-Person';
 const ADDRESS = '12 Sample Street, Testville';
@@ -205,6 +206,11 @@ test('a reason of two words or more is left out: a status and one word only', ()
   assert.equal(errorFacts(made({ code: 'Jane Example' }), request()).reason, 'unknown', 'a name of two words as code');
   assert.equal(errorFacts(made({ status: 400, code: 'Jane Example' }), request()).reason, 'unknown');
   assert.equal(errorFacts(made({ name: 'Jane Example' }), request()).reason, 'unknown', 'a name of two words as name');
+  // The same where only the reason is logged
+  for (const [error, reason] of [
+    [made({ code: 'Jane Example' }), 'unknown'], [made({ status: 422, code: `user_${EMAIL}` }), 'unknown'], [made({ code: `${'a'.repeat(61)}` }), 'unknown'], [made({ code: { of: 'values' } }), 'unknown'], [undefined, 'unknown'],
+    [made({ status: 422, code: 'user_not_found' }), '422 user_not_found'], [made({ status: 500 }), '500'], [made({ code: 'P1017' }), 'P1017'], [new TypeError('Jane'), 'TypeError']
+  ]) assert.equal(reasonOf(error), reason);
   assert.equal(errorFacts(made({ status: 404, rawData: { code: 'entity_not_found' } }), request()).reason, '404 entity_not_found');
   assert.equal(errorFacts(made({ code: 'ECONNREFUSED' }), request()).reason, 'ECONNREFUSED');
   assert.equal(errorFacts(made({ status: 500 }), request()).reason, '500');

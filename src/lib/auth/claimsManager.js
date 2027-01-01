@@ -157,7 +157,10 @@ export async function getClaimsFromRequest(req, workosClient) {
   return await asRecorded(await getKeptClaims(req, workosClient));
 }
 
-/** The same as they are kept, so without what our own records have taken away since */
+/**
+ * The same as they are kept, so without what our own records have taken away since. Null only for somebody who has no
+ * record or no account; when that can't be found out, the failure is thrown
+ */
 export async function getKeptClaims(req, workosClient) {
   const workosUserId = getVerifiedUserId(req);
 
@@ -178,8 +181,8 @@ export async function getKeptClaims(req, workosClient) {
 
     return claims;
   } catch (error) {
-    logFailure('Error getting claims from request:', error);
-    return null;
+    if (error?.status === 404) return null; // the account is gone at the sign-in service
+    throw error;
   }
 }
 

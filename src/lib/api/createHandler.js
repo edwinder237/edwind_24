@@ -23,7 +23,9 @@
  *                With `switching: true` also somebody who can't work in the organization they
  *                selected, because it is off for one, but has another that is on: for the routes
  *                that select one. There is no req.orgContext then either
- *   'public'   — no auth required via withPublicScope
+ *   'public'   — no auth required via withPublicScope.
+ *                With `endsSession: true` nothing about the person is asked either: for the routes that
+ *                only sign out
  *   'platform' — platform admins only (the owner console), via withPlatformScope;
  *                works across organizations, so there is no req.db
  */
@@ -59,6 +61,7 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
  * @param {boolean} [options.skipSubscriptionCheck=false] - Skip subscription status validation
  * @param {boolean} [options.newcomers=false] - With scope 'auth': also people who still have to do the onboarding
  * @param {boolean} [options.switching=false] - With scope 'auth': also people who have to select another organization
+ * @param {boolean} [options.endsSession=false] - With scope 'public': the route only signs out
  * @returns {Function} Next.js API route handler
  */
 export function createHandler(options) {
@@ -67,6 +70,7 @@ export function createHandler(options) {
     skipSubscriptionCheck = false,
     newcomers = false,
     switching = false,
+    endsSession = false,
   } = options;
 
   if (newcomers && scope !== 'auth') {
@@ -74,6 +78,9 @@ export function createHandler(options) {
   }
   if (switching && scope !== 'auth') {
     throw new Error('createHandler: switching goes only with scope "auth"');
+  }
+  if (endsSession && scope !== 'public') {
+    throw new Error('createHandler: endsSession goes only with scope "public"');
   }
 
   // Extract method handlers
@@ -129,7 +136,7 @@ export function createHandler(options) {
       wrapped = withOptionalOrgScope(wrapped, { newcomers, switching });
       break;
     case 'public':
-      wrapped = withPublicScope(wrapped);
+      wrapped = withPublicScope(wrapped, { endsSession });
       break;
     case 'platform':
       wrapped = withPlatformScope(wrapped);
