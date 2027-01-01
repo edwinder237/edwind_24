@@ -11,8 +11,8 @@ import {
   readGroupIds,
   verifyGroups,
   toId,
+  attendeesToRemoveWhere,
   groupMembersToAddWhere,
-  groupMembersToRemoveWhere,
 } from '../../../lib/calendar/eventLinks';
 import { readChangedTimes } from '../../../lib/calendar/eventTimes.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -130,23 +130,7 @@ export default createHandler({
 
         // Remove attendees from groups that are being removed
         if (groupsToRemove.length > 0) {
-          for (const removedGroupId of groupsToRemove) {
-            const groupParticipants = await tx.group_participants.findMany({
-              // Everyone the group brought in, whatever their project
-              where: groupMembersToRemoveWhere(removedGroupId),
-              select: { participantId: true }
-            });
-
-            if (groupParticipants.length > 0) {
-              const participantIds = groupParticipants.map(gp => gp.participantId);
-              await tx.event_attendees.deleteMany({
-                where: {
-                  eventsId: parsedEventId,
-                  enrolleeId: { in: participantIds }
-                }
-              });
-            }
-          }
+          await tx.event_attendees.deleteMany({ where: attendeesToRemoveWhere(parsedEventId, groupsToRemove, newGroupIds) });
         }
 
         // Update group assignments
@@ -172,31 +156,18 @@ export default createHandler({
               select: { participantId: true }
             });
 
+            // Somebody who is already on the event keeps the attendance recorded for them
             if (groupParticipants.length > 0) {
-              const attendeeData = groupParticipants.map(gp => ({
-                eventsId: parsedEventId,
-                enrolleeId: gp.participantId,
-                attendance_status: 'scheduled',
-                createdBy: updatedEvent.updatedby || updatedEvent.createdBy,
-                updatedby: updatedEvent.updatedby || updatedEvent.createdBy
-              }));
-
-              for (const attendee of attendeeData) {
-                await tx.event_attendees.upsert({
-                  where: {
-                    eventsId_enrolleeId: {
-                      eventsId: attendee.eventsId,
-                      enrolleeId: attendee.enrolleeId
-                    }
-                  },
-                  update: {
-                    attendance_status: attendee.attendance_status,
-                    updatedby: attendee.updatedby,
-                    lastUpdated: new Date()
-                  },
-                  create: attendee
-                });
-              }
+              await tx.event_attendees.createMany({
+                data: groupParticipants.map(gp => ({
+                  eventsId: parsedEventId,
+                  enrolleeId: gp.participantId,
+                  attendance_status: 'scheduled',
+                  attendanceType: 'group',
+                  createdBy: req.orgContext.userId
+                })),
+                skipDuplicates: true
+              });
             }
           }
         }

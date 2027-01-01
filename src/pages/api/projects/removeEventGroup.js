@@ -3,12 +3,13 @@
  * POST /api/projects/removeEventGroup
  * ============================================
  *
- * Removes a group from an event and all its participants as attendees.
+ * Removes a group from an event, and its members as attendees: not who is in another group of the event too.
  * FIXED: Previously accepted any eventId/groupId without validation.
  */
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { attendeesToRemoveWhere } from '../../../lib/calendar/eventLinks';
 import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
@@ -66,34 +67,16 @@ export default createHandler({
       throw new NotFoundError('Group is not assigned to this event');
     }
 
-    // Get all participants in this group to remove as attendees
-    const groupParticipants = await prisma.group_participants.findMany({
-      where: {
-        groupId
-      },
-      include: {
-        participant: true
-      }
+    const otherGroups = await prisma.event_groups.findMany({
+      where: { eventsId: eventId, groupId: { not: groupId } },
+      select: { groupId: true }
     });
 
-    // Remove each group participant as an event attendee
-    const removeAttendeePromises = groupParticipants.map(async (groupParticipant) => {
-      return prisma.event_attendees.deleteMany({
-        where: {
-          eventsId: eventId,
-          enrolleeId: groupParticipant.participantId
-        }
-      });
-    });
-
-    await Promise.all(removeAttendeePromises);
-
-    // Remove group from event
-    await prisma.event_groups.delete({
-      where: {
-        id: existingEventGroup.id
-      }
-    });
+    // Its members and the group leave together
+    await prisma.$transaction([
+      prisma.event_attendees.deleteMany({ where: attendeesToRemoveWhere(eventId, [groupId], otherGroups.map((other) => other.groupId)) }),
+      prisma.event_groups.delete({ where: { id: existingEventGroup.id } })
+    ]);
 
     return res.status(200).json({
       message: 'Group removed from event successfully',
