@@ -4,24 +4,35 @@ import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
-import { subOrgIdsOf, readId, requireModule, pickModuleUpdate } from '../../../lib/learning/ownLearning';
+import { LONG, STAYS, id, number, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
+import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+
+const accepts = {
+  body: {
+    moduleId: id('The module\'s number'),
+    // The screen sends the module whole, as it saw it last. Its place, its level and the editor's content have routes
+    // of their own, and aren't taken from here: a new title would bring back older ones
+    editedModule: recordOf('The module', {
+      title: optional(text('its title'), { empty: STAYS }),
+      summary: optional(text('its summary', { max: LONG })),
+      content: optional(text('its content', { max: LONG })),
+      duration: optional(number('its duration', { whole: true })),
+      customDuration: optional(number('its own duration', { whole: true })),
+      moduleStatus: optional(text('its status')),
+      backgroundImg: optional(text('its picture', { max: 1_000_000 })),
+      published: optional(yesNo('whether it is published'), { empty: STAYS }),
+    }),
+  },
+};
 
 const handler = async (req, res) => {
-  const { editedModule, moduleId } = req.body;
-
-  if (!moduleId || !editedModule) {
-    return res.status(400).json({ error: 'Missing required fields: moduleId and editedModule' });
-  }
-
-  const parsedModuleId = readId(moduleId, 'module');
-
-  // Only the fields a module may change: never its id or its course
-  const updateData = pickModuleUpdate(editedModule);
+  const { moduleId } = req.body;
+  const updateData = { ...req.body.editedModule };
 
   // The module must be in one of the organisation's own courses
-  await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);
+  await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
   const existingModule = await prisma.modules.findUnique({
-    where: { id: parsedModuleId },
+    where: { id: moduleId },
   });
 
   // Check if the course's current version is locked
@@ -44,7 +55,7 @@ const handler = async (req, res) => {
   }
 
   const updatedModule = await prisma.modules.update({
-    where: { id: parsedModuleId },
+    where: { id: moduleId },
     data: updateData,
   });
 
@@ -53,7 +64,7 @@ const handler = async (req, res) => {
 
   // Only bump version for content changes, not title-only changes (renames)
   // Check if any content-related fields changed (not just title)
-  const contentFields = ['summary', 'content', 'JSONContent', 'customDuration', 'moduleStatus', 'backgroundImg', 'moduleOrder'];
+  const contentFields = ['summary', 'content', 'customDuration', 'moduleStatus', 'backgroundImg'];
   const hasContentChanges = contentFields.some(field => updateData[field] !== undefined);
 
   let newVersion = null;
@@ -76,7 +87,7 @@ const handler = async (req, res) => {
   await createAuditLog(prisma, {
     courseId: existingModule.courseId,
     entityType: 'module',
-    entityId: parsedModuleId,
+    entityId: moduleId,
     actionType: 'update',
     fieldChanges,
     previousVersion,
@@ -97,6 +108,7 @@ const handler = async (req, res) => {
 
 export default createHandler({
   scope: 'org',
+  accepts: { PUT: accepts, POST: accepts },
   PUT: handler,
   POST: handler
 });

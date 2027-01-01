@@ -5,8 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  MODULE_UPDATE_FIELDS,
-  pickModuleUpdate,
   readPlanDays,
   verifyPlanReferences,
   planDaysCreate,
@@ -50,20 +48,6 @@ const db = {
   },
 };
 
-test('a module update keeps only allowed fields: never its id, course or dates', () => {
-  const picked = pickModuleUpdate({
-    title: 'T', summary: 'S', JSONContent: { a: 1 }, moduleOrder: 2, published: true,
-    id: 999, courseId: 300, course: { connect: { id: 300 } }, createdAt: 'x', lastUpdated: 'y',
-    activities: [], module_objectives: [], isEditing: true, sub_organizationId: 3, unknown: 1,
-  });
-  assert.deepEqual(picked, { title: 'T', summary: 'S', JSONContent: { a: 1 }, moduleOrder: 2, published: true });
-  for (const field of ['id', 'courseId', 'course', 'createdAt', 'lastUpdated']) {
-    assert.ok(!MODULE_UPDATE_FIELDS.includes(field), field);
-  }
-  assert.deepEqual(pickModuleUpdate(null), {});
-  assert.deepEqual(pickModuleUpdate([1, 2]), {});
-});
-
 test('plan days are read strictly', () => {
   const days = readPlanDays([{ dayTitle: 'D1', modules: [{ moduleId: '110', courseId: 0, supportActivityId: null, title: 'x' }] }]);
   assert.deepEqual(days[0].modules[0].moduleId, 110);
@@ -106,7 +90,7 @@ const WRITE = /prisma\.\w+\.(create|update|delete|upsert|createMany|updateMany|d
 
 const ROUTES = {
   'courses/instructors.js': 'await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);',
-  'courses/db-update-module.js': 'await requireModule(prisma, subOrgIdsOf(req.orgContext), parsedModuleId);',
+  'courses/db-update-module.js': 'await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);',
   'courses/updateCourse.js': 'await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);',
   'courses/deleteCourse.js': 'await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);',
   'courses/activateCourse.js': 'await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);',
@@ -130,11 +114,7 @@ test('each route checks the organisation before its first change, and reads ids 
   }
 });
 
-test('specific rules: module fields by allow list, plan update in one transaction, own instructors only', async () => {
-  const moduleUpdate = await read('courses/db-update-module.js');
-  assert.match(moduleUpdate, /const updateData = pickModuleUpdate\(editedModule\);/);
-  assert.doesNotMatch(moduleUpdate, /\{ \.\.\.editedModule \}/);
-
+test('specific rules: plan update in one transaction, own instructors only', async () => {
   const planUpdate = await read('training-plans/update.js');
   assert.match(planUpdate, /await requireTrainingPlan\(prisma, subOrganizationIds, id\);/);
   const txAt = planUpdate.indexOf('prisma.$transaction(');

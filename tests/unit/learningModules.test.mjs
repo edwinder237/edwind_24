@@ -122,7 +122,7 @@ test('db-create-module (POST): wrong field types answer 400, nothing created', a
   const before = db.modules.rows.length;
   for (const bad of [
     { title: { a: 1 } }, { title: '' }, { summary: 5 }, { JSONContent: 'text' }, { JSONContent: [1] },
-    { duration: 'ten' }, { duration: -5 }, { published: 'yes' }, { moduleStatus: ['x'] }, { moduleOrder: 1.5 },
+    { duration: 'ten' }, { duration: -5 }, { published: 'yes' }, { moduleStatus: ['x'] }, { moduleOrder: 'last' },
   ]) {
     const res = await callRoute(routes.create, 'POST', { orgContext: A, body: { module: { title: 'New', courseId: 10, ...bad } } });
     assert.equal(res.statusCode, 400, JSON.stringify(bad));

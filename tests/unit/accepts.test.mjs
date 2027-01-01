@@ -18,7 +18,7 @@ const { setInterval } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref(); // no cache keeps this file running
 useAsSharedClient(() => createSchemaDb({ user: [] }));
 
-const { LONG, STAYS, day, id, listOf, number, optional, recordOf, text, yesNo } = await import('../../src/lib/api/accepts.js');
+const { LONG, STAYS, anyRecord, day, id, listOf, number, oneOf, optional, recordOf, text, yesNo } = await import('../../src/lib/api/accepts.js');
 const { createHandler } = await import('../../src/lib/api/createHandler.js');
 
 const logged = [];
@@ -48,8 +48,9 @@ const KINDS = {
     { 'It isn\'t a number': ['12x', '1e3', '  ', ' 12', true, [12], {}, '0x10', 'Infinity', '٣'], 'It is too large': [1e12, '99999999999', 2 ** 31, JSON.parse('1e999')], 'It is too small': [-1e12] }],
   'whole number, 1 to 100': [number('It', { min: 1, max: 100, whole: true }), [[1, 1], ['100', 100], [7.9, 7]], { 'It is lower than 1': [0, '-3'], 'It is higher than 100': [101, 100.5], 'It is too large': [1e12] }],
   'text': [text('It'), [['a', 'a'], [' a ', ' a '], ['0', '0'], ['x'.repeat(10000), 'x'.repeat(10000)]],
-    { 'It can\'t be read': [7, true, ['a'], {}, 'a\0b'], 'It is longer than 10000 characters': ['x'.repeat(10001)] }],
+    { 'It can\'t be read': [7, true, ['a'], {}, 'a\0b', '😀'.slice(0, 1), `${'😀'.slice(1)} half`], 'It is longer than 10000 characters': ['x'.repeat(10001)] }],
   'long text': [text('It', { max: LONG }), [['x'.repeat(100000), 'x'.repeat(100000)]], { 'It is longer than 100000 characters': ['x'.repeat(100001)] }],
+  'one of a few': [oneOf('It', ['Low', 'High']), [['Low', 'Low'], ['High', 'High']], { 'It isn\'t one of: Low, High': ['low', ' Low', 'Low, High', 1, true, ['Low'], {}] }],
   'yes or no': [yesNo('It'), [[true, true], [false, false], ['true', true], ['false', false]], { 'It isn\'t a yes or a no': ['yes', 1, 0, 'TRUE', [], {}] }],
   'day': [day('It'), [['2026-12-31', new Date('2026-12-31')], ['2026-12-31T10:00:00.000Z', new Date('2026-12-31T10:00:00Z')], ['2026-12-31T10:00+02:00', new Date('2026-12-31T08:00:00Z')], ['2028-02-29', new Date('2028-02-29')]],
     { 'It can\'t be read': ['soon', '2027-02-29', '2027-02-30T10:00:00Z', '2027-13-01', '2027-1-4', '2026-12-31T10:00', '0202-01-01', '1999-12-31', '2100-01-01', 5, true, {}] }],
@@ -59,6 +60,9 @@ const KINDS = {
   'list of records': [listOf('It', recordOf('one of it', { id: id('its number'), name: optional(text('its name')) })), [[[{ id: '3' }, { id: 4, name: '' }], [{ id: 3 }, { id: 4, name: null }]]],
     { 'It can\'t be read: one of it can\'t be read: its number is missing': [[{ id: 3 }, {}]], 'It can\'t be read: one of it can\'t be read': [[3], [[1]]] }],
   'record': [recordOf('It', { id: id('its number') }), [[{ id: 3 }, { id: 3 }]], { 'It can\'t be read': ['x', 3, [], [{ id: 3 }]], 'It can\'t be read: its number isn\'t a number': [{ id: 'x' }] }],
+  // `{"a":""}` is eight characters
+  'record with any fields': [anyRecord('It', { max: 20 }), [[{}, {}], [{ a: [null, { b: 1 }] }, { a: [null, { b: 1 }] }], [{ a: '\\u0000 é 😀' }, { a: '\\u0000 é 😀' }], [{ a: '\\ud83d\\' }, { a: '\\ud83d\\' }], [{ a: 'x'.repeat(12) }, { a: 'x'.repeat(12) }]],
+    { 'It can\'t be read': ['x', 3, true, [], [{ a: 1 }], { a: '\0' }, { a: '\\\0' }, { '\0': 1 }, { a: ['😀'.slice(0, 1)] }, { a: '😀'.slice(1) }], 'It is longer than 20 characters': [{ a: 'x'.repeat(13) }] }],
 };
 for (const [name, [kind, fits, refused]] of Object.entries(KINDS)) {
   test(`${name}: what it takes, as what, and what it refuses with which words`, async () => {
