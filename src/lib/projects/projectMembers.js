@@ -283,13 +283,14 @@ export async function takeOffUnlessRecorded(tx, { eventId, enrolleeId }) {
  * @param {number[]} enrolmentIds - Already found to be the caller's own
  * @returns {Promise<{ groups: number, sessions: number, people: number }>} How many of each ended
  */
-export async function takeOutOfProject(db, enrolmentIds) {
-  return db.$transaction(async tx => {
-    const groups = await tx.group_participants.deleteMany({ where: { participantId: { in: enrolmentIds } } });
-    const sessions = await tx.event_attendees.deleteMany({ where: { enrolleeId: { in: enrolmentIds }, ...NOT_RECORDED } });
-    const people = await tx.project_participants.updateMany({ where: { id: { in: enrolmentIds } }, data: { status: 'removed' } });
-    return { groups: groups.count, sessions: sessions.count, people: people.count };
-  });
+export const takeOutOfProject = (db, enrolmentIds) => db.$transaction(tx => leaveProject(tx, enrolmentIds));
+
+/** The same as part of a larger step: `tx` is its transaction */
+export async function leaveProject(tx, enrolmentIds) {
+  const groups = await tx.group_participants.deleteMany({ where: { participantId: { in: enrolmentIds } } });
+  const sessions = await tx.event_attendees.deleteMany({ where: { enrolleeId: { in: enrolmentIds }, ...NOT_RECORDED } });
+  const people = await tx.project_participants.updateMany({ where: { id: { in: enrolmentIds } }, data: { status: 'removed' } });
+  return { groups: groups.count, sessions: sessions.count, people: people.count };
 }
 
 /**

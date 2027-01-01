@@ -224,7 +224,7 @@ const REQUESTS = {
   'GET participants/learning-activities': { participantId: 'own-person', projectId: '1301' },
   'POST participants/update-note': { projectParticipantId: 1401, note: 'X' },
   'POST participants/updateParticipant': { participantId: 'own-person', updates: { firstName: 'X', role: { id: 1202 } } },
-  'PUT participants/updateParticipant': { participantId: 'own-person', updates: { firstName: 'X', role: { id: 1202 } } },
+  'PUT participants/updateParticipant': { participantId: 'own-person', updates: { participantStatus: 'terminated', role: { id: 1202 } }, projectId: 1301 },
   'GET projects/[projectId]/topics': { projectId: '1301' },
   'POST projects/[projectId]/topics': { projectId: '1301', topicId: 1602 },
   'PUT projects/[projectId]/topics/[topicId]': { projectId: '1301', topicId: '1601', title: 'X' },
