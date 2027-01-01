@@ -21,6 +21,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { projectStatusOf } from '../../../constants/index.js';
+import { minutesOf, MODULES_WITH_LENGTH } from '../../../lib/learning/courseProgress.js';
 import { ownContent } from '../../../lib/prisma/tenancy.js';
 import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
@@ -155,7 +156,7 @@ export default createHandler({
               select: {
                 id: true,
                 title: true,
-                duration: true,
+                modules: MODULES_WITH_LENGTH,
                 CourseType: true,
                 level: true,
                 sub_organizationId: true // Include for validation
@@ -327,7 +328,7 @@ export default createHandler({
             coursesMap.set(courseId, {
               id: courseId,
               title: cep.course.title,
-              duration: cep.course.duration,
+              duration: minutesOf(cep.course) || null,
               type: cep.course.CourseType,
               level: cep.course.level,
               completed: cep.completed,
