@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useDispatch } from 'store';
-import { addMultipleToEvent, removeParticipantFromEvent } from 'store/commands/eventCommands';
+import { addMultipleToEvent, moveParticipantBetweenEvents } from 'store/commands/eventCommands';
 
 /**
  * RTK Query version of add participants dialog hook
@@ -73,7 +73,7 @@ export const useAddParticipantsDialogRTK = (selectedEvent, singleProject, enable
 
     setIsLoading(true);
     try {
-      // If action is 'move', first remove participants from their current sessions
+      // If action is 'move', first move participants from their current sessions to this one
       if (action === 'move' && participantsWithSessions.length > 0) {
         // Get all events these participants are currently in (for this course)
         for (const participant of participantsWithSessions) {
@@ -82,18 +82,15 @@ export const useAddParticipantsDialogRTK = (selectedEvent, singleProject, enable
             event.event_attendees?.some(attendee => attendee.enrolleeId === participant.id)
           );
 
-          // Remove from each current event
+          // What is recorded at a session stays there. A move that fails stops here: its reason is on the screen, and
+          // the window stays open with everybody still chosen
           for (const event of participantCurrentEvents) {
-            try {
-              await dispatch(removeParticipantFromEvent({
-                eventId: event.id,
-                participantId: participant.id,
-                projectId: singleProject?.id
-              })).unwrap();
-            } catch (error) {
-              console.error(`Error removing participant ${participant.id} from event ${event.id}:`, error);
-              // Continue with other removals even if one fails
-            }
+            await dispatch(moveParticipantBetweenEvents({
+              participantId: participant.id,
+              fromEventId: event.id,
+              toEventId: selectedEvent.id,
+              projectId: singleProject?.id
+            })).unwrap();
           }
         }
       }
