@@ -1,4 +1,5 @@
 import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
@@ -10,15 +11,11 @@ import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
  * @query {number} projectId - The project ID
  * @returns {Object} Aggregated assessment data with participant scores
  */
-export default createHandler({ scope: 'org', GET: async (req, res) => {
-  const { projectId } = req.query;
-
-    if (!projectId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID is required'
-      });
-    }
+export default createHandler({
+  scope: 'org',
+  accepts: { GET: { query: { projectId: id('The project\'s number') } } },
+  GET: async (req, res) => {
+    const { projectId } = req.query;
 
     const subOrganizationIds = readSubOrganizationIds(req.orgContext);
 
@@ -92,6 +89,9 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
     project.project_curriculums.forEach(projCurr => {
       projCurr.curriculum.curriculum_courses.forEach(currCourse => {
         currCourse.course.course_assessments.forEach(assessment => {
+          // A course can be in two of the project's curriculums: its assessments are listed once
+          if (allAssessments.some(({ id }) => id === assessment.id)) return;
+
           // Check if there's a project-level override
           const hasOverride = overrideMap.hasOwnProperty(assessment.id);
           const isActiveForProject = hasOverride
@@ -264,5 +264,5 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       totalParticipants,
       totalAssessments: allAssessments.length
     });
-}
+  }
 });

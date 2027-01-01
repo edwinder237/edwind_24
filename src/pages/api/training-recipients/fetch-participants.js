@@ -9,23 +9,29 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
+import { id, optional } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: {
+      query: {
+        trainingRecipientId: id('The training recipient\'s number'),
+        projectId: optional(id('The project\'s number'))
+      }
+    }
+  },
   GET: async (req, res) => {
 
   const { orgContext } = req;
-  const { projectId } = req.query;
-  const trId = requireId(req.query.trainingRecipientId, 'The training recipient\'s number');
+  const { projectId, trainingRecipientId: trId } = req.query;
 
   // Verify training recipient belongs to org
-  const trainingRecipient = await scopedFindUnique(orgContext, 'training_recipients', {
+  const trainingRecipient = await req.db.training_recipients.findUnique({
     where: { id: trId }
   });
 
@@ -33,7 +39,8 @@ export default createHandler({
     throw new NotFoundError('Training recipient not found');
   }
 
-  // Fetch all participants belonging to this training recipient
+  // Fetch all participants belonging to this training recipient. Not through req.db: who is listed by name only, see
+  // below, stays in the list
   const participants = await prisma.participants.findMany({
     where: {
       trainingRecipientId: trId
@@ -81,7 +88,7 @@ export default createHandler({
     // The project, when one is named, must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
-    const allProjectParticipants = await prisma.project_participants.findMany({
+    const allProjectParticipants = await req.db.project_participants.findMany({
       where: {
         projectId: project.id
       },

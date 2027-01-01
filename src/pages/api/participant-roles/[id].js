@@ -1,26 +1,29 @@
-import {
-  scopedFindUnique,
-  scopedFindFirst,
-  scopedUpdate
-} from '../../../lib/prisma/scopedQueries.js';
 import { createHandler } from '../../../lib/api/createHandler';
+import { STAYS, id, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { textToSave } from '../../../lib/api/partialUpdate.js';
+import { nameOfDeleted } from '../../../lib/organization/deletedNames.js';
+
+const query = { id: id('The role\'s number') };
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query },
+    PUT: {
+      query,
+      body: {
+        title: text('The title of the role'),
+        description: optional(text('The description')),
+        isActive: optional(yesNo('Whether the role is used'), { empty: STAYS })
+      }
+    },
+    DELETE: { query }
+  },
   GET: async (req, res) => {
-    const { orgContext, query } = req;
-    const { id } = query;
+    const { id: roleId } = req.query;
 
-    if (!id || isNaN(parseInt(id))) {
-      return res.status(400).json({ error: 'Valid participant role ID is required' });
-    }
-
-    const roleId = parseInt(id);
-
-    // Find role with organization scoping
-    const role = await scopedFindUnique(orgContext, 'sub_organization_participant_role', {
+    const role = await req.db.sub_organization_participant_role.findUnique({
       where: { id: roleId },
       include: {
         sub_organization: {
@@ -61,22 +64,16 @@ export default createHandler({
     return res.status(200).json(roleWithDetails);
   },
   PUT: async (req, res) => {
-    const { orgContext, query } = req;
-    const { id } = query;
-
-    if (!id || isNaN(parseInt(id))) {
-      return res.status(400).json({ error: 'Valid participant role ID is required' });
-    }
-
-    const roleId = parseInt(id);
+    const { orgContext } = req;
+    const { id: roleId } = req.query;
     const { title, description, isActive } = req.body;
 
-    if (!title || !title.trim()) {
+    if (!title.trim()) {
       throw new ValidationError('Role title is required');
     }
 
     // Verify role exists and belongs to user's organization
-    const existingRole = await scopedFindUnique(orgContext, 'sub_organization_participant_role', {
+    const existingRole = await req.db.sub_organization_participant_role.findUnique({
       where: { id: roleId },
       include: {
         sub_organization: {
@@ -93,31 +90,34 @@ export default createHandler({
     }
 
     // Check if another role with the same title exists in the same organization
-    const duplicateRole = await scopedFindFirst(orgContext, 'sub_organization_participant_role', {
+    const duplicateRole = await req.db.sub_organization_participant_role.findFirst({
       where: {
         title: title.trim(),
         sub_organizationId: existingRole.sub_organizationId,
-        isActive: true,
         NOT: {
           id: roleId
         }
-      }
+      },
+      select: { isActive: true }
     });
 
     if (duplicateRole) {
-      return res.status(409).json({ error: 'Role with this title already exists in your organization' });
+      return res.status(409).json({ error: duplicateRole.isActive ? 'Role with this title already exists in your organization' : nameOfDeleted('role') });
     }
 
     // Update role using scoped update
-    const updatedRole = await scopedUpdate(orgContext, 'sub_organization_participant_role', { id: roleId }, {
-      title: title.trim(),
-      description: textToSave(description?.trim()),
-      isActive: isActive !== undefined ? isActive : existingRole.isActive,
-      updatedBy: orgContext.userId
+    const updatedRole = await req.db.sub_organization_participant_role.update({
+      where: { id: roleId },
+      data: {
+        title: title.trim(),
+        description: textToSave(description && description.trim()), // null: emptied
+        isActive,
+        updatedBy: orgContext.userId
+      }
     });
 
     // Fetch the updated role with relations
-    const roleWithRelations = await scopedFindUnique(orgContext, 'sub_organization_participant_role', {
+    const roleWithRelations = await req.db.sub_organization_participant_role.findUnique({
       where: { id: updatedRole.id },
       include: {
         sub_organization: {
@@ -143,17 +143,11 @@ export default createHandler({
     });
   },
   DELETE: async (req, res) => {
-    const { orgContext, query } = req;
-    const { id } = query;
-
-    if (!id || isNaN(parseInt(id))) {
-      return res.status(400).json({ error: 'Valid participant role ID is required' });
-    }
-
-    const roleId = parseInt(id);
+    const { orgContext } = req;
+    const { id: roleId } = req.query;
 
     // Verify role exists and belongs to user's organization
-    const existingRole = await scopedFindUnique(orgContext, 'sub_organization_participant_role', {
+    const existingRole = await req.db.sub_organization_participant_role.findUnique({
       where: { id: roleId },
       include: {
         _count: {
@@ -178,9 +172,12 @@ export default createHandler({
     }
 
     // Soft delete - set isActive to false instead of hard delete
-    await scopedUpdate(orgContext, 'sub_organization_participant_role', { id: roleId }, {
-      isActive: false,
-      updatedBy: orgContext.userId
+    await req.db.sub_organization_participant_role.update({
+      where: { id: roleId },
+      data: {
+        isActive: false,
+        updatedBy: orgContext.userId
+      }
     });
 
     return res.status(200).json({ message: 'Participant role deleted successfully' });

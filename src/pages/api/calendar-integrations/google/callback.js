@@ -1,4 +1,5 @@
 import { createHandler } from '../../../../lib/api/createHandler';
+import { LONG, optional, text } from '../../../../lib/api/accepts.js';
 import { exchangeCodeForTokens } from '../../../../lib/calendar/googleCalendarService';
 import { storeIntegration } from '../../../../lib/calendar/calendarSyncService';
 import { decrypt } from '../../../../lib/calendar/encryption';
@@ -11,8 +12,16 @@ import {
 } from '../../../../lib/calendar/connectState';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
 
+/** What Google sends back. Only logged: whoever comes here is on the way back to their page, and gets there whatever comes along */
+const RETURNED = {
+  code: optional(text('The code', { max: LONG })),
+  state: optional(text('The state', { max: LONG })),
+  error: optional(text('The error')),
+};
+
 export default createHandler({
   scope: 'public',
+  accepts: { GET: { onlyLogs: true, query: RETURNED } },
   GET: async (req, res) => {
     const { code, state, error: oauthError } = req.query;
 

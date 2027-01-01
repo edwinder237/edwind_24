@@ -46,7 +46,7 @@ test('the owner console', async (t) => {
     return held;
   };
 
-  await t.test('a change to one organisation asks only that organisation again', async () => {
+  await t.test('a change to one organisation asks that organisation again, and the list only when its status changed', async () => {
     const held = await open(
       api.getOwnerOrganization.initiate('org-1'), api.getOwnerOrganization.initiate('org-2'),
       api.getOwnerOrganizations.initiate({ page: '1', limit: '25' }), api.getOwnerSubscriptions.initiate({ page: '1' }),
@@ -61,11 +61,15 @@ test('the owner console', async (t) => {
       // The list page asks itself again after its own changes, counting again
       deleted: api.deleteOrganization.initiate({ id: 'org-1', confirmTitle: 'Made-up' })
     };
+    // Switching off and deleting also ask the list again: it shows each one's status. The list page's own
+    // question after its change joins that one instead of keeping an answer that was on its way.
+    const alsoTheList = ['switched off', 'deleted'];
     for (const [change, question] of Object.entries(changes)) {
       sent = [];
       await store.dispatch(question).unwrap();
       await rest();
-      assert.deepEqual(sent.slice(1), ['GET internal/organizations/org-1'], change);
+      const expected = ['GET internal/organizations/org-1', ...(alsoTheList.includes(change) ? ['GET internal/organizations?page=1&limit=25'] : [])];
+      assert.deepEqual(sent.slice(1).toSorted(), expected.toSorted(), change);
     }
     assert.ok(sent[0].startsWith('DELETE internal/organizations/org-1'));
     held.forEach((question) => question.unsubscribe());

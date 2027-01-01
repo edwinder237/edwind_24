@@ -5,6 +5,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { STAYS, anyRecord, listOf, oneOf, optional, text } from '../../../lib/api/accepts.js';
 import prisma from '../../../lib/prisma';
 import { PLAN_DEFINITIONS, FEATURES, RESOURCE_DISPLAY_INFO, FEATURE_CONFIG_MARKER } from '../../../lib/features/featureAccess';
 
@@ -101,16 +102,6 @@ async function handleGet(req, res) {
 async function handlePut(req, res) {
   const { planId, resourceLimits, features } = req.body;
 
-  if (!planId) {
-    return res.status(400).json({ error: 'planId is required' });
-  }
-
-  // Validate planId
-  const validPlanIds = ['essential', 'professional', 'enterprise'];
-  if (!validPlanIds.includes(planId)) {
-    return res.status(400).json({ error: 'Invalid planId' });
-  }
-
   const updateData = { updatedAt: new Date() };
 
   // Validate and include resource limits if provided
@@ -128,9 +119,6 @@ async function handlePut(req, res) {
 
   // Validate and include features if provided
   if (features !== undefined) {
-    if (!Array.isArray(features)) {
-      return res.status(400).json({ error: 'features must be an array of feature keys' });
-    }
     for (const key of features) {
       if (!VALID_FEATURE_KEYS.includes(key)) {
         return res.status(400).json({ error: `Invalid feature key: ${key}` });
@@ -152,6 +140,15 @@ async function handlePut(req, res) {
 
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    PUT: {
+      body: {
+        planId: oneOf('The plan', ['essential', 'professional', 'enterprise']),
+        resourceLimits: optional(anyRecord('The limits')),
+        features: optional(listOf('The list of features', text('a feature')), { empty: STAYS })
+      }
+    }
+  },
   GET: handleGet,
   PUT: handlePut
 });

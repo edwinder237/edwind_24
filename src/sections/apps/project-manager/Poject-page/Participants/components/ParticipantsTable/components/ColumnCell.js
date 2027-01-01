@@ -50,8 +50,7 @@ export const ColumnCell = ({
 
   const handleSave = useCallback(async () => {
     try {
-      await handleSubmit();
-      setEditableRowIndex(null);
+      if (await handleSubmit() !== false) setEditableRowIndex(null);
     } catch (error) {
       console.error('[ColumnCell] Save failed:', error);
     }

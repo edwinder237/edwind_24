@@ -21,34 +21,8 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { PROJECT_LIST_FIELDS } from '../../../lib/projects/projectFields.js';
 import { canViewAll } from '../../../lib/auth/permissionService.js';
-
-/**
- * What the projects list reads of each project: what its cards, search, filters, sorts and the
- * training recipients page show, and no more (no curriculum, settings or person rows). A linked
- * record keeps its sub_organizationId so that projectAnswer can tell it is the organisation's own;
- * projectAnswer takes it out of the answer.
- */
-export const PROJECT_LIST_FIELDS = Object.freeze({
-  id: true,
-  title: true,
-  summary: true,
-  projectStatus: true,
-  projectType: true,
-  tags: true,
-  published: true,
-  startDate: true,
-  endDate: true,
-  createdAt: true,
-  CreatedBy: true,
-  trainingRecipientId: true,
-  backgroundImg: true,
-  user: { select: { id: true, name: true } },
-  training_recipient: { select: { name: true, img: true, sub_organizationId: true } },
-  sub_organization: { select: { title: true, organization: { select: { title: true } } } },
-  project_settings: { select: { startDate: true, endDate: true, timezone: true } },
-  project_instructors: { select: { instructorType: true, instructor: { select: { firstName: true, lastName: true, sub_organizationId: true } } } }
-});
 
 export default createHandler({
   scope: 'org',

@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { getVerifiedUserId } from '../../../lib/auth/sessionIdentity.js';
 import { firstCheckout, organizationCookie, toPlan } from '../../../lib/onboarding/onboardingAnswer.js';
@@ -22,6 +23,18 @@ import { reasonOf } from '../../../lib/users/newUsers.js';
 export default createHandler({
   scope: 'auth',
   newcomers: true,
+  accepts: {
+    POST: {
+      body: {
+        organizationName: text('The name of the organization'),
+        isIndividual: optional(yesNo('Whether it is one person')),
+        industry: optional(text('The industry')),
+        teamSize: optional(text('The size of the team')),
+        contactEmail: optional(text('The email address')),
+        selectedPlan: optional(text('The plan'))
+      }
+    }
+  },
   POST: signupStep(async (req, res) => {
     const begun = Date.now();
     const workosUserId = getVerifiedUserId(req);
@@ -30,9 +43,9 @@ export default createHandler({
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    const { organizationName, isIndividual, industry, teamSize, contactEmail, selectedPlan } = req.body || {};
+    const { organizationName, isIndividual, industry, teamSize, contactEmail, selectedPlan } = req.body;
 
-    if (typeof organizationName !== 'string' || !organizationName.trim()) {
+    if (!organizationName.trim()) {
       return res.status(400).json({ error: 'Organization name is required' });
     }
 

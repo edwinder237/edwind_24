@@ -7,14 +7,23 @@
  * from its content, and a size limit.
  */
 
+import { number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { readPlacePhotoQuery, fetchPlacePhoto } from '../../../lib/images/safeImages.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: {
+      query: {
+        photoReference: text('The place photo'),
+        maxWidth: optional(number('The width', { whole: true })),
+      },
+    },
+  },
   GET: async (req, res) => {
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-    const request = readPlacePhotoQuery(req.query, 'photoReference parameter is required');
+    const request = readPlacePhotoQuery(req.query, 'The place photo can\'t be read');
 
     if (!apiKey) {
       return res.status(500).json({ error: 'Maps API key not configured' });

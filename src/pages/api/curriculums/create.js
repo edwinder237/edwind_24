@@ -7,6 +7,7 @@
  * Uses org scoping to ensure proper sub-organization assignment.
  */
 
+import { LONG, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError } from '../../../lib/errors/index.js';
@@ -15,12 +16,13 @@ import { RESOURCES } from '../../../lib/features/featureAccess';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { title: text('The title'), description: optional(text('The description', { max: LONG })) } } },
   POST: async (req, res) => {
     const { orgContext } = req;
     const { title, description } = req.body;
 
-    if (!title || !title.trim()) {
-      throw new ValidationError('Title is required');
+    if (!title.trim()) {
+      throw new ValidationError('The title is missing');
     }
 
     // Check curriculum limit

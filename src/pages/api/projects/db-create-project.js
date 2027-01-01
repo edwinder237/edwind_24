@@ -1,186 +1,122 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { formOf } from '../../../lib/api/accepts.js';
+import { readTimeZone } from '../../../lib/api/requestFields.js';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import prisma from "../../../lib/prisma";
 import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { subOrganizationForNew, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { ownContent, subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
+import { NEW_PROJECT } from '../../../lib/projects/projectFields.js';
 import { RESOURCES, WITHOUT_SUBSCRIPTION } from "../../../lib/features/featureAccess";
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { contentOfCurriculum } from '../../../lib/learning/copies.js';
-import { logFailure } from '../../../lib/errors/errorLog.js';
+import { ValidationError } from '../../../lib/errors/index.js';
+import { PROJECT_STATUS } from '../../../constants/index.js';
 
+/**
+ * A new project, with its settings, its curriculum and its instructor. It is made in one go: when one of them
+ * can't be saved, there is no project either, and the form can be sent again.
+ */
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { newProject: formOf('The project', NEW_PROJECT) } } },
   POST: async (req, res) => {
-    const { newProject } = req.body;
+    const { orgContext, body: { newProject } } = req;
 
-  if (!newProject || typeof newProject !== 'object' || Array.isArray(newProject)) {
-    return res.status(400).json({ error: 'Project details are required' });
-  }
+    // The limits are the ones of the organization that the project is made in
+    for (const [resource, message] of [[RESOURCES.PROJECTS], [RESOURCES.PROJECTS_PER_MONTH, 'You have reached your monthly project creation limit']]) {
+      const limitCheck = await enforceResourceLimit(orgContext.organizationId, resource, 1, { otherwise: WITHOUT_SUBSCRIPTION });
+      if (!limitCheck.allowed) return res.status(limitCheck.status).json({ ...limitCheck.body, ...(message && { message }) });
+    }
 
-  const { orgContext } = req;
+    // The creator is the signed-in user: never a value from the request, never another user.
+    const creator = await prisma.user.findUnique({
+      where: { workos_user_id: orgContext.userId },
+      select: { id: true }
+    });
 
-  // The limits are the ones of the organization that the project is made in
-  for (const [resource, message] of [[RESOURCES.PROJECTS], [RESOURCES.PROJECTS_PER_MONTH, 'You have reached your monthly project creation limit']]) {
-    const limitCheck = await enforceResourceLimit(orgContext.organizationId, resource, 1, { otherwise: WITHOUT_SUBSCRIPTION });
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json({ ...limitCheck.body, ...(message && { message }) });
-  }
+    if (!creator) {
+      return res.status(403).json({ error: 'Your account is not set up to create projects' });
+    }
 
-  // The creator is the signed-in user: never a value from the request, never another user.
-  const creator = await prisma.user.findUnique({
-    where: { workos_user_id: orgContext.userId },
-    select: { id: true }
-  });
-
-  if (!creator) {
-    return res.status(403).json({ error: 'Your account is not set up to create projects' });
-  }
-
-  // The sub-organization: the one asked for when it is the caller's, otherwise the selected one.
-  // One that belongs to another organization is refused.
-  const subOrganizationIds = orgContext.subOrganizationIds;
-  let subOrganizationId;
-  if (newProject.sub_organizationId !== undefined && newProject.sub_organizationId !== null) {
-    subOrganizationId = toRecordId(newProject.sub_organizationId);
-    if (subOrganizationId === null || !subOrganizationIds.includes(subOrganizationId)) {
+    // The sub-organization: the one asked for when it is the caller's, otherwise the selected one.
+    // One that belongs to another organization is refused.
+    const subOrganizationId = newProject.sub_organizationId ?? subOrganizationForNew(orgContext);
+    if (!subOrganizationId) {
+      return res.status(400).json({ error: 'No sub-organization available for this organization' });
+    }
+    if (!orgContext.subOrganizationIds.includes(subOrganizationId)) {
       return res.status(403).json({ error: 'Sub-organization does not belong to your organization' });
     }
-  } else {
-    subOrganizationId = subOrganizationForNew(orgContext);
-  }
 
-  if (!subOrganizationId) {
-    return res.status(400).json({ error: 'No sub-organization available for this organization' });
-  }
-
-  // Records the project links to must belong to the caller's organization too.
-  let trainingRecipientId = null;
-  if (newProject.trainingRecipientId) {
-    const recipientId = toRecordId(newProject.trainingRecipientId);
-    const recipient = recipientId === null ? null : await scopedFindFirst(orgContext, 'training_recipients', {
-      where: { id: recipientId },
-      select: { id: true }
-    });
-    if (!recipient) {
-      return res.status(400).json({ error: 'Training recipient not found' });
-    }
-    trainingRecipientId = recipient.id;
-  }
-
-  let curriculum = null;
-  if (newProject.curriculumId) {
-    const curriculumId = toRecordId(newProject.curriculumId);
-    curriculum = curriculumId === null ? null : await scopedFindFirst(orgContext, 'curriculums', {
-      where: { id: curriculumId },
-      include: {
-        curriculum_courses: true,
-        supportActivities: true
-      }
-    });
-    if (!curriculum) {
-      return res.status(400).json({ error: 'Curriculum not found' });
-    }
-  }
-
-  let instructorId = null;
-  if (newProject.instructorId) {
-    const requestedInstructorId = toRecordId(newProject.instructorId);
-    const instructor = requestedInstructorId === null ? null : await scopedFindFirst(orgContext, 'instructors', {
-      where: { id: requestedInstructorId },
-      select: { id: true }
-    });
-    if (!instructor) {
-      return res.status(400).json({ error: 'Instructor not found' });
-    }
-    instructorId = instructor.id;
-  }
-
-  const projectData = {
-    cuid: newProject.cuid,
-    title: newProject.title,
-    summary: newProject.summary,
-    duration: newProject.duration || 30,
-    tags: newProject.tags,
-    projectType: newProject.projectType,
-    projectCategory: newProject.projectCategory || "CategoryB",
-    projectStatus: newProject.projectStatus || "In Progress",
-    backgroundImg: newProject.backgroundImg || "image_url.jpg",
-    color: newProject.color || "#3498db",
-    language: newProject.language,
-    location: newProject.location,
-    published: newProject.published,
-    lastUpdated: new Date(),
-    updatedby: creator.id,
-    CreatedBy: creator.id, // Note: using CreatedBy (capital C) as per schema
-    sub_organizationId: subOrganizationId,
-    ...(trainingRecipientId && {
-      trainingRecipientId
-    })
-  };
-
-  try {
-    // Create the project first
-    const createdProject = await scopedCreate(orgContext, 'projects', projectData);
-
-    // If startDate and endDate are provided, create project_settings
-    if (newProject.startDate || newProject.endDate) {
-      await prisma.project_settings.create({
-        data: {
-          projectId: createdProject.id,
-          startDate: newProject.startDate ? new Date(newProject.startDate) : null,
-          endDate: newProject.endDate ? new Date(newProject.endDate) : null,
-          ...NEW_PROJECT_SETTINGS,
-          timezone: newProject.timezone || NEW_PROJECT_SETTINGS.timezone,
-          createdBy: creator.id
+    // Records the project links to must belong to the caller's organization too.
+    const { trainingRecipientId, curriculumId, instructorId } = newProject;
+    const [recipient, curriculum, instructor] = await Promise.all([
+      trainingRecipientId && scopedFindFirst(orgContext, 'training_recipients', { where: { id: trainingRecipientId }, select: { id: true } }),
+      curriculumId && scopedFindFirst(orgContext, 'curriculums', {
+        where: { id: curriculumId },
+        include: {
+          // A copy links the organization's own courses
+          curriculum_courses: { where: { course: ownContent(orgContext.subOrganizationIds) } },
+          supportActivities: true
         }
-      });
-    }
+      }),
+      instructorId && scopedFindFirst(orgContext, 'instructors', { where: { id: instructorId }, select: { id: true } })
+    ]);
+    if (trainingRecipientId && !recipient) throw new ValidationError('Training recipient not found');
+    if (curriculumId && !curriculum) throw new ValidationError('Curriculum not found');
+    if (instructorId && !instructor) throw new ValidationError('Instructor not found');
 
-    // If a curriculum was chosen, link it
-    if (curriculum) {
-      let curriculumIdToLink = curriculum.id;
+    const { startDate, endDate } = newProject;
+    const timezone = readTimeZone(newProject.timezone, 'The time zone');
 
-      // If the default curriculum was selected, clone it with a project-specific name
-      if (newProject.isDefaultCurriculum) {
-        const projectTitle = (newProject.title || 'Untitled Project').substring(0, 200);
-        const curriculumTitle = `${projectTitle} - Curriculum`;
+    const projectData = {
+      cuid: newProject.cuid,
+      title: newProject.title,
+      summary: newProject.summary,
+      duration: newProject.duration || 30,
+      tags: newProject.tags,
+      projectType: newProject.projectType,
+      projectCategory: newProject.projectCategory || "CategoryB",
+      projectStatus: PROJECT_STATUS.PLANNING,
+      backgroundImg: newProject.backgroundImg || "image_url.jpg",
+      color: newProject.color || "#3498db",
+      language: newProject.language,
+      location: newProject.location,
+      published: newProject.published,
+      lastUpdated: new Date(),
+      updatedby: creator.id,
+      CreatedBy: creator.id, // Note: using CreatedBy (capital C) as per schema
+      sub_organizationId: subOrganizationId,
+      trainingRecipientId: recipient?.id
+    };
 
-        // With its courses and support activities, in one go: if one can't be made, none is
-        const newCurriculum = await scopedCreate(orgContext, 'curriculums', {
-          title: curriculumTitle,
+    // A default curriculum is a model for others: the project gets a copy of its own, with its courses and support activities
+    const ownCurriculum = curriculum && (newProject.isDefaultCurriculum ? {
+      curriculum: {
+        create: {
+          title: `${newProject.title} - Curriculum`,
           description: curriculum.description,
           isDefault: false,
-          sub_organizationId: subOrganizationId
-        }, { madeTogether: contentOfCurriculum(curriculum, orgContext.userId) });
-
-        curriculumIdToLink = newCurriculum.id;
+          sub_organizationId: subOrganizationId,
+          ...contentOfCurriculum(curriculum, orgContext.userId)
+        }
       }
+    } : { curriculumId: curriculum.id });
 
-      await prisma.project_curriculums.create({
-        data: {
-          projectId: createdProject.id,
-          curriculumId: curriculumIdToLink
-        }
-      });
-    }
-
-    // If instructorId is provided, create project_instructors relationship
-    if (instructorId) {
-      await prisma.project_instructors.create({
-        data: {
-          projectId: createdProject.id,
-          instructorId,
-          instructorType: 'main'
-        }
-      });
-    }
+    const { id: projectId } = await scopedCreate(orgContext, 'projects', projectData, {
+      select: { id: true },
+      madeTogether: {
+        ...((startDate || endDate || timezone) && {
+          project_settings: { create: { ...NEW_PROJECT_SETTINGS, startDate, endDate, timezone: timezone ?? NEW_PROJECT_SETTINGS.timezone, createdBy: creator.id } }
+        }),
+        ...(ownCurriculum && { project_curriculums: { create: [ownCurriculum] } }),
+        ...(instructor && { project_instructors: { create: [{ instructorId: instructor.id, instructorType: 'main' }] } })
+      }
+    });
 
     res.status(200).json({
       message: "Project created and saved to database",
-      projectId: createdProject.id
+      projectId
     });
-  } catch (error) {
-    logFailure('Error creating project:', error, req);
-    res.status(500).json({ error: "Internal Server Error" });
-  }
   }
 });
