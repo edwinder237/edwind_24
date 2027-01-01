@@ -26,7 +26,6 @@ export const NEW_PROJECT = {
   tags: optional(TOPICS, { empty: STAYS }),
   projectType: optional(text('The type')),
   projectCategory: optional(text('The category')),
-  projectStatus: optional(text('The status')),
   backgroundImg: optional(text('The picture')),
   color: optional(text('The colour')),
   language: optional(text('The language'), { empty: STAYS }),

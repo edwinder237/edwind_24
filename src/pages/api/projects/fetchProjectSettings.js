@@ -261,6 +261,7 @@ export default createHandler({
           title: project.title,
           summary: project.summary,
           status: project.projectStatus,
+          projectStatus: project.projectStatus, // as the dashboard reads it
           startDate: project.startDate,
           endDate: project.endDate,
           trainingRecipientId: project.trainingRecipientId,

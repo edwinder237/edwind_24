@@ -10,6 +10,7 @@ import { RESOURCES, WITHOUT_SUBSCRIPTION } from "../../../lib/features/featureAc
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { contentOfCurriculum } from '../../../lib/learning/copies.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { PROJECT_STATUS } from '../../../constants/index.js';
 
 /**
  * A new project, with its settings, its curriculum and its instructor. It is made in one go: when one of them
@@ -76,7 +77,7 @@ export default createHandler({
       tags: newProject.tags,
       projectType: newProject.projectType,
       projectCategory: newProject.projectCategory || "CategoryB",
-      projectStatus: newProject.projectStatus || "In Progress",
+      projectStatus: PROJECT_STATUS.PLANNING,
       backgroundImg: newProject.backgroundImg || "image_url.jpg",
       color: newProject.color || "#3498db",
       language: newProject.language,

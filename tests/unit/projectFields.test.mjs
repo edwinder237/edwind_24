@@ -82,7 +82,7 @@ const make = (more) => ({ newProject: { ...typed, ...more } });
 test('a new project: what the form sends is saved, and the creator is who is signed in', async () => {
   const { projectId } = await done('make', make());
   assert.deepEqual(pick(project(projectId), ['cuid', 'title', 'summary', 'duration', 'tags', 'projectType', 'projectCategory', 'projectStatus', 'color', 'language', 'location', 'published', 'trainingRecipientId', 'sub_organizationId', 'CreatedBy', 'updatedby', 'startDate']), {
-    cuid: 'k3yk3y', title: 'Client | Onboarding', summary: 'Description', duration: 180, tags: '["Sales"]', projectType: 'Onboarding', projectCategory: 'automotive', projectStatus: 'started', color: '#3498db',
+    cuid: 'k3yk3y', title: 'Client | Onboarding', summary: 'Description', duration: 180, tags: '["Sales"]', projectType: 'Onboarding', projectCategory: 'automotive', projectStatus: 'planning', color: '#3498db',
     language: 'English', location: 'location', published: false, trainingRecipientId: 7, sub_organizationId: 2, CreatedBy: 'u-1', updatedby: 'u-1', startDate: null
   });
   assert.deepEqual(pick(settingsOf(projectId), ['startDate', 'endDate', 'timezone', 'startOfDayTime', 'endOfDayTime', 'lunchTime', 'createdBy']), {
@@ -112,7 +112,7 @@ test('a new project is made in one go, with all that belongs to it', async () =>
 test('a new project with only what it needs', async () => {
   const { projectId } = await done('make', { newProject: { cuid: 'k', title: 'Bare', language: '', tags: null, location: '', published: null, trainingRecipientId: null, curriculumId: '', instructorId: null, timezone: '' } });
   assert.deepEqual(pick(project(projectId), ['title', 'summary', 'duration', 'projectCategory', 'projectStatus', 'backgroundImg', 'language', 'published', 'sub_organizationId', 'tags', 'location']), {
-    title: 'Bare', summary: null, duration: 30, projectCategory: 'CategoryB', projectStatus: 'In Progress', backgroundImg: 'image_url.jpg', language: 'English', published: false, sub_organizationId: 1, tags: null, location: null
+    title: 'Bare', summary: null, duration: 30, projectCategory: 'CategoryB', projectStatus: 'planning', backgroundImg: 'image_url.jpg', language: 'English', published: false, sub_organizationId: 1, tags: null, location: null
   });
   assert.deepEqual([settingsOf(projectId), store.tables.project_instructors ?? []], [undefined, []]);
   // A time zone alone is kept too
@@ -135,6 +135,37 @@ test('a new project: what is refused, and with which words', async () => {
   ]) assert.deepEqual(await refused('make', make(more)), answer, JSON.stringify(more).slice(0, 80));
   assert.deepEqual(await refused('make', {}), [400, 'The project is missing']);
   assert.deepEqual(await refused('make', { newProject: 'New' }), [400, 'The project can\'t be read']);
+});
+
+// ---------- its status ----------
+
+test('a status that the app doesn\'t have is planning, everywhere the same', async () => {
+  const { ACTIVE_PROJECT_STATUS, CLOSED_PROJECT_STATUS, PROJECT_STATUS, projectStatusOf } = await import('../../src/constants/index.js');
+  assert.deepEqual([ACTIVE_PROJECT_STATUS, CLOSED_PROJECT_STATUS], [['planning', 'scheduled', 'in_progress'], ['completed', 'on_hold', 'cancelled', 'archived', 'deleted']]);
+  for (const status of [...Object.values(PROJECT_STATUS), 'deleted']) assert.equal(projectStatusOf(status), status);
+  for (const older of ['started', 'In Progress', 'ongoing', 'Planning', '', null, undefined]) assert.equal(projectStatusOf(older), 'planning', String(older));
+
+  project().projectStatus = 'started';
+  const { project: changed } = await done('change', { id: 10, title: 'Renamed' });
+  assert.deepEqual([changed.projectStatus, project().projectStatus], ['planning', 'started'], 'what is saved stays until somebody sets one');
+  const ask = async (path, method, asked) => (await callRoute((await import(`../../src/pages/api/${path}.js`)).default, method, { orgContext: structuredClone(orgContext), ...asked })).body;
+  const { projects } = await ask('projects/fetchProjects', 'GET', {});
+  const client = await ask('training-recipients/fetchSingle', 'GET', { query: { id: '7' } });
+  const { data: { project: settings } } = await ask('projects/fetchProjectSettings', 'POST', { body: { projectId: 10 } });
+  const person = await ask('participants/fetchSingle', 'GET', { query: { participantId: 'p-1' } });
+  assert.deepEqual([projects.map((one) => one.projectStatus), client.projects.map((one) => one.status), client.participants[0].projects.map((one) => one.status), person.projects.map((one) => one.status), [settings.projectStatus, settings.status]], [['planning'], ['planning'], ['planning'], ['planning'], ['planning', 'planning']]);
+});
+
+test('the page of a client counts the projects that are going on', async () => {
+  const { default: page } = await import('../../src/pages/api/training-recipients/fetchSingle.js');
+  const counted = [];
+  for (const status of ['planning', 'scheduled', 'in_progress', 'started', 'completed', 'on_hold', 'cancelled', 'archived']) {
+    project().projectStatus = status;
+    const { body } = await callRoute(page, 'GET', { orgContext: structuredClone(orgContext), query: { id: '7' } });
+    counted.push([status, body.recipient.stats.totalProjects, body.recipient.stats.activeProjects]);
+  }
+  assert.deepEqual(counted.filter(([, , active]) => active === 1).map(([status]) => status), ['planning', 'scheduled', 'in_progress', 'started']);
+  assert.ok(counted.every(([, total]) => total === 1));
 });
 
 // ---------- changing it ----------

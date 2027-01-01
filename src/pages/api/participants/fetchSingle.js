@@ -20,6 +20,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
+import { projectStatusOf } from '../../../constants/index.js';
 import { ownContent } from '../../../lib/prisma/tenancy.js';
 import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
@@ -300,7 +301,7 @@ export default createHandler({
       return {
         id: pp.project.id,
         title: pp.project.title,
-        status: pp.project.projectStatus,
+        status: projectStatusOf(pp.project.projectStatus),
         enrollmentStatus: pp.status,
         startDate: pp.project.startDate,
         endDate: pp.project.endDate,
