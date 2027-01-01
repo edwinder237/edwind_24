@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { projectApi } from '../api/projectApi';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 import eventBus from '../events/EventBus';
 import { DomainEvents } from '../events/domainEvents';
 
@@ -56,16 +57,7 @@ export const addGroup = createAsyncThunk(
       };
 
     } catch (error) {
-      let errorMessage = 'Failed to add group';
-      if (error.data?.message) {
-        errorMessage = error.data.message;
-      } else if (error.data?.error) {
-        errorMessage = error.data.error;
-      } else if (error.message) {
-        errorMessage = error.message;
-      } else if (error.message?.includes('exists')) {
-        errorMessage = 'A group with this name already exists';
-      }
+      const errorMessage = refusalText(error, 'Failed to add group');
 
       dispatch(openSnackbar({
         open: true,
@@ -118,12 +110,7 @@ export const updateGroup = createAsyncThunk(
       return { ...result, command, groupName };
 
     } catch (error) {
-      let errorMessage = 'Failed to update group';
-      if (error.data?.message) {
-        errorMessage = error.data.message;
-      } else if (error.message?.includes('name')) {
-        errorMessage = 'Group name already exists. Please use a different name.';
-      }
+      const errorMessage = refusalText(error, 'Failed to update group');
 
       dispatch(openSnackbar({
         open: true,
@@ -173,7 +160,7 @@ export const removeGroup = createAsyncThunk(
       return { ...result, command };
 
     } catch (error) {
-      const errorMessage = error.data?.message || 'Failed to remove group';
+      const errorMessage = refusalText(error, 'Failed to remove group');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,
@@ -245,7 +232,7 @@ export const addParticipantToGroup = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to add participant to group:', error);
 
-      const errorMessage = error.data?.message || 'Failed to add participant to group';
+      const errorMessage = refusalText(error, 'Failed to add participant to group');
 
       // Publish failure event
       eventBus.publish(DomainEvents.PARTICIPANT_ADD_TO_GROUP_FAILED, {
@@ -320,7 +307,7 @@ export const removeParticipantFromGroup = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to remove participant from group:', error);
 
-      const errorMessage = error.data?.message || 'Failed to remove participant from group';
+      const errorMessage = refusalText(error, 'Failed to remove participant from group');
 
       // Publish failure event
       eventBus.publish(DomainEvents.PARTICIPANT_REMOVE_FROM_GROUP_FAILED, {
@@ -437,7 +424,7 @@ export const moveParticipantBetweenGroups = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to move participant between groups:', error);
 
-      const errorMessage = error.data?.message || 'Failed to move participant between groups';
+      const errorMessage = refusalText(error, 'Failed to move participant between groups');
 
       // Publish failure event
       eventBus.publish(DomainEvents.PARTICIPANT_MOVE_BETWEEN_GROUPS_FAILED, {
@@ -477,7 +464,7 @@ export const clearProgressCache = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to clear progress cache:', error);
 
-      const errorMessage = error.data?.message || 'Failed to clear progress cache';
+      const errorMessage = refusalText(error, 'Failed to clear progress cache');
       return rejectWithValue({ error: errorMessage, originalError: error });
     }
   }

@@ -13,7 +13,7 @@
  */
 
 import { countNewPlaces } from '../participants/newPlaces.js';
-import { groupWhere } from '../prisma/tenancy.js';
+import { groupWhere, scopeWhere } from '../prisma/tenancy.js';
 import { findOwnEvent, findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, toRecordId } from './ownProject.js';
 
 /** Most people or groups one request may name. */
@@ -175,10 +175,11 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
   const groupsToAdd = groupIds.filter(id => ownGroupIds.has(id));
 
   // Everything is written in one step: all of it, or none of it. Rows that already exist are left as they are.
+  const by = { createdBy: orgContext.userId, updatedby: orgContext.userId };
   await db.$transaction(async tx => {
     if (peopleToAdd.length > 0) {
       results.addedParticipants = await tx.event_attendees.createManyAndReturn({
-        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual' })),
+        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual', ...by })),
         skipDuplicates: true
       });
     }
@@ -200,7 +201,7 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
       const memberIds = [...new Set(members.map(member => member.participantId))];
       if (memberIds.length > 0) {
         await tx.event_attendees.createMany({
-          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group', ...by })),
           skipDuplicates: true
         });
       }
@@ -208,6 +209,111 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
   });
 
   return { results };
+}
+
+/** Somebody's place at a session where nothing is recorded of them yet: no other place goes when a group or a project is left. */
+const NOT_RECORDED = { attendance_status: 'scheduled' };
+
+/** Who was only planned for a session and came with a group: nobody else ever goes because a group changes. */
+const ONLY_PLANNED = { ...NOT_RECORDED, attendanceType: 'group' };
+
+/**
+ * The one rule for sessions when somebody leaves a group, a group leaves a session, or a group is deleted.
+ * Call it after that change, in the same transaction.
+ *
+ * Off a session goes who came with a group, has nothing recorded yet, and has no group on it any more. What was
+ * recorded (present, late, absent, not needed) stays, because the training record and the report are made of it.
+ * Who was added on their own stays too.
+ *
+ * What is recorded is asked in the delete itself and not before it. So when the attendance is marked at the same
+ * moment, the database lets one of the two wait: a mark that is saved is never deleted.
+ *
+ * When two people change two groups of one person in the same instant, neither sees the other's change, and the person
+ * can stay on a session too many. Here, a lock on the person's enrolment (SELECT … FOR UPDATE) would cure that.
+ *
+ * @param {Object} tx
+ * @param {{ eventIds: number[], enrolleeIds: number[] }} params - The sessions and the people that the change was about
+ * @returns {Promise<number[]>} The sessions that somebody went off
+ */
+export async function takeOffWithoutGroup(tx, { eventIds, enrolleeIds }) {
+  if (eventIds.length === 0 || enrolleeIds.length === 0) return [];
+  const planned = await tx.event_attendees.findMany({
+    where: { eventsId: { in: eventIds }, enrolleeId: { in: enrolleeIds }, ...ONLY_PLANNED },
+    select: { eventsId: true },
+    distinct: ['eventsId']
+  });
+
+  const left = [];
+  for (const { eventsId } of planned) {
+    const { count } = await tx.event_attendees.deleteMany({
+      where: {
+        eventsId,
+        enrolleeId: { in: enrolleeIds },
+        ...ONLY_PLANNED,
+        // A group of another project that is on the session holds nobody there
+        enrollee: { group: { none: { group: { event_groups: { some: { eventsId } }, project: { events: { some: { id: eventsId } } } } } } }
+      }
+    });
+    if (count > 0) left.push(eventsId);
+  }
+  return left;
+}
+
+/**
+ * Takes one person off one session because they go to another: not where something is recorded of them.
+ *
+ * @param {Object} tx
+ * @param {{ eventId: number, enrolleeId: number }} params
+ * @returns {Promise<{ count: number, stays: boolean }>} Whether they went off, or stay with what is recorded
+ */
+export async function takeOffUnlessRecorded(tx, { eventId, enrolleeId }) {
+  const place = { eventsId: eventId, enrolleeId };
+  const { count } = await tx.event_attendees.deleteMany({ where: { ...place, ...NOT_RECORDED } });
+  return { count, stays: count === 0 && await tx.event_attendees.count({ where: place }) > 0 };
+}
+
+/**
+ * Takes people out of their project: out of its groups, off the sessions that they were only planned for, and marked
+ * as removed, in one step. What was recorded of them stays, by the same rule as above: the training record and the
+ * report go on showing it, and the project's own pages leave the person out (attendeesStillIn).
+ *
+ * A person who comes back gets this same enrolment again, and so finds their attendance as it was.
+ *
+ * @param {Object} db
+ * @param {number[]} enrolmentIds - Already found to be the caller's own
+ * @returns {Promise<{ groups: number, sessions: number, people: number }>} How many of each ended
+ */
+export async function takeOutOfProject(db, enrolmentIds) {
+  return db.$transaction(async tx => {
+    const groups = await tx.group_participants.deleteMany({ where: { participantId: { in: enrolmentIds } } });
+    const sessions = await tx.event_attendees.deleteMany({ where: { enrolleeId: { in: enrolmentIds }, ...NOT_RECORDED } });
+    const people = await tx.project_participants.updateMany({ where: { id: { in: enrolmentIds } }, data: { status: 'removed' } });
+    return { groups: groups.count, sessions: sessions.count, people: people.count };
+  });
+}
+
+/**
+ * The people of a session who are still in its project, for the project's own pages, lists and counts. Who left keeps
+ * what is recorded of them, and only the training record and the report show that. Asked here and not in the query:
+ * fetchProjectAgenda.js says why.
+ *
+ * @param {Array<{ enrollee: { status: string } }>} attendees - Read with the status of their enrolment
+ */
+export const attendeesStillIn = attendees => attendees.filter(({ enrollee }) => enrollee.status !== 'removed');
+
+/**
+ * The same for the people of a group: its size, its progress and what is planned for it. Before, people taken out
+ * several at once stayed in their groups.
+ *
+ * @param {Array<{ participant: { status: string } }>} members - Read with the status of their enrolment
+ */
+export const membersStillIn = members => members.filter(({ participant }) => participant.status !== 'removed');
+
+/** Everybody in these groups, whatever their project: nobody that a group brought along is left behind. */
+export async function membersOfGroups(db, groupIds) {
+  if (groupIds.length === 0) return [];
+  const members = await db.group_participants.findMany({ where: { groupId: { in: groupIds } }, select: { participantId: true } });
+  return [...new Set(members.map(member => member.participantId))];
 }
 
 /** Events of the project that have this group, as a list of event ids. */
@@ -220,13 +326,13 @@ async function eventIdsOfGroup(db, projectId, groupId) {
 }
 
 /**
- * Puts the person on events as a group attendee. Someone already on an event
+ * Puts people on events as group attendees. Someone already on an event
  * keeps the attendance recorded for them (present, absent, ...).
  */
-async function scheduleOnEvents(db, eventIds, enrolleeId) {
-  if (eventIds.length === 0) return;
+async function scheduleOnEvents(db, eventIds, enrolleeIds) {
+  if (eventIds.length === 0 || enrolleeIds.length === 0) return;
   await db.event_attendees.createMany({
-    data: eventIds.map(eventsId => ({ eventsId, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+    data: eventIds.flatMap(eventsId => enrolleeIds.map(enrolleeId => ({ eventsId, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' }))),
     skipDuplicates: true
   });
 }
@@ -261,7 +367,7 @@ export async function addParticipantToGroup({ db, orgContext, groupId, participa
   const affectedEventIds = await db.$transaction(async tx => {
     await tx.group_participants.create({ data: { groupId: group.id, participantId: enrolment.id } });
     const eventIds = await eventIdsOfGroup(tx, group.projectId, group.id);
-    await scheduleOnEvents(tx, eventIds, enrolment.id);
+    await scheduleOnEvents(tx, eventIds, [enrolment.id]);
     return eventIds;
   });
 
@@ -270,7 +376,7 @@ export async function addParticipantToGroup({ db, orgContext, groupId, participa
     include: {
       participants: {
         // Members enrolled in this project only
-        where: { participant: { projectId: group.projectId } },
+        where: { participant: { projectId: group.projectId, status: { not: 'removed' } } },
         include: {
           participant: {
             include: {
@@ -316,34 +422,16 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
 
   const result = await db.$transaction(async tx => {
     const operations = [];
-    const eventsToRemoveFrom = [];
     const eventsToAddTo = [];
-    const toGroupEventIds = toGroup ? await eventIdsOfGroup(tx, projectId, toGroup.id) : [];
+    let leftEventIds = [];
 
     if (fromGroup) {
       const removed = await tx.group_participants.deleteMany({
         where: { participantId: enrolment.id, groupId: fromGroup.id }
       });
       operations.push({ type: 'remove', groupId: fromGroupId, count: removed.count });
-
       // Events are touched only when the person really was in the group
-      const fromGroupEventIds = removed.count > 0 ? await eventIdsOfGroup(tx, projectId, fromGroup.id) : [];
-      for (const eventsId of fromGroupEventIds) {
-        // The person stays on the event when another of its groups still holds them, or the target group is on it
-        const stillInAnotherGroup = await tx.event_groups.findFirst({
-          where: {
-            eventsId,
-            groupId: { not: fromGroup.id },
-            groups: { projectId, participants: { some: { participantId: enrolment.id } } }
-          },
-          select: { id: true }
-        });
-        if (!stillInAnotherGroup && !toGroupEventIds.includes(eventsId)) {
-          // Only attendance that came from a group; a person added on their own stays
-          const gone = await tx.event_attendees.deleteMany({ where: { eventsId, enrolleeId: enrolment.id, attendanceType: 'group' } });
-          if (gone.count > 0) eventsToRemoveFrom.push(eventsId);
-        }
-      }
+      if (removed.count > 0) leftEventIds = await eventIdsOfGroup(tx, projectId, fromGroup.id);
     }
 
     if (toGroup) {
@@ -356,10 +444,13 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
       } else {
         const added = await tx.group_participants.create({ data: { participantId: enrolment.id, groupId: toGroup.id } });
         operations.push({ type: 'add', groupId: toGroupId, result: added });
-        await scheduleOnEvents(tx, toGroupEventIds, enrolment.id);
-        eventsToAddTo.push(...toGroupEventIds);
+        eventsToAddTo.push(...await eventIdsOfGroup(tx, projectId, toGroup.id));
+        await scheduleOnEvents(tx, eventsToAddTo, [enrolment.id]);
       }
     }
+
+    // Only now: an event that the new group is on as well keeps the person
+    const eventsToRemoveFrom = await takeOffWithoutGroup(tx, { eventIds: leftEventIds, enrolleeIds: [enrolment.id] });
 
     return {
       operations,
@@ -372,6 +463,26 @@ export async function moveParticipantBetweenGroups({ db, orgContext, participant
   });
 
   return { result };
+}
+
+/**
+ * Puts a person in a project. Whoever was taken out of it gets the same enrolment again, with what is recorded there.
+ *
+ * @param {Object} tx
+ * @param {{ id: number, trainingRecipientId: number }} project - Found inside the signed-in organization
+ * @param {string} participantId - The same
+ * @returns {Promise<number>} The number of the enrolment
+ */
+export async function enrol(tx, project, participantId) {
+  const place = { projectId: project.id, participantId };
+  const enrolled = await tx.project_participants.findFirst({ where: place, select: { id: true, status: true } });
+  if (enrolled?.status === 'active') return enrolled.id;
+
+  const data = { status: 'active', trainingRecipientId: project.trainingRecipientId };
+  const { id } = enrolled
+    ? await tx.project_participants.update({ where: { id: enrolled.id }, data, select: { id: true } })
+    : await tx.project_participants.create({ data: { ...place, ...data }, select: { id: true } });
+  return id;
 }
 
 /**
@@ -442,6 +553,65 @@ export async function enrolParticipants({ db, orgContext, projectId, participant
   return { projectId: project.id, created, reactivated, notFound: participantIds.length - ownIds.length };
 }
 
+/**
+ * Puts people of a project in one of its groups, and on the sessions that the group is on. Who is in it already stays.
+ *
+ * @param {Object} tx
+ * @param {{ projectId: number, groupId: number, enrolleeIds: number[] }} params - All of one project
+ * @returns {Promise<number>} How many joined
+ */
+export async function joinGroup(tx, { projectId, groupId, enrolleeIds }) {
+  const members = await tx.group_participants.findMany({ where: { groupId, participantId: { in: enrolleeIds } }, select: { participantId: true } });
+  const already = new Set(members.map(member => member.participantId));
+  const joining = enrolleeIds.filter(id => !already.has(id));
+  if (joining.length === 0) return 0;
+
+  await tx.group_participants.createMany({ data: joining.map(participantId => ({ groupId, participantId })), skipDuplicates: true });
+  await scheduleOnEvents(tx, await eventIdsOfGroup(tx, projectId, groupId), joining);
+  return joining.length;
+}
+
+/**
+ * Puts several people of one project in a group, with its events, or takes them out of all their groups.
+ * Runs in one transaction. An id that isn't of this project is refused before anything is written.
+ *
+ * @param {Object} params
+ * @param {Object} params.db
+ * @param {Object} params.orgContext
+ * @param {number} params.projectId
+ * @param {number[]} params.participantIds - Ids of the people's enrolments in the project
+ * @param {number|null} params.groupId - null: out of all of them
+ * @returns {Promise<{ result: { assignedCount: number, removedCount: number } }|{ error: Object }>}
+ */
+export async function assignParticipantsToGroup({ db, orgContext, projectId, participantIds, groupId }) {
+  const project = await findOwnProject({ db, orgContext, projectId, select: { id: true } });
+  if (!project) return notFound('Project not found or not accessible');
+
+  // As when one person is moved: a removed person can leave a group, but not join one
+  const named = [...new Set(participantIds)];
+  const found = new Set((await enrolmentsOfProject(db, project.id, named, { includeRemoved: groupId === null })).map(row => row.id));
+  const missing = named.filter(id => !found.has(id));
+  if (missing.length > 0) return notFound(`Project participants not found: ${missing.join(', ')}`);
+
+  if (groupId === null) {
+    const removedCount = await db.$transaction(async tx => {
+      const memberships = await tx.group_participants.findMany({ where: { participantId: { in: named } }, select: { groupId: true } });
+      const groupIds = [...new Set(memberships.map(membership => membership.groupId))];
+      const removed = await tx.group_participants.deleteMany({ where: { participantId: { in: named } } });
+      const links = await tx.event_groups.findMany({ where: { groupId: { in: groupIds } }, select: { eventsId: true }, distinct: ['eventsId'] });
+      await takeOffWithoutGroup(tx, { eventIds: links.map(link => link.eventsId), enrolleeIds: named });
+      return removed.count;
+    });
+    return { result: { assignedCount: 0, removedCount } };
+  }
+
+  const group = await db.groups.findFirst({ where: { id: groupId, projectId: project.id }, select: { id: true } });
+  if (!group) return notFound('Group not found or does not belong to this project');
+
+  const assignedCount = await db.$transaction(tx => joinGroup(tx, { projectId: project.id, groupId: group.id, enrolleeIds: named }));
+  return { result: { assignedCount, removedCount: 0 } };
+}
+
 /** What the enrolment list shows about a person: no tool logins, preferences or notes. */
 const ENROLLED_PERSON_FIELDS = {
   id: true,
@@ -488,7 +658,7 @@ function chipColour(value) {
 
 /**
  * Creates a group in a project of the signed-in organization, with every
- * curriculum of the project. Members named by the request are added only when
+ * curriculum of the project that is the organization's own. Members named by the request are added only when
  * they are enrolled in that project.
  *
  * @param {Object} params
@@ -525,9 +695,9 @@ export async function createGroupWithMembers({ db, orgContext, projectId, newGro
       });
     }
 
-    // A new group gets every curriculum of its project
+    // A new group gets every curriculum of its project that the organization has itself
     const curriculums = await tx.project_curriculums.findMany({
-      where: { projectId: project.id },
+      where: { projectId: project.id, curriculum: scopeWhere('curriculums', ownSubOrganizationIds(orgContext)) },
       select: { curriculumId: true }
     });
     if (curriculums.length > 0) {

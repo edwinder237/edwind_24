@@ -1,20 +1,14 @@
 import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { eventId: id('The session\'s number') } } },
   GET: async (req, res) => {
     const { eventId } = req.query;
-
-    // Validate required fields
-    if (!eventId) {
-      return res.status(400).json({
-        error: 'Missing required fields',
-        details: 'eventId is required as query parameter'
-      });
-    }
 
     // The event must belong to a project of the caller's organization
     const event = await requireEvent(req, eventId, { select: { id: true } });

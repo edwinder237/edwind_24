@@ -58,8 +58,8 @@ test('what is no picture, is too large, or moves is refused with a sentence, and
     [ofLength(LIMIT + 1), 'Image too large: at most 2 MB'],
     ['A'.repeat(4 * 1024 * 1024), 'Image too large: at most 2 MB'],
     ['not base64 !!', 'Invalid image data'],
-    [undefined, 'No image data provided'],
-    [{ length: 5 }, 'No image data provided']
+    [undefined, 'The picture is missing'],
+    [{ length: 5 }, 'The picture can\'t be read']
   ]) {
     const { statusCode, body } = await upload({ imageData, contentType: 'image/png', organizationId: 'org-a' });
     assert.deepEqual([statusCode, body.error], [400, sentence]);

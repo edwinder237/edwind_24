@@ -132,14 +132,11 @@ function AppTable({
     useRowSelect
   );
 
-  // Handle responsive column hiding
+  // Handle responsive column hiding. By name: a list would be another one in every draw, and the table would never rest
+  const hiddenColumns = (matchDownSM ? [...initialHiddenColumns, ...responsiveHiddenColumns] : initialHiddenColumns).join();
   useEffect(() => {
-    if (matchDownSM && responsiveHiddenColumns.length > 0) {
-      setHiddenColumns([...initialHiddenColumns, ...responsiveHiddenColumns]);
-    } else {
-      setHiddenColumns(initialHiddenColumns);
-    }
-  }, [matchDownSM, initialHiddenColumns, responsiveHiddenColumns]);
+    setHiddenColumns(hiddenColumns ? hiddenColumns.split(",") : []);
+  }, [hiddenColumns, setHiddenColumns]);
 
   // Handle row click
   const handleRowClick = useCallback((row) => {

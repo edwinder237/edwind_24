@@ -21,6 +21,7 @@ import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
 import calendarZonePlugin from '../../utils/calendarZone';
+import { closeMark, keepInside } from '../../utils/moreWindow';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
@@ -475,7 +476,8 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
               opacity: 0.7,
               '&:hover': {
                 opacity: 1
-              }
+              },
+              '&::before': closeMark
             },
             '& .fc-popover-body': {
               backgroundColor: `${theme.palette.background.paper} !important`,
@@ -524,6 +526,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
             eventContent={renderEventContent}
             dayMaxEvents={3}
             moreLinkContent={(args) => `+${args.num} more`}
+            dayCellDidMount={keepInside}
             eventDisplay="block"
             displayEventTime={false}
             eventMouseEnter={(info) => {

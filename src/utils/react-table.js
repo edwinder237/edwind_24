@@ -2,14 +2,11 @@ import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
 
 // material-ui
-import { FormControl, MenuItem, OutlinedInput, Select, Slider, Stack, TextField, Tooltip } from '@mui/material';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { MenuItem, OutlinedInput, Select, Slider, Stack, TextField, Tooltip } from '@mui/material';
 
 // third-party
 import { useAsyncDebounce } from 'react-table';
 import { matchSorter } from 'match-sorter';
-import { format } from 'date-fns';
 
 // project import
 import IconButton from 'components/@extended/IconButton';
@@ -64,33 +61,6 @@ export function DefaultColumnFilter({ column: { filterValue, Header, setFilter }
 }
 
 DefaultColumnFilter.propTypes = {
-  column: PropTypes.object
-};
-
-export function DateColumnFilter({ column: { filterValue, Header, setFilter } }) {
-  return (
-    <FormControl sx={{ width: '100%' }}>
-      <LocalizationProvider dateAdapter={AdapterDateFns}>
-        <DatePicker
-          format="dd/MM/yyyy"
-          value={filterValue || null}
-          onChange={(newValue) => {
-            let formatDateFn = undefined;
-            try {
-              formatDateFn = format(newValue, 'M/d/yyyy');
-            } catch (error) {
-              formatDateFn = undefined;
-            }
-            setFilter(formatDateFn || undefined);
-          }}
-          renderInput={(params) => <TextField name={Header} {...params} placeholder={`Select ${Header}`} />}
-        />
-      </LocalizationProvider>
-    </FormControl>
-  );
-}
-
-DateColumnFilter.propTypes = {
   column: PropTypes.object
 };
 

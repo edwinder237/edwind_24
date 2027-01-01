@@ -63,6 +63,9 @@ export async function createAuditLog(prisma, params) {
 
 const isEmpty = (value) => value === undefined || value === null || value === '';
 
+/** A picture that is kept in the field itself can be a million characters: the history says which kind it was */
+const withoutPicture = (value) => (typeof value === 'string' && value.startsWith('data:') ? `${value.split(',', 1)[0].slice(0, 100)},…` : value);
+
 /**
  * Calculate field changes between two objects
  *
@@ -87,8 +90,8 @@ export function calculateFieldChanges(oldData, newData, fieldsToTrack) {
 
     if (oldStr !== newStr) {
       changes[field] = {
-        from: oldValue,
-        to: newValue,
+        from: withoutPicture(oldValue),
+        to: withoutPicture(newValue),
       };
     }
   }
@@ -100,17 +103,30 @@ export function calculateFieldChanges(oldData, newData, fieldsToTrack) {
  * Track fields for different entity types
  */
 export const TRACKED_FIELDS = {
+  // Each field that courses/updateCourse can change
   course: [
     'title',
+    'translatedTitle',
     'summary',
-    'duration',
-    'level',
-    'courseStatus',
-    'published',
+    'language',
     'deliveryMethod',
+    'level',
+    'courseCategory',
+    'courseStatus',
+    'CourseType',
     'targetAudience',
+    'maxParticipants',
+    'code',
+    'version',
+    'tags',
+    'accessRestrictions',
     'certification',
-    'JSONSyllabus',
+    'resources',
+    'goLiveDate',
+    'deadline',
+    'published',
+    'isMandatoryToAllRole',
+    'backgroundImg',
     'authorName',
   ],
   module: [

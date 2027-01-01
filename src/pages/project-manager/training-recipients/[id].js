@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/router';
 import {
   Typography,
@@ -61,10 +61,12 @@ import { useDispatch, useSelector } from 'store';
 import { getSingleTrainingRecipient, updateTrainingRecipient, deleteParticipant } from 'store/reducers/trainingRecipients';
 import { openSnackbar } from 'store/reducers/snackbar';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 
 // project imports
 import Layout from 'layout';
 import Page from 'components/Page';
+import CouldNotLoad from 'components/CouldNotLoad';
 import MainCard from 'components/MainCard';
 import GoogleMaps from 'sections/apps/project-manager/projects-list/google-map-autocomplete/GoogleMap';
 import DeleteCard from 'components/cards/DeleteCard';
@@ -107,16 +109,18 @@ const TrainingRecipientDetail = () => {
     recipientParticipants: participants,
     recipientProjects: projects,
     singleLoading: loading,
+    singleDenied,
     error
   } = useSelector((state) => state.trainingRecipients);
 
-  // Fetch training recipient data
+  // The store can still hold another recipient, or an error of the list
+  const isHere = recipient?.id === parseInt(id);
+
+  // Asks once for each address. After a failure only "Try again" asks again. The store keeps why it failed
+  const load = useCallback(() => dispatch(getSingleTrainingRecipient(id)).catch(() => {}), [dispatch, id]);
   useEffect(() => {
-    // Don't re-fetch if there's an error (e.g., 404 access denied)
-    if (id && !loading && !error && (!recipient || recipient.id !== parseInt(id))) {
-      dispatch(getSingleTrainingRecipient(id));
-    }
-  }, [id, dispatch, recipient, loading, error]);
+    if (id && !isHere) load();
+  }, [id, isHere, load]);
 
   // Initialize edited title when recipient loads
   useEffect(() => {
@@ -335,7 +339,7 @@ const TrainingRecipientDetail = () => {
       console.error('Error updating participant:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.response?.data?.error || 'Failed to update participant',
+        message: refusalText(error, 'Failed to update participant'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -519,7 +523,7 @@ const TrainingRecipientDetail = () => {
     }
   };
 
-  if (loading) {
+  if (loading || (!isHere && !error)) {
     return (
       <Page title="Loading...">
         <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
@@ -533,7 +537,15 @@ const TrainingRecipientDetail = () => {
   }
 
   // Only a recipient that couldn't be read closes the page. A failed save says so, and leaves it as it is
-  if (!recipient || (error && recipient.id !== parseInt(id))) {
+  if (!isHere && !singleDenied) {
+    return (
+      <Page title="Training Recipient">
+        <CouldNotLoad what="This training recipient" onRetry={load} onBack={handleBackToList} />
+      </Page>
+    );
+  }
+
+  if (!isHere) {
     return (
       <Page title="Access Denied">
         <Box
@@ -1089,12 +1101,6 @@ const TrainingRecipientDetail = () => {
                             <Box component="div" sx={{ fontSize: '0.875rem', color: 'text.secondary' }}>
                               <MailOutlined style={{ fontSize: 12, marginRight: 4 }} />
                               {participant.email}
-                            </Box>
-                          )}
-                          {participant.phone && (
-                            <Box component="div" sx={{ fontSize: '0.875rem', color: 'text.secondary' }}>
-                              <PhoneOutlined style={{ fontSize: 12, marginRight: 4 }} />
-                              {participant.phone}
                             </Box>
                           )}
                           {participant.projects && participant.projects.length > 0 && (

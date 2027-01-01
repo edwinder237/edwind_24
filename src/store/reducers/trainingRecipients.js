@@ -5,28 +5,8 @@ import { createSlice } from "@reduxjs/toolkit";
 import axios from "utils/axios";
 import { dispatch } from "../index";
 import { openSnackbar } from "./snackbar";
-
-// Utility function to extract error message
-const getErrorMessage = (error, defaultMessage = 'An error occurred') => {
-  // Handle network-specific errors
-  if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {
-    return 'Request timed out. Please check your connection and try again.';
-  }
-  if (error?.code === 'ENOTFOUND' || error?.code === 'ECONNRESET') {
-    return 'Network connection failed. Please check your internet connection.';
-  }
-  if (error?.response?.status === 500) {
-    return 'Server error. Please try again in a few moments.';
-  }
-  if (error?.response?.status === 404) {
-    return 'Requested resource not found.';
-  }
-  if (error?.response?.status >= 400 && error?.response?.status < 500) {
-    return error?.response?.data?.error || error?.response?.data?.message || 'Request failed. Please try again.';
-  }
-  
-  return error?.response?.data?.error || error?.response?.data?.message || error?.message || defaultMessage;
-};
+import { getErrorMessage } from "./project/utils";
+import { isDenied } from "utils/refusalText";
 
 const dataRoutes = {
   fetchAll: "/api/training-recipients/fetchAll",
@@ -46,6 +26,7 @@ const initialState = {
   recipientParticipants: [],
   recipientProjects: [],
   singleLoading: false,
+  singleDenied: false, // why the last one couldn't be read: not there for this person, or else a failure
   response: null,
 };
 
@@ -111,6 +92,10 @@ const slice = createSlice({
       if (action.payload) {
         state.error = null;
       }
+    },
+
+    setSingleDenied(state, action) {
+      state.singleDenied = action.payload;
     },
 
     // GET TRAINING RECIPIENTS
@@ -230,6 +215,7 @@ export function getSingleTrainingRecipient(recipientId) {
     } catch (error) {
       const errorMessage = getErrorMessage(error, 'Failed to fetch training recipient details');
       console.error('Error fetching training recipient:', error);
+      dispatch(slice.actions.setSingleDenied(isDenied(error)));
       dispatch(hasError(errorMessage));
       throw error;
     }

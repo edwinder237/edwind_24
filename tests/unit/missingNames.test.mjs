@@ -35,6 +35,8 @@ const eslint = new ESLint({
     root: true,
     parserOptions: { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } },
     env: { browser: true, node: true, es2022: true },
+    // Written into the code by the build: next.config.js, compiler.define
+    globals: { __APP_VERSION__: 'readonly' },
     plugins: ['react'],
     rules: { 'no-undef': 'error', 'react/jsx-no-undef': 'error', 'no-restricted-globals': ['error', ...BROWSER_NAMES] },
     // The server has none of the browser's names

@@ -1,11 +1,12 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
+import { STAYS, id, optional, text } from '../../../lib/api/accepts.js';
+import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
 import { verifyInstructor } from '../../../lib/calendar/eventLinks';
 
 // The course must be the organisation's own
 async function ownCourseId(req) {
-  const courseId = readId(req.query.courseId, 'course');
+  const { courseId } = req.query;
   await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
   return courseId;
 }
@@ -53,8 +54,7 @@ const getInstructors = async (req, res) => {
 const addInstructor = async (req, res) => {
   const courseId = await ownCourseId(req);
 
-  const { role = 'main' } = req.body || {};
-  const instructorId = readId(req.body?.instructorId, 'instructor');
+  const { instructorId, role } = req.body;
 
   // The instructor must be the organisation's own
   await verifyInstructor(prisma, subOrgIdsOf(req.orgContext), instructorId);
@@ -70,10 +70,8 @@ const addInstructor = async (req, res) => {
   });
 
   if (existingAssignment) {
-    return res.status(400).json({
-      success: false,
-      message: 'Instructor is already assigned to this course'
-    });
+    const reason = 'Instructor is already assigned to this course';
+    return res.status(400).json({ success: false, error: reason, message: reason });
   }
 
   // Add instructor to course
@@ -81,7 +79,7 @@ const addInstructor = async (req, res) => {
     data: {
       courseId,
       instructorId,
-      role: role
+      role
     },
     include: {
       instructor: {
@@ -114,15 +112,7 @@ const addInstructor = async (req, res) => {
 const updateInstructorRole = async (req, res) => {
   const courseId = await ownCourseId(req);
 
-  const { role } = req.body || {};
-  const instructorId = readId(req.body?.instructorId, 'instructor');
-
-  if (!role || typeof role !== 'string') {
-    return res.status(400).json({
-      success: false,
-      message: 'Instructor ID and role are required'
-    });
-  }
+  const { instructorId, role } = req.body;
 
   const updatedInstructor = await prisma.course_instructors.update({
     where: {
@@ -163,7 +153,7 @@ const updateInstructorRole = async (req, res) => {
 const removeInstructor = async (req, res) => {
   const courseId = await ownCourseId(req);
 
-  const instructorId = readId(req.body?.instructorId, 'instructor');
+  const { instructorId } = req.body;
 
   await prisma.course_instructors.delete({
     where: {
@@ -180,8 +170,17 @@ const removeInstructor = async (req, res) => {
   });
 };
 
+const QUERY = { courseId: id('The course\'s number') };
+const INSTRUCTOR = { instructorId: id('The instructor\'s number') };
+
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: QUERY },
+    POST: { query: QUERY, body: { ...INSTRUCTOR, role: optional(text('The role'), { empty: STAYS }) } },
+    PUT: { query: QUERY, body: { ...INSTRUCTOR, role: text('The role') } },
+    DELETE: { query: QUERY, body: INSTRUCTOR },
+  },
   GET: getInstructors,
   POST: addInstructor,
   PUT: updateInstructorRole,

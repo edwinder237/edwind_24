@@ -84,13 +84,16 @@ const replace = (saved) => (objectives) => {
   if (index !== -1) objectives[index] = saved;
 };
 
+/** Answers true when saved; false keeps the field open, so nothing typed is lost. As do the other three that add or change one */
 export const addCourseObjective = (courseId, objective, createdBy) => async (dispatch) => {
   try {
     const answer = await dispatch(send('addCourseObjective', courseId, { courseId, objective, createdBy }));
     dispatch(show('getCourseObjectives', courseId, (objectives) => { objectives.push(answer.objective); }));
     dispatch(saved('Course objective added successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to add course objective')));
+    return false;
   }
 };
 
@@ -100,8 +103,10 @@ export const updateCourseObjective = (id, objective, updatedBy) => async (dispat
     const answer = await dispatch(send('updateCourseObjective', courseId, { id, objective, updatedBy }));
     dispatch(show('getCourseObjectives', courseId, replace(answer.objective)));
     dispatch(saved('Course objective updated successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to update course objective')));
+    return false;
   }
 };
 
@@ -121,8 +126,10 @@ export const addModuleObjective = (moduleId, objective, createdBy) => async (dis
     const answer = await dispatch(send('addModuleObjective', moduleId, { moduleId, objective, createdBy }));
     dispatch(show('getModuleObjectives', moduleId, (objectives) => { objectives.push(answer.objective); }));
     dispatch(saved('Module objective added successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to add module objective')));
+    return false;
   }
 };
 
@@ -131,8 +138,10 @@ export const updateModuleObjective = (moduleId, id, objective, updatedBy) => asy
     const answer = await dispatch(send('updateModuleObjective', moduleId, { id, objective, updatedBy }));
     dispatch(show('getModuleObjectives', moduleId, replace(answer.objective)));
     dispatch(saved('Module objective updated successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to update module objective')));
+    return false;
   }
 };
 

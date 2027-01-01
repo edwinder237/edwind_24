@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import MainCard from "components/MainCard";
-import { PROJECT_STATUS } from "constants";
+import { PROJECT_STATUS_CONFIG } from "constants";
 import { useSelector, useDispatch } from "store";
 import { openSnackbar } from 'store/reducers/snackbar';
 import { updateProjectInfo } from 'store/reducers/project/settings';
@@ -70,8 +70,8 @@ const ProjectDashboard = ({ project, styles }) => {
     return <Box sx={{ p: 3 }}><Typography>Loading project...</Typography></Box>;
   }
   
-  // Available project statuses
-  const projectStatuses = Object.values(PROJECT_STATUS);
+  const statusOf = (saved) => PROJECT_STATUS_CONFIG.find(({ value }) => value === saved);
+  const shownStatus = statusOf(project.projectStatus);
 
   // Handle status menu open
   const handleStatusMenuOpen = (event) => {
@@ -111,7 +111,7 @@ const ProjectDashboard = ({ project, styles }) => {
         // Show success notification
         dispatch(openSnackbar({
           open: true,
-          message: `Project status updated to ${newStatus}`,
+          message: `Project status updated to ${statusOf(newStatus).label}`,
           variant: 'alert',
           alert: {
             color: 'success'
@@ -233,32 +233,13 @@ const ProjectDashboard = ({ project, styles }) => {
     };
   };
 
-  // Helper function for status chip styles
-  const getStatusChipStyles = (status) => {
-    let palette;
-    switch (status) {
-      case 'Completed':
-        palette = theme.palette.success;
-        break;
-      case 'Active':
-        palette = theme.palette.primary;
-        break;
-      case 'Planning':
-        palette = theme.palette.info;
-        break;
-      case 'On Hold':
-        palette = theme.palette.warning;
-        break;
-      case 'Cancelled':
-        palette = theme.palette.error;
-        break;
-      default:
-        palette = theme.palette.primary;
-    }
-    
+  // Helper function for status chip styles. A chip without a colour of its own ("default") is grey
+  const getStatusChipStyles = (color = 'primary') => {
+    const palette = theme.palette[color] ?? theme.palette.secondary;
+
     return {
       bgcolor: palette.light,
-      color: palette.dark,
+      color: theme.palette.getContrastText(palette.light),
       fontWeight: 600,
       '&:hover': {
         bgcolor: palette.main,
@@ -410,14 +391,14 @@ const ProjectDashboard = ({ project, styles }) => {
                     alignSelf: matchDownSM ? 'flex-start' : 'center'
                   }}>
                     <Chip 
-                      label={project.projectStatus || 'Active'} 
+                      label={shownStatus?.label ?? 'Active'}
                       size="small"
                       onClick={handleStatusMenuOpen}
                       sx={{
-                        ...getStatusChipStyles(project.projectStatus),
+                        ...getStatusChipStyles(shownStatus?.color),
                         cursor: 'pointer',
                         '&:hover': {
-                          ...getStatusChipStyles(project.projectStatus)['&:hover'],
+                          ...getStatusChipStyles(shownStatus?.color)['&:hover'],
                           transform: 'scale(1.05)',
                         },
                         transition: 'all 0.2s ease-in-out'
@@ -436,13 +417,9 @@ const ProjectDashboard = ({ project, styles }) => {
                         horizontal: 'center',
                       }}
                     >
-                      {projectStatuses.map((status) => (
-                        <MenuItem 
-                          key={status}
-                          onClick={() => handleStatusChange(status)}
-                          selected={status === (project.projectStatus || 'Active')}
-                        >
-                          {status}
+                      {PROJECT_STATUS_CONFIG.map(({ value, label }) => (
+                        <MenuItem key={value} onClick={() => handleStatusChange(value)} selected={value === shownStatus?.value}>
+                          {label}
                         </MenuItem>
                       ))}
                     </Menu>
@@ -450,7 +427,7 @@ const ProjectDashboard = ({ project, styles }) => {
                       <Chip 
                         label={projectDuration === 1 ? '1 day' : `${projectDuration} days`} 
                         size="small"
-                        sx={getStatusChipStyles('Completed')}
+                        sx={getStatusChipStyles('success')}
                       />
                     )}
                   </Box>
