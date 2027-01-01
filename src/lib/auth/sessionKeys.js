@@ -15,7 +15,10 @@ import crypto from 'crypto';
 /** A shorter one doesn't count */
 export const MIN_SECRET_LENGTH = 32;
 
-// The salt and the label of each job. Changing one changes its key
+/**
+ * The salt and the label of each job. Changing one changes its key.
+ * @type {Record<string, [salt: string, label: string]>}
+ */
 const JOBS = {
   session: ['edbahn-session', 'session-token-v1'], // signs who is signed in (sessionToken.js)
   lastUse: ['edbahn-session', 'last-use-v1'], // signs when a sign-in was last used (sessionToken.js)
