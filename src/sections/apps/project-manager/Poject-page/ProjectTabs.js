@@ -32,7 +32,6 @@ import {
 import loadWhenOpened from "components/loadWhenOpened";
 // Import from index.js which controls which version to use (Legacy or RTK)
 import TabSettings from "./Settings-tab";
-import ProjectChecklist from "./Project-Checklist-tab";
 import ProjectAssessmentsTab from "./Assessments-tab";
 import AgendaTab from "./Agenda-tab";
 import getTabIcons from "utils/getTabIcons";
@@ -42,6 +41,7 @@ import ParkingLot from "./ParkingLot";
 
 // The agenda is seen first. The other tabs are loaded when they are opened
 const OverviewTab = loadWhenOpened(() => import("./Overview-tab"));
+const ProjectChecklist = loadWhenOpened(() => import("./Project-Checklist-tab"));
 
 // Tab Panel Component
 function TabPanel(props) {
