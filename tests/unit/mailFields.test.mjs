@@ -149,11 +149,13 @@ const written = () => store.tables.email_logs.slice(130).map(({ resendEmailId, r
 const BOTH = [['mail-1', 'ann@one.test', 'sent'], ['mail-2', 'ben@one.test', 'sent']];
 
 for (const [path, body] of Object.entries(TO_TWO)) {
-  test(`${path}: each mail is written down as soon as it is sent, and once`, async () => {
+  test(`${path}: each mail is written down as soon as it is sent, and once`, async (t) => {
+    const { mock } = t.mock.method(console, 'error');
     const before = [];
     whenSent = () => { before.push(written()); };
     assert.equal((await ask(path, 'POST', { body })).status, 200);
     assert.deepEqual(before, [[], BOTH.slice(0, 1)]);
+    assert.equal(mock.callCount(), 0);
     assert.deepEqual(written(), BOTH);
     for (const { sub_organizationId, recipientName, recipientType, subject, projectId, projectTitle, sentByUserId } of store.tables.email_logs.slice(130)) {
       assert.deepEqual([sub_organizationId, recipientType, projectId, projectTitle, sentByUserId], [1, 'participant', 10, 'Spring', 'user_SAM']);
@@ -173,11 +175,22 @@ for (const [path, body] of Object.entries(TO_TWO)) {
     mails = [];
     let second;
     const secondSent = new Promise((resolve) => { second = resolve; });
-    whenSent = () => { if (mails.length === 2) setTimeout(second, 20); };
+    whenSent = () => { if (mails.length === 2) setTimeout(second, 5); };
     store.db.email_logs.createMany = async (args) => { await secondSent; return createMany(args); };
     const slow = await ask(path, 'POST', { body });
     assert.deepEqual([slow.status, gotOne(), written()], [200, ['ann@one.test', 'ben@one.test'], BOTH]);
     assert.deepEqual(slow.body.summary, answer.summary);
+  });
+
+  test(`${path}: a list that never answers holds the answer for a few seconds only, and the log says so once`, async (t) => {
+    const said = [];
+    t.mock.method(console, 'error', (line) => { said.push(line); });
+    const { createMany } = store.db.email_logs;
+    const takes = [createMany, () => new Promise(() => {})];
+    store.db.email_logs.createMany = (args) => takes.shift()(args);
+    assert.equal((await ask(path, 'POST', { body })).status, 200);
+    assert.deepEqual([gotOne(), written()], [['ann@one.test', 'ben@one.test'], BOTH.slice(0, 1)]);
+    assert.deepEqual(said, ["[EmailLogger] The database didn't answer in time: 1 of 2 emails may be missing in the log"]);
   });
 
   test(`${path}: a mail that the service refuses is written down as not sent, and the next one goes out`, async (t) => {

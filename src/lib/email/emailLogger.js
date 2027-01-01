@@ -10,6 +10,9 @@ import prisma from '../prisma';
 import { saveEmailLogs } from './emailLogStore.js';
 import { logFailure } from '../errors/errorLog.js';
 
+/** How long an answer waits for the log of its emails, once they are all sent */
+export const LOG_WAIT_MS = 3000;
+
 /**
  * Log a single email send (fire-and-forget).
  *
@@ -74,13 +77,23 @@ export const logEmailsNow = records => saveEmailLogs({ db: prisma, records });
  * The log of emails that go out one after another: each is written as soon as it is sent, so that it is there when the
  * mail service says what became of it. Writing neither stops the sending nor holds it up.
  *
- * @returns {{ add: (record: Object) => void, written: () => Promise<number[]> }} `written` waits for all of them: to be
- *   awaited before the answer, or the last ones are lost when the request ends
+ * @returns {{ add: (record: Object) => void, written: () => Promise<void> }} `written` waits for all of them, a few
+ *   seconds at most: to be awaited before the answer, or the last ones are lost when the request ends
  */
 export function logEachEmail() {
   const writes = [];
+  let open = 0;
   return {
-    add: (record) => { writes.push(logEmailsNow([record])); },
-    written: () => Promise.all(writes),
+    add: (record) => {
+      open += 1;
+      writes.push(logEmailsNow([record]).finally(() => { open -= 1; }));
+    },
+    written: async () => {
+      let timer;
+      const longEnough = new Promise((resolve) => { timer = setTimeout(resolve, LOG_WAIT_MS); });
+      await Promise.race([Promise.all(writes), longEnough]);
+      clearTimeout(timer);
+      if (open > 0) console.error(`[EmailLogger] The database didn't answer in time: ${open} of ${writes.length} emails may be missing in the log`);
+    },
   };
 }
