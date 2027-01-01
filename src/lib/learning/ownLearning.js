@@ -290,41 +290,6 @@ export async function requireTrainingPlan(db, subOrganizationIds, planId) {
   return plan;
 }
 
-const optionalId = (value, label) => (value === undefined || value === null || value === '' || value === 0 ? null : readId(value, label));
-
-/**
- * Reads the days of a training plan from a request, with ids read strictly.
- * @param {unknown} days
- * @returns {Object[]} Days with their modules
- */
-export function readPlanDays(days) {
-  if (days === undefined || days === null) return [];
-  if (!Array.isArray(days)) throw new ValidationError('Invalid days');
-  return days.map((day) => {
-    if (!day || typeof day !== 'object') throw new ValidationError('Invalid day');
-    const modules = day.modules === undefined || day.modules === null ? [] : day.modules;
-    if (!Array.isArray(modules)) throw new ValidationError('Invalid day modules');
-    return {
-      dayTitle: day.dayTitle,
-      dayDescription: day.dayDescription,
-      date: day.date ? new Date(day.date) : null,
-      modules: modules.map((module) => {
-        if (!module || typeof module !== 'object') throw new ValidationError('Invalid day module');
-        return {
-          moduleId: optionalId(module.moduleId, 'module'),
-          courseId: optionalId(module.courseId, 'course'),
-          supportActivityId: optionalId(module.supportActivityId, 'support activity'),
-          customTitle: module.title || module.customTitle,
-          customDuration: module.duration || module.customDuration,
-          activities: module.activities || null,
-          learningObjectives: module.learningObjectives || null,
-          notes: module.notes,
-        };
-      }),
-    };
-  });
-}
-
 /**
  * Every module, course and support activity a plan's days point to is the
  * organisation's own, or "not found".
@@ -332,7 +297,7 @@ export function readPlanDays(days) {
 export async function verifyPlanReferences(db, subOrganizationIds, days) {
   const ids = requireIds(subOrganizationIds, 'Training plan');
   const own = { sub_organizationId: { in: ids } };
-  const collect = (key) => [...new Set(days.flatMap((day) => day.modules.map((m) => m[key])).filter((id) => id !== null))];
+  const collect = (key) => [...new Set(days.flatMap(({ modules = [] }) => modules.map((part) => part[key])).filter(Boolean))];
   const moduleIds = collect('moduleId');
   const courseIds = collect('courseId');
   const activityIds = collect('supportActivityId');
@@ -349,21 +314,6 @@ export async function verifyPlanReferences(db, subOrganizationIds, days) {
     const found = await db.supportActivities.findMany({ where: { id: { in: activityIds }, curriculum: own }, select: { id: true } });
     if (found.length !== activityIds.length) throw new NotFoundError('Support activity not found');
   }
-}
-
-/**
- * Prisma nested create for checked plan days.
- */
-export function planDaysCreate(days) {
-  return days.map((day, dayIndex) => ({
-    dayNumber: dayIndex + 1,
-    dayTitle: day.dayTitle,
-    dayDescription: day.dayDescription,
-    date: day.date,
-    modules: {
-      create: day.modules.map((module, moduleIndex) => ({ ...module, moduleOrder: moduleIndex + 1 })),
-    },
-  }));
 }
 
 /** What to return with a created or updated plan: the project as id and title only. */

@@ -6,8 +6,9 @@
  */
 
 import prisma from '../../../lib/prisma';
+import { day, id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError, ForbiddenError } from '../../../lib/errors/index.js';
+import { NotFoundError, ForbiddenError } from '../../../lib/errors/index.js';
 import { copyEvent } from '../../../lib/projects/copyEvent.js';
 import { requireOrder } from '../../../lib/calendar/eventTimes.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
@@ -17,22 +18,19 @@ import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
-/** A time from a request, or null when it is not one */
-const readTime = value => {
-  const time = typeof value === 'string' ? new Date(value) : null;
-  return time && !Number.isNaN(time.getTime()) ? time : null;
-};
-
 export default createHandler({
+  accepts: {
+    POST: {
+      body: {
+        eventId: id('The session\'s number'),
+        start: day('The start', { anyYear: true }),
+        end: day('The end', { anyYear: true })
+      }
+    }
+  },
   POST: async (req, res) => {
     const { orgContext } = req;
-    const { eventId } = req.body;
-    const start = readTime(req.body.start);
-    const end = readTime(req.body.end);
-
-    if (!eventId || !start || !end) {
-      throw new ValidationError('Event ID, start and end are required');
-    }
+    const { eventId, start, end } = req.body;
     requireOrder(start, end);
 
     // The same plan rule as for a new session
