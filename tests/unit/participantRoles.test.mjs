@@ -465,7 +465,7 @@ test('an import: more people than one request may hold are refused, and nobody i
   assert.equal((await answerFor(people(PEOPLE_PER_REQUEST), () => {})).statusCode, 200);
 });
 
-test('an import: a project without a client of the organization is refused with the reason, and nobody is saved', async () => {
+test('an import, and one person by hand: a project without a client of the organization is refused with the reason, and nobody is saved', async () => {
   const noClient = () => { store.tables.projects[0].trainingRecipientId = null; };
   const anothersClient = () => { store.tables.training_recipients[0].sub_organizationId = 3; };
   for (const prepare of [noClient, anothersClient]) {
@@ -473,6 +473,12 @@ test('an import: a project without a client of the organization is refused with 
     assert.equal(statusCode, 400);
     assert.match(body.error, /^Project has no training recipient/);
     assert.equal(saved('ann'), undefined);
+    const route = (await import('../../src/pages/api/projects/db-create-project_participant.js')).default;
+    const byHand = { projectId: 10, newParticipant: { participant: person('ann'), group: 'Red' } };
+    const refused = await callRoute(route, 'POST', { body: byHand, orgContext });
+    assert.equal(refused.statusCode, 400);
+    assert.match(refused.body.error, /must be linked to a training recipient/);
+    assert.deepEqual([saved('ann'), store.tables.groups ?? []], [undefined, []]);
   }
 });
 

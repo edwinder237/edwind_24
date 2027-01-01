@@ -82,7 +82,6 @@
   "src/pages/api/projects/db-count-enrollee.js",
   "src/pages/api/projects/db-create-multiple-participants.js",
   "src/pages/api/projects/db-create-project.js",
-  "src/pages/api/projects/db-create-project_participant.js",
   "src/pages/api/projects/db-delete-many-project_participant.js",
   "src/pages/api/projects/db-delete-project.js",
   "src/pages/api/projects/db-delete-project_participant.js",
