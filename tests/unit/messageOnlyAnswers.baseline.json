@@ -7,7 +7,6 @@
   "src/pages/api/curriculum-surveys/list.js": 1,
   "src/pages/api/curriculum-surveys/results/fetch.js": 1,
   "src/pages/api/curriculum-surveys/update.js": 1,
-  "src/pages/api/curriculums/delete.js": 1,
   "src/pages/api/curriculums/deleteCurriculum.js": 1,
   "src/pages/api/curriculums/ensureDefault.js": 1,
   "src/pages/api/email/send-credentials-batch.js": 2,

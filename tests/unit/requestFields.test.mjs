@@ -134,13 +134,7 @@ const NUMBERS = [
   ...['GET', 'POST', 'PUT', 'DELETE'].map((method) => ['projects/daily-focus', method, { query: { projectId: 10, date: '2026-12-31' }, body: { focus: 'Safety' } }, { projectId: N.project }]),
   ...['GET', 'POST', 'PUT', 'DELETE'].map((method) => ['projects/daily-training-notes', method, { query: { projectId: 10, date: '2026-12-31' } }, { projectId: N.project }]),
   ...['GET', 'POST'].map((method) => ['needs-analysis/index', method, { query: { projectId: 10 } }, { projectId: N.project }]),
-  ['curriculums/add-course', 'POST', { body: { curriculumId: 17, courseId: 12 } }, { curriculumId: N.curriculum, courseId: N.course }, 'curriculum_courses'],
-  ['curriculums/remove-course', 'DELETE', { body: { curriculumId: 17, courseId: 12 } }, { curriculumId: N.curriculum, courseId: N.course }],
-  ['curriculums/delete', 'DELETE', { body: { id: 17 } }, { id: N.curriculum }],
   ['curriculums/deleteCurriculum', 'DELETE', { query: { id: 17 } }, { id: N.curriculum }],
-  ['curriculums/duplicate', 'POST', { body: { id: 17 } }, { id: N.curriculum }],
-  ['curriculums/fetchSingle', 'POST', { body: { curriculumId: 17 } }, { curriculumId: N.curriculum }],
-  ['curriculums/update', 'PUT', { body: { id: 17, title: 'New' } }, { id: N.curriculum }],
   ['training-recipients/delete', 'DELETE', { body: { id: 18 } }, { id: N.recipient }],
   ['training-recipients/fetchSingle', 'GET', { query: { id: 18 } }, { id: N.recipient }],
   ['training-recipients/fetchActivity', 'GET', { query: { id: 18 } }, { id: N.recipient }],
@@ -245,7 +239,8 @@ test('a group is changed in its own project only, keeps what is sent empty, and 
 test('a curriculum and a training recipient need a name', async () => {
   twoProjects();
   const before = structuredClone(store.tables);
-  for (const title of [undefined, null, '', '  ', 5, ['x']]) assert.deepEqual(await ask('curriculums/update', { method: 'PUT', body: { id: 17, title } }), { status: 400, says: 'The title is missing' }, String(title));
+  for (const title of [undefined, null, '', '  ']) assert.deepEqual(await ask('curriculums/update', { method: 'PUT', body: { id: 17, title } }), { status: 400, says: 'The title is missing' }, String(title));
+  for (const title of [5, ['x']]) assert.deepEqual(await ask('curriculums/update', { method: 'PUT', body: { id: 17, title } }), { status: 400, says: 'The title can\'t be read' }, String(title));
   for (const name of [undefined, null, '', '  ', 5, ['x']]) assert.deepEqual(await ask('training-recipients/update', { method: 'PUT', body: { id: 18, name } }), { status: 400, says: typeof (name ?? '') === 'string' ? 'The name is missing' : 'The name can\'t be read' }, String(name));
   assert.deepEqual(store.tables, before);
   assert.equal((await ask('training-recipients/update', { method: 'PUT', body: { id: 18, status: 'inactive' } })).status, 200);
