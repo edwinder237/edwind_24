@@ -46,6 +46,7 @@ for (const [name, requests] of Object.entries(REQUESTS).filter(([name]) => name.
   const { default: route } = await import(file);
   for (const [which, { method, ...sent }] of Object.entries(requests)) {
     const times = []; // the quickest of some counts: what else the machine does only adds to it
+    const counts = []; // the middle one counts: a question can be told so late that the next time has it
     let answer, slowest;
     for (let time = 1; time <= TIMES; time += 1) {
       asked.length = 0;
@@ -53,9 +54,10 @@ for (const [name, requests] of Object.entries(REQUESTS).filter(([name]) => name.
       answer = await callRoute(route, method, { ...structuredClone(sent), orgContext: structuredClone(PERSON), cookies: { workos_user_id: PERSON.userId } });
       times.push(performance.now() - start);
       await new Promise((resolve) => setTimeout(resolve, 10)); // its questions are told a moment later
+      counts.push(asked.length);
       if (time > 6) slowest = [slowest, ...asked].filter(Boolean).reduce((a, b) => (b.ms > a.ms ? b : a));
     }
-    const one = { status: answer.statusCode, size: JSON.stringify(answer.body ?? null).length, questions: asked.length, first: round(Math.min(...times.slice(1, 5))), later: round(Math.min(...times.slice(7))), slowest };
+    const one = { status: answer.statusCode, size: JSON.stringify(answer.body ?? null).length, questions: counts.toSorted((a, b) => a - b)[TIMES / 2], first: round(Math.min(...times.slice(1, 5))), later: round(Math.min(...times.slice(7))), slowest };
     set[`${name} ${which}`] = one;
     print(`${`${name} ${which}`.padEnd(48)} ${one.status}  ${String(one.questions).padStart(3)} questions  ${String(one.first).padStart(7)} ms, later ${one.later}`);
   }
