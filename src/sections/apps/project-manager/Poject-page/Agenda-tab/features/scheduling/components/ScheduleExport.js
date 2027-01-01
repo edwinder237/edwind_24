@@ -1168,12 +1168,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         onClose={handleCloseGroupSelection}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             backgroundColor: theme => theme.palette.background.paper,
             backgroundImage: 'none',
             maxWidth: '500px',
             width: '100%'
+          }
           }
         }}
       >
