@@ -518,8 +518,8 @@ const AddParticipantOptionsDialog = ({
 
       if (result && result.data) {
         setImportResult(result.data.summary);
-        // Who was not imported, and who was imported without the role in the file
-        const toCheck = [...(result.data.errors || []), ...(result.data.withoutRole || [])];
+        // Who was not imported, who was imported without the role in the file, and who was here already and differs from it
+        const toCheck = [...(result.data.errors || []), ...(result.data.withoutRole || []), ...(result.data.alreadyHere || [])];
         setImportErrors(toCheck);
         setShowResults(true);
 
