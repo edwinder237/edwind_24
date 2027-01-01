@@ -77,7 +77,8 @@ async function handlePut(req, res) {
     const place = sub_organizationId || null;
     if (sub_organizationId !== undefined && place !== person.sub_organizationId) {
       const chosen = place === null ? null : await tx.sub_organizations.findUnique({ where: { id: place }, select: { organizationId: true } });
-      Object.assign(updateData, movedTo(person, { place, organizationId: chosen?.organizationId ?? orgId }, updateData.info));
+      if (place !== null && chosen?.organizationId !== orgId) return { isElsewhere: true };
+      Object.assign(updateData, movedTo(person, { place, organizationId: orgId }, updateData.info));
     }
     return {
       isSwitchedOff: isOff,
@@ -97,6 +98,7 @@ async function handlePut(req, res) {
     };
   });
   if (!changed) return res.status(404).json({ error: 'User not found' });
+  if (changed.isElsewhere) return res.status(400).json({ error: 'That sub-organization isn\'t one of this organization. Please choose another one.' });
   const { updated, isSwitchedOff } = changed;
   if (isSwitchedOff) await revokeInvitationOf(invitationService(), user, user.sub_organization?.organization?.workos_org_id);
 
