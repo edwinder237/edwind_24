@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'utils/axios';
 import { refusalText } from 'utils/refusalText';
-import { assignmentsAfter, roleChanges } from 'utils/roleChanges';
+import { assignmentsAfter, isTouched, roleChanges } from 'utils/roleChanges';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 
@@ -127,6 +127,8 @@ import {
   DownOutlined
 } from '@ant-design/icons';
 
+const NO_ROLES = { chosen: new Set(), required: new Map() };
+
 const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => {
   const dispatch = useDispatch();
   const instanceId = useRef(`role-mgr-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
@@ -138,6 +140,8 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
   const [courseRoleRequirements, setCourseRoleRequirements] = useState(new Map());
   const [moduleSelectedRoles, setModuleSelectedRoles] = useState({});
   const [moduleRoleRequirements, setModuleRoleRequirements] = useState({});
+  // What the screen showed at first, { chosen, required } of the course and of each module: only what differs is saved
+  const [before, setBefore] = useState({ course: NO_ROLES, modules: {} });
   const [error, setError] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -291,6 +295,10 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
       
       setCourseSelectedRoles(courseAssignedRoleIds);
       setCourseRoleRequirements(courseRequirements);
+      setBefore({
+        course: { chosen: courseAssignedRoleIds, required: courseRequirements },
+        modules: Object.fromEntries(Object.keys(moduleSelectedRolesData).map((id) => [id, { chosen: moduleSelectedRolesData[id], required: moduleRoleRequirementsData[id] }]))
+      });
       setHasChanges(false);
       return true;
     } catch (error) {
@@ -444,19 +452,25 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
 
   // Every change in one request: all of them are saved, or none
   const handleSave = async () => {
-    const course = { entityType: 'course', entityId: Number(courseId), saved: courseAssignments, chosen: courseSelectedRoles, required: courseRoleRequirements };
+    const now = {
+      course: { chosen: courseSelectedRoles, required: courseRoleRequirements },
+      modules: Object.fromEntries(modules.map(({ id }) => [id, { chosen: moduleSelectedRoles[id] || NO_ROLES.chosen, required: moduleRoleRequirements[id] || NO_ROLES.required }]))
+    };
+    const course = { entityType: 'course', entityId: Number(courseId), saved: courseAssignments, before: before.course, ...now.course };
     const ofModules = modules.map(({ id }) => ({
       entityType: 'module',
       entityId: id,
       saved: moduleAssignments[id] || [],
-      chosen: moduleSelectedRoles[id] || new Set(),
-      required: moduleRoleRequirements[id] || new Map()
+      before: before.modules[id] || NO_ROLES,
+      ...now.modules[id]
     }));
-    const operations = roleChanges([course, ...ofModules]);
+    const places = [course, ...ofModules];
+    const operations = roleChanges(places);
     setError('');
     if (operations.length === 0) {
+      setBefore(now);
       setHasChanges(false);
-      say('Nothing to save: the roles are as they were', 'info');
+      say(isTouched(places) ? 'Nothing to save: that role was only ticked by default, and not saved for the module' : 'Nothing to save: the roles are as they were', 'info');
       return;
     }
 
@@ -466,6 +480,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
       apiCache.clearCourse(courseId); // what it holds is from before
       setCourseAssignments(assignmentsAfter(course, results));
       setModuleAssignments((held) => ({ ...held, ...Object.fromEntries(ofModules.map((place) => [place.entityId, assignmentsAfter(place, results)])) }));
+      setBefore(now);
       setHasChanges(false);
       say('Role assignments saved successfully', 'success');
     } catch (failure) {

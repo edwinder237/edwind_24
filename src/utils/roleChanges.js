@@ -2,22 +2,31 @@
  * What the screen "Role Assignments" sends when it saves: every change to the roles of a course and of its
  * modules, as the operations of POST /api/courses/bulk-role-assignments. They are saved together or not at all.
  *
- * A place is { entityType, entityId, saved, chosen, required }:
+ * Only what somebody changed is sent. The screen ticks the roles of the course for every module, saved there or
+ * not: such a tick that nobody touched stays as it is.
+ *
+ * A place is { entityType, entityId, saved, before, chosen, required }:
  *   saved     the assignments as they are saved, [{ id, roleId, isRequired }]
+ *   before    { chosen, required } as the screen showed them at first
  *   chosen    the Set of the roles ticked
  *   required  the Map of role to "Required"
  */
-const changesAt = ({ entityType, entityId, saved, chosen, required }) => {
-  const savedRoles = new Set(saved.map(({ roleId }) => roleId));
-  const stays = saved.filter(({ roleId }) => chosen.has(roleId));
-  return [
-    ...saved.filter(({ roleId }) => !chosen.has(roleId)).map(({ id }) => ({ type: 'DELETE', entityType, assignmentId: id })),
-    ...[...chosen].filter((roleId) => !savedRoles.has(roleId))
-      .map((roleId) => ({ type: 'CREATE', entityType, entityId, roleId, isRequired: required.get(roleId) ?? true })),
-    ...stays.filter(({ roleId, isRequired }) => required.has(roleId) && required.get(roleId) !== isRequired)
-      .map(({ id, isRequired }) => ({ type: 'UPDATE', entityType, assignmentId: id, isRequired: !isRequired }))
-  ];
+const touchedAt = ({ before, chosen, required }) => [...new Set([...before.chosen, ...chosen])].filter((roleId) =>
+  before.chosen.has(roleId) !== chosen.has(roleId) || before.required.get(roleId) !== required.get(roleId));
+
+const changesAt = (place) => {
+  const { entityType, entityId, saved, chosen, required } = place;
+  return touchedAt(place).flatMap((roleId) => {
+    const assignment = saved.find((one) => one.roleId === roleId);
+    const isRequired = required.get(roleId) ?? true;
+    if (!chosen.has(roleId)) return assignment ? [{ type: 'DELETE', entityType, assignmentId: assignment.id }] : [];
+    if (!assignment) return [{ type: 'CREATE', entityType, entityId, roleId, isRequired }];
+    return assignment.isRequired === isRequired ? [] : [{ type: 'UPDATE', entityType, assignmentId: assignment.id, isRequired }];
+  });
 };
+
+/** Whether somebody changed anything, be there something to save or not */
+export const isTouched = (places) => places.some((place) => touchedAt(place).length > 0);
 
 export const roleChanges = (places) => places.flatMap(changesAt);
 
