@@ -98,7 +98,7 @@ const StatusItem = ({ label, value, status = 'normal', description }) => {
         primary={label}
         secondary={description}
         slotProps={{
-          primary: { variant: 'body2', color: 'text.secondary' },
+          primary: { sx: { color: 'text.secondary' }, variant: 'body2' },
           secondary: { variant: 'caption' }
         }} />
       <Typography
@@ -125,7 +125,7 @@ const FeatureFlag = ({ label, description }) => {
         secondary={description}
         slotProps={{
           primary: { variant: 'body2' },
-          secondary: { variant: 'caption', color: 'text.secondary' }
+          secondary: { sx: { color: 'text.secondary' }, variant: 'caption' }
         }} />
       <Typography variant="caption" sx={{
         color: "text.secondary"
@@ -337,7 +337,7 @@ const InternalSystemSettingsPage = () => {
                     secondary="Invalidate subscription and feature caches"
                     slotProps={{
                       primary: { variant: 'body2' },
-                      secondary: { variant: 'caption', color: 'text.secondary' }
+                      secondary: { sx: { color: 'text.secondary' }, variant: 'caption' }
                     }} />
                   <Button variant="outlined" size="small" color="warning" disabled>
                     Clear (Not available yet)
@@ -350,7 +350,7 @@ const InternalSystemSettingsPage = () => {
                     secondary="Send a test Stripe webhook event"
                     slotProps={{
                       primary: { variant: 'body2' },
-                      secondary: { variant: 'caption', color: 'text.secondary' }
+                      secondary: { sx: { color: 'text.secondary' }, variant: 'caption' }
                     }} />
                   <Button variant="outlined" size="small" disabled>
                     Send (Not available yet)

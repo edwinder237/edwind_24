@@ -356,7 +356,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.whyEdbahn" />}
                         slotProps={{
-                          primary: { variant: 'h6', color: 'text.primary' }
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
                         }}
                       />
                     </ListItemButton>
@@ -370,7 +370,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.features" />}
                         slotProps={{
-                          primary: { variant: 'h6', color: 'text.primary' }
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
                         }}
                       />
                     </ListItemButton>
@@ -384,7 +384,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.pricing" />}
                         slotProps={{
-                          primary: { variant: 'h6', color: 'text.primary' }
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
                         }}
                       />
                     </ListItemButton>
@@ -398,7 +398,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.contact" />}
                         slotProps={{
-                          primary: { variant: 'h6', color: 'text.primary' }
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
                         }}
                       />
                     </ListItemButton>
@@ -416,7 +416,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                         <ListItemText
                           primary={requiresCheckout ? 'Complete Setup' : 'Go to App'}
                           slotProps={{
-                            primary: { variant: 'h6', color: requiresCheckout ? 'warning.main' : 'primary.main' }
+                            primary: { sx: { color: requiresCheckout ? 'warning.main' : 'primary.main' }, variant: 'h6' }
                           }}
                         />
                       </ListItemButton>
@@ -443,7 +443,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                           <ListItemText
                             primary={<FormattedMessage id="landing.nav.login" />}
                             slotProps={{
-                              primary: { variant: 'h6', color: 'text.primary' }
+                              primary: { sx: { color: 'text.primary' }, variant: 'h6' }
                             }}
                           />
                         </ListItemButton>
@@ -460,7 +460,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                           <ListItemText
                             primary={<FormattedMessage id="landing.nav.getStarted" />}
                             slotProps={{
-                              primary: { variant: 'h6', color: 'text.primary' }
+                              primary: { sx: { color: 'text.primary' }, variant: 'h6' }
                             }}
                           />
                         </ListItemButton>

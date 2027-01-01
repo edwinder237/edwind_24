@@ -105,8 +105,8 @@ const SettingsSidebar = ({ activeCategory, onCategoryChange }) => {
                 secondary={category.description}
                 slotProps={{
                   primary: {
+                  sx: { fontWeight: activeCategory === category.id ? 600 : 400 },
                   variant: 'body2',
-                  fontWeight: activeCategory === category.id ? 600 : 400
                   },
 
                   secondary: {

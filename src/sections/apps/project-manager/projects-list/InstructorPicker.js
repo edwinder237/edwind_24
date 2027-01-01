@@ -267,8 +267,8 @@ export default function InstructorPicker({
                 secondary="Add new instructor"
                 slotProps={{
                   secondary: {
+                  sx: { color: 'text.secondary' },
                   variant: 'caption',
-                  color: 'text.secondary'
                   }
                 }}
               />
@@ -283,7 +283,7 @@ export default function InstructorPicker({
               secondary={knownEmail(option.email) || 'No email'}
               slotProps={{
                 primary: { variant: 'body1' },
-                secondary: { variant: 'body2', color: 'text.secondary' }
+                secondary: { sx: { color: 'text.secondary' }, variant: 'body2' }
               }} />
           </ListItem>
         );

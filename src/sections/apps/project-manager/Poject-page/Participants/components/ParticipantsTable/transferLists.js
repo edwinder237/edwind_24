@@ -201,8 +201,8 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
                           : item.description
                       }
                       slotProps={{
-                        primary: { fontSize: '0.875rem' },
-                        secondary: { fontSize: '0.75rem' }
+                        primary: { sx: { fontSize: '0.875rem' } },
+                        secondary: { sx: { fontSize: '0.75rem' } }
                       }} />
                   </ListItemButton>
                 </ListItem>

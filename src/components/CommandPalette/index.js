@@ -233,8 +233,8 @@ export default function CommandPalette({ open, onClose }) {
                   }
                   slotProps={{
                     primary: {
+                    sx: { fontWeight: 500 },
                     variant: 'body2',
-                    fontWeight: 500,
                     noWrap: true
                     },
 

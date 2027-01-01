@@ -316,8 +316,7 @@ const PricingBlock = () => {
                                 slotProps={{
                                   primary: {
                                   variant: 'body2',
-                                  color: feature.included === 'soon' ? 'warning.main' : feature.included ? 'textPrimary' : 'textSecondary',
-                                  sx: { textDecoration: feature.included && feature.included !== 'soon' ? 'none' : feature.included === 'soon' ? 'none' : 'line-through', fontStyle: feature.included === 'soon' ? 'italic' : 'normal' }
+                                  sx: { color: feature.included === 'soon' ? 'warning.main' : feature.included ? 'text.primary' : 'text.secondary', textDecoration: feature.included && feature.included !== 'soon' ? 'none' : feature.included === 'soon' ? 'none' : 'line-through', fontStyle: feature.included === 'soon' ? 'italic' : 'normal' }
                                   }
                                 }}
                               />

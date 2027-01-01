@@ -632,8 +632,8 @@ const SignupForm = () => {
                       primary={feature.text}
                       slotProps={{
                         primary: {
+                        sx: { color: feature.included ? 'text.primary' : 'text.disabled' },
                         variant: 'body2',
-                        color: feature.included ? 'text.primary' : 'text.disabled'
                         }
                       }}
                     />
