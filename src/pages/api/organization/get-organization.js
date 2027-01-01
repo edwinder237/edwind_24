@@ -69,34 +69,7 @@ export default createHandler({
     }
   });
 
-  const subOrgIds = subOrgs.map(so => so.id);
-
-  // Count projects for this organization's sub-organizations
-  const projectCount = subOrgIds.length > 0 ? await prisma.projects.count({
-    where: {
-      sub_organizationId: {
-        in: subOrgIds
-      }
-    }
-  }) : 0;
-
-  // Count instructors for this organization's sub-organizations
-  const instructorCount = subOrgIds.length > 0 ? await prisma.instructors.count({
-    where: {
-      sub_organizationId: {
-        in: subOrgIds
-      }
-    }
-  }) : 0;
-
-  // Count participants for this organization's sub-organizations
-  const participantCount = subOrgIds.length > 0 ? await prisma.participants.count({
-    where: {
-      sub_organization: {
-        in: subOrgIds
-      }
-    }
-  }) : 0;
+  const [projectCount, instructorCount, participantCount] = await Promise.all([req.db.projects.count(), req.db.instructors.count(), req.db.participants.count()]);
 
   // Update the organization object to include all sub-organizations
   organization.sub_organizations = subOrgs;

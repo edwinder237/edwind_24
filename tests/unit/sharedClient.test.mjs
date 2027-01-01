@@ -3,17 +3,22 @@
 // Those in sharedClient.baseline.json still do that themselves, with the guards and scopedQueries.js, and
 // otherOrganization.test.mjs asks each one that takes a record's number for another organization's. That list may only
 // get shorter: a new route on the shared client fails, and so does a listed one that is on req.db now. Then take it off.
+// Those in sharedClient.stays.json stay there, each under its reason: what they ask about isn't in req.db, because it is
+// of the organization itself and not of a sub-organization. otherOrganization.test.mjs looks at every question they ask.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { findRoutesOnSharedClient, usesSharedClient } from '../helpers/sharedClient.mjs';
 
-const listed = JSON.parse(readFileSync(new URL('./sharedClient.baseline.json', import.meta.url), 'utf8'));
+const read = (name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
+const stays = Object.values(read('./sharedClient.stays.json')).flat();
+const listed = [...read('./sharedClient.baseline.json'), ...stays];
 
 test('a route asks the database through req.db, or is on the list of those that don\'t yet', async () => {
   const now = await findRoutesOnSharedClient(new URL('../../', import.meta.url));
   assert.deepEqual(now.filter((file) => !listed.includes(file)), [], 'Use req.db: req.db.events.findFirst({ where: { id } }). How it works is in src/lib/api/scopedDb.js. These use the shared client or req.db.$raw:');
-  assert.deepEqual(listed.filter((file) => !now.includes(file)), [], 'These are on req.db now, or are gone: take them off tests/unit/sharedClient.baseline.json.');
+  assert.deepEqual(listed.filter((file) => !now.includes(file)), [], 'These are on req.db now, or are gone: take them off tests/unit/sharedClient.baseline.json or sharedClient.stays.json.');
+  assert.deepEqual(listed.filter((file, i) => listed.indexOf(file) !== i), [], 'listed twice');
 });
 
 test('the finder sees the shared client however it is brought in, and nothing else', () => {
