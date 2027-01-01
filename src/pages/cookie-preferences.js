@@ -63,7 +63,9 @@ const CookiePreferencesPage = () => {
           <Typography variant="h3" component="h1" gutterBottom>
             Cookie Preferences
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{
+            color: "text.secondary"
+          }}>
             We use cookies to enhance your experience on our platform. You can choose which 
             categories of cookies to allow. Please note that disabling some cookies may affect 
             website functionality.
@@ -171,7 +173,9 @@ const CookiePreferencesPage = () => {
                 )}
 
                 <Box sx={{ mt: 2, p: 2, bgcolor: 'background.paper', borderRadius: 1 }}>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     <strong>Current Status:</strong>{' '}
                     {consent?.[category] ? (
                       <span style={{ color: 'green' }}>Enabled</span>
@@ -210,7 +214,9 @@ const CookiePreferencesPage = () => {
 
           <Divider sx={{ my: 2 }} />
 
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             For more detailed information about our data practices, please review our{' '}
             <LegalLink type="privacy" underline="hover">
               Privacy Policy

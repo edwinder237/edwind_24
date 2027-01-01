@@ -9,7 +9,12 @@ import MainCard from 'components/MainCard';
 function PageViews() {
   return (
     <>
-      <Grid container alignItems="center" justifyContent="space-between">
+      <Grid
+        container
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between"
+        }}>
         <Grid item>
           <Typography variant="h5">Page Views by Page Title</Typography>
         </Grid>
@@ -26,7 +31,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 7755
               </Typography>
@@ -44,7 +51,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 5215
               </Typography>
@@ -62,7 +71,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 4848
               </Typography>
@@ -80,7 +91,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 3275
               </Typography>
@@ -98,7 +111,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 3003
               </Typography>

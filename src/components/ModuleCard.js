@@ -182,7 +182,9 @@ const ModuleCard = ({ module, index, onUpdateTitle, onCancelEdit, onDelete, onDu
           width: 40,
           height: 40
         }}>
-          <Typography variant="h6" fontWeight={600}>
+          <Typography variant="h6" sx={{
+            fontWeight: 600
+          }}>
             {index + 1}
           </Typography>
         </Avatar>
@@ -212,10 +214,22 @@ const ModuleCard = ({ module, index, onUpdateTitle, onCancelEdit, onDelete, onDu
             </Box>
           )}
           <Stack direction="column" spacing={0.5} sx={{ mt: 0.5 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center' }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                display: 'flex',
+                alignItems: 'center'
+              }}>
               <FormatListBulletedOutlined sx={{ fontSize: 16, mr: 0.5 }} /> {module.numActivities} Activities
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ display: 'flex', alignItems: 'center' }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                display: 'flex',
+                alignItems: 'center'
+              }}>
               <AccessTimeOutlined sx={{ fontSize: 16, mr: 0.5 }} /> 
               {formatDuration(getModuleDuration())}
               {isDurationOverridden() && (
@@ -348,7 +362,12 @@ const ModuleCard = ({ module, index, onUpdateTitle, onCancelEdit, onDelete, onDu
               boxShadow: 1
             }}>
               <StarRate sx={{ fontSize: 10, mr: 0.25, color: theme.palette.warning.main }} />
-              <Typography variant="caption" sx={{ fontSize: '0.625rem' }} color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  fontSize: '0.625rem'
+                }}>
                 {module.rating}/5
               </Typography>
             </Box>

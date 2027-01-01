@@ -123,7 +123,9 @@ const SendInviteDialog = ({
     >
       <MainCard
         title={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <CalendarOutlined />
             <Typography variant="h5">Send Calendar Invites</Typography>
           </Stack>
@@ -135,7 +137,9 @@ const SendInviteDialog = ({
           <Stack spacing={3}>
             {/* Event Info */}
             <Box>
-              <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+              <Typography variant="subtitle2" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 Event
               </Typography>
               <Typography variant="h6">
@@ -147,7 +151,13 @@ const SendInviteDialog = ({
 
             {/* Participant Selection */}
             <Box>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 2
+                }}>
                 <Typography variant="subtitle1">
                   Select Participants ({validParticipants.length} available)
                 </Typography>
@@ -199,12 +209,16 @@ const SendInviteDialog = ({
                             </ListItemAvatar>
                             <ListItemText
                               primary={
-                                <Typography variant="body2" fontWeight={500}>
+                                <Typography variant="body2" sx={{
+                                  fontWeight: 500
+                                }}>
                                   {participant?.firstName} {participant?.lastName}
                                 </Typography>
                               }
                               secondary={
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {participant?.email}
                                 </Typography>
                               }
@@ -240,10 +254,13 @@ const SendInviteDialog = ({
             {/* Action Buttons */}
             <Stack
               direction="row"
-              justifyContent="flex-end"
               spacing={2}
-              sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
-            >
+              sx={{
+                justifyContent: "flex-end",
+                pt: 2,
+                borderTop: '1px solid',
+                borderColor: 'divider'
+              }}>
               <Button
                 onClick={handleClose}
                 disabled={sending}

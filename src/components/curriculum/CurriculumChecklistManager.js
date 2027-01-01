@@ -118,7 +118,9 @@ const CurriculumChecklistManager = ({ curriculumId }) => {
           <Typography variant="h6" gutterBottom>
             No Checklist Items
           </Typography>
-          <Typography variant="body2" color="text.secondary" gutterBottom>
+          <Typography variant="body2" gutterBottom sx={{
+            color: "text.secondary"
+          }}>
             Create checklist items that trainers need to complete for projects using this curriculum.
           </Typography>
           <Button
@@ -158,7 +160,12 @@ const CurriculumChecklistManager = ({ curriculumId }) => {
                     </Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 300 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        maxWidth: 300
+                      }}>
                       {item.description || '-'}
                     </Typography>
                   </TableCell>

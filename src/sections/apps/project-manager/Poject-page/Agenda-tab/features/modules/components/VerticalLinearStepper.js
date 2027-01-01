@@ -227,7 +227,9 @@ export default function VerticalLinearStepper({activities, onComplete, onReset, 
   if(!activities || activities.length === 0){
     return (
       <Box sx={{ p: 2, textAlign: 'center' }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           No activities in this module
         </Typography>
       </Box>

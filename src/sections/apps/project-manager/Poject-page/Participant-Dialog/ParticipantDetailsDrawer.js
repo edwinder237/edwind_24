@@ -834,9 +834,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           minHeight: 400,
           bgcolor: 'background.default'
         }}>
-          <Stack alignItems="center" spacing={2}>
+          <Stack spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <CircularProgress size={60} />
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>
               Loading participant details...
             </Typography>
           </Stack>
@@ -865,7 +869,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           <Close />
         </IconButton>
 
-        <Stack direction="row" spacing={3} alignItems="center">
+        <Stack direction="row" spacing={3} sx={{
+          alignItems: "center"
+        }}>
           <Avatar
             sx={{
               width: 80,
@@ -880,11 +886,17 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             {participant.firstName?.[0]}{participant.lastName?.[0]}
           </Avatar>
           
-          <Box flex={1}>
-            <Typography variant="h4" fontWeight="bold" gutterBottom>
+          <Box sx={{
+            flex: 1
+          }}>
+            <Typography variant="h4" gutterBottom sx={{
+              fontWeight: "bold"
+            }}>
               {participant.firstName} {participant.lastName}
             </Typography>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               <Chip
                 icon={<School />}
                 label={participant.role?.title || participant.role || 'Participant'}
@@ -960,7 +972,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                       }
                     }}
                   >
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       <Box
                         sx={{
                           width: 8,
@@ -1015,7 +1029,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         {activeTab === 0 && (
           <Card>
             <CardContent>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 3
+                }}>
                 <Typography variant="h6">Learning Progress & Schedule</Typography>
                 <Stack direction="row" spacing={1}>
                   <Chip label={`${completedCourses}/${totalCourses} completed`} size="small" color="primary" />
@@ -1024,11 +1044,20 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               </Stack>
 
               <Box sx={{ mb: 3 }}>
-                <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
-                  <Typography variant="body2" color="text.secondary">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    mb: 1
+                  }}>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Overall Progress
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {progressPercentage.toFixed(1)}%
                   </Typography>
                 </Stack>
@@ -1052,9 +1081,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   </Typography>
                   {activitiesLoading ? (
                     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200 }}>
-                      <Stack alignItems="center" spacing={2}>
+                      <Stack spacing={2} sx={{
+                        alignItems: "center"
+                      }}>
                         <CircularProgress />
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           Loading learning activities...
                         </Typography>
                       </Stack>
@@ -1064,7 +1097,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   ) : learningActivities.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 3, bgcolor: 'background.default', borderRadius: 1 }}>
                       <School sx={{ fontSize: 32, color: 'text.disabled', mb: 1 }} />
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No learning activities found
                       </Typography>
                     </Box>
@@ -1106,11 +1141,17 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               {activity.title}
                             </Typography>
 
-                            <Stack direction="row" spacing={1.5} alignItems="center">
+                            <Stack direction="row" spacing={1.5} sx={{
+                              alignItems: "center"
+                            }}>
                               {activity.duration && (
-                                <Stack direction="row" spacing={0.5} alignItems="center">
+                                <Stack direction="row" spacing={0.5} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <AccessTime sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     {activity.duration}
                                   </Typography>
                                 </Stack>
@@ -1130,16 +1171,25 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               )}
 
                               {activity.completed && activity.score !== null && (
-                                <Stack direction="row" spacing={0.5} alignItems="center">
+                                <Stack direction="row" spacing={0.5} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Grade sx={{ fontSize: 12, color: 'warning.main' }} />
-                                  <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600 }}>
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      color: "warning.main",
+                                      fontWeight: 600
+                                    }}>
                                     {activity.score}%
                                   </Typography>
                                 </Stack>
                               )}
 
                               {activity.date && (
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {activity.date}
                                 </Typography>
                               )}
@@ -1171,11 +1221,26 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                             }
                           }}
                         >
-                          <Stack direction="row" justifyContent="space-between" alignItems="center">
-                            <Box flex={1}>
-                              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                          <Stack
+                            direction="row"
+                            sx={{
+                              justifyContent: "space-between",
+                              alignItems: "center"
+                            }}>
+                            <Box sx={{
+                              flex: 1
+                            }}>
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                sx={{
+                                  alignItems: "center",
+                                  mb: 0.5
+                                }}>
                                 <Event sx={{ fontSize: 16, color: 'primary.main' }} />
-                                <Typography variant="body2" fontWeight={500}>
+                                <Typography variant="body2" sx={{
+                                  fontWeight: 500
+                                }}>
                                   {event.title}
                                 </Typography>
                                 <Chip
@@ -1190,18 +1255,28 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 />
                               </Stack>
                               
-                              <Stack direction="row" spacing={1.5} alignItems="center">
-                                <Stack direction="row" spacing={0.5} alignItems="center">
+                              <Stack direction="row" spacing={1.5} sx={{
+                                alignItems: "center"
+                              }}>
+                                <Stack direction="row" spacing={0.5} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Schedule sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     {clock.print(event.start, { year: 'numeric', month: 'numeric', day: 'numeric' }, [])} • {clock.print(event.start, { hour: '2-digit', minute: '2-digit' }, [])}
                                   </Typography>
                                 </Stack>
                                 
                                 {event.assignedGroupName && (
-                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                  <Stack direction="row" spacing={0.5} sx={{
+                                    alignItems: "center"
+                                  }}>
                                     <GroupIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                    <Typography variant="caption" color="text.secondary">
+                                    <Typography variant="caption" sx={{
+                                      color: "text.secondary"
+                                    }}>
                                       {event.assignedGroupName}
                                     </Typography>
                                   </Stack>
@@ -1249,7 +1324,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   ) : (
                     <Box sx={{ textAlign: 'center', py: 3, bgcolor: 'background.default', borderRadius: 1 }}>
                       <Event sx={{ fontSize: 32, color: 'text.disabled', mb: 1 }} />
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No events assigned
                       </Typography>
                     </Box>
@@ -1279,7 +1356,12 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
                       <CircularProgress size={32} />
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          mt: 2
+                        }}>
                         Loading assessments...
                       </Typography>
                     </TableCell>
@@ -1294,7 +1376,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
                       <Grade sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No assessments found for this participant
                       </Typography>
                     </TableCell>
@@ -1317,7 +1401,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                       color: isDisabled ? 'text.disabled' : 'text.primary',
                       textDecoration: isDisabled ? 'line-through' : 'none'
                     }}>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
                         <Typography variant="body2">{assessment.title}</Typography>
                         {isDisabled && (
                           <Chip
@@ -1371,7 +1457,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                       </Typography>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" spacing={1} justifyContent="center" alignItems="center">
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              justifyContent: "center",
+                              alignItems: "center"
+                            }}>
                         <Button
                           size="small"
                           variant="outlined"
@@ -1433,9 +1525,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           <Stack spacing={3}>
             {checklistLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200 }}>
-                <Stack alignItems="center" spacing={2}>
+                <Stack spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <CircularProgress />
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Loading checklist items...
                   </Typography>
                 </Stack>
@@ -1445,10 +1541,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             ) : courseChecklists.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 6 }}>
                 <PlaylistAddCheck sx={{ fontSize: 64, color: 'text.disabled', mb: 2 }} />
-                <Typography variant="h6" color="text.secondary" gutterBottom>
+                <Typography variant="h6" gutterBottom sx={{
+                  color: "text.secondary"
+                }}>
                   No Participant Checklists
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   This participant doesn't have any participant-only checklist items from their enrolled courses.
                 </Typography>
               </Box>
@@ -1457,10 +1557,20 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                 {courseChecklists.map((checklist) => (
                   <Card key={checklist.courseId} sx={{ border: 1, borderColor: 'divider' }}>
                     <CardContent sx={{ pb: 2 }}>
-                      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          mb: 2
+                        }}>
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
                           <PlaylistAddCheck sx={{ color: 'primary.main', fontSize: 20 }} />
-                          <Typography variant="subtitle1" fontWeight={600}>
+                          <Typography variant="subtitle1" sx={{
+                            fontWeight: 600
+                          }}>
                             {checklist.courseTitle}
                           </Typography>
                           <Chip
@@ -1490,7 +1600,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               }
                             }}
                           >
-                            <Stack direction="row" alignItems="center" spacing={2} flex={1}>
+                            <Stack
+                              direction="row"
+                              spacing={2}
+                              sx={{
+                                alignItems: "center",
+                                flex: 1
+                              }}>
                               <IconButton
                                 size="small"
                                 onClick={() => toggleItemCompletion(item.id, item.completed)}
@@ -1511,8 +1627,12 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 )}
                               </IconButton>
 
-                              <Box flex={1}>
-                                <Stack direction="row" spacing={1} alignItems="center">
+                              <Box sx={{
+                                flex: 1
+                              }}>
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Typography
                                     variant="body2"
                                     sx={{
@@ -1553,7 +1673,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                     </Box>
                                   )}
                                 </Stack>
-                                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 0.5 }}>
+                                <Stack
+                                  direction="row"
+                                  spacing={1.5}
+                                  sx={{
+                                    alignItems: "center",
+                                    mt: 0.5
+                                  }}>
                                   <Chip
                                     label={item.category}
                                     size="small"
@@ -1571,7 +1697,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                       sx={{ height: 16, fontSize: '0.65rem' }}
                                     />
                                   )}
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     Created: {new Date(item.createdAt).toLocaleDateString()}
                                   </Typography>
                                   {item.completed && item.completedAt && (
@@ -1629,7 +1757,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       </Box>
 
           <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider', bgcolor: colors.bar }}>
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button variant="outlined" onClick={onClose}>
                 Close
               </Button>
@@ -1653,7 +1783,12 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         }}
       >
         <DialogTitle sx={{ pb: 1 }}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between">
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
             <Typography variant="h5" sx={{ fontWeight: 600 }}>
               Record Assessment Score
             </Typography>
@@ -1662,7 +1797,12 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             </IconButton>
           </Stack>
           {selectedAssessment && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>
               {selectedAssessment.title} - {participant?.firstName} {participant?.lastName}
             </Typography>
           )}
@@ -1675,7 +1815,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Score *
               </Typography>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <TextField
                   fullWidth
                   type="number"
@@ -1700,7 +1842,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                 </Typography>
               </Stack>
               {scoreForm.scoreEarned && (
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    mt: 0.5,
+                    display: 'block'
+                  }}>
                   Percentage: {((parseFloat(scoreForm.scoreEarned) / (selectedAssessment?.maxScore || 100)) * 100).toFixed(1)}%
                 </Typography>
               )}

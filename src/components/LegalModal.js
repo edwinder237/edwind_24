@@ -97,7 +97,9 @@ const LegalModal = ({ open, onClose, type }) => {
               </Box>
 
               <Box sx={{ mt: 3, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Contact:</strong> {ADMIN_EMAIL} | Montreal, QC, Canada<br />
                   <strong>Last updated:</strong> {new Date().toLocaleDateString()}
                 </Typography>
@@ -181,7 +183,9 @@ const LegalModal = ({ open, onClose, type }) => {
               </Box>
 
               <Box sx={{ mt: 3, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Contact:</strong> {ADMIN_EMAIL} | Montreal, QC, Canada<br />
                   <strong>Governed by:</strong> Laws of Quebec, Canada<br />
                   <strong>Last updated:</strong> {new Date().toLocaleDateString()}
@@ -282,7 +286,9 @@ const LegalModal = ({ open, onClose, type }) => {
               </Box>
 
               <Box sx={{ mt: 3, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Contact:</strong> {ADMIN_EMAIL} | Montreal, QC, Canada<br />
                   <strong>Last updated:</strong> {new Date().toLocaleDateString()}
                 </Typography>
@@ -298,7 +304,9 @@ const LegalModal = ({ open, onClose, type }) => {
             <Box sx={{ '& > *': { mb: 3 } }}>
               <Box sx={{ textAlign: 'center', mb: 3 }}>
                 <Shield sx={{ fontSize: 48, color: 'primary.main', mb: 1 }} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   Enterprise-grade security protecting your data
                 </Typography>
               </Box>
@@ -313,7 +321,9 @@ const LegalModal = ({ open, onClose, type }) => {
                       <Lock sx={{ fontSize: 20, color: 'primary.main' }} />
                       <Typography variant="body2"><strong>Data Encryption</strong></Typography>
                     </Box>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       AES-256 encryption in transit and at rest
                     </Typography>
                   </Grid>
@@ -322,7 +332,9 @@ const LegalModal = ({ open, onClose, type }) => {
                       <Security sx={{ fontSize: 20, color: 'primary.main' }} />
                       <Typography variant="body2"><strong>Access Controls</strong></Typography>
                     </Box>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Role-based permissions and MFA
                     </Typography>
                   </Grid>
@@ -388,7 +400,9 @@ const LegalModal = ({ open, onClose, type }) => {
               </Box>
 
               <Box sx={{ mt: 3, p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Contact:</strong> {ADMIN_EMAIL} | Montreal, QC, Canada<br />
                   <strong>Security Email:</strong> {SECURITY_EMAIL}<br />
                   <strong>Last updated:</strong> {new Date().toLocaleDateString()}

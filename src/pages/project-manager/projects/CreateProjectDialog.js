@@ -351,17 +351,29 @@ const CreateProjectDialog = ({
               </Stack>
               {/* Legend for calendar colors */}
               <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#fff3e0', border: '1px solid #e65100' }} />
-                  <Typography variant="caption" color="text.secondary">Limited</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Limited</Typography>
                 </Stack>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#ff9800' }} />
-                  <Typography variant="caption" color="text.secondary">Busy</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Busy</Typography>
                 </Stack>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#f44336' }} />
-                  <Typography variant="caption" color="text.secondary">Blocked</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Blocked</Typography>
                 </Stack>
               </Stack>
             </LocalizationProvider>
@@ -564,7 +576,9 @@ const CreateProjectDialog = ({
                 Add
               </Button>
             </Stack>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {formData.tags.map((tag, idx) => (
                 <Chip
                   key={idx}
@@ -594,7 +608,9 @@ const CreateProjectDialog = ({
                 Add
               </Button>
             </Stack>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {formData.participants.map((participant, idx) => (
                 <Chip
                   key={idx}

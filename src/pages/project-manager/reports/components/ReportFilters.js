@@ -41,9 +41,13 @@ const ReportFilters = ({
       <Collapse in={filtersExpanded}>
         <MainCard>
           <Box sx={{ mb: 3 }}>
-            <Stack direction="row" alignItems="center" spacing={2}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <TuneOutlined color="primary" />
-              <Typography variant="h5" fontWeight="bold">
+              <Typography variant="h5" sx={{
+                fontWeight: "bold"
+              }}>
                 Report Filters
               </Typography>
               {getActiveFilterCount() > 0 && (
@@ -55,7 +59,12 @@ const ReportFilters = ({
                 />
               )}
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>
               Customize your report by selecting specific criteria below
             </Typography>
           </Box>
@@ -129,7 +138,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {`${option.firstName} ${option.lastName}`}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.department}
                         </Typography>
                       </Box>
@@ -175,7 +186,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {option.name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.specialization}
                         </Typography>
                       </Box>
@@ -299,7 +312,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {option.name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.course} • {option.type} • Max: {option.maxScore}
                         </Typography>
                       </Box>
@@ -384,7 +399,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {option.name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.summary}
                         </Typography>
                       </Box>

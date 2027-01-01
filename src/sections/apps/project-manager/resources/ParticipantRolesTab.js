@@ -245,7 +245,9 @@ function ParticipantRolesTab() {
         accessor: 'id',
         className: 'cell-center',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             #{value}
           </Typography>
         ),
@@ -268,7 +270,9 @@ function ParticipantRolesTab() {
         Header: 'Description',
         accessor: 'description',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {value || 'No description'}
           </Typography>
         ),
@@ -470,7 +474,12 @@ function ParticipantRolesTab() {
                     />
                   </Box>
                   {formData.description && (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        mt: 1
+                      }}>
                       {formData.description}
                     </Typography>
                   )}
@@ -478,7 +487,9 @@ function ParticipantRolesTab() {
               </Fade>
             )}
 
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button
                 onClick={handleClose}
                 variant="outlined"
@@ -514,7 +525,12 @@ function ParticipantRolesTab() {
           <Typography>
             Are you sure you want to delete the role <strong>&quot;{deleteConfirm.role?.title}&quot;</strong>?
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mt: 1
+            }}>
             This action cannot be undone. The role will be deactivated and no longer available for selection.
           </Typography>
         </DialogContent>

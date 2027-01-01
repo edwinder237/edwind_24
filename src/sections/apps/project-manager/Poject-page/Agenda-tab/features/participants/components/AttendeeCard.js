@@ -34,7 +34,9 @@ if (attendees.id) {
           sx={{ "& .Mui-checked + span": { textDecoration: "line-through" } }}
         >
           <Grid item xs={12}>
-            <Grid container spacing={2} alignItems="center">
+            <Grid container spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Grid item>
                 <Checkbox
                   checked={false}
@@ -58,7 +60,12 @@ if (attendees.id) {
                 <AttendeeAction />
               </Grid>
               <Grid item>
-                <Stack direction="column" alignItems="center" color={"danger"}>
+                <Stack
+                  direction="column"
+                  sx={{
+                    alignItems: "center",
+                    color: "danger"
+                  }}>
                   <ChipSelectMenu />
                   <Typography align="left" variant="caption">
                     5 min ago
@@ -79,7 +86,9 @@ if (attendees.id) {
           sx={{ "& .Mui-checked + span": { textDecoration: "line-through" } }}
         >
           <Grid item xs={12}>
-            <Grid container spacing={2} alignItems="center">
+            <Grid container spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Grid item xs zeroMinWidth>
                 <Typography align="left" variant="subtitle1">
                   no attendees yet{" "}

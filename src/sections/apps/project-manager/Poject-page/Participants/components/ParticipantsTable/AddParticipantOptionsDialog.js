@@ -799,7 +799,9 @@ const AddParticipantOptionsDialog = ({
                       <TableRow>
                         {csvHeaders.map((header) => (
                           <TableCell key={header}>
-                            <Stack direction="row" alignItems="center" spacing={1}>
+                            <Stack direction="row" spacing={1} sx={{
+                              alignItems: "center"
+                            }}>
                               <Typography variant="body2">{header}</Typography>
                               {requiredFields.includes(header) && (
                                 <Chip label="Required" size="small" color="primary" />
@@ -824,7 +826,9 @@ const AddParticipantOptionsDialog = ({
                       {csvData.length > 5 && (
                         <TableRow>
                           <TableCell colSpan={csvHeaders.length} align="center">
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               ... and {csvData.length - 5} more participants
                             </Typography>
                           </TableCell>
@@ -931,7 +935,9 @@ const AddParticipantOptionsDialog = ({
 
     if (selectedOption === 'existing') {
       return (
-        <Stack direction="row" spacing={2} justifyContent="flex-end">
+        <Stack direction="row" spacing={2} sx={{
+          justifyContent: "flex-end"
+        }}>
           <Button
             variant="outlined"
             onClick={handleBack}
@@ -953,7 +959,9 @@ const AddParticipantOptionsDialog = ({
     if (selectedOption === 'import') {
       if (showResults) {
         return (
-          <Stack direction="row" spacing={2} justifyContent="flex-end">
+          <Stack direction="row" spacing={2} sx={{
+            justifyContent: "flex-end"
+          }}>
             <Button
               variant="contained"
               color={importErrors.length === 0 ? "success" : "primary"}
@@ -966,7 +974,9 @@ const AddParticipantOptionsDialog = ({
       }
 
       return (
-        <Stack direction="row" spacing={2} justifyContent="flex-end">
+        <Stack direction="row" spacing={2} sx={{
+          justifyContent: "flex-end"
+        }}>
           <Button
             variant="outlined"
             onClick={handleBack}
@@ -987,7 +997,9 @@ const AddParticipantOptionsDialog = ({
     }
 
     return (
-      <Stack direction="row" spacing={2} justifyContent="flex-end">
+      <Stack direction="row" spacing={2} sx={{
+        justifyContent: "flex-end"
+      }}>
         <Button
           variant="outlined"
           onClick={handleBack}

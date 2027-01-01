@@ -28,14 +28,25 @@ const UserCountCard = ({ primary, secondary, iconPrimary, color }) => {
     <Card elevation={0} sx={{ background: color, position: 'relative', color: '#fff' }}>
       <CardContent>
         <IconWrapper>{primaryIcon}</IconWrapper>
-        <Stack sx={{ mt: -1, ml: -1, width: 'calc(100% + 8px)' }} justifyContent="center" alignItems="center">
+        <Stack
+          sx={{
+            justifyContent: "center",
+            alignItems: "center",
+            mt: -1,
+            ml: -1,
+            width: 'calc(100% + 8px)'
+          }}>
           <Box sx={{ pt: 1, pl: 1 }}>
-            <Typography variant="h3" align="center" color="inherit">
+            <Typography variant="h3" align="center" sx={{
+              color: "inherit"
+            }}>
               {secondary}
             </Typography>
           </Box>
           <Box sx={{ pt: 1, pl: 1 }}>
-            <Typography variant="body1" align="center" color="inherit">
+            <Typography variant="body1" align="center" sx={{
+              color: "inherit"
+            }}>
               {primary}
             </Typography>
           </Box>

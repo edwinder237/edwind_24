@@ -303,7 +303,9 @@ const BulkCredentialUploadDialog = ({
 
             {/* Actions: Download + Upload */}
             {!showResults && (
-              <Stack direction="row" spacing={2} alignItems="center">
+              <Stack direction="row" spacing={2} sx={{
+                alignItems: "center"
+              }}>
                 <Button
                   variant="outlined"
                   startIcon={toolsLoading ? <CircularProgress size={16} /> : <FileTextOutlined />}
@@ -332,7 +334,9 @@ const BulkCredentialUploadDialog = ({
                   Select File
                 </Button>
                 {fileName && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {fileName}
                   </Typography>
                 )}
@@ -351,7 +355,12 @@ const BulkCredentialUploadDialog = ({
                   </Typography>
                 ))}
                 {csvErrors.length > 20 && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mt: 1
+                    }}>
                     ... and {csvErrors.length - 20} more errors
                   </Typography>
                 )}
@@ -370,7 +379,9 @@ const BulkCredentialUploadDialog = ({
                       <TableRow>
                         {csvHeaders.filter(h => h !== '_rowIndex').map((header) => (
                           <TableCell key={header}>
-                            <Stack direction="row" alignItems="center" spacing={1}>
+                            <Stack direction="row" spacing={1} sx={{
+                              alignItems: "center"
+                            }}>
                               <Typography variant="body2">{header}</Typography>
                               {REQUIRED_LOGIN_COLUMNS.includes(header) && (
                                 <Chip label="Required" size="small" color="primary" />
@@ -395,7 +406,9 @@ const BulkCredentialUploadDialog = ({
                       {csvData.length > 5 && (
                         <TableRow>
                           <TableCell colSpan={csvHeaders.length} align="center">
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               ... and {csvData.length - 5} more credentials
                             </Typography>
                           </TableCell>
@@ -437,7 +450,9 @@ const BulkCredentialUploadDialog = ({
                 {importSkipped.length > 0 && (
                   <Accordion sx={{ mb: 1 }}>
                     <AccordionSummary expandIcon={<DownOutlined />}>
-                      <Typography variant="subtitle2" color="text.secondary">
+                      <Typography variant="subtitle2" sx={{
+                        color: "text.secondary"
+                      }}>
                         Skipped ({importSkipped.length})
                       </Typography>
                     </AccordionSummary>
@@ -490,7 +505,14 @@ const BulkCredentialUploadDialog = ({
 
         {/* Footer Actions */}
         <Divider />
-        <Stack direction="row" justifyContent="flex-end" spacing={2} sx={{ p: 2, flexShrink: 0 }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            justifyContent: "flex-end",
+            p: 2,
+            flexShrink: 0
+          }}>
           <Button onClick={handleCloseDialog} color="secondary">
             {showResults ? 'Close' : 'Cancel'}
           </Button>

@@ -142,7 +142,15 @@ export default function TagsPicker({ handleTagsChange, value }) {
     return (
       <Box>
         <Skeleton variant="rounded" height={52} animation="wave" sx={{ borderRadius: 1 }} />
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5, flexWrap: 'wrap', gap: 0.5 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mt: 1.5,
+            flexWrap: 'wrap',
+            gap: 0.5
+          }}>
           <Skeleton animation="wave" height={16} width={70} />
           {[55, 65, 48, 60, 52].map((width, i) => (
             <Skeleton key={i} animation="wave" height={24} width={width} sx={{ borderRadius: 3 }} />
@@ -193,7 +201,9 @@ export default function TagsPicker({ handleTagsChange, value }) {
                 variant="combined"
                 color="primary"
                 label={
-                  <Typography variant="caption" color="primary.dark">
+                  <Typography variant="caption" sx={{
+                    color: "primary.dark"
+                  }}>
                     {option.toUpperCase()}
                   </Typography>
                 }
@@ -237,10 +247,15 @@ export default function TagsPicker({ handleTagsChange, value }) {
         <Stack
           direction="row"
           spacing={1}
-          alignItems="center"
-          sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}
-        >
-          <Typography variant="caption" color="text.secondary">
+          sx={{
+            alignItems: "center",
+            mt: 1.5,
+            flexWrap: 'wrap',
+            gap: 1
+          }}>
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Suggestions:
           </Typography>
           {availableSuggestions.map((topic, index) => (

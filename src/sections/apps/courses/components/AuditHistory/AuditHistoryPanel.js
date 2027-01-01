@@ -128,15 +128,21 @@ const AuditHistoryPanel = ({ course, isOpen }) => {
     <Box>
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Stack direction="row" spacing={2} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{
+          alignItems: "center"
+        }}>
           <HistoryIcon sx={{ fontSize: 28, color: 'primary.main' }} />
           <Box>
             <Typography variant="h5" sx={{ fontWeight: 600 }}>
               Audit History
             </Typography>
             {courseInfo && (
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Typography variant="body2" color="text.secondary">
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {courseInfo.title}
                 </Typography>
                 {courseInfo.version && (
@@ -185,7 +191,12 @@ const AuditHistoryPanel = ({ course, isOpen }) => {
       )}
 
       {/* Summary */}
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         {pagination.total} change{pagination.total !== 1 ? 's' : ''} recorded
       </Typography>
 
@@ -217,10 +228,14 @@ const AuditHistoryPanel = ({ course, isOpen }) => {
           }}
         >
           <HistoryIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-          <Typography variant="h6" color="text.secondary">
+          <Typography variant="h6" sx={{
+            color: "text.secondary"
+          }}>
             No history found
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Changes to this course will appear here
           </Typography>
         </Paper>

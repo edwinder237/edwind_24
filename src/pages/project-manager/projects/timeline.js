@@ -482,7 +482,9 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
           <Stack spacing={2}>
             {/* View Mode and Filter Toggle */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Stack direction="row" spacing={2} alignItems="center">
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                 <Typography variant="subtitle1">View:</Typography>
                 <ToggleButtonGroup
                   value={viewMode}
@@ -508,7 +510,13 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                 </ToggleButtonGroup>
 
                 {/* Zoom Control */}
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 3 }}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{
+                      alignItems: "center",
+                      ml: 3
+                    }}>
                   <Typography variant="caption">Zoom:</Typography>
                   <Slider
                     value={zoomLevel}
@@ -671,18 +679,28 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
         <MainCard>
           <Box sx={{ p: 2 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Stack direction="row" spacing={3} alignItems="center">
+                <Stack direction="row" spacing={3} sx={{
+                  alignItems: "center"
+                }}>
                 <Typography variant="h5">
                   Timeline View
                 </Typography>
                 {/* Milestone Legend */}
                 {showProjections && (
-                  <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flexWrap: 'wrap' }}>
+                    <Stack
+                      direction="row"
+                      spacing={1.5}
+                      sx={{
+                        alignItems: "center",
+                        flexWrap: 'wrap'
+                      }}>
                     <Typography variant="caption" color="textSecondary" sx={{ fontSize: '0.7rem', fontWeight: 600 }}>
                       Milestones:
                     </Typography>
                     {projectionTypes.map((type) => (
-                      <Stack key={type.id} direction="row" spacing={0.5} alignItems="center">
+                        <Stack key={type.id} direction="row" spacing={0.5} sx={{
+                          alignItems: "center"
+                        }}>
                         <Box
                           sx={{
                             width: 12,
@@ -772,7 +790,9 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                             </Typography>
                             
                             {/* Status and Duration */}
-                            <Stack direction="row" spacing={1} alignItems="center">
+                              <Stack direction="row" spacing={1} sx={{
+                                alignItems: "center"
+                              }}>
                               <Chip
                                 label={project.status}
                                 color={getStatusColor(project.status)}
@@ -785,7 +805,9 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                             </Stack>
                             
                             {/* Date Range */}
-                            <Stack direction="row" spacing={1} alignItems="center">
+                              <Stack direction="row" spacing={1} sx={{
+                                alignItems: "center"
+                              }}>
                               <CalendarOutlined style={{ fontSize: '16px', color: '#1976d2' }} />
                               <Typography variant="body2" sx={{ fontSize: '0.85rem', fontWeight: 500, color: 'text.primary' }}>
                                 {format(parseISO(project.startDate), 'MMM dd, yyyy')} - {format(parseISO(project.endDate), 'MMM dd, yyyy')}
@@ -793,7 +815,9 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                             </Stack>
                             
                             {/* Instructor */}
-                            <Stack direction="row" spacing={1} alignItems="center">
+                              <Stack direction="row" spacing={1} sx={{
+                                alignItems: "center"
+                              }}>
                               <UserOutlined style={{ fontSize: '14px', color: '#666' }} />
                               <Typography variant="caption" sx={{ fontSize: '0.75rem' }}>
                                 {instructor?.name || 'Unassigned'}
@@ -802,7 +826,9 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                             
                             {/* Participants */}
                             {project.participants && project.participants.length > 0 && (
-                              <Stack direction="row" spacing={1} alignItems="center">
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
                                 <AvatarGroup max={4} sx={{ '& .MuiAvatar-root': { width: 24, height: 24, fontSize: '0.7rem' } }}>
                                   {project.participants.map((p, idx) => (
                                     <Avatar key={idx}>

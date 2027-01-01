@@ -189,7 +189,13 @@ const DateRangeFilter = ({ dateRange, onDateRangeChange, onClose }) => {
         }}
       >
         {/* Header */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            mb: 2
+          }}>
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
             Date Range
           </Typography>

@@ -255,7 +255,12 @@ export default function InstructorPicker({
               </Box>
               <ListItemText
                 primary={
-                  <Typography variant="body2" color="primary.main" fontWeight={600}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "primary.main",
+                      fontWeight: 600
+                    }}>
                     Create "{option.name}"
                   </Typography>
                 }

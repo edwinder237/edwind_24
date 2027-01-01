@@ -175,7 +175,12 @@ const CookiePreferencesModal = () => {
               </AccordionSummary>
               
               <AccordionDetails>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mb: 2
+                  }}>
                   {details.description}
                 </Typography>
                 
@@ -208,7 +213,9 @@ const CookiePreferencesModal = () => {
 
         <Divider sx={{ my: 2 }} />
 
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           You can change these settings at any time by clicking the cookie preferences 
           link in our footer. For more information about how we use cookies, please see our{' '}
           <LegalLink type="privacy" underline="always">

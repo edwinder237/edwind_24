@@ -71,13 +71,19 @@ const TrainingEffectivenessDashboard = ({ levels, scores, overallScore }) => {
     <Card sx={{ p: 3 }}>
       <Stack spacing={3}>
         {/* Header with overall score */}
-        <Stack direction="row" spacing={2} alignItems="center">
-          <Typography variant="h2" fontWeight="bold" color="primary">
+        <Stack direction="row" spacing={2} sx={{
+          alignItems: "center"
+        }}>
+          <Typography variant="h2" color="primary" sx={{
+            fontWeight: "bold"
+          }}>
             {overallScore}%
           </Typography>
           <Box>
             <Typography variant="h6">Overall Training Effectiveness</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Weighted score across all Kirkpatrick levels
             </Typography>
           </Box>
@@ -99,10 +105,14 @@ const TrainingEffectivenessDashboard = ({ levels, scores, overallScore }) => {
                   borderLeft: `3px solid ${level.color}`
                 }}
               >
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   L{level.level}: {level.name}
                 </Typography>
-                <Typography variant="h5" fontWeight="bold">
+                <Typography variant="h5" sx={{
+                  fontWeight: "bold"
+                }}>
                   {score}%
                 </Typography>
               </Box>
@@ -130,29 +140,59 @@ const ProjectComparisonTable = ({ projects }) => {
       <Table size="small">
         <TableHead>
           <TableRow sx={{ bgcolor: 'background.default' }}>
-            <TableCell><Typography variant="caption" fontWeight="bold">Project</Typography></TableCell>
-            <TableCell><Typography variant="caption" fontWeight="bold">Instructor</Typography></TableCell>
-            <TableCell><Typography variant="caption" fontWeight="bold">Recipient</Typography></TableCell>
-            <TableCell><Typography variant="caption" fontWeight="bold">Dates</Typography></TableCell>
-            <TableCell align="center"><Typography variant="caption" fontWeight="bold">Participants</Typography></TableCell>
+            <TableCell><Typography variant="caption" sx={{
+              fontWeight: "bold"
+            }}>Project</Typography></TableCell>
+            <TableCell><Typography variant="caption" sx={{
+              fontWeight: "bold"
+            }}>Instructor</Typography></TableCell>
+            <TableCell><Typography variant="caption" sx={{
+              fontWeight: "bold"
+            }}>Recipient</Typography></TableCell>
+            <TableCell><Typography variant="caption" sx={{
+              fontWeight: "bold"
+            }}>Dates</Typography></TableCell>
+            <TableCell align="center"><Typography variant="caption" sx={{
+              fontWeight: "bold"
+            }}>Participants</Typography></TableCell>
             <TableCell align="center">
               <Tooltip title="Reaction">
-                <Typography variant="caption" fontWeight="bold" color="#5c6bc0">L1</Typography>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: "bold",
+                    color: "#5c6bc0"
+                  }}>L1</Typography>
               </Tooltip>
             </TableCell>
             <TableCell align="center">
               <Tooltip title="Learning">
-                <Typography variant="caption" fontWeight="bold" color="#66bb6a">L2</Typography>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: "bold",
+                    color: "#66bb6a"
+                  }}>L2</Typography>
               </Tooltip>
             </TableCell>
             <TableCell align="center">
               <Tooltip title="Behavior">
-                <Typography variant="caption" fontWeight="bold" color="#ffa726">L3</Typography>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: "bold",
+                    color: "#ffa726"
+                  }}>L3</Typography>
               </Tooltip>
             </TableCell>
             <TableCell align="center">
               <Tooltip title="Results">
-                <Typography variant="caption" fontWeight="bold" color="#ab47bc">L4</Typography>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: "bold",
+                    color: "#ab47bc"
+                  }}>L4</Typography>
               </Tooltip>
             </TableCell>
           </TableRow>
@@ -161,7 +201,9 @@ const ProjectComparisonTable = ({ projects }) => {
           {projects.map((project) => (
             <TableRow key={project.id} hover>
               <TableCell>
-                <Typography variant="body2" fontWeight="medium">
+                <Typography variant="body2" sx={{
+                  fontWeight: "medium"
+                }}>
                   {project.name}
                 </Typography>
               </TableCell>
@@ -172,7 +214,9 @@ const ProjectComparisonTable = ({ projects }) => {
                 <Typography variant="body2">{project.recipient}</Typography>
               </TableCell>
               <TableCell>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {formatDate(project.startDate)} - {formatDate(project.endDate)}
                 </Typography>
               </TableCell>
@@ -180,22 +224,30 @@ const ProjectComparisonTable = ({ projects }) => {
                 <Chip label={project.participants} size="small" variant="outlined" />
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" fontWeight="medium" color={getScoreColor(project.level1)}>
+                <Typography variant="body2" color={getScoreColor(project.level1)} sx={{
+                  fontWeight: "medium"
+                }}>
                   {project.level1}%
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" fontWeight="medium" color={getScoreColor(project.level2)}>
+                <Typography variant="body2" color={getScoreColor(project.level2)} sx={{
+                  fontWeight: "medium"
+                }}>
                   {project.level2}%
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" fontWeight="medium" color={getScoreColor(project.level3)}>
+                <Typography variant="body2" color={getScoreColor(project.level3)} sx={{
+                  fontWeight: "medium"
+                }}>
                   {project.level3}%
                 </Typography>
               </TableCell>
               <TableCell align="center">
-                <Typography variant="body2" fontWeight="medium" color={getScoreColor(project.level4)}>
+                <Typography variant="body2" color={getScoreColor(project.level4)} sx={{
+                  fontWeight: "medium"
+                }}>
                   {project.level4}%
                 </Typography>
               </TableCell>
@@ -248,10 +300,19 @@ const Kirkpatrick = () => {
           <Card sx={{ p: 2 }}>
             <Stack spacing={2}>
               {/* Header Row */}
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                   <FilterList fontSize="small" color="action" />
-                  <Typography variant="subtitle2" fontWeight="medium">
+                    <Typography variant="subtitle2" sx={{
+                      fontWeight: "medium"
+                    }}>
                     Filters
                   </Typography>
                 </Stack>
@@ -272,7 +333,9 @@ const Kirkpatrick = () => {
               <Divider />
 
               {/* Filter Controls */}
-              <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={2} useFlexGap sx={{
+                  flexWrap: "wrap"
+                }}>
                 <TextField
                   select
                   size="small"
@@ -378,26 +441,38 @@ const Kirkpatrick = () => {
           <MainCard title="Recommendations">
             <Stack spacing={2}>
               <Paper variant="outlined" sx={{ p: 2 }}>
-                <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                  <Typography variant="subtitle2" gutterBottom sx={{
+                    fontWeight: "bold"
+                  }}>
                   Improve Learning Transfer (L3)
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                   Implement follow-up coaching sessions and manager involvement to increase behavior change application by 15-20%.
                 </Typography>
               </Paper>
               <Paper variant="outlined" sx={{ p: 2 }}>
-                <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                  <Typography variant="subtitle2" gutterBottom sx={{
+                    fontWeight: "bold"
+                  }}>
                   Enhance ROI Tracking (L4)
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                   Define clear KPIs before training and track 30/60/90 day metrics to better measure business impact.
                 </Typography>
               </Paper>
               <Paper variant="outlined" sx={{ p: 2 }}>
-                <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                  <Typography variant="subtitle2" gutterBottom sx={{
+                    fontWeight: "bold"
+                  }}>
                   Standardize Assessments (L2)
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                   Create pre/post assessment framework across all programs for consistent learning measurement.
                 </Typography>
               </Paper>

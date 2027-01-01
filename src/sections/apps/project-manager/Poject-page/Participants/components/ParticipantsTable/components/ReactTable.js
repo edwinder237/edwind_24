@@ -434,7 +434,9 @@ const ReactTable = ({
         // If row is being edited, show save/cancel buttons
         if (isEditing) {
           return (
-            <Stack direction="row" spacing={0.5} justifyContent="flex-start">
+            <Stack direction="row" spacing={0.5} sx={{
+              justifyContent: "flex-start"
+            }}>
               <Tooltip title={isSaving ? "Saving..." : "Save Changes"}>
                 <span>
                   <IconButton
@@ -479,7 +481,9 @@ const ReactTable = ({
         }
 
         return (
-          <Stack direction="row" spacing={0.5} justifyContent="flex-start">
+          <Stack direction="row" spacing={0.5} sx={{
+            justifyContent: "flex-start"
+          }}>
             <Tooltip title="View Details">
               <IconButton
                 size="small"
@@ -655,10 +659,15 @@ const ReactTable = ({
         {!hideToolbar && (
           <Stack
             direction="row"
-            justifyContent="space-between"
-            sx={{ p: 2, pb: 1, flexShrink: 0 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
+            sx={{
+              justifyContent: "space-between",
+              p: 2,
+              pb: 1,
+              flexShrink: 0
+            }}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               {!isEmpty && (
                 <>
                   <GlobalFilter
@@ -692,7 +701,9 @@ const ReactTable = ({
               )}
             </Stack>
 
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               {!isEmpty && (
                 <>
                   {/* Mobile column visibility - shown on smaller screens (up to md) */}
@@ -809,11 +820,13 @@ const ReactTable = ({
               >
                 Importing participants...
               </Typography>
-              <Typography 
-                variant="body2" 
-                color="text.secondary" 
-                sx={{ textAlign: 'center', maxWidth: 300 }}
-              >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  textAlign: 'center',
+                  maxWidth: 300
+                }}>
                 Please wait while we process your CSV file and add the participants to your project.
               </Typography>
             </Box>
@@ -830,49 +843,50 @@ const ReactTable = ({
                   const { key, ...headerGroupProps } = headerGroup.getHeaderGroupProps();
                   return (
                     <TableRow key={i} {...headerGroupProps}>
-                    {headerGroup.headers.map((column, index) => {
-                      const groupIcon = column.isGrouped ? (
-                        <UngroupOutlined />
-                      ) : (
-                        <GroupOutlined />
-                      );
-                      
-                      const { key: headerKey, ...headerProps } = column.getHeaderProps([
-                        { className: column.className },
-                      ]);
-                      
-                      return (
-                        <TableCell
-                          key={`header-cell-${index}`}
-                          {...headerProps}
-                        >
-                          <Stack
-                            direction="row"
-                            spacing={1.15}
-                            alignItems="center"
-                            sx={{ display: "inline-flex" }}
+                      {headerGroup.headers.map((column, index) => {
+                        const groupIcon = column.isGrouped ? (
+                          <UngroupOutlined />
+                        ) : (
+                          <GroupOutlined />
+                        );
+                        
+                        const { key: headerKey, ...headerProps } = column.getHeaderProps([
+                          { className: column.className },
+                        ]);
+                        
+                        return (
+                          <TableCell
+                            key={`header-cell-${index}`}
+                            {...headerProps}
                           >
-                            <HeaderSort column={column} sort />
-                            
-                            <Box sx={{ position: "relative" }}>
-                              {column.canGroupBy ? (
-                                <Box
-                                  sx={{
-                                    color: column.isGrouped ? "error.main" : "primary.main",
-                                    fontSize: "1rem",
-                                  }}
-                                  {...column.getGroupByToggleProps()}
-                                >
-                                  {groupIcon}
-                                </Box>
-                              ) : null}
-                            </Box>
-                          </Stack>
-                          
-                          {column.canFilter ? column.render("Filter") : null}
-                        </TableCell>
-                      );
-                    })}
+                            <Stack
+                              direction="row"
+                              spacing={1.15}
+                              sx={{
+                                alignItems: "center",
+                                display: "inline-flex"
+                              }}>
+                              <HeaderSort column={column} sort />
+                              
+                              <Box sx={{ position: "relative" }}>
+                                {column.canGroupBy ? (
+                                  <Box
+                                    sx={{
+                                      color: column.isGrouped ? "error.main" : "primary.main",
+                                      fontSize: "1rem",
+                                    }}
+                                    {...column.getGroupByToggleProps()}
+                                  >
+                                    {groupIcon}
+                                  </Box>
+                                ) : null}
+                              </Box>
+                            </Stack>
+
+                            {column.canFilter ? column.render("Filter") : null}
+                          </TableCell>
+                        );
+                      })}
                     </TableRow>
                   );
                 })}

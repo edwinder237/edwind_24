@@ -202,7 +202,14 @@ const TabSettings = () => {
           />
         </ListItem>
       </List>
-      <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2} sx={{ mt: 2.5 }}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{
+          justifyContent: "flex-end",
+          alignItems: "center",
+          mt: 2.5
+        }}>
         <Button variant="outlined" color="secondary" onClick={handleCancel} disabled={!hasChanges || saving}>
           Cancel
         </Button>

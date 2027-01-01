@@ -293,17 +293,18 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
     const isToday = clock.isSameDay(currentMonth, new Date());
 
     return (
-      <Stack 
-        direction="row" 
-        justifyContent="space-between" 
-        alignItems="center" 
-        sx={{ 
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
           px: 3,
           py: 2,
           borderBottom: `1px solid ${alpha(theme.palette.divider, 0.15)}`
-        }}
-      >
-        <Stack direction="row" spacing={1} alignItems="center">
+        }}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Tooltip title="Previous month" arrow>
             <IconButton onClick={() => handleNavigate('PREV')} size="small">
               <NavigateBefore />
@@ -329,7 +330,9 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
           </Button>
         </Stack>
 
-        <Typography variant="h5" fontWeight={600}>
+        <Typography variant="h5" sx={{
+          fontWeight: 600
+        }}>
           {clock.print(currentMonth, { month: 'long', year: 'numeric' })}
         </Typography>
 

@@ -139,7 +139,13 @@ const OrganizationSettings = () => {
 
         {/* Tabbed Content */}
         <MainCard>
-          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between",
+              mb: 2
+            }}>
             <Typography variant="h5">Settings</Typography>
             <Chip
               label="Admin Only"

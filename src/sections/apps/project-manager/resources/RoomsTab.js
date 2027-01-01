@@ -521,19 +521,20 @@ const EditableNotesCell = ({ value, row, onSave }) => {
     <Tooltip title="Double-click to edit">
       <Typography
         variant="body2"
-        color="text.secondary"
+        onDoubleClick={handleDoubleClick}
         sx={{
+          color: "text.secondary",
           maxWidth: 200,
           cursor: 'pointer',
+
           '&:hover': {
             bgcolor: 'action.hover',
             borderRadius: 1,
           },
+
           p: 0.5,
-          minHeight: 24,
-        }}
-        onDoubleClick={handleDoubleClick}
-      >
+          minHeight: 24
+        }}>
         {value || 'Click to add note...'}
       </Typography>
     </Tooltip>
@@ -702,7 +703,9 @@ function RoomsTab() {
           <Tooltip title={value}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <RoomLayoutIcon type={value} size={40} />
-              <Typography variant="caption" color="text.secondary">{value}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{value}</Typography>
             </Box>
           </Tooltip>
         )
@@ -920,7 +923,9 @@ function RoomsTab() {
   return (
     <>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{
+          color: "text.secondary"
+        }}>
           Manage your training rooms and locations. Add, edit, and organize the physical or virtual spaces where your training sessions take place.
         </Typography>
       </Box>
@@ -928,7 +933,13 @@ function RoomsTab() {
 
       {/* Filter Section */}
       <MainCard sx={{ mb: 3 }}>
-        <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            alignItems: "center",
+            mb: 2
+          }}>
           <Typography variant="h6">Filters</Typography>
           {activeFilterCount > 0 && (
             <Chip

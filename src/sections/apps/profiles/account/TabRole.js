@@ -54,10 +54,11 @@ const TabRole = () => (
           <Stack
             spacing={3}
             direction="row"
-            justifyContent="space-between"
-            alignItems="flex-end"
-            sx={{ width: { xs: 1, md: '80%', lg: '60%' } }}
-          >
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "flex-end",
+              width: { xs: 1, md: '80%', lg: '60%' }
+            }}>
             <Stack spacing={1} sx={{ width: `calc(100% - 110px)` }}>
               <InputLabel htmlFor="outlined-email">Email Address</InputLabel>
               <TextField fullWidth id="outlined-email" variant="outlined" placeholder="Enter your email address" />
@@ -81,7 +82,9 @@ const TabRole = () => (
               {rows.map((row) => (
                 <TableRow hover key={row.name}>
                   <TableCell sx={{ pl: 3 }} component="th">
-                    <Stack direction="row" alignItems="center" spacing={1.25}>
+                    <Stack direction="row" spacing={1.25} sx={{
+                      alignItems: "center"
+                    }}>
                       <Avatar alt="Avatar 1" src={`/assets/images/users/${row.avatar}`} />
                       <Stack spacing={0}>
                         <Typography variant="subtitle1">{row.name}</Typography>
@@ -99,7 +102,13 @@ const TabRole = () => (
                   </TableCell>
                   <TableCell align="right">
                     {!row.status && (
-                      <Stack direction="row" alignItems="center" spacing={1.25} justifyContent="flex-end">
+                      <Stack
+                        direction="row"
+                        spacing={1.25}
+                        sx={{
+                          alignItems: "center",
+                          justifyContent: "flex-end"
+                        }}>
                         <Button size="small" color="error">
                           Resend
                         </Button>
@@ -121,7 +130,13 @@ const TabRole = () => (
       </MainCard>
     </Grid>
     <Grid item xs={12}>
-      <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{
+          justifyContent: "flex-end",
+          alignItems: "center"
+        }}>
         <Button color="error">Cancel</Button>
         <Button variant="contained">Update Profile</Button>
       </Stack>

@@ -26,7 +26,9 @@ const DrawerContent = () => (
       <Navigation />
     </SimpleBar>
     <Box sx={{ p: 2, textAlign: 'center' }}>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         v{VERSION}
       </Typography>
     </Box>

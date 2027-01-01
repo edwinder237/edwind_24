@@ -193,7 +193,9 @@ const DropZoneTimeSlot = ({ time, events, hour, dayDate, isLast, onDrop, onSelec
             </Typography>
           )}
           {canDrop && !isDropActive && !isHovering && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               Drop zone
             </Typography>
           )}
@@ -720,8 +722,15 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
             transition: 'background-color 0.2s ease'
           }}
         >
-          <Stack direction="row" alignItems="center" justifyContent="space-between">
-            <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Box
                 sx={{
                   display: 'flex',
@@ -740,14 +749,20 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                     : theme.palette.primary.main
                 }}
               >
-                <Typography variant="subtitle1" fontWeight={600}>
+                <Typography variant="subtitle1" sx={{
+                  fontWeight: 600
+                }}>
                   {day.dayNumber}
                 </Typography>
               </Box>
 
               <Box>
-                <Stack direction="row" alignItems="center" spacing={1}>
-                  <Typography variant="h6" fontWeight={600}>
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
+                  <Typography variant="h6" sx={{
+                    fontWeight: 600
+                  }}>
                     Day {day.dayNumber}
                   </Typography>
                   {day.isToday && (
@@ -757,7 +772,9 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                     <CheckCircle sx={{ fontSize: 20, color: 'success.main' }} />
                   )}
                 </Stack>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {clock.print(day.date, {
                     weekday: 'long',
                     month: 'long',
@@ -774,7 +791,9 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
               </Box>
             </Stack>
 
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Chip
                 label={`${dayEvents.length} events`}
                 size="small"
@@ -1011,9 +1030,16 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
           boxShadow: theme.shadows[1]
         }}
       >
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Typography variant="subtitle1">Agenda</Typography>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             {/* Search */}
             <Box sx={{ position: 'relative' }}>
               {searchOpen ? (
@@ -1128,8 +1154,19 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                           }
                         }}
                       >
-                        <Stack direction="row" alignItems="center" justifyContent="space-between">
-                          <Typography variant="body2" fontWeight={500} noWrap sx={{ flex: 1 }}>
+                        <Stack
+                          direction="row"
+                          sx={{
+                            alignItems: "center",
+                            justifyContent: "space-between"
+                          }}>
+                          <Typography
+                            variant="body2"
+                            noWrap
+                            sx={{
+                              fontWeight: 500,
+                              flex: 1
+                            }}>
                             {event.title}
                           </Typography>
                           {dayNumber && (
@@ -1147,14 +1184,26 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                             />
                           )}
                         </Stack>
-                        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5 }}>
-                          <Typography variant="caption" color="text.secondary">
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{
+                            alignItems: "center",
+                            mt: 0.5
+                          }}>
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {dateStr}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             •
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {timeStr}
                           </Typography>
                           {event.eventType && (
@@ -1197,7 +1246,9 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                     zIndex: 1200
                   }}
                 >
-                  <Typography variant="body2" color="text.secondary" align="center">
+                  <Typography variant="body2" align="center" sx={{
+                    color: "text.secondary"
+                  }}>
                     No events found
                   </Typography>
                 </Box>
@@ -1291,10 +1342,18 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
         {localEvents.length === 0 ? (
           <Box sx={{ p: 4, textAlign: 'center' }}>
             <Schedule sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-            <Typography variant="h6" color="text.secondary">
+            <Typography variant="h6" sx={{
+              color: "text.secondary"
+            }}>
               No events scheduled
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1, mb: 3 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 1,
+                mb: 3
+              }}>
               Start by adding events to your project schedule
             </Typography>
 

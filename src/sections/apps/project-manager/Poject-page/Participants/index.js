@@ -62,19 +62,33 @@ const ParticipantsDrawer = ({ open, onClose, initialAction = null }) => {
     >
       <MainCard
         title={
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ width: '100%' }}>
-            <Stack direction="row" alignItems="center" spacing={2}>
-              <Typography variant="h5" fontWeight="600">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              width: '100%'
+            }}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
+              <Typography variant="h5" sx={{
+                fontWeight: "600"
+              }}>
                 Manage Participants
               </Typography>
               {roleDistribution.length > 0 && (
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   {roleDistribution.map((roleStat, index) => (
                     <Chip
                       key={index}
                       size="small"
                       label={
-                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                        <Stack direction="row" spacing={0.5} sx={{
+                          alignItems: "center"
+                        }}>
                           <Box
                             sx={{
                               width: 8,

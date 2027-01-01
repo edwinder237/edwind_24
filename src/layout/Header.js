@@ -108,8 +108,10 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
             <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', ml: 'auto', pr: 2 }}>
               <Stack
                 direction="row"
-                alignItems="center"
+                spacing={0.5}
                 sx={{
+                  alignItems: "center",
+
                   '& .header-link': {
                     px: 2,
                     py: 1,
@@ -124,9 +126,7 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       bgcolor: 'rgba(255,255,255,0.1)'
                     }
                   }
-                }}
-                spacing={0.5}
-              >
+                }}>
                 <Link
                   {...publicPagePart('why-edbahn')}
                   className="header-link"

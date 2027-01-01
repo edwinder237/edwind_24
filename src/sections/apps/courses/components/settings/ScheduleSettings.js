@@ -130,10 +130,21 @@ const ScheduleSettings = ({ formData, onInputChange }) => {
 
           {/* Schedule Tips */}
           <Box sx={{ mt: 2 }}>
-            <Typography variant="caption" color="text.secondary" display="block">
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: "block"
+              }}>
               💡 <strong>Scheduling Tips:</strong>
             </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: "block",
+                mt: 0.5
+              }}>
               • Leave dates empty for immediate availability<br/>
               • Go-live date controls when the course becomes visible<br/>
               • Deadline stops new enrollments but doesn't affect existing learners

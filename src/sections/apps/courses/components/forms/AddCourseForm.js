@@ -437,7 +437,9 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
 
                   <Grid item xs={12} md={4}>
                     <Stack spacing={1.25}>
-                      <Stack direction="row" spacing={0.5} alignItems="center">
+                      <Stack direction="row" spacing={0.5} sx={{
+                        alignItems: "center"
+                      }}>
                         <InputLabel htmlFor="course-code">Course Code *</InputLabel>
                         <Tooltip title="Course codes are converted to uppercase (e.g., cs101 becomes CS101)">
                           <InfoCircleOutlined 
@@ -628,7 +630,12 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                       onClick={() => setIsTargetAudienceExpanded(!isTargetAudienceExpanded)}
                     >
                       <Stack spacing={1.5}>
-                        <Stack direction="row" alignItems="center" justifyContent="space-between">
+                        <Stack
+                          direction="row"
+                          sx={{
+                            alignItems: "center",
+                            justifyContent: "space-between"
+                          }}>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                             <InputLabel sx={{ cursor: 'pointer', mb: 0 }}>
                               Target Audience (optional)
@@ -675,9 +682,16 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                             border: `1px solid ${theme.palette.divider}`
                           }}
                         >
-                          <Stack direction="row" justifyContent="space-between" alignItems="center">
+                          <Stack
+                            direction="row"
+                            sx={{
+                              justifyContent: "space-between",
+                              alignItems: "center"
+                            }}>
                             <Box>
-                              <Typography variant="body2" fontWeight={500}>
+                              <Typography variant="body2" sx={{
+                                fontWeight: 500
+                              }}>
                                 Mandatory for All Roles
                               </Typography>
                               <Typography variant="caption" color="textSecondary">
@@ -722,7 +736,9 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                           />
                           
                           {participantRoles.length > 0 && (
-                            <Stack direction="row" spacing={1} alignItems="center">
+                            <Stack direction="row" spacing={1} sx={{
+                              alignItems: "center"
+                            }}>
                               <Button 
                                 size="small" 
                                 variant="outlined"
@@ -761,11 +777,15 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                                   }
                                   label={
                                     <Box>
-                                      <Typography variant="body2" fontWeight={500}>
+                                      <Typography variant="body2" sx={{
+                                        fontWeight: 500
+                                      }}>
                                         {role.title}
                                       </Typography>
                                       {role.description && (
-                                        <Typography variant="caption" color="text.secondary">
+                                        <Typography variant="caption" sx={{
+                                          color: "text.secondary"
+                                        }}>
                                           {role.description}
                                         </Typography>
                                       )}
@@ -798,7 +818,9 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                           </Box>
                         ) : (
                           <Box sx={{ p: 3, textAlign: 'center' }}>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               Loading participant roles...
                             </Typography>
                           </Box>
@@ -874,19 +896,27 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                   <Grid container spacing={2}>
                     <Grid item xs={12} md={6}>
                       <Typography variant="body2" color="textSecondary">Title:</Typography>
-                      <Typography variant="body1" fontWeight="medium">{values.title || 'Not specified'}</Typography>
+                      <Typography variant="body1" sx={{
+                        fontWeight: "medium"
+                      }}>{values.title || 'Not specified'}</Typography>
                     </Grid>
                     <Grid item xs={12} md={6}>
                       <Typography variant="body2" color="textSecondary">Level:</Typography>
-                      <Typography variant="body1" fontWeight="medium">{values.level || 'Not specified'}</Typography>
+                      <Typography variant="body1" sx={{
+                        fontWeight: "medium"
+                      }}>{values.level || 'Not specified'}</Typography>
                     </Grid>
                     <Grid item xs={12} md={6}>
                       <Typography variant="body2" color="textSecondary">Category:</Typography>
-                      <Typography variant="body1" fontWeight="medium">{values.courseCategory || 'Not specified'}</Typography>
+                      <Typography variant="body1" sx={{
+                        fontWeight: "medium"
+                      }}>{values.courseCategory || 'Not specified'}</Typography>
                     </Grid>
                     <Grid item xs={12} md={6}>
                       <Typography variant="body2" color="textSecondary">Type:</Typography>
-                      <Typography variant="body1" fontWeight="medium">{values.CourseType || 'Not specified'}</Typography>
+                      <Typography variant="body1" sx={{
+                        fontWeight: "medium"
+                      }}>{values.CourseType || 'Not specified'}</Typography>
                     </Grid>
                   </Grid>
                 </Paper>
@@ -917,7 +947,12 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
 
               <Grid item xs={12}>
                 <Stack spacing={2}>
-                  <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                  <Stack
+                    direction="row"
+                    sx={{
+                      justifyContent: "space-between",
+                      alignItems: "flex-start"
+                    }}>
                     <Stack spacing={0.5}>
                       <Typography variant="subtitle1">Published</Typography>
                       <Typography variant="caption" color="textSecondary">
@@ -1037,7 +1072,9 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Tooltip>
               )}
               {(isCreating || activeStep !== 0) && <Box />}
-              <Stack direction="row" spacing={2} alignItems="center">
+              <Stack direction="row" spacing={2} sx={{
+                alignItems: "center"
+              }}>
                 <Button 
                   variant="outlined" 
                   color="error" 

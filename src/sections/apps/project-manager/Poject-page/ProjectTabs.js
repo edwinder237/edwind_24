@@ -158,14 +158,17 @@ const ProjectTabs = ({
       {/* Sticky tabs bar - positioned outside MainCard for proper sticky behavior */}
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="center"
         sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
           borderBottom: 1,
           borderColor: 'divider',
           minHeight: '48px',
           position: 'sticky',
-          top: { xs: 56, sm: 60 }, // Position below the app header (header height)
+
+          // Position below the app header (header height)
+          top: { xs: 56, sm: 60 },
+
           zIndex: 1100,
           bgcolor: theme.palette.background.paper
         }}

@@ -72,7 +72,12 @@ const SequentialGroupForm = React.memo(({
           <Typography variant="subtitle2" gutterBottom>
             Preview (will create {values.sequentialCount} groups):
           </Typography>
-          <Box display="flex" flexWrap="wrap" gap={1}>
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 1
+            }}>
             {previewGroupNames.map((groupName, i) => (
               <Chip
                 key={i}

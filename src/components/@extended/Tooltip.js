@@ -50,7 +50,9 @@ const TooltipStyle = styled(({ className, ...props }) => <MuiTooltip {...props} 
 
 export default function CustomTooltip({ children, arrow, labelColor = '', ...rest }) {
   return (
-    <Box display="flex">
+    <Box sx={{
+      display: "flex"
+    }}>
       <TooltipStyle arrow={arrow} {...rest} labelColor={labelColor}>
         {children}
       </TooltipStyle>

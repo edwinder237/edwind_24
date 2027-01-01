@@ -19,10 +19,19 @@ const SurveyEmptyState = ({ onAdd, surveyType = 'all' }) => {
   return (
     <Box sx={{ textAlign: 'center', py: 6 }}>
       <PollIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
-      <Typography variant="h6" color="text.secondary" gutterBottom>
+      <Typography variant="h6" gutterBottom sx={{
+        color: "text.secondary"
+      }}>
         No Surveys Yet
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3, maxWidth: 400, mx: 'auto' }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 3,
+          maxWidth: 400,
+          mx: 'auto'
+        }}>
         {getMessage()}
       </Typography>
       <Button

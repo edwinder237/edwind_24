@@ -19,7 +19,9 @@ const Performance = () => {
             <Typography variant="h4" gutterBottom>
               Performance Analytics
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>
               Placeholder dashboard for project performance metrics and KPIs.
             </Typography>
           </Paper>

@@ -396,7 +396,12 @@ const InstructorSettings = ({ courseId }) => {
         fullWidth
       >
         <DialogTitle>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Typography variant="h6">Add Instructor</Typography>
             <IconButton onClick={() => setAddDialogOpen(false)} size="small">
               <CloseIcon />
@@ -434,7 +439,9 @@ const InstructorSettings = ({ courseId }) => {
                     <Typography variant="body2">
                       {option.firstName} {option.lastName}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       {knownEmail(option.email) || 'No email'}
                     </Typography>
                   </Box>
@@ -486,7 +493,12 @@ const InstructorSettings = ({ courseId }) => {
         fullWidth
       >
         <DialogTitle>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Typography variant="h6">Edit Instructor Role</Typography>
             <IconButton onClick={() => setEditDialogOpen(false)} size="small">
               <CloseIcon />
@@ -508,7 +520,9 @@ const InstructorSettings = ({ courseId }) => {
                   <Typography variant="subtitle1">
                     {selectedInstructor.instructor.firstName} {selectedInstructor.instructor.lastName}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {knownEmail(selectedInstructor.instructor.email) || 'No email'}
                   </Typography>
                 </Box>

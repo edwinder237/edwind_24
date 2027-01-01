@@ -358,7 +358,12 @@ const NavCollapse = ({ menu, level, parentId, setSelectedItems, selectedItems, s
               )}
               <ListItemText
                 primary={
-                  <Typography variant="body1" color="inherit" sx={{ my: 'auto' }}>
+                  <Typography
+                    variant="body1"
+                    sx={{
+                      color: "inherit",
+                      my: 'auto'
+                    }}>
                     {menu.title}
                   </Typography>
                 }

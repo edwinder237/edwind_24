@@ -492,15 +492,21 @@ const TrainingRecipients = () => {
         const { name, industry, contactPerson } = row.original;
         const linkedProjects = getProjectsForRecipient(row.original.id);
         return (
-          <Stack direction="row" spacing={1.5} alignItems="center">
+          <Stack direction="row" spacing={1.5} sx={{
+            alignItems: "center"
+          }}>
             <Badge badgeContent={linkedProjects.length} color="primary">
               <Avatar sx={{ bgcolor: 'primary.main', width: 40, height: 40 }}>
                 <BankOutlined />
               </Avatar>
             </Badge>
             <Stack spacing={0}>
-              <Typography variant="subtitle2" fontWeight={600}>{name}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="subtitle2" sx={{
+                fontWeight: 600
+              }}>{name}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {contactPerson} • {industry}
               </Typography>
               <Typography variant="caption" color="primary">
@@ -519,13 +525,17 @@ const TrainingRecipients = () => {
         return (
           <Stack spacing={0.5}>
             {email && (
-              <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Stack direction="row" spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <MailOutlined style={{ fontSize: '14px', color: '#666' }} />
                 <Typography variant="body2">{email}</Typography>
               </Stack>
             )}
             {phone && (
-              <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Stack direction="row" spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <PhoneOutlined style={{ fontSize: '14px', color: '#666' }} />
                 <Typography variant="body2">{phone}</Typography>
               </Stack>
@@ -557,13 +567,17 @@ const TrainingRecipients = () => {
 
         return (
           <Stack spacing={0.5}>
-            <Stack direction="row" alignItems="center" spacing={0.5}>
+            <Stack direction="row" spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <ProjectOutlined style={{ fontSize: '14px', color: '#666' }} />
               <Typography variant="body2">
                 {projectCount} Project{projectCount !== 1 ? 's' : ''}
               </Typography>
             </Stack>
-            <Stack direction="row" alignItems="center" spacing={0.5}>
+            <Stack direction="row" spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <TeamOutlined style={{ fontSize: '14px', color: '#666' }} />
               <Typography variant="body2">
                 {participantCount} Total Participant{participantCount !== 1 ? 's' : ''}
@@ -578,7 +592,13 @@ const TrainingRecipients = () => {
       className: "cell-center",
       disableSortBy: true,
       Cell: ({ row }) => (
-        <Stack direction="row" alignItems="center" justifyContent="center" spacing={0}>
+        <Stack
+          direction="row"
+          spacing={0}
+          sx={{
+            alignItems: "center",
+            justifyContent: "center"
+          }}>
           <Tooltip title="View Details">
             <IconButton 
               size="small" 
@@ -626,12 +646,20 @@ const TrainingRecipients = () => {
         <Typography variant="h4">
           Training Recipients & Participants Management
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{
+          color: "text.secondary"
+        }}>
           Manage training recipient organizations, view their linked projects, and manage participant enrollments.
         </Typography>
       </Stack>
-      
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          mb: 2
+        }}>
         <Box sx={{ borderBottom: 1, borderColor: 'divider', flexGrow: 1 }}>
           <Tabs value={tabValue} onChange={handleTabChange} aria-label="training management tabs">
             <Tab
@@ -715,25 +743,43 @@ const TrainingRecipients = () => {
                           '&:hover': { backgroundColor: 'action.selected' }
                         }}
                       >
-                        <Stack direction="row" spacing={2} alignItems="center" width="100%">
+                        <Stack
+                          direction="row"
+                          spacing={2}
+                          sx={{
+                            alignItems: "center",
+                            width: "100%"
+                          }}>
                           <Avatar sx={{ bgcolor: 'primary.main' }}>
                             <ProjectOutlined />
                           </Avatar>
                           <Box sx={{ flexGrow: 1 }}>
                             <Typography variant="h6">{project.title}</Typography>
                             <Stack direction="row" spacing={2}>
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 Status: <Chip label={PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(project.projectStatus))?.label} size="small" color="primary" variant="outlined" />
                               </Typography>
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 Start: {readProjectDay(project.project_settings?.startDate || project.startDate, project.project_settings?.timezone)?.toLocaleDateString() ?? 'N/A'}
                               </Typography>
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 End: {readProjectDay(project.project_settings?.endDate || project.endDate, project.project_settings?.timezone)?.toLocaleDateString() ?? 'N/A'}
                               </Typography>
                             </Stack>
                           </Box>
-                          <Stack direction="row" spacing={1} alignItems="center" sx={{ mr: 2 }}>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              alignItems: "center",
+                              mr: 2
+                            }}>
                             <Button
                               variant="contained"
                               size="small"
@@ -783,12 +829,16 @@ const TrainingRecipients = () => {
                                   secondary={
                                     <Stack direction="row" spacing={2}>
                                       {participant.participant?.email && (
-                                        <Typography variant="caption" color="text.secondary">
+                                        <Typography variant="caption" sx={{
+                                          color: "text.secondary"
+                                        }}>
                                           <MailOutlined style={{ fontSize: 12, marginRight: 4 }} />
                                           {participant.participant.email}
                                         </Typography>
                                       )}
-                                      <Typography variant="caption" color="text.secondary">
+                                      <Typography variant="caption" sx={{
+                                        color: "text.secondary"
+                                      }}>
                                         Role: {participant.participant?.role?.title || 'No role'}
                                       </Typography>
                                     </Stack>
@@ -823,7 +873,9 @@ const TrainingRecipients = () => {
                         ) : (
                           <Paper sx={{ p: 3, textAlign: 'center', bgcolor: 'action.hover' }}>
                             <UsergroupAddOutlined style={{ fontSize: 48, color: '#999', marginBottom: 16 }} />
-                            <Typography variant="body1" color="text.secondary" gutterBottom>
+                            <Typography variant="body1" gutterBottom sx={{
+                              color: "text.secondary"
+                            }}>
                               No participants enrolled yet
                             </Typography>
                             <Button
@@ -848,7 +900,9 @@ const TrainingRecipients = () => {
                   <Typography variant="h6" gutterBottom>
                     No Training Projects Found
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Create training projects to start enrolling participants
                   </Typography>
                   <Button
@@ -980,7 +1034,9 @@ const TrainingRecipients = () => {
               backgroundColor: 'background.paper'
             }}
           >
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button onClick={handleEditClose} disabled={submitting}>Cancel</Button>
               <Button 
                 onClick={handleUpdate} 
@@ -1084,7 +1140,9 @@ const TrainingRecipients = () => {
               backgroundColor: 'background.paper'
             }}
           >
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button onClick={handleCloseParticipantDialog}>Cancel</Button>
               <Button 
                 onClick={handleAddParticipant} 
@@ -1197,7 +1255,9 @@ const TrainingRecipients = () => {
               backgroundColor: 'background.paper'
             }}
           >
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button onClick={handleCloseEditParticipant}>Cancel</Button>
               <Button 
                 onClick={handleUpdateParticipant} 

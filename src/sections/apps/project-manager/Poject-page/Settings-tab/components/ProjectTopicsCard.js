@@ -246,12 +246,23 @@ const ProjectTopicsCard = React.memo(({ projectId }) => {
         </Box>
         <Box sx={{ minHeight: 120 }}>
           {loading ? (
-            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                textAlign: 'center',
+                py: 2
+              }}>
               Loading topics...
             </Typography>
           ) : topics.length === 0 ? (
             <Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 2
+                }}>
                 Choose from popular topics or create your own:
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -283,7 +294,13 @@ const ProjectTopicsCard = React.memo(({ projectId }) => {
                 ))}
               </Box>
               {availableTopics.length === 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    textAlign: 'center',
+                    py: 2
+                  }}>
                   No topics available. Click "Add Topic" to create one.
                 </Typography>
               )}
@@ -394,7 +411,12 @@ const ProjectTopicsCard = React.memo(({ projectId }) => {
                     }}
                   />
                   {option.description && (
-                    <Typography variant="body2" color="text.secondary" sx={{ ml: 1 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        ml: 1
+                      }}>
                       {option.description}
                     </Typography>
                   )}

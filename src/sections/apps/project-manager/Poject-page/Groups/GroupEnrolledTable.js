@@ -350,7 +350,9 @@ const GroupEnrolledTable = ({ Enrolled, onRefresh, currentGroup, progressData, p
                   const selectedGroup = groups?.find(g => g.id === selected);
                   if (selectedGroup) {
                     return (
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={1} sx={{
+                        alignItems: "center"
+                      }}>
                         <Box
                           sx={{
                             width: 12,
@@ -371,7 +373,9 @@ const GroupEnrolledTable = ({ Enrolled, onRefresh, currentGroup, progressData, p
                 {/* Show ALL groups, not just current one */}
                 {groups?.map((group) => (
                   <MenuItem key={group.id} value={group.id}>
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       <Box
                         sx={{
                           width: 12,

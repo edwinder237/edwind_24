@@ -185,7 +185,9 @@ const DailyFocus = React.memo(({ selectedDate }) => {
   if (!selectedDate) {
     return (
       <MainCard title="Focus of the Day">
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Select a date to set the daily focus
         </Typography>
       </MainCard>
@@ -226,7 +228,9 @@ const DailyFocus = React.memo(({ selectedDate }) => {
               htmlInput: { maxLength: 500 }
             }}
             />
-            <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{
+            justifyContent: "flex-end"
+          }}>
               <Button
                 startIcon={<Cancel />}
                 onClick={handleCancel}
@@ -251,7 +255,9 @@ const DailyFocus = React.memo(({ selectedDate }) => {
                 <Typography variant="body1" sx={{ mb: 2, whiteSpace: 'pre-wrap' }}>
                   {focus}
                 </Typography>
-                <Stack direction="row" spacing={1} justifyContent="flex-end">
+              <Stack direction="row" spacing={1} sx={{
+                justifyContent: "flex-end"
+              }}>
                   <IconButton onClick={deleteFocus} color="error" disabled={loading}>
                     <Delete />
                   </IconButton>
@@ -261,8 +267,17 @@ const DailyFocus = React.memo(({ selectedDate }) => {
                 </Stack>
               </>
             ) : (
-              <Box textAlign="center" py={2}>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <Box
+              sx={{
+                textAlign: "center",
+                py: 2
+              }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 2
+                }}>
                   No focus set for this day
                 </Typography>
                 <Button

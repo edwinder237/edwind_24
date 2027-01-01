@@ -293,7 +293,9 @@ const ProjectInstructors = ({ projectId }) => {
                     <Typography variant="body2">
                       {instructor.firstName} {instructor.lastName}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       {knownEmail(instructor.email) || 'No email provided'}
                     </Typography>
                   </Stack>
@@ -320,7 +322,12 @@ const ProjectInstructors = ({ projectId }) => {
                   <MenuItem key={option.value} value={option.value}>
                     {option.label}
                     {option.value === 'main' && (
-                      <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          ml: 1
+                        }}>
                         (Only one allowed)
                       </Typography>
                     )}
@@ -332,10 +339,14 @@ const ProjectInstructors = ({ projectId }) => {
             {/* Action Buttons */}
             <Stack
               direction="row"
-              justifyContent="flex-end"
               spacing={2}
-              sx={{ pt: 2, mt: 3, borderTop: 1, borderColor: 'divider' }}
-            >
+              sx={{
+                justifyContent: "flex-end",
+                pt: 2,
+                mt: 3,
+                borderTop: 1,
+                borderColor: 'divider'
+              }}>
               <Button 
                 variant="outlined"
                 color="secondary"

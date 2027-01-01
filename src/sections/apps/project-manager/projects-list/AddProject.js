@@ -1196,7 +1196,14 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                         </Button>
                       ) : (
                         <>
-                          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 0.5, mb: 1 }}>
+                          <Stack
+                            direction="row"
+                            sx={{
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              mt: 0.5,
+                              mb: 1
+                            }}>
                             <Typography variant="subtitle2">Address</Typography>
                             <Button
                               variant="text"
@@ -1319,7 +1326,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
         <Grid container spacing={2.5}>
           {/* Project Title */}
           <Grid item xs={12}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 0.5
+              }}>
               Project Title *
             </Typography>
             <TextField
@@ -1342,7 +1354,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
 
           {/* Delivery Method */}
           <Grid item xs={12} sm={6}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 0.5
+              }}>
               Delivery Method *
             </Typography>
             <FormControl fullWidth>
@@ -1352,7 +1369,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                 displayEmpty
                 renderValue={(selected) => {
                   if (!selected) {
-                    return <Typography color="text.secondary">Select delivery method</Typography>;
+                    return (
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>Select delivery method</Typography>
+                    );
                   }
                   return selected;
                 }}
@@ -1371,7 +1392,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
 
           {/* Instructor */}
           <Grid item xs={12} sm={6}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 0.5
+              }}>
               Instructor (optional)
             </Typography>
             <InstructorPicker
@@ -1385,7 +1411,9 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           {/* Curriculum */}
           <Grid item xs={12}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Curriculum *
               </Typography>
               <Tooltip

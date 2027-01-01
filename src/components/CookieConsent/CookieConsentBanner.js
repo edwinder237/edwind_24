@@ -77,7 +77,12 @@ const CookieConsentBanner = () => {
               We use cookies to enhance your experience
             </Typography>
             
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 2
+              }}>
               We use essential cookies to make our site work. With your consent, we may also use 
               non-essential cookies to improve user experience, personalize content, and analyze 
               website traffic. By clicking "Accept All," you agree to allow us to use cookies for 
@@ -127,7 +132,9 @@ const CookieConsentBanner = () => {
         {/* Close button for mobile */}
         {isMobile && (
           <Box sx={{ textAlign: 'center', mt: 2 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               This banner will disappear after making a selection
             </Typography>
           </Box>

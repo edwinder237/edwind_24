@@ -63,7 +63,12 @@ const SettingsSidebar = ({ activeCategory, onCategoryChange }) => {
         <Typography variant="h6" sx={{ fontWeight: 600 }}>
           Settings Categories
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 0.5
+          }}>
           Configure your project settings
         </Typography>
       </Box>

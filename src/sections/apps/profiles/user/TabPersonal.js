@@ -307,7 +307,13 @@ const TabPersonal = () => {
                 <Grid item xs={12} sm={6}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-phone">Phone Number</InputLabel>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+                    <Stack
+                      direction="row"
+                      spacing={2}
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
                       <Select value={values.countryCode} name="countryCode" onBlur={handleBlur} onChange={handleChange}>
                         <MenuItem value="+1">+1</MenuItem>
                         <MenuItem value="+91">+91</MenuItem>
@@ -425,7 +431,14 @@ const TabPersonal = () => {
                   {errors.note}
                 </FormHelperText>
               )}
-              <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2} sx={{ mt: 2.5 }}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  justifyContent: "flex-end",
+                  alignItems: "center",
+                  mt: 2.5
+                }}>
                 <Button variant="outlined" color="secondary" onClick={() => fetchProfile()}>
                   Cancel
                 </Button>

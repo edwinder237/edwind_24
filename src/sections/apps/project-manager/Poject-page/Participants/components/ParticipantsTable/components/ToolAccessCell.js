@@ -58,9 +58,13 @@ const ToolAccessCell = ({ value, row, onRefresh }) => {
 
   return (
     <>
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{
+        alignItems: "center"
+      }}>
         {toolAccesses.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             No tools assigned
           </Typography>
         ) : (
@@ -114,7 +118,13 @@ const ToolAccessCell = ({ value, row, onRefresh }) => {
         }}
       >
         <Paper sx={{ p: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              mb: 2
+            }}>
             <Typography variant="h6">
               Tool Access
             </Typography>
@@ -128,7 +138,12 @@ const ToolAccessCell = ({ value, row, onRefresh }) => {
                 <ListItem sx={{ px: 0 }}>
                   <ListItemText
                     primary={
-                      <Stack direction="row" justifyContent="space-between" alignItems="center">
+                      <Stack
+                        direction="row"
+                        sx={{
+                          justifyContent: "space-between",
+                          alignItems: "center"
+                        }}>
                         <Typography variant="subtitle2">
                           {toolAccess.tool}
                         </Typography>
@@ -142,14 +157,20 @@ const ToolAccessCell = ({ value, row, onRefresh }) => {
                     }
                     secondary={
                       <Box>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           Username: {toolAccess.username}
                         </Typography>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           Access Code: {toolAccess.accessCode}
                         </Typography>
                         {toolAccess.toolDescription && (
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {toolAccess.toolDescription}
                           </Typography>
                         )}

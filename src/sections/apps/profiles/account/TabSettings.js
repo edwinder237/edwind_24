@@ -173,7 +173,13 @@ const TabSettings = () => {
         </MainCard>
       </Grid>
       <Grid item xs={12}>
-        <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            justifyContent: "flex-end",
+            alignItems: "center"
+          }}>
           <Button variant="outlined" color="secondary">
             Cancel
           </Button>

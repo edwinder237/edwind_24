@@ -739,7 +739,13 @@ const CurriculumEditPage = () => {
     <Container maxWidth="xl">
       <Box sx={{ py: 3 }}>
         {/* Header */}
-        <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            alignItems: "center",
+            mb: 3
+          }}>
           <Button
             startIcon={<ArrowBackIcon />}
             onClick={handleBack}
@@ -753,14 +759,23 @@ const CurriculumEditPage = () => {
             <Link color="inherit" href="/curriculums">
               Curriculums
             </Link>
-            <Typography color="text.primary">Edit Curriculum</Typography>
+            <Typography sx={{
+              color: "text.primary"
+            }}>Edit Curriculum</Typography>
           </Breadcrumbs>
         </Stack>
 
         {/* Curriculum Header */}
         <MainCard sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="flex-start" justifyContent="space-between">
-            <Stack direction="row" spacing={3} alignItems="flex-start">
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "flex-start",
+              justifyContent: "space-between"
+            }}>
+            <Stack direction="row" spacing={3} sx={{
+              alignItems: "flex-start"
+            }}>
               <Box
                 sx={{
                   width: 80,
@@ -776,17 +791,27 @@ const CurriculumEditPage = () => {
               </Box>
               
               <Box>
-                <Typography variant="h4" fontWeight="bold" gutterBottom>
+                <Typography variant="h4" gutterBottom sx={{
+                  fontWeight: "bold"
+                }}>
                   {curriculum.title}
                 </Typography>
                 
                 {curriculum.description && (
-                  <Typography variant="body1" color="text.secondary" sx={{ mb: 2, maxWidth: '600px' }}>
+                  <Typography
+                    variant="body1"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2,
+                      maxWidth: '600px'
+                    }}>
                     {curriculum.description}
                   </Typography>
                 )}
                 
-                <Stack direction="row" spacing={2} flexWrap="wrap">
+                <Stack direction="row" spacing={2} sx={{
+                  flexWrap: "wrap"
+                }}>
                   <Chip
                     icon={<SchoolIcon />}
                     label={`${curriculum.curriculum_courses?.length || 0} Courses`}
@@ -871,7 +896,9 @@ const CurriculumEditPage = () => {
                       
                       <Stack spacing={2}>
                         <Box>
-                          <Typography variant="subtitle2" color="text.secondary">
+                          <Typography variant="subtitle2" sx={{
+                            color: "text.secondary"
+                          }}>
                             Title
                           </Typography>
                           <Typography variant="body1">
@@ -881,7 +908,9 @@ const CurriculumEditPage = () => {
                         
                         {curriculum.description && (
                           <Box>
-                            <Typography variant="subtitle2" color="text.secondary">
+                            <Typography variant="subtitle2" sx={{
+                              color: "text.secondary"
+                            }}>
                               Description
                             </Typography>
                             <Typography variant="body1">
@@ -893,7 +922,9 @@ const CurriculumEditPage = () => {
                         <Divider />
                         
                         <Box>
-                          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+                          <Typography variant="subtitle2" gutterBottom sx={{
+                            color: "text.secondary"
+                          }}>
                             Statistics
                           </Typography>
                           <Stack direction="row" spacing={3}>
@@ -901,7 +932,9 @@ const CurriculumEditPage = () => {
                               <Typography variant="h4" color="primary">
                                 {curriculum.curriculum_courses?.length || 0}
                               </Typography>
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 Courses
                               </Typography>
                             </Box>
@@ -909,7 +942,9 @@ const CurriculumEditPage = () => {
                               <Typography variant="h4" color="secondary">
                                 {curriculum.supportActivities?.length || 0}
                               </Typography>
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 Support Activities
                               </Typography>
                             </Box>
@@ -924,7 +959,13 @@ const CurriculumEditPage = () => {
                   {/* Topics Management Card */}
                   <Card sx={{ mb: 3 }}>
                     <CardContent>
-                      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          mb: 2
+                        }}>
                         <Typography variant="h6">
                           Topics
                         </Typography>
@@ -1034,7 +1075,13 @@ const CurriculumEditPage = () => {
               {/* Courses Tab */}
               <Card>
                 <CardContent>
-                  <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+                  <Stack
+                    direction="row"
+                    sx={{
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      mb: 3
+                    }}>
                     <Typography variant="h6">
                       Curriculum Courses ({curriculum.curriculum_courses?.length || 0})
                     </Typography>
@@ -1085,7 +1132,9 @@ const CurriculumEditPage = () => {
                                 >
                                   <TableCell>
                                     <Box>
-                                      <Typography variant="body2" fontWeight={600}>
+                                      <Typography variant="body2" sx={{
+                                        fontWeight: 600
+                                      }}>
                                         {course?.title || 'Untitled Course'}
                                       </Typography>
                                       {course?.isActive === false && (
@@ -1099,12 +1148,16 @@ const CurriculumEditPage = () => {
                                     </Box>
                                   </TableCell>
                                   <TableCell>
-                                    <Typography variant="body2" color="text.secondary">
+                                    <Typography variant="body2" sx={{
+                                      color: "text.secondary"
+                                    }}>
                                       {course?.code || '-'}
                                     </Typography>
                                   </TableCell>
                                   <TableCell>
-                                    <Typography variant="body2" color="text.secondary">
+                                    <Typography variant="body2" sx={{
+                                      color: "text.secondary"
+                                    }}>
                                       {course?.version ? `v${course.version}` : '-'}
                                     </Typography>
                                   </TableCell>
@@ -1174,11 +1227,15 @@ const CurriculumEditPage = () => {
                                                 return (
                                                   <TableRow key={assessment.id}>
                                                     <TableCell>
-                                                      <Typography variant="body2" fontWeight={500}>
+                                                      <Typography variant="body2" sx={{
+                                                        fontWeight: 500
+                                                      }}>
                                                         {assessment.title}
                                                       </Typography>
                                                       {assessment.description && (
-                                                        <Typography variant="caption" color="text.secondary">
+                                                        <Typography variant="caption" sx={{
+                                                          color: "text.secondary"
+                                                        }}>
                                                           {assessment.description}
                                                         </Typography>
                                                       )}
@@ -1198,7 +1255,9 @@ const CurriculumEditPage = () => {
                                                           sx={{ height: 20, fontSize: '0.7rem' }}
                                                         />
                                                       ) : (
-                                                        <Typography variant="caption" color="text.secondary">
+                                                        <Typography variant="caption" sx={{
+                                                          color: "text.secondary"
+                                                        }}>
                                                           Default
                                                         </Typography>
                                                       )}
@@ -1221,7 +1280,9 @@ const CurriculumEditPage = () => {
                                             </TableBody>
                                           </Table>
                                         ) : (
-                                          <Typography variant="body2" color="text.secondary">
+                                          <Typography variant="body2" sx={{
+                                            color: "text.secondary"
+                                          }}>
                                             No assessments configured for this course.
                                           </Typography>
                                         )}
@@ -1274,9 +1335,21 @@ const CurriculumEditPage = () => {
                 }}>
                   <CardContent sx={{ p: 2 }}>
                     {/* Main Header */}
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+                    <Stack
+                      direction="row"
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        mb: 2
+                      }}>
                       <Box>
-                        <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 0.5 }}>
+                        <Stack
+                          direction="row"
+                          spacing={2}
+                          sx={{
+                            alignItems: "center",
+                            mb: 0.5
+                          }}>
                           <Typography variant="h5" sx={{ fontWeight: 600, color: 'primary.main' }}>
                             Training Plan Organizer
                           </Typography>
@@ -1297,7 +1370,9 @@ const CurriculumEditPage = () => {
                             />
                           )}
                         </Stack>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           Organize your curriculum into a structured training schedule with daily plans
                         </Typography>
                       </Box>
@@ -1324,9 +1399,13 @@ const CurriculumEditPage = () => {
                     </Stack>
                     
                     {/* Configuration Section */}
-                    <Stack direction="row" spacing={3} alignItems="center">
+                    <Stack direction="row" spacing={3} sx={{
+                      alignItems: "center"
+                    }}>
                       {/* Training Days Selector */}
-                      <Stack direction="row" alignItems="center" spacing={2}>
+                      <Stack direction="row" spacing={2} sx={{
+                        alignItems: "center"
+                      }}>
                         <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                           Number of Training Days:
                         </Typography>
@@ -1346,13 +1425,17 @@ const CurriculumEditPage = () => {
                             htmlInput: { min: 1, max: 30 }
                           }}
                         />
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           (1-30 days)
                         </Typography>
                       </Stack>
                       
                       {/* Available Courses Info */}
-                      <Stack direction="row" alignItems="center" spacing={2}>
+                      <Stack direction="row" spacing={2} sx={{
+                        alignItems: "center"
+                      }}>
                         <Chip 
                           label={`${curriculum.curriculum_courses?.length || 0} Courses Available`}
                           size="small"
@@ -1425,8 +1508,16 @@ const CurriculumEditPage = () => {
                       }}>
                       <CardContent>
                         {/* Day Header */}
-                        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
-                          <Stack direction="row" alignItems="center" spacing={2}>
+                        <Stack
+                          direction="row"
+                          sx={{
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            mb: 3
+                          }}>
+                          <Stack direction="row" spacing={2} sx={{
+                            alignItems: "center"
+                          }}>
                             <Box
                               sx={{
                                 width: 40,
@@ -1553,7 +1644,9 @@ const CurriculumEditPage = () => {
                                 <TableRow>
                                   <TableCell colSpan={6} align="center">
                                     <Box sx={{ py: 3 }}>
-                                      <Typography variant="body2" color="text.secondary">
+                                      <Typography variant="body2" sx={{
+                                        color: "text.secondary"
+                                      }}>
                                         No modules added yet. Use the dropdown below to add modules.
                                       </Typography>
                                     </Box>
@@ -1610,7 +1703,9 @@ const CurriculumEditPage = () => {
 
                                     {/* Order Controls */}
                                     <TableCell>
-                                      <Stack direction="column" spacing={0} alignItems="center">
+                                          <Stack direction="column" spacing={0} sx={{
+                                            alignItems: "center"
+                                          }}>
                                         <IconButton
                                           size="small"
                                           onClick={() => moveModuleUp(dayIndex, moduleIndex)}
@@ -1775,7 +1870,12 @@ const CurriculumEditPage = () => {
                                                           )}
                                                         </Typography>
                                                         {option.description && (
-                                                          <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                                                              <Typography
+                                                                variant="caption"
+                                                                sx={{
+                                                                  color: "text.secondary",
+                                                                  mt: 0.5
+                                                                }}>
                                                             {option.description}
                                                           </Typography>
                                                         )}
@@ -1846,7 +1946,12 @@ const CurriculumEditPage = () => {
                                                 border: '1px dashed',
                                                 borderColor: 'divider'
                                               }}>
-                                                <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
+                                                    <Typography
+                                                      variant="body2"
+                                                      sx={{
+                                                        color: "text.secondary",
+                                                        textAlign: 'center'
+                                                      }}>
                                                   {!module.moduleId ? (
                                                     <>
                                                       📚 Select a module above to view activities
@@ -1855,7 +1960,9 @@ const CurriculumEditPage = () => {
                                                     <>
                                                       ➕ No activities yet
                                                       <br />
-                                                      <Typography variant="caption" color="text.disabled">
+                                                          <Typography variant="caption" sx={{
+                                                            color: "text.disabled"
+                                                          }}>
                                                         Add activities in Course Content tab
                                                       </Typography>
                                                     </>
@@ -2062,10 +2169,20 @@ const CurriculumEditPage = () => {
                                               border: '1px dashed',
                                               borderColor: 'divider'
                                             }}>
-                                              <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>
+                                                  <Typography
+                                                    variant="caption"
+                                                    sx={{
+                                                      color: "text.secondary",
+                                                      textAlign: 'center'
+                                                    }}>
                                                 🎯 No learning objectives
                                                 <br />
-                                                <Typography variant="caption" color="text.disabled" sx={{ fontSize: '0.7rem' }}>
+                                                    <Typography
+                                                      variant="caption"
+                                                      sx={{
+                                                        color: "text.disabled",
+                                                        fontSize: '0.7rem'
+                                                      }}>
                                                   Define objectives in Module Editor
                                                 </Typography>
                                               </Typography>
@@ -2210,7 +2327,9 @@ const CurriculumEditPage = () => {
                           border: `1px solid ${alpha(theme.palette.primary.main, 0.1)}`
                         }}>
                           <Stack direction="row" spacing={3}>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>
                               <strong>Total Duration:</strong> {
                                 day.modules?.reduce((total, module) => total + (module.duration || 0), 0) || 0
                               } minutes ({
@@ -2219,10 +2338,14 @@ const CurriculumEditPage = () => {
                                 (day.modules?.reduce((total, module) => total + (module.duration || 0), 0) || 0) % 60
                               }m)
                             </Typography>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>
                               <strong>Modules:</strong> {day.modules?.length || 0}
                             </Typography>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>
                               <strong>Activities:</strong> {day.modules?.filter(m => m.type === 'activity').length || 0}
                             </Typography>
                           </Stack>
@@ -2240,7 +2363,9 @@ const CurriculumEditPage = () => {
                   bgcolor: alpha(theme.palette.background.default, 0.5)
                 }}>
                   <CardContent>
-                    <Stack direction="row" justifyContent="center" spacing={2}>
+                    <Stack direction="row" spacing={2} sx={{
+                      justifyContent: "center"
+                    }}>
                       <Button variant="outlined" disabled>
                         Export to Excel (Not available yet)
                       </Button>

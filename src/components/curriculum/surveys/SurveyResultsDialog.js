@@ -137,10 +137,17 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
       }}
     >
       <DialogTitle>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center"
+          }}>
           <Box>
             <Typography variant="h6">Survey Results</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {survey?.title}
             </Typography>
           </Box>
@@ -188,7 +195,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                   <Typography variant="subtitle2" gutterBottom>
                     Service Account Email (share your form with this email):
                   </Typography>
-                  <Stack direction="row" alignItems="center" spacing={1}>
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <code style={{
                       backgroundColor: 'rgba(0,0,0,0.1)',
                       padding: '4px 8px',
@@ -224,12 +233,16 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
             {/* Summary Stats */}
             <Card variant="outlined">
               <CardContent>
-                <Stack direction="row" spacing={4} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={4} useFlexGap sx={{
+                  flexWrap: "wrap"
+                }}>
                   <Box>
                     <Typography variant="h4" color="primary">
                       {data.responseCount || 0}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Total Responses
                     </Typography>
                   </Box>
@@ -237,7 +250,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                     <Typography variant="h4" color="secondary">
                       {data.questions?.length || 0}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Questions
                     </Typography>
                   </Box>
@@ -246,7 +261,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                       <Typography variant="body1">
                         {new Date(data.lastResponseTime).toLocaleString()}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         Last Response
                       </Typography>
                     </Box>
@@ -256,7 +273,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                       <Typography variant="h4" color={getAverageScoreColor(data.responses)}>
                         {getAverageScore(data.responses)}%
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         Avg Score
                       </Typography>
                     </Box>
@@ -291,13 +310,20 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                         <CardContent sx={{ pb: 1 }}>
                           <Stack
                             direction="row"
-                            justifyContent="space-between"
-                            alignItems="flex-start"
-                            sx={{ cursor: 'pointer' }}
                             onClick={() => toggleQuestion(question.id)}
-                          >
+                            sx={{
+                              justifyContent: "space-between",
+                              alignItems: "flex-start",
+                              cursor: 'pointer'
+                            }}>
                             <Box sx={{ flex: 1 }}>
-                              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                sx={{
+                                  alignItems: "center",
+                                  flexWrap: "wrap"
+                                }}>
                                 <Typography variant="subtitle1">
                                   {question.title}
                                 </Typography>
@@ -310,12 +336,19 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                                 )}
                               </Stack>
                               {question.description && (
-                                <Typography variant="body2" color="text.secondary">
+                                <Typography variant="body2" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {question.description}
                                 </Typography>
                               )}
                               {question.correctAnswers && (
-                                <Typography variant="body2" color="success.main" sx={{ mt: 0.5 }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    color: "success.main",
+                                    mt: 0.5
+                                  }}>
                                   <CheckCircleIcon fontSize="inherit" sx={{ verticalAlign: 'middle', mr: 0.5 }} />
                                   Correct: {Array.isArray(question.correctAnswers) ? question.correctAnswers.join(', ') : question.correctAnswers}
                                 </Typography>
@@ -338,9 +371,16 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                                       const percentage = ((count / stats.total) * 100).toFixed(0);
                                       return (
                                         <Box key={option}>
-                                          <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
+                                          <Stack
+                                            direction="row"
+                                            sx={{
+                                              justifyContent: "space-between",
+                                              mb: 0.5
+                                            }}>
                                             <Typography variant="body2">{option}</Typography>
-                                            <Typography variant="body2" color="text.secondary">
+                                            <Typography variant="body2" sx={{
+                                              color: "text.secondary"
+                                            }}>
                                               {count} ({percentage}%)
                                             </Typography>
                                           </Stack>
@@ -360,7 +400,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                                 </Typography>
                               )}
                               {stats.type === 'text' && (
-                                <Typography variant="body2" color="text.secondary">
+                                <Typography variant="body2" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {stats.total} text responses
                                 </Typography>
                               )}
@@ -383,7 +425,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                                         <Typography variant="body2">
                                           {response.answers[question.title]}
                                         </Typography>
-                                        <Typography variant="caption" color="text.secondary">
+                                        <Typography variant="caption" sx={{
+                                          color: "text.secondary"
+                                        }}>
                                           {new Date(response.submittedAt).toLocaleString()}
                                         </Typography>
                                       </Paper>
@@ -441,7 +485,9 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                           )}
                           {data.questions?.slice(0, 3).map(q => (
                             <TableCell key={q.id}>
-                              <Stack direction="row" alignItems="center" spacing={0.5}>
+                              <Stack direction="row" spacing={0.5} sx={{
+                                alignItems: "center"
+                              }}>
                                 {response.grading?.[q.title] && (
                                   response.grading[q.title].isCorrect ? (
                                     <CheckCircleIcon fontSize="small" color="success" />
@@ -462,7 +508,12 @@ const SurveyResultsDialog = ({ open, onClose, survey }) => {
                   </Table>
                 </TableContainer>
                 {data.responses.length > 10 && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mt: 1
+                    }}>
                     Showing 10 of {data.responses.length} responses
                   </Typography>
                 )}

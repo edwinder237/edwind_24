@@ -146,7 +146,12 @@ const EnterprisePage = () => {
               <Typography variant="h3" gutterBottom>
                 Thank You!
               </Typography>
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+              <Typography
+                variant="body1"
+                sx={{
+                  color: "text.secondary",
+                  mb: 3
+                }}>
                 We&apos;ve received your enterprise inquiry. Our sales team will reach out to you within 1 business day.
               </Typography>
               <Button
@@ -164,7 +169,9 @@ const EnterprisePage = () => {
             </CardContent>
           </Card>
         ) : (
-          <Grid container spacing={4} justifyContent="center">
+          <Grid container spacing={4} sx={{
+            justifyContent: "center"
+          }}>
             {/* Left: Features */}
             <Grid item xs={12} md={5}>
               <Typography variant="h3" sx={{ color: 'white', fontWeight: 700, mb: 2 }}>
@@ -201,7 +208,12 @@ const EnterprisePage = () => {
                   <Typography variant="h4" sx={{ fontWeight: 600, mb: 1 }}>
                     Talk to Sales
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 3
+                    }}>
                     Fill out the form below and our team will get back to you within 1 business day.
                   </Typography>
 
@@ -327,7 +339,13 @@ const EnterprisePage = () => {
         )}
 
         {/* Footer */}
-        <Typography variant="body2" color="rgba(255,255,255,0.5)" textAlign="center" sx={{ mt: 4 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "rgba(255,255,255,0.5)",
+            textAlign: "center",
+            mt: 4
+          }}>
           Or email us directly at{' '}
           <Box component="a" href={`mailto:${SUPPORT_EMAIL}`} sx={{ color: '#1976d2' }}>
             {SUPPORT_EMAIL}

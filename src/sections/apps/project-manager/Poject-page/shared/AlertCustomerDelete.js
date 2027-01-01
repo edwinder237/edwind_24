@@ -26,7 +26,9 @@ export default function AlertCustomerDelete({ title, open, handleClose }) {
       }}
     >
       <DialogContent sx={{ mt: 2, my: 1 }}>
-        <Stack alignItems="center" spacing={3.5}>
+        <Stack spacing={3.5} sx={{
+          alignItems: "center"
+        }}>
           <Avatar color="error" sx={{ width: 72, height: 72, fontSize: '1.75rem' }}>
             <DeleteFilled />
           </Avatar>

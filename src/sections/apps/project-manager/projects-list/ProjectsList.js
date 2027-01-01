@@ -487,9 +487,10 @@ const ProjectsList = () => {
             <Stack
               direction="row"
               spacing={matchDownSM ? 1 : 2}
-              justifyContent="space-between"
-              alignItems="center"
-            >
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
               {/* Search */}
               <Box sx={{
                 flex: '1 1 auto',
@@ -505,8 +506,20 @@ const ProjectsList = () => {
 
               {/* Mobile: Project count + Filter icon */}
               {matchDownSM && (
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                    flexShrink: 0
+                  }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      fontWeight: 500,
+                      whiteSpace: 'nowrap'
+                    }}>
                     {userCard.length}{getActiveFilterCount() > 0 ? `/${projects?.length || 0}` : ''} projects
                   </Typography>
                   {!showFilters && (
@@ -548,9 +561,10 @@ const ProjectsList = () => {
                 <Stack
                   direction="row"
                   spacing={1.5}
-                  alignItems="center"
-                  sx={{ flexShrink: 0 }}
-                >
+                  sx={{
+                    alignItems: "center",
+                    flexShrink: 0
+                  }}>
                   {!showFilters && (
                     <Button
                       variant="outlined"
@@ -668,7 +682,13 @@ const ProjectsList = () => {
               borderRadius: 1,
               position: 'relative'
             }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 2
+                }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
                   Filter Options
                   {getActiveFilterCount() > 0 && (
@@ -681,7 +701,9 @@ const ProjectsList = () => {
                   )}
                 </Typography>
 
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <FormControlLabel
                     control={
                       <Switch
@@ -691,7 +713,12 @@ const ProjectsList = () => {
                       />
                     }
                     label={
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500
+                        }}>
                         Hide Completed
                       </Typography>
                     }
@@ -706,7 +733,12 @@ const ProjectsList = () => {
                       />
                     }
                     label={
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500
+                        }}>
                         Show Archived
                       </Typography>
                     }
@@ -742,7 +774,9 @@ const ProjectsList = () => {
                 </Stack>
               </Stack>
                 
-                <Grid container spacing={matchDownSM ? 1.5 : 2.5} alignItems="flex-start">
+                <Grid container spacing={matchDownSM ? 1.5 : 2.5} sx={{
+                  alignItems: "flex-start"
+                }}>
                   {/* Status Filter */}
                   <Grid item xs={12} sm={6} md={4} lg={2}>
                     <FormControl fullWidth size="medium">
@@ -931,7 +965,12 @@ const ProjectsList = () => {
           {/* Results Summary - Desktop only (mobile shows compact version in search row) */}
           {!matchDownSM && (
             <Box sx={{ textAlign: 'right' }}>
-              <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  fontWeight: 500
+                }}>
                 <strong>{userCard.length}</strong> {getActiveFilterCount() > 0 ? `of ${projects?.length || 0}` : ''} projects
                 {getActiveFilterCount() > 0 && (
                   <span style={{ color: 'var(--mui-palette-primary-main)' }}>
@@ -986,10 +1025,18 @@ const ProjectsList = () => {
             p: 4
           }}
         >
-          <Typography variant="h4" color="text.primary" gutterBottom>
+          <Typography variant="h4" gutterBottom sx={{
+            color: "text.primary"
+          }}>
             {canCreateProjects ? 'Create Your First Project' : 'No Projects Available'}
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 3, maxWidth: 400 }}>
+          <Typography
+            variant="body1"
+            sx={{
+              color: "text.secondary",
+              mb: 3,
+              maxWidth: 400
+            }}>
             {canCreateProjects
               ? 'Get started by creating a new training project. You can add curriculums, participants, and schedule events.'
               : 'There are no projects to display. Contact your administrator if you believe you should have access to projects.'}
@@ -1017,7 +1064,12 @@ const ProjectsList = () => {
         </Box>
       )}
       {!hasError && !loading && initialLoadComplete && userCard.length > 0 && (
-        <Stack spacing={2} sx={{ p: 2.5 }} alignItems="flex-end">
+        <Stack
+          spacing={2}
+          sx={{
+            alignItems: "flex-end",
+            p: 2.5
+          }}>
           <Pagination
             count={count}
             size="medium"

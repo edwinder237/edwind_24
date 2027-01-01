@@ -79,7 +79,13 @@ const CustomEventForm = ({ onSubmit, onCancel, isSubmitting, theme, onFormStateC
   return (
     <Box>
       {/* Header with back button */}
-      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        sx={{
+          alignItems: "center",
+          mb: 2
+        }}>
         <IconButton
           onClick={onCancel}
           size="small"
@@ -92,7 +98,9 @@ const CustomEventForm = ({ onSubmit, onCancel, isSubmitting, theme, onFormStateC
         >
           <ArrowLeftOutlined style={{ fontSize: 16 }} />
         </IconButton>
-        <Typography variant="subtitle1" fontWeight={600}>
+        <Typography variant="subtitle1" sx={{
+          fontWeight: 600
+        }}>
           Create Custom Event
         </Typography>
       </Stack>
@@ -167,7 +175,9 @@ const CustomEventForm = ({ onSubmit, onCancel, isSubmitting, theme, onFormStateC
               '& .MuiAccordionSummary-content': { margin: '8px 0' }
             }}
           >
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="body2">
                 Custom Color
               </Typography>
@@ -183,7 +193,9 @@ const CustomEventForm = ({ onSubmit, onCancel, isSubmitting, theme, onFormStateC
                 />
               )}
               {!formData.color && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   (Optional)
                 </Typography>
               )}

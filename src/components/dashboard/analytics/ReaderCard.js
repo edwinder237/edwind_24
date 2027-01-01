@@ -70,7 +70,13 @@ function ReaderCard() {
                 </Stack>
               </Grid>
               <Grid item xs={12}>
-                <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={3}>
+                <Stack
+                  direction="row"
+                  spacing={3}
+                  sx={{
+                    alignItems: "center",
+                    justifyContent: "space-between"
+                  }}>
                   <Box sx={{ width: 186 }}>
                     <Tooltip
                       open={show}

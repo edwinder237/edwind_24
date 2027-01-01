@@ -801,7 +801,12 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center"
+          }}>
           <Typography variant="h5" sx={{ fontWeight: 'bold', flex: 1 }}>
             {projectTitle}
           </Typography>
@@ -1014,7 +1019,9 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   <Stack spacing={2}>
                     {/* Default recipient info with switch */}
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         Send to: <strong>{user?.email}</strong>
                       </Typography>
                       <FormControlLabel
@@ -1174,14 +1181,23 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
           borderBottom: theme => `1px solid ${theme.palette.divider}`,
           pb: 2
         }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Email color="primary" />
-            <Typography variant="h5" fontWeight={500}>Send Calendar Invites</Typography>
+            <Typography variant="h5" sx={{
+              fontWeight: 500
+            }}>Send Calendar Invites</Typography>
           </Stack>
         </DialogTitle>
 
         <DialogContent sx={{ pt: 3, px: 3 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Choose which groups should receive individual calendar invites.
           </Typography>
 
@@ -1233,13 +1249,25 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   <Typography variant="body2">
                     Send to all project instructors
                     {projectInstructors.length > 0 && (
-                      <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
+                      <Typography
+                        component="span"
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          ml: 0.5
+                        }}>
                         ({projectInstructors.length} instructor{projectInstructors.length !== 1 ? 's' : ''})
                       </Typography>
                     )}
                   </Typography>
                   {projectInstructors.length > 0 && (
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        display: 'block',
+                        mt: 0.25
+                      }}>
                       {projectInstructors
                         .map(pi => knownEmail(pi.instructor?.email || pi.email))
                         .filter(Boolean)
@@ -1270,7 +1298,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
             />
           )}
 
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2, fontStyle: 'italic' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              mb: 2,
+              fontStyle: 'italic'
+            }}>
             {onlyAssignedEvents
               ? "Only events specifically assigned to the selected groups will be included in the invites."
               : "All scheduled events will be included in the invites for all selected groups."
@@ -1302,18 +1337,21 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   <Stack
                     key={group.id}
                     direction="row"
-                    alignItems="center"
                     spacing={2}
                     sx={{
+                      alignItems: "center",
                       p: 1.5,
                       borderRadius: 1,
                       border: theme => `1px solid ${theme.palette.divider}`,
+
                       backgroundColor: theme => selectedGroups.includes(group.id)
                         ? theme.palette.action.selected
                         : theme.palette.background.paper,
+
                       '&:hover': {
                         backgroundColor: theme => theme.palette.action.hover
                       },
+
                       transition: 'all 0.2s ease'
                     }}
                   >
@@ -1333,10 +1371,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                       }}
                     />
                     <Box sx={{ flex: 1 }}>
-                      <Typography variant="body2" fontWeight={500}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 500
+                      }}>
                         {group.groupName}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {group.participants?.length || 0} participant{(group.participants?.length || 0) !== 1 ? 's' : ''}
                       </Typography>
                     </Box>
@@ -1355,7 +1397,13 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
               })}
             </Box>
           ) : (
-            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                textAlign: 'center',
+                py: 2
+              }}>
               No groups found for this project.
             </Typography>
           )}

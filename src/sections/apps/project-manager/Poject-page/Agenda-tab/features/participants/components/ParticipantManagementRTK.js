@@ -170,7 +170,9 @@ const ParticipantManagementRTK = ({ projectId, selectedEvent }) => {
     <Card sx={{ mb: 3 }}>
       <CardHeader
         title={
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <Typography variant="h6">
               RTK Query Participant Management
             </Typography>
@@ -189,7 +191,9 @@ const ParticipantManagementRTK = ({ projectId, selectedEvent }) => {
           </Stack>
         }
         action={
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <FormControlLabel
               control={
                 <Switch
@@ -218,7 +222,9 @@ const ParticipantManagementRTK = ({ projectId, selectedEvent }) => {
             variant="outlined"
             icon={<SpeedIcon />}
           >
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="body2">
                 <strong>RTK Query Status:</strong> {getStatusText()}
               </Typography>
@@ -267,7 +273,14 @@ const ParticipantManagementRTK = ({ projectId, selectedEvent }) => {
                 Quick Actions for: {selectedEvent.title}
               </Typography>
               
-              <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap" gap={1}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 1
+                }}>
                 
                 {/* Participant Selection */}
                 <FormControl size="small" sx={{ minWidth: 200 }}>
@@ -344,7 +357,13 @@ const ParticipantManagementRTK = ({ projectId, selectedEvent }) => {
                 Current Event Participants ({eventParticipants.length})
               </Typography>
               
-              <Stack direction="row" spacing={1} flexWrap="wrap" gap={1}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  flexWrap: "wrap",
+                  gap: 1
+                }}>
                 {eventParticipants.map((attendee) => {
                   const participant = attendee.enrollee?.participant;
                   if (!participant) return null;

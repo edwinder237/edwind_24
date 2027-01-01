@@ -95,7 +95,9 @@ export default function AlertCourseDelete({ course, open, handleClose }) {
       }}
     >
       <DialogContent sx={{ mt: 2, my: 1 }}>
-        <Stack alignItems="center" spacing={3.5}>
+        <Stack spacing={3.5} sx={{
+          alignItems: "center"
+        }}>
           <Avatar color="error" sx={{ width: 72, height: 72, fontSize: '1.75rem' }}>
             <DeleteFilled />
           </Avatar>
@@ -110,7 +112,13 @@ export default function AlertCourseDelete({ course, open, handleClose }) {
                     &quot;{course.title}&quot;{' '}
                   </Typography>
                   is currently being used in {course.curriculum_courses?.length || 0} curriculum(s) and {course.events?.length || 0} event(s).
-                  <Typography variant="body2" color="warning.main" sx={{ mt: 1, fontWeight: 'bold' }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "warning.main",
+                      mt: 1,
+                      fontWeight: 'bold'
+                    }}>
                     You can either deactivate it (safer) or permanently delete it.
                   </Typography>
                 </>

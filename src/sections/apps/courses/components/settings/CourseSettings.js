@@ -245,12 +245,19 @@ const CourseSettings = ({ course, courseId }) => {
             borderRadius: 2,
           }}
         >
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Box>
               <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                 Save Changes
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {formData.title ? `Update settings for "${formData.title}"` : 'Save your course configuration'}
               </Typography>
             </Box>

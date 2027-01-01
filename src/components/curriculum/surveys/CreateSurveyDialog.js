@@ -338,7 +338,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                   <MenuItem key={type.key} value={type.key}>
                     <Box>
                       <Typography>{type.label}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {type.description}
                       </Typography>
                     </Box>
@@ -363,7 +365,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                   <MenuItem key={provider.key} value={provider.key}>
                     <Box>
                       <Typography>{provider.label}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {provider.description}
                       </Typography>
                     </Box>
@@ -374,7 +378,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
 
             <Divider />
 
-            <Typography variant="subtitle2" color="text.secondary">
+            <Typography variant="subtitle2" sx={{
+              color: "text.secondary"
+            }}>
               Provider Configuration
             </Typography>
 
@@ -440,7 +446,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
             <Typography variant="subtitle2">
               Custom Answer Key
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Enter question titles exactly as they appear in your form, along with the correct answer(s). For multiple correct answers, separate with commas.
             </Typography>
 
@@ -456,7 +464,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                       size="small"
                       placeholder="e.g., What year is it?"
                     />
-                    <Stack direction="row" spacing={1} alignItems="flex-start">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "flex-start"
+                    }}>
                       <TextField
                         label="Correct Answer(s)"
                         value={entry.answer}
@@ -489,7 +499,12 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
             </Stack>
 
             {answerKeyEntries.length === 0 && (
-              <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  fontStyle: 'italic'
+                }}>
                 No custom answer key defined. Results will show without grading unless your form uses Google Forms quiz mode.
               </Typography>
             )}

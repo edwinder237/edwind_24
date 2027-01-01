@@ -587,7 +587,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                 </Box>
               }
               secondary={
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mt: 0.5
+                  }}>
                   {role.description || 'No description available'}
                 </Typography>
               }
@@ -663,7 +668,9 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
                   Role Assignments
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   Manage course and module access for participant roles
                 </Typography>
               </Box>
@@ -727,7 +734,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
             <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
               Course Access
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 3
+              }}>
               Select which participant roles should have access to this course.
             </Typography>
             
@@ -747,7 +759,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
                 Module-Specific Access
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 3
+                }}>
                 Override course-level access for specific modules. These settings provide granular control over who can access individual modules.
               </Typography>
               
@@ -772,12 +789,19 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                           </Typography>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                             {(moduleSelectedRoles[module.id] || new Set()).size === 0 ? (
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 No roles assigned
                               </Typography>
                             ) : (
                               <>
-                                <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    color: "text.secondary",
+                                    mr: 1
+                                  }}>
                                   Assigned to:
                                 </Typography>
                                 {Array.from(moduleSelectedRoles[module.id] || new Set()).map(roleId => {

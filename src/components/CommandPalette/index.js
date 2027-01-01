@@ -334,7 +334,12 @@ export default function CommandPalette({ open, onClose }) {
             display: { xs: 'none', sm: 'block' }
           }}
         >
-          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              fontFamily: 'monospace'
+            }}>
             ESC
           </Typography>
         </Box>
@@ -345,7 +350,9 @@ export default function CommandPalette({ open, onClose }) {
         {/* Initial state - no query */}
         {!query && (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Start typing to search...
             </Typography>
           </Box>
@@ -354,7 +361,9 @@ export default function CommandPalette({ open, onClose }) {
         {/* Query too short */}
         {query && query.length < 2 && !loading && (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Type at least 2 characters to search
             </Typography>
           </Box>
@@ -362,7 +371,9 @@ export default function CommandPalette({ open, onClose }) {
 
         {problem && !loading && (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary" role="alert" gutterBottom>
+            <Typography variant="body2" role="alert" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
               {problem}
             </Typography>
             <Button size="small" onClick={() => setTries(tries + 1)}>Try again</Button>
@@ -372,7 +383,9 @@ export default function CommandPalette({ open, onClose }) {
         {/* No results */}
         {noResults && (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               No results found for &quot;{debouncedQuery}&quot;
             </Typography>
           </Box>
@@ -402,17 +415,23 @@ export default function CommandPalette({ open, onClose }) {
             alignItems: 'center'
           }}
         >
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {flatResults.length} result{flatResults.length !== 1 ? 's' : ''}
           </Typography>
           <Box sx={{ display: 'flex', gap: 1 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               <Box component="span" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: 0.5, borderRadius: 0.5 }}>
                 ↑↓
               </Box>{' '}
               Navigate
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               <Box component="span" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: 0.5, borderRadius: 0.5 }}>
                 ↵
               </Box>{' '}

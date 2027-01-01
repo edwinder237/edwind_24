@@ -204,16 +204,27 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         }}
       >
         <DialogTitle>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Avatar sx={{ bgcolor: 'primary.main' }}>
                 <TeamOutlined />
               </Avatar>
               <Box>
-                <Typography variant="h5" fontWeight="bold">
+                <Typography variant="h5" sx={{
+                  fontWeight: "bold"
+                }}>
                   Manage Group Curriculums
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {group?.groupName} - Assign curriculums to this group
                 </Typography>
               </Box>
@@ -266,10 +277,17 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                     <NotLoaded what="The available curriculums" onRetry={fetchAvailableCurriculums} />
                   ) : filteredAvailableCurriculums.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 4 }}>
-                      <Typography color="text.secondary">
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>
                         {searchTerm ? 'No curriculums match your search' : 'No curriculums available to assign'}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          mt: 1
+                        }}>
                         Add curriculums to the project first to assign them to groups
                       </Typography>
                     </Box>
@@ -278,13 +296,25 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                       {filteredAvailableCurriculums.map((curriculum) => (
                         <Card key={curriculum.id} sx={{ border: '1px solid #e0e0e0' }}>
                           <CardContent>
-                            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                            <Stack
+                              direction="row"
+                              sx={{
+                                justifyContent: "space-between",
+                                alignItems: "flex-start"
+                              }}>
                               <Box sx={{ flex: 1 }}>
-                                <Typography variant="subtitle1" fontWeight="bold">
+                                <Typography variant="subtitle1" sx={{
+                                  fontWeight: "bold"
+                                }}>
                                   {curriculum.title}
                                 </Typography>
                                 {curriculum.description && (
-                                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                  <Typography
+                                    variant="body2"
+                                    sx={{
+                                      color: "text.secondary",
+                                      mt: 0.5
+                                    }}>
                                     {curriculum.description}
                                   </Typography>
                                 )}
@@ -328,7 +358,9 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                     <NotLoaded what="The group's curriculums" onRetry={fetchAssignedCurriculums} />
                   ) : assignedCurriculums.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 4 }}>
-                      <Typography color="text.secondary">
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>
                         No curriculums assigned to this group yet
                       </Typography>
                     </Box>
@@ -343,13 +375,25 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                             sx={{ border: '1px solid #4caf50' }}
                           >
                             <CardContent>
-                              <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                              <Stack
+                                direction="row"
+                                sx={{
+                                  justifyContent: "space-between",
+                                  alignItems: "flex-start"
+                                }}>
                                 <Box sx={{ flex: 1 }}>
-                                  <Typography variant="subtitle1" fontWeight="bold">
+                                  <Typography variant="subtitle1" sx={{
+                                    fontWeight: "bold"
+                                  }}>
                                     {curriculum.title}
                                   </Typography>
                                   {curriculum.description && (
-                                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                    <Typography
+                                      variant="body2"
+                                      sx={{
+                                        color: "text.secondary",
+                                        mt: 0.5
+                                      }}>
                                       {curriculum.description}
                                     </Typography>
                                   )}
@@ -367,7 +411,13 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                                     />
                                   </Stack>
                                   {assignment.assignedAt && (
-                                    <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                                    <Typography
+                                      variant="caption"
+                                      sx={{
+                                        color: "text.secondary",
+                                        mt: 0.5,
+                                        display: 'block'
+                                      }}>
                                       Assigned: {new Date(assignment.assignedAt).toLocaleDateString()}
                                     </Typography>
                                   )}

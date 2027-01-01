@@ -55,7 +55,9 @@ const Date_Picker = ({handleStartDateChange, handleEndDateChange, startDate, end
       <LocalizationProvider dateAdapter={AdapterDateFns}>
         <Grid container spacing={3}>
           <Grid item xs={12} md={12}>
-            <Grid container alignItems="center" spacing={3}>
+            <Grid container spacing={3} sx={{
+              alignItems: "center"
+            }}>
               <Grid item xs={12} sm={6} lg={6}>
                 <Stack spacing={0.5}>
                   <InputLabel>Start Date</InputLabel>

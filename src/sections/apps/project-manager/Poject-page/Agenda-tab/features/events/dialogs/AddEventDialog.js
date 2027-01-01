@@ -932,13 +932,23 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       <MainCard
         title="Add Event"
         secondary={
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: 'wrap' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              flexWrap: 'wrap'
+            }}>
             {selectedDate && (
-              <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 {/* Start Time */}
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   {isTimeEditing ? (
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                    <Stack direction="row" spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <TextField
                         type="time"
                         value={timeInputValue}
@@ -1014,7 +1024,9 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {/* End Time */}
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   {isEndTimeEditing ? (
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                    <Stack direction="row" spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <TextField
                         type="time"
                         value={endTimeInputValue}
@@ -1217,7 +1229,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             {searchQuery || availableCourses.length > 0 ? (
               <Box>
                 {searchQuery && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     {filteredCourses.length > 0 
                       ? `Found ${filteredCourses.length} course${filteredCourses.length !== 1 ? 's' : ''} matching "${searchQuery}"`
                       : `No courses found for "${searchQuery}"`
@@ -1241,10 +1258,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {(searchQuery ? filteredCourses : availableCourses).length === 0 && !searchQuery && (
                   <Box sx={{ textAlign: 'center', py: 4 }}>
                     <School sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                    <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                    <Typography variant="subtitle1" gutterBottom sx={{
+                      color: "text.secondary"
+                    }}>
                       No courses available
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Add courses to your project curriculum to see them here.
                     </Typography>
                   </Box>
@@ -1253,10 +1274,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             ) : (
               <Box sx={{ textAlign: 'center', py: 4 }}>
                 <Search sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                <Typography variant="subtitle1" gutterBottom sx={{
+                  color: "text.secondary"
+                }}>
                   Search for courses
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {getEmptyStateText()}
                 </Typography>
               </Box>
@@ -1268,7 +1293,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             {searchQuery || availableSupportActivities.length > 0 ? (
               <Box>
                 {searchQuery && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     {filteredSupportActivities.length > 0 
                       ? `Found ${filteredSupportActivities.length} support ${filteredSupportActivities.length !== 1 ? 'activities' : 'activity'} matching "${searchQuery}"`
                       : `No support activities found for "${searchQuery}"`
@@ -1291,10 +1321,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {(searchQuery ? filteredSupportActivities : availableSupportActivities).length === 0 && !searchQuery && !loadingSupportActivities && (
                   <Box sx={{ textAlign: 'center', py: 4 }}>
                     <Support sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                    <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                    <Typography variant="subtitle1" gutterBottom sx={{
+                      color: "text.secondary"
+                    }}>
                       No support activities available
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Add support activities to your project curriculums to see them here.
                     </Typography>
                   </Box>
@@ -1302,7 +1336,9 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 
                 {loadingSupportActivities && (
                   <Box sx={{ textAlign: 'center', py: 4 }}>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Loading support activities...
                     </Typography>
                   </Box>
@@ -1311,10 +1347,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             ) : (
               <Box sx={{ textAlign: 'center', py: 4 }}>
                 <Search sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                <Typography variant="subtitle1" gutterBottom sx={{
+                  color: "text.secondary"
+                }}>
                   Search for support activities
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {getEmptyStateText()}
                 </Typography>
               </Box>
@@ -1334,7 +1374,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             ) : (
               <Box>
                 {!searchQuery && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     Choose from common event types or create a custom event.
                   </Typography>
                 )}
@@ -1387,9 +1432,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
           }}
           open={isCreatingEvent}
         >
-          <Stack alignItems="center" spacing={2}>
+          <Stack spacing={2} sx={{
+            alignItems: "center"
+          }}
+        >
             <CircularProgress color="inherit" />
-            <Typography variant="body1" color="inherit">
+            <Typography variant="body1" sx={{
+              color: "inherit"
+            }}>
               Adding event to calendar...
             </Typography>
           </Stack>
@@ -1401,8 +1451,8 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
         <Stack
           direction="row"
           spacing={2}
-          justifyContent="flex-end"
           sx={{
+            justifyContent: "flex-end",
             px: 3,
             py: 2,
             bgcolor: theme.palette.background.default,

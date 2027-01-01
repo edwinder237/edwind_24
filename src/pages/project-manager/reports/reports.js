@@ -150,20 +150,27 @@ const Reports = () => {
                   p: { xs: 2, md: 3 },
                   mb: 3
                 }}>
-                  <Stack 
-                    direction={{ xs: 'column', md: 'row' }} 
-                    alignItems={{ xs: 'flex-start', md: 'center' }} 
-                    justifyContent="space-between"
+                  <Stack
+                    direction={{ xs: 'column', md: 'row' }}
                     spacing={2}
-                  >
+                    sx={{
+                      alignItems: { xs: 'flex-start', md: 'center' },
+                      justifyContent: "space-between"
+                    }}>
                     <Box>
-                      <Stack direction="row" alignItems="center" spacing={2}>
+                      <Stack direction="row" spacing={2} sx={{
+                        alignItems: "center"
+                      }}>
                         <VisibilityOutlined color="primary" sx={{ fontSize: 28 }} />
                         <Box>
-                          <Typography variant="h5" fontWeight="bold">
+                          <Typography variant="h5" sx={{
+                            fontWeight: "bold"
+                          }}>
                             Training Results
                           </Typography>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>
                             {recordCount} • {isGrouped ? `Grouped by ${summary.groupBy}` : 'Detailed view'}
                           </Typography>
                         </Box>
@@ -217,9 +224,13 @@ const Reports = () => {
                       }
                     }}
                   >
-                    <Stack alignItems="center" spacing={1}>
+                    <Stack spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h6">No Results Found</Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         Try adjusting your filters or clearing them to see more results.
                       </Typography>
                     </Stack>

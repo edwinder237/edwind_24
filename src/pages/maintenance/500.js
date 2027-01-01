@@ -22,14 +22,23 @@ function Error500() {
 
   return (
     <Page title="500">
-      <Stack alignItems="center" justifyContent="center" sx={{ minHeight: '100vh' }}>
+      <Stack
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: '100vh'
+        }}>
         <Box>
           <Box sx={{ width: { xs: 350, sm: 396 } }}>
             <Image src={error500} alt="mantis" layout="fixed" width={matchDownSM ? 350 : 396} height={matchDownSM ? 325 : 370} />
           </Box>
         </Box>
         <Box>
-          <Stack justifyContent="center" alignItems="center">
+          <Stack
+            sx={{
+              justifyContent: "center",
+              alignItems: "center"
+            }}>
             <Typography align="center" variant={matchDownSM ? 'h2' : 'h1'}>
               Internal Server Error
             </Typography>

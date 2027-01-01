@@ -98,7 +98,13 @@ const MultiFileUpload = ({ error, showList = false, files, type, setFieldValue, 
         {files && files.length > 0 && <FilesPreview files={files} showList={showList} onRemove={onRemove} type={type} />}
       </Box>
       {type !== 'STANDARD' && files && files.length > 0 && (
-        <Stack direction="row" justifyContent="flex-end" spacing={1.5} sx={{ mt: 1.5 }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{
+            justifyContent: "flex-end",
+            mt: 1.5
+          }}>
           <Button color="inherit" size="small" onClick={onRemoveAll}>
             Remove all
           </Button>

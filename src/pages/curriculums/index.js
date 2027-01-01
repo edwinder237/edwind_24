@@ -51,7 +51,9 @@ import { changeCourses } from 'utils/curriculumCourses';
 // ==============================|| CELL RENDERERS ||============================== //
 
 const TitleCell = ({ value, row }) => (
-  <Stack direction="row" spacing={1.5} alignItems="center">
+  <Stack direction="row" spacing={1.5} sx={{
+    alignItems: "center"
+  }}>
     <Box
       sx={{
         width: 40,
@@ -69,14 +71,16 @@ const TitleCell = ({ value, row }) => (
       {value?.charAt(0)?.toUpperCase() || 'C'}
     </Box>
     <Stack spacing={0}>
-      <Typography variant="subtitle1" fontWeight={600}>
+      <Typography variant="subtitle1" sx={{
+        fontWeight: 600
+      }}>
         {value}
       </Typography>
       {row.original.description && (
         <Typography
           variant="caption"
-          color="text.secondary"
           sx={{
+            color: "text.secondary",
             maxWidth: 300,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -100,7 +104,9 @@ const ChipCell = ({ value, label, color = 'primary' }) => (
 );
 
 const DateCell = ({ value }) => (
-  <Typography variant="body2" color="text.secondary">
+  <Typography variant="body2" sx={{
+    color: "text.secondary"
+  }}>
     {value ? new Date(value).toLocaleDateString() : '-'}
   </Typography>
 );
@@ -122,7 +128,13 @@ const ActionCell = ({ row, onEdit, onDelete, onDuplicate, onRestore, duplicating
   };
 
   return (
-    <Stack direction="row" alignItems="center" justifyContent="center" spacing={0}>
+    <Stack
+      direction="row"
+      spacing={0}
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       <Tooltip title="Edit & Manage">
         <IconButton
           component={NextLink}
@@ -698,7 +710,12 @@ const CurriculumsPage = () => {
     <Container maxWidth="xl">
       <Box sx={{ py: 3 }}>
         {/* Page Description */}
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 3
+          }}>
           Organize courses into structured learning paths. Create and manage curriculums to define training programs for your projects.
         </Typography>
 
@@ -706,7 +723,9 @@ const CurriculumsPage = () => {
         {curriculums.length > 0 && (
           <Card variant="outlined" sx={{ mb: 2 }}>
             <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
-              <Grid container spacing={2} alignItems="center">
+              <Grid container spacing={2} sx={{
+                alignItems: "center"
+              }}>
                 <Grid item xs={12} sm={6} md={3}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Courses</InputLabel>
@@ -752,7 +771,9 @@ const CurriculumsPage = () => {
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Button
                       variant="text"
                       size="small"
@@ -771,7 +792,9 @@ const CurriculumsPage = () => {
                       {showArchived ? 'Hide Archived' : 'Show Archived'}
                     </Button>
                     {(hasActiveFilters || showArchived) && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {filteredCurriculums.length} of {curriculums.length}
                       </Typography>
                     )}
@@ -789,10 +812,17 @@ const CurriculumsPage = () => {
           <MainCard>
             <Box sx={{ textAlign: 'center', py: 6 }}>
               <MenuBookIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
-              <Typography variant="h6" color="text.secondary" gutterBottom>
+              <Typography variant="h6" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 No Curriculums Found
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 3
+                }}>
                 Create your first curriculum to get started with organized learning paths.
               </Typography>
               <Button
@@ -896,7 +926,13 @@ const CurriculumsPage = () => {
                   </Select>
                 </FormControl>
 
-                <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 3 }}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    justifyContent: "flex-end",
+                    mt: 3
+                  }}>
                   <Button
                     onClick={() => setCreateDialogOpen(false)}
                     variant="outlined"
@@ -994,7 +1030,13 @@ const CurriculumsPage = () => {
                   </Select>
                 </FormControl>
 
-                <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 3 }}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    justifyContent: "flex-end",
+                    mt: 3
+                  }}>
                   <Button
                     onClick={() => setEditDialogOpen(false)}
                     variant="outlined"
@@ -1051,7 +1093,9 @@ const CurriculumsPage = () => {
                         </Typography>
                       ))}
                     </Box>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Archiving "{selectedCurriculum?.title}" will hide it from active views. You can restore it later.
                     </Typography>
                   </>
@@ -1060,13 +1104,17 @@ const CurriculumsPage = () => {
                     <Typography variant="body1">
                       Are you sure you want to delete "{selectedCurriculum?.title}"?
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       This action cannot be undone. All associated support activities will also be deleted.
                     </Typography>
                   </>
                 )}
 
-                <Stack direction="row" spacing={2} justifyContent="flex-end">
+                <Stack direction="row" spacing={2} sx={{
+                  justifyContent: "flex-end"
+                }}>
                   <Button onClick={() => setDeleteDialogOpen(false)}>
                     Cancel
                   </Button>

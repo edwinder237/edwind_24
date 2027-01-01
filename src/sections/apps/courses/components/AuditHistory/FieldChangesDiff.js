@@ -65,8 +65,9 @@ const formatValue = (value) => {
 const FieldChangesDiff = ({ changes }) => {
   if (!changes || Object.keys(changes).length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary">
-        No changes recorded
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>No changes recorded
       </Typography>
     );
   }

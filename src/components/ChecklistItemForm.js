@@ -257,7 +257,12 @@ const ChecklistItemForm = ({
                       <Typography variant="body1" component="span">
                         Participant Only
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" display="block">
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          display: "block"
+                        }}>
                         Only participants can see this checklist item
                       </Typography>
                     </Box>
@@ -267,7 +272,13 @@ const ChecklistItemForm = ({
             </Grid>
 
             <Grid item xs={12}>
-              <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 2 }}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  justifyContent: "flex-end",
+                  mt: 2
+                }}>
                 <Button 
                   onClick={onClose}
                   variant="outlined"

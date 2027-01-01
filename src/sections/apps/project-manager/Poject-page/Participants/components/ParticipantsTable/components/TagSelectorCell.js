@@ -140,7 +140,12 @@ const TagSelectorCell = ({ value, row }) => {
           return (
             <Box component="li" {...props} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
               <Add sx={{ fontSize: 16, color: 'primary.main' }} />
-              <Typography variant="body2" color="primary.main" fontWeight={500}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "primary.main",
+                  fontWeight: 500
+                }}>
                 {option.label}
               </Typography>
             </Box>

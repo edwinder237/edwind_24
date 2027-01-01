@@ -14,7 +14,9 @@ const NotHereYet = ({ error, retry }) => {
   const message = (
     <Stack spacing={2} role="alert" sx={{ alignItems: 'center', justifyContent: 'center', minHeight: 240, textAlign: 'center', p: 3 }}>
       <Typography variant="h5">This part couldn&apos;t be loaded</Typography>
-      <Typography color="text.secondary">There was no connection, or the app was updated since you opened this page.</Typography>
+      <Typography sx={{
+        color: "text.secondary"
+      }}>There was no connection, or the app was updated since you opened this page.</Typography>
       <Stack direction="row" spacing={2}>
         <Button variant="contained" onClick={() => window.location.reload()}>Reload the page</Button>
         <Button variant="outlined" onClick={retry}>Try again</Button>

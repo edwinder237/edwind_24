@@ -437,7 +437,9 @@ const ProjectDetailsDialog = ({
                 </LocalizationProvider>
               ) : (
                 <Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <CalendarOutlined style={{ fontSize: '16px', color: '#666' }} />
                     <Typography variant="subtitle2" color="textSecondary">
                       Start Date
@@ -460,7 +462,9 @@ const ProjectDetailsDialog = ({
                 </LocalizationProvider>
               ) : (
                 <Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <CalendarOutlined style={{ fontSize: '16px', color: '#666' }} />
                     <Typography variant="subtitle2" color="textSecondary">
                       End Date
@@ -504,7 +508,9 @@ const ProjectDetailsDialog = ({
                 </FormControl>
               ) : (
                 <Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <UserOutlined style={{ fontSize: '16px', color: '#666' }} />
                     <Typography variant="subtitle2" color="textSecondary">
                       Primary Instructor
@@ -537,7 +543,9 @@ const ProjectDetailsDialog = ({
                 </FormControl>
               ) : (
                 <Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <UserOutlined style={{ fontSize: '16px', color: '#666' }} />
                     <Typography variant="subtitle2" color="textSecondary">
                       Second Instructor
@@ -560,7 +568,9 @@ const ProjectDetailsDialog = ({
                 />
               ) : (
                 <Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <UsergroupAddOutlined style={{ fontSize: '16px', color: '#666' }} />
                     <Typography variant="subtitle2" color="textSecondary">
                       Training Recipient
@@ -582,7 +592,9 @@ const ProjectDetailsDialog = ({
                 />
               ) : (
                 <Box>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <EnvironmentOutlined style={{ fontSize: '16px', color: '#666' }} />
                     <Typography variant="subtitle2" color="textSecondary">
                       Location
@@ -605,7 +617,13 @@ const ProjectDetailsDialog = ({
                 <Typography variant="subtitle2" color="textSecondary" gutterBottom>
                   Participants ({project.participants.length})
                 </Typography>
-                <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 1 }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    flexWrap: "wrap",
+                    mt: 1
+                  }}>
                   {project.participants.map((participant, idx) => (
                     <Chip key={idx} label={participant} size="small" />
                   ))}
@@ -620,7 +638,13 @@ const ProjectDetailsDialog = ({
               <Typography variant="subtitle2" color="textSecondary" gutterBottom>
                 Tags
               </Typography>
-              <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  flexWrap: "wrap",
+                  mt: 1
+                }}>
                 {project.tags.map((tag, idx) => (
                   <Chip key={idx} label={tag} size="small" variant="outlined" />
                 ))}
@@ -642,7 +666,9 @@ const ProjectDetailsDialog = ({
               }}
               onClick={() => setShowProjections(!showProjections)}
             >
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <FlagOutlined style={{ fontSize: 16, color: '#1976d2' }} />
                 <Typography variant="subtitle2" color="textSecondary">
                   Projections & Milestones ({formData.projections?.length || 0})
@@ -674,7 +700,9 @@ const ProjectDetailsDialog = ({
                               const IconComp = getProjectionIcon(type.icon);
                               return (
                                 <MenuItem key={type.id} value={type.id}>
-                                  <Stack direction="row" spacing={1} alignItems="center">
+                                  <Stack direction="row" spacing={1} sx={{
+                                    alignItems: "center"
+                                  }}>
                                     <IconComp style={{ color: type.color, fontSize: 14 }} />
                                     <span style={{ fontSize: '0.85rem' }}>{type.label}</span>
                                   </Stack>
@@ -776,8 +804,16 @@ const ProjectDetailsDialog = ({
                               bgcolor: statusInfo?.status === 'overdue' ? 'error.lighter' : 'background.paper'
                             }}
                           >
-                            <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between">
-                              <Stack direction="row" spacing={1.5} alignItems="center">
+                            <Stack
+                              direction="row"
+                              spacing={2}
+                              sx={{
+                                alignItems: "center",
+                                justifyContent: "space-between"
+                              }}>
+                              <Stack direction="row" spacing={1.5} sx={{
+                                alignItems: "center"
+                              }}>
                                 <Avatar
                                   sx={{
                                     width: 28,
@@ -788,8 +824,12 @@ const ProjectDetailsDialog = ({
                                   <IconComp style={{ fontSize: 14, color: 'white' }} />
                                 </Avatar>
                                 <Box>
-                                  <Stack direction="row" spacing={1} alignItems="center">
-                                    <Typography variant="body2" fontWeight={500}>
+                                  <Stack direction="row" spacing={1} sx={{
+                                    alignItems: "center"
+                                  }}>
+                                    <Typography variant="body2" sx={{
+                                      fontWeight: 500
+                                    }}>
                                       {projection.label}
                                     </Typography>
                                     {statusInfo && (

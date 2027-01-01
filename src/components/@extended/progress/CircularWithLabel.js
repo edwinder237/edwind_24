@@ -21,7 +21,9 @@ export default function CircularWithLabel({ value, ...others }) {
           justifyContent: 'center'
         }}
       >
-        <Typography variant="caption" component="div" color="text.secondary">{`${Math.round(value)}%`}</Typography>
+        <Typography variant="caption" component="div" sx={{
+          color: "text.secondary"
+        }}>{`${Math.round(value)}%`}</Typography>
       </Box>
     </Box>
   );

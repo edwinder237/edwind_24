@@ -377,7 +377,12 @@ const SubscriptionCard = () => {
       <Card>
         <CardContent>
           <Stack spacing={3}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
               <Typography variant="h5">Subscription Plan</Typography>
               <Chip label="NO PLAN" color="default" size="small" />
             </Stack>
@@ -402,7 +407,12 @@ const SubscriptionCard = () => {
                       }}
                     >
                       <CardContent>
-                        <Stack spacing={2} alignItems="center" textAlign="center">
+                        <Stack
+                          spacing={2}
+                          sx={{
+                            alignItems: "center",
+                            textAlign: "center"
+                          }}>
                           {plan.highlightText && (
                             <Chip label={plan.highlightText} color="primary" size="small" sx={{ mb: -1 }} />
                           )}
@@ -486,7 +496,9 @@ const SubscriptionCard = () => {
           <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
             <Stack spacing={2}>
               {/* Plan header row */}
-              <Stack direction="row" alignItems="center" spacing={2}>
+              <Stack direction="row" spacing={2} sx={{
+                alignItems: "center"
+              }}>
                 <Box
                   sx={{
                     width: 42,
@@ -503,7 +515,9 @@ const SubscriptionCard = () => {
                   {getPlanIcon(subscription.planId)}
                 </Box>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Typography variant="h5" noWrap>{subscription.plan.name}</Typography>
                     <Chip label={subscription.status.toUpperCase()} color={statusColor} size="small" />
                   </Stack>
@@ -546,7 +560,9 @@ const SubscriptionCard = () => {
                 <Collapse in={detailsOpen}>
                   <Stack spacing={2} sx={{ pt: 1 }}>
                     {/* Resource limits — inline chips */}
-                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                    <Stack direction="row" spacing={1} useFlexGap sx={{
+                      flexWrap: "wrap"
+                    }}>
                       <Chip size="small" variant="outlined" label={`Projects: ${formatLimit(subscription.plan.resourceLimits.maxProjects)}`} />
                       <Chip size="small" variant="outlined" label={`Participants: ${formatLimit(subscription.plan.resourceLimits.maxParticipants)}`} />
                       <Chip size="small" variant="outlined" label={`Sub-Orgs: ${formatLimit(subscription.plan.resourceLimits.maxSubOrganizations)}`} />
@@ -556,7 +572,9 @@ const SubscriptionCard = () => {
                     <Grid container spacing={0.5}>
                       {subscription.plan.features.map((feature, index) => (
                         <Grid item xs={12} sm={6} key={index}>
-                          <Stack direction="row" spacing={0.75} alignItems="center">
+                          <Stack direction="row" spacing={0.75} sx={{
+                            alignItems: "center"
+                          }}>
                             <CheckCircleOutlined style={{ color: theme.palette.success.main, fontSize: '0.85rem' }} />
                             <Typography variant="caption">
                               {feature.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
@@ -578,7 +596,14 @@ const SubscriptionCard = () => {
             <Stack spacing={2}>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} divider={<Divider orientation="vertical" flexItem />}>
                 {/* Payment method */}
-                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{
+                    alignItems: "center",
+                    flex: 1,
+                    minWidth: 0
+                  }}>
                   <CreditCardOutlined style={{ fontSize: '1.25rem', color: theme.palette.text.secondary, flexShrink: 0 }} />
                   {paymentMethodLoading ? (
                     <LinearProgress sx={{ flex: 1 }} />
@@ -592,7 +617,9 @@ const SubscriptionCard = () => {
                       </Typography>
                     </Box>
                   ) : (
-                    <Typography variant="body2" color="warning.main">No payment method</Typography>
+                    <Typography variant="body2" sx={{
+                      color: "warning.main"
+                    }}>No payment method</Typography>
                   )}
                   <Button size="small" variant="text" onClick={handleManagePaymentMethod} sx={{ flexShrink: 0 }}>
                     {paymentMethod ? 'Update' : 'Add'}
@@ -600,7 +627,14 @@ const SubscriptionCard = () => {
                 </Stack>
 
                 {/* Billing info */}
-                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{
+                    alignItems: "center",
+                    flex: 1,
+                    minWidth: 0
+                  }}>
                   <CalendarOutlined style={{ fontSize: '1.25rem', color: theme.palette.text.secondary, flexShrink: 0 }} />
                   <Typography variant="body2" sx={{ flex: 1 }}>
                     <Typography component="span" sx={{ textTransform: 'capitalize' }}>
@@ -631,7 +665,14 @@ const SubscriptionCard = () => {
                   <Divider />
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} divider={<Divider orientation="vertical" flexItem />}>
                     {subscription.latestPaymentDate && (
-                      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                      <Stack
+                        direction="row"
+                        spacing={1.5}
+                        sx={{
+                          alignItems: "center",
+                          flex: 1,
+                          minWidth: 0
+                        }}>
                         <CheckCircleOutlined style={{ fontSize: '1.25rem', color: theme.palette.success.main, flexShrink: 0 }} />
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                           <Typography variant="caption" color="textSecondary">Last payment</Typography>
@@ -642,17 +683,28 @@ const SubscriptionCard = () => {
                       </Stack>
                     )}
                     {subscription.nextPaymentDate && (
-                      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+                      <Stack
+                        direction="row"
+                        spacing={1.5}
+                        sx={{
+                          alignItems: "center",
+                          flex: 1,
+                          minWidth: 0
+                        }}>
                         <CalendarOutlined style={{ fontSize: '1.25rem', color: theme.palette.primary.main, flexShrink: 0 }} />
                         <Box sx={{ flex: 1, minWidth: 0 }}>
                           <Typography variant="caption" color="textSecondary">Next payment</Typography>
                           <Typography variant="body2">
                             {subscription.cancelAtPeriodEnd ? (
-                              <Typography component="span" color="text.disabled" variant="body2">Cancelled — no future charges</Typography>
+                              <Typography component="span" variant="body2" sx={{
+                                color: "text.disabled"
+                              }}>Cancelled — no future charges</Typography>
                             ) : (
                               <>
                                 {subscription.plan.price > 0 && (
-                                  <Typography component="span" color="primary" fontWeight={600} variant="body2">
+                                  <Typography component="span" color="primary" variant="body2" sx={{
+                                    fontWeight: 600
+                                  }}>
                                     ${subscription.plan.price.toFixed(2)}
                                   </Typography>
                                 )}
@@ -686,7 +738,9 @@ const SubscriptionCard = () => {
               }
               sx={{ justifyContent: 'flex-start', textTransform: 'none', color: 'text.primary', px: 0, '&:hover': { bgcolor: 'transparent' } }}
             >
-              <Typography variant="body2" fontWeight={500}>Invoices</Typography>
+              <Typography variant="body2" sx={{
+                fontWeight: 500
+              }}>Invoices</Typography>
             </Button>
             <Collapse in={invoicesOpen}>
               {invoicesLoading ? (
@@ -723,7 +777,9 @@ const SubscriptionCard = () => {
                             <Chip label={invoice.status.toUpperCase()} color={getInvoiceStatusColor(invoice.status)} size="small" />
                           </TableCell>
                           <TableCell align="right">
-                            <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                            <Stack direction="row" spacing={0.5} sx={{
+                              justifyContent: "flex-end"
+                            }}>
                               {invoice.invoicePdf && (
                                 <Tooltip title="Download PDF">
                                   <IconButton size="small" onClick={() => handleDownloadInvoice(invoice.invoicePdf)} color="primary">
@@ -763,7 +819,9 @@ const SubscriptionCard = () => {
         fullWidth
       >
         <DialogTitle>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <ExclamationCircleOutlined style={{ color: theme.palette.warning.main, fontSize: '1.5rem' }} />
             <Typography variant="h4">Cancel Subscription</Typography>
           </Stack>
@@ -859,7 +917,9 @@ const SubscriptionCard = () => {
                       </Typography>
 
                       {plan.planId !== 'enterprise' ? (
-                        <Stack direction="row" spacing={1} alignItems="baseline">
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "baseline"
+                        }}>
                           <Typography variant="h3">${plan.price}</Typography>
                           <Typography variant="body1" color="textSecondary">
                             / {plan.billingInterval}
@@ -874,7 +934,9 @@ const SubscriptionCard = () => {
                       <Divider />
 
                       <Stack spacing={1}>
-                        <Typography variant="subtitle2" fontWeight={600}>
+                        <Typography variant="subtitle2" sx={{
+                          fontWeight: 600
+                        }}>
                           {plan.features.length} Features Included
                         </Typography>
                         <Typography variant="caption" color="textSecondary">

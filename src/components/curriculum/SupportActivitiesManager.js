@@ -247,13 +247,28 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
     <Card>
       <CardContent>
         {/* Header */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            mb: 3
+          }}>
           <Box>
-            <Typography variant="h6" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography
+              variant="h6"
+              sx={{
+                fontWeight: "bold",
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1
+              }}>
               <SupportIcon color="primary" />
               Support Activities
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Manage additional support activities for {curriculumTitle}
             </Typography>
           </Box>
@@ -281,10 +296,17 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
         ) : supportActivities.length === 0 ? (
           <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'grey.50' }}>
             <SupportIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-            <Typography variant="h6" color="text.secondary" gutterBottom>
+            <Typography variant="h6" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
               No Support Activities Yet
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 2
+              }}>
               Add support activities to provide additional learning assistance for this curriculum.
             </Typography>
             <Button
@@ -315,8 +337,16 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                   
                   <ListItemText
                     primary={
-                      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                        <Typography variant="subtitle1" fontWeight="bold">
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{
+                          alignItems: "center",
+                          mb: 1
+                        }}>
+                        <Typography variant="subtitle1" sx={{
+                          fontWeight: "bold"
+                        }}>
                           {activity.title}
                         </Typography>
                         <Chip
@@ -340,7 +370,9 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                     }
                     secondary={
                       activity.description && (
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {activity.description}
                         </Typography>
                       )
@@ -433,7 +465,9 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                     placeholder="e.g., 45"
                     slotProps={{
                       input: {
-                      endAdornment: <Typography variant="body2" color="text.secondary">min</Typography>
+                      endAdornment: <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>min</Typography>
                       }
                     }}
                   />
@@ -452,7 +486,13 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                 </Grid>
 
                 <Grid item xs={12}>
-                  <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 2 }}>
+                  <Stack
+                    direction="row"
+                    spacing={2}
+                    sx={{
+                      justifyContent: "flex-end",
+                      mt: 2
+                    }}>
                     <Button 
                       onClick={() => setDialogOpen(false)}
                       variant="outlined"

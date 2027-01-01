@@ -210,7 +210,9 @@ function TopicsTab() {
         accessor: 'id',
         className: 'cell-center',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             #{value}
           </Typography>
         ),
@@ -239,7 +241,9 @@ function TopicsTab() {
         Header: 'Description',
         accessor: 'description',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {value || 'No description'}
           </Typography>
         ),
@@ -452,7 +456,12 @@ function TopicsTab() {
                   />
                 </Box>
                 {formData.description && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mt: 1
+                    }}>
                     {formData.description}
                   </Typography>
                 )}

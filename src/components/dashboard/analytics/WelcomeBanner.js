@@ -45,7 +45,13 @@ const WelcomeBanner = () => {
           </Stack>
         </Grid>
         <Grid item sm={6} xs={12} sx={{ display: { xs: 'none', sm: 'initial' } }}>
-          <Stack sx={{ position: 'relative', pr: { sm: 3, md: 8 } }} justifyContent="center" alignItems="flex-end">
+          <Stack
+            sx={{
+              justifyContent: "center",
+              alignItems: "flex-end",
+              position: 'relative',
+              pr: { sm: 3, md: 8 }
+            }}>
             <CardMedia sx={{ width: 'inherit' }} component="img" src={WelcomeImage} alt="Welcome" />
             <Box sx={{ position: 'absolute', bottom: 0, right: '10%' }}>
               <CardMedia component="img" src={WelcomeImageArrow} alt="Welcome Arrow" />

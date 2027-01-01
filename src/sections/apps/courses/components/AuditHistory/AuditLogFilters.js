@@ -39,7 +39,9 @@ const AuditLogFilters = ({ filters, onFilterChange, onClearFilters }) => {
 
   return (
     <Box sx={{ mb: 3 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{
+        alignItems: "flex-start"
+      }}>
         {/* Entity Type Filter */}
         <FormControl size="small" sx={{ minWidth: 140 }}>
           <InputLabel>Entity Type</InputLabel>

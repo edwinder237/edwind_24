@@ -157,21 +157,27 @@ const TabAccount = () => {
           <List sx={{ p: 0 }}>
             <ListItem divider>
               <ListItemText primary="Cent Desktop" secondary="4351 Deans Lane, Chelmsford" />
-              <Stack direction="row" alignItems="center" spacing={0.75}>
+              <Stack direction="row" spacing={0.75} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ width: 6, height: 6, bgcolor: 'success.main', borderRadius: '50%' }} />
                 <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>Active</Typography>
               </Stack>
             </ListItem>
             <ListItem divider>
               <ListItemText primary="Imho Tablet" secondary="4185 Michigan Avenue" />
-              <Stack direction="row" alignItems="center" spacing={0.75}>
+              <Stack direction="row" spacing={0.75} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ width: 6, height: 6, bgcolor: 'secondary.main', borderRadius: '50%' }} />
                 <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>Active 5 days ago</Typography>
               </Stack>
             </ListItem>
             <ListItem>
               <ListItemText primary="Albs Mobile" secondary="3462 Fairfax Drive, Montcalm" />
-              <Stack direction="row" alignItems="center" spacing={0.75}>
+              <Stack direction="row" spacing={0.75} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ width: 6, height: 6, bgcolor: 'secondary.main', borderRadius: '50%' }} />
                 <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>Active 1 month ago</Typography>
               </Stack>
@@ -195,7 +201,13 @@ const TabAccount = () => {
       </Grid>
 
       <Grid item xs={12}>
-        <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            justifyContent: "flex-end",
+            alignItems: "center"
+          }}>
           <Button variant="outlined" color="secondary">
             Cancel
           </Button>

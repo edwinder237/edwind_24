@@ -97,7 +97,12 @@ const AddGroup = React.memo(({
           <Form autoComplete="off" noValidate onSubmit={formik.handleSubmit}>
             <MainCard
               title={
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Typography variant="h5">
                     {customer ? `Edit ${formContext}` : `New ${formContext}${isMultipleMode ? 's' : ''}`}
                   </Typography>
@@ -192,12 +197,15 @@ const AddGroup = React.memo(({
                 </Grid>
 
                 {/* Action Buttons */}
-                <Stack 
-                  direction="row" 
-                  justifyContent="space-between" 
-                  alignItems="center"
-                  sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
-                >
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    pt: 2,
+                    borderTop: '1px solid',
+                    borderColor: 'divider'
+                  }}>
                   <Box>
                     {!isCreating && (
                       <Tooltip title="Delete Customer" placement="top">
@@ -207,7 +215,9 @@ const AddGroup = React.memo(({
                       </Tooltip>
                     )}
                   </Box>
-                  <Stack direction="row" spacing={2} alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{
+                    alignItems: "center"
+                  }}>
                     <Button color="error" onClick={onCancel}>
                       Cancel
                     </Button>

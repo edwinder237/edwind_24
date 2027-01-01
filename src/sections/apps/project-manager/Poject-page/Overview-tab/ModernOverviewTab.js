@@ -340,10 +340,14 @@ const ModernOverviewTab = () => {
     return (
       <Box>
         <Box sx={{ mb: 2 }}>
-          <Typography variant="h5" fontWeight="bold" gutterBottom>
+          <Typography variant="h5" gutterBottom sx={{
+            fontWeight: "bold"
+          }}>
             Needs Analysis
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Define the problem this training or consultation is designed to address
           </Typography>
         </Box>
@@ -352,7 +356,12 @@ const ModernOverviewTab = () => {
           <Stack spacing={3}>
             {/* Problem Statement */}
             <Box>
-              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>
+              <Typography
+                variant="subtitle2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 0.5
+                }}>
                 Problem Statement
               </Typography>
               {editingField === 'problemStatement' ? (
@@ -394,8 +403,16 @@ const ModernOverviewTab = () => {
 
             {/* Root Causes */}
             <Box>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                <Typography variant="subtitle2" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 1
+                }}>
+                <Typography variant="subtitle2" sx={{
+                  color: "text.secondary"
+                }}>
                   Identified Root Causes
                 </Typography>
                 <Button size="small" onClick={handleAddRootCause}>Add Cause</Button>
@@ -453,7 +470,12 @@ const ModernOverviewTab = () => {
 
             {/* Desired Outcome */}
             <Box>
-              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 0.5 }}>
+              <Typography
+                variant="subtitle2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 0.5
+                }}>
                 Desired Outcome
               </Typography>
               {editingField === 'desiredOutcome' ? (
@@ -495,8 +517,16 @@ const ModernOverviewTab = () => {
 
             {/* Success Metrics */}
             <Box>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                <Typography variant="subtitle2" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 1
+                }}>
+                <Typography variant="subtitle2" sx={{
+                  color: "text.secondary"
+                }}>
                   Success Metrics
                 </Typography>
                 <Button size="small" onClick={handleAddMetric}>Add Metric</Button>
@@ -564,13 +594,19 @@ const ModernOverviewTab = () => {
                             '&:hover': { borderColor: 'primary.main' }
                           }}
                         >
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>
                             {metric.label || 'Untitled'}
                           </Typography>
-                          <Typography variant="h6" fontWeight="bold">
+                          <Typography variant="h6" sx={{
+                            fontWeight: "bold"
+                          }}>
                             {metric.value || '--'}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {metric.description || 'No description'}
                           </Typography>
                         </Box>
@@ -589,30 +625,50 @@ const ModernOverviewTab = () => {
   const renderDailyAttendance = () => (
     <Box>
       <Box sx={{ mb: 2 }}>
-        <Typography variant="h5" fontWeight="bold" gutterBottom>
+        <Typography variant="h5" gutterBottom sx={{
+          fontWeight: "bold"
+        }}>
           Daily Attendance
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Track participant attendance for each training session by day
         </Typography>
       </Box>
 
       {!hasParticipants ? (
         <Paper sx={{ p: 4, bgcolor: 'background.paper', textAlign: 'center' }}>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{
+            color: "text.secondary"
+          }}>
             Add participants to start tracking attendance.
           </Typography>
         </Paper>
       ) : (
         <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2} flexWrap="wrap" gap={2}>
-            <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between",
+              mb: 2,
+              flexWrap: "wrap",
+              gap: 2
+            }}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Avatar sx={{ bgcolor: 'success.main', width: 40, height: 40 }}>
                 <Today />
               </Avatar>
               <Box>
-                <Stack direction="row" alignItems="center" spacing={1}>
-                  <Typography variant="h6" fontWeight="bold">
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
+                  <Typography variant="h6" sx={{
+                    fontWeight: "bold"
+                  }}>
                     {isToday ? "Today's Attendance Report" : 'Attendance Report'}
                   </Typography>
                   {filteredAttendance.length > 0 && (
@@ -625,14 +681,20 @@ const ModernOverviewTab = () => {
                     />
                   )}
                 </Stack>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {dayTitle}
                 </Typography>
               </Box>
             </Stack>
 
-            <Stack direction="row" alignItems="center" spacing={2}>
-              <Stack direction="row" alignItems="center" spacing={0.5}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
+              <Stack direction="row" spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <IconButton size="small" onClick={handlePreviousDay} sx={{ bgcolor: 'action.hover' }}>
                   <ChevronLeft />
                 </IconButton>
@@ -683,10 +745,14 @@ const ModernOverviewTab = () => {
           {todaysAttendanceData.length === 0 ? (
             <Box sx={{ textAlign: 'center', py: 6 }}>
               <Today sx={{ fontSize: 48, color: 'text.disabled', mb: 2 }} />
-              <Typography variant="h6" color="text.secondary" gutterBottom>
+              <Typography variant="h6" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 No Sessions {isToday ? 'Today' : 'on This Day'}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 There are no scheduled sessions for {isToday ? 'today' : 'this day'}. Check the agenda for upcoming sessions.
               </Typography>
             </Box>
@@ -713,7 +779,9 @@ const ModernOverviewTab = () => {
                         }}
                       >
                         <TableCell>
-                          <Typography variant="body2" fontWeight={500}>
+                          <Typography variant="body2" sx={{
+                            fontWeight: 500
+                          }}>
                             {row.employeeName}
                           </Typography>
                         </TableCell>
@@ -721,15 +789,21 @@ const ModernOverviewTab = () => {
                           <Typography variant="body2">{row.sessionTitle}</Typography>
                         </TableCell>
                         <TableCell>
-                          <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Stack direction="row" spacing={0.5} sx={{
+                            alignItems: "center"
+                          }}>
                             <AccessTime sx={{ fontSize: 14, color: 'text.secondary' }} />
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               {row.sessionTime}
                             </Typography>
                           </Stack>
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>
                             {row.instructor}
                           </Typography>
                         </TableCell>
@@ -748,7 +822,9 @@ const ModernOverviewTab = () => {
               </TableContainer>
 
               <Divider sx={{ my: 2 }} />
-              <Stack direction="row" spacing={3} justifyContent="flex-end">
+              <Stack direction="row" spacing={3} sx={{
+                justifyContent: "flex-end"
+              }}>
                 <Typography variant="body2">
                   <Box component="span" sx={{ color: 'success.main', fontWeight: 600 }}>
                     {filteredAttendance.filter(a => a.status === 'present').length}
@@ -784,10 +860,14 @@ const ModernOverviewTab = () => {
   const renderTrainingJournal = () => (
     <Box>
       <Box sx={{ mb: 2 }}>
-        <Typography variant="h5" fontWeight="bold" gutterBottom>
+        <Typography variant="h5" gutterBottom sx={{
+          fontWeight: "bold"
+        }}>
           Training Journal
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Daily session notes, highlights, and challenges captured by instructors
         </Typography>
       </Box>
@@ -798,10 +878,14 @@ const ModernOverviewTab = () => {
   const renderCourseCompletion = () => (
     <Box>
       <Box sx={{ mb: 2 }}>
-        <Typography variant="h5" fontWeight="bold" gutterBottom>
+        <Typography variant="h5" gutterBottom sx={{
+          fontWeight: "bold"
+        }}>
           Course Completion
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Track participant progress through required curriculum courses
         </Typography>
       </Box>
@@ -812,10 +896,14 @@ const ModernOverviewTab = () => {
   const renderResources = () => (
     <Box>
       <Box sx={{ mb: 2 }}>
-        <Typography variant="h5" fontWeight="bold" gutterBottom>
+        <Typography variant="h5" gutterBottom sx={{
+          fontWeight: "bold"
+        }}>
           Resources & Analytics
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Instructor workload, venue usage, and participant group distribution
         </Typography>
       </Box>
@@ -823,11 +911,19 @@ const ModernOverviewTab = () => {
       <Grid container spacing={3}>
         <Grid item xs={12} md={6}>
           <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
-            <Stack direction="row" alignItems="center" spacing={1} mb={3}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                mb: 3
+              }}>
               <Avatar sx={{ bgcolor: 'primary.main', width: 40, height: 40 }}>
                 <Groups />
               </Avatar>
-              <Typography variant="h6" fontWeight="bold">
+              <Typography variant="h6" sx={{
+                fontWeight: "bold"
+              }}>
                 Resource Utilization
               </Typography>
             </Stack>
@@ -835,26 +931,44 @@ const ModernOverviewTab = () => {
             <Grid container spacing={3}>
               <Grid item xs={12} md={6}>
                 <Box>
-                  <Typography variant="h4" color="primary.main" fontWeight="bold">
+                  <Typography
+                    variant="h4"
+                    sx={{
+                      color: "primary.main",
+                      fontWeight: "bold"
+                    }}>
                     {resourceUtilization?.instructors?.length || 0}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Active Instructors
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     {resourceUtilization?.instructors?.reduce((sum, i) => sum + (i.totalEvents || 0), 0) || 0} total sessions
                   </Typography>
                 </Box>
               </Grid>
               <Grid item xs={12} md={6}>
                 <Box>
-                  <Typography variant="h4" color="secondary.main" fontWeight="bold">
+                  <Typography
+                    variant="h4"
+                    sx={{
+                      color: "secondary.main",
+                      fontWeight: "bold"
+                    }}>
                     {resourceUtilization?.venues?.length || 0}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Training Venues
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     {resourceUtilization?.venues?.reduce((sum, v) => sum + (v.totalBookings || 0), 0) || 0} total bookings
                   </Typography>
                 </Box>
@@ -865,7 +979,9 @@ const ModernOverviewTab = () => {
               <>
                 <Divider sx={{ my: 2 }} />
                 <Stack spacing={1}>
-                  <Typography variant="subtitle2" color="text.secondary">
+                  <Typography variant="subtitle2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Recommendations
                   </Typography>
                   {resourceUtilization.recommendations.slice(0, 2).map((rec, index) => (
@@ -881,11 +997,19 @@ const ModernOverviewTab = () => {
 
         <Grid item xs={12} md={6}>
           <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
-            <Stack direction="row" alignItems="center" spacing={1} mb={3}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                mb: 3
+              }}>
               <Avatar sx={{ bgcolor: 'info.main', width: 40, height: 40 }}>
                 <Analytics />
               </Avatar>
-              <Typography variant="h6" fontWeight="bold">
+              <Typography variant="h6" sx={{
+                fontWeight: "bold"
+              }}>
                 Group Size Distribution
               </Typography>
             </Stack>
@@ -898,10 +1022,19 @@ const ModernOverviewTab = () => {
                 border: '1px solid',
                 borderColor: 'success.light'
               }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Box>
-                    <Typography variant="body2" fontWeight={600}>Small Groups</Typography>
-                    <Typography variant="caption" color="text.secondary">1-5 participants</Typography>
+                    <Typography variant="body2" sx={{
+                      fontWeight: 600
+                    }}>Small Groups</Typography>
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>1-5 participants</Typography>
                   </Box>
                   <Chip
                     label={resourceUtilization?.groupDistribution?.small || 0}
@@ -918,10 +1051,19 @@ const ModernOverviewTab = () => {
                 border: '1px solid',
                 borderColor: 'warning.light'
               }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Box>
-                    <Typography variant="body2" fontWeight={600}>Medium Groups</Typography>
-                    <Typography variant="caption" color="text.secondary">6-15 participants</Typography>
+                    <Typography variant="body2" sx={{
+                      fontWeight: 600
+                    }}>Medium Groups</Typography>
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>6-15 participants</Typography>
                   </Box>
                   <Chip
                     label={resourceUtilization?.groupDistribution?.medium || 0}
@@ -938,10 +1080,19 @@ const ModernOverviewTab = () => {
                 border: '1px solid',
                 borderColor: 'error.light'
               }}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Box>
-                    <Typography variant="body2" fontWeight={600}>Large Groups</Typography>
-                    <Typography variant="caption" color="text.secondary">16+ participants</Typography>
+                    <Typography variant="body2" sx={{
+                      fontWeight: 600
+                    }}>Large Groups</Typography>
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>16+ participants</Typography>
                   </Box>
                   <Chip
                     label={resourceUtilization?.groupDistribution?.large || 0}
@@ -1004,7 +1155,9 @@ const ModernOverviewTab = () => {
             </Button>
           }
         >
-          <Typography variant="body1" fontWeight="500">
+          <Typography variant="body1" sx={{
+            fontWeight: "500"
+          }}>
             Get Started: Your project needs participants!
           </Typography>
           <Typography variant="body2" sx={{ mt: 0.5 }}>
@@ -1027,13 +1180,23 @@ const ModernOverviewTab = () => {
         >
           <Stack
             direction="row"
-            alignItems="center"
-            justifyContent="space-between"
             divider={<Divider orientation="vertical" flexItem />}
             spacing={2}
-          >
-            <Stack direction="row" alignItems="center" spacing={3}>
-              <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Stack direction="row" spacing={3} sx={{
+              alignItems: "center"
+            }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  fontWeight: 600,
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5
+                }}>
                 Attendance
               </Typography>
               <Stack direction="row" spacing={2}>
@@ -1056,8 +1219,17 @@ const ModernOverviewTab = () => {
               </Stack>
             </Stack>
 
-            <Stack direction="row" alignItems="center" spacing={3}>
-              <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            <Stack direction="row" spacing={3} sx={{
+              alignItems: "center"
+            }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  fontWeight: 600,
+                  textTransform: 'uppercase',
+                  letterSpacing: 0.5
+                }}>
                 Courses
               </Typography>
               <Stack direction="row" spacing={2}>
@@ -1112,8 +1284,10 @@ const ModernOverviewTab = () => {
               >
                 <Typography
                   variant="body2"
-                  fontWeight={activeSection === tab.key ? 600 : 400}
                   color={activeSection === tab.key ? 'primary.main' : 'text.secondary'}
+                  sx={{
+                    fontWeight: activeSection === tab.key ? 600 : 400
+                  }}
                 >
                   {tab.label}
                 </Typography>

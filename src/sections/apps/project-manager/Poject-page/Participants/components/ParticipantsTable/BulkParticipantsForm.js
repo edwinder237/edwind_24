@@ -399,7 +399,13 @@ const BulkParticipantsForm = ({
     <Dialog open={open} onClose={onCancel} maxWidth="md" fullWidth>
       <MainCard 
         title={
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ width: '100%' }}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              width: '100%'
+            }}>
             <Typography variant="h6">
               {customer
                 ? "Edit Participant"
@@ -424,9 +430,10 @@ const BulkParticipantsForm = ({
                   <Grid item xs={12} md={3}>
                     <Stack
                       direction="row"
-                      justifyContent="center"
-                      sx={{ mt: 3 }}
-                    >
+                      sx={{
+                        justifyContent: "center",
+                        mt: 3
+                      }}>
                       <FormLabel
                         htmlFor="change-avtar"
                         sx={{
@@ -459,7 +466,9 @@ const BulkParticipantsForm = ({
                             justifyContent: "center",
                           }}
                         >
-                          <Stack spacing={0.5} alignItems="center">
+                          <Stack spacing={0.5} sx={{
+                            alignItems: "center"
+                          }}>
                             <CameraOutlined
                               style={{
                                 color: theme.palette.secondary.lighter,
@@ -578,7 +587,9 @@ const BulkParticipantsForm = ({
                               </MenuItem>
                               {loadingRoles ? (
                                 <MenuItem disabled>
-                                  <Stack direction="row" alignItems="center" spacing={1}>
+                                  <Stack direction="row" spacing={1} sx={{
+                                    alignItems: "center"
+                                  }}>
                                     <Typography>Loading roles...</Typography>
                                   </Stack>
                                 </MenuItem>
@@ -588,7 +599,9 @@ const BulkParticipantsForm = ({
                                     <Stack>
                                       <Typography variant="body1">{role.title}</Typography>
                                       {role.description && (
-                                        <Typography variant="caption" color="text.secondary">
+                                        <Typography variant="caption" sx={{
+                                          color: "text.secondary"
+                                        }}>
                                           {role.description}
                                         </Typography>
                                       )}
@@ -785,9 +798,10 @@ const BulkParticipantsForm = ({
                       <Grid item xs={12}>
                         <Stack
                           direction="row"
-                          justifyContent="space-between"
-                          alignItems="flex-start"
-                        >
+                          sx={{
+                            justifyContent: "space-between",
+                            alignItems: "flex-start"
+                          }}>
                           <Stack spacing={0.5}>
                             <Typography variant="subtitle1">
                               Increment starting from the previous group name.
@@ -811,7 +825,9 @@ const BulkParticipantsForm = ({
                         <Divider />
                       </Grid>
                       <Grid item xs={12}>
-                        <Stack direction="row" spacing={2} justifyContent="flex-end">
+                        <Stack direction="row" spacing={2} sx={{
+                          justifyContent: "flex-end"
+                        }}>
                           {!isCreating && (
                             <Tooltip title="Delete Customer" placement="top">
                               <IconButton
@@ -882,7 +898,9 @@ const BulkParticipantsForm = ({
                     </Stack>
                   </Grid>
                   <Grid item xs={12}>
-                    <Stack direction="row" spacing={2} justifyContent="flex-end">
+                    <Stack direction="row" spacing={2} sx={{
+                      justifyContent: "flex-end"
+                    }}>
                       <Button color="error" onClick={onCancel}>
                         Cancel
                       </Button>

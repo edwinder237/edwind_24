@@ -139,11 +139,21 @@ const ParticipantCard = ({ participantData, isEven, isLast }) => {
       }}
     >
       {/* Name and role */}
-      <Typography variant="body2" fontWeight={500} sx={{ minWidth: 120 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 500,
+          minWidth: 120
+        }}>
         {fullName}
       </Typography>
       {role && (
-        <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            mr: 1
+          }}>
           ({role})
         </Typography>
       )}
@@ -249,10 +259,20 @@ const UnscheduledParticipantRow = ({ participant, enrolleeId, courseId, courseEv
         gap: 0.5
       }}
     >
-      <Typography variant="body2" fontWeight={500} sx={{ minWidth: 120 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 500,
+          minWidth: 120
+        }}>
         {fullName}
       </Typography>
-      <Typography variant="caption" color="text.secondary" sx={{ mr: 1 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          mr: 1
+        }}>
         ({role})
       </Typography>
       <Typography
@@ -377,10 +397,21 @@ const NotNeededParticipantRow = ({ participant, enrolleeId, courseId, isEven, is
         opacity: 0.7
       }}
     >
-      <Typography variant="body2" fontWeight={500} sx={{ minWidth: 120, color: 'text.secondary' }}>
+      <Typography
+        variant="body2"
+        sx={{
+          fontWeight: 500,
+          minWidth: 120,
+          color: 'text.secondary'
+        }}>
         {fullName}
       </Typography>
-      <Typography variant="caption" color="text.disabled" sx={{ mr: 1 }}>
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.disabled",
+          mr: 1
+        }}>
         ({role})
       </Typography>
       <Typography
@@ -521,18 +552,34 @@ const CourseCompletionTracker = ({ project }) => {
   if (curriculums.length === 0) {
     return (
       <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
-        <Stack direction="row" alignItems="center" spacing={1} mb={2}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mb: 2
+          }}>
           <Psychology sx={{ color: 'primary.main' }} />
-          <Typography variant="h6" fontWeight="bold">Course Completion Tracker</Typography>
+          <Typography variant="h6" sx={{
+            fontWeight: "bold"
+          }}>Course Completion Tracker</Typography>
         </Stack>
 
         {/* Role Breakdown - show when participants exist even without curriculums */}
         {roleDistribution.length > 0 && (
           <Box sx={{ mb: 3, p: 2, bgcolor: 'background.default', borderRadius: 1 }}>
-            <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ mb: 2 }}>
+            <Typography
+              variant="subtitle2"
+              gutterBottom
+              sx={{
+                fontWeight: "bold",
+                mb: 2
+              }}>
               Role Breakdown
             </Typography>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {roleDistribution.map((roleStat, index) => (
                 <Box
                   key={index}
@@ -556,10 +603,14 @@ const CourseCompletionTracker = ({ project }) => {
                       bgcolor: roleStat.color
                     }}
                   />
-                  <Typography variant="body2" fontWeight={500}>
+                  <Typography variant="body2" sx={{
+                    fontWeight: 500
+                  }}>
                     {roleStat.role}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {roleStat.count}
                   </Typography>
                   <Chip
@@ -589,19 +640,33 @@ const CourseCompletionTracker = ({ project }) => {
   return (
     <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
       {/* Header */}
-      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={3}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          mb: 3
+        }}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Psychology sx={{ color: 'primary.main' }} />
-          <Typography variant="h6" fontWeight="bold">Course Completion Tracker</Typography>
+          <Typography variant="h6" sx={{
+            fontWeight: "bold"
+          }}>Course Completion Tracker</Typography>
         </Stack>
-        <Stack direction="row" alignItems="center" spacing={2}>
+        <Stack direction="row" spacing={2} sx={{
+          alignItems: "center"
+        }}>
           <Chip
             label={`${completedObjectives}/${totalObjectives} completed`}
             size="small"
             color={overallCompletionRate >= 50 ? 'success' : 'warning'}
             variant="outlined"
           />
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {overallCompletionRate}% overall progress
           </Typography>
         </Stack>
@@ -610,10 +675,18 @@ const CourseCompletionTracker = ({ project }) => {
       {/* Role Breakdown */}
       {roleDistribution.length > 0 && (
         <Box sx={{ mb: 3, p: 2, bgcolor: 'background.default', borderRadius: 1 }}>
-          <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ mb: 2 }}>
+          <Typography
+            variant="subtitle2"
+            gutterBottom
+            sx={{
+              fontWeight: "bold",
+              mb: 2
+            }}>
             Role Breakdown
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={2} useFlexGap sx={{
+            flexWrap: "wrap"
+          }}>
             {roleDistribution.map((roleStat, index) => (
               <Box
                 key={index}
@@ -637,10 +710,14 @@ const CourseCompletionTracker = ({ project }) => {
                     bgcolor: roleStat.color
                   }}
                 />
-                <Typography variant="body2" fontWeight={500}>
+                <Typography variant="body2" sx={{
+                  fontWeight: 500
+                }}>
                   {roleStat.role}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {roleStat.count}
                 </Typography>
                 <Chip
@@ -665,15 +742,28 @@ const CourseCompletionTracker = ({ project }) => {
         <Box key={curriculum.id} sx={{ mb: 3 }}>
           {/* Curriculum Header */}
           <Box sx={{ mb: 2 }}>
-            <Typography variant="h6" fontWeight="bold" gutterBottom>
+            <Typography variant="h6" gutterBottom sx={{
+              fontWeight: "bold"
+            }}>
               {curriculum.title}
             </Typography>
             {curriculum.description && (
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 1
+                }}>
                 {curriculum.description}
               </Typography>
             )}
-            <Stack direction="row" spacing={1} flexWrap="wrap" gap={1}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                flexWrap: "wrap",
+                gap: 1
+              }}>
               <Chip
                 label={`${curriculum.courseCount} courses`}
                 size="small"
@@ -725,8 +815,15 @@ const CourseCompletionTracker = ({ project }) => {
                     }}
                     onClick={() => toggleCourse(course.id)}
                   >
-                    <Stack direction="row" alignItems="center" justifyContent="space-between">
-                      <Stack direction="row" alignItems="center" spacing={2}>
+                    <Stack
+                      direction="row"
+                      sx={{
+                        alignItems: "center",
+                        justifyContent: "space-between"
+                      }}>
+                      <Stack direction="row" spacing={2} sx={{
+                        alignItems: "center"
+                      }}>
                         {/* Course Icon */}
                         <Box
                           sx={{
@@ -745,8 +842,16 @@ const CourseCompletionTracker = ({ project }) => {
 
                         {/* Course Info */}
                         <Box>
-                          <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
-                            <Typography variant="subtitle1" fontWeight="bold">
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              alignItems: "center",
+                              flexWrap: "wrap"
+                            }}>
+                            <Typography variant="subtitle1" sx={{
+                              fontWeight: "bold"
+                            }}>
                               {course.title}
                             </Typography>
                             {course.code && (
@@ -790,14 +895,22 @@ const CourseCompletionTracker = ({ project }) => {
                               />
                             )}
                           </Stack>
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 0.5 }}>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              alignItems: "center",
+                              mt: 0.5
+                            }}>
                             {course.isUnscheduled ? (
                               <Typography variant="caption" sx={{ color: 'warning.main' }}>
                                 No sessions scheduled for this course
                               </Typography>
                             ) : (
                               <>
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {course.totalEvents} event{course.totalEvents !== 1 ? 's' : ''} · {course.completedParticipants}/{courseParticipants.length} completed
                                 </Typography>
                                 {course.unscheduledParticipants?.length > 0 && (
@@ -846,7 +959,9 @@ const CourseCompletionTracker = ({ project }) => {
                           ))
                         ) : !course.unscheduledParticipants?.length && !course.notNeededParticipants?.length ? (
                           <Box sx={{ textAlign: 'center', py: 2 }}>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>
                               No participants assigned to this course
                             </Typography>
                           </Box>
@@ -863,7 +978,12 @@ const CourseCompletionTracker = ({ project }) => {
                               borderBottom: '1px solid',
                               borderColor: 'divider'
                             }}>
-                              <Typography variant="caption" color="warning.dark" fontWeight={600}>
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  color: "warning.dark",
+                                  fontWeight: 600
+                                }}>
                                 Not Scheduled ({course.unscheduledParticipants.length})
                               </Typography>
                             </Box>
@@ -897,7 +1017,12 @@ const CourseCompletionTracker = ({ project }) => {
                               borderBottom: '1px solid',
                               borderColor: 'divider'
                             }}>
-                              <Typography variant="caption" color="text.disabled" fontWeight={600}>
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  color: "text.disabled",
+                                  fontWeight: 600
+                                }}>
                                 Not Needed ({course.notNeededParticipants.length})
                               </Typography>
                             </Box>

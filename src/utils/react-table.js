@@ -108,7 +108,14 @@ export function SliderColumnFilter({ column: { filterValue, setFilter, preFilter
   }, [id, preFilteredRows]);
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ pl: 1, minWidth: 120 }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        pl: 1,
+        minWidth: 120
+      }}>
       <Slider
         value={filterValue || min}
         min={min}
@@ -145,7 +152,14 @@ export function NumberRangeColumnFilter({ column: { filterValue = [], preFiltere
   }, [id, preFilteredRows]);
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 168, maxWidth: 250 }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        minWidth: 168,
+        maxWidth: 250
+      }}>
       <TextField
         fullWidth
         value={filterValue[0] || ''}

@@ -121,13 +121,21 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
     <Card>
       <CardContent>
         {/* Header */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            mb: 3
+          }}>
           <Box>
             <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <PollIcon color="primary" />
               Surveys
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Create and manage surveys for {curriculumTitle || 'this curriculum'}
             </Typography>
           </Box>

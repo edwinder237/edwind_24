@@ -155,10 +155,18 @@ const OrganizationSwitcher = () => {
         aria-haspopup="true"
         onClick={handleToggle}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <SwapOutlined style={{ fontSize: '1.15rem' }} />
           <Stack spacing={0} sx={{ display: { xs: 'none', sm: 'flex' } }}>
-            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', lineHeight: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                fontSize: '0.65rem',
+                lineHeight: 1
+              }}>
               Sub-Organization
             </Typography>
             <Typography variant="body2" sx={{ fontSize: '0.8rem', lineHeight: 1.2, fontWeight: 500 }}>
@@ -205,7 +213,9 @@ const OrganizationSwitcher = () => {
                     <Typography variant="h6" sx={{ mb: 0.5 }}>
                       Switch Sub-Organization
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       Select a sub-organization to switch your working context
                     </Typography>
                   </Box>
@@ -226,7 +236,9 @@ const OrganizationSwitcher = () => {
                     </Box>
                   ) : subOrganizations.length === 0 ? (
                     <Box sx={{ p: 3, textAlign: 'center' }}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No sub-organizations available
                       </Typography>
                     </Box>
@@ -288,7 +300,13 @@ const OrganizationSwitcher = () => {
                                   </Typography>
                                 }
                                 secondary={
-                                  <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
+                                  <Stack
+                                    direction="row"
+                                    spacing={0.5}
+                                    sx={{
+                                      alignItems: "center",
+                                      mt: 0.25
+                                    }}>
                                     <Chip
                                       label={subOrg.role}
                                       size="small"
@@ -317,7 +335,9 @@ const OrganizationSwitcher = () => {
                   {switching && (
                     <Box sx={{ p: 2, pt: 1.5, display: 'flex', alignItems: 'center', gap: 1 }}>
                       <CircularProgress size={16} />
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         Switching sub-organization...
                       </Typography>
                     </Box>

@@ -470,7 +470,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
     >
       <MainCard
         title={
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <Avatar
               sx={{
                 bgcolor: alpha(formData.color, 0.1),
@@ -482,15 +484,25 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
               {selectedEventType?.icon}
             </Avatar>
             <Box sx={{ flex: 1 }}>
-              <Typography variant="h6" fontWeight={600}>
+              <Typography variant="h6" sx={{
+                fontWeight: 600
+              }}>
                 Edit Event
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {event && formatDateTime(event.start)}
               </Typography>
             </Box>
             <Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontSize: '0.75rem' }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 1,
+                  fontSize: '0.75rem'
+                }}>
                 Event Color
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
@@ -549,7 +561,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
           <Grid container spacing={2}>
             {/* Basic Information */}
             <Grid item xs={12}>
-              <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+              <Typography variant="subtitle1" gutterBottom sx={{
+                fontWeight: 600
+              }}>
                 Basic Information
               </Typography>
             </Grid>
@@ -621,8 +635,15 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             {/* Timing Section */}
             <Grid item xs={12}>
               <Divider sx={{ my: 1 }} />
-              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                <Typography variant="subtitle1" fontWeight={600}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center"
+                }}>
+                <Typography variant="subtitle1" sx={{
+                  fontWeight: 600
+                }}>
                   Timing & Location
                 </Typography>
                 <FormControlLabel
@@ -725,7 +746,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                         <Stack>
                           <Typography variant="body2">{option.name}</Typography>
                           {option.location && (
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>
                               {option.location}{option.capacity ? ` • Capacity: ${option.capacity}` : ''}
                             </Typography>
                           )}
@@ -795,7 +818,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             {/* Participants & Groups Section */}
             <Grid item xs={12}>
               <Divider sx={{ my: 1 }} />
-              <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+              <Typography variant="subtitle1" gutterBottom sx={{
+                fontWeight: 600
+              }}>
                 Participants & Groups
               </Typography>
             </Grid>
@@ -841,7 +866,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                         bgcolor: option.chipColor || theme.palette.primary.main
                       }} />
                       <Typography variant="body2">{option.groupName}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         ({option.participants?.length || 0})
                       </Typography>
                     </Box>
@@ -861,7 +888,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             {/* Attendees (Immediate operations) */}
             <Grid item xs={12}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{
+                  fontWeight: 600
+                }}>
                   Attendees ({attendanceStats.total})
                 </Typography>
                 <AttendanceStats attendanceStats={attendanceStats} />
@@ -886,7 +915,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                       <Typography variant="body2">
                         {option.participant?.firstName} {option.participant?.lastName}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {option.participant?.role?.title || 'No Role'}
                         {option.participant?.email ? ` - ${option.participant.email}` : ''}
                       </Typography>
@@ -912,7 +943,13 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                 borderRadius: 1
               }}>
                 {currentAttendees.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: 'center' }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      p: 2,
+                      textAlign: 'center'
+                    }}>
                     No attendees yet
                   </Typography>
                 ) : (
@@ -946,7 +983,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                         >
                           {participant.firstName} {participant.lastName}
                         </Typography>
-                        <Stack direction="row" spacing={0.5} alignItems="center">
+                        <Stack direction="row" spacing={0.5} sx={{
+                          alignItems: "center"
+                        }}>
                           {ATTENDANCE_STATUS_CHOICES
                             .filter(s => s.value !== 'not_needed')
                             .map(status => (
@@ -989,9 +1028,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
         <Stack
           direction="row"
           spacing={2}
-          justifyContent="space-between"
-          alignItems="center"
           sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
             p: 2,
             px: 3,
             borderTop: `1px solid ${theme.palette.divider}`,

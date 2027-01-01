@@ -21,7 +21,11 @@ const EmptyUserCard = ({ title }) => {
             bgcolor: 'transparent'
           }}
         >
-          <Stack justifyContent="center" alignItems="center">
+          <Stack
+            sx={{
+              justifyContent: "center",
+              alignItems: "center"
+            }}>
             <Box>
               <Box sx={{ ml: -9, mb: { xs: -8, sm: -5 } }}>
                 <Box sx={{ position: 'relative' }}>

@@ -208,7 +208,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
 
         {/* User Info Section */}
         <Grid item xs={12}>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Typography variant="subtitle2" gutterBottom sx={{
+            color: "text.secondary"
+          }}>
             User Information
           </Typography>
         </Grid>
@@ -292,7 +294,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
 
         {/* Role Section (WorkOS) */}
         <Grid item xs={12}>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Typography variant="subtitle2" gutterBottom sx={{
+            color: "text.secondary"
+          }}>
             Role (Managed by WorkOS)
           </Typography>
           {!user.isLinked && (
@@ -338,7 +342,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
 
         {/* App Role Section (Level 2-4) */}
         <Grid item xs={12}>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Typography variant="subtitle2" gutterBottom sx={{
+            color: "text.secondary"
+          }}>
             Application Role (Permissions)
           </Typography>
           {isAdminUser ? (
@@ -368,7 +374,9 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
                 <MenuItem key={role.id} value={role.id}>
                   <Stack>
                     <Typography variant="body2">{role.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       {role.description}
                     </Typography>
                   </Stack>
@@ -397,10 +405,17 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
 
         {/* Sign-ins */}
         <Grid item xs={12}>
-          <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+          <Typography variant="subtitle2" gutterBottom sx={{
+            color: "text.secondary"
+          }}>
             Sign-ins
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             {!user.isLinked && 'This person has not signed in yet.'}
             {user.isLinked && (isOnHere ? 'For a lost device, for example. They can sign in again.' : 'This person is switched off here.')}
           </Typography>

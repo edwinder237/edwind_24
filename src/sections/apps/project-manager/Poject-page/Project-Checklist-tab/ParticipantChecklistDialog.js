@@ -132,7 +132,12 @@ const ParticipantChecklistDialog = ({
             <Typography variant="h4" component="div" sx={{ fontWeight: 600, color: theme.palette.text.primary }}>
               Participant Progress
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 0.5
+              }}>
               {checklistItem.title}
             </Typography>
           </Box>
@@ -349,7 +354,9 @@ const ParticipantChecklistDialog = ({
                     }
                     secondary={
                       <Box sx={{ mt: 0.5 }}>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {participant.role}
                           {!participant.isActive && (
                             <Chip 
@@ -419,10 +426,14 @@ const ParticipantChecklistDialog = ({
                   marginBottom: 16, 
                   color: theme.palette.text.disabled 
                 }} />
-                <Typography variant="h6" gutterBottom color="text.primary">
+                <Typography variant="h6" gutterBottom sx={{
+                  color: "text.primary"
+                }}>
                   No Participants
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   There are no participants enrolled in this project yet.
                 </Typography>
               </Box>

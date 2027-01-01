@@ -75,7 +75,13 @@ const FooterBlock = ({ isFull }) => {
           }}
         >
           <Container>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
+            <Grid
+              container
+              spacing={2}
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between"
+              }}>
               <Grid item xs={12} md={6} sx={{ position: 'relative', zIndex: 1 }}>
                 <Grid container spacing={2} sx={{ [theme.breakpoints.down('md')]: { pr: 0, textAlign: 'center' } }}>
                   <Grid item xs={12}>

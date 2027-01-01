@@ -833,10 +833,21 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         {/* Show groups if available or quick assign dropdown if none - only for course events */}
         {event.extendedProps.eventType === 'course' && (
           hasGroups ? (
-            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 'auto', pt: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
+            <Stack
+              direction="row"
+              spacing={0.5}
+              sx={{
+                alignItems: "center",
+                mt: 'auto',
+                pt: 0.5,
+                flexWrap: 'wrap',
+                gap: 0.5
+              }}>
               {event.extendedProps.event_groups.slice(0, 2).map((eg, idx) => 
                 eg.groups ? (
-                  <Stack key={idx} direction="row" alignItems="center" spacing={0.3}>
+                  <Stack key={idx} direction="row" spacing={0.3} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box
                       sx={{
                         width: 6,
@@ -1061,17 +1072,18 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
     };
 
     return (
-      <Stack 
-        direction="row" 
-        justifyContent="space-between" 
-        alignItems="center" 
-        sx={{ 
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
           px: 3,
           py: 2,
           borderBottom: `1px solid ${alpha(theme.palette.divider, 0.15)}`
-        }}
-      >
-        <Stack direction="row" spacing={1} alignItems="center">
+        }}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <IconButton onClick={() => handleNavigate('PREV')} size="small">
             <NavigateBefore />
           </IconButton>
@@ -1104,11 +1116,20 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
           </Button>
         </Stack>
 
-        <Stack alignItems="center" spacing={0.5}>
-          <Typography variant="h5" fontWeight={600}>
+        <Stack spacing={0.5} sx={{
+          alignItems: "center"
+        }}>
+          <Typography variant="h5" sx={{
+            fontWeight: 600
+          }}>
             {getWeekInfo().range}
           </Typography>
-          <Typography variant="caption" color="text.secondary" fontWeight={500}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              fontWeight: 500
+            }}>
             Week {getWeekInfo().weekNum}
           </Typography>
         </Stack>
@@ -1498,8 +1519,8 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
 
       <Typography
         variant="caption"
-        color="text.secondary"
         sx={{
+          color: "text.secondary",
           fontSize: '0.75rem',
           fontStyle: 'italic',
           textAlign: 'left',
@@ -1512,8 +1533,8 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       </Typography>
       <Typography
         variant="caption"
-        color="text.secondary"
         sx={{
+          color: "text.secondary",
           fontSize: '0.75rem',
           fontStyle: 'italic',
           textAlign: 'left',

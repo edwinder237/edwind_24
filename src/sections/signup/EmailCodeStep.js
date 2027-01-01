@@ -79,7 +79,13 @@ const EmailCodeStep = ({
       <Typography variant="h5" gutterBottom>
         Confirm Your Email
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 3,
+          overflowWrap: 'anywhere'
+        }}>
         {intro ?? (
           <>
             We sent an email to <strong>{email}</strong>. Type in the 6-digit code from it.

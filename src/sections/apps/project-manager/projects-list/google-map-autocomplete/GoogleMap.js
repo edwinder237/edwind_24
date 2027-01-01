@@ -229,7 +229,9 @@ const GoogleMaps = React.memo(({ formik, disabled, handleLocationChange }) => {
         if (!option.structured_formatting) {
           return (
             <li key={key} {...otherProps}>
-              <Grid container alignItems="center">
+              <Grid container sx={{
+                alignItems: "center"
+              }}>
                 <Grid item><Box component={EnvironmentOutlined} sx={{ color: "text.secondary", mr: 2 }} /></Grid>
                 <Grid item xs><Typography variant="body2">{option.description}</Typography></Grid>
               </Grid>
@@ -242,13 +244,17 @@ const GoogleMaps = React.memo(({ formik, disabled, handleLocationChange }) => {
 
         return (
           <li key={key} {...otherProps}>
-            <Grid container alignItems="center">
+            <Grid container sx={{
+              alignItems: "center"
+            }}>
               <Grid item><Box component={EnvironmentOutlined} sx={{ color: "text.secondary", mr: 2 }} /></Grid>
               <Grid item xs>
                 {parts.map((part, index) => (
                   <span key={index} style={{ fontWeight: part.highlight ? 700 : 400 }}>{part.text}</span>
                 ))}
-                <Typography variant="body2" color="text.secondary">{option.structured_formatting.secondary_text}</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>{option.structured_formatting.secondary_text}</Typography>
               </Grid>
             </Grid>
           </li>

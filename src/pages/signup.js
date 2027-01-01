@@ -356,10 +356,18 @@ const SignupForm = () => {
   const renderAccountInfo = () => (
     <Grid container spacing={3}>
       <Grid item xs={12}>
-        <Typography variant="h5" textAlign="center" gutterBottom>
+        <Typography variant="h5" gutterBottom sx={{
+          textAlign: "center"
+        }}>
           Create Your Account
         </Typography>
-        <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            textAlign: "center",
+            mb: 3
+          }}>
           Let&apos;s start, it&apos;s easy!
         </Typography>
       </Grid>
@@ -486,7 +494,12 @@ const SignupForm = () => {
         />
       </Grid>
       <Grid item xs={12}>
-        <Typography variant="body2" color="text.secondary" textAlign="center">
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            textAlign: "center"
+          }}>
           Already have an account?{' '}
           <Box
             component="span"
@@ -509,12 +522,22 @@ const SignupForm = () => {
   );
 
   const renderPlanSelection = () => (
-    <Grid container spacing={3} justifyContent="center">
+    <Grid container spacing={3} sx={{
+      justifyContent: "center"
+    }}>
       <Grid item xs={12}>
-        <Typography variant="h5" textAlign="center" gutterBottom>
+        <Typography variant="h5" gutterBottom sx={{
+          textAlign: "center"
+        }}>
           Choose Your Plan
         </Typography>
-        <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            textAlign: "center",
+            mb: 2
+          }}>
           Start with what works for you. You can upgrade anytime.
         </Typography>
       </Grid>
@@ -548,7 +571,13 @@ const SignupForm = () => {
                 </Box>
               )}
 
-              <Typography variant="h4" textAlign="center" sx={{ fontWeight: 600, mb: 1 }}>
+              <Typography
+                variant="h4"
+                sx={{
+                  textAlign: "center",
+                  fontWeight: 600,
+                  mb: 1
+                }}>
                 {plan.name}
               </Typography>
 
@@ -557,13 +586,22 @@ const SignupForm = () => {
                   {plan.price}
                 </Typography>
                 {plan.period && (
-                  <Typography variant="h6" component="span" color="text.secondary">
+                  <Typography variant="h6" component="span" sx={{
+                    color: "text.secondary"
+                  }}>
                     {plan.period}
                   </Typography>
                 )}
               </Box>
 
-              <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 2, minHeight: 40 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  textAlign: "center",
+                  mb: 2,
+                  minHeight: 40
+                }}>
                 {plan.description}
               </Typography>
 
@@ -632,7 +670,9 @@ const SignupForm = () => {
               <Typography variant="h5" sx={{ fontWeight: 600, mb: 0.5 }}>
                 Enterprise
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Need more? Custom plans for large organizations with dedicated support, SSO, and unlimited resources.
               </Typography>
             </Box>
@@ -674,7 +714,12 @@ const SignupForm = () => {
           <Typography variant="h5" gutterBottom>
             Tell Us About You
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you setting this up for yourself or your organization?
           </Typography>
         </Grid>
@@ -833,7 +878,12 @@ const SignupForm = () => {
         <Typography variant="h5" gutterBottom>
           Invite Your Team
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 3
+          }}>
           Add team members to get started together. You can always invite more later.
         </Typography>
       </Grid>
@@ -1005,10 +1055,22 @@ const SignupForm = () => {
               {/* Header — only on first step */}
               {activeStep === STEP.ACCOUNT && (
                 <>
-                  <Typography variant="h4" textAlign="center" sx={{ fontWeight: 700, mb: 0.5 }}>
+                  <Typography
+                    variant="h4"
+                    sx={{
+                      textAlign: "center",
+                      fontWeight: 700,
+                      mb: 0.5
+                    }}>
                     Get Started with EDBAHN
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 3 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      textAlign: "center",
+                      mb: 3
+                    }}>
                     Set up your training platform in just a few steps.
                   </Typography>
                 </>
@@ -1092,7 +1154,13 @@ const SignupForm = () => {
           </Card>
 
           {/* Footer */}
-          <Typography variant="body2" color="rgba(255,255,255,0.5)" textAlign="center" sx={{ mt: 3 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "rgba(255,255,255,0.5)",
+              textAlign: "center",
+              mt: 3
+            }}>
             Need help? Contact us at {SUPPORT_EMAIL}
           </Typography>
         </Container>
@@ -1107,7 +1175,9 @@ const SignupPausedNotice = () => (
     <Typography variant="h3" component="h1" gutterBottom>
       New sign-ups are paused for a short while
     </Typography>
-    <Typography variant="body1" color="text.secondary">
+    <Typography variant="body1" sx={{
+      color: "text.secondary"
+    }}>
       Already have an account? Sign in as usual. Invitations from your organisation still work.
     </Typography>
   </Container>

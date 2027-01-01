@@ -24,7 +24,15 @@ const HeaderPage = () => {
 
   return (
     <Container sx={{ minHeight: '50vh', display: 'flex', alignItems: 'center', py: 4 }}>
-      <Grid container alignItems="center" justifyContent="space-between" spacing={2} sx={{ pt: { md: 0, xs: 8 }, pb: { md: 0, xs: 5 } }}>
+      <Grid
+        container
+        spacing={2}
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          pt: { md: 0, xs: 8 },
+          pb: { md: 0, xs: 5 }
+        }}>
         <Grid item xs={12} lg={7} md={7}>
           <Grid container spacing={2} sx={{ pr: { lg: 4, md: 2 }, [theme.breakpoints.down('md')]: { pr: 0, textAlign: 'center' } }}>
             <Grid item xs={12}>

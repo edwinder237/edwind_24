@@ -534,7 +534,9 @@ const TrainingRecipientDetail = () => {
     return (
       <Page title="Loading...">
         <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
-          <Stack spacing={2} alignItems="center">
+          <Stack spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <CircularProgress />
             <Typography>Loading training recipient details...</Typography>
           </Stack>
@@ -583,10 +585,21 @@ const TrainingRecipientDetail = () => {
           <Typography variant="h3" gutterBottom>
             Access Denied
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 1, maxWidth: 400 }}>
+          <Typography
+            variant="body1"
+            sx={{
+              color: "text.secondary",
+              mb: 1,
+              maxWidth: 400
+            }}>
             You don't have permission to view this training recipient. This may belong to a different organization.
           </Typography>
-          <Typography variant="body2" color="text.disabled" sx={{ mb: 3 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.disabled",
+              mb: 3
+            }}>
             Training Recipient ID: {id}
           </Typography>
           <Stack direction="row" spacing={2}>
@@ -620,7 +633,9 @@ const TrainingRecipientDetail = () => {
     >
       {/* Header Section */}
       <MainCard sx={{ mb: 3 }}>
-        <Stack direction="row" spacing={3} alignItems="flex-start">
+        <Stack direction="row" spacing={3} sx={{
+          alignItems: "flex-start"
+        }}>
           <Box sx={{ position: 'relative' }}>
             <Box
               sx={{
@@ -642,9 +657,16 @@ const TrainingRecipientDetail = () => {
               }}
             >
               {!recipient.img && !isUploadingImage && (
-                <Stack alignItems="center" spacing={1}>
+                <Stack spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <CameraOutlined style={{ fontSize: 24, color: '#999' }} />
-                  <Typography variant="caption" color="text.secondary" textAlign="center">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      textAlign: "center"
+                    }}>
                     No Image
                   </Typography>
                 </Stack>
@@ -693,13 +715,22 @@ const TrainingRecipientDetail = () => {
           </Box>
           
           <Box sx={{ flex: 1 }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "flex-start"
+              }}>
               <Box>
-                <Stack direction="row" alignItems="center" spacing={1}>
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <BankOutlined style={{ fontSize: '16px', color: '#666' }} />
                   {isEditingTitle ? (
                     <ClickAwayListener onClickAway={handleCancelEditingTitle}>
-                      <Stack direction="row" alignItems="center" spacing={1}>
+                      <Stack direction="row" spacing={1} sx={{
+                        alignItems: "center"
+                      }}>
                         <TextField
                           value={editedTitle}
                           onChange={(e) => setEditedTitle(e.target.value)}
@@ -734,7 +765,9 @@ const TrainingRecipientDetail = () => {
                       </Stack>
                     </ClickAwayListener>
                   ) : (
-                    <Stack direction="row" alignItems="center" spacing={1}>
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h3" gutterBottom sx={{ mb: 0 }}>
                         {recipient.name}
                       </Typography>
@@ -801,7 +834,6 @@ const TrainingRecipientDetail = () => {
           </Box>
         </Stack>
       </MainCard>
-
 
       {/* Tabs Section */}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
@@ -912,7 +944,9 @@ const TrainingRecipientDetail = () => {
                       primary="Address"
                       secondary={
                         <Box component="div">
-                          <Stack direction="row" alignItems="center" spacing={1}>
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
                             <Box component="span">
                               {recipient.address || 'Not provided'}
                             </Box>
@@ -946,7 +980,9 @@ const TrainingRecipientDetail = () => {
                   <Typography variant="subtitle2" gutterBottom>
                     Description
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {recipient.description || 'No description provided'}
                   </Typography>
                 </Box>
@@ -955,7 +991,9 @@ const TrainingRecipientDetail = () => {
                   <Typography variant="subtitle2" gutterBottom>
                     Notes
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {recipient.notes || 'No notes available'}
                   </Typography>
                 </Box>
@@ -964,7 +1002,9 @@ const TrainingRecipientDetail = () => {
                   <Typography variant="subtitle2" gutterBottom>
                     Registration Date
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {recipient.createdAt ? new Date(recipient.createdAt).toLocaleDateString() : 'Unknown'}
                   </Typography>
                 </Box>
@@ -983,7 +1023,12 @@ const TrainingRecipientDetail = () => {
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
                       <Stack spacing={2}>
-                        <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                        <Stack
+                          direction="row"
+                          sx={{
+                            justifyContent: "space-between",
+                            alignItems: "flex-start"
+                          }}>
                           <Typography variant="h6" noWrap sx={{ flex: 1 }}>
                             {project.title}
                           </Typography>
@@ -991,7 +1036,10 @@ const TrainingRecipientDetail = () => {
                         </Stack>
                         
                         {project.description && (
-                          <Typography variant="body2" color="text.secondary" sx={{
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: "text.secondary",
                             display: '-webkit-box',
                             WebkitLineClamp: 3,
                             WebkitBoxOrient: 'vertical',
@@ -1002,21 +1050,35 @@ const TrainingRecipientDetail = () => {
                         )}
                         
                         <Stack direction="row" spacing={2}>
-                          <Stack alignItems="center">
+                          <Stack sx={{
+                            alignItems: "center"
+                          }}>
                             <Typography variant="h6">{project.participantCount}</Typography>
-                            <Typography variant="caption" color="text.secondary">Participants</Typography>
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>Participants</Typography>
                           </Stack>
-                          <Stack alignItems="center">
+                          <Stack sx={{
+                            alignItems: "center"
+                          }}>
                             <Typography variant="h6">{project.groupCount}</Typography>
-                            <Typography variant="caption" color="text.secondary">Groups</Typography>
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>Groups</Typography>
                           </Stack>
-                          <Stack alignItems="center">
+                          <Stack sx={{
+                            alignItems: "center"
+                          }}>
                             <Typography variant="h6">{project.eventCount}</Typography>
-                            <Typography variant="caption" color="text.secondary">Events</Typography>
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>Events</Typography>
                           </Stack>
                         </Stack>
                         
-                        <Stack direction="row" spacing={1} justifyContent="flex-end">
+                        <Stack direction="row" spacing={1} sx={{
+                          justifyContent: "flex-end"
+                        }}>
                           <Button 
                             size="small" 
                             variant="outlined"
@@ -1037,7 +1099,9 @@ const TrainingRecipientDetail = () => {
               <Typography variant="h6" gutterBottom>
                 No Projects Found
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {recipient.name} is not currently associated with any training projects.
               </Typography>
             </Paper>
@@ -1172,7 +1236,9 @@ const TrainingRecipientDetail = () => {
               <Typography variant="h6" gutterBottom>
                 No Participants Found
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {recipient.name} doesn't have any participants enrolled in training projects yet.
               </Typography>
             </Paper>

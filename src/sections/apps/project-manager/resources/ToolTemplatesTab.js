@@ -133,8 +133,8 @@ function ToolTemplatesTab() {
         Cell: ({ value }) => (
           <Typography
             variant="body2"
-            color="text.secondary"
             sx={{
+              color: "text.secondary",
               maxWidth: 300,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -316,7 +316,9 @@ function ToolTemplatesTab() {
   return (
     <>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{
+          color: "text.secondary"
+        }}>
           Manage your organization&apos;s tool templates. Define tools once (name, URL, description) and reuse them when assigning access to participants — only a username and password will be needed.
         </Typography>
       </Box>

@@ -18,14 +18,28 @@ const construction = '/assets/images/maintenance/under-construction.svg';
 function UnderConstruction() {
   return (
     <Page title="Under Construction">
-      <Stack alignItems="center" justifyContent="center" sx={{ mt: -4, ml: -4, width: 'calc(100% + 32px)', minHeight: '100vh', py: 2 }}>
+      <Stack
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          mt: -4,
+          ml: -4,
+          width: 'calc(100% + 32px)',
+          minHeight: '100vh',
+          py: 2
+        }}>
         <Box sx={{ pt: 4, pl: 4 }}>
           <Box sx={{ position: 'relative', width: { xs: 300, sm: 480 }, height: { xs: 265, sm: 430 } }}>
             <Image src={construction} alt="mantis" layout="fill" />
           </Box>
         </Box>
         <Box sx={{ pt: 4, pl: 4 }}>
-          <Stack spacing={2} justifyContent="center" alignItems="center">
+          <Stack
+            spacing={2}
+            sx={{
+              justifyContent: "center",
+              alignItems: "center"
+            }}>
             <Typography variant="h1" align="center">
               Under Construction
             </Typography>

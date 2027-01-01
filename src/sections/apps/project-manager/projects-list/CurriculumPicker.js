@@ -201,7 +201,9 @@ export default function CurriculumPicker({
                 </Box>
               </Box>
               {option.description && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {option.description}
                 </Typography>
               )}

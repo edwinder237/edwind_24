@@ -50,7 +50,13 @@ const SystemInfoCard = ({ title, icon, children }) => {
   return (
     <Card variant="outlined" sx={{ height: '100%' }}>
       <CardContent>
-        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mb: 2
+          }}>
           <Box
             sx={{
               p: 1,
@@ -121,7 +127,9 @@ const FeatureFlag = ({ label, description }) => {
           primary: { variant: 'body2' },
           secondary: { variant: 'caption', color: 'text.secondary' }
         }} />
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{
+        color: "text.secondary"
+      }}>
         Switch not available yet
       </Typography>
     </ListItem>
@@ -165,7 +173,9 @@ const InternalSystemSettingsPage = () => {
               <Typography variant="h4" gutterBottom>
                 Owner Access Required
               </Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 This page is only accessible to platform owners.
               </Typography>
             </Box>
@@ -179,10 +189,18 @@ const InternalSystemSettingsPage = () => {
     <Page title="System Settings">
       <Container maxWidth="xl" sx={{ py: 3 }}>
         {/* Header */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
           <Box>
             <Typography variant="h4">System Settings</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Platform configuration and feature flags
             </Typography>
           </Box>
@@ -329,10 +347,17 @@ const InternalSystemSettingsPage = () => {
           {/* Quick Links */}
           <Grid item xs={12}>
             <Paper variant="outlined" sx={{ p: 2 }}>
-              <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 2 }}>
+              <Typography
+                variant="subtitle2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 2
+                }}>
                 Quick Links
               </Typography>
-              <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+              <Stack direction="row" spacing={2} useFlexGap sx={{
+                flexWrap: "wrap"
+              }}>
                 <Button
                   variant="outlined"
                   size="small"

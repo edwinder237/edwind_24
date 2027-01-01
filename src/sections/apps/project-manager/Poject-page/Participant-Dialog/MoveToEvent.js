@@ -67,13 +67,19 @@ const MoveToEvent = ({ event, others, enrolleeId, name, projectId }) => {
               <Typography>
                 Move <strong>{name}</strong> from <strong>{titleOf(event)}</strong> to <strong>{titleOf(target)}</strong>?
               </Typography>
-              <Typography variant="body2" color="text.secondary">{when(target)}</Typography>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>{when(target)}</Typography>
               {event.attendanceStatus !== 'scheduled' && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {`"${event.attendanceStatus.replace('_', ' ')}" is recorded at ${titleOf(event)}. That stays, and so they stay there too.`}
                 </Typography>
               )}
-              <Stack direction="row" spacing={1} justifyContent="flex-end">
+              <Stack direction="row" spacing={1} sx={{
+                justifyContent: "flex-end"
+              }}>
                 <Button onClick={() => setIsAsking(false)} disabled={isMoving}>Cancel</Button>
                 <Button onClick={move} variant="contained" disabled={isMoving}>{isMoving ? 'Moving...' : 'Move'}</Button>
               </Stack>

@@ -210,7 +210,13 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
             })}
           {items.length === 0 && (
             <ListItem>
-              <Typography variant="body2" color="text.secondary" sx={{ width: '100%', textAlign: 'center' }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  width: '100%',
+                  textAlign: 'center'
+                }}>
                 No items found
               </Typography>
             </ListItem>
@@ -264,7 +270,13 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
   };
 
   return (
-    <Grid container spacing={2} alignItems="center" justifyContent="center">
+    <Grid
+      container
+      spacing={2}
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       <Grid item>
         {renderTransferList(
           'Available',
@@ -282,7 +294,9 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
       </Grid>
       
       <Grid item>
-        <Stack spacing={1} alignItems="center">
+        <Stack spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Button
             variant="contained"
             onClick={() => {

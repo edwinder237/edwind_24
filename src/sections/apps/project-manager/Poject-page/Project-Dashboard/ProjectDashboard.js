@@ -257,9 +257,13 @@ const ProjectDashboard = ({ project, styles }) => {
       <Box sx={styles.flexBetween}>
         <Box sx={{ ...styles.flexCenter, gap: 1 }}>
           <Box sx={{ ...styles.colorDot, bgcolor: theme.palette[color].main }} />
-          <Typography variant="body2" fontWeight={500}>{label}</Typography>
+          <Typography variant="body2" sx={{
+            fontWeight: 500
+          }}>{label}</Typography>
         </Box>
-        <Typography variant="body2" fontWeight={700} color={theme.palette[color].main}>
+        <Typography variant="body2" color={theme.palette[color].main} sx={{
+          fontWeight: 700
+        }}>
           {value === null ? NO_ATTENDANCE_YET : `${value}%`}
         </Typography>
       </Box>
@@ -325,7 +329,12 @@ const ProjectDashboard = ({ project, styles }) => {
               minHeight: matchDownSM ? 'auto' : 300
             }}
           >
-            <Stack spacing={matchDownSM ? 1.5 : 3} height="100%" justifyContent="space-between">
+            <Stack
+              spacing={matchDownSM ? 1.5 : 3}
+              sx={{
+                height: "100%",
+                justifyContent: "space-between"
+              }}>
               {/* Header Section */}
               <Box>
                 <Box sx={{ 
@@ -344,14 +353,21 @@ const ProjectDashboard = ({ project, styles }) => {
                     alignItems: matchDownSM ? 'flex-start' : 'center',
                     width: matchDownSM ? '100%' : 'auto'
                   }}>
-                    <Typography variant={matchDownSM ? "h6" : "h3"} color="text.primary" fontWeight={700} sx={{ letterSpacing: '-0.5px', fontSize: matchDownSM ? '1.1rem' : 'inherit' }}>
+                    <Typography
+                      variant={matchDownSM ? "h6" : "h3"}
+                      sx={{
+                        color: "text.primary",
+                        fontWeight: 700,
+                        letterSpacing: '-0.5px',
+                        fontSize: matchDownSM ? '1.1rem' : 'inherit'
+                      }}>
                       {project?.title || 'Loading...'}
                     </Typography>
                     {project.training_recipient && (
-                      <Typography 
-                        variant="body2" 
-                        color="text.secondary"
-                        sx={{ 
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
                           display: matchDownSM ? 'block' : 'none',
                           mt: 0.5
                         }}
@@ -454,19 +470,36 @@ const ProjectDashboard = ({ project, styles }) => {
                     }}>
                       <Box sx={{ ...styles.flexCenter, gap: 1 }}>
                         <CalendarOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
-                        <Typography variant="body1" color="text.primary" fontWeight={500}>
+                        <Typography
+                          variant="body1"
+                          sx={{
+                            color: "text.primary",
+                            fontWeight: 500
+                          }}>
                           {formatDate(getProjectStartDate()) || 'TBD'}
                         </Typography>
                       </Box>
-                      <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 500 }}>—</Typography>
+                      <Typography
+                        variant="body1"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500
+                        }}>—</Typography>
                       <Box sx={{ ...styles.flexCenter, gap: 1 }}>
                         <CalendarOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
-                        <Typography variant="body1" color="text.primary" fontWeight={500}>
+                        <Typography
+                          variant="body1"
+                          sx={{
+                            color: "text.primary",
+                            fontWeight: 500
+                          }}>
                           {formatDate(getProjectEndDate()) || 'TBD'}
                         </Typography>
                       </Box>
                     </Box>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Lead: {getMainInstructor()}
                     </Typography>
                   </Box>
@@ -481,28 +514,49 @@ const ProjectDashboard = ({ project, styles }) => {
                     {!matchDownSM && (
                       <Box sx={{ ...styles.flexCenter, gap: 3 }}>
                         <Box sx={styles.statBox}>
-                          <Typography variant="h6" color="text.primary" fontWeight={700}>
+                          <Typography
+                            variant="h6"
+                            sx={{
+                              color: "text.primary",
+                              fontWeight: 700
+                            }}>
                             {projectMetrics.participants}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             Participants
                           </Typography>
                         </Box>
                         <Divider orientation="vertical" flexItem sx={{ bgcolor: theme.palette.divider }} />
                         <Box sx={styles.statBox}>
-                          <Typography variant="h6" color="text.primary" fontWeight={700}>
+                          <Typography
+                            variant="h6"
+                            sx={{
+                              color: "text.primary",
+                              fontWeight: 700
+                            }}>
                             {projectMetrics.sessions}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             Sessions
                           </Typography>
                         </Box>
                         <Divider orientation="vertical" flexItem sx={{ bgcolor: theme.palette.divider }} />
                         <Box sx={styles.statBox}>
-                          <Typography variant="h6" color="text.primary" fontWeight={700}>
+                          <Typography
+                            variant="h6"
+                            sx={{
+                              color: "text.primary",
+                              fontWeight: 700
+                            }}>
                             {projectMetrics.groups}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             Groups
                           </Typography>
                         </Box>
@@ -512,10 +566,17 @@ const ProjectDashboard = ({ project, styles }) => {
                     {/* Progress Text - Hide on mobile */}
                     {!matchDownSM && (
                       <Box sx={{ textAlign: 'right' }}>
-                        <Typography variant="h5" color="text.primary" fontWeight={600}>
+                        <Typography
+                          variant="h5"
+                          sx={{
+                            color: "text.primary",
+                            fontWeight: 600
+                          }}>
                           {Math.round(progressMetrics.overall)}% Complete
                         </Typography>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {daysLeft > 0 
                             ? `${daysLeft} days left` 
                             : getProjectStartDate() && getProjectEndDate() 
@@ -571,9 +632,17 @@ const ProjectDashboard = ({ project, styles }) => {
                 border: `1px solid ${theme.palette.divider}`
               }}
             >
-              <Stack spacing={3} height="100%">
+              <Stack spacing={3} sx={{
+                height: "100%"
+              }}>
                 <Box>
-                  <Typography variant="h6" gutterBottom fontWeight={600} color="text.primary">
+                  <Typography
+                    variant="h6"
+                    gutterBottom
+                    sx={{
+                      fontWeight: 600,
+                      color: "text.primary"
+                    }}>
                     Progress Analytics
                   </Typography>
                   <Divider />

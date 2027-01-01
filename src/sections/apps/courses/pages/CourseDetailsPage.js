@@ -156,7 +156,9 @@ function renderAnalytics() {
     <Box sx={{ p: 3, textAlign: 'center' }}>
       <BarChartOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
       <Typography variant="h6" gutterBottom>Course Analytics</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Analytics and insights for course performance will be available here once data is collected.
       </Typography>
     </Box>
@@ -340,7 +342,9 @@ const CourseEditPage = ({ courseId }) => {
     <Paper sx={{ p: 3, textAlign: 'center' }}>
       <TeamOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
       <Typography variant="h6" gutterBottom>Course Participants</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Student enrollment, progress tracking, and participant management will be available here.
       </Typography>
     </Paper>
@@ -408,7 +412,12 @@ const CourseEditPage = ({ courseId }) => {
           <Paper sx={{ p: 4, textAlign: 'center' }}>
             <CheckSquareOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
             <Typography variant="h6" gutterBottom>No Checklist Items</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 3
+              }}>
               Create your first checklist item to get started.
             </Typography>
             <Button
@@ -517,11 +526,19 @@ const CourseEditPage = ({ courseId }) => {
                         secondary={
                           <Box sx={{ mt: 0.5 }}>
                             {item.description && (
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {item.description}
                               </Typography>
                             )}
-                            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                color: "text.secondary",
+                                mt: 0.5,
+                                display: 'block'
+                              }}>
                               Category: {item.category} • Created: {new Date(item.createdAt).toLocaleDateString()}
                             </Typography>
                           </Box>
@@ -637,7 +654,12 @@ const CourseEditPage = ({ courseId }) => {
                   {itemToDelete.title}
                 </Typography>
                 {itemToDelete.description && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 1
+                    }}>
                     {itemToDelete.description}
                   </Typography>
                 )}
@@ -841,10 +863,20 @@ const CourseEditPage = ({ courseId }) => {
             }}
           >
             <CardContent sx={{ p: 4 }}>
-              <Grid container spacing={3} alignItems="center">
+              <Grid container spacing={3} sx={{
+                alignItems: "center"
+              }}>
                 <Grid item xs={12} md={8}>
-                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-                    <Typography variant="h3" fontWeight={700}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{
+                      alignItems: "center",
+                      mb: 1
+                    }}>
+                    <Typography variant="h3" sx={{
+                      fontWeight: 700
+                    }}>
                       {course?.title || 'Course Details'}
                     </Typography>
                     {course?.code && (
@@ -891,7 +923,9 @@ const CourseEditPage = ({ courseId }) => {
                   <Typography variant="h6" sx={{ opacity: 0.9, mb: 2 }}>
                     {course?.summary || 'Comprehensive course overview and learning path'}
                   </Typography>
-                  <Stack direction="row" spacing={2} flexWrap="wrap">
+                  <Stack direction="row" spacing={2} sx={{
+                    flexWrap: "wrap"
+                  }}>
                     {totalDuration > 0 && (
                       <Chip
                         icon={<ClockCircleOutlined />}
@@ -922,7 +956,13 @@ const CourseEditPage = ({ courseId }) => {
                     pt: { xs: 3, md: 0 },
                     borderTop: { xs: `1px solid ${'rgba(255,255,255,0.2)'}`, md: 'none' }
                   }}>
-                    <Stack direction={{ xs: 'row', md: 'column' }} spacing={2} alignItems="center" sx={{ textAlign: { xs: 'left', md: 'center' } }}>
+                    <Stack
+                      direction={{ xs: 'row', md: 'column' }}
+                      spacing={2}
+                      sx={{
+                        alignItems: "center",
+                        textAlign: { xs: 'left', md: 'center' }
+                      }}>
                       <Avatar
                         sx={{
                           width: { xs: 60, md: 80 },
@@ -933,12 +973,22 @@ const CourseEditPage = ({ courseId }) => {
                         <UserOutlined style={{ fontSize: '2rem' }} />
                       </Avatar>
                       <Box>
-                        <Typography variant="caption" display="block" sx={{ opacity: 0.7, mb: { xs: 0, md: 1 } }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            display: "block",
+                            opacity: 0.7,
+                            mb: { xs: 0, md: 1 }
+                          }}>
                           Author
                         </Typography>
                         {course?.authorName ? (
-                          <Stack direction="row" alignItems="center" spacing={1}>
-                            <Typography variant="h6" fontWeight={600}>
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
+                            <Typography variant="h6" sx={{
+                              fontWeight: 600
+                            }}>
                               {course.authorName}
                             </Typography>
                             <IconButton

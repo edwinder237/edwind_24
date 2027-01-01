@@ -247,7 +247,14 @@ const Profile = () => {
         onClick={handleToggle}
       >
         {user && (
-          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 0.25, px: 0.75 }}>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            sx={{
+              alignItems: "center",
+              p: 0.25,
+              px: 0.75
+            }}>
             <Avatar
               sx={{
                 width: 30,
@@ -261,7 +268,13 @@ const Profile = () => {
             <Stack spacing={0}>
               <Typography variant="subtitle1">{capitalize(user.name)}</Typography>
               {user?.subOrganizationName && (
-                <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.75rem', lineHeight: 1.2 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    fontSize: '0.75rem',
+                    lineHeight: 1.2
+                  }}>
                   {user.subOrganizationName}
                 </Typography>
               )}
@@ -500,7 +513,13 @@ const Profile = () => {
                       </Typography>
                     }
                     secondary={
-                      <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.25 }}>
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{
+                          alignItems: "center",
+                          mt: 0.25
+                        }}>
                         <Chip
                           label={org.role}
                           size="small"

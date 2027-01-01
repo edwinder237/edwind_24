@@ -26,7 +26,11 @@ const TimerBox = ({ count, label }) => {
 
   return (
     <MainCard content={false} sx={{ width: { xs: 60, sm: 80 } }}>
-      <Stack justifyContent="center" alignItems="center">
+      <Stack
+        sx={{
+          justifyContent: "center",
+          alignItems: "center"
+        }}>
         <Box sx={{ py: 1.75 }}>
           <Typography variant={matchDownSM ? 'h4' : 'h2'}>{count}</Typography>
         </Box>
@@ -58,12 +62,27 @@ function ComingSoon() {
 
   return (
     <Page title="Coming Soon">
-      <Stack alignItems="center" justifyContent="center" sx={{ mt: -4, ml: -4, width: 'calc(100% + 32px)', minHeight: '100vh', py: 2 }}>
+      <Stack
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          mt: -4,
+          ml: -4,
+          width: 'calc(100% + 32px)',
+          minHeight: '100vh',
+          py: 2
+        }}>
         <Box sx={{ pt: 4, pl: 4 }}>
           <Image src={coming} alt="mantis" layout="fixed" width={matchDownSM ? 360 : 490} height={matchDownSM ? 310 : 420} />
         </Box>
         <Box sx={{ pt: 4, pl: 4 }}>
-          <Stack spacing={1} justifyContent="center" alignItems="center" sx={{ mt: 4 }}>
+          <Stack
+            spacing={1}
+            sx={{
+              justifyContent: "center",
+              alignItems: "center",
+              mt: 4
+            }}>
             <Typography variant="h1" align="center">
               Coming Soon
             </Typography>
@@ -73,7 +92,13 @@ function ComingSoon() {
           </Stack>
         </Box>
         <Box sx={{ pt: 4, pl: 4, width: { xs: '90%', md: '40%' } }}>
-          <Stack direction="row" alignItems="center" justifyContent="center" spacing={{ xs: 1, sm: 2 }}>
+          <Stack
+            direction="row"
+            spacing={{ xs: 1, sm: 2 }}
+            sx={{
+              alignItems: "center",
+              justifyContent: "center"
+            }}>
             <TimerBox count={days} label="day" />
             <Typography variant="h1"> : </Typography>
             <TimerBox count={hours} label="hour" />

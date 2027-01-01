@@ -109,7 +109,9 @@ const AuditLogEntry = ({ entry }) => {
               sx={{ height: 22, '& .MuiChip-label': { px: 1, fontSize: '0.75rem' } }}
             />
 
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {entityLabel}
             </Typography>
 
@@ -125,7 +127,13 @@ const AuditLogEntry = ({ entry }) => {
           </Box>
 
           {/* Timestamp */}
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              mb: 1
+            }}>
             {formatDistanceToNow(changedAt, { addSuffix: true })} ({format(changedAt, 'MMM d, yyyy h:mm a')})
           </Typography>
 
@@ -133,39 +141,56 @@ const AuditLogEntry = ({ entry }) => {
           {entry.metadata && (
             <Stack spacing={0.5} sx={{ mb: 1 }}>
               {entry.metadata.title && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Title:</strong> {entry.metadata.title}
                 </Typography>
               )}
               {entry.metadata.deletedTitle && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Deleted:</strong> {entry.metadata.deletedTitle}
                 </Typography>
               )}
               {/* Event-specific metadata */}
               {entry.metadata.start && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Scheduled:</strong> {format(new Date(entry.metadata.start), 'MMM d, yyyy h:mm a')}
                   {entry.metadata.end && ` - ${format(new Date(entry.metadata.end), 'h:mm a')}`}
                 </Typography>
               )}
               {entry.metadata.deliveryMode && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Delivery:</strong> {entry.metadata.deliveryMode.replace('_', ' ')}
                 </Typography>
               )}
               {entry.metadata.moduleTitle && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Module:</strong> {entry.metadata.moduleTitle}
                 </Typography>
               )}
               {entry.metadata.projectTitle && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong>Project:</strong> {entry.metadata.projectTitle}
                 </Typography>
               )}
               {entry.metadata.message && (
-                <Typography variant="body2" color="warning.main" sx={{ fontWeight: 500 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "warning.main",
+                    fontWeight: 500
+                  }}>
                   {entry.metadata.message}
                 </Typography>
               )}

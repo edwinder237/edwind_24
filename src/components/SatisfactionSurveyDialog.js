@@ -89,7 +89,9 @@ const SatisfactionSurveyDialog = ({
     >
       <MainCard
         title={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Assignment />
             <Typography variant="h5">Send Satisfaction Survey (L1)</Typography>
           </Stack>
@@ -104,7 +106,12 @@ const SatisfactionSurveyDialog = ({
               <Typography variant="subtitle1" gutterBottom>
                 Selected Participants ({selectedParticipants.length})
               </Typography>
-              <Box display="flex" flexWrap="wrap" gap={1}>
+              <Box
+                sx={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 1
+                }}>
                 {selectedParticipants.map((participant, index) => (
                   <Chip
                     key={participant.id || index}
@@ -122,9 +129,17 @@ const SatisfactionSurveyDialog = ({
             {/* Survey Selection */}
             <Box>
               {loading ? (
-                <Box display="flex" alignItems="center" gap={1} py={2}>
+                <Box
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    py: 2
+                  }}>
                   <CircularProgress size={20} />
-                  <Typography variant="body2" color="text.secondary">Loading surveys...</Typography>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>Loading surveys...</Typography>
                 </Box>
               ) : onRetry ? (
                 <NotLoaded what="The surveys" onRetry={onRetry} />
@@ -140,7 +155,12 @@ const SatisfactionSurveyDialog = ({
                   <Box sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
                     <Typography variant="subtitle2">{surveys[0].title}</Typography>
                     {surveys[0].description && (
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          mt: 0.5
+                        }}>
                         {surveys[0].description}
                       </Typography>
                     )}
@@ -184,7 +204,12 @@ const SatisfactionSurveyDialog = ({
                             <Box>
                               <Typography variant="subtitle2">{survey.title}</Typography>
                               {survey.description && (
-                                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    color: "text.secondary",
+                                    mt: 0.5
+                                  }}>
                                   {survey.description}
                                 </Typography>
                               )}
@@ -219,10 +244,13 @@ const SatisfactionSurveyDialog = ({
             {/* Action Buttons */}
             <Stack
               direction="row"
-              justifyContent="flex-end"
               spacing={2}
-              sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
-            >
+              sx={{
+                justifyContent: "flex-end",
+                pt: 2,
+                borderTop: '1px solid',
+                borderColor: 'divider'
+              }}>
               <Button
                 onClick={handleClose}
                 disabled={sending}

@@ -18,10 +18,17 @@ const TwoCone = '/assets/images/maintenance/TwoCone.png';
 function ProjectNotFound() {
   return (
       <Stack
-        alignItems="center"
-        justifyContent="center"
-        sx={{ mt: -10, ml: -10, width: 'calc(100% + 80px)', minHeight: '10vh', pt: 1.5, pb: 1, overflow: 'hidden' }}
-      >
+      sx={{
+        alignItems: "center",
+        justifyContent: "center",
+        mt: -10,
+        ml: -10,
+        width: 'calc(100% + 80px)',
+        minHeight: '10vh',
+        pt: 1.5,
+        pb: 1,
+        overflow: 'hidden'
+      }}>
         <Box sx={{ pt: 10, pl: 10 }}>
           <Stack direction="row">
             <Grid
@@ -38,7 +45,12 @@ function ProjectNotFound() {
           </Stack>
         </Box>
         <Box sx={{ pt: 10, pl: 10 }}>
-          <Stack spacing={2} justifyContent="center" alignItems="center">
+        <Stack
+          spacing={2}
+          sx={{
+            justifyContent: "center",
+            alignItems: "center"
+          }}>
             <Typography variant="h1">Project Not Found</Typography>
             <Typography color="textSecondary" align="center" sx={{ width: { xs: '73%', sm: '61%' } }}>
               The page you are looking was moved, removed, renamed, or might never exist!

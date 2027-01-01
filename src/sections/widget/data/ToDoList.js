@@ -123,7 +123,9 @@ const ToDoList = ({
                 <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                   {groupKey} ({groupItems.length})
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {groupCompleted} of {groupItems.length} completed
                 </Typography>
               </Box>
@@ -222,7 +224,13 @@ const ToDoList = ({
 
                           {/* Description */}
                           {item.description && (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                color: "text.secondary",
+                                display: 'block',
+                                mb: 0.5
+                              }}>
                               {item.description}
                             </Typography>
                           )}
@@ -319,7 +327,13 @@ const ToDoList = ({
                           )}
 
                           {/* Metadata */}
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.65rem' }}>
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              color: "text.secondary",
+                              display: 'block',
+                              fontSize: '0.65rem'
+                            }}>
                             Created: {new Date(item.createdAt).toLocaleDateString()}
                             {item.completedAt && (
                               <> • Completed: {new Date(item.completedAt).toLocaleDateString()}</>

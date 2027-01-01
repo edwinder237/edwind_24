@@ -223,7 +223,9 @@ const ProjectChecklist = ({
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <CheckSquareOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
           <Typography variant="h6" gutterBottom>No Checklist Items</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             This project has no associated checklist items. Add courses to the project curriculum to see relevant checklist items.
           </Typography>
         </Paper>
@@ -231,7 +233,9 @@ const ProjectChecklist = ({
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <SearchOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
           <Typography variant="h6" gutterBottom>No Results Found</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             No checklist items match your search "{searchQuery}". Try adjusting your search terms.
           </Typography>
         </Paper>

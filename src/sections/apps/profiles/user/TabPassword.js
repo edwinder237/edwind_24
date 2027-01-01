@@ -48,8 +48,12 @@ const TabPassword = () => {
   return (
     <MainCard title="Change Password">
       <Box sx={{ textAlign: 'center', py: 4 }}>
-        <Stack spacing={2} alignItems="center">
-          <Typography variant="body1" color="text.secondary">
+        <Stack spacing={2} sx={{
+          alignItems: "center"
+        }}>
+          <Typography variant="body1" sx={{
+            color: "text.secondary"
+          }}>
             You will be redirected to reset your password securely.
           </Typography>
           <Button

@@ -136,20 +136,33 @@ const ActivityItem = ({ activity, isLast, theme }) => {
 
       {/* Content */}
       <Box sx={{ ml: 2, flex: 1, minWidth: 0 }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "flex-start"
+          }}>
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 500 }}>
               {activity.title}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 0.25
+              }}>
               {activity.description}
             </Typography>
           </Box>
           <Typography
             variant="caption"
-            color="text.disabled"
-            sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-          >
+            sx={{
+              color: "text.disabled",
+              flexShrink: 0,
+              whiteSpace: 'nowrap'
+            }}>
             {formatTimestamp(activity.timestamp)}
           </Typography>
         </Stack>
@@ -198,15 +211,14 @@ const DateGroup = ({ date, activities, defaultExpanded = true, theme }) => {
       {/* Date header */}
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
+        onClick={() => setExpanded(!expanded)}
         sx={{
+          alignItems: "center",
           mb: 1.5,
           cursor: 'pointer',
           '&:hover': { opacity: 0.8 }
-        }}
-        onClick={() => setExpanded(!expanded)}
-      >
+        }}>
         <Typography
           variant="overline"
           sx={{
@@ -326,9 +338,13 @@ const ActivityTimeline = ({ recipientId }) => {
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', py: 6 }}>
-        <Stack spacing={2} alignItems="center">
+        <Stack spacing={2} sx={{
+          alignItems: "center"
+        }}>
           <CircularProgress size={32} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Loading activity timeline...
           </Typography>
         </Stack>
@@ -361,10 +377,14 @@ const ActivityTimeline = ({ recipientId }) => {
     return (
       <Paper sx={{ p: 4, textAlign: 'center' }}>
         <CalendarOutlined style={{ fontSize: 48, color: theme.palette.grey[400], marginBottom: 16 }} />
-        <Typography variant="h6" gutterBottom color="text.secondary">
+        <Typography variant="h6" gutterBottom sx={{
+          color: "text.secondary"
+        }}>
           No Activity Yet
         </Typography>
-        <Typography variant="body2" color="text.disabled">
+        <Typography variant="body2" sx={{
+          color: "text.disabled"
+        }}>
           Activity will appear here as participants are added and projects progress.
         </Typography>
       </Paper>
@@ -377,7 +397,13 @@ const ActivityTimeline = ({ recipientId }) => {
   return (
     <Box>
       {/* Header with summary and refresh */}
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          mb: 3
+        }}>
         <Stack direction="row" spacing={2}>
           <Chip
             icon={<ClockCircleOutlined />}

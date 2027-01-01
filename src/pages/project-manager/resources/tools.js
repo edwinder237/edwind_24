@@ -145,8 +145,8 @@ function ToolTemplatesPage() {
         Cell: ({ value }) => (
           <Typography
             variant="body2"
-            color="text.secondary"
             sx={{
+              color: "text.secondary",
               maxWidth: 300,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -381,7 +381,9 @@ function ToolTemplatesPage() {
   return (
     <Page title="Tool Templates">
       <Box sx={{ mb: 3 }}>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{
+          color: "text.secondary"
+        }}>
           Manage your organization's tool templates. Define tools once (name, URL, description) and reuse them when assigning access to participants — only a username and password will be needed.
         </Typography>
       </Box>

@@ -70,7 +70,9 @@ const CallbackPage = () => {
         <Typography variant="h6" gutterBottom>
           Completing authentication...
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           Please wait while we sign you in.
         </Typography>
       </Box>

@@ -421,7 +421,12 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
           {step === 1 ? (
             // Step 1: Choose Activity Type
             <Box sx={{ p: 4 }}>
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+              <Typography
+                variant="body1"
+                sx={{
+                  color: "text.secondary",
+                  mb: 4
+                }}>
                 Select the type of activity you want to create. Each type is optimized for different learning experiences.
               </Typography>
               
@@ -444,7 +449,9 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                           }
                         }}
                       >
-                        <Stack direction="row" alignItems="center" spacing={3}>
+                        <Stack direction="row" spacing={3} sx={{
+                          alignItems: "center"
+                        }}>
                           <Box sx={{ 
                             p: 2, 
                             borderRadius: 2, 
@@ -457,10 +464,14 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                             <Icon sx={{ fontSize: 32 }} />
                           </Box>
                           <Box sx={{ flex: 1 }}>
-                            <Typography variant="h6" fontWeight={600} gutterBottom>
+                            <Typography variant="h6" gutterBottom sx={{
+                              fontWeight: 600
+                            }}>
                               {type.label}
                             </Typography>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               {type.value === 'video' && 'Video content, recorded lectures, or multimedia presentations'}
                               {type.value === 'lecture' && 'Text-based content, reading materials, or written instructions'}
                               {type.value === 'presentation' && 'Slides, interactive presentations, or visual content'}
@@ -498,10 +509,14 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                         <>
                           <Icon sx={{ color: theme.palette.primary.main, fontSize: 24 }} />
                           <Box>
-                            <Typography variant="subtitle1" fontWeight={600} color={theme.palette.primary.main}>
+                            <Typography variant="subtitle1" color={theme.palette.primary.main} sx={{
+                              fontWeight: 600
+                            }}>
                               Creating {selectedType?.label} Activity
                             </Typography>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>
                               Click "Back" to change activity type
                             </Typography>
                           </Box>
@@ -581,7 +596,13 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                     />
 
                     <Box>
-                      <Typography variant="subtitle2" gutterBottom fontWeight={600} color="text.primary">
+                      <Typography
+                        variant="subtitle2"
+                        gutterBottom
+                        sx={{
+                          fontWeight: 600,
+                          color: "text.primary"
+                        }}>
                         Duration (minutes)
                       </Typography>
                       <TextField
@@ -616,7 +637,13 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                   flexDirection: 'column',
                   height: '100%'
                 }}>
-                  <Typography variant="h6" gutterBottom color="text.primary" fontWeight={600}>
+                  <Typography
+                    variant="h6"
+                    gutterBottom
+                    sx={{
+                      color: "text.primary",
+                      fontWeight: 600
+                    }}>
                     Preview
                   </Typography>
                   
@@ -644,7 +671,9 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                       />
                     ) : formData.contentUrl ? (
                       <Box sx={{ textAlign: 'center', p: 3 }}>
-                        <Typography variant="body2" color="text.secondary" gutterBottom>
+                        <Typography variant="body2" gutterBottom sx={{
+                          color: "text.secondary"
+                        }}>
                           Content URL provided:
                         </Typography>
                         <Typography 
@@ -658,14 +687,22 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                           {formData.contentUrl}
                         </Typography>
                         {formData.type === 'video' && (
-                          <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: 'block' }}>
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              color: "text.secondary",
+                              mt: 2,
+                              display: 'block'
+                            }}>
                             (Preview available for YouTube videos)
                           </Typography>
                         )}
                       </Box>
                     ) : (
                       <Box sx={{ textAlign: 'center', p: 3 }}>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {formData.type === 'video' ? 
                             'Enter a YouTube URL to see video preview' :
                             'Content preview will appear here when URL is provided'
@@ -880,7 +917,13 @@ const DraggableActivityCard = ({ activity, index, moduleIndex, getActivityIcon, 
             <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
               {activity.title || 'Untitled Activity'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1, lineHeight: 1.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 1,
+                lineHeight: 1.5
+              }}>
               {activity.description}
             </Typography>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -1650,7 +1693,9 @@ const CourseContent = ({ courseId }) => {
         alignItems: 'center',
         minHeight: '400px'
       }}>
-        <Typography variant="h6" color="text.secondary">
+        <Typography variant="h6" sx={{
+          color: "text.secondary"
+        }}>
           Loading course content...
         </Typography>
       </Box>
@@ -1785,20 +1830,42 @@ const CourseContent = ({ courseId }) => {
             >
               {/* Color Legend */}
               <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 2, pl: 0.5, alignItems: 'center' }}>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 'bold', fontSize: '0.65rem', mr: 1 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    fontWeight: 'bold',
+                    fontSize: '0.65rem',
+                    mr: 1
+                  }}>
                   Level:
                 </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Circle sx={{ fontSize: 10, color: getLevelColor('Beginner') }} />
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>Beginner</Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.65rem'
+                      }}>Beginner</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Circle sx={{ fontSize: 10, color: getLevelColor('Intermediate') }} />
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>Intermediate</Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.65rem'
+                      }}>Intermediate</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Circle sx={{ fontSize: 10, color: getLevelColor('Advanced') }} />
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>Advanced</Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.65rem'
+                      }}>Advanced</Typography>
                   </Box>
               </Box>
               
@@ -2006,9 +2073,22 @@ const CourseContent = ({ courseId }) => {
 
                       {/* Module Objectives - Minimalist */}
                       <Box sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                        <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1}>
-                          <Stack direction="row" alignItems="center" spacing={1}>
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ fontSize: '0.9rem' }}>
+                        <Stack
+                          direction="row"
+                          sx={{
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            mb: 1
+                          }}>
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
+                            <Typography
+                              variant="subtitle1"
+                              sx={{
+                                fontWeight: 600,
+                                fontSize: '0.9rem'
+                              }}>
                               Module Objectives
                             </Typography>
                             <Chip 
@@ -2172,7 +2252,14 @@ const CourseContent = ({ courseId }) => {
                               <Typography variant="h5" gutterBottom sx={{ fontWeight: 600, color: 'text.primary', mb: 1 }}>
                                 No activities yet
                               </Typography>
-                              <Typography variant="body1" color="text.secondary" sx={{ mb: 2, maxWidth: 300, lineHeight: 1.5 }}>
+                              <Typography
+                                variant="body1"
+                                sx={{
+                                  color: "text.secondary",
+                                  mb: 2,
+                                  maxWidth: 300,
+                                  lineHeight: 1.5
+                                }}>
                                 This module is ready for content. Add activities to bring it to life!
                               </Typography>
                             </Box>
@@ -2275,13 +2362,22 @@ const CourseContent = ({ courseId }) => {
         }}
       >
         <Box sx={{ p: 2, maxWidth: 300 }}>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          <Typography variant="subtitle1" gutterBottom sx={{
+            fontWeight: 600
+          }}>
             Delete Learning Objective
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you sure you want to delete this learning objective? This action cannot be undone.
           </Typography>
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{
+            justifyContent: "flex-end"
+          }}>
             <Button
               size="small"
               onClick={handleDeleteObjectiveCancel}

@@ -40,7 +40,13 @@ export const HeaderSort = ({ column, sort }) => {
   const { key, ...cleanSortProps } = sortProps;
   
   return (
-    <Stack direction="row" spacing={1} alignItems="center" sx={{ display: 'inline-flex' }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        display: 'inline-flex'
+      }}>
       <Box sx={{ width: 'max-content' }}>{column.render('Header')}</Box>
       {!column.disableSortBy && (
         <Stack sx={{ color: 'secondary.light' }} {...(sort && cleanSortProps)}>
@@ -90,10 +96,20 @@ export const TablePagination = ({ gotoPage, rows, setPageSize, pageSize, pageInd
   };
 
   return (
-    <Grid container alignItems="center" justifyContent="space-between" sx={{ width: 'auto' }}>
+    <Grid
+      container
+      sx={{
+        alignItems: "center",
+        justifyContent: "space-between",
+        width: 'auto'
+      }}>
       <Grid item>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Typography variant="caption" color="secondary">
               Row per page
             </Typography>
@@ -274,7 +290,9 @@ export const DragPreview = () => {
   return isDragging ? (
     <DragHeader x={x} y={y}>
       {item.header && (
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <DragOutlined style={{ fontSize: '1rem' }} />
           <Typography>{item.header}</Typography>
         </Stack>
