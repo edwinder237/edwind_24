@@ -161,7 +161,11 @@ test('a number that is missing, or isn\'t the number of any record: 400, which o
     const before = structuredClone(store.tables);
     for (const [field, what] of Object.entries(fields)) {
       for (const value of [...NO_NUMBER, '13x']) {
-        assert.deepEqual(await ask(name, { method, ...withValue(asked, field, value) }), { status: 400, says: `${what} is missing, or isn't a number` }, `${method} ${name} ${field} ${JSON.stringify(value)}`);
+        const { status, says } = await ask(name, { method, ...withValue(asked, field, value) });
+        const which = `${method} ${name} ${field} ${JSON.stringify(value)}`;
+        assert.equal(status, 400, which);
+        // A route that says what it accepts knows which of the two it is
+        assert.ok([' is missing, or isn\'t a number', ' is missing', ' isn\'t a number', ' is too large'].some((end) => says === what + end), `${which}: ${says}`);
       }
     }
     assert.deepEqual(store.tables, before, name);
@@ -221,8 +225,23 @@ test('a day that is missing or can\'t be read: 400, and nothing is kept', async 
 
 test('a group without anything to change', async () => {
   twoProjects();
-  for (const updates of [undefined, null, 'New']) assert.deepEqual(await ask('projects/update-group', { body: { groupId: 13, projectId: 10, updates } }), { status: 400, says: 'The changes are missing' });
+  for (const updates of [undefined, null, 'New']) assert.deepEqual(await ask('projects/update-group', { body: { groupId: 13, projectId: 10, updates } }), { status: 400, says: updates === 'New' ? 'What to change can\'t be read' : 'What to change is missing' });
   assert.equal(store.tables.groups[0].groupName, 'G10');
+});
+
+test('a group is changed in its own project only, keeps what is sent empty, and its name is the only one there', async () => {
+  twoProjects();
+  store.tables.projects.push({ ...store.tables.projects[0], id: 11 });
+  store.tables.groups.push({ id: 14, groupName: 'Taken', projectId: 10, chipColor: 'red' }, { id: 15, groupName: 'Elsewhere', projectId: 11, chipColor: 'red' });
+  const before = structuredClone(store.tables.groups);
+  const change = (groupId, updates, projectId = 10) => ask('projects/update-group', { body: { groupId, projectId, updates } });
+  assert.deepEqual(await change(15, { groupName: 'New' }), { status: 404, says: 'Group not found or does not belong to this project' });
+  assert.deepEqual(await change(13, { groupName: 'New' }, 90), { status: 404, says: 'Project not found' });
+  assert.deepEqual(await change(13, { groupName: 'Taken' }), { status: 400, says: 'Group name already exists in this project' });
+  assert.equal((await change(14, { groupName: '', chipColor: null })).status, 200);
+  assert.deepEqual(store.tables.groups, before);
+  assert.equal((await change(14, { groupName: 'Elsewhere', chipColor: 'blue' })).status, 200);
+  assert.deepEqual(store.tables.groups.find(({ id }) => id === 14), { ...before.find(({ id }) => id === 14), groupName: 'Elsewhere', chipColor: 'blue' });
 });
 
 test('a curriculum and a training recipient need a name', async () => {

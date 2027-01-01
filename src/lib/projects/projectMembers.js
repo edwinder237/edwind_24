@@ -13,7 +13,7 @@
  */
 
 import { countNewPlaces } from '../participants/newPlaces.js';
-import { groupWhere } from '../prisma/tenancy.js';
+import { groupWhere, scopeWhere } from '../prisma/tenancy.js';
 import { findOwnEvent, findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, toRecordId } from './ownProject.js';
 
 /** Most people or groups one request may name. */
@@ -631,7 +631,7 @@ function chipColour(value) {
 
 /**
  * Creates a group in a project of the signed-in organization, with every
- * curriculum of the project. Members named by the request are added only when
+ * curriculum of the project that is the organization's own. Members named by the request are added only when
  * they are enrolled in that project.
  *
  * @param {Object} params
@@ -668,9 +668,9 @@ export async function createGroupWithMembers({ db, orgContext, projectId, newGro
       });
     }
 
-    // A new group gets every curriculum of its project
+    // A new group gets every curriculum of its project that the organization has itself
     const curriculums = await tx.project_curriculums.findMany({
-      where: { projectId: project.id },
+      where: { projectId: project.id, curriculum: scopeWhere('curriculums', ownSubOrganizationIds(orgContext)) },
       select: { curriculumId: true }
     });
     if (curriculums.length > 0) {
