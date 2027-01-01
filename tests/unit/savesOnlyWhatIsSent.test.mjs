@@ -131,7 +131,8 @@ test('a login for a tool still needs its tool, name and code', async () => {
   }
 });
 
-// Routes that set what their own action says (an order, a role, a switch, a state) and can't empty another field
+// Routes that set what their own action says (an order, a role, a switch, a state) and can't empty another field.
+// topics/index makes a topic: one that was deleted comes back as the new one that was typed
 const FIXED_FIELDS = `
   admin/roles/[id]/permissions admin/users/[id]/app-role admin/users/[id]/permissions
   courses/bulk-role-assignments courses/clear-duration-override courses/course-objectives courses/db-delete-module courses/db-update-activities-order
@@ -143,7 +144,7 @@ const FIXED_FIELDS = `
   projects/daily-focus projects/db-create-project_participant projects/db-delete-project projects/instructors
   projects/reassign projects/update-group projects/update-status
   score-cards/configureCurriculumOverride score-cards/configureProjectOverride score-cards/overrideScore score-cards/recordScore score-cards/toggleAssessmentForProject
-  subscriptions/change-plan supportActivities/delete training-recipients/delete
+  subscriptions/change-plan supportActivities/delete topics/index training-recipients/delete
 `.trim().split(/\s+/);
 
 test('every route that updates a record with what it is sent has a case above', () => {

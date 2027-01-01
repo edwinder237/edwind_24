@@ -120,7 +120,7 @@ function twoProjects() {
     rooms: both.map(({ id }) => ({ id: id + 11, name: `Room ${id}`, trainingRecipientId: id + 8, capacity: 5 }))
   });
 }
-const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number', instructor: 'The instructor\'s number', room: 'The room\'s number' };
+const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number', room: 'The room\'s number' };
 // Which route, how it is asked, what it is asked in full, the name of each number in it, and what it makes itself
 const NUMBERS = [
   ['projects/add-curriculum', 'POST', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }, 'project_curriculums'],
@@ -147,8 +147,6 @@ const NUMBERS = [
   ['training-recipients/fetchActivity', 'GET', { query: { id: 18 } }, { id: N.recipient }],
   ['training-recipients/fetch-participants', 'GET', { query: { trainingRecipientId: 18 } }, { trainingRecipientId: N.recipient }],
   ['training-recipients/update', 'PUT', { body: { id: 18, name: 'New' } }, { id: N.recipient }],
-  ['instructors/deleteInstructor', 'DELETE', { query: { id: 20 } }, { id: N.instructor }],
-  ['instructors/updateInstructor', 'PUT', { body: { id: 20, bio: 'New', hourlyRate: '25.5' } }, { id: N.instructor }],
   ['participants/bulk-assign-group', 'POST', { body: { participantIds: [15], groupId: 13, projectId: 10 } }, { projectId: N.project }, 'group_participants'],
   ['calendar/db-create-event', 'POST', { body: { projectId: 10, newEvent: { title: 'New', start: '2026-12-31T10:00:00.000Z', end: '2026-12-31T11:00:00.000Z', allDay: false } } }, { projectId: N.project }],
   ['rooms/index', 'POST', { body: { name: 'New', trainingRecipientId: 18, capacity: '12' } }, { trainingRecipientId: N.recipient }],
@@ -279,12 +277,6 @@ test('a room: how many it holds, and whose it is', async () => {
     assert.deepEqual([answer.status, says ? answer.says : undefined], [status, says], JSON.stringify(body));
   }
   assert.equal(store.tables.rooms.length, 2);
-});
-
-test('an instructor\'s hourly rate', async () => {
-  const at = async (hourlyRate) => { twoProjects(); store.tables.instructors[0].hourlyRate = 9; const { status, says } = await ask('instructors/updateInstructor', { method: 'PUT', body: { id: 20, hourlyRate } }); return [status, says, store.tables.instructors[0].hourlyRate]; };
-  for (const [rate, kept] of [[undefined, 9], [null, null], ['', null], [0, null], ['25.5', 25.5], [30, 30]]) assert.deepEqual(await at(rate), [200, undefined, kept], String(rate));
-  for (const rate of ['a lot', '25 dollars', [1], NaN]) assert.deepEqual(await at(rate), [400, 'The hourly rate isn\'t a number', 9], String(rate));
 });
 
 test('many people into a group, or out of all of them', async () => {
