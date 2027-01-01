@@ -275,6 +275,7 @@ test('every place that reads who was on a session, or is in a group, says what i
   }).sort();
   assert.deepEqual(silent, [
     'lib/prisma/devProxy.js', // names the tables
+    'lib/prisma/tenancy.js', // says whose the records are
     'lib/projects/trainerScheduleHtml.js', // writes the list that trainer-schedule.js gives it
     'lib/training/trainingRecords.js', // the record: shows them
     'pages/api/participants/learning-activities.js', // one person, who has to be in the project

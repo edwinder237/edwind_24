@@ -1,5 +1,6 @@
 import prisma from '../../../../../lib/prisma';
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { text } from '../../../../../lib/api/accepts.js';
 import { isPlatformAdmin } from '../../../../../lib/auth/platformAdmins.js';
 import { buildClearSessionCookies } from '../../../../../lib/auth/sessionIdentity.js';
 import { endAllSignIns } from '../../../../../lib/auth/signIns.js';
@@ -12,6 +13,7 @@ import { endSessionsAtService } from '../../../../../lib/signup/provenAddress.js
  */
 export default createHandler({
   scope: 'admin',
+  accepts: { POST: { query: { id: text('The person\'s number') } } },
   POST: async (req, res) => {
     const person = await prisma.user.findUnique({
       where: { id: req.query.id },

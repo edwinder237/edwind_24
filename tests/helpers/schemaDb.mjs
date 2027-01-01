@@ -178,7 +178,9 @@ export function createSchemaDb(tables = {}) {
         const kept = ordered(other, linked.filter((r) => matches(other, r, options.where)), options.orderBy);
         out[key] = kept.slice(0, options.take ?? kept.length).map((r) => shaped(other, r, options));
       } else {
-        out[key] = linked ? shaped(other, linked, options) : null;
+        // As the real client: a link that may be empty is empty when it doesn't fit, and a needed one can't be asked that
+        if (options.where && field.isRequired) throw new Error(`Unknown argument \`where\` on ${model}.${key}, a link that is always there`);
+        out[key] = linked && matches(other, linked, options.where) ? shaped(other, linked, options) : null;
       }
     }
     return out;
@@ -254,6 +256,11 @@ export function createSchemaDb(tables = {}) {
   function pointsAtOne(model, where) {
     const empty = MODELS.get(model).fields.find((f) => (f.isId || f.isUnique) && where?.[f.name] === null);
     if (empty) throw Object.assign(new Error(`Argument \`${empty.name}\` must not be null`), { name: 'PrismaClientValidationError' });
+    // A lookup without an id is refused
+    const { fields, uniqueIndexes, primaryKey } = MODELS.get(model);
+    const pairs = [...uniqueIndexes, ...(primaryKey ? [primaryKey] : [])].map(({ name, fields: together }) => name ?? together.join('_'));
+    const isSaid = Object.entries(where ?? {}).some(([name, value]) => value !== undefined && (pairs.includes(name) || fields.some((f) => f.name === name && (f.isId || f.isUnique))));
+    if (!isSaid) throw Object.assign(new Error(`Argument \`where\` of ${model} needs at least one of its unique fields`), { name: 'PrismaClientValidationError' });
     return where;
   }
 

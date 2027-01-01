@@ -376,6 +376,8 @@ const NOT_ASKED = {
 const current = new AsyncLocalStorage();
 useAsSharedClient(() => current.getStore());
 const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+const { hasOwner, ownQuery } = await import('../../src/lib/prisma/ownRecords.js');
+const { OTHER_OWNERS } = await import('../../src/lib/prisma/tenancy.js');
 
 const pathOf = (name) => name.slice(name.indexOf(' ') + 1);
 const methodOf = (name) => name.slice(0, name.indexOf(' '));
@@ -409,13 +411,13 @@ function watched(value, path, missing) {
 }
 
 /** `failure`: { at, error } makes one call to the database fail */
-async function send(name, values, failure, prepare = (rows) => rows) {
+async function send(name, values, failure, prepare = (rows) => rows, through = (db) => db) {
   const route = await load(pathOf(name));
   const method = methodOf(name);
   const store = Object.assign(createSchemaDb(prepare(twoOrganizations())), { outside: [] });
   const before = filled(store);
   const counted = { calls: 0 };
-  store.db = failingAt(store.db, failure?.at, failure?.error, counted);
+  store.db = through(failingAt(store.db, failure?.at, failure?.error, counted));
   const res = makeRes();
   const missing = new Set();
   const orgContext = structuredClone(OWN_CONTEXT);
@@ -751,6 +753,96 @@ test('every table a request reads has a row in twoOrganizations, so that its lin
   const read = new Set([...(await readTables()).values()].flatMap((tables) => [...tables]));
   const empty = [...read].filter((table) => ownRows(table).length === 0 && linksOf(table).some(([, other]) => (FOREIGN[other] ?? []).length > 0));
   assert.deepEqual(empty, []);
+});
+
+// Every question to the database goes through the filter of req.db, also in the routes that don't use req.db yet
+// (src/lib/prisma/ownRecords.js). On normal data the filter changes no answer and nothing that is saved.
+function filtered(db) {
+  return new Proxy(db, {
+    get(client, name) {
+      if (name === '$transaction') return (work, options) => client.$transaction(typeof work === 'function' ? (tx) => work(filtered(tx)) : work, options);
+      const table = client[name];
+      if (!hasOwner(name) || !table) return table;
+      const ask = (operation) => (args) => table[operation](operation === 'upsert' ? args : ownQuery(name, operation, args, OWN_CONTEXT.subOrganizationIds).args);
+      return new Proxy(table, { get: (_, operation) => (typeof table[operation] === 'function' ? ask(operation) : table[operation]) });
+    }
+  });
+}
+
+test('the filter of req.db changes no answer and nothing that is saved, in any route', async () => {
+  // What is never the same twice: a moment, how long a service took, a mark made of random letters
+  const withoutTimes = (value) => JSON.stringify(value).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z|\b1\d{12}\b|(?<="signInMark":)"[^"]+"|(?<="durationMs":)\d+/g, 'a time');
+  const changed = [];
+  for (const [name, entry] of Object.entries(REQUESTS)) {
+    const [values] = [entry].flat();
+    const [plain, own] = [await send(name, values), await send(name, values, undefined, undefined, filtered)];
+    if (own.status !== plain.status || withoutTimes(own.text) !== withoutTimes(plain.text)) changed.push(`${name}: answers ${own.status}, not ${plain.status}`);
+    for (const table of Object.keys(plain.after)) if (withoutTimes(own.after[table]) !== withoutTimes(plain.after[table])) changed.push(`${name}: ${table}`);
+  }
+  assert.deepEqual(changed, []);
+});
+
+// The routes that stay on the shared client (sharedClient.stays.json): req.db refuses what they ask about, because it is of
+// the organization itself. So each question has to say whose: the caller's organization, their sub-organizations, they
+// themselves, a record that the request names, which is swapped above, or one that an earlier question of this kind found.
+const STAYS_SHARED = JSON.parse(readFileSync(new URL('./sharedClient.stays.json', import.meta.url), 'utf8'));
+const [OF_THE_ORGANIZATION, CHOOSES, OF_THE_PLATFORM] = Object.keys(STAYS_SHARED);
+/** Those that name no record and so aren't in REQUESTS */
+const ALSO_ASKED = { 'POST organization/sub-organizations/create': { title: 'N' } };
+/** And the questions that are about everybody, with the reason */
+const ABOUT_EVERYBODY = {
+  'POST admin/users/invite: user.findUnique {"email":"n@example.test"}': 'an address has one account, whatever the organization',
+  'POST admin/users/invite: user.findMany {"email":{"equals":"n@example.test","mode":"insensitive"}}': 'the same, in other capitals'
+};
+const valuesIn = (value) => (value !== null && typeof value === 'object' && !(value instanceof Date) ? Object.values(value).flatMap(valuesIn) : [value]);
+const idsOf = (found) => [found].flat().flatMap((row) => (row && typeof row === 'object' ? [row.id, row.userId, row.organizationId, row.workos_user_id, row.stripeSubscriptionId, row.stripeCustomerId].filter(Boolean) : []));
+
+/** Notes in `unclear` each question that doesn't say whose records it is about. `known`: what may be named */
+function questioned(db, known, unclear) {
+  const noted = (what, named, work) => async (...args) => {
+    if (!valuesIn(named(args)).some((value) => known.has(value))) { unclear.push(`${what} ${JSON.stringify(named(args))}`); return work(...args); }
+    const found = await work(...args);
+    for (const id of idsOf(found)) known.add(id);
+    return found;
+  };
+  return new Proxy(db, {
+    get(client, name) {
+      if (name === '$transaction') return (work, options) => client.$transaction(typeof work === 'function' ? (tx) => work(questioned(tx, known, unclear)) : work, options);
+      const table = client[name];
+      if (typeof name === 'string' && /^\$(query|execute)Raw/.test(name)) return (...args) => (args.length > 1 ? noted(name, (given) => given.slice(1), table)(...args) : table(...args));
+      if (!table || typeof table !== 'object' || OTHER_OWNERS[name] === OTHER_OWNERS.permissions) return table; // the same for everybody
+      return new Proxy(table, { get: (_, operation) => (typeof table[operation] !== 'function' ? table[operation]
+        : noted(`${name}.${operation}`, ([args]) => (operation.startsWith('create') ? args?.data : args?.where) ?? {}, table[operation].bind(table))) });
+    }
+  });
+}
+const OWN = [OWN_CONTEXT.organizationId, OWN_CONTEXT.workosOrgId, OWN_CONTEXT.userId, ...OWN_CONTEXT.subOrganizationIds];
+
+test('a route that stays on the shared client for the organization itself asks with the caller\'s own organization', async () => {
+  const every = { ...REQUESTS, ...ALSO_ASKED };
+  const problems = [];
+  for (const file of STAYS_SHARED[OF_THE_ORGANIZATION]) {
+    const code = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+    const path = file.replace(/^src\/pages\/api\/|\.js$/g, '');
+    const served = [...code.matchAll(/\b(?:prisma|tx|\$raw)\.(\w+)\.\w+\(/g)].map(([, model]) => model).filter(hasOwner);
+    if (served.length > 0) problems.push(`${path}: req.db has ${[...new Set(served)].join(', ')}`);
+    for (const method of Object.keys(await quietly(() => load(path))).filter((key) => /^[A-Z]+$/.test(key))) {
+      const entry = every[`${method} ${path}`];
+      if (!entry) { problems.push(`${method} ${path}: no request here`); continue; }
+      const values = requestOf(entry);
+      const unclear = [];
+      const known = new Set([...OWN, ...idsIn(values).map((way) => way.reduce((value, key) => value[key], values))]);
+      await send(`${method} ${path}`, values, undefined, undefined, (db) => questioned(db, known, unclear));
+      problems.push(...unclear.map((question) => `${method} ${path}: ${question}`));
+    }
+  }
+  assert.deepEqual(problems.sort(), Object.keys(ABOUT_EVERYBODY).sort(), 'Ask with req.orgContext, or through req.db. A question that has to be about everybody goes into ABOUT_EVERYBODY, with the reason');
+});
+
+test('and the others that stay there are for the platform owner, or choose the organization', async () => {
+  for (const file of STAYS_SHARED[OF_THE_PLATFORM]) assert.equal((await quietly(() => load(file.replace(/^src\/pages\/api\/|\.js$/g, '')))).scope, 'platform', file);
+  const choosing = NOT_ASKED[CHOOSES].map((name) => `src/pages/api/${pathOf(name)}.js`);
+  assert.deepEqual(STAYS_SHARED[CHOOSES].filter((file) => !choosing.includes(file)), []);
 });
 
 const DATABASE_WORDS = 'words of the database';

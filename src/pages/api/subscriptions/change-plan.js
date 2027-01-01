@@ -16,6 +16,7 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { STAYS, oneOf, optional } from '../../../lib/api/accepts.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { getStripe, getPriceIdForPlan } from '../../../lib/stripe/stripeService.js';
 import { NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from '../../../lib/stripe/stripeEnvironment.js';
@@ -27,20 +28,18 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
 export default createHandler({
   scope: 'admin',
   skipSubscriptionCheck: true,
+  accepts: {
+    POST: {
+      body: {
+        planId: oneOf('The plan', ['essential', 'professional', 'enterprise']),
+        interval: optional(oneOf('The billing period', ['monthly', 'annual']), { empty: STAYS })
+      }
+    }
+  },
   POST: async (req, res) => {
     const { orgContext } = req;
   const { planId, interval } = req.body;
   const stripe = getStripe();
-
-  // Validate input
-  if (!planId) {
-    throw new ValidationError('planId is required');
-  }
-
-  const validPlans = ['essential', 'professional', 'enterprise'];
-  if (!validPlans.includes(planId)) {
-    throw new ValidationError(`Invalid planId. Must be one of: ${validPlans.join(', ')}`);
-  }
 
   // Get current subscription from database
   const currentSubscription = await prisma.subscriptions.findUnique({
