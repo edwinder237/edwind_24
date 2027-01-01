@@ -10,6 +10,7 @@
 import { ConflictError, ValidationError } from '../errors/index.js';
 import { withForeignParticipantsReduced } from '../participants/toolAccessScope.js';
 import { ownContent, ownOrNull, toRecordId } from '../prisma/tenancy.js';
+import { projectClock } from '../projects/projectClock.js';
 import { COLUMNS, COLUMN_OF_GROUP, MAX_COUNTED, MAX_RECORDS, RECORDS_ON_SCREEN, compareValues } from './reportRules.js';
 
 /** How many events or people are read at a time */
@@ -34,6 +35,9 @@ function idsOf(query, name) {
   });
 }
 
+const IS_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY = 24 * 60 * 60 * 1000;
+
 function dateOf(query, name) {
   if (!query[name]) return undefined;
   const date = new Date(query[name]);
@@ -41,13 +45,32 @@ function dateOf(query, name) {
   return date;
 }
 
-const DAY = 24 * 60 * 60 * 1000;
+/** The period of a report on one clock. A day is the one on that clock, and as the end it counts as a whole */
+function periodOn(clock, query) {
+  const [from, until] = [dateOf(query, 'startDate'), dateOf(query, 'endDate')];
+  const isDay = (name) => IS_DAY.test(query[name]);
+  return {
+    ...(from && { start: { gte: isDay('startDate') ? clock.toMoment(from) : from } }),
+    ...(until && { end: isDay('endDate') ? { lt: clock.toMoment(new Date(until.getTime() + DAY)) } : { lte: until } })
+  };
+}
 
-/** The end of a filter. A day counts as a whole: the same day that the report prints, in UTC */
-function untilOf(query) {
-  const date = dateOf(query, 'endDate');
-  if (!date) return undefined;
-  return /^\d{4}-\d{2}-\d{2}$/.test(query.endDate) ? { lt: new Date(date.getTime() + DAY) } : { lte: date };
+/**
+ * The period of a report, as a `where` on its events. A day begins at another moment in each time zone, so the events
+ * are asked for zone by zone: the ones that these projects have in their settings. Without a readable one it is UTC.
+ */
+async function periodWhere(db, query, project) {
+  const inUtc = periodOn(projectClock(), query);
+  if (Object.keys(inUtc).length === 0) return {};
+  const settings = await db.project_settings.groupBy({ by: ['timezone'], where: { project } });
+  const zones = settings.map(({ timezone }) => ({ timezone, clock: projectClock(timezone) })).filter(({ clock }) => clock.timeZone !== 'UTC');
+  if (zones.length === 0) return inUtc;
+  return {
+    OR: [
+      { project: { OR: [{ project_settings: null }, { project_settings: { timezone: { notIn: zones.map(({ timezone }) => timezone) } } }] }, ...inUtc },
+      ...zones.map(({ timezone, clock }) => ({ project: { project_settings: { timezone } }, ...periodOn(clock, query) }))
+    ]
+  };
 }
 
 function oneOf(query, name, allowed) {
@@ -75,7 +98,7 @@ function statusWhere(statuses) {
 }
 
 /** The attendees that are the records of a report, as a Prisma `where` */
-export function recordsWhere(query, subOrganizationIds) {
+async function recordsWhere(db, query, subOrganizationIds) {
   const own = ownContent(subOrganizationIds);
   const projects = valuesOf(query, 'projects').length > 0 ? idsOf(query, 'projects') : idsOf(query, 'projectId');
   const courses = idsOf(query, 'courses');
@@ -83,9 +106,10 @@ export function recordsWhere(query, subOrganizationIds) {
   const topics = valuesOf(query, 'topics');
   const participants = valuesOf(query, 'participants');
   const statuses = valuesOf(query, 'status');
-  const [from, until] = [dateOf(query, 'startDate'), untilOf(query)];
   // A company is a training recipient by another name: a person has to match both filters
   const clients = ['companies', 'trainingRecipients'].map((name) => valuesOf(query, name)).filter((names) => names.length > 0);
+
+  const period = await periodWhere(db, query, { ...own, ...(projects.length > 0 && { id: { in: projects } }) });
 
   return {
     event: {
@@ -99,8 +123,7 @@ export function recordsWhere(query, subOrganizationIds) {
       ...((courses.length > 0 || topics.length > 0) && {
         course: { ...own, ...(topics.length > 0 && { course_topics: { some: { topic: { ...own, title: { in: topics } } } } }) }
       }),
-      ...(from && { start: { gte: from } }),
-      ...(until && { end: until })
+      ...period
     },
     AND: [
       ...(participants.length > 0 ? [{ enrollee: { participantId: { in: participants } } }] : []),
@@ -136,7 +159,7 @@ const eventFields = (own, { isShort }) => ({
   end: true,
   courseId: true,
   projectId: true,
-  project: { select: { title: true } },
+  project: { select: { title: true, ...(!isShort && { project_settings: { select: { timezone: true } } }) } },
   course: {
     select: {
       title: true,
@@ -152,7 +175,8 @@ const eventFields = (own, { isShort }) => ({
   }
 });
 
-const dayOf = (date) => date?.toISOString().split('T')[0];
+/** The day of a score. It is saved as a day, without a time */
+const savedDay = (date) => date?.toISOString().split('T')[0];
 
 function assessmentOf(score) {
   return {
@@ -163,7 +187,7 @@ function assessmentOf(score) {
     scoreMaximum: score.scoreMaximum,
     passed: score.passed,
     attemptNumber: score.attemptNumber,
-    assessmentDate: dayOf(score.assessmentDate)
+    assessmentDate: savedDay(score.assessmentDate)
   };
 }
 
@@ -181,8 +205,7 @@ function ofEvent(event, subOrganizationIds) {
     instructorSpecialization: lead?.instructor.expertise ?? [],
     eventId: event.id,
     projectId: event.projectId,
-    projectName: event.project?.title || `Project ${event.projectId}`,
-    startedDate: dayOf(event.start)
+    projectName: event.project?.title || `Project ${event.projectId}`
   };
 }
 
@@ -207,7 +230,6 @@ function ofAttendance(attendance, event) {
   const isCompleted = status === 'Completed';
   return {
     status,
-    completionDate: isCompleted ? dayOf(event.end) : null,
     duration: isCompleted ? Math.round((event.end - event.start) / 60000) : null // minutes
   };
 }
@@ -225,11 +247,14 @@ function ofScore(score) {
 
 function toRecord(attendee, event, enrollee, score, subOrganizationIds) {
   const attendance = ofAttendance(attendee.attendance_status, event);
+  const clock = projectClock(event.project?.project_settings?.timezone); // the days are the project's
   return {
     id: `${event.id}-${attendee.id}`,
     ...ofPerson(enrollee),
     ...ofEvent(event, subOrganizationIds),
+    startedDate: clock.dayOf(event.start),
     ...attendance,
+    completionDate: attendance.status === 'Completed' ? clock.dayOf(event.end) : null,
     ...ofScore(score),
     attendanceStatus: attendee.attendance_status,
     passed: score ? score.passed : attendance.status === 'Completed',
@@ -294,9 +319,9 @@ async function recordsOf(db, attendees, report) {
 }
 
 /** What was asked, as every reader below needs it */
-const reportOf = (query, subOrganizationIds) => ({
+const reportOf = async (db, query, subOrganizationIds) => ({
   subOrganizationIds,
-  where: recordsWhere(query, subOrganizationIds),
+  where: await recordsWhere(db, query, subOrganizationIds),
   assessmentId: idsOf(query, 'assessments')[0] // several can be chosen; a record shows the first
 });
 
@@ -379,7 +404,7 @@ async function newestPage(db, { where }, { skip, limit }) {
  * @param {number[]} subOrganizationIds - The caller's own
  */
 export async function readTrainingRecords(db, query, subOrganizationIds) {
-  const report = reportOf(query, subOrganizationIds);
+  const report = await reportOf(db, query, subOrganizationIds);
   const page = wholeNumberOf(query, 'page', 1);
   const limit = Math.min(wholeNumberOf(query, 'limit', RECORDS_ON_SCREEN), MAX_RECORDS);
   const sortBy = oneOf(query, 'sortBy', COLUMNS.map(({ key }) => key));
@@ -515,7 +540,7 @@ function groupsOf(attendees, column, facts) {
  * @param {number[]} subOrganizationIds - The caller's own
  */
 export async function readTrainingSummary(db, query, subOrganizationIds) {
-  const report = reportOf(query, subOrganizationIds);
+  const report = await reportOf(db, query, subOrganizationIds);
   const column = COLUMN_OF_GROUP[oneOf(query, 'groupBy', Object.keys(COLUMN_OF_GROUP))];
   const total = await db.event_attendees.count({ where: report.where });
   if (total > MAX_COUNTED) return { tooMany: true, totals: { totalRecords: total }, groups: [] };

@@ -89,6 +89,79 @@ for (const [what, query, expected] of [
   });
 }
 
+/** The day of a moment in a time zone, by the rules of this machine and not by the code under test */
+const dayIn = (timeZone) => (moment) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(moment);
+const PROJECT_ZONES = { 1301: 'America/Toronto', 1302: 'Pacific/Auckland', 1310: 'Europe/Paris', 1311: 'UTC', 1312: 'Mars/Base', 1313: null, 1314: 'America/Toronto' };
+const zoneOf = (projectId) => (['Mars/Base', null].includes(PROJECT_ZONES[projectId]) ? 'UTC' : PROJECT_ZONES[projectId]);
+/** One session of three hours after the other for four days, in a project of each of these zones. One project has no settings */
+function aroundTheWorld() {
+  const rows = records();
+  rows.project_settings = rows.project_settings.filter(({ id }) => id > SHIFT);
+  Object.keys(PROJECT_ZONES).map(Number).forEach((projectId, i) => {
+    if (!rows.projects.some(({ id }) => id === projectId)) link(rows, 'projects', projectId, { title: `Project ${projectId}`, cuid: `p-${projectId}` });
+    if (PROJECT_ZONES[projectId] !== null) rows.project_settings.push({ id: 9000 + i, projectId, timezone: PROJECT_ZONES[projectId], startDate: null, endDate: null });
+    for (let n = 0; n < 32; n += 1) {
+      const id = 10000 + i * 100 + n;
+      const start = new Date(Date.UTC(2027, 0, 3, n * 3));
+      link(rows, 'events', id, { projectId, start, end: new Date(start.getTime() + 3 * 60 * 60 * 1000) });
+      link(rows, 'event_attendees', id, { eventsId: id, attendance_status: 'present' });
+    }
+  });
+  rows.event_attendees = rows.event_attendees.filter(({ id }) => id >= 10000); // only these sessions
+  return rows;
+}
+
+test('the days of a record are the days in its project\'s time zone', async () => {
+  const { data } = await ask({ limit: '500' }, aroundTheWorld());
+  assert.equal(data.length, 7 * 32);
+  for (const { projectId, eventId, startedDate, completionDate } of data) {
+    const { start, end } = store.tables.events.find(({ id }) => id === eventId);
+    assert.deepEqual([startedDate, completionDate], [start, end].map(dayIn(zoneOf(projectId))), `${projectId} ${start.toISOString()}`);
+  }
+  const evening = data.find(({ projectId, eventId }) => projectId === 1301 && store.tables.events.find(({ id }) => id === eventId).start.toISOString() === '2027-01-05T00:00:00.000Z');
+  assert.deepEqual([evening.startedDate, evening.completionDate], ['2027-01-04', '2027-01-04']); // 19:00 to 22:00 in Toronto
+});
+
+test('a period has the records of its days in each project\'s own time zone, and the totals count the same ones', async () => {
+  for (const query of [{ startDate: '2027-01-04' }, { endDate: '2027-01-04' }, { startDate: '2027-01-04', endDate: '2027-01-04' }, { startDate: '2027-01-04', endDate: '2027-01-05', projects: ['1301', '1302', '1313'] }, { startDate: '2027-01-04', endDate: '2027-01-04', projectId: '1314' }, { endDate: '2027-01-04', sortBy: 'projectName' }]) {
+    const rows = aroundTheWorld();
+    const expected = rows.events.filter(({ id, projectId, start, end }) => {
+      const day = dayIn(zoneOf(projectId));
+      const projects = query.projects ?? [query.projectId ?? String(projectId)];
+      return id >= 10000 && id < 20000 && projects.includes(String(projectId)) && (!query.startDate || day(start) >= query.startDate) && (!query.endDate || day(end) <= query.endDate);
+    }).map(({ id }) => id).sort();
+    const { data, pagination } = await ask({ ...query, limit: '500' }, rows);
+    assert.ok(expected.length > 0);
+    assert.deepEqual(data.map(({ eventId }) => eventId).sort(), expected, JSON.stringify(query));
+    assert.equal(pagination.total, expected.length);
+    assert.equal((await summary(query, aroundTheWorld())).totals.totalRecords, expected.length);
+    assert.equal((await summary({ ...query, groupBy: 'projects' }, aroundTheWorld())).groups.reduce((sum, { recordCount }) => sum + recordCount, 0), expected.length);
+  }
+});
+
+test('a period with a time is the same moment for every project', async () => {
+  const query = { startDate: '2027-01-04T12:00:00Z', endDate: '2027-01-04T19:00:00Z', limit: '500' };
+  const { data } = await ask(query, aroundTheWorld());
+  for (const projectId of Object.keys(PROJECT_ZONES).map(Number)) {
+    const starts = data.filter((record) => record.projectId === projectId).map(({ eventId }) => store.tables.events.find(({ id }) => id === eventId).start.toISOString());
+    assert.deepEqual(starts.sort(), ['2027-01-04T12:00:00.000Z', '2027-01-04T15:00:00.000Z'], String(projectId));
+  }
+});
+
+test('the time zones are asked for once and only for a period, and only those of the organization\'s projects', async () => {
+  const zonesAsked = async (query) => {
+    store = createSchemaDb(aroundTheWorld());
+    const asked = [];
+    const { groupBy } = store.db.project_settings;
+    store.db.project_settings.groupBy = async (args) => { const found = await groupBy(args); asked.push(found.map(({ timezone }) => timezone).sort()); return found; };
+    await route.GET({ query, orgContext: { subOrganizationIds: [1001, 1002] } }, makeRes());
+    return asked;
+  };
+  assert.deepEqual(await zonesAsked({}), []);
+  assert.deepEqual(await zonesAsked({ startDate: '2027-01-04' }), [['America/Toronto', 'Europe/Paris', 'Mars/Base', 'Pacific/Auckland', 'UTC']]);
+  assert.deepEqual(await zonesAsked({ endDate: '2027-01-04', projects: ['1302', String(1301 + SHIFT)] }), [['Pacific/Auckland']]);
+});
+
 test('the other organization\'s ids and names give nothing', async () => {
   for (const query of [{ projectId: 1301 + SHIFT }, { courses: 1703 + SHIFT }, { instructors: 1501 + SHIFT }, { participants: twinOf('own-person') }, { companies: 'Foreign recipient' }, { topics: 'Foreign topic' }]) {
     assert.deepEqual(await ids(query), [], JSON.stringify(query));

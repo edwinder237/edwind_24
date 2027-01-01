@@ -255,14 +255,14 @@ export function createSchemaDb(tables = {}) {
       },
       count: async (args = {}) => find(args.where).length,
       groupBy: async ({ by, where, _count, ...rest }) => {
-        if (Object.keys(rest).length || JSON.stringify(_count) !== '{"_all":true}') throw new Error('unsupported groupBy');
+        if (Object.keys(rest).length || ![undefined, '{"_all":true}'].includes(JSON.stringify(_count))) throw new Error('unsupported groupBy');
         const rows = find(where);
         const groups = new Map();
         for (const row of rows) {
           const values = by.map((field) => [field, row[field]]);
           const key = JSON.stringify(values);
-          if (!groups.has(key)) groups.set(key, { ...Object.fromEntries(values), _count: { _all: 0 } });
-          groups.get(key)._count._all += 1;
+          if (!groups.has(key)) groups.set(key, { ...Object.fromEntries(values), ...(_count && { _count: { _all: 0 } }) });
+          if (_count) groups.get(key)._count._all += 1;
         }
         return [...groups.values()];
       },
