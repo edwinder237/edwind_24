@@ -13,6 +13,7 @@ import { CLOCKS_DIFFER_MS, onDatabaseClock } from '../prisma/databaseClock.js';
 import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { lowerRole } from '../auth/policyMap.js';
 import { isAdmin } from '../auth/roleNormalization.js';
+import { isActiveMembership } from '../auth/workosMemberships.js';
 import { isDeleted, isOff } from './organizationState.js';
 import { movedTo, placeIn, withoutOldPlaces } from './personPlace.js';
 
@@ -160,14 +161,15 @@ const hasNoPlace = (person, place, organizationId) => {
  * sub-organization of it, or else where they worked there before (personPlace.js).
  * @param {string} accountId - Their account at the sign-in service
  * @param {number} [subOrganizationId]
- * @returns {Promise<{place: number|null}|null>} Null when their membership there is off, also since a moment ago
+ * @returns {Promise<{place: number|null}|null>} Null without a membership there that is on, also since a moment ago. Who
+ *   has one in their claims has it in here too: the claims count only what is recorded (claimsBuilder.js, asRecorded)
  */
 export async function workIn(db, accountId, organizationId, subOrganizationId) {
   const where = { workos_user_id: accountId };
   return db.$transaction(async (tx) => {
     await tx.user.updateMany({ where, data: where });
     const person = await tx.user.findUnique({ where, select: PLACED });
-    if (!person || isMembershipOff(person, organizationId)) return null;
+    if (!person?.organization_memberships.some((one) => one.organization.id === organizationId && isActiveMembership(one))) return null;
     const isThere = person.sub_organization?.organizationId === organizationId;
     const place = subOrganizationId ?? (isThere ? person.sub_organizationId : await placeIn(tx, person, organizationId));
     await tx.user.update({ where, data: movedTo(person, { place, organizationId }), select: { id: true } });

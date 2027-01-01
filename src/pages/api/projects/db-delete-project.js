@@ -1,24 +1,22 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError, AdminRequiredError } from '../../../lib/errors/index.js';
+import { id } from '../../../lib/api/accepts.js';
+import { NotFoundError, AdminRequiredError } from '../../../lib/errors/index.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 
 export default createHandler({
+  accepts: { POST: { body: { projectCUID: id('The project\'s number') } } },
   POST: async (req, res) => {
     // Only admins can permanently delete projects
     if (!req.orgContext.isAdmin) {
       throw new AdminRequiredError('Only administrators can permanently delete projects');
     }
 
-    const { projectCUID } = req.body;
-
-    if (!projectCUID) {
-      throw new ValidationError('Project ID is required');
-    }
+    const { projectCUID: projectId } = req.body;
 
     // Verify the project belongs to the user's organization
     const project = await scopedFindUnique(req.orgContext, 'projects', {
-      where: { id: projectCUID }
+      where: { id: projectId }
     });
 
     if (!project) {
@@ -32,13 +30,13 @@ export default createHandler({
     await prisma.$transaction(async (tx) => {
       // Soft-delete child events
       await tx.events.updateMany({
-        where: { projectId: projectCUID, deletedAt: null },
+        where: { projectId, deletedAt: null },
         data: { deletedAt: now, deletedBy },
       });
 
       // Mark project as deleted
       await tx.projects.update({
-        where: { id: projectCUID },
+        where: { id: projectId },
         data: { deletedAt: now, deletedBy, projectStatus: 'deleted' },
       });
     });

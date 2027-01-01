@@ -4,15 +4,7 @@ import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectClock } from '../../../lib/projects/projectClock.js';
-import { formatDuration, getModuleDisplayDuration } from '../../../utils/durationCalculations.js';
-
-const MODULES = { select: { id: true, activities: { select: { duration: true } } } };
-
-/** The length of a course as its activities make it; none when no activity has one */
-const lengthOf = ({ modules }) => {
-  const minutes = modules.reduce((total, module) => total + getModuleDisplayDuration(module), 0);
-  return minutes > 0 ? formatDuration(minutes) : null;
-};
+import { lengthOf, modulesDone, MODULES_WITH_LENGTH } from '../../../lib/learning/courseProgress.js';
 
 export default createHandler({
   scope: 'org',
@@ -58,7 +50,8 @@ export default createHandler({
           course: ownCourse
         },
         include: {
-          course: { include: { modules: MODULES } }
+          enrollee: { select: { projectId: true } },
+          course: { include: { modules: MODULES_WITH_LENGTH } }
         }
       }),
 
@@ -98,7 +91,7 @@ export default createHandler({
         include: {
           course: {
             include: {
-              modules: MODULES
+              modules: MODULES_WITH_LENGTH
             }
           },
           event_module_progress: {
@@ -118,83 +111,53 @@ export default createHandler({
       })
     ]);
 
-    // Combine and deduplicate courses
+    // Each course once. What is saved about it comes first. Each project counts for itself: what another one says is
+    // only shown for a course that isn't given in this one
+    const isHere = ({ enrollee }) => enrollee.projectId === project.id;
+    const coursesHere = new Set([...allParticipantProgress.filter(isHere), ...eventCourses].map(({ courseId }) => courseId));
     const courseMap = new Map();
-
-    // Add enrolled courses with progress from courses_enrollee_progress
-    allParticipantProgress.forEach((courseProgress) => {
-      const course = courseProgress.course;
+    for (const progress of allParticipantProgress) {
+      const { course, completed, lastUpdated } = progress;
+      if ((coursesHere.has(course.id) && !isHere(progress)) || courseMap.get(course.id)?.completed) continue;
       courseMap.set(course.id, {
         id: course.id,
         title: course.title,
-        completed: courseProgress.completed || false,
+        completed,
         score: null,
         duration: lengthOf(course),
-        date: courseProgress.lastUpdated ? dayOf(courseProgress.lastUpdated) : null,
+        date: lastUpdated ? dayOf(lastUpdated) : null,
         source: 'enrolled'
       });
-    });
+    }
 
-    // Add event courses (check if there's progress data from event_module_progress)
-    eventCourses.forEach((event) => {
-      if (event.course) {
-        // Check if participant attended this event (present or late counts as attended)
-        const attendanceStatus = event.event_attendees?.[0]?.attendance_status;
-        const hasAttended = attendanceStatus === 'present' || attendanceStatus === 'late';
+    // Then their sessions in this project, all those of a course together
+    for (const sessions of Map.groupBy(eventCourses, ({ courseId }) => courseId).values()) {
+      const { course } = sessions[0];
+      const { totalModules, completedModules, isDone } = modulesDone(course.modules, sessions);
+      // A course in which there is nothing to do is complete for who was there
+      const wasThere = sessions.some(({ event_attendees: [seat] }) => ['present', 'late'].includes(seat?.attendance_status));
+      const isComplete = isDone || (totalModules === 0 && wasThere);
+      const progress = { completedModules, totalModules, progressPercentage: isComplete ? 100 : (completedModules / (totalModules || 1)) * 100 };
 
-        // Only count modules that have activities (modules with 0 activities don't count)
-        const modulesWithActivities = event.course.modules.filter(m => m.activities.length > 0);
-        const totalModules = modulesWithActivities.length;
-
-        // Count completed modules (only those with activities)
-        const moduleIdsWithActivities = modulesWithActivities.map(m => m.id);
-        const completedModulesInEvent = event.event_module_progress?.filter(mp =>
-          moduleIdsWithActivities.includes(mp.moduleId)
-        ).length || 0;
-
-        // If course has no modules with activities, consider it complete ONLY if participant attended
-        const hasNoActivitiesToComplete = totalModules === 0;
-        const isCompleteNoActivities = hasNoActivitiesToComplete && hasAttended;
-
-        const isCompletedFromModules = totalModules > 0 && completedModulesInEvent >= totalModules;
-        // Course is complete if all modules are done, OR (no activities AND attended)
-        const isCompleted = isCompletedFromModules || isCompleteNoActivities;
-
-        // Calculate progress percentage - 100% only if no activities AND attended
-        const progressPercentage = isCompleteNoActivities ? 100 : (totalModules > 0 ? (completedModulesInEvent / totalModules) * 100 : 0);
-
-        // Update existing entry or create new one
-        if (courseMap.has(event.course.id)) {
-          // Update if module progress shows better completion
-          const existing = courseMap.get(event.course.id);
-          if (!existing.completed && isCompletedFromModules) {
-            existing.completed = true;
-          }
-          // Update progress if we have module data
-          if (totalModules > 0) {
-            existing.completedModules = completedModulesInEvent;
-            existing.totalModules = totalModules;
-            existing.progressPercentage = progressPercentage;
-          }
-        } else {
-          courseMap.set(event.course.id, {
-            id: event.course.id,
-            title: event.course.title,
-            completed: isCompleted,
-            completedModules: completedModulesInEvent,
-            totalModules: totalModules,
-            progressPercentage: progressPercentage,
-            score: null,
-            duration: lengthOf(event.course),
-            date: null, // A course with progress has its day above
-            source: 'event'
-          });
-        }
+      const saved = courseMap.get(course.id);
+      if (saved) {
+        saved.completed ||= isDone;
+        if (totalModules > 0) Object.assign(saved, progress);
+      } else {
+        courseMap.set(course.id, {
+          id: course.id,
+          title: course.title,
+          completed: isComplete,
+          ...progress,
+          score: null,
+          duration: lengthOf(course),
+          date: null, // A course with progress has its day above
+          source: 'event'
+        });
       }
-    });
+    }
 
     const activities = Array.from(courseMap.values());
-
 
     res.status(200).json({
       success: true,

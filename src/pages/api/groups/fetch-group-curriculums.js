@@ -1,25 +1,15 @@
-import prisma from "../../../lib/prisma";
 import { transformCourseWithCompletion } from "../../../utils/courseCompletionCalculator";
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireGroup } from '../../../lib/api/orgGuards.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { id } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { groupId: id('The group\'s number') } } },
   GET: async (req, res) => {
-    const { groupId } = req.query;
-
-    // Validate required fields
-    if (!groupId) {
-      return res.status(400).json({ 
-        error: 'Missing required parameter', 
-        details: 'groupId is required'
-      });
-    }
-
-    // The group must belong to a project of the caller's organization
-    const group = await requireGroup(req, groupId, {
+    const group = await req.db.groups.findFirst({
+      where: { id: req.query.groupId },
       include: {
         project: {
           select: {
@@ -29,13 +19,13 @@ export default createHandler({
         }
       }
     });
-    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
+    if (!group) throw new NotFoundError('Group not found');
 
     // Get the project ID for filtering events
     const projectId = group.project.id;
     
     // Get all participants in this group to check event attendance
-    const groupParticipants = await prisma.group_participants.findMany({
+    const groupParticipants = await req.db.group_participants.findMany({
       where: { groupId: group.id },
       select: { participantId: true, participant: { select: { status: true } } }
     });
@@ -43,19 +33,15 @@ export default createHandler({
     const groupParticipantIds = membersStillIn(groupParticipants).map(gp => gp.participantId);
 
     // Fetch all curriculums assigned to this group
-    const groupCurriculums = await prisma.group_curriculums.findMany({
+    const groupCurriculums = await req.db.group_curriculums.findMany({
       where: {
         groupId: group.id,
-        isActive: true,
-        // Only curriculums of the caller's organization
-        curriculum: { sub_organizationId: { in: subOrganizationIds } }
+        isActive: true
       },
       include: {
         curriculum: {
           include: {
             curriculum_courses: {
-              // Only courses of the caller's organization
-              where: { course: { sub_organizationId: { in: subOrganizationIds } } },
               include: {
                 course: {
                   select: {

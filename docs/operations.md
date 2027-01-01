@@ -29,6 +29,42 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
 - **Watching a deploy:** the host's runtime-log API streams the logs of one deployment, with no history and in slices of at most 5 minutes. To watch production, follow the deployment the domain serves (`GET /v13/deployments/edbahn.app`) and switch when it changes. A fixed deployment id goes quiet as soon as the next merge goes live. These lines carry the app's own messages, not each request's status code.
 - **Rolling back:** see "Rolling back production" below.
 
+## Releasing the collected work
+
+Reviewed work is collected on one branch and goes live as one release, with the owner's yes (`docs/decisions/2027-01-01-changes-go-live-in-one-release.md`). The release is one merge of that branch into `main`, which is the production deploy. This is the order for the first collected release, the one that brings the migration build step. Names only here, never a value.
+
+### Before the merge
+
+1. **The owner's two settings, in one visit** (the owner, on the host: project `edbahn`, Settings, Environment Variables, **Production only**). Each gets its copy in 1Password in the same step.
+   - `DIRECT_URL`: the database's direct address (at Neon: Connect, the production branch, connection pooling off). Marked Sensitive.
+   - `CLOUDFLARE_ACCOUNT_ID`: the storage account, so that logos and pictures can be saved (plan item 29).
+   - **No redeploy:** the release's own build reads both. Then ops checks by API that both names are listed for Production, reading names only.
+2. **The check is green** on the collected branch's head (`pr-check`, Node 26), and the main session has the owner's yes for this release.
+3. **The restore point** (ops, by API, just before the merge): a branch of production with no compute, `restore-before-release-<yyyymmdd>`. See "Before a release with migrations".
+
+### The merge and the build
+
+4. **The merge** (the main session): the collected branch's pull request into `main`. One production build, about 6¢.
+5. **What the build log must show** (ops reads it and sends the `[migrate]` lines to the main session), in this order:
+   - `[migrate] before: {...}` with `"historyTable":true` and `"baselineRecorded":false`
+   - `[migrate] structure equals prisma/schema.prisma (0 differences): recording the baseline in the history (one row)`
+   - `[migrate] record the baseline: ok (20261231000000_baseline)`
+   - `[migrate] after: {...}` with `"baselineRecorded":true`, exactly one more history row than before, and the same `countsFingerprint`
+   - `[migrate] structure matches prisma/schema.prisma: yes`
+   - then the usual build, and the deployment is Ready.
+   A `[migrate] skipped: ...` line is not a failure: nothing was written, the release goes out without the baseline, and ops tells the main session why.
+
+### The two signs that it's fine
+
+- **The log:** the baseline is recorded (one row, counts unchanged) and the structure matches.
+- **The site:** the domain serves the new deployment (`GET /v13/deployments/edbahn.app` shows the release's commit, Ready), and the owner signs in and opens a project. ops watches the runtime log for the first 5 minutes for new errors.
+
+### The five-minute plan
+
+- **The build stops** (`[migrate] STOP`, or any build error): nothing to undo. A failed build never replaces what is live. ops sends the line to the main session within 5 minutes, and the main session tells the owner. "could not read the database" means `DIRECT_URL` is wrong: the owner corrects it. "recorded as unfinished" or "a migration failed": see "When a build stops"; nothing in the history is touched without the owner. The release goes again only on the main session's word.
+- **Live but broken:** Instant Rollback to the last good deployment (see "Rolling back production"): seconds, no rebuild. The baseline row stays, and the old code never reads the history, so it is harmless.
+- **Data looks wrong:** the restore point holds the data from just before the merge. Restoring overwrites production, so that is the owner's decision.
+
 ## Rolling back production
 
 Use it when a merge broke production and the fix is not minutes away. It takes seconds and rebuilds nothing.
@@ -95,7 +131,7 @@ The current version stays live. The build log says why.
 
 ### Before a release with migrations
 
-ops makes a restore point: a branch of production with no compute, named `restore-before-release-<yyyymmdd>`. It's free on this plan and uses 1 of the 10 branch slots; ops deletes it after 7 days. Restoring from it overwrites production, so that is the owner's decision.
+ops makes a restore point: a branch of production with no compute, named `restore-before-release-<yyyymmdd>`. It's free on this plan and uses 1 of the 10 branch slots. After 7 days ops asks the owner, through the main session, to delete it: deleting is his decision. Restoring from it overwrites production, so that is the owner's decision too.
 
 ## Checks
 

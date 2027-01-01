@@ -1,21 +1,14 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { id as idOfKind } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
+  accepts: { POST: { body: { eventId: idOfKind('The event\'s number') } } },
   POST: async (req, res) => {
-    const { eventId } = req.body;
-
-    if (!eventId) {
-      throw new ValidationError('Event ID is required');
-    }
-
-    const id = parseInt(eventId);
-    if (isNaN(id)) {
-      throw new ValidationError('Invalid event ID');
-    }
+    const { eventId: id } = req.body;
 
     // Verify the event belongs to a project in the user's org
     const event = await prisma.events.findUnique({

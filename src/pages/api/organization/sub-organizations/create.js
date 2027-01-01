@@ -20,6 +20,7 @@
 
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { optional, text } from '../../../../lib/api/accepts.js';
 import { ValidationError } from '../../../../lib/errors/index.js';
 import { invalidateClaimsCache, warmClaimsCache } from '../../../../lib/auth/claimsCache.js';
 import { enforceResourceLimit } from '../../../../lib/features/subscriptionService';
@@ -30,6 +31,7 @@ import { signInService } from '../../../../lib/auth/signInService.js';
 export default createHandler({
   // Managing sub-organizations is for the organization's admins
   scope: 'admin',
+  accepts: { POST: { body: { title: text('The title'), description: optional(text('The description')) } } },
   POST: async (req, res) => {
 
   const { orgContext } = req;
@@ -37,7 +39,7 @@ export default createHandler({
   const workosUserId = req.cookies.workos_user_id;
 
   // Validate required fields
-  if (!title || !title.trim()) {
+  if (!title.trim()) {
     throw new ValidationError('Title is required');
   }
 
