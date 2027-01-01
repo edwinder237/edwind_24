@@ -956,7 +956,9 @@ const CourseSyllabus = ({ course, modules }) => {
                       </Stack>
                     </AccordionSummary>
                     <AccordionDetails>
-                      <Typography variant="body2" color="text.secondary" paragraph>
+                      <Typography variant="body2" color="text.secondary" sx={{
+                        marginBottom: "16px"
+                      }}>
                         {module.summary || 'Module content and learning objectives will be detailed here.'}
                       </Typography>
                       {module.activities && module.activities.length > 0 && (

@@ -29,7 +29,9 @@ const LegalModal = ({ open, onClose, type }) => {
                 <Typography variant="h6" gutterBottom>
                   1. Introduction
                 </Typography>
-                <Typography variant="body2" paragraph>
+                <Typography variant="body2" sx={{
+                  marginBottom: "16px"
+                }}>
                   EDBAHN by Lumeve is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our training management platform.
                 </Typography>
               </Box>
@@ -72,7 +74,9 @@ const LegalModal = ({ open, onClose, type }) => {
                 <Typography variant="h6" gutterBottom>
                   4. Data Security
                 </Typography>
-                <Typography variant="body2" paragraph>
+                <Typography variant="body2" sx={{
+                  marginBottom: "16px"
+                }}>
                   We implement appropriate technical and organizational measures including encryption, access controls, regular security assessments, and incident response procedures.
                 </Typography>
               </Box>
@@ -111,7 +115,9 @@ const LegalModal = ({ open, onClose, type }) => {
                 <Typography variant="h6" gutterBottom>
                   1. Acceptance of Terms
                 </Typography>
-                <Typography variant="body2" paragraph>
+                <Typography variant="body2" sx={{
+                  marginBottom: "16px"
+                }}>
                   By accessing EDBAHN training management platform, you accept and agree to be bound by these terms and conditions.
                 </Typography>
               </Box>
@@ -154,7 +160,9 @@ const LegalModal = ({ open, onClose, type }) => {
                 <Typography variant="h6" gutterBottom>
                   4. Payment Terms
                 </Typography>
-                <Typography variant="body2" paragraph>
+                <Typography variant="body2" sx={{
+                  marginBottom: "16px"
+                }}>
                   Subscription fees are billed in advance on a recurring basis. All fees are non-refundable unless otherwise stated.
                 </Typography>
               </Box>
@@ -165,7 +173,9 @@ const LegalModal = ({ open, onClose, type }) => {
                 <Typography variant="h6" gutterBottom>
                   5. Limitation of Liability
                 </Typography>
-                <Typography variant="body2" paragraph>
+                <Typography variant="body2" sx={{
+                  marginBottom: "16px"
+                }}>
                   Lumeve shall not be liable for indirect, incidental, special, consequential, or punitive damages arising from your use of the Service.
                 </Typography>
               </Box>
@@ -190,7 +200,9 @@ const LegalModal = ({ open, onClose, type }) => {
                 <Typography variant="h6" gutterBottom>
                   1. Grant of License
                 </Typography>
-                <Typography variant="body2" paragraph>
+                <Typography variant="body2" sx={{
+                  marginBottom: "16px"
+                }}>
                   Lumeve grants you a limited, non-exclusive, non-transferable, revocable license to access and use EDBAHN for your internal business purposes.
                 </Typography>
               </Box>
@@ -262,7 +274,9 @@ const LegalModal = ({ open, onClose, type }) => {
                 <Typography variant="h6" gutterBottom>
                   4. Intellectual Property
                 </Typography>
-                <Typography variant="body2" paragraph>
+                <Typography variant="body2" sx={{
+                  marginBottom: "16px"
+                }}>
                   Lumeve retains all rights to the EDBAHN platform. You retain ownership of your training content and data.
                 </Typography>
               </Box>
