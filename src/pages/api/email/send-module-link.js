@@ -1,7 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { sendModuleLink, isValidEmail } from '../../../lib/email';
-import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { logEachEmail } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure } from '../../../lib/email/sendResults';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { id, listOf, text } from '../../../lib/api/accepts.js';
@@ -93,13 +93,33 @@ export default createHandler({
     const usage = reservation.usage;
 
     const emailResults = [];
+    const emailLog = logEachEmail();
+    const keep = (r) => {
+      emailResults.push(r);
+      emailLog.add({
+        sub_organizationId: event.project.sub_organizationId,
+        recipientEmail: r.participantEmail,
+        recipientName: r.participantName,
+        recipientType: 'participant',
+        subject: `Module: ${moduleTitle} - ${activityTitle}`,
+        emailType: 'module_link',
+        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
+        errorMessage: logText(r),
+        resendEmailId: r.emailId || null,
+        projectId: event?.project?.id || null,
+        projectTitle: event?.project?.title || null,
+        eventId: event.id,
+        participantId: r.participantId ? String(r.participantId) : null,
+        sentByUserId: req.orgContext?.userId || null,
+      });
+    };
 
     // Send emails to selected participants using centralized email service
     for (const eventAttendee of attendeesToSend) {
       const participant = eventAttendee.enrollee.participant;
 
       if (!participant?.email || !isValidEmail(participant.email)) {
-        emailResults.push({
+        keep({
           participantId: participant?.id,
           participantName: `${participant?.firstName || ''} ${participant?.lastName || ''}`.trim(),
           error: 'No valid email address',
@@ -130,7 +150,7 @@ export default createHandler({
       }
 
       if (result.success) {
-        emailResults.push({
+        keep({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName: `${participant.firstName} ${participant.lastName}`,
@@ -138,7 +158,7 @@ export default createHandler({
           status: 'sent'
         });
       } else {
-        emailResults.push({
+        keep({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName: `${participant.firstName} ${participant.lastName}`,
@@ -152,30 +172,10 @@ export default createHandler({
     const failureCount = emailResults.filter(result => result.status === 'failed').length;
     const skippedCount = emailResults.filter(result => result.status === 'skipped').length;
 
-    const userId = req.orgContext?.userId;
     // Correct the usage row to what was really sent (awaited)
     if (usage) await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
-    // Log individual emails (awaited; a failed log does not fail the send)
-    const subOrgId = event.project.sub_organizationId;
-    if (subOrgId) {
-      await logEmailsNow(emailResults.filter(r => r.participantEmail).map(r => ({
-        sub_organizationId: subOrgId,
-        recipientEmail: r.participantEmail,
-        recipientName: r.participantName,
-        recipientType: 'participant',
-        subject: `Module: ${moduleTitle} - ${activityTitle}`,
-        emailType: 'module_link',
-        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
-        errorMessage: logText(r),
-        resendEmailId: r.emailId || null,
-        projectId: event?.project?.id || null,
-        projectTitle: event?.project?.title || null,
-        eventId: event.id,
-        participantId: r.participantId ? String(r.participantId) : null,
-        sentByUserId: userId || null,
-      })));
-    }
+    await emailLog.written();
 
     res.status(200).json({
       message: `Module link sent to ${successCount} participant(s)`,

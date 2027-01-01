@@ -16,10 +16,11 @@ const { setInterval, setTimeout } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref();
 globalThis.setTimeout = (work, pause, ...rest) => setTimeout(work, pause / 100, ...rest);
 let mails;
+let whenSent;
 globalThis.fetch = async (url, { body }) => {
   assert.equal(new URL(url).pathname, '/emails');
   mails.push(JSON.parse(body));
-  return Response.json({ id: `mail-${mails.length}` });
+  return whenSent?.() ?? Response.json({ id: `mail-${mails.length}` });
 };
 
 let store;
@@ -31,6 +32,7 @@ const person = (name, sub_organization = 1) => ({ id: `p-${name}`, firstName: na
 test.beforeEach((t) => {
   t.mock.method(console, 'warn', () => {}); // the fields that the screens send along
   mails = [];
+  whenSent = undefined;
   store = createSchemaDb({
     organizations: [{ id: 'org-a', title: 'One' }],
     sub_organizations: [{ id: 1, title: 'Main', organizationId: 'org-a' }, { id: 9, title: 'Foreign', organizationId: 'org-b' }],
@@ -41,7 +43,9 @@ test.beforeEach((t) => {
     participants: [person('Ann'), person('Ben'), person('Cas'), person('Far', 9)],
     project_participants: ['Ann', 'Ben', 'Cas'].map((name, index) => ({ id: 501 + index, projectId: 10, participantId: `p-${name}`, status: 'active' })),
     toolAccesses: [['Ann', 'Studio', 'web'], ['Ann', 'Desk', null], ['Ben', 'Studio', 'web']].map(([name, tool, toolType], id) => ({ id, tool, toolType, username: `${name}-user`, accessCode: `code-${id}`, participantId: `p-${name}`, isActive: true })),
-    events: [{ id: 1, title: 'Morning', projectId: 10 }, { id: 91, title: 'Foreign', projectId: 90 }],
+    groups: [{ id: 61, groupName: 'Blue', projectId: 10 }],
+    group_participants: [501, 502].map((participantId, id) => ({ id, groupId: 61, participantId })),
+    events: [{ id: 1, title: 'Morning', projectId: 10, start: new Date(Date.UTC(2026, 10, 2, 14)), end: new Date(Date.UTC(2026, 10, 2, 15)) }, { id: 91, title: 'Foreign', projectId: 90 }],
     event_attendees: [501, 502].map((enrolleeId, id) => ({ id, eventsId: 1, enrolleeId, attendance_status: 'scheduled' })),
     notifications: [[1, 1], [2, 1], [3, 9]].map(([id, sub_organizationId]) => ({ id, type: 'PROJECT_OVERDUE', title: `N${id}`, message: 'm', isRead: id === 2, sub_organizationId, createdAt: new Date(id * 1000) })),
     email_logs: Array.from({ length: 130 }, (_, id) => ({ id, sub_organizationId: id === 129 ? 9 : 1, recipientEmail: `x${id}@one.test`, subject: `S${id}`, emailType: id % 2 ? 'survey' : 'credentials', status: 'sent', deliveryStatus: id === 4 ? 'bounced' : null, projectId: id === 7 ? 10 : null, createdAt: new Date(Date.UTC(2026, 10, 1, id)) }))
@@ -132,6 +136,57 @@ test('a mail that can\'t be made is refused with what is wrong, and nobody gets 
   assert.deepEqual(mails, []);
   assert.equal((store.tables.usage_logs ?? []).length, 0, 'and nothing is counted');
 });
+
+// The five windows that send a mail to each of several people, here to Ann and Ben
+const TO_TWO = {
+  'email/send-credentials-batch': { participants: CHOSEN, credentials: [STUDIO], projectId: 10 },
+  'email/send-survey-batch': { participants: CHOSEN, surveyUrl: 'https://forms.example.test/1', surveyTitle: 'T', projectId: 10 },
+  'email/send-module-link': { ...LINK, participantIds: ['p-Ann', 'p-Ben'] },
+  'projects/send-calendar-invites-batch': { eventId: 1, participantIds: ['p-Ann', 'p-Ben'] },
+  'projects/send-calendar-invites': { projectId: 10, groupIds: [61], events: [{ id: 1 }] },
+};
+const written = () => store.tables.email_logs.slice(130).map(({ resendEmailId, recipientEmail, status }) => [resendEmailId ?? null, recipientEmail, status]);
+const BOTH = [['mail-1', 'ann@one.test', 'sent'], ['mail-2', 'ben@one.test', 'sent']];
+
+for (const [path, body] of Object.entries(TO_TWO)) {
+  test(`${path}: each mail is written down as soon as it is sent, and once`, async () => {
+    const before = [];
+    whenSent = () => { before.push(written()); };
+    assert.equal((await ask(path, 'POST', { body })).status, 200);
+    assert.deepEqual(before, [[], BOTH.slice(0, 1)]);
+    assert.deepEqual(written(), BOTH);
+    for (const { sub_organizationId, recipientName, recipientType, subject, projectId, projectTitle, sentByUserId } of store.tables.email_logs.slice(130)) {
+      assert.deepEqual([sub_organizationId, recipientType, projectId, projectTitle, sentByUserId], [1, 'participant', 10, 'Spring', 'user_SAM']);
+      assert.match(recipientName, /^(Ann|Ben) One$/);
+      assert.ok(subject);
+    }
+  });
+
+  test(`${path}: a list that fails or is slow doesn't stop the mails, and none goes out twice`, async (t) => {
+    t.mock.method(console, 'error', () => {});
+    const { createMany } = store.db.email_logs;
+    store.db.email_logs.createMany = async () => { throw new Error('down'); };
+    const { status, body: answer } = await ask(path, 'POST', { body });
+    assert.deepEqual([status, gotOne(), written()], [200, ['ann@one.test', 'ben@one.test'], []]);
+
+    // The first one is written only once the second is sent; the answer waits for both
+    mails = [];
+    let second;
+    const secondSent = new Promise((resolve) => { second = resolve; });
+    whenSent = () => { if (mails.length === 2) setTimeout(second, 20); };
+    store.db.email_logs.createMany = async (args) => { await secondSent; return createMany(args); };
+    const slow = await ask(path, 'POST', { body });
+    assert.deepEqual([slow.status, gotOne(), written()], [200, ['ann@one.test', 'ben@one.test'], BOTH]);
+    assert.deepEqual(slow.body.summary, answer.summary);
+  });
+
+  test(`${path}: a mail that the service refuses is written down as not sent, and the next one goes out`, async (t) => {
+    t.mock.method(console, 'error', () => {});
+    whenSent = () => (mails.length === 1 ? Response.json({ name: 'validation_error', message: 'Refused', statusCode: 422 }, { status: 422 }) : undefined);
+    assert.equal((await ask(path, 'POST', { body })).status, 200);
+    assert.deepEqual(written(), [[null, 'ann@one.test', 'failed'], BOTH[1]]);
+  });
+}
 
 // ---------- what was sent ----------
 

@@ -30,8 +30,7 @@ syncBuiltinESMExports();
 // The pauses between two emails, a hundred times shorter; and no cache keeps this file running
 const { setInterval, setTimeout } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref();
-let pauseFails = false;
-globalThis.setTimeout = (work, pause, ...rest) => { if (pauseFails) throw Object.assign(new TypeError(`${SERVICE_WORDS} own-person@example.test`), { code: 'E_MADE_UP' }); return setTimeout(work, pause / 100, ...rest); };
+globalThis.setTimeout = (work, pause, ...rest) => setTimeout(work, pause / 100, ...rest);
 
 let store;
 useAsSharedClient(() => store);
@@ -89,12 +88,13 @@ for (const [path, values] of Object.entries(EMAILS)) for (const [what, [failure,
   });
 }
 
-for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-module-link')) { // the ones that pause between two emails
+for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-module-link')) { // it takes every failure as one of the service
   test(`${path}: something else goes wrong during a send`, async () => {
     reset();
-    reply = () => Response.json({ id: 'made-up' }); // so that only the pause fails
-    pauseFails = true;
-    const answer = await call(path, 'POST', EMAILS[path]).finally(() => { pauseFails = false; });
+    // An answer that can't be read, after the service took the mail
+    const answered = { get id() { throw Object.assign(new TypeError(`${SERVICE_WORDS} own-person@example.test`), { code: 'E_MADE_UP' }); } };
+    reply = () => Object.assign(Response.json({}), { json: async () => answered, text: async () => '{}' });
+    const answer = await call(path, 'POST', EMAILS[path]);
     assert.deepEqual(answer.body.results.flatMap((result) => result.eventResults ?? result).map(({ status, error }) => [status, error]), [['failed', TRY_AGAIN]], answer.text);
     assert.doesNotMatch(answer.text, /words of/);
     assert.match(answer.logged, /An email was not sent: TypeError E_MADE_UP/);

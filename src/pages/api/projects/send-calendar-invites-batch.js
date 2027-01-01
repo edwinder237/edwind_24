@@ -14,7 +14,7 @@ import {
   EMAIL_SENDERS
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
-import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { logEachEmail } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
 import { findOwnEvent, projectLinks } from '../../../lib/projects/ownProject';
 import { safeHttpUrl, oneLine } from '../../../lib/email/safeHtml';
@@ -155,13 +155,33 @@ export default createHandler({
 
     // Send emails to selected participants
     const emailResults = [];
+    const emailLog = logEachEmail();
+    const keep = (r) => {
+      emailResults.push(r);
+      emailLog.add({
+        sub_organizationId: project.sub_organizationId,
+        recipientEmail: r.participantEmail,
+        recipientName: r.participantName,
+        recipientType: 'participant',
+        subject: oneLine(`Training Session: ${calendarEvent.title} | ${finalProjectTitle}`),
+        emailType: 'calendar_invite',
+        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
+        errorMessage: logText(r),
+        resendEmailId: r.emailId || null,
+        projectId: project.id,
+        projectTitle: finalProjectTitle || null,
+        eventId: event.id,
+        participantId: r.participantId ? String(r.participantId) : null,
+        sentByUserId: req.orgContext?.userId || null,
+      });
+    };
 
     for (const attendee of attendeesToSend) {
       const participant = attendee.enrollee?.participant;
       const participantName = participant ? `${participant.firstName || ''} ${participant.lastName || ''}`.trim() : 'Unknown';
 
       if (!participant?.email) {
-        emailResults.push({
+        keep({
           participantId: participant?.id,
           participantName,
           error: 'No email address',
@@ -177,7 +197,7 @@ export default createHandler({
           email: participant.email || '(no email)',
           type: 'participant'
         });
-        emailResults.push({
+        keep({
           participantId: participant.id,
           participantName,
           error: 'Invalid email address',
@@ -210,11 +230,8 @@ export default createHandler({
           attachments: [createICSAttachment(eventIcal, calendarEvent.title)]
         });
 
-        // Rate limiting delay
-        await delay(RATE_LIMIT_DELAY);
-
         if (emailResponse.error) {
-          emailResults.push({
+          keep({
             participantId: participant.id,
             participantEmail: participantData.email,
             participantName,
@@ -222,7 +239,7 @@ export default createHandler({
             status: 'failed'
           });
         } else {
-          emailResults.push({
+          keep({
             participantId: participant.id,
             participantEmail: participantData.email,
             participantName,
@@ -231,7 +248,7 @@ export default createHandler({
           });
         }
       } catch (emailError) {
-        emailResults.push({
+        keep({
           participantId: participant.id,
           participantEmail: participant.email,
           participantName,
@@ -239,6 +256,9 @@ export default createHandler({
           status: 'failed'
         });
       }
+
+      // Rate limiting delay
+      await delay(RATE_LIMIT_DELAY);
     }
 
     const successCount = emailResults.filter(r => r.status === 'sent').length;
@@ -248,26 +268,7 @@ export default createHandler({
     // Correct the usage row to what was really sent (awaited)
     if (usage) await finishEmailUsage({ id: usage.id, emailsSent: successCount, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
-    // Log individual emails (awaited; a failed log does not fail the send)
-    const subOrgId = project.sub_organizationId;
-    if (subOrgId) {
-      await logEmailsNow(emailResults.filter(r => r.participantEmail).map(r => ({
-        sub_organizationId: subOrgId,
-        recipientEmail: r.participantEmail,
-        recipientName: r.participantName,
-        recipientType: 'participant',
-        subject: oneLine(`Training Session: ${calendarEvent.title} | ${finalProjectTitle}`),
-        emailType: 'calendar_invite',
-        status: r.status === 'sent' ? 'sent' : r.status === 'skipped' ? 'skipped' : 'failed',
-        errorMessage: logText(r),
-        resendEmailId: r.emailId || null,
-        projectId: project.id,
-        projectTitle: finalProjectTitle || null,
-        eventId: event.id,
-        participantId: r.participantId ? String(r.participantId) : null,
-        sentByUserId: req.orgContext?.userId || null,
-      })));
-    }
+    await emailLog.written();
 
     res.status(200).json({
       success: successCount > 0,
