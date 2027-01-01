@@ -223,7 +223,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 26. **Label colours,** apart from the MUI 6 update.
 27. **The Dashboard:** version A or B.
 28. ~~The look of "Sign out everywhere" (M4.18).~~ "Sign-out looks OK", 2027-01-01 (`docs/decisions/2027-01-01-sign-out-looks-ok.md`). Trying it is left.
-29. **One storage setting** on the host, so that logos and pictures can be saved.
+29. ~~One storage setting on the host, so that logos and pictures can be saved.~~ Parked by the owner, 2027-01-01: later, see Parked.
 30. **Two new fields on courses** for the import (`docs/decisions/2026-12-31-import-goes-on-after-lunch.md`): a change to the production database.
 31. **"% Complete" on a project:** with attendance in it, as today, or without.
 32. **Two readings at the sign-in service** for Change Password (M4.19, issue 312).
@@ -231,7 +231,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 34. **Lists hide deleted records** or not (M5.2, issue 372, piece c).
 35. **Each package Next.js 16 could replace:** removing it needs a yes (M8.1).
 36. **The parked items** below, and live payments (Release).
-37. **The release:** yes to putting the collected changes live in one release (`docs/decisions/2027-01-01-changes-go-live-in-one-release.md`).
+37. ~~The release: yes to putting the collected changes live in one release.~~ The first one was merged on 2027-01-01 (pull request 415). The next ones wait until the owner asks for them (`docs/decisions/2027-01-01-the-owner-says-when-a-release-goes-live.md`).
 38. **Removing old packages:** asked, no answer yet.
 
 ## Risks
@@ -443,6 +443,7 @@ Production runs Stripe on test keys. Switching to live keys would make every sto
 
 From the private backend report, outside its four phases. Not in any epic until the owner says so.
 
+- **Saving logos and pictures** (the owner, 2027-01-01: later, no rush). It needs one setting on the host, `CLOUDFLARE_ACCOUNT_ID`. Nobody asks for it until the owner brings it up.
 - The pricing page and the user endpoint stop calling outside providers on every visit.
 - Less polling (notifications, agenda, imports).
 - Usage counters instead of recounting on every limited route.
