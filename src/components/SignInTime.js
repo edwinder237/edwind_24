@@ -118,10 +118,23 @@ const Cover = ({ phase }) => {
   );
 };
 
+/** Back again. What the page said about it was under the cover */
+const LostChange = ({ lost }) => (
+  <Dialog open role="alertdialog" maxWidth="xs" fullWidth aria-labelledby="lost-change" aria-describedby="lost-change-text" sx={onTop}>
+    <DialogTitle id="lost-change">{lost === 'refused' ? 'Your last change was not saved' : 'Your last change may not be saved'}</DialogTitle>
+    <DialogContent>
+      <DialogContentText id="lost-change-text">You were signed out at that moment. Please check this page and save again.</DialogContentText>
+    </DialogContent>
+    <DialogActions>
+      <Button variant="contained" autoFocus onClick={signInTime.read}>OK</Button>
+    </DialogActions>
+  </Dialog>
+);
+
 /** Warns before a sign-in ends, and lets its person sign in again over the page (utils/signInTime.js) */
 const SignInTime = () => {
   const isAuthenticated = useSelector((state) => state.user.isAuthenticated);
-  const { phase, endsAt, isLongest } = useSyncExternalStore(signInTime.subscribe, signInTime.now, signInTime.now);
+  const { phase, endsAt, isLongest, lost } = useSyncExternalStore(signInTime.subscribe, signInTime.now, signInTime.now);
   useEffect(() => {
     if (isAuthenticated) signInTime.start();
     else signInTime.stop();
@@ -129,6 +142,7 @@ const SignInTime = () => {
 
   if (phase === 'warning') return <Warning key={endsAt} endsAt={endsAt} isLongest={isLongest} />;
   if (['asking', 'unreachable', 'over'].includes(phase)) return <Cover phase={phase} />;
+  if (phase === 'on' && lost) return <LostChange lost={lost} />;
   return null;
 };
 

@@ -61,3 +61,13 @@ test('reads stop after the retry limit and on 4xx', () => {
   assert.equal(shouldRetry(err('get', { response: { status: 404 } })), false);
   assert.equal(shouldRetry({}), false);
 });
+
+test('the page hears of a request that failed for good: where, how and with what status', async () => {
+  const heard = [];
+  globalThis.window = { location: { href: 'https://app.test/', origin: 'https://app.test' }, dispatchEvent: ({ detail }) => heard.push(detail) };
+  const fails = (error) => axiosServices.put('/api/x', {}, { adapter: async (config) => { throw Object.assign(error, { config }); } });
+  await assert.rejects(fails(Object.assign(new Error('refused'), { response: { status: 401, data: { error: 'refused' } } })), undefined);
+  await assert.rejects(fails(new Error('no network')), undefined);
+  delete globalThis.window;
+  assert.deepEqual(heard, [{ isChange: true, status: 401 }, { isChange: true, status: null }]);
+});

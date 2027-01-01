@@ -7,6 +7,9 @@
 //   asking       the time is over by this clock, the computer may have slept: the server is asked
 //   unreachable  it didn't answer. That says nothing about the sign-in, so it is asked again
 //   over         the server says that it ended. What was typed stays on the page, until they have signed in again
+//
+// In the last three the page is covered, and what it says with it. So `lost` tells them afterwards that a change failed
+// meanwhile: 'refused', or 'unknown' when the server may have saved it all the same.
 import { csrfHeader } from './csrfHeader.js';
 
 /** In milliseconds */
@@ -14,9 +17,34 @@ export const WARNED = 2 * 60 * 1000;
 export const ASKED_AGAIN = 10 * 1000;
 export const ENDS_KEY = 'edwind:sign-in-ends';
 const ADDRESS = '/api/auth/in-use';
+const QUESTIONS = [ADDRESS, '/api/user']; // who is signed in, and how long: whoever asks looks at the answer
+const COVERED = ['asking', 'unreachable', 'over'];
 const LONGEST_TIMER = 24 * 60 * 60 * 1000; // a browser's timer can't wait for some weeks
 
-const NONE = { phase: 'none', endsAt: null, isLongest: false };
+const NONE = { phase: 'none', endsAt: null, isLongest: false, lost: null };
+
+const FAILED = 'edwind:request-failed';
+/** A request of the page failed: its status, or null for no answer. For the app's axios; what goes through fetch is heard by itself */
+export function noteFailure(url, method = 'GET', status = null) {
+  if (typeof window === 'undefined' || !window.location || !url) return;
+  const { origin, pathname } = new URL(url, window.location.href);
+  if (origin !== window.location.origin || !pathname.startsWith('/api/') || QUESTIONS.includes(pathname)) return;
+  window.dispatchEvent(new CustomEvent(FAILED, { detail: { isChange: !['GET', 'HEAD'].includes(method.toUpperCase()), status } }));
+}
+const hearFetch = () => {
+  const send = window.fetch;
+  window.fetch = async (input, init) => {
+    const note = (status) => noteFailure(input.url ?? input, init?.method ?? input.method, status);
+    try {
+      const answer = await send(input, init);
+      if (!answer.ok) note(answer.status);
+      return answer;
+    } catch (error) {
+      if (error?.name !== 'AbortError') note(null);
+      throw error;
+    }
+  };
+};
 
 /**
  * @param {Object} options
@@ -28,6 +56,7 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
   let state = NONE;
   let timer = null;
   let question = null;
+  let lost = null;
   const listeners = new Set();
 
   const set = (change) => {
@@ -53,7 +82,8 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
   };
 
   const learn = (endsAt, isLongest) => {
-    state = { endsAt, isLongest, phase: 'on' };
+    state = { endsAt, isLongest, phase: 'on', lost: (COVERED.includes(state.phase) && lost) || state.lost };
+    lost = null;
     look();
     set({});
   };
@@ -108,6 +138,14 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
     return question;
   };
 
+  const onFailure = ({ isChange, status }) => {
+    if (state.phase === 'none') return;
+    const isCovered = COVERED.includes(state.phase);
+    if (isChange && (isCovered || status === 401)) lost = status === null || status >= 500 ? lost ?? 'unknown' : 'refused';
+    // Refused, before this clock or the next use found out: on another device, or by new times
+    if (status === 401 && !isCovered) question ??= hear('GET').then((now) => { if (now === 401) set({ phase: 'over' }); }).finally(() => { question = null; });
+  };
+
   const lookAgain = () => {
     if (state.phase === 'over') return findBack();
     if (state.phase === 'unreachable') return find();
@@ -135,8 +173,12 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
       if (status !== 200) throw new Error('not noted');
     },
     /** Whether the page waits for its person to sign in again, or for the server to say so */
-    isHeld: () => ['asking', 'unreachable', 'over'].includes(state.phase) || (state.endsAt !== null && Date.now() >= state.endsAt),
+    isHeld: () => COVERED.includes(state.phase) || (state.endsAt !== null && Date.now() >= state.endsAt),
+    /** They have read that a change failed */
+    read: () => set({ lost: null }),
     listen: () => {
+      hearFetch();
+      window.addEventListener(FAILED, ({ detail }) => onFailure(detail));
       window.addEventListener('storage', ({ key, newValue }) => {
         if (key !== ENDS_KEY || !newValue || state.phase === 'none') return;
         if (state.phase === 'over') {

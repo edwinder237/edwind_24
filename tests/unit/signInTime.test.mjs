@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { createSignInTime, ASKED_AGAIN, ENDS_KEY, WARNED } = await import('../../src/utils/signInTime.js');
+const { createSignInTime, ASKED_AGAIN, ENDS_KEY, noteFailure, WARNED } = await import('../../src/utils/signInTime.js');
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -40,6 +40,9 @@ function tab(person = SAM) {
   const on = (name, listener) => { (one.heard[name] ??= []).push(listener); };
   const window = {
     addEventListener: on,
+    location: { href: 'https://app.test/projects/1', origin: 'https://app.test' },
+    dispatchEvent: (event) => one.fire(event.type, event),
+    fetch: (...args) => one.answers(...args),
     document: { addEventListener: on, get visibilityState() { return one.isVisible ? 'visible' : 'hidden'; } },
     localStorage: { setItem: (key, value) => { storage[key] = value; for (const other of tabs) if (other !== one) other.fire('storage', { key, newValue: value }); } }
   };
@@ -184,6 +187,82 @@ test('somebody who was switched off gets what they get everywhere: the page load
   server.status = 403;
   await sleep(t, 31 * MINUTE);
   assert.equal(one.loads, 1);
+});
+
+// ---- What the page itself was asking when it was over ----
+
+const save = async (url = '/api/user/profile', init = { method: 'PUT' }) => { const sent = await window.fetch(url, init).catch((error) => error); await settle(); return sent; };
+const backAgain = async (one) => { Object.assign(server, { usedAt: Date.now(), person: SAM }); one.fire('focus'); await settle(); };
+const ended = () => { server.person = null; };
+
+test('a refused save or list covers the page at once, and what it asks goes on unchanged', async () => {
+  for (const method of ['PUT', 'GET']) {
+    tabs = [];
+    Object.assign(server, { usedAt: Date.now(), person: SAM });
+    const one = tab();
+    await settle();
+    ended();
+    const refusal = { status: 401, ok: false };
+    one.answers = async () => refusal;
+    assert.equal(await save('/api/x', { method }), refusal);
+    assert.deepEqual([one.phase(), one.loads], ['over', 0], method);
+    assert.equal(one.time.now().lost, null, 'not under the cover');
+    await backAgain(one);
+    assert.deepEqual([one.phase(), one.time.now().lost], ['on', method === 'PUT' ? 'refused' : null], method);
+    one.time.read();
+    assert.equal(one.time.now().lost, null);
+    one.time.stop();
+  }
+});
+
+test('a save that fails under the cover is told afterwards, also when nobody knows whether it was saved', async (t) => {
+  const gone = async () => { throw new TypeError('no network'); };
+  const says = (status) => async () => ({ status, ok: status < 400 });
+  for (const [answers, lost] of [[says(401), 'refused'], [says(403), 'refused'], [says(503), 'unknown'], [gone, 'unknown'], [says(200), null], [async () => { throw new DOMException('', 'AbortError'); }, null]]) {
+    tabs = [];
+    Object.assign(server, { usedAt: Date.now(), person: SAM });
+    const one = tab();
+    await settle();
+    await sleep(t, 31 * MINUTE);
+    one.answers = answers;
+    const sent = await save();
+    if (answers === gone) assert.ok(sent instanceof TypeError, 'whoever asked gets the error as it was');
+    await backAgain(one);
+    assert.deepEqual([one.phase(), one.time.now().lost], ['on', lost], String(answers));
+    one.time.stop();
+  }
+});
+
+test('only our own server saying that the sign-in is over covers the page: a refusal for another reason doesn\'t, and the page says it itself', async (t) => {
+  const one = tab();
+  await settle();
+  one.answers = async () => ({ status: 401, ok: false });
+  await save();
+  assert.equal(one.phase(), 'on');
+  const before = asked.length;
+  one.answers = async () => ({ status: 403, ok: false });
+  await save();
+  one.answers = async () => ({ status: 503, ok: false });
+  await save();
+  await save('https://elsewhere.test/api/x');
+  await save('/_next/data/x.json');
+  await save('/api/user', {});
+  assert.equal(asked.length, before, 'only a refusal of the app asks');
+  await sleep(t, 31 * MINUTE);
+  await backAgain(one);
+  assert.equal(one.time.now().lost, null);
+});
+
+test('with nobody signed in, or on the server, a failed request is nothing', async () => {
+  const one = tab();
+  one.time.stop();
+  await settle();
+  const before = asked.length;
+  one.answers = async () => ({ status: 401, ok: false });
+  await save();
+  assert.deepEqual([one.phase(), asked.length], ['none', before]);
+  delete globalThis.window;
+  noteFailure('/api/x', 'PUT', 401);
 });
 
 test('the page is held only once the time is over', async (t) => {
