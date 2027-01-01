@@ -12,7 +12,9 @@ const node = (props) => ({
 const element = () => node({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: document });
 const document = node({
   nodeType: 9, nodeName: '#document', activeElement: null, querySelector: () => null,
-  createElement: element, createElementNS: element, createTextNode: (text) => node({ nodeType: 3, nodeValue: text })
+  createElement: element, createElementNS: element, createTextNode: (text) => node({ nodeType: 3, nodeValue: text }),
+  // Next.js 16 reads the page's deployment id from here when its client code loads
+  documentElement: node({ nodeType: 1, nodeName: 'HTML', dataset: {} })
 });
 const location = new URL('http://made-up.test/');
 Object.assign(globalThis, {
@@ -24,9 +26,6 @@ require('regenerator-runtime/runtime'); // as in _app.js
 const React = require('react');
 const { createRoot } = require('react-dom/client');
 const { act } = React;
-
-// The settings of next.config.js that a card reads
-require('next/config').setConfig({ publicRuntimeConfig: {} });
 
 const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Moving', 'Stepper', 'Step', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'List']);
 /** Far more than a screen needs to come to rest */
