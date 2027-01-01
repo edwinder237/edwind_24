@@ -49,3 +49,11 @@ test('kept data is made again only when asked (--fresh), and no volume is remove
   assert.match(run, /never make it again by itself/);
   assert.doesNotMatch(run + read('scripts/local/compose.yml'), /down\s+-v|volume rm|--volumes/);
 });
+
+test('the database client is made before anything loads it (pnpm 10 skips the packages\' build scripts)', () => {
+  const run = read('scripts/local/run.mjs');
+  const generate = run.indexOf("'generate'");
+  assert.ok(generate > 0, 'prisma generate runs');
+  assert.ok(generate < run.indexOf("import('../../tests/pictures/database.mjs')"), 'before the database helpers load the client');
+  assert.ok(generate < run.indexOf('src/lib/auth/'), 'before the app\'s own files');
+});

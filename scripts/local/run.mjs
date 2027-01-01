@@ -27,6 +27,11 @@ const LOCAL = 'edwind_local'; // the data you work with; edwind_pictures stays a
 const PERSON_ID = 'user_localadmin01'; // as in signIn.cjs
 const fresh = process.argv.includes('--fresh');
 
+// 0. The database client. pnpm 10 doesn't run the packages' own build scripts at install, so it may not be made yet;
+// made before anything here loads it. Nothing is asked of the database for it.
+console.log('Preparing the database client ...');
+execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'generate'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'] });
+
 // 1. The database server: Docker, or one named in LOCAL_DATABASE_SERVER (on this computer only)
 let server = process.env.LOCAL_DATABASE_SERVER;
 if (!server) {
@@ -90,6 +95,19 @@ const app = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'dev
 const { createSessionToken } = await import(pathToFileURL(path.join(ROOT, 'src/lib/auth/sessionToken.js')).href);
 const { markOf } = await import(pathToFileURL(path.join(ROOT, 'src/lib/auth/signIns.js')).href);
 const ADDRESS = `${DOOR.host}:${DOOR.port}`;
+/** Asks the app for the person's organization. While the dev server still starts or builds the route, waits (3 minutes at most) */
+async function askApp(session) {
+  const until = Date.now() + 3 * 60 * 1000;
+  for (;;) {
+    try {
+      const answer = await fetch(`http://${APP.host}:${APP.port}/api/organization/initialize-session`, { method: 'POST', headers: { cookie: `edbahn_session=${session}` } });
+      if (answer.status < 500 || Date.now() > until) return answer;
+    } catch (error) {
+      if (Date.now() > until) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+}
 const door = createServer(async (request, response) => {
   // Cookies belong to one host name, and the app answers on 127.0.0.1: through "localhost" they would not count
   if (request.headers.host === `localhost:${DOOR.port}`) {
@@ -105,7 +123,7 @@ const door = createServer(async (request, response) => {
     // The person's mark, so the door still works after "Sign out everywhere"
     const [person] = await withDatabase(server, LOCAL, (db) => db.$queryRawUnsafe('SELECT info FROM users WHERE workos_user_id = $1 LIMIT 1', PERSON_ID));
     const session = createSessionToken({ userId: PERSON_ID, sessionId: 'session_local', mark: markOf(person) }, { env: madeUp.APP_VALUES });
-    const answer = await fetch(`http://${APP.host}:${APP.port}/api/organization/initialize-session`, { method: 'POST', headers: { cookie: `edbahn_session=${session}` } });
+    const answer = await askApp(session);
     const organization = answer.headers.getSetCookie().map((cookie) => /^edwind_current_org=([^;]+)/.exec(cookie)?.[1]).find(Boolean);
     if (!organization) throw new Error(`the app answered ${answer.status}`);
     response.writeHead(302, {
