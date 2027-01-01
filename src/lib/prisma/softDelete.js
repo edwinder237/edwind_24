@@ -18,7 +18,8 @@ const clientName = (name) => name[0].toLowerCase() + name.slice(1);
 /** The models whose deleted records stay, as the schema calls them */
 export const MARKED_MODELS = Object.freeze([...FIELDS.keys()].filter((name) => FIELDS.get(name).has('deletedAt')));
 
-const READS = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy']);
+/** The ways to ask that change nothing */
+export const READS = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy']);
 
 const marked = (model) => ({ deletedAt: new Date(), ...(FIELDS.get(model).has('isActive') && { isActive: false }) });
 
