@@ -15,6 +15,7 @@ import {
 import { Add as AddIcon, Poll as PollIcon } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 import {
   useGetCurriculumSurveysQuery,
   useDeleteCurriculumSurveyMutation
@@ -84,7 +85,7 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
     } catch (error) {
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to delete survey',
+        message: refusalText(error, 'Failed to delete survey'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

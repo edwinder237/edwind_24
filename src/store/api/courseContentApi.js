@@ -106,7 +106,6 @@ const show = (courseId, recipe) => courseContentApi.util.updateQueryData('getCou
 const send = (endpoint, courseId, body, path) => (dispatch) =>
   dispatch(courseContentApi.endpoints[endpoint].initiate({ courseId: courseId && Number(courseId), body, path })).unwrap();
 const asSent = (value) => JSON.parse(JSON.stringify(value));
-const isVersionLocked = (error) => error?.status === 403 && error?.data?.error === 'Version locked';
 const saved = (message, alert = { color: 'success', variant: 'filled' }) => openSnackbar({ open: true, message, variant: 'alert', alert });
 const refused = (message) => openSnackbar({ open: true, message, variant: 'alert', alert: { color: 'error', variant: 'filled' } });
 const newVersion = (dispatch, courseId, answer) => {
@@ -120,7 +119,7 @@ export const addModule = (modules, module) => async (dispatch) => {
     newVersion(dispatch, module.courseId, answer);
     dispatch(saved('Module created successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to create module')));
+    dispatch(refused(errorMessage(error, 'Failed to create module')));
   }
 };
 
@@ -156,7 +155,7 @@ export const editModule = (editedModule, moduleId, modules) => async (dispatch, 
     if (editedModule.courseId) newVersion(dispatch, editedModule.courseId, answer);
     dispatch(saved('Module updated successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to update module')));
+    dispatch(refused(errorMessage(error, 'Failed to update module')));
   }
 };
 
@@ -173,7 +172,7 @@ export const deleteItem = (moduleId, modules) => async (dispatch, getState) => {
   } catch (error) {
     dispatch(openSnackbar({
       open: true,
-      message: isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to delete module'),
+      message: errorMessage(error, 'Failed to delete module'),
       variant: 'alert',
       alert: { color: 'error' },
       close: true
@@ -228,7 +227,7 @@ export const createActivity = (activityData) => async (dispatch, getState) => {
     dispatch(saved('Activity created successfully'));
     return true;
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to create activity')));
+    dispatch(refused(errorMessage(error, 'Failed to create activity')));
     return false;
   }
 };
@@ -246,7 +245,7 @@ export const updateActivity = (activityId, activityData) => async (dispatch, get
     dispatch(saved('Activity updated successfully'));
     return true;
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to update activity')));
+    dispatch(refused(errorMessage(error, 'Failed to update activity')));
     return false;
   }
 };
@@ -262,7 +261,7 @@ export const deleteActivity = (activityId) => async (dispatch, getState) => {
     newVersion(dispatch, answer.courseId, answer);
     dispatch(saved('Activity deleted successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to delete activity')));
+    dispatch(refused(errorMessage(error, 'Failed to delete activity')));
   }
 };
 
