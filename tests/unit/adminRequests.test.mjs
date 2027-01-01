@@ -10,7 +10,9 @@ import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 process.env.WORKOS_API_KEY = process.env.WORKOS_CLIENT_ID = 'made-up'; // not a real one, and nothing leaves this machine
-globalThis.fetch = async () => { throw new Error('no test reaches the network'); };
+process.env.STRIPE_SECRET_KEY = 'made-up';
+let outside = 0;
+globalThis.fetch = async () => { outside += 1; throw new Error('no test reaches the network'); };
 const { setInterval } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref(); // no cache keeps this file running
 test.beforeEach((t) => { for (const name of ['log', 'warn', 'error']) t.mock.method(console, name, () => {}); reset(); });
@@ -146,4 +148,35 @@ test('an invitation: a role that is sent empty isn\'t "member"', async () => {
   assert.match((await invite({ role: '' }))[1], /^Invalid role/);
   assert.deepEqual(await invite({ email: ' ' }), [400, 'Email is required']);
   assert.deepEqual(await invite({ sub_organizationId: 9999 }), [400, 'Sub-organization does not belong to your organization']);
+});
+
+test('a plan is one of the three, paid by the month or the year: anything else reaches nobody', async () => {
+  const before = structuredClone(store.tables);
+  outside = 0;
+  for (const name of ['checkout', 'change-plan']) {
+    const { default: route } = await import(`../../src/pages/api/subscriptions/${name}.js`);
+    const ask = async (body) => { const { statusCode, body: answer } = await callRoute(route, 'POST', { body, orgContext: OWN_CONTEXT }); return [statusCode, answer.error]; };
+    assert.deepEqual(await ask({ interval: 'monthly' }), [400, 'The plan is missing'], name);
+    assert.deepEqual(await ask({ planId: 'free' }), [400, 'The plan isn\'t one of: essential, professional, enterprise'], name);
+    assert.deepEqual(await ask({ planId: 'professional', interval: 'daily' }), [400, 'The billing period isn\'t one of: monthly, annual'], name);
+  }
+  const { default: checkout } = await import('../../src/pages/api/subscriptions/checkout.js');
+  for (const interval of ['', null]) {
+    const { statusCode, body } = await callRoute(checkout, 'POST', { body: { planId: 'professional', interval }, orgContext: OWN_CONTEXT });
+    assert.deepEqual([statusCode, body.error], [400, 'The billing period is missing'], 'not monthly by itself');
+  }
+  assert.deepEqual([store.tables, outside], [before, 0]);
+});
+
+test('the first steps of an organization: what can\'t be read makes nothing', async () => {
+  const before = structuredClone(store.tables);
+  const { default: complete } = await import('../../src/pages/api/onboarding/complete.js');
+  const { default: invitations } = await import('../../src/pages/api/onboarding/invitations.js');
+  const errorFor = async (route, body) => { const { statusCode, body: answer } = await callRoute(route, 'POST', { body, orgContext: OWN_CONTEXT }); return [statusCode, answer.error]; };
+  for (const body of [{}, { organizationName: '' }, { organizationName: null }]) assert.deepEqual(await errorFor(complete, body), [400, 'The name of the organization is missing']);
+  assert.deepEqual(await errorFor(complete, { organizationName: { x: 1 } }), [400, 'The name of the organization can\'t be read']);
+  assert.equal((await errorFor(complete, { organizationName: 'N', isIndividual: 'perhaps' }))[0], 400);
+  for (const teamInvites of ['all', [5], [{ email: ['x'] }]]) assert.equal((await errorFor(invitations, { teamInvites }))[0], 400, JSON.stringify(teamInvites));
+  for (const body of [{}, { teamInvites: null }, { teamInvites: [{ email: '', role: 'member' }] }]) assert.deepEqual((await callRoute(invitations, 'POST', { body, orgContext: OWN_CONTEXT })).body, { left: 0 }, 'an empty line isn\'t wrong');
+  assert.deepEqual(store.tables, before);
 });
