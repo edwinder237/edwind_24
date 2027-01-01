@@ -1,4 +1,5 @@
 import { Html, Head, Main, NextScript } from 'next/document';
+import { TOO_OLD_CHECK, TOO_OLD_ID, TOO_OLD_SENTENCE } from 'lib/browser/tooOld';
 
 export default function Document() {
   return (
@@ -39,6 +40,11 @@ export default function Document() {
         />
       </Head>
       <body>
+        {/* Shown only in a browser too old for the app, which would otherwise see an empty page (lib/browser/tooOld.js) */}
+        <div id={TOO_OLD_ID} role="alert" hidden style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 2147483647, padding: '16px 20px', background: '#fff8e1', color: '#1a1a1a', borderBottom: '2px solid #f5a623', font: '16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }}>
+          {TOO_OLD_SENTENCE}
+        </div>
+        <script dangerouslySetInnerHTML={{ __html: TOO_OLD_CHECK }} />
         <Main />
         <NextScript />
       </body>
