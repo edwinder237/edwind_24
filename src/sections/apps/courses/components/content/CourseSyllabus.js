@@ -991,11 +991,13 @@ const CourseSyllabus = ({ course, modules }) => {
                         <Typography variant="h6" fontWeight={600} sx={{ flexGrow: 1 }}>
                           {module.title}
                         </Typography>
-                        <Chip 
-                          label={`${getModuleDisplayDuration(module)} min`}
-                          size="small"
-                          variant="outlined"
-                        />
+                        {getModuleDisplayDuration(module) > 0 && (
+                          <Chip
+                            label={`${getModuleDisplayDuration(module)} min`}
+                            size="small"
+                            variant="outlined"
+                          />
+                        )}
                       </Stack>
                     </AccordionSummary>
                     <AccordionDetails>

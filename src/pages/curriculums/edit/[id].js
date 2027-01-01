@@ -99,6 +99,7 @@ import {
 import { useModuleUsage } from '../../../hooks/useModuleUsage';
 import { useTrainingPlan } from '../../../hooks/useTrainingPlan';
 import { createModuleOptions, createSupportActivityOptions, formatDuration } from '../../../utils/moduleUtils';
+import { courseMinutes } from '../../../utils/durationCalculations';
 import { ModuleSelector, SupportActivitySelector, ModuleDropdownCell } from '../../../components/ModuleSelector';
 import SupportActivitiesManager from 'components/curriculum/SupportActivitiesManager';
 import CurriculumChecklistManager from 'components/curriculum/CurriculumChecklistManager';
@@ -1025,11 +1026,7 @@ const CurriculumEditPage = () => {
                           {curriculum.curriculum_courses?.map((curriculumCourse) => {
                             const course = curriculumCourse.course;
                             const moduleCount = course?.modules?.length || 0;
-                            const duration = course?.modules?.reduce((total, module) => {
-                              const moduleTotal = module.customDuration ||
-                                module.activities?.reduce((sum, activity) => sum + (activity.duration || 0), 0) || 0;
-                              return total + moduleTotal;
-                            }, 0) || 0;
+                            const duration = courseMinutes(course?.modules);
                             const assessmentCount = assessmentsByCourse[curriculumCourse.courseId]?.assessments?.length || 0;
 
                             return (
@@ -1074,7 +1071,7 @@ const CurriculumEditPage = () => {
                                   </TableCell>
                                   <TableCell align="center">
                                     <Typography variant="body2">
-                                      {duration} min
+                                      {duration > 0 ? `${duration} min` : '-'}
                                     </Typography>
                                   </TableCell>
                                   <TableCell align="center">
