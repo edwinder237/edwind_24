@@ -1699,34 +1699,14 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                     <Stepper
                       activeStep={activeStep}
                       orientation="horizontal"
+                      alternativeLabel
                       sx={{
                         mb: 2,
-                        '& .MuiStep-root': {
-                          flex: 1,
-                          px: 0,
+                        '& .MuiStepLabel-iconContainer .MuiSvgIcon-root': {
+                          fontSize: '1.5rem'
                         },
-                        '& .MuiStepLabel-root': {
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          '& .MuiStepLabel-iconContainer': {
-                            mb: 0.5,
-                            paddingRight: 0,
-                            '& .MuiSvgIcon-root': {
-                              fontSize: '1.5rem'
-                            }
-                          },
-                          '& .MuiStepLabel-labelContainer': {
-                            width: '100%',
-                            textAlign: 'center',
-                          }
-                        },
-                        '& .MuiStepConnector-root': {
-                          top: 12,
-                          left: 'calc(-50% + 12px)',
-                          right: 'calc(50% + 12px)',
-                          '& .MuiStepConnector-line': {
-                            borderTopWidth: 2
-                          }
+                        '& .MuiStepConnector-line': {
+                          borderTopWidth: 2
                         }
                       }}
                     >
