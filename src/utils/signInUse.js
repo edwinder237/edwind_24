@@ -22,7 +22,7 @@ export function noteUse({ isCounted, tell }) {
     if (!isTrusted || !isCounted()) return;
     const now = Date.now();
     usedAt = now;
-    for (const goOn of waiting) goOn();
+    for (const goOn of [...waiting]) goOn(); // a copy: in a hidden tab each one puts itself back in
     if (now < next) return;
     next = now + TOLD.every;
     tell().catch(() => {

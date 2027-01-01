@@ -52,6 +52,19 @@ test('opened in the background, it asks nothing either', (t) => {
   assert.equal(asked, 0);
 });
 
+test('a sign of use in a tab that counts as hidden comes back, and asks nothing', (t) => {
+  let other = 0;
+  const stopOther = askWhileThere(() => { other += 1; });
+  show(false);
+  pass(t, 10 * MINUTE); // both wait
+  act();
+  act('keydown');
+  assert.deepEqual([asked, other], [0, 0]);
+  show(true);
+  assert.deepEqual([asked, other], [1, 1], 'both wait on, until the tab is shown');
+  stopOther();
+});
+
 test('while somebody works, every five minutes', (t) => {
   pass(t, HOUR, act);
   assert.equal(asked, 12);
