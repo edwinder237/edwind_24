@@ -62,7 +62,7 @@ const AgendaTabRTK = React.memo(() => {
   const dashboardData = useSelector(derivedSelectors.dashboard.selectCompleteDashboard);
 
   // CQRS: Fetch project settings using RTK Query for agenda time range
-  const { data: projectSettingsData } = useGetProjectSettingsQuery(projectId, {
+  const { data: projectSettingsData, refetch: refetchSettings } = useGetProjectSettingsQuery(projectId, {
     skip: !projectId
   });
 
@@ -194,9 +194,12 @@ const AgendaTabRTK = React.memo(() => {
 
   // Handle import completion
   // Also after an import that stopped halfway: what it wrote before stays in the agenda
-  const handleImportCompletion = useCallback(async () => {
-    await dispatch(refreshSessions(projectId));
-  }, [dispatch, projectId]);
+  const savedTimezone = projectSettingsData?.settings?.timezone;
+  const handleImportCompletion = useCallback(({ timezone }) => {
+    dispatch(refreshSessions(projectId));
+    // An import can give the project its time zone. Asked for last: what is under way at a change is asked for twice
+    if (timezone !== savedTimezone) refetchSettings();
+  }, [dispatch, projectId, savedTimezone, refetchSettings]);
 
   // Memoized styles
   const styles = useMemo(() => ({
@@ -576,6 +579,7 @@ const AgendaTabRTK = React.memo(() => {
         onClose={handleCloseImportDialog}
         onImport={handleImportCompletion}
         projectId={project?.id}
+        projectSettings={project?.project_settings}
         projectGroups={groups || []}
         availableRoles={availableRoles}
         availableTrainingPlans={availableTrainingPlans}
