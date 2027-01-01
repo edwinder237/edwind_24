@@ -77,7 +77,7 @@ test('it answers with its result, and every session has its group and the people
   const { statusCode, body } = await ask();
   assert.equal(statusCode, 200, JSON.stringify(body));
   assert.deepEqual(body, {
-    success: true, jobId: 'finished', status: 'completed', processed: 4, total: 4, created: 7, warnings: 0, warningMessages: [], message: 'Import completed. Created 7 events with 0 warnings.'
+    success: true, jobId: 'finished', status: 'completed', processed: 4, total: 4, created: 7, timezone: 'UTC', warnings: 0, warningMessages: [], message: 'Import completed. Created 7 events with 0 warnings.'
   });
   assert.deepEqual(agenda(), WHOLE_DAY);
   const [welcome, course] = store.tables.events;
@@ -229,14 +229,14 @@ test('a long plan takes no more questions to the database than a short one', asy
 
 test('all or nothing: whichever question fails, the agenda is as it was and the answer says so', async () => {
   let failed = 0;
-  for (let step = 1; step < 50; step += 1) {
-    reset({ settings: { startOfDayTime: '08:00' } });
-    store.tables.project_settings.pop();
-    store.tables.project_settings.pop(); // so that it makes the settings as well
+  // Once it makes the settings as well, and once it gives them the time zone
+  for (const settings of [0, 2]) for (let step = 1; step < 50; step += 1) {
+    reset({ settings: { timezone: 'UTC' } });
+    store.tables.project_settings.length = settings;
     const before = filled();
     const counted = { calls: 0 };
     db = failingAt(store.db, step, new Error('words of the database'), counted);
-    const [answer, log] = await quietly(() => ask().catch((error) => ({ thrown: error })));
+    const [answer, log] = await quietly(() => ask({ timezone: 'America/Toronto' }).catch((error) => ({ thrown: error })));
     if (counted.calls < step) break;
     failed += 1;
     assert.deepEqual(filled(), before, `step ${step}`);
@@ -246,7 +246,7 @@ test('all or nothing: whichever question fails, the agenda is as it was and the 
     }], `step ${step}`);
     assert.doesNotMatch(log, /words of/);
   }
-  assert.ok(failed >= 9, `${failed} steps`);
+  assert.ok(failed >= 20, `${failed} steps`);
 });
 
 test('nothing is written outside that one step', async () => {
@@ -261,8 +261,8 @@ test('nothing is written outside that one step', async () => {
       }
     }))
   });
-  assert.equal((await ask()).body.created, 7);
-  assert.deepEqual([outside, store.tables.project_settings.length], [[], 1]);
+  assert.equal((await ask({ timezone: 'America/Toronto' })).body.created, 7);
+  assert.deepEqual([outside, store.tables.project_settings.map(({ timezone }) => timezone)], [[], ['America/Toronto']]);
 });
 
 test('a second click while the first import runs doesn\'t import twice', async () => {

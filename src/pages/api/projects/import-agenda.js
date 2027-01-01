@@ -2,12 +2,13 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { requireList } from '../../../lib/api/requestFields.js';
+import { readTimeZone, requireList } from '../../../lib/api/requestFields.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { requireImportHours } from '../../../lib/projects/importSchedule.js';
 import { planImport, readGroups, readTrainingPlan, saveSessions } from '../../../lib/projects/agendaImport.js';
+import { isChosenZone } from '../../../lib/projects/projectClock.js';
 
 // The host stops a request after 15 seconds. The import ends before it, so that the person still gets an answer: after
 // 2 seconds without a connection, or 8 of work and at most 3 for the question that is with the database at that moment.
@@ -35,6 +36,8 @@ export default createHandler({
   /**
    * Imports a training plan and answers when it is done. Everything is written in one step: when the import is
    * refused, fails or is cut off, the agenda is as it was.
+   *
+   * With a time zone in the request, a project for which nobody chose one yet gets it. Any other keeps its own.
    */
   POST: async (req, res) => {
     const {
@@ -46,6 +49,7 @@ export default createHandler({
       selectedRoles = [],
       preserveExistingEvents = true
     } = req.body;
+    const askedZone = readTimeZone(req.body.timezone, 'The time zone');
 
     if (!projectId || !trainingPlanId) throw new ValidationError('Project ID and Training Plan ID are required');
     requireList(selectedGroups, 'The list of groups');
@@ -56,7 +60,7 @@ export default createHandler({
     const planId = toRecordId(trainingPlanId);
 
     try {
-      const { sessions, warnings, total } = await prisma.$transaction(async (tx) => {
+      const { sessions, warnings, timezone, total } = await prisma.$transaction(async (tx) => {
         // One import into a project at a time, also when the button is clicked twice. The lock ends with this step, and
         // when the host freezes this code halfway, the database ends the step itself.
         const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(MOST_TIME_PER_QUESTION)}, true), set_config('idle_in_transaction_session_timeout', ${String(MOST_TIME.timeout)}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
@@ -86,6 +90,15 @@ export default createHandler({
             createdBy: 'system'
           }
         });
+        if (askedZone && askedZone !== settings.timezone && !isChosenZone(settings.timezone)) {
+          // Only while it is still the one that was read: a zone that somebody chooses at this moment stays
+          const old = { projectId: project.id, timezone: settings.timezone };
+          const { count } = await tx.project_settings.updateMany({ where: old, data: { timezone: askedZone, updatedBy: req.orgContext.userId } });
+          if (count === 0) throw new ConflictError('The settings of this project were just changed. Import again.');
+          // As when it is changed in the settings: the sessions that say the old zone say the new one
+          await tx.events.updateMany({ where: old, data: { timezone: askedZone } });
+          settings = { ...settings, timezone: askedZone };
+        }
 
         const planned = planImport(plan, { settings, groups, agenda }, assignByRole ? selectedRoles : []);
         await saveSessions(tx, planned.sessions, project.id, plan);
@@ -99,6 +112,7 @@ export default createHandler({
         processed: total,
         total,
         created: sessions.length,
+        timezone,
         warnings: warnings.length,
         warningMessages: warnings,
         message: `Import completed. Created ${sessions.length} events with ${warnings.length} warnings.`

@@ -1,6 +1,11 @@
+import { NEW_PROJECT_SETTINGS } from '../constants.js';
 import { safeTimeZone } from '../email/safeHtml.js';
 
-const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+/** Whether somebody chose this time zone for a project: not the one every project begins with, and not one that can't be read. */
+export const isChosenZone = (timezone) => safeTimeZone(timezone, NEW_PROJECT_SETTINGS.timezone) !== NEW_PROJECT_SETTINGS.timezone;
 
 /**
  * The clock of a project. The agenda shows the sessions in the project's time zone, so the hours and days of
@@ -23,13 +28,34 @@ export function projectClock(timezone) {
     return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(moment / 1000) * 1000;
   }
 
+  /** What the clock shows at a moment. */
+  function at(date) {
+    const moment = new Date(date).getTime();
+    return new Date(moment + ahead(moment));
+  }
+
+  /** The day of a moment, such as "2027-01-04", or null without one. */
+  const dayOf = (date) => (date ? at(date).toISOString().slice(0, 10) : null);
+
   return {
     timeZone,
+    at,
+    dayOf,
 
-    /** What the clock shows at a moment. */
-    at(date) {
+    /**
+     * The day that somebody chose as the first or the last of the project, such as "2027-01-04", or null without one.
+     *
+     * It is kept as a moment. On a quarter of an hour exactly, that is a midnight: in the project's zone, or else in
+     * the one of the browser in which the day was chosen. At 10:00 UTC or before, it is midnight in a zone west of UTC
+     * (Hawaii is the last), where it is the same day as in UTC. Later, it is one east of it, where it is the next day.
+     * Any other moment has the time at which the day was chosen: then it is the day that it has in the project.
+     */
+    chosenDay(date) {
+      if (!date) return null;
       const moment = new Date(date).getTime();
-      return new Date(moment + ahead(moment));
+      const time = moment % DAY;
+      if (time % (HOUR / 4) !== 0 || at(moment) % DAY === 0) return dayOf(moment);
+      return new Date(time <= 10 * HOUR ? moment : moment + DAY).toISOString().slice(0, 10);
     },
 
     /**

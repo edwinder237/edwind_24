@@ -3,6 +3,7 @@
  * what is missing, before the route does anything.
  */
 import { toId } from '../calendar/eventLinks.js';
+import { safeTimeZone } from '../email/safeHtml.js';
 import { ValidationError } from '../errors/index.js';
 
 /**
@@ -60,4 +61,13 @@ export function requireDate(value, what) {
     throw new ValidationError(`${what} is missing, or can't be read`);
   }
   return new Date(text);
+}
+
+/** The name of a time zone (America/Toronto) that may be left out: null without one. */
+export function readTimeZone(value, what) {
+  if (value === undefined || value === null || value === '') return null;
+  const timeZone = safeTimeZone(value, null);
+  // "+05:00" is one for the server, but not for every browser and calendar
+  if (!/^[a-z]/i.test(timeZone ?? '')) throw new ValidationError(`${what} can't be read`);
+  return timeZone;
 }

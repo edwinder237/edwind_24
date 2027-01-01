@@ -53,15 +53,16 @@ useAsSharedClient(() => store);
 const load = async (name) => (await import(`../../src/pages/api/projects/${name}.js`)).default;
 const importAgenda = await load('import-agenda');
 const importCurriculum = await load('import-curriculum-schedule');
-const { projectClock } = await import('../../src/lib/projects/projectClock.js');
+const { isChosenZone, projectClock } = await import('../../src/lib/projects/projectClock.js');
 
 const serverClock = process.env.TZ;
 test.afterEach(() => { if (serverClock === undefined) delete process.env.TZ; else process.env.TZ = serverClock; });
 
+const ask = (route, body = {}) => callRoute(route, 'POST', { body: { projectId: 10, trainingPlanId: 201, ...body }, orgContext: CONTEXT });
 /** What an import adds to the agenda, in the order of time. */
-async function agendaAfter(route, project) {
+async function agendaAfter(route, project, asked) {
   reset(project);
-  const { statusCode, body } = await callRoute(route, 'POST', { body: { projectId: 10, trainingPlanId: 201 }, orgContext: CONTEXT });
+  const { statusCode, body } = await ask(route, asked);
   assert.ok(statusCode < 300, JSON.stringify(body));
   return store.tables.events.filter(({ title }) => title !== 'There').sort((one, other) => new Date(one.start) - new Date(other.start));
 }
@@ -91,8 +92,8 @@ for (const clock of SERVER_CLOCKS) {
     process.env.TZ = clock;
     for (const [timezone, [startDate, nine]] of Object.entries(ZONES)) {
       const startOfMonday = new Date(startDate).getTime();
-      // A project that was made on its first day can have any time of it: here Monday 23:30, and Saturday 0:00 and 23:30
-      for (const start of [startOfMonday + 23.5 * HOUR, startOfMonday - 48 * HOUR, startOfMonday - 24.5 * HOUR]) {
+      // A project has the time of day at which it was made: here Monday about 23:30, and Saturday 0:00 and about 23:30
+      for (const start of [startOfMonday + 23.5 * HOUR + 15250, startOfMonday - 48 * HOUR, startOfMonday - 24.5 * HOUR + 15250]) {
         for (const route of [importAgenda, importCurriculum]) {
           const [first] = await agendaAfter(route, { timezone, startDate: start });
           assert.equal(iso(first.start), nine, `${timezone} from ${iso(start)}`);
@@ -139,7 +140,7 @@ for (const clock of SERVER_CLOCKS) {
 }
 
 test('Vancouver, where the rules of the clock changed in 2026: by those that the server knows', async () => {
-  const events = await agendaAfter(importAgenda, { timezone: 'America/Vancouver', startDate: '2027-01-04T20:00Z' });
+  const events = await agendaAfter(importAgenda, { timezone: 'America/Vancouver', startDate: '2027-01-04T20:00:12.345Z' });
   assert.equal(lines(events, 'America/Vancouver')[0], 'Long - Group: Mon 4 09:00-12:00');
 });
 
@@ -171,5 +172,96 @@ test('a session in that night is as long as it was planned', async () => {
   for (const startDate of ['2027-03-14T05:00Z', '2027-11-07T04:00Z']) {
     const events = await agendaAfter(importAgenda, { timezone: 'America/Toronto', startDate, settings: night });
     assert.deepEqual(events.map(({ start, end }) => new Date(end) - new Date(start)), Array(5).fill(HOUR));
+  }
+});
+
+test('a day that was chosen at midnight is that day, whatever the zone of the browser and of the project', () => {
+  const projects = ['UTC', 'America/Toronto', 'America/Vancouver', 'Asia/Kolkata', 'Pacific/Auckland'].map((zone) => projectClock(zone));
+  const wrong = new Set();
+  for (const browser of Intl.supportedValuesOf('timeZone')) {
+    const own = projectClock(browser);
+    for (const day of ['2026-07-01', '2026-10-25', '2027-01-04', '2027-03-14', '2027-09-05']) {
+      const midnight = own.toMoment(new Date(day));
+      assert.equal(own.chosenDay(midnight), day, browser);
+      if (projects.some((project) => project.chosenDay(midnight) !== day)) wrong.add(browser);
+    }
+  }
+  // Their midnight is that of a larger zone on the other side of the date line as well
+  assert.deepEqual([...wrong], ['Pacific/Kiritimati', 'Pacific/Midway', 'Pacific/Niue', 'Pacific/Pago_Pago']);
+});
+
+test('a day that was chosen with a time of day is the day that it has in the project', () => {
+  const evening = '2027-01-05T00:30:12.345Z';
+  assert.deepEqual(['America/Toronto', 'UTC', 'Europe/Paris'].map((zone) => projectClock(zone).chosenDay(evening)), ['2027-01-04', '2027-01-05', '2027-01-05']);
+  // Not quite a quarter of an hour
+  assert.equal(projectClock('America/Toronto').chosenDay('2027-01-05T00:30:00.001Z'), '2027-01-04');
+  for (const none of [null, undefined]) assert.equal(projectClock('America/Toronto').chosenDay(none), null);
+  assert.deepEqual([projectClock('America/Toronto').dayOf(evening), projectClock('America/Toronto').dayOf(null)], ['2027-01-04', null]);
+});
+
+test('day 1 and day 2 of an import are two days, wherever the first day was chosen', async () => {
+  // Monday the 4th, chosen in Toronto, in Paris, in Auckland, and as a plain day
+  for (const startDate of ['2027-01-04T05:00Z', '2027-01-03T23:00Z', '2027-01-03T11:00Z', '2027-01-04']) {
+    for (const timezone of Object.keys(ZONES)) {
+      const days = (await agendaAfter(importAgenda, { timezone, startDate })).map(({ start }) => shownIn(timezone)(start));
+      assert.deepEqual([days[0], days[3]], ['Mon 4 09:00', 'Tue 5 09:00'], `${startDate} in ${timezone}`);
+    }
+  }
+});
+
+const ZONE_OF = () => store.tables.project_settings.map(({ timezone }) => timezone);
+
+test('a project without a time zone of its own gets the one the import is asked with', async () => {
+  const start = new Date('2027-01-04T14:00Z');
+  const there = (timezone) => [{ id: 1, title: 'There', projectId: 10, start, end: new Date(start.getTime() + HOUR), allDay: false, timezone }];
+  for (const timezone of ['UTC', '', 'Mars/Base']) {
+    assert.equal(isChosenZone(timezone), false);
+    const events = await agendaAfter(importAgenda, { timezone, startDate: '2027-01-04T00:00Z', events: there(timezone) }, { timezone: ' America/Toronto ' });
+    assert.deepEqual(lines(events, 'America/Toronto').slice(0, 2), ['Long - Group: Mon 4 10:00-12:00', 'Lunch Break: Mon 4 12:00-13:00'], timezone);
+    const [settings] = store.tables.project_settings;
+    assert.deepEqual([settings.timezone, settings.updatedBy, settings.startOfDayTime], ['America/Toronto', 'user_a', '09:00']);
+    // The session that was there says the project's zone as well, and is at its moment
+    assert.deepEqual(store.tables.events.map((event) => event.timezone), store.tables.events.map(() => 'America/Toronto'));
+    assert.equal(iso(store.tables.events.find(({ title }) => title === 'There').start), '2027-01-04T14:00:00.000Z');
+  }
+  // Without settings they are made with it
+  reset({ timezone: 'UTC', startDate: '2027-01-04T00:00Z' });
+  store.tables.project_settings = [];
+  store.tables.projects[0].startDate = new Date('2027-01-04T00:00Z');
+  const { body } = await ask(importAgenda, { timezone: 'America/Toronto' });
+  assert.deepEqual([body.timezone, ZONE_OF(), iso(store.tables.events[0].start)], ['America/Toronto', ['America/Toronto'], '2027-01-04T14:00:00.000Z']);
+});
+
+test('a time zone that somebody chose is never changed by an import', async () => {
+  reset({ timezone: 'Europe/Paris', startDate: '2027-01-04' });
+  assert.equal(isChosenZone('Europe/Paris'), true);
+  const { body } = await ask(importAgenda, { timezone: 'America/Toronto' });
+  assert.deepEqual([body.timezone, ZONE_OF(), iso(store.tables.events[0].start)], ['Europe/Paris', ['Europe/Paris'], '2027-01-04T08:00:00.000Z']);
+  assert.equal(store.tables.project_settings[0].updatedBy ?? null, null);
+
+  // Also not when it is chosen while the import runs: that one stops, with nothing written
+  reset({ timezone: 'UTC', startDate: '2027-01-04' });
+  const { db } = store;
+  const { findMany } = db.groups;
+  db.groups.findMany = (...args) => { store.tables.project_settings[0].timezone = 'Europe/Paris'; return findMany.apply(db.groups, args); };
+  const late = await ask(importAgenda, { timezone: 'America/Toronto' });
+  db.groups.findMany = findMany;
+  assert.deepEqual([late.statusCode, late.body.error, store.tables.events.length], [409, 'The settings of this project were just changed. Import again.', 0]);
+});
+
+test('without a time zone in the request, or with the one it has, the project stays as it is', async () => {
+  for (const timezone of [undefined, null, '', 'UTC']) {
+    reset({ timezone: 'UTC', startDate: '2027-01-04' });
+    const { body } = await ask(importAgenda, { timezone });
+    assert.deepEqual([body.timezone, ZONE_OF(), iso(store.tables.events[0].start)], ['UTC', ['UTC'], '2027-01-04T09:00:00.000Z']);
+    assert.equal(store.tables.project_settings[0].updatedBy ?? null, null);
+  }
+});
+
+test('what isn\'t a time zone is refused, and nothing is written', async () => {
+  for (const timezone of ['Mars/Base', '+05:00', 5, {}, ['America/Toronto'], 'x'.repeat(65)]) {
+    reset({ timezone: 'UTC', startDate: '2027-01-04' });
+    const { statusCode, body } = await ask(importAgenda, { timezone });
+    assert.deepEqual([statusCode, body.error, ZONE_OF(), store.tables.events.length], [400, 'The time zone can\'t be read', ['UTC'], 0], String(timezone));
   }
 });
