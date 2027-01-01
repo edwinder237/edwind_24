@@ -65,7 +65,7 @@ for (const empty of [null, '']) {
   test(`every field that is sent as ${JSON.stringify(empty)} is emptied, and no other`, async () => {
     for (const name of FIELDS) {
       const { status, changed } = await save({ [name]: empty });
-      const expected = { version: {}, published: { published: false }, isMandatoryToAllRole: { isMandatoryToAllRole: false }, authorName: { authorName: empty } }[name] ?? { [name]: null };
+      const expected = { version: {}, published: { published: false }, isMandatoryToAllRole: { isMandatoryToAllRole: false } }[name] ?? { [name]: null };
       assert.deepEqual([status, changed], [200, expected], name);
     }
   });
@@ -85,7 +85,7 @@ test('a date or a number that can\'t be read is refused, and nothing is saved', 
       assert.match(body.error, { goLiveDate: /^The go-live date /, deadline: /^The deadline /, maxParticipants: /^The number of participants / }[name]);
     }
   }
-  assert.deepEqual((await save({ goLiveDate: '2027-02-01', deadline: '2027-03-01T10:00:00.000Z', maxParticipants: '7' })).changed, { goLiveDate: new Date('2027-02-01'), deadline: new Date('2027-03-01T10:00:00Z'), maxParticipants: 7 });
+  assert.deepEqual((await save({ goLiveDate: '2027-02-01', deadline: '2027-03-01T10:00:00.000Z', maxParticipants: '7.9' })).changed, { goLiveDate: new Date('2027-02-01'), deadline: new Date('2027-03-01T10:00:00Z'), maxParticipants: 7 });
 });
 
 test('a strange date that was saved earlier doesn\'t stop the rest from being saved', async () => {

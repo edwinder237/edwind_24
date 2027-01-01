@@ -28,6 +28,9 @@
  *                only sign out
  *   'platform' — platform admins only (the owner console), via withPlatformScope;
  *                works across organizations, so there is no req.db
+ *
+ * accepts: what each method reads from the request (accepts.js). It is checked after the scope, so nobody
+ * learns the fields of a route they may not use, and the handler gets the declared fields only.
  */
 
 import {
@@ -41,6 +44,7 @@ import { withPlatformScope } from '../middleware/withPlatformScope.js';
 import { asyncHandler, setFailureLogger } from '../errors/index.js';
 import { logFailure } from '../errors/errorLog.js';
 import { withVerifiedIdentity } from '../auth/sessionIdentity.js';
+import { accepting } from './accepts.js';
 import { createScopedDb } from './scopedDb.js';
 import { withOneErrorShape } from './errorShape.js';
 import { withRequestMemory } from './requestMemory.js';
@@ -57,6 +61,7 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
  * @param {Function} [options.PUT]    - PUT handler
  * @param {Function} [options.DELETE] - DELETE handler
  * @param {Function} [options.PATCH]  - PATCH handler
+ * @param {Object} [options.accepts] - For each method { query, body }: its fields and their kinds (accepts.js)
  * @param {'org'|'admin'|'auth'|'public'|'platform'} [options.scope='org'] - Security scope
  * @param {boolean} [options.skipSubscriptionCheck=false] - Skip subscription status validation
  * @param {boolean} [options.newcomers=false] - With scope 'auth': also people who still have to do the onboarding
@@ -67,6 +72,7 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'];
 export function createHandler(options) {
   const {
     scope = 'org',
+    accepts = {},
     skipSubscriptionCheck = false,
     newcomers = false,
     switching = false,
@@ -87,9 +93,11 @@ export function createHandler(options) {
   const methodHandlers = {};
   for (const method of HTTP_METHODS) {
     if (options[method]) {
-      methodHandlers[method] = options[method];
+      methodHandlers[method] = accepting(accepts[method], options[method]);
     }
   }
+  const unknown = Object.keys(accepts).filter((method) => !methodHandlers[method]);
+  if (unknown.length > 0) throw new Error(`createHandler: accepts names ${unknown.join(', ')}, without a handler for it`);
 
   if (Object.keys(methodHandlers).length === 0) {
     throw new Error('createHandler: at least one HTTP method handler (GET, POST, PUT, DELETE, PATCH) is required');

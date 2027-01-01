@@ -1,5 +1,4 @@
 {
-  "src/pages/api/courses/[courseId]/audit-history.js": 2,
   "src/pages/api/courses/activateCourse.js": 1,
   "src/pages/api/courses/createActivity.js": 1,
   "src/pages/api/courses/createCourse.js": 1,
@@ -12,9 +11,7 @@
   "src/pages/api/courses/instructors.js": 2,
   "src/pages/api/courses/update-activity-order.js": 3,
   "src/pages/api/courses/update-module-level.js": 3,
-  "src/pages/api/courses/update-module-order.js": 3,
   "src/pages/api/courses/updateActivity.js": 2,
-  "src/pages/api/courses/updateCourse.js": 2,
   "src/pages/api/courses/updateModuleDuration.js": 2,
   "src/pages/api/curriculum-surveys/create.js": 2,
   "src/pages/api/curriculum-surveys/delete.js": 1,

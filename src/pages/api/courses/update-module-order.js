@@ -1,28 +1,28 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId, readIdList, requireCourse, requireCourseModules } from '../../../lib/learning/ownLearning';
+import { id, listOf, recordOf } from '../../../lib/api/accepts.js';
+import { ValidationError } from '../../../lib/errors/index.js';
+import { subOrgIdsOf, requireCourse, requireCourseModules } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        courseId: id('The course\'s number'),
+        // The screen sends the modules whole; the order needs only which ones they are
+        modules: listOf('The list of modules', recordOf('a module', { id: id('its number') })),
+      },
+    },
+  },
   POST: async (req, res) => {
-    const { modules, courseId } = req.body || {};
-
-    if (!modules || !Array.isArray(modules)) {
-      return res.status(400).json({ message: 'Modules array is required' });
-    }
-
-    if (!courseId) {
-      return res.status(400).json({ message: 'Course ID is required' });
-    }
+    const { courseId, modules } = req.body;
+    const moduleIds = modules.map((module) => module.id);
 
     // The course must be the organisation's own, and every module one of its
-    const parsedCourseId = readId(courseId, 'course');
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), parsedCourseId);
-    const moduleIds = readIdList(modules.map((module) => module?.id), 'module');
-    if (moduleIds.length !== modules.length) {
-      return res.status(400).json({ message: 'Each module may appear only once' });
-    }
-    await requireCourseModules(prisma, parsedCourseId, moduleIds);
+    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    if (new Set(moduleIds).size !== moduleIds.length) throw new ValidationError('Each module may appear only once');
+    await requireCourseModules(prisma, courseId, moduleIds);
 
     // Update each module's order in the database, together
     await prisma.$transaction(
@@ -36,7 +36,7 @@ export default createHandler({
 
     // Fetch the updated modules to return
     const updatedModules = await prisma.modules.findMany({
-      where: { courseId: parsedCourseId },
+      where: { courseId },
       orderBy: { moduleOrder: 'asc' },
       include: {
         activities: {

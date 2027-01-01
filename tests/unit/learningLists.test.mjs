@@ -145,10 +145,16 @@ test('support activity lists: own curriculum or project; another organisation\'s
 });
 
 test('course audit history: own course only; filters are plain values', async () => {
-  const own = await call('auditHistory', 'GET', { query: { courseId: '10', entityType: ['module', 'activity'], limit: '1000' } });
-  assert.equal(own.statusCode, 200);
-  assert.deepEqual(own.body.history.map((h) => h.id), [1]);
-  assert.equal(own.body.pagination.limit, 100, 'limit capped');
+  // As the screen asks: the numbers as text, and a day at every digit that is typed
+  for (const day of ['0002-01-01', '0202-01-01', '2026-12-31']) {
+    const own = await call('auditHistory', 'GET', { query: { courseId: '10', limit: '20', offset: '0', startDate: day } });
+    assert.deepEqual([own.statusCode, own.body.pagination.limit, own.body.pagination.offset], [200, 20, 0], day);
+  }
+  const own = await call('auditHistory', 'GET', { query: { courseId: '10' } });
+  assert.deepEqual([own.body.history.map((h) => h.id), own.body.pagination.limit], [[1], 20]);
+  for (const wrong of [{ entityType: ['module', 'activity'] }, { limit: '1000' }, { limit: '0' }, { offset: '-1' }, { endDate: 'yesterday' }]) {
+    assert.equal((await call('auditHistory', 'GET', { query: { courseId: '10', ...wrong } })).statusCode, 400, JSON.stringify(wrong));
+  }
 
   assert.equal((await call('auditHistory', 'GET', { query: { courseId: '20' } })).statusCode, 404);
   assert.equal((await call('auditHistory', 'GET', { query: { courseId: '10abc' } })).statusCode, 400);
