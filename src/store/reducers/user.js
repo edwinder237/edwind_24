@@ -32,7 +32,12 @@ export const fetchUser = createAsyncThunk(
     } catch (error) {
       return rejectWithValue({ error: 'Failed to fetch user', unanswered: true });
     }
-    if (response.status >= 200 && response.status < 300) return response.data;
+    if (response.status >= 200 && response.status < 300) {
+      // Only a person is an answer: a page of the host (a login or error page) in place of one is no answer
+      const person = response.data;
+      if (person && typeof person === 'object' && person.id) return person;
+      return rejectWithValue({ error: 'Failed to fetch user', status: response.status, unanswered: true });
+    }
     const refusal = response.data && typeof response.data === 'object' ? response.data : {};
     if (SIGNED_OUT.includes(response.status)) return rejectWithValue({ ...refusal, status: response.status });
     return rejectWithValue({ error: 'Failed to fetch user', ...refusal, status: response.status, unanswered: true });

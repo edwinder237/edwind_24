@@ -16,7 +16,7 @@ const PostLogout = () => {
         sessionStorage.clear();
       }
       // Other open tabs check who they show: here nobody, so they load again and ask to sign in
-      tellOtherTabs();
+      tellOtherTabs({ signedOut: true });
     }
 
     // Redirect to projects after a brief delay

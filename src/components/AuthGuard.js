@@ -3,9 +3,10 @@ import { useEffect, useState, useRef } from 'react';
 import useUser from 'hooks/useUser';
 import { checkoutRedirect, endedSubscriptionRedirect } from 'utils/billingGates';
 import { rememberCheckoutNotice } from 'utils/checkoutNotice';
+import TryAgainScreen from 'components/TryAgainScreen';
 
 // material-ui
-import { Box, Button, CircularProgress, Typography } from '@mui/material';
+import { Box, CircularProgress } from '@mui/material';
 
 // ================================|| AUTH GUARD ||================================ //
 
@@ -17,7 +18,6 @@ const AuthGuard = ({ children }) => {
   const [initializingSession, setInitializingSession] = useState(false);
   const [checkingOnboarding, setCheckingOnboarding] = useState(false);
   const [dbUnavailable, setDbUnavailable] = useState(false);
-  const [retrying, setRetrying] = useState(false);
   const hasRefetchedAfterCheckout = useRef(false);
 
   // Check if user needs onboarding
@@ -162,49 +162,12 @@ const AuthGuard = ({ children }) => {
     }
   }, [isLoading, isAuthenticated, unanswered, router, redirecting, error]);
 
-  // Handle retry when database is unavailable
-  const handleRetry = async () => {
-    setRetrying(true);
-    await refetchUser();
-    setRetrying(false);
-  };
+
 
   // Database unavailable, or no answer yet about who is signed in: show retry UI instead of redirecting to
   // payment or to the sign-in. It asks again only when "Try again" is pressed.
   if ((dbUnavailable && isAuthenticated) || (unanswered && !isAuthenticated)) {
-    return (
-      <Box
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          alignItems: 'center',
-          minHeight: '100vh',
-          gap: 2
-        }}
-      >
-        {retrying ? (
-          <>
-            <CircularProgress />
-            <Typography variant="body1" color="text.secondary">
-              Reconnecting...
-            </Typography>
-          </>
-        ) : (
-          <>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              Service temporarily unavailable
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 400, textAlign: 'center' }}>
-              We&apos;re having trouble reaching the server. This is usually temporary.
-            </Typography>
-            <Button variant="contained" onClick={handleRetry} sx={{ mt: 1 }}>
-              Try again
-            </Button>
-          </>
-        )}
-      </Box>
-    );
+    return <TryAgainScreen />;
   }
 
   // Still loading, initializing session, checking onboarding, or redirecting to sign-in

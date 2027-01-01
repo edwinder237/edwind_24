@@ -50,6 +50,7 @@ import { ViewTimeline } from '@mui/icons-material';
 // project import
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
+import TryAgainScreen from 'components/TryAgainScreen';
 import axios from 'utils/axios';
 import { inviteFirstTeam } from 'utils/firstTeam';
 import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
@@ -106,7 +107,7 @@ const FALLBACK_PLANS = [
 const OnboardingPage = () => {
   const router = useRouter();
   const { checkout } = router.query;
-  const { user, isLoading: userLoading, isAuthenticated } = useUser();
+  const { user, isLoading: userLoading, isAuthenticated, unanswered } = useUser();
 
   const [plans, setPlans] = useState(FALLBACK_PLANS);
   const [activeStep, setActiveStep] = useState(0);
@@ -159,12 +160,12 @@ const OnboardingPage = () => {
     }
   };
 
-  // Redirect if not authenticated
+  // Redirect if not authenticated. No answer is not a sign-out: the page offers to try again instead (below)
   useEffect(() => {
-    if (!userLoading && !isAuthenticated) {
+    if (!userLoading && !isAuthenticated && !unanswered) {
       router.push('/');
     }
-  }, [userLoading, isAuthenticated, router]);
+  }, [userLoading, isAuthenticated, unanswered, router]);
 
   // Pre-fill contact email from user
   useEffect(() => {
@@ -304,6 +305,9 @@ const OnboardingPage = () => {
   };
 
   const handleSkipInvites = () => handleSubmit({ team: [] });
+
+  // No answer about who is signed in: say so and offer to try again, instead of the front page
+  if (!isAuthenticated && unanswered) return <TryAgainScreen />;
 
   if (userLoading) {
     return (
