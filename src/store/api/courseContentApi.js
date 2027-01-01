@@ -18,9 +18,13 @@ const contentChanged = (courseId) => (courseId
   : ['CourseModules', { type: 'Course', id: 'LIST' }, ...SHOWN_IN_PROJECTS]);
 
 /** A change sent as it was before; `courseId` only names what it refreshes, it is not sent */
-const change = (builder, url, method = 'POST') => builder.mutation({
+const change = (builder, url, method = 'POST', { checklist = false } = {}) => builder.mutation({
   query: ({ body, path = '' }) => ({ url: `courses/${url}${path}`, method, body }),
-  invalidatesTags: (answer, _, { courseId }) => contentChanged(answer?.courseId ?? courseId)
+  invalidatesTags: (answer, _, { courseId }) => {
+    const id = answer?.courseId ?? courseId;
+    // The checklist names each item's module, and a module's deletion takes its items with it
+    return checklist ? [...contentChanged(id), id ? checklistOf(id) : 'CourseChecklist'] : contentChanged(id);
+  }
 });
 
 const checklistOf = (courseId) => ({ type: 'CourseChecklist', id: Number(courseId) });
@@ -45,8 +49,8 @@ export const courseContentApi = courseApi.enhanceEndpoints({ addTagTypes: ['Cour
     createModule: change(builder, 'db-create-module'),
     duplicateModule: change(builder, 'duplicate-module'),
     updateModuleLevel: change(builder, 'update-module-level', 'PUT'),
-    updateModule: change(builder, 'db-update-module'),
-    deleteModule: change(builder, 'db-delete-module'),
+    updateModule: change(builder, 'db-update-module', 'POST', { checklist: true }),
+    deleteModule: change(builder, 'db-delete-module', 'POST', { checklist: true }),
     updateModulesOrder: change(builder, 'update-module-order'),
     updateModuleContent: change(builder, 'db-update-module-content'),
     updateActivitiesOrder: change(builder, 'update-activity-order'),
@@ -106,7 +110,6 @@ const show = (courseId, recipe) => courseContentApi.util.updateQueryData('getCou
 const send = (endpoint, courseId, body, path) => (dispatch) =>
   dispatch(courseContentApi.endpoints[endpoint].initiate({ courseId: courseId && Number(courseId), body, path })).unwrap();
 const asSent = (value) => JSON.parse(JSON.stringify(value));
-const isVersionLocked = (error) => error?.status === 403 && error?.data?.error === 'Version locked';
 const saved = (message, alert = { color: 'success', variant: 'filled' }) => openSnackbar({ open: true, message, variant: 'alert', alert });
 const refused = (message) => openSnackbar({ open: true, message, variant: 'alert', alert: { color: 'error', variant: 'filled' } });
 const newVersion = (dispatch, courseId, answer) => {
@@ -120,7 +123,7 @@ export const addModule = (modules, module) => async (dispatch) => {
     newVersion(dispatch, module.courseId, answer);
     dispatch(saved('Module created successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to create module')));
+    dispatch(refused(errorMessage(error, 'Failed to create module')));
   }
 };
 
@@ -156,7 +159,7 @@ export const editModule = (editedModule, moduleId, modules) => async (dispatch, 
     if (editedModule.courseId) newVersion(dispatch, editedModule.courseId, answer);
     dispatch(saved('Module updated successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to update module')));
+    dispatch(refused(errorMessage(error, 'Failed to update module')));
   }
 };
 
@@ -173,7 +176,7 @@ export const deleteItem = (moduleId, modules) => async (dispatch, getState) => {
   } catch (error) {
     dispatch(openSnackbar({
       open: true,
-      message: isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to delete module'),
+      message: errorMessage(error, 'Failed to delete module'),
       variant: 'alert',
       alert: { color: 'error' },
       close: true
@@ -228,7 +231,7 @@ export const createActivity = (activityData) => async (dispatch, getState) => {
     dispatch(saved('Activity created successfully'));
     return true;
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to create activity')));
+    dispatch(refused(errorMessage(error, 'Failed to create activity')));
     return false;
   }
 };
@@ -246,7 +249,7 @@ export const updateActivity = (activityId, activityData) => async (dispatch, get
     dispatch(saved('Activity updated successfully'));
     return true;
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to update activity')));
+    dispatch(refused(errorMessage(error, 'Failed to update activity')));
     return false;
   }
 };
@@ -262,7 +265,7 @@ export const deleteActivity = (activityId) => async (dispatch, getState) => {
     newVersion(dispatch, answer.courseId, answer);
     dispatch(saved('Activity deleted successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to delete activity')));
+    dispatch(refused(errorMessage(error, 'Failed to delete activity')));
   }
 };
 

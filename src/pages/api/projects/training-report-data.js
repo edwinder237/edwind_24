@@ -90,9 +90,10 @@ export default createHandler({
       orderBy: { createdAt: 'desc' }
     });
 
-    // Count active participants
+    // Who is in the project, and who attended and left: the attendance below counts both
+    const attended = { event: { projectId: id }, attendance_status: { in: ['present', 'late'] } };
     const participantCount = await prisma.project_participants.count({
-      where: { projectId: id, status: 'active' }
+      where: { projectId: id, OR: [{ status: 'active' }, { event_attendees: { some: attended } }] }
     });
 
     // Compute daily attendance from events

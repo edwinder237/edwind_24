@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { projectApi } from '../api/projectApi';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 import { removeProjectById, updateProject } from '../reducers/project/projects';
 
 /**
@@ -128,7 +129,7 @@ export const deleteProject = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to delete project:', error);
 
-      const errorMessage = error.data?.message || error.message || 'Failed to delete project';
+      const errorMessage = refusalText(error, 'Failed to delete project');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,

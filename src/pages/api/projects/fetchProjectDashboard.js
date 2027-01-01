@@ -42,7 +42,7 @@ export default createHandler({
         },
         groups: {
           include: {
-            participants: true
+            participants: { where: { participant: { status: { not: 'removed' } } } }
           }
         },
         events: {

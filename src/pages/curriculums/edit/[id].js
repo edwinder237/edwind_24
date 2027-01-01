@@ -88,6 +88,7 @@ import {
 } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 import { 
   askTrainingPlans, 
   createTrainingPlan, 
@@ -926,13 +927,13 @@ const CurriculumEditPage = () => {
                               }));
                               fetchCurriculum();
                             } else {
-                              throw new Error('Failed to save');
+                              throw { status: response.status, data: await response.json() };
                             }
                           } catch (error) {
                             console.error('Error saving topics:', error);
                             dispatch(openSnackbar({
                               open: true,
-                              message: 'Failed to save topics',
+                              message: refusalText(error, 'Failed to save topics'),
                               variant: 'alert',
                               alert: { color: 'error' }
                             }));

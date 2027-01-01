@@ -3,6 +3,7 @@ import { transformCourseWithCompletion } from "../../../utils/courseCompletionCa
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireGroup } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
@@ -36,10 +37,10 @@ export default createHandler({
     // Get all participants in this group to check event attendance
     const groupParticipants = await prisma.group_participants.findMany({
       where: { groupId: group.id },
-      select: { participantId: true }
+      select: { participantId: true, participant: { select: { status: true } } }
     });
     
-    const groupParticipantIds = groupParticipants.map(gp => gp.participantId);
+    const groupParticipantIds = membersStillIn(groupParticipants).map(gp => gp.participantId);
 
     // Fetch all curriculums assigned to this group
     const groupCurriculums = await prisma.group_curriculums.findMany({

@@ -1,6 +1,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { projectApi } from '../api/projectApi';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 
 /**
  * Semantic Commands for Assessment Management
@@ -61,13 +62,7 @@ export const recordAssessmentScore = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to record assessment score:', error);
 
-      let errorMessage = 'Failed to record assessment score';
-
-      if (error.message) {
-        errorMessage = error.message;
-      } else if (error.data?.message) {
-        errorMessage = error.data.message;
-      }
+      const errorMessage = refusalText(error, 'Failed to record assessment score');
 
       dispatch(openSnackbar({
         open: true,
@@ -125,13 +120,7 @@ export const overrideAssessmentScore = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to override assessment score:', error);
 
-      let errorMessage = 'Failed to override score';
-
-      if (error.message) {
-        errorMessage = error.message;
-      } else if (error.data?.message) {
-        errorMessage = error.data.message;
-      }
+      const errorMessage = refusalText(error, 'Failed to override score');
 
       dispatch(openSnackbar({
         open: true,
@@ -176,13 +165,7 @@ export const viewAssessmentHistory = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to fetch assessment history:', error);
 
-      let errorMessage = 'Failed to load assessment history';
-
-      if (error.message) {
-        errorMessage = error.message;
-      } else if (error.data?.message) {
-        errorMessage = error.data.message;
-      }
+      const errorMessage = refusalText(error, 'Failed to load assessment history');
 
       dispatch(openSnackbar({
         open: true,

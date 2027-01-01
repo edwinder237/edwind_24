@@ -1,6 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { ownContent, ownsRecord, readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { attendeesStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
@@ -53,6 +54,7 @@ export default createHandler({
             enrollee: {
               select: {
                 id: true,
+                status: true,
                 participant: {
                   select: {
                     id: true,
@@ -107,7 +109,7 @@ export default createHandler({
         ...event.extendedProps,
         project: event.project,
         course: courseOf(event),
-        attendeeCount: event.event_attendees?.length || 0,
+        attendeeCount: attendeesStillIn(event.event_attendees).length,
         groupCount: event.event_groups?.length || 0,
         groups: event.event_groups?.map(eg => eg.groups) || []
       }

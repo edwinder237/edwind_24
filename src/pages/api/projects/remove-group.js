@@ -13,6 +13,7 @@ import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersOfGroups, takeOffWithoutGroup } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
@@ -44,6 +45,10 @@ export default createHandler({
 
     // Use transaction for atomicity
     await prisma.$transaction(async (tx) => {
+      // Whom it brought to which sessions: asked before the links are gone
+      const enrolleeIds = await membersOfGroups(tx, [groupId]);
+      const links = await tx.event_groups.findMany({ where: { groupId }, select: { eventsId: true } });
+
       // Delete related records first to avoid foreign key constraint violations
 
       // 1. Delete from event_groups table
@@ -65,6 +70,9 @@ export default createHandler({
       await tx.groups.delete({
         where: { id: groupId }
       });
+
+      // 5. Its members go off its sessions where nothing is recorded of them yet
+      await takeOffWithoutGroup(tx, { eventIds: links.map((link) => link.eventsId), enrolleeIds });
     });
 
     const result = {

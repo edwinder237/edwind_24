@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, listOf } from '../../../lib/api/accepts.js';
 import {
   subOrgIdsOf,
   listCurriculumAssignments,
@@ -14,7 +15,7 @@ async function handleGet(req, res) {
 
 // POST - Set which of the organisation's curriculums the course is in
 async function handlePost(req, res) {
-  const { courseId, curriculumIds } = req.body || {};
+  const { courseId, curriculumIds } = req.body;
   await saveCurriculumAssignments(prisma, subOrgIdsOf(req.orgContext), courseId, curriculumIds);
   return res.status(200).json({
     message: 'Curriculum assignments updated successfully'
@@ -23,6 +24,10 @@ async function handlePost(req, res) {
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { courseId: id('The course\'s number') } },
+    POST: { body: { courseId: id('The course\'s number'), curriculumIds: listOf('The list of curriculums', id('a curriculum\'s number')) } },
+  },
   GET: handleGet,
   POST: handlePost
 });

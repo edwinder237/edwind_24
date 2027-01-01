@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { model, callRoute, transaction } from '../helpers/stubDb.mjs';
+import { refusalText } from '../../src/utils/refusalText.js';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
@@ -112,7 +113,9 @@ test('the course cache reads "error" as well as "message"; the edit dialog stays
   const { readFile } = await import('node:fs/promises');
   // The course cache gets the route's answer under "data"
   const cache = await readFile(new URL('../../src/store/api/courseApi.js', import.meta.url), 'utf8');
-  assert.match(cache, /=>\s*error\?\.data\?\.message \|\| error\?\.data\?\.error \|\| error\?\.error \|\| fallback;/);
+  assert.match(cache, /export const errorMessage = \(error, fallback = '[^']+'\) => refusalText\(error, fallback\);/);
+  assert.equal(refusalText({ status: 400, data: { error: 'Only here' } }, 'General'), 'Only here');
+  assert.equal(refusalText({ status: 400, data: { error: 'Short', message: 'In words' } }, 'General'), 'In words');
   const screen = await readFile(new URL('../../src/sections/apps/courses/components/content/CourseContent.js', import.meta.url), 'utf8');
   assert.match(screen, /const saved = await dispatch\(updateActivity\(editingActivity\.id, updatedData\)\);\s*\/\/[^\n]*\n\s*if \(saved !== false\) handleCloseEditActivityDialog\(\);/);
 });

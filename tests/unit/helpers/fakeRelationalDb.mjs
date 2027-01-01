@@ -31,8 +31,9 @@ export function createFakeDb(schema, data) {
       const link = schema[model]?.[key];
       if (!link) return matchesField(row[key], filter);
       if (link.many) {
-        if (!filter || !('some' in filter)) throw new Error(`only "some" is supported on the list ${model}.${key}`);
-        return related(model, row, key).some(other => matches(link.model, other, filter.some));
+        const names = Object.keys(filter || {});
+        if (names.length === 0 || names.some(name => !['some', 'none'].includes(name))) throw new Error(`only "some" and "none" are supported on the list ${model}.${key}`);
+        return names.every(name => related(model, row, key).some(other => matches(link.model, other, filter[name])) === (name === 'some'));
       }
       const other = related(model, row, key);
       return other !== null && matches(link.model, other, filter);
@@ -64,9 +65,10 @@ export function createFakeDb(schema, data) {
 
   const db = {};
   for (const model of Object.keys(schema)) {
-    const find = ({ where, include, select } = {}) =>
+    const find = ({ where, include, select, distinct } = {}) =>
       (data[model] || [])
         .filter(row => matches(model, row, where))
+        .filter((row, i, rows) => !distinct || rows.findIndex(other => distinct.every(field => other[field] === row[field])) === i)
         .map(row => withIncludes(model, row, include || linksOf(model, select)));
     const table = () => (data[model] = data[model] || []);
     const create = async ({ data: values }) => {
