@@ -110,8 +110,17 @@ test('a new record and a changed link point to own records only, whichever link 
 });
 
 test('a score belongs to two parents, and both have to be own', async () => {
-  const score = mix('participant_assessment_scores', 'courseAssessmentId');
-  assert.equal(await db.participant_assessment_scores.findFirst({ where: { id: score.id } }), null);
+  // By itself, and in the list of either parent
+  const lists = [['project_participants', 'participantId', 'assessment_scores', 'courseAssessmentId'], ['course_assessments', 'courseAssessmentId', 'participant_scores', 'participantId']];
+  for (const [parent, key, list, other] of lists) {
+    store = createSchemaDb(twoOrganizations());
+    const score = rows('participant_assessment_scores').find(({ id }) => !isForeign(id));
+    const listed = () => db[parent].findUnique({ where: { id: score[key] }, select: { [list]: { select: { id: true } }, _count: { select: { [list]: true } } } });
+    assert.deepEqual(await listed(), { [list]: [{ id: score.id }], _count: { [list]: 1 } }, parent);
+    score[other] = twinOf(score[other]);
+    assert.equal(await db.participant_assessment_scores.findFirst({ where: { id: score.id } }), null);
+    assert.deepEqual(await listed(), { [list]: [], _count: { [list]: 0 } }, parent);
+  }
 });
 
 test('data that reaches another record than its own is refused; one link by its id is not', async () => {
