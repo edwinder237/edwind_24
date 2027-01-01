@@ -12,6 +12,8 @@ CREATE TABLE "users" (
     "midName" TEXT,
     "lastName" TEXT NOT NULL,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
     "info" JSONB NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3),
@@ -36,6 +38,8 @@ CREATE TABLE "organizations" (
     "type" TEXT,
     "notes" TEXT,
     "published" BOOLEAN NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
 
     CONSTRAINT "organizations_pkey" PRIMARY KEY ("id")
 );
@@ -81,7 +85,6 @@ CREATE TABLE "training_recipients" (
     "address" TEXT,
     "website" TEXT,
     "industry" TEXT,
-    "taxId" TEXT,
     "notes" TEXT,
     "location" JSONB,
     "img" TEXT,
@@ -91,6 +94,8 @@ CREATE TABLE "training_recipients" (
     "createdBy" TEXT NOT NULL,
     "updatedBy" TEXT,
     "sub_organizationId" INTEGER NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
 
     CONSTRAINT "training_recipients_pkey" PRIMARY KEY ("id")
 );
@@ -119,6 +124,8 @@ CREATE TABLE "projects" (
     "language" TEXT NOT NULL DEFAULT 'English',
     "location" JSONB,
     "trainingRecipientId" INTEGER,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
 
     CONSTRAINT "projects_pkey" PRIMARY KEY ("id")
 );
@@ -164,6 +171,8 @@ CREATE TABLE "instructors" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "createdBy" TEXT NOT NULL,
     "updatedBy" TEXT,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
 
     CONSTRAINT "instructors_pkey" PRIMARY KEY ("id")
 );
@@ -222,6 +231,8 @@ CREATE TABLE "participants" (
     "lastUpdated" TIMESTAMP(3) DEFAULT CURRENT_TIMESTAMP,
     "updatedby" TEXT,
     "createdBy" TEXT,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
 
     CONSTRAINT "participants_pkey" PRIMARY KEY ("id")
 );
@@ -297,6 +308,7 @@ CREATE TABLE "courses" (
     "lastUpdated" TIMESTAMP(3),
     "published" BOOLEAN,
     "title" TEXT NOT NULL,
+    "translatedTitle" TEXT,
     "summary" TEXT,
     "language" TEXT,
     "deliveryMethod" TEXT,
@@ -324,6 +336,8 @@ CREATE TABLE "courses" (
     "version" TEXT,
     "currentVersionId" INTEGER,
     "draftVersionId" INTEGER,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
 
     CONSTRAINT "courses_pkey" PRIMARY KEY ("id")
 );
@@ -389,6 +403,17 @@ CREATE TABLE "curriculum_courses" (
 );
 
 -- CreateTable
+CREATE TABLE "curriculum_topics" (
+    "id" SERIAL NOT NULL,
+    "curriculumId" INTEGER NOT NULL,
+    "topicId" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "createdBy" TEXT,
+
+    CONSTRAINT "curriculum_topics_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "activities" (
     "id" SERIAL NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -433,6 +458,8 @@ CREATE TABLE "events" (
     "deliveryMode" TEXT DEFAULT 'in_person',
     "meetingLink" TEXT,
     "extendedProps" JSONB,
+    "deletedAt" TIMESTAMP(3),
+    "deletedBy" TEXT,
 
     CONSTRAINT "events_pkey" PRIMARY KEY ("id")
 );
@@ -491,6 +518,23 @@ CREATE TABLE "daily_training_notes" (
     "updatedBy" TEXT,
 
     CONSTRAINT "daily_training_notes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "project_needs_analysis" (
+    "id" SERIAL NOT NULL,
+    "projectId" INTEGER NOT NULL,
+    "problemStatement" TEXT,
+    "rootCauses" JSONB NOT NULL DEFAULT '[]',
+    "desiredOutcome" TEXT,
+    "successMetrics" JSONB NOT NULL DEFAULT '[]',
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "createdBy" TEXT NOT NULL,
+    "updatedBy" TEXT,
+
+    CONSTRAINT "project_needs_analysis_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1306,6 +1350,23 @@ CREATE TABLE "email_logs" (
     CONSTRAINT "email_logs_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "notifications" (
+    "id" SERIAL NOT NULL,
+    "type" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "message" TEXT NOT NULL,
+    "referenceId" TEXT,
+    "referenceType" TEXT,
+    "isRead" BOOLEAN NOT NULL DEFAULT false,
+    "sub_organizationId" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "readAt" TIMESTAMP(3),
+    "dedupeKey" TEXT,
+
+    CONSTRAINT "notifications_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "users_workos_user_id_key" ON "users"("workos_user_id");
 
@@ -1319,7 +1380,13 @@ CREATE UNIQUE INDEX "users_username_key" ON "users"("username");
 CREATE INDEX "users_sub_organizationId_idx" ON "users"("sub_organizationId");
 
 -- CreateIndex
+CREATE INDEX "users_deletedAt_idx" ON "users"("deletedAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "organizations_workos_org_id_key" ON "organizations"("workos_org_id");
+
+-- CreateIndex
+CREATE INDEX "organizations_deletedAt_idx" ON "organizations"("deletedAt");
 
 -- CreateIndex
 CREATE INDEX "sub_organizations_organizationId_idx" ON "sub_organizations"("organizationId");
@@ -1340,6 +1407,9 @@ CREATE INDEX "training_recipients_sub_organizationId_idx" ON "training_recipient
 CREATE INDEX "training_recipients_status_idx" ON "training_recipients"("status");
 
 -- CreateIndex
+CREATE INDEX "training_recipients_deletedAt_idx" ON "training_recipients"("deletedAt");
+
+-- CreateIndex
 CREATE INDEX "projects_CreatedBy_idx" ON "projects"("CreatedBy");
 
 -- CreateIndex
@@ -1347,6 +1417,12 @@ CREATE INDEX "projects_sub_organizationId_createdAt_idx" ON "projects"("sub_orga
 
 -- CreateIndex
 CREATE INDEX "projects_trainingRecipientId_idx" ON "projects"("trainingRecipientId");
+
+-- CreateIndex
+CREATE INDEX "projects_deletedAt_idx" ON "projects"("deletedAt");
+
+-- CreateIndex
+CREATE INDEX "projects_sub_organizationId_deletedAt_idx" ON "projects"("sub_organizationId", "deletedAt");
 
 -- CreateIndex
 CREATE INDEX "parking_lot_items_projectId_idx" ON "parking_lot_items"("projectId");
@@ -1365,6 +1441,9 @@ CREATE INDEX "instructors_instructorType_idx" ON "instructors"("instructorType")
 
 -- CreateIndex
 CREATE INDEX "instructors_status_idx" ON "instructors"("status");
+
+-- CreateIndex
+CREATE INDEX "instructors_deletedAt_idx" ON "instructors"("deletedAt");
 
 -- CreateIndex
 CREATE INDEX "project_instructors_projectId_idx" ON "project_instructors"("projectId");
@@ -1388,6 +1467,12 @@ CREATE INDEX "participants_roleId_idx" ON "participants"("roleId");
 CREATE INDEX "participants_sub_organization_idx" ON "participants"("sub_organization");
 
 -- CreateIndex
+CREATE INDEX "participants_deletedAt_idx" ON "participants"("deletedAt");
+
+-- CreateIndex
+CREATE INDEX "participants_sub_organization_deletedAt_idx" ON "participants"("sub_organization", "deletedAt");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "participants_email_sub_organization_key" ON "participants"("email", "sub_organization");
 
 -- CreateIndex
@@ -1404,6 +1489,9 @@ CREATE UNIQUE INDEX "project_curriculums_projectId_curriculumId_key" ON "project
 
 -- CreateIndex
 CREATE INDEX "project_participants_projectId_status_idx" ON "project_participants"("projectId", "status");
+
+-- CreateIndex
+CREATE INDEX "project_participants_projectId_participantId_status_idx" ON "project_participants"("projectId", "participantId", "status");
 
 -- CreateIndex
 CREATE INDEX "project_participants_participantId_idx" ON "project_participants"("participantId");
@@ -1439,7 +1527,13 @@ CREATE INDEX "course_tags_courseId_idx" ON "course_tags"("courseId");
 CREATE INDEX "courses_sub_organizationId_isActive_idx" ON "courses"("sub_organizationId", "isActive");
 
 -- CreateIndex
+CREATE INDEX "courses_sub_organizationId_published_idx" ON "courses"("sub_organizationId", "published");
+
+-- CreateIndex
 CREATE INDEX "courses_currentVersionId_idx" ON "courses"("currentVersionId");
+
+-- CreateIndex
+CREATE INDEX "courses_deletedAt_idx" ON "courses"("deletedAt");
 
 -- CreateIndex
 CREATE INDEX "courses_enrollee_progress_courseId_idx" ON "courses_enrollee_progress"("courseId");
@@ -1451,10 +1545,16 @@ CREATE INDEX "courses_enrollee_progress_courseVersionId_idx" ON "courses_enrolle
 CREATE INDEX "courses_enrollee_progress_enrolleeId_idx" ON "courses_enrollee_progress"("enrolleeId");
 
 -- CreateIndex
+CREATE INDEX "courses_enrollee_progress_enrolleeId_completed_idx" ON "courses_enrollee_progress"("enrolleeId", "completed");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "courses_enrollee_progress_courseId_completed_enrolleeId_key" ON "courses_enrollee_progress"("courseId", "completed", "enrolleeId");
 
 -- CreateIndex
 CREATE INDEX "modules_courseId_idx" ON "modules"("courseId");
+
+-- CreateIndex
+CREATE INDEX "modules_courseId_moduleOrder_idx" ON "modules"("courseId", "moduleOrder");
 
 -- CreateIndex
 CREATE INDEX "curriculums_sub_organizationId_idx" ON "curriculums"("sub_organizationId");
@@ -1466,7 +1566,19 @@ CREATE INDEX "curriculum_courses_curriculumId_idx" ON "curriculum_courses"("curr
 CREATE INDEX "curriculum_courses_courseId_idx" ON "curriculum_courses"("courseId");
 
 -- CreateIndex
+CREATE INDEX "curriculum_topics_curriculumId_idx" ON "curriculum_topics"("curriculumId");
+
+-- CreateIndex
+CREATE INDEX "curriculum_topics_topicId_idx" ON "curriculum_topics"("topicId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "curriculum_topics_curriculumId_topicId_key" ON "curriculum_topics"("curriculumId", "topicId");
+
+-- CreateIndex
 CREATE INDEX "activities_moduleId_idx" ON "activities"("moduleId");
+
+-- CreateIndex
+CREATE INDEX "activities_moduleId_ActivityOrder_idx" ON "activities"("moduleId", "ActivityOrder");
 
 -- CreateIndex
 CREATE INDEX "events_projectId_start_idx" ON "events"("projectId", "start");
@@ -1485,6 +1597,15 @@ CREATE INDEX "events_supportActivityId_idx" ON "events"("supportActivityId");
 
 -- CreateIndex
 CREATE INDEX "events_roomId_idx" ON "events"("roomId");
+
+-- CreateIndex
+CREATE INDEX "events_deletedAt_idx" ON "events"("deletedAt");
+
+-- CreateIndex
+CREATE INDEX "events_projectId_deletedAt_idx" ON "events"("projectId", "deletedAt");
+
+-- CreateIndex
+CREATE INDEX "events_projectId_eventStatus_idx" ON "events"("projectId", "eventStatus");
 
 -- CreateIndex
 CREATE INDEX "event_attendees_eventsId_idx" ON "event_attendees"("eventsId");
@@ -1524,6 +1645,12 @@ CREATE INDEX "daily_training_notes_date_idx" ON "daily_training_notes"("date");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "daily_training_notes_projectId_date_key" ON "daily_training_notes"("projectId", "date");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "project_needs_analysis_projectId_key" ON "project_needs_analysis"("projectId");
+
+-- CreateIndex
+CREATE INDEX "project_needs_analysis_projectId_idx" ON "project_needs_analysis"("projectId");
 
 -- CreateIndex
 CREATE INDEX "supportActivities_curriculumId_idx" ON "supportActivities"("curriculumId");
@@ -1664,6 +1791,9 @@ CREATE INDEX "training_plans_projectId_idx" ON "training_plans"("projectId");
 CREATE INDEX "training_plans_status_idx" ON "training_plans"("status");
 
 -- CreateIndex
+CREATE INDEX "training_plans_projectId_status_idx" ON "training_plans"("projectId", "status");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "training_plans_curriculumId_projectId_key" ON "training_plans"("curriculumId", "projectId");
 
 -- CreateIndex
@@ -1706,6 +1836,9 @@ CREATE INDEX "event_activity_progress_eventId_idx" ON "event_activity_progress"(
 CREATE INDEX "event_activity_progress_activityId_idx" ON "event_activity_progress"("activityId");
 
 -- CreateIndex
+CREATE INDEX "event_activity_progress_eventId_completed_idx" ON "event_activity_progress"("eventId", "completed");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "event_activity_progress_eventId_activityId_key" ON "event_activity_progress"("eventId", "activityId");
 
 -- CreateIndex
@@ -1713,6 +1846,9 @@ CREATE INDEX "event_module_progress_eventId_idx" ON "event_module_progress"("eve
 
 -- CreateIndex
 CREATE INDEX "event_module_progress_moduleId_idx" ON "event_module_progress"("moduleId");
+
+-- CreateIndex
+CREATE INDEX "event_module_progress_eventId_completed_idx" ON "event_module_progress"("eventId", "completed");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "event_module_progress_eventId_moduleId_key" ON "event_module_progress"("eventId", "moduleId");
@@ -2011,6 +2147,18 @@ CREATE INDEX "email_logs_projectId_idx" ON "email_logs"("projectId");
 -- CreateIndex
 CREATE INDEX "email_logs_resendEmailId_idx" ON "email_logs"("resendEmailId");
 
+-- CreateIndex
+CREATE UNIQUE INDEX "notifications_dedupeKey_key" ON "notifications"("dedupeKey");
+
+-- CreateIndex
+CREATE INDEX "notifications_sub_organizationId_isRead_idx" ON "notifications"("sub_organizationId", "isRead");
+
+-- CreateIndex
+CREATE INDEX "notifications_sub_organizationId_createdAt_idx" ON "notifications"("sub_organizationId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "notifications_type_idx" ON "notifications"("type");
+
 -- AddForeignKey
 ALTER TABLE "users" ADD CONSTRAINT "users_sub_organizationId_fkey" FOREIGN KEY ("sub_organizationId") REFERENCES "sub_organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
@@ -2111,6 +2259,12 @@ ALTER TABLE "curriculum_courses" ADD CONSTRAINT "curriculum_courses_courseId_fke
 ALTER TABLE "curriculum_courses" ADD CONSTRAINT "curriculum_courses_curriculumId_fkey" FOREIGN KEY ("curriculumId") REFERENCES "curriculums"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "curriculum_topics" ADD CONSTRAINT "curriculum_topics_curriculumId_fkey" FOREIGN KEY ("curriculumId") REFERENCES "curriculums"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "curriculum_topics" ADD CONSTRAINT "curriculum_topics_topicId_fkey" FOREIGN KEY ("topicId") REFERENCES "topics"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "activities" ADD CONSTRAINT "activities_moduleId_fkey" FOREIGN KEY ("moduleId") REFERENCES "modules"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -2145,6 +2299,9 @@ ALTER TABLE "daily_focus" ADD CONSTRAINT "daily_focus_projectId_fkey" FOREIGN KE
 
 -- AddForeignKey
 ALTER TABLE "daily_training_notes" ADD CONSTRAINT "daily_training_notes_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "project_needs_analysis" ADD CONSTRAINT "project_needs_analysis_projectId_fkey" FOREIGN KEY ("projectId") REFERENCES "projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "supportActivities" ADD CONSTRAINT "supportActivities_curriculumId_fkey" FOREIGN KEY ("curriculumId") REFERENCES "curriculums"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -2382,4 +2539,7 @@ ALTER TABLE "calendar_event_mappings" ADD CONSTRAINT "calendar_event_mappings_ev
 
 -- AddForeignKey
 ALTER TABLE "calendar_event_mappings" ADD CONSTRAINT "calendar_event_mappings_integrationId_fkey" FOREIGN KEY ("integrationId") REFERENCES "calendar_integrations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "notifications" ADD CONSTRAINT "notifications_sub_organizationId_fkey" FOREIGN KEY ("sub_organizationId") REFERENCES "sub_organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
