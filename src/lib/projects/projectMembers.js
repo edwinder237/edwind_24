@@ -210,8 +210,11 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
   return { results };
 }
 
+/** Somebody's place at a session where nothing is recorded of them yet: no other place goes when a group or a project is left. */
+const NOT_RECORDED = { attendance_status: 'scheduled' };
+
 /** Who was only planned for a session and came with a group: nobody else ever goes because a group changes. */
-const ONLY_PLANNED = { attendance_status: 'scheduled', attendanceType: 'group' };
+const ONLY_PLANNED = { ...NOT_RECORDED, attendanceType: 'group' };
 
 /**
  * The one rule for sessions when somebody leaves a group, a group leaves a session, or a group is deleted.
@@ -251,6 +254,35 @@ export async function takeOffWithoutGroup(tx, { eventIds, enrolleeIds }) {
   }
   return left;
 }
+
+/**
+ * Takes people out of their project: out of its groups, off the sessions that they were only planned for, and marked
+ * as removed, in one step. What was recorded of them stays, by the same rule as above: the training record and the
+ * report go on showing it, and the project's own pages leave the person out (attendeesStillIn).
+ *
+ * A person who comes back gets this same enrolment again, and so finds their attendance as it was.
+ *
+ * @param {Object} db
+ * @param {number[]} enrolmentIds - Already found to be the caller's own
+ * @returns {Promise<{ groups: number, sessions: number, people: number }>} How many of each ended
+ */
+export async function takeOutOfProject(db, enrolmentIds) {
+  return db.$transaction(async tx => {
+    const groups = await tx.group_participants.deleteMany({ where: { participantId: { in: enrolmentIds } } });
+    const sessions = await tx.event_attendees.deleteMany({ where: { enrolleeId: { in: enrolmentIds }, ...NOT_RECORDED } });
+    const people = await tx.project_participants.updateMany({ where: { id: { in: enrolmentIds } }, data: { status: 'removed' } });
+    return { groups: groups.count, sessions: sessions.count, people: people.count };
+  });
+}
+
+/**
+ * The people of a session who are still in its project, for the project's own pages, lists and counts. Who left keeps
+ * what is recorded of them, and only the training record and the report show that. Asked here and not in the query:
+ * fetchProjectAgenda.js says why.
+ *
+ * @param {Array<{ enrollee: { status: string } }>} attendees - Read with the status of their enrolment
+ */
+export const attendeesStillIn = attendees => attendees.filter(({ enrollee }) => enrollee.status !== 'removed');
 
 /** Everybody in these groups, whatever their project: nobody that a group brought along is left behind. */
 export async function membersOfGroups(db, groupIds) {

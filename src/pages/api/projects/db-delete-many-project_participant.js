@@ -1,6 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from "../../../lib/prisma";
 import { readNumericId, readEnrolmentIds, requireEnrolments } from '../../../lib/participants/toolAccessScope';
+import { takeOutOfProject } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
@@ -12,21 +13,12 @@ export default createHandler({
     // All or nothing: every enrolment must be in one of the organisation's own projects
     await requireEnrolments(prisma, req.orgContext.subOrganizationIds, ids, projectId);
 
-    // Mark them removed (soft delete) and take them off events, together
-    const [updatedProjectParticipants, deletedAttendees] = await prisma.$transaction([
-      prisma.project_participants.updateMany({
-        where: { id: { in: ids } },
-        data: { status: 'removed' }
-      }),
-      prisma.event_attendees.deleteMany({
-        where: { enrolleeId: { in: ids } }
-      })
-    ]);
+    const ended = await takeOutOfProject(prisma, ids);
 
     res.status(200).json({
-      message: `${updatedProjectParticipants.count} participants successfully marked as removed`,
-      count: updatedProjectParticipants.count,
-      eventAttendeesRemoved: deletedAttendees.count
+      message: `${ended.people} participants successfully marked as removed`,
+      count: ended.people,
+      eventAttendeesRemoved: ended.sessions
     });
   }
 });

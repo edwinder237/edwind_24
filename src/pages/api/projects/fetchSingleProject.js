@@ -19,6 +19,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { attendeesStillIn } from '../../../lib/projects/projectMembers.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -184,6 +185,8 @@ export default createHandler({
           },
         },
       });
+
+      project.events = project.events.map((event) => ({ ...event, event_attendees: attendeesStillIn(event.event_attendees) }));
 
       res.status(200).json({ project: projectAnswer(project, ids) });
     } catch (error) {

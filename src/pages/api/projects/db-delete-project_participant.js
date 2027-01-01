@@ -2,6 +2,7 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireId } from '../../../lib/api/requestFields.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
+import { takeOutOfProject } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   POST: async (req, res) => {
@@ -19,25 +20,14 @@ export default createHandler({
       throw new NotFoundError('Participant not found');
     }
 
-    // Remove from groups, events, and mark as removed — all atomically
-    const [deletedGroups, deletedAttendees, updatedProjectParticipant] = await prisma.$transaction([
-      prisma.group_participants.deleteMany({
-        where: { participantId: enrolleeId }
-      }),
-      prisma.event_attendees.deleteMany({
-        where: { enrolleeId: enrolleeId }
-      }),
-      prisma.project_participants.update({
-        where: { id: enrolleeId },
-        data: { status: 'removed' }
-      })
-    ]);
+    const ended = await takeOutOfProject(prisma, [enrolleeId]);
+    const { project, ...enrolment } = projectParticipant;
 
     res.status(200).json({
       message: 'Participant successfully marked as removed',
-      participant: updatedProjectParticipant,
-      groupMembershipsRemoved: deletedGroups.count,
-      eventAttendeesRemoved: deletedAttendees.count
+      participant: { ...enrolment, status: 'removed' },
+      groupMembershipsRemoved: ended.groups,
+      eventAttendeesRemoved: ended.sessions
     });
   }
 });

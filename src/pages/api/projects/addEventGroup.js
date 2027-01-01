@@ -86,7 +86,8 @@ export default createHandler({
     // Get all participants in this group and add them as attendees
     const groupParticipants = await prisma.group_participants.findMany({
       where: {
-        groupId
+        groupId,
+        participant: { status: { not: 'removed' } } // who left the project can still be in a group of it
       },
       include: {
         participant: true
