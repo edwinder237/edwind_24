@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as XLSX from 'xlsx';
+import XLSX from 'xlsx';
 import { csvCells, readChosenTable, readTableFile } from '../../src/lib/files/tableFile.js';
 
 const bytes = (text) => new TextEncoder().encode(text).buffer;
@@ -40,7 +40,7 @@ test('an access code arrives as it is, whatever is in it', () => {
 
 test('a value with a comma in quotes leaves the columns after it where they are', () => {
   const { rows, errors } = csv('firstName,lastName,company,email\r\nAnn,Smith,"Smith, Inc.",ann@example.test\r\n', {});
-  assert.deepEqual([rows, errors], [[{ firstName: 'Ann', lastName: 'Smith', company: 'Smith, Inc.', email: 'ann@example.test', _rowIndex: 2 }], []]);
+  assert.deepEqual([rows.map((row) => ({ ...row })), errors], [[{ firstName: 'Ann', lastName: 'Smith', company: 'Smith, Inc.', email: 'ann@example.test', _rowIndex: 2 }], []]);
 });
 
 test('what can\'t be read for sure is said with its row', () => {
@@ -64,6 +64,66 @@ test('a row has the number that it has in the file, after empty ones and line br
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, sheet, 'logins');
   assert.deepEqual(numbers(readTableFile('l.xlsx', XLSX.write(book, { type: 'array', bookType: 'xlsx' }))), [4, 6]);
+});
+
+/** An Excel file of these sheets, and with something else in the text of its first one */
+const excel = (sheets, change = (xml) => xml, Workbook = undefined) => {
+  const book = XLSX.utils.book_new();
+  sheets.forEach((table, place) => XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(table), `s${place}`));
+  const file = XLSX.CFB.read(XLSX.write({ ...book, Workbook }, { type: 'buffer', bookType: 'xlsx' }), { type: 'buffer' });
+  const sheet = XLSX.CFB.find(file, '/xl/worksheets/sheet1.xml');
+  sheet.content = Buffer.from(change(Buffer.from(sheet.content).toString()));
+  return XLSX.CFB.write(file, { type: 'buffer', fileType: 'zip' });
+};
+const TABLE = [HEAD.split(','), ['a', '5', 'u', 'x'], ['b', '5', 'u', 'y']];
+
+test('the size that an Excel file gives itself doesn\'t count, nor how far away a cell is', () => {
+  const quick = (file) => {
+    const start = performance.now();
+    const read = readTableFile('l.xlsx', file, LOGINS);
+    assert.ok(performance.now() - start < 2000);
+    return read;
+  };
+  const claimed = excel([TABLE], (xml) => xml.replace(/<dimension ref="[^"]*"/, '<dimension ref="A1:XFD1048576"'));
+  assert.deepEqual(codes(quick(claimed)), ['x', 'y']);
+  const far = quick(excel([TABLE], (xml) => xml.replace('</sheetData>', '<row r="1048576"><c r="XFD1048576" t="str"><v>z</v></c></row></sheetData>')));
+  assert.deepEqual(far.rows.map(({ _rowIndex }) => _rowIndex), [2, 3, 1048576]);
+  const wide = Array.from({ length: 15000 }, (_, place) => `<row r="${place + 4}"><c r="XFD${place + 4}" t="str"><v>z</v></c></row>`).join('');
+  assert.equal(quick(excel([TABLE], (xml) => xml.replace('</sheetData>', `${wide}</sheetData>`))).rows.length, 15002);
+});
+
+test('more rows or columns than a table of people has: refused, with the limit', () => {
+  const rows = (count) => csv(`${HEAD}\n${'a,5,u,x\n'.repeat(count)}`);
+  assert.equal(rows(20000).rows.length, 20000);
+  assert.deepEqual(rows(20001), { headers: [], rows: [], errors: ['The file has more than 20,000 rows. Split it into smaller ones'] });
+  const columns = (count) => [Array.from({ length: count }, (_, place) => `c${place}`), ['x']];
+  const errors = ['The file has more than 200 columns. Take out what is to the right of the table'];
+  for (const read of [(table) => csv(table.map((row) => row.join()).join('\n')), (table) => readTableFile('l.xlsx', excel([table]))]) {
+    assert.deepEqual([read(columns(200)).headers.length, read(columns(200)).errors], [200, []]);
+    assert.deepEqual([201, 5000].map((count) => read(columns(count)).errors), [errors, errors]);
+  }
+  const blank = csv(`${HEAD}${','.repeat(5000)}\na,5,u,x\n`);
+  assert.deepEqual([blank.headers.length, blank.errors], [200, []]);
+  assert.deepEqual(csv(`${HEAD}${','.repeat(300)}more\na,5,u,x\n`).errors, errors);
+});
+
+test('the first sheet that a person sees is the one that is read', () => {
+  const other = [HEAD.split(','), ['h', '5', 'u', 'hidden']];
+  const sheets = [other, other, TABLE, other];
+  assert.deepEqual(codes(readTableFile('l.xlsx', excel(sheets, undefined, { Sheets: [{ Hidden: 1 }, { Hidden: 2 }, { Hidden: 0 }, { Hidden: 0 }] }))), ['x', 'y']);
+  assert.deepEqual(codes(readTableFile('l.xlsx', excel([TABLE, other]))), ['x', 'y']);
+});
+
+test('a cell that Excel could not work out is empty', () => {
+  const file = excel([TABLE], (xml) => xml.replace(/<c r="D2"[^>]*>.*?<\/c>/, '<c r="D2" t="e"><v>#DIV/0!</v></c>'));
+  assert.deepEqual(codes(readTableFile('l.xlsx', file)), ['', 'y']);
+});
+
+test('the same column twice is refused by its name, and a column can have any name', () => {
+  assert.deepEqual(csv('email,accessCode,notes, accessCode \na,x,,y\n'), { headers: [], rows: [], errors: ['The column accessCode is in the file twice. Take one out'] });
+  assert.deepEqual(csv(',,email,email\n,,a,b\n').errors, ['The column email is in the file twice. Take one out'], 'beside ones without a name');
+  const { rows, errors } = csv('__proto__,constructor,,,email\np,c,,,a\n');
+  assert.deepEqual([rows[0].__proto__, rows[0].constructor, rows[0].email, errors], ['p', 'c', 'a', []]);
 });
 
 test('numbers in Excel: in full, and with the zeros that are shown', () => {

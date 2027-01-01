@@ -60,13 +60,30 @@ export function csvCells(text) {
   return rows;
 }
 
-/** The cells of the first sheet. A number is given in full, or as it is shown when that starts with a zero */
-function sheetCells(bytes) {
+const MOST_ROWS = 20000;
+const MOST_COLUMNS = 200;
+
+/** A number is given in full, or as it is shown when that starts with a zero */
+function valueOf({ t: type, v: value, w: shown }) {
+  if (type === 'e' || value === undefined || value === null) return '';
+  return type === 's' || (type === 'n' && !/^0\d+$/.test(shown)) ? String(value) : String(shown ?? value);
+}
+
+/**
+ * The rows of the first sheet that a person sees, by the cells that are in the file. What the file says about its own
+ * size isn't used: it can name the whole sheet, a million rows.
+ */
+function sheetRows(bytes) {
   const workbook = XLSX.read(bytes, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const cells = (raw) => XLSX.utils.sheet_to_json(sheet, { header: 1, range: 0, blankrows: true, defval: '', raw });
-  const shown = cells(false);
-  return cells(true).map((row, r) => row.map((value, c) => (typeof value === 'number' && !/^0\d+$/.test(shown[r][c]) ? String(value) : String(shown[r][c]))));
+  const seen = workbook.SheetNames.find((_, place) => !workbook.Workbook?.Sheets?.[place]?.Hidden);
+  const rows = new Map();
+  for (const [address, cell] of Object.entries(workbook.Sheets[seen ?? workbook.SheetNames[0]])) {
+    if (address.startsWith('!')) continue;
+    const { r, c } = XLSX.utils.decode_cell(address);
+    if (!rows.has(r)) rows.set(r, []);
+    rows.get(r)[Math.min(c, MOST_COLUMNS)] = valueOf(cell); // one further out is one too many, however far
+  }
+  return [...rows].sort(([one], [other]) => one - other).map(([r, cells]) => ({ cells: Array.from(cells, (cell) => cell ?? ''), number: r + 1 }));
 }
 
 const isFilled = (row) => row.some((cell) => cell.trim() !== '');
@@ -79,20 +96,26 @@ const isFilled = (row) => row.some((cell) => cell.trim() !== '');
  *   number in the file in `_rowIndex`
  */
 export function readTableFile(name, content, { asWritten = [] } = {}) {
+  const refused = (reason) => ({ headers: [], rows: [], errors: [reason] });
   const isCsv = /\.csv$/i.test(name);
-  if (!isCsv && !/\.(xlsx|xls|numbers)$/i.test(name)) return { headers: [], rows: [], errors: ['Please select a CSV or Excel file (.csv, .xlsx, .xls, .numbers)'] };
+  if (!isCsv && !/\.(xlsx|xls|numbers)$/i.test(name)) return refused('Please select a CSV or Excel file (.csv, .xlsx, .xls, .numbers)');
 
   const bytes = new Uint8Array(content);
-  const filled = (isCsv ? csvCells(textOf(bytes)) : sheetCells(bytes)).map((cells, index) => ({ cells, number: index + 1 })).filter(({ cells }) => isFilled(cells));
-  if (filled.length < 2) return { headers: [], rows: [], errors: ['File must contain at least a header row and one data row'] };
+  const all = isCsv ? csvCells(textOf(bytes)).map((cells, index) => ({ cells, number: index + 1 })) : sheetRows(bytes);
+  const [first, ...others] = all.filter(({ cells }) => isFilled(cells));
+  if (others.length === 0) return refused('File must contain at least a header row and one data row');
+  if (others.length > MOST_ROWS) return refused(`The file has more than ${MOST_ROWS.toLocaleString('en')} rows. Split it into smaller ones`);
 
-  const [first, ...others] = filled;
-  const headers = first.cells.map((cell) => cell.trim());
+  if (isFilled(first.cells.slice(MOST_COLUMNS))) return refused(`The file has more than ${MOST_COLUMNS} columns. Take out what is to the right of the table`);
+  const headers = first.cells.slice(0, MOST_COLUMNS).map((cell) => cell.trim());
+  const twice = headers.find((header, place) => header !== '' && headers.indexOf(header) !== place);
+  if (twice) return refused(`The column ${twice} is in the file twice. Take one out`);
+
   const errors = [];
   const rows = others.map(({ cells, number }) => {
     // A value with a comma that isn't in quotes: the columns after it would be one too far
     if (isCsv && isFilled(cells.slice(headers.length))) errors.push(`Row ${number}: There are more values than columns. A value with a comma in it must be in quotes`);
-    const row = {};
+    const row = Object.create(null); // a column can have any name
     headers.forEach((header, place) => {
       const value = cells[place] ?? '';
       row[header] = asWritten.includes(header) && value.trim() !== '' ? value : value.trim();

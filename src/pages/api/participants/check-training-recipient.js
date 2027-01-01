@@ -14,9 +14,6 @@ export default createHandler({
       where: { email: req.body.email.toLowerCase() },
       select: { trainingRecipientId: true, training_recipient: { select: { name: true, sub_organizationId: true } } }
     });
-    if (!participant) return res.status(200).json({ success: true, participant: null });
-
-    const { trainingRecipientId, training_recipient: recipient } = withOwnLinks(participant, req.orgContext.subOrganizationIds);
-    return res.status(200).json({ success: true, participant: { trainingRecipientId, training_recipient: recipient && { name: recipient.name } } });
+    res.status(200).json({ success: true, participant: participant && withOwnLinks(participant, req.orgContext.subOrganizationIds) });
   }
 });

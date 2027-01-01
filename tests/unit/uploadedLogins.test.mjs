@@ -154,7 +154,7 @@ test('who has this address, for the window that adds people', async () => {
   assert.deepEqual([statusCode, body], [200, { success: true, participant: { trainingRecipientId: 1101, training_recipient: { name: 'Own recipient' } } }]);
   // A client of another organization isn't named
   store.tables.participants.find(({ id }) => id === 'own-person').trainingRecipientId = store.tables.training_recipients.find(({ id }) => id > 7000000).id;
-  assert.deepEqual((await ask(EMAIL)).body.participant, { trainingRecipientId: null, training_recipient: null });
+  assert.deepEqual((await ask(EMAIL)).body, { success: true, participant: { trainingRecipientId: null, training_recipient: null } });
   const other = store.tables.participants.find(({ id }) => id === 'foreign-person');
   for (const email of [other.email, 'nobody@example.test']) assert.deepEqual((await ask(email)).body, { success: true, participant: null });
   for (const email of [undefined, '', '  ', [EMAIL], { contains: '@' }]) {
