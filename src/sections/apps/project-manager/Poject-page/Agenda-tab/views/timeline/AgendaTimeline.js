@@ -244,7 +244,7 @@ const DayFocusField = ({ value, onSave }) => {
   const handleSave = async () => {
     const text = draft.trim();
     if (saving.current) return;
-    if (text) {
+    if (text || value) { // emptied, the focus is taken away
       saving.current = true;
       const saved = await onSave(text);
       saving.current = false;
@@ -359,18 +359,20 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
   const handleSaveFocus = useCallback(async (dateStr, text) => {
     if (!project?.id) return false;
     try {
-      await answerOf(await fetch(`/api/projects/daily-focus?projectId=${project.id}&date=${dateStr}`, {
+      const response = await fetch(`/api/projects/daily-focus?projectId=${project.id}&date=${dateStr}`, text ? {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ focus: text })
-      }));
+      } : { method: 'DELETE' });
+      const isGoneAlready = !text && response.status === 404; // somebody else took it away
+      if (!isGoneAlready) await answerOf(response);
       setDayFocusMap(prev => ({ ...prev, [dateStr]: text }));
       return true;
     } catch (error) {
       console.error('Error saving the focus of the day:', error);
       dispatch(openSnackbar({
         open: true,
-        message: refusalText(error, 'The focus of the day could not be saved'),
+        message: refusalText(error, text ? 'The focus of the day could not be saved' : 'The focus of the day could not be taken away'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false

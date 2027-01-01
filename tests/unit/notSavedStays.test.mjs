@@ -17,7 +17,8 @@ globalThis.fetch = async (request, init) => {
   const { url, method } = request.url ? request : { url: request, method: init?.method ?? 'GET' };
   const name = new URL(url, 'http://made-up.test').pathname.split('/').pop();
   if (method === 'GET' || name === 'fetchSingle') return Response.json(reads[name] ?? {});
-  const body = JSON.parse(request.url ? await request.text() : init.body);
+  const text = request.url ? await request.text() : init.body;
+  const body = text ? JSON.parse(text) : method;
   asked.push([name, body]);
   return answer(name, body);
 };
@@ -162,6 +163,21 @@ test('the agenda: the focus of a day and the times of a session stay as typed, a
   await act(async () => { focus().onKeyDown({ key: 'Enter' }); });
   await rest();
   assert.deepEqual([focus(), texts().includes('Focus: Typed')], [undefined, true]);
+
+  // Emptied, it is taken away
+  const openFocus = (words) => act(async () => shown('Typography').find((one) => textOf(one) === words).onClick({ stopPropagation() {} }));
+  const leaveItEmpty = async () => { await typeIn(focus(), ''); await act(async () => { focus().onBlur(); }); await rest(); };
+  await openFocus('Focus: Typed');
+  answer = () => refusal();
+  await leaveItEmpty();
+  assert.deepEqual([asked.at(-1), focus()?.value, said()], [['daily-focus', 'DELETE'], '', REASON]);
+  answer = () => Response.json({ message: 'Deleted' });
+  await leaveItEmpty();
+  assert.deepEqual([asked.at(-1), focus(), texts().includes('+ Add focus of the day')], [['daily-focus', 'DELETE'], undefined, true]);
+  const before = asked.length;
+  await openFocus('+ Add focus of the day');
+  await leaveItEmpty();
+  assert.deepEqual([asked.length, focus()], [before, undefined], 'nothing was there, nothing is asked');
 
   const times = () => shown('TextField').filter(({ type }) => type === 'time').map(({ value }) => value);
   await act(async () => shown('Stack').find(({ onClick, children }) => onClick && /AccessTime/.test(iconsIn(children))).onClick({ stopPropagation() {} }));
