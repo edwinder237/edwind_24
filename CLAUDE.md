@@ -44,6 +44,7 @@ This project runs GOMAD with only the parts it needs today. This section wins ov
 
 This project uses: **pull requests**, merged by the main session (decision: `docs/decisions/2026-12-28-code-goes-in-by-pull-request.md`).
 
+- **Nothing merges into `main` without the owner's yes to that release** (the owner, 2027-01-01). Reviewed work is collected on `claude/modest-brown-yqaulw` and goes live as one release (decision: `docs/decisions/2027-01-01-changes-go-live-in-one-release.md`).
 - **A merge into `main` is a production deploy.** The host builds production from every merge and builds nothing for pull requests, so today nothing checks a change before it is live.
 - **Until the check in M0 exists,** the main session runs the frozen install (`pnpm install --frozen-lockfile`), the full build (`npm run build`) and `bash scripts/lint-api-routes.sh` on the branch before it merges anything.
 
@@ -190,8 +191,8 @@ export default createHandler({ scope: 'public', POST: async (req, res) => { ... 
 - **Organization scoping is ON by default** — public routes must explicitly use `scope: 'public'`
 - Use `req.db` instead of importing `prisma` directly for org-scoped models
 - Use `req.db.$raw` ONLY when cross-org access is needed (will be flagged in CI/review)
-- Use `req.db.$transaction` for transactions (these use raw Prisma internally)
-- For child models without `sub_organizationId` (events, groups), verify the parent project's org first
+- Use `req.db.$transaction(async (db) => …)`: `db` has the same filter
+- Child models (events, groups) are in `req.db` too, through their parent
 - The lint script `scripts/lint-api-routes.sh` enforces this in CI
 
 #### Project Architecture

@@ -1,7 +1,8 @@
 import { createHandler } from '../../../../lib/api/createHandler';
+import { id, optional, text } from '../../../../lib/api/accepts.js';
 import prisma from '../../../../lib/prisma';
 import { CUSTOMER_ASSIGNABLE_ROLES, toAssignableRole } from '../../../../lib/auth/assignableRoles';
-import { subOrganizationForNew, toRecordId } from '../../../../lib/prisma/tenancy.js';
+import { subOrganizationForNew } from '../../../../lib/prisma/tenancy.js';
 import { findByAddress, toAddress } from '../../../../lib/users/addresses.js';
 import { InvitationNotSent, invitationService, invitePerson, isTaken, reasonOf } from '../../../../lib/users/newUsers.js';
 import { OFF_BY_PLATFORM, isOffByPlatform } from '../../../../lib/users/signInRecord.js';
@@ -14,6 +15,18 @@ const AGAIN_AFTER_MS = 60000;
 
 export default createHandler({
   scope: 'admin',
+  accepts: {
+    POST: {
+      body: {
+        email: text('The email address'),
+        firstName: optional(text('The first name'), { empty: '' }),
+        lastName: optional(text('The last name'), { empty: '' }),
+        role: optional(text('The role'), { empty: '' }), // and is refused below: only who sends none at all gets "member"
+        sub_organizationId: optional(id('The sub-organization\'s number')),
+        appRoleId: optional(id('The number of the role in the app'))
+      }
+    }
+  },
   POST: async (req, res) => {
     const { organizationId, subOrganizationIds, workosOrgId, userId: workosUserId } = req.orgContext;
 
@@ -23,7 +36,7 @@ export default createHandler({
     });
 
     const { firstName, lastName, role: requestedRole = 'member', sub_organizationId, appRoleId } = req.body;
-    const givenEmail = typeof req.body.email === 'string' ? req.body.email.trim() : '';
+    const givenEmail = req.body.email.trim();
     const email = toAddress(givenEmail);
 
     if (!email) {
@@ -66,8 +79,7 @@ export default createHandler({
       return res.status(400).json({ error: 'No sub-organization available for this organization' });
     }
 
-    const roleId = appRoleId ? toRecordId(appRoleId) : null;
-    if (appRoleId && !(roleId && await prisma.system_roles.findFirst({ where: { id: roleId, isActive: true }, select: { id: true } }))) {
+    if (appRoleId && !await prisma.system_roles.findFirst({ where: { id: appRoleId, isActive: true }, select: { id: true } })) {
       return res.status(400).json({ error: 'This role is not available. Choose another one.' });
     }
 
@@ -94,7 +106,7 @@ export default createHandler({
     let invited;
     try {
       invited = await invitePerson({
-        db: prisma, workos: workosInstance, email, record: existingUser, firstName: firstName || '', lastName: lastName || '', role, appRoleId: roleId,
+        db: prisma, workos: workosInstance, email, record: existingUser, firstName: firstName || '', lastName: lastName || '', role, appRoleId,
         organizationId, workosOrgId, subOrganizationId: existingUser ? sub_organizationId : finalSubOrgId, invitedBy: currentUser?.id, workosUserId
       });
     } catch (error) {

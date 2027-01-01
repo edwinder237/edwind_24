@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { getStripe } from '../../../lib/stripe/stripeService.js';
 import { stripeId } from '../../../lib/stripe/stripeShapes.js';
 import { organizationSync } from '../../../lib/stripe/webhookHandlers.js';
@@ -16,6 +17,7 @@ const NOT_FINISHED = '/organization-settings?tab=billing&checkout=unfinished';
  */
 export default createHandler({
   scope: 'public',
+  accepts: { GET: { query: { session_id: optional(text('The number of the payment')) } } },
   GET: async (req, res) => {
     const { session_id } = req.query;
 

@@ -1,32 +1,32 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, listOf, optional } from '../../../lib/api/accepts.js';
 import prisma from "../../../lib/prisma";
-import { readNumericId, readEnrolmentIds, requireEnrolments } from '../../../lib/participants/toolAccessScope';
+import { MAX_ENROLMENTS_PER_REQUEST, requireEnrolments } from '../../../lib/participants/toolAccessScope';
+import { takeOutOfProject } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        participantIds: listOf('The list of participants', id('a participant\'s number'), { max: MAX_ENROLMENTS_PER_REQUEST, filled: true }),
+        projectId: optional(id('The project\'s number'))
+      }
+    }
+  },
   POST: async (req, res) => {
-    // Whole-number ids, without repeats, a limited number at a time
-    const ids = readEnrolmentIds(req.body?.participantIds);
-    const projectId = req.body?.projectId ? readNumericId(req.body.projectId, 'project') : null;
+    const { projectId } = req.body;
+    const ids = [...new Set(req.body.participantIds)];
 
     // All or nothing: every enrolment must be in one of the organisation's own projects
     await requireEnrolments(prisma, req.orgContext.subOrganizationIds, ids, projectId);
 
-    // Mark them removed (soft delete) and take them off events, together
-    const [updatedProjectParticipants, deletedAttendees] = await prisma.$transaction([
-      prisma.project_participants.updateMany({
-        where: { id: { in: ids } },
-        data: { status: 'removed' }
-      }),
-      prisma.event_attendees.deleteMany({
-        where: { enrolleeId: { in: ids } }
-      })
-    ]);
+    const ended = await takeOutOfProject(prisma, ids);
 
     res.status(200).json({
-      message: `${updatedProjectParticipants.count} participants successfully marked as removed`,
-      count: updatedProjectParticipants.count,
-      eventAttendeesRemoved: deletedAttendees.count
+      message: `${ended.people} participants successfully marked as removed`,
+      count: ended.people,
+      eventAttendeesRemoved: ended.sessions
     });
   }
 });

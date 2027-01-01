@@ -2,12 +2,42 @@ import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
+import { LONG, day, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        title: text('The title'),
+        translatedTitle: optional(text('The translated title')),
+        summary: optional(text('The summary', { max: LONG })),
+        language: optional(text('The language')),
+        deliveryMethod: optional(text('The delivery method')),
+        level: optional(text('The level')),
+        courseCategory: optional(text('The category')),
+        courseStatus: optional(text('The status')),
+        CourseType: optional(text('The type')),
+        targetAudience: optional(text('The target audience', { max: LONG })),
+        maxParticipants: optional(number('The number of participants', { whole: true })),
+        code: optional(text('The code')),
+        tags: optional(text('The tags', { max: LONG })),
+        accessRestrictions: optional(text('The access restrictions', { max: LONG })),
+        certification: optional(text('The certification', { max: LONG })),
+        resources: optional(text('The resources', { max: LONG })),
+        goLiveDate: optional(day('The go-live date')),
+        deadline: optional(day('The deadline')),
+        published: optional(yesNo('Published'), { empty: false }),
+        isMandatoryToAllRole: optional(yesNo('Mandatory for every role'), { empty: false }),
+        // Could hold the picture itself: as long as a request can be
+        backgroundImg: optional(text('The picture', { max: 1_000_000 })),
+        authorName: optional(text('The author\'s name')),
+      },
+    },
+  },
   POST: async (req, res) => {
     const { orgContext } = req;
 
@@ -15,11 +45,11 @@ export default createHandler({
       title,
       translatedTitle,
       summary,
-      language = 'english',
+      language,
       deliveryMethod,
       level,
       courseCategory,
-      courseStatus = 'draft',
+      courseStatus,
       CourseType,
       targetAudience,
       maxParticipants,
@@ -30,8 +60,8 @@ export default createHandler({
       resources,
       goLiveDate,
       deadline,
-      published = false,
-      isMandatoryToAllRole = false,
+      published,
+      isMandatoryToAllRole,
       backgroundImg,
       authorName
     } = req.body;
@@ -42,13 +72,6 @@ export default createHandler({
       throw new ValidationError('Unable to determine sub-organization. Please refresh and try again.');
     }
 
-    if (!title) {
-      return res.status(400).json({
-        success: false,
-        message: 'Course title is required'
-      });
-    }
-
     // Check course limit
     const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.COURSES);
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
@@ -57,26 +80,26 @@ export default createHandler({
     const course = await prisma.courses.create({
       data: {
         title,
-        translatedTitle: translatedTitle || null,
-        summary: summary || null,
-        language,
-        deliveryMethod: deliveryMethod || null,
-        level: level || null,
-        courseCategory: courseCategory || null,
-        courseStatus,
-        CourseType: CourseType || null,
-        targetAudience: targetAudience || null,
-        maxParticipants: maxParticipants ? parseInt(maxParticipants) : null,
-        code: code || null,
-        tags: tags || null,
-        accessRestrictions: accessRestrictions || null,
-        certification: certification || null,
-        resources: resources || null,
-        goLiveDate: goLiveDate ? new Date(goLiveDate) : null,
-        deadline: deadline ? new Date(deadline) : null,
-        published,
+        translatedTitle,
+        summary,
+        language: language ?? 'english',
+        deliveryMethod,
+        level,
+        courseCategory,
+        courseStatus: courseStatus ?? 'draft',
+        CourseType,
+        targetAudience,
+        maxParticipants: maxParticipants || null,
+        code,
+        tags,
+        accessRestrictions,
+        certification,
+        resources,
+        goLiveDate,
+        deadline,
+        published: published ?? false,
         isMandatoryToAllRole,
-        backgroundImg: backgroundImg || null,
+        backgroundImg,
         createdBy: orgContext.userId,
         authorName: authorName || await signedInName(req),
         sub_organizationId,

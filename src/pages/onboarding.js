@@ -52,6 +52,7 @@ import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import TryAgainScreen from 'components/TryAgainScreen';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 import { inviteFirstTeam } from 'utils/firstTeam';
 import EmailCodeStep, { messageOf, sendCode } from 'sections/signup/EmailCodeStep';
 import { SUPPORT_EMAIL } from 'lib/constants';
@@ -155,7 +156,7 @@ const OnboardingPage = () => {
       }
     } catch (err) {
       console.error('Checkout error:', err);
-      setError(err.error || err.response?.data?.error || 'Failed to redirect to payment. Please try again.');
+      setError(refusalText(err, 'Failed to redirect to payment. Please try again.'));
       setRedirectingToPayment(false);
     }
   };

@@ -7,6 +7,7 @@
 
 import { createSlice, createEntityAdapter, createAsyncThunk, createSelector } from '@reduxjs/toolkit';
 import axios from 'utils/axios';
+import { tiedById } from './tiedById';
 
 // ==============================|| ENTITY ADAPTER ||============================== //
 
@@ -14,7 +15,7 @@ const eventsAdapter = createEntityAdapter({
   selectId: (event) => event.id,
   sortComparer: (a, b) => {
     // Sort by start date/time
-    return new Date(a.start).getTime() - new Date(b.start).getTime();
+    return new Date(a.start).getTime() - new Date(b.start).getTime() || tiedById(a, b);
   }
 });
 

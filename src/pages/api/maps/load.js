@@ -13,10 +13,9 @@ const MAPS_LOAD_COST = 0.007; // $7 per 1000 loads = $0.007 per load
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: {} },
   POST: async (req, res) => {
     const userId = req.cookies?.workos_user_id;
-    const { page } = req.body; // Optional: which page the map was loaded on
-
     const { organizationId } = req.orgContext; // the usage is counted for the one they work in
 
     // Log the map load

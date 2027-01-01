@@ -51,6 +51,8 @@ const CASES = [
   ['only a training plan\'s title', 'training-plans/update', { table: 'training_plans', id: 1831, body: { id: 1831, title: 'Another title' } }, { title: 'Another title' }],
   ['a curriculum\'s topics', 'curriculums/updateCurriculum', { table: 'curriculums', id: 1801, body: { id: 1801, name: 'Own curriculum', selectedCourses: [1701], selectedTopicIds: [1602] } }, {}],
   ['a curriculum\'s name', 'curriculums/update', { table: 'curriculums', id: 1801, body: { id: 1801, title: 'Another name' } }, { title: 'Another name' }],
+  ['a sub-organization\'s description is emptied', 'organization/sub-organizations/[id]', { table: 'sub_organizations', id: 1001, query: { id: '1001' }, before: { title: 'Own place', description: 'Old' }, body: { title: 'Own place', description: '' } }, { description: null }],
+  ['an organization\'s name is sent empty', 'organization/update-organization', { method: 'POST', table: 'organizations', id: 'own-org', before: { title: 'Own', description: 'Old', info: { address: null, phone: '1', email: null, website: null } }, body: { organizationName: '', description: 'New', phone: '1' } }, { description: 'New' }],
   ['a sub-organization\'s name', 'organization/sub-organizations/[id]', { table: 'sub_organizations', id: 1001, query: { id: '1001' }, body: { title: 'Another name' } }, { title: 'Another name' }],
 
   ['a project\'s state on its card', 'projects/updateProject', { table: 'projects', id: 1301, body: { id: 1301, projectStatus: 'archived' } }, { projectStatus: 'archived' }],
@@ -60,13 +62,16 @@ const CASES = [
   ['an item of the parking lot is resolved', 'projects/parking-lot', { table: 'parking_lot_items', id: 1621, query: { projectId: '1301', id: '1621' }, before: { solvedDate: null }, body: { status: 'resolved' } }, { status: 'resolved', solvedDate: NOW }],
 
   ['an instructor is no longer active', 'instructors/updateInstructor', { table: 'instructors', id: 1501, body: { id: 1501, status: 'inactive' } }, { status: 'inactive' }],
-  ['a training recipient\'s name', 'training-recipients/update', { table: 'training_recipients', id: 1101, body: { id: 1101, name: 'Another name' } }, { name: 'Another name' }],
-  ['a training recipient is archived', 'training-recipients/update', { table: 'training_recipients', id: 1101, body: { id: 1101, status: 'archived' } }, { status: 'archived' }],
+  ['a training recipient\'s name', 'training-recipients/update', { table: 'training_recipients', id: 1101, before: { deletedAt: null }, body: { id: 1101, name: 'Another name' } }, { name: 'Another name' }],
+  ['a training recipient is archived', 'training-recipients/update', { table: 'training_recipients', id: 1101, before: { deletedAt: null }, body: { id: 1101, status: 'archived' } }, { status: 'archived' }],
   ['a tool\'s address', 'organization-tools/[id]', { table: 'organization_tools', id: 1861, query: { id: '1861' }, body: { name: 'Own tool', toolType: 'LMS', toolUrl: '', toolDescription: 'Another' } }, { toolType: 'LMS', toolUrl: null, toolDescription: 'Another' }],
   ['a person\'s access to a tool', 'participants/[participantId]/tool-access/[toolAccessId]', { table: 'toolAccesses', id: 1862, query: { participantId: 'own-person', toolAccessId: '1862' }, body: { tool: 'Own tool', username: 'another', accessCode: 'another' } }, { username: 'another', accessCode: 'another' }],
 
   ['a participant\'s notes', 'participants/updateParticipant', { method: 'POST', table: 'participants', id: 'own-person', body: { participantId: 'own-person', updates: { firstName: 'Own', lastName: 'person', email: 'own-person@example.test', participantStatus: 'active', participantType: null, notes: 'Another note' } } }, { participantType: null, notes: 'Another note' }],
   ['a participant role\'s name', 'participant-roles/[id]', { table: 'sub_organization_participant_role', id: 1201, query: { id: '1201' }, body: { title: 'Another role' } }, { title: 'Another role' }],
+  ['a participant role\'s description is emptied', 'participant-roles/[id]', { table: 'sub_organization_participant_role', id: 1201, query: { id: '1201' }, before: { title: 'Own role', description: 'Old' }, body: { title: 'Own role', description: null } }, { description: null }],
+  ['a role\'s state is sent empty', 'participant-roles/[id]', { table: 'sub_organization_participant_role', id: 1201, query: { id: '1201' }, before: { title: 'Own role', isActive: true }, body: { title: 'Own role', description: 'New', isActive: null } }, { description: 'New' }],
+  ['a tool gets no name', 'organization-tools/[id]', { table: 'organization_tools', id: 1861, query: { id: '1861' }, body: { toolType: 'LMS' } }, { toolType: 'LMS' }],
   ['a topic\'s name', 'topics/[id]', { table: 'topics', id: 1601, query: { id: '1601' }, body: { title: 'ANOTHER' } }, { title: 'ANOTHER' }],
   ['a topic\'s name in a project', 'projects/[projectId]/topics/[topicId]', { table: 'topics', id: 1601, query: { projectId: '1301', topicId: '1601' }, body: { title: 'Another' } }, { title: 'ANOTHER' }],
   ['a person\'s first name in the owner console', 'internal/organizations/[id]/users/[userId]', { table: 'user', id: 'own-user', query: { id: 'own-org', userId: 'own-user' }, body: { firstName: 'Another' } }, { firstName: 'Another', name: 'Another user' }],
@@ -131,7 +136,8 @@ test('a login for a tool still needs its tool, name and code', async () => {
   }
 });
 
-// Routes that set what their own action says (an order, a role, a switch, a state) and can't empty another field
+// Routes that set what their own action says (an order, a role, a switch, a state) and can't empty another field.
+// topics/index makes a topic: one that was deleted comes back as the new one that was typed
 const FIXED_FIELDS = `
   admin/roles/[id]/permissions admin/users/[id]/app-role admin/users/[id]/permissions
   courses/bulk-role-assignments courses/clear-duration-override courses/course-objectives courses/db-delete-module courses/db-update-activities-order
@@ -140,16 +146,16 @@ const FIXED_FIELDS = `
   curriculum-surveys/delete curriculums/archive events/save-module-progress events/sync-course-progress
   internal/organizations/[id]/change-plan internal/role-permissions internal/subscription-limits notifications/mark-read
   participants/bulk-assign-role participants/import-csv participants/update-note
-  projects/daily-focus projects/db-create-project_participant projects/db-delete-project projects/db-delete-project_participant projects/instructors
-  projects/markParticipantNotNeeded projects/reassign projects/update-group projects/update-status
+  projects/daily-focus projects/db-delete-project projects/instructors
+  projects/update-group
   score-cards/configureCurriculumOverride score-cards/configureProjectOverride score-cards/overrideScore score-cards/recordScore score-cards/toggleAssessmentForProject
-  subscriptions/change-plan supportActivities/delete training-recipients/delete
+  subscriptions/change-plan supportActivities/delete topics/index training-recipients/delete
 `.trim().split(/\s+/);
 
 test('every route that updates a record with what it is sent has a case above', () => {
   const updates = readdirSync(API, { recursive: true }).filter((file) => file.endsWith('.js')).filter((file) => {
     const code = readFileSync(new URL(file, API), 'utf8');
-    return /\breq\.body\b/.test(code) && /(\.(update|upsert)|scopedUpdate)\(/.test(code);
+    return /\breq\.body\b/.test(code) && /(\.(update|upsert)|scopedUpdate|updateOwn\w+)\(/.test(code);
   }).map((file) => file.slice(0, -'.js'.length));
   const known = new Set([...CASES.map(([, path]) => path), ...FIXED_FIELDS]);
   assert.deepEqual(updates.filter((path) => !known.has(path)), [], 'save with a part of the fields in CASES, and see that the rest stays (src/lib/api/partialUpdate.js helps)');

@@ -27,6 +27,7 @@ import {
   TeamOutlined
 } from '@ant-design/icons';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 import { dayKeyOf, readDay } from 'utils/days';
 
 // Icon mapping for different activity types
@@ -301,7 +302,7 @@ const ActivityTimeline = ({ recipientId }) => {
       }
     } catch (err) {
       console.error('Error fetching activities:', err);
-      setError(err.response?.data?.error || 'Failed to load activity timeline');
+      setError(refusalText(err, 'Failed to load activity timeline'));
     } finally {
       setLoading(false);
       setLoadingMore(false);
