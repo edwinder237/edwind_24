@@ -273,14 +273,14 @@ const ProjectCurriculumCard = ({ projectId }) => {
                       option.description?.toLowerCase().includes(query)
                     );
                   }}
-                  ListboxProps={{
+                  slotProps={{ listbox: {
                     sx: {
                       maxHeight: 280,
                       '&::-webkit-scrollbar': { width: 6 },
                       '&::-webkit-scrollbar-track': { bgcolor: 'action.hover', borderRadius: 1 },
                       '&::-webkit-scrollbar-thumb': { bgcolor: 'divider', borderRadius: 1 }
                     }
-                  }}
+                  } }}
                   renderOption={(props, option) => {
                     const { key, ...otherProps } = props;
                     return (
