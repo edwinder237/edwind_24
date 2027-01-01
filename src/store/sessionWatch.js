@@ -90,9 +90,10 @@ function tellOtherTabsOfSignIn() {
 
 /**
  * When a tab that has become visible asks again at most, how long it waits to ask again after no answer, and
- * how often at most, while its last question had no answer, it asks again when it is looked at or used
+ * how often at most, while its last question had no answer, it asks again when it is looked at or used: first
+ * after 10 seconds, then twice as long after each question without an answer, up to once a minute
  */
-export const ASKING = { visibleAtMostEvery: 30000, againAfterNoAnswer: [2000, 5000, 15000], whenUsedAtMostEvery: 10000 };
+export const ASKING = { visibleAtMostEvery: 30000, againAfterNoAnswer: [2000, 5000, 15000], whenUsedAtMostEvery: 10000, whenUsedAtLeastEvery: 60000 };
 
 export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url, init) => window.fetch(url, init), loadAgain = loadThisTabAgain, wait = (ms, then) => setTimeout(then, ms) } = {}) {
   let asking = null;
@@ -100,6 +101,7 @@ export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url,
   let lastAsked = 0;
   let noAnswers = 0;
   let lastWasNoAnswer = false;
+  let usedPause = ASKING.whenUsedAtMostEvery;
   const check = () => {
     // A mark that arrives while asking is answered by one more question once this one is back
     if (asking) {
@@ -131,7 +133,10 @@ export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url,
       }
       return 'unchanged';
     })().then((outcome) => {
+      // The service stays away: each further question without an answer doubles the pause before the next when used
+      const stillNoAnswer = lastWasNoAnswer && outcome === 'no answer';
       lastWasNoAnswer = outcome === 'no answer';
+      usedPause = stillNoAnswer ? Math.min(usedPause * 2, ASKING.whenUsedAtLeastEvery) : ASKING.whenUsedAtMostEvery;
       // No answer: asked again after a moment, a few times, then at the next mark, visit or use
       if (outcome === 'no answer' && noAnswers < ASKING.againAfterNoAnswer.length) {
         wait(ASKING.againAfterNoAnswer[noAnswers++], check);
@@ -160,7 +165,7 @@ export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url,
   // While the last question had no answer (a shared computer: somebody may have signed in since), the tab
   // asks again when it is looked at or used, one question at a time, with a pause between
   const onUsed = () => {
-    if (lastWasNoAnswer && Date.now() - lastAsked >= ASKING.whenUsedAtMostEvery) check();
+    if (lastWasNoAnswer && Date.now() - lastAsked >= usedPause) check();
   };
   const USED = ['focus', 'pointerdown', 'keydown'];
   window.addEventListener('storage', onStorage);

@@ -26,6 +26,8 @@ import {
 import MainCard from 'components/MainCard';
 import Transitions from 'components/@extended/Transitions';
 import useUser from 'hooks/useUser';
+import { useGetSwitchableSubOrganizationsQuery, useSwitchSubOrganizationMutation } from 'store/api/switchApi';
+import { refusalOf } from 'store/api/organizationApi';
 import { tellOtherTabs } from 'store/sessionWatch';
 
 // assets
@@ -44,56 +46,36 @@ const OrganizationSwitcher = () => {
 
   const anchorRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const [subOrganizations, setSubOrganizations] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const [error, setError] = useState(null);
-  const [currentSubOrgId, setCurrentSubOrgId] = useState(null);
-  const [initialLoaded, setInitialLoaded] = useState(false);
+  const [switchError, setSwitchError] = useState(null);
 
-  // Fetch sub-organizations on mount to determine if switcher should be shown
-  useEffect(() => {
-    if (user && !initialLoaded) {
-      fetchSubOrganizations();
-      setInitialLoaded(true);
-    }
-  }, [user]);
+  // The sub-organizations to switch to: asked when the header first shows the person, again each time the list
+  // opens, and when the person's sub-organization changes, as before
+  const answer = useGetSwitchableSubOrganizationsQuery(undefined, { skip: !user });
+  const { refetch } = answer;
+  const listed = answer.data?.success ? answer.data : null;
+  const subOrganizations = listed?.subOrganizations || [];
+  const currentSubOrgId = listed?.currentSubOrganizationId ?? null;
+  const loading = answer.isFetching;
+  const initialLoaded = !answer.isUninitialized;
+  const listError = !answer.isFetching && (answer.isError || (answer.data && !answer.data.success)) ? 'Failed to load sub-organizations' : null;
+  const error = switchError || listError;
+  const [switchSubOrganization] = useSwitchSubOrganizationMutation();
 
   // Refresh list when dropdown opens
   useEffect(() => {
     if (open && initialLoaded) {
-      fetchSubOrganizations();
+      setSwitchError(null);
+      refetch();
     }
   }, [open]);
 
   // Refresh list when user sub-organization changes
   useEffect(() => {
     if (user && subOrganizations.length > 0) {
-      fetchSubOrganizations();
+      refetch();
     }
   }, [user?.subOrganizationName]);
-
-  const fetchSubOrganizations = async () => {
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch('/api/organization/list-organizations');
-      const data = await response.json();
-
-      if (data.success) {
-        setSubOrganizations(data.subOrganizations || []);
-        setCurrentSubOrgId(data.currentSubOrganizationId);
-      } else {
-        setError('Failed to load sub-organizations');
-      }
-    } catch (err) {
-      console.error('Error fetching sub-organizations:', err);
-      setError('Failed to load sub-organizations');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleToggle = () => {
     setOpen((prevOpen) => !prevOpen);
@@ -112,18 +94,10 @@ const OrganizationSwitcher = () => {
     }
 
     setSwitching(true);
-    setError(null);
+    setSwitchError(null);
 
     try {
-      const response = await fetch('/api/organization/switch-organization', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ subOrganizationId: subOrgId }),
-      });
-
-      const data = await response.json();
+      const data = await switchSubOrganization(subOrgId).unwrap();
 
       if (data.success) {
         // Close dropdown
@@ -133,12 +107,12 @@ const OrganizationSwitcher = () => {
         tellOtherTabs();
         window.location.href = window.location.href;
       } else {
-        setError(data.error || 'Failed to switch sub-organization');
+        setSwitchError(data.error || 'Failed to switch sub-organization');
         setSwitching(false);
       }
     } catch (err) {
       console.error('Error switching sub-organization:', err);
-      setError('Failed to switch sub-organization');
+      setSwitchError(refusalOf(err, 'Failed to switch sub-organization'));
       setSwitching(false);
     }
   };

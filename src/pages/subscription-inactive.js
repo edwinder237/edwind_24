@@ -23,15 +23,15 @@ import { StopOutlined } from '@ant-design/icons';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import TryAgainScreen from 'components/TryAgainScreen';
+import { useGetParentOrganizationsQuery, useSwitchParentOrganizationMutation } from 'store/api/switchApi';
 import { lockedPage } from 'utils/billingGates';
 import { tellOtherTabs } from 'store/sessionWatch';
 import { SUPPORT_EMAIL } from 'lib/constants';
 
 const SubscriptionInactivePage = () => {
-  const { user, unanswered } = useUser();
+  const { user, unanswered, isLoading, isAuthenticated } = useUser();
   const router = useRouter();
 
-  const [otherOrganizations, setOtherOrganizations] = useState([]);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState('');
 
@@ -50,30 +50,21 @@ const SubscriptionInactivePage = () => {
 
   // Somebody who also belongs to another organization can go on working there
   const organizationId = user?.organizationId;
+  const orgsAnswer = useGetParentOrganizationsQuery(undefined, { skip: !organizationId, refetchOnMountOrArgChange: true });
+  const otherOrganizations = (orgsAnswer.data?.organizations || []).filter(({ id }) => id !== organizationId);
+  const [switchParentOrganization] = useSwitchParentOrganizationMutation();
+
+  // Nobody is signed in (a real 401 or 403): on to the sign-in, as on every other page, instead of turning for ever
+  const signedOut = !user && !unanswered && !isLoading && !isAuthenticated;
   useEffect(() => {
-    if (!organizationId) return;
-    const fetchOrganizations = async () => {
-      try {
-        const response = await fetch('/api/organization/list-parent-organizations');
-        const data = await response.json();
-        setOtherOrganizations((data.organizations || []).filter(({ id }) => id !== organizationId));
-      } catch (error) {
-        console.error('Error fetching organizations:', error);
-      }
-    };
-    fetchOrganizations();
-  }, [organizationId]);
+    if (signedOut) router.replace('/projects');
+  }, [signedOut, router]);
 
   const handleSwitchOrganization = async (id) => {
     setSwitching(true);
     setSwitchError('');
     try {
-      const response = await fetch('/api/organization/switch-parent-organization', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: id })
-      });
-      const data = await response.json();
+      const data = await switchParentOrganization(id).unwrap();
       if (data.success) {
         // A full load, so that nothing of the previous organization stays; other open tabs check who they show
         tellOtherTabs();
