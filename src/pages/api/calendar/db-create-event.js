@@ -1,6 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireDate, requireId } from '../../../lib/api/requestFields.js';
+import { LONG, day, id, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
 import { NotFoundError, ValidationError, ForbiddenError } from '../../../lib/errors/index.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
@@ -12,13 +12,30 @@ import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLin
 import { requireOrder } from '../../../lib/calendar/eventTimes.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
+// The window also sends the place, who teaches it and what it knows of the course: none of these is kept here
+const NEW_EVENT = {
+  title: optional(text('The title'), { empty: '' }),
+  description: optional(text('The description', { max: LONG })),
+  eventType: optional(text('The kind of event')),
+  start: day('The start'),
+  end: day('The end'),
+  allDay: optional(yesNo('"All day"')),
+  color: optional(text('The colour')),
+  textColor: optional(text('The colour of the text')),
+  timezone: optional(text('The time zone')),
+  deliveryMode: optional(text('In person or remote')),
+  meetingLink: optional(text('The link to the meeting')),
+  courseId: optional(id('The course\'s number')),
+  supportActivityId: optional(id('The support activity\'s number')),
+  roomId: optional(id('The room\'s number')),
+};
+
 export default createHandler({
+  accepts: { POST: { body: { projectId: id('The project\'s number'), newEvent: recordOf('The event', NEW_EVENT) } } },
   POST: async (req, res) => {
-    const { newEvent } = req.body;
-    const projectId = requireId(req.body.projectId, 'The project\'s number');
-    if (newEvent === null || typeof newEvent !== 'object') throw new ValidationError('The event is missing');
-    if (typeof newEvent.title !== 'string') throw new ValidationError('The title is missing');
-    const [start, end] = [requireDate(newEvent.start, 'The start'), requireDate(newEvent.end, 'The end')];
+    const { newEvent, projectId } = req.body;
+    if (newEvent.title === undefined) throw new ValidationError('The title is missing');
+    const { start, end } = newEvent;
     requireOrder(start, end);
 
     // Verify the project belongs to the user's organization
@@ -52,7 +69,7 @@ export default createHandler({
       eventType: newEvent.eventType || 'other',
       start,
       end,
-      allDay: newEvent.allDay === true,
+      allDay: newEvent.allDay ?? false,
       color: newEvent.color,
       textColor: newEvent.textColor,
       backgroundColor: '#4285F4',
@@ -83,8 +100,8 @@ export default createHandler({
         metadata: {
           title: newEvent.title,
           eventType: newEvent.eventType || 'other',
-          start: newEvent.start,
-          end: newEvent.end,
+          start: start.toISOString(),
+          end: end.toISOString(),
           projectId,
           projectTitle: project.title || 'Unknown Project',
           deliveryMode: newEvent.deliveryMode || 'in_person',
