@@ -87,7 +87,7 @@ const PaymentCard = ({ card }) => {
                 justifyContent: "space-between",
                 alignItems: "center"
               }}>
-              <Grid item>
+              <Grid>
                 <Stack spacing={0.5} sx={{ ml: 1 }}>
                   <Typography color="secondary">{name}</Typography>
                   <Typography variant="subtitle1">
@@ -95,7 +95,7 @@ const PaymentCard = ({ card }) => {
                   </Typography>
                 </Stack>
               </Grid>
-              <Grid item>
+              <Grid>
                 <Stack
                   direction="row"
                   spacing={1}
@@ -152,7 +152,7 @@ const TabPayment = () => {
   return (
     <MainCard title="Payment">
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Stack
             spacing={1.25}
             direction="row"
@@ -201,18 +201,23 @@ const TabPayment = () => {
         </Grid>
         {method === 'card' && (
           <>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <RadioGroup row aria-label="payment-card" name="payment-card" value={value} onChange={handleRadioChange}>
-                <Grid item xs={12} container spacing={2.5}>
+                <Grid container spacing={2.5} size={12}>
                   {cards.map((card, index) => (
-                    <Grid item xs={12} sm={6} key={index}>
+                    <Grid
+                      key={index}
+                      size={{
+                        xs: 12,
+                        sm: 6
+                      }}>
                       <PaymentCard card={card} />
                     </Grid>
                   ))}
                 </Grid>
               </RadioGroup>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Stack
                 direction="row"
                 spacing={2}
@@ -229,7 +234,7 @@ const TabPayment = () => {
           </>
         )}
         {method === 'paypal' && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Formik
               initialValues={{
                 email: 'stebin.ben@paypal.co',
@@ -263,7 +268,7 @@ const TabPayment = () => {
               {({ errors, handleBlur, handleChange, handleSubmit, isSubmitting, touched, values }) => (
                 <form noValidate onSubmit={handleSubmit}>
                   <Grid container spacing={3}>
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Stack spacing={1.25}>
                         <InputLabel htmlFor="payment-paypal-email">Email Address</InputLabel>
                         <TextField
@@ -283,7 +288,7 @@ const TabPayment = () => {
                         )}
                       </Stack>
                     </Grid>
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Stack
                         direction="row"
                         spacing={2}
@@ -306,7 +311,7 @@ const TabPayment = () => {
           </Grid>
         )}
         {method === 'add' && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Formik
               initialValues={{
                 cardname: '',
@@ -350,7 +355,11 @@ const TabPayment = () => {
               {({ errors, handleBlur, handleChange, handleSubmit, isSubmitting, setFieldValue, touched, values }) => (
                 <form noValidate onSubmit={handleSubmit}>
                   <Grid container spacing={3}>
-                    <Grid item xs={12} sm={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        sm: 6
+                      }}>
                       <Stack spacing={1.25}>
                         <InputLabel htmlFor="payment-card-name">Name on Card</InputLabel>
                         <TextField
@@ -369,7 +378,11 @@ const TabPayment = () => {
                         )}
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} sm={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        sm: 6
+                      }}>
                       <Stack spacing={1.25}>
                         <InputLabel htmlFor="payment-card-number">Card Number</InputLabel>
                         <NumericFormat
@@ -395,7 +408,12 @@ const TabPayment = () => {
                         )}
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} sm={12} md={4}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        sm: 12,
+                        md: 4
+                      }}>
                       <Stack spacing={1.25}>
                         <InputLabel htmlFor="payment-card-expiry">Expiry Date</InputLabel>
                         <LocalizationProvider dateAdapter={AdapterDateFns}>
@@ -410,7 +428,12 @@ const TabPayment = () => {
                         </LocalizationProvider>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} sm={6} md={4}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        sm: 6,
+                        md: 4
+                      }}>
                       <Stack spacing={1.25}>
                         <InputLabel htmlFor="payment-card-cvv">CVV Number</InputLabel>
                         <NumericFormat
@@ -435,7 +458,12 @@ const TabPayment = () => {
                         )}
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} sm={6} md={4}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        sm: 6,
+                        md: 4
+                      }}>
                       <Stack spacing={1.25}>
                         <InputLabel htmlFor="payment-card-security">Security Code</InputLabel>
                         <OutlinedInput
@@ -469,7 +497,7 @@ const TabPayment = () => {
                         )}
                       </Stack>
                     </Grid>
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Stack
                         direction="row"
                         spacing={2}

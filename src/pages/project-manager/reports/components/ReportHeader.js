@@ -28,7 +28,7 @@ const ReportHeader = ({
   loading
 }) => {
   return (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <MainCard>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}

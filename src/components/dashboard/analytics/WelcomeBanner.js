@@ -25,7 +25,12 @@ const WelcomeBanner = () => {
       }}
     >
       <Grid container>
-        <Grid item md={6} sm={6} xs={12}>
+        <Grid
+          size={{
+            md: 6,
+            sm: 6,
+            xs: 12
+          }}>
           <Stack spacing={2} sx={{ padding: 3.4 }}>
             <Typography sx={{ color: theme.palette.background.paper }} variant="h2">
               Welcome to Mantis
@@ -44,7 +49,12 @@ const WelcomeBanner = () => {
             </Box>
           </Stack>
         </Grid>
-        <Grid item sm={6} xs={12} sx={{ display: { xs: 'none', sm: 'initial' } }}>
+        <Grid
+          sx={{ display: { xs: 'none', sm: 'initial' } }}
+          size={{
+            sm: 6,
+            xs: 12
+          }}>
           <Stack
             sx={{
               justifyContent: "center",

@@ -434,7 +434,12 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                 {activityTypes.map((type) => {
                   const Icon = type.icon;
                   return (
-                    <Grid item xs={12} sm={6} key={type.value}>
+                    <Grid
+                      key={type.value}
+                      size={{
+                        xs: 12,
+                        sm: 6
+                      }}>
                       <Card 
                         onClick={() => handleTypeSelect(type.value)}
                         sx={{
@@ -491,7 +496,12 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
             <Box sx={{ display: 'flex', height: '70vh', p: 0 }}>
               <Grid container sx={{ height: '100%' }}>
                 {/* Left Column - Form Fields */}
-                <Grid item xs={12} md={6} sx={{ p: 4, overflow: 'auto' }}>
+                <Grid
+                  sx={{ p: 4, overflow: 'auto' }}
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   {/* Selected Type Display */}
                   <Box sx={{ 
                     mb: 3, 
@@ -629,13 +639,18 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                 </Grid>
 
                 {/* Right Column - Full Height Preview */}
-                <Grid item xs={12} md={6} sx={{ 
+                <Grid
+                  sx={{ 
                   p: 3, 
                   bgcolor: theme.palette.grey[50],
                   borderLeft: `1px solid ${theme.palette.divider}`,
                   display: 'flex',
                   flexDirection: 'column',
                   height: '100%'
+                  }}
+                  size={{
+                    xs: 12,
+                    md: 6
                 }}>
                   <Typography
                     variant="h6"
@@ -1791,10 +1806,15 @@ const CourseContent = ({ courseId }) => {
           /* Modules and Activities Grid */
           <Grid container spacing={{ xs: 1, sm: 2, md: 2, lg: 3, xl: 3 }} sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
           {/* Left Column - Modules (50% width) */}
-          <Grid item xs={12} md={5} sx={{ 
+          <Grid
+            sx={{ 
             display: 'flex', 
             flexDirection: 'column', 
             minWidth: 0
+            }}
+            size={{
+              xs: 12,
+              md: 5
           }}>
             <MainCard 
               title="Course Modules" 
@@ -1908,10 +1928,15 @@ const CourseContent = ({ courseId }) => {
           </Grid>
 
           {/* Right Column - Activities (50% width) */}
-          <Grid item xs={12} md={7} sx={{ 
+          <Grid
+            sx={{ 
             display: 'flex', 
             flexDirection: 'column', 
             minWidth: 0
+            }}
+            size={{
+              xs: 12,
+              md: 7
           }}>
             <MainCard 
               title="Module Activities Editor" 

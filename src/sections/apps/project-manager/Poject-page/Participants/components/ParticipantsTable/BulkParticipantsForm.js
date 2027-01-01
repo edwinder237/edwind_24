@@ -427,7 +427,11 @@ const BulkParticipantsForm = ({
               {singleParticipant ? (
                 <Grid container spacing={3}>
                   {/* avatar section */}
-                  <Grid item xs={12} md={3}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 3
+                    }}>
                     <Stack
                       direction="row"
                       sx={{
@@ -494,9 +498,13 @@ const BulkParticipantsForm = ({
                     </Stack>
                   </Grid>
                   {/* Form section */}
-                  <Grid item xs={12} md={8}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 8
+                    }}>
                     <Grid container spacing={3}>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-firstName">
                             First Name
@@ -513,7 +521,7 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-lastName">
                             Last Name
@@ -530,7 +538,7 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-email">
                             Email
@@ -545,7 +553,7 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-externalId">
                             External ID (Optional)
@@ -558,10 +566,10 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-role">
                             Role
@@ -616,10 +624,10 @@ const BulkParticipantsForm = ({
                           </FormControl>
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           {!isNewGroup ? (
                             <>
@@ -714,7 +722,7 @@ const BulkParticipantsForm = ({
                             </>
                           ) : (
                             <>
-                              <Grid item xs={12}>
+                              <Grid size={12}>
                                 <Stack spacing={1.25}>
                                   <InputLabel htmlFor="employee-group">
                                     New Group
@@ -736,14 +744,14 @@ const BulkParticipantsForm = ({
                                 </Stack>
                               </Grid>
 
-                              <Grid item xs={12}>
+                              <Grid size={12}>
                                 <Grid container spacing={2}>
-                                  <Grid item xs={12}>
+                                  <Grid size={12}>
                                     <Typography variant="subtitle1">
                                       Background Color
                                     </Typography>
                                   </Grid>
-                                  <Grid item xs={12}>
+                                  <Grid size={12}>
                                     <FormControl>
                                       <RadioGroup
                                         row
@@ -791,11 +799,11 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
 
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack
                           direction="row"
                           sx={{
@@ -821,10 +829,10 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack direction="row" spacing={2} sx={{
                           justifyContent: "flex-end"
                         }}>
@@ -856,7 +864,7 @@ const BulkParticipantsForm = ({
                 </Grid>
               ) : (
                 <Grid container spacing={3}>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Stack spacing={1.25}>
                       <InputLabel htmlFor="group-participants">
                         Enroll existing participants from {projectInfo?.training_recipient?.name || 'training recipient'}
@@ -897,7 +905,7 @@ const BulkParticipantsForm = ({
                       )}
                     </Stack>
                   </Grid>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Stack direction="row" spacing={2} sx={{
                       justifyContent: "flex-end"
                     }}>

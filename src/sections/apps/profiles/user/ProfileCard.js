@@ -48,7 +48,11 @@ const ProfileCard = () => {
           zIndex: 5,
           py: 1
         }}>
-        <Grid item xs={12} md={6}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
           <Stack direction="row" spacing={matchDownSM ? 1 : 2} sx={{
             alignItems: "center"
           }}>
@@ -80,7 +84,12 @@ const ProfileCard = () => {
             </Stack>
           </Stack>
         </Grid>
-        <Grid item xs={12} md={5} sx={{ mt: { xs: 2, md: 0 } }}>
+        <Grid
+          sx={{ mt: { xs: 2, md: 0 } }}
+          size={{
+            xs: 12,
+            md: 5
+          }}>
           <Stack
             direction="row"
             sx={{

@@ -499,7 +499,13 @@ const OrganizationDetailPage = () => {
             <Skeleton variant="rounded" height={60} />
             <Grid container spacing={2}>
               {[1, 2, 3, 4, 5, 6].map(i => (
-                <Grid item xs={6} sm={4} md={2} key={i}>
+                <Grid
+                  key={i}
+                  size={{
+                    xs: 6,
+                    sm: 4,
+                    md: 2
+                  }}>
                   <Skeleton variant="rounded" height={80} />
                 </Grid>
               ))}
@@ -590,7 +596,12 @@ const OrganizationDetailPage = () => {
 
             {/* Stat cards */}
             <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={6} sm={4} md={2}>
+              <Grid
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 2
+                }}>
                 <StatCard
                   title="Members"
                   value={org.stats?.members || 0}
@@ -598,7 +609,12 @@ const OrganizationDetailPage = () => {
                   color="primary"
                 />
               </Grid>
-              <Grid item xs={6} sm={4} md={2}>
+              <Grid
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 2
+                }}>
                 <StatCard
                   title="Sub-Orgs"
                   value={org.stats?.subOrganizations || 0}
@@ -606,7 +622,12 @@ const OrganizationDetailPage = () => {
                   color="info"
                 />
               </Grid>
-              <Grid item xs={6} sm={4} md={2}>
+              <Grid
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 2
+                }}>
                 <StatCard
                   title="Projects"
                   value={org.stats?.projects || 0}
@@ -614,7 +635,12 @@ const OrganizationDetailPage = () => {
                   color="success"
                 />
               </Grid>
-              <Grid item xs={6} sm={4} md={2}>
+              <Grid
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 2
+                }}>
                 <StatCard
                   title="Courses"
                   value={org.stats?.courses || 0}
@@ -622,7 +648,12 @@ const OrganizationDetailPage = () => {
                   color="warning"
                 />
               </Grid>
-              <Grid item xs={6} sm={4} md={2}>
+              <Grid
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 2
+                }}>
                 <StatCard
                   title="Users"
                   value={org.stats?.users || 0}
@@ -630,7 +661,12 @@ const OrganizationDetailPage = () => {
                   color="secondary"
                 />
               </Grid>
-              <Grid item xs={6} sm={4} md={2}>
+              <Grid
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 2
+                }}>
                 <StatCard
                   title="Instructors"
                   value={org.stats?.instructors || 0}
@@ -659,7 +695,11 @@ const OrganizationDetailPage = () => {
               {/* ── Overview Tab ── */}
               <TabPanel value={activeTab} index={0}>
                 <Grid container spacing={3}>
-                  <Grid item xs={12} md={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 6
+                    }}>
                     <Typography variant="h6" sx={{ mb: 2 }}>Organization Info</Typography>
                     <CopyableId label="Organization ID" value={org.id} />
                     <CopyableId label="WorkOS Org ID" value={org.workosOrgId} />
@@ -713,7 +753,11 @@ const OrganizationDetailPage = () => {
                       <Typography variant="body2">{new Date(org.createdAt).toLocaleString()}</Typography>
                     </Stack>
                   </Grid>
-                  <Grid item xs={12} md={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 6
+                    }}>
                     {/* Deactivation / reactivation metadata */}
                     {org.info?.deactivatedAt && (
                       <Alert severity={org.status === 'inactive' ? 'error' : 'info'} sx={{ mb: 2 }}>
@@ -1017,7 +1061,11 @@ const OrganizationDetailPage = () => {
                   <Alert severity="info">This organization has no subscription.</Alert>
                 ) : (
                   <Grid container spacing={3}>
-                    <Grid item xs={12} md={5}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 5
+                      }}>
                       <Typography variant="h6" sx={{ mb: 2 }}>Subscription Details</Typography>
                       <Stack spacing={1.5}>
                         <Stack direction="row" spacing={1} sx={{
@@ -1103,7 +1151,11 @@ const OrganizationDetailPage = () => {
                         )}
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={7}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 7
+                      }}>
                       <Typography variant="h6" sx={{ mb: 2 }}>
                         Invoices ({org.invoices?.length || 0})
                       </Typography>
@@ -1400,11 +1452,15 @@ const OrganizationDetailPage = () => {
           <DialogContent>
             <Grid container spacing={2} sx={{ mt: 1 }}>
               {actionError && (
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Alert severity="error">{actionError}</Alert>
                 </Grid>
               )}
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="First Name"
@@ -1412,7 +1468,11 @@ const OrganizationDetailPage = () => {
                   onChange={(e) => setEditForm(prev => ({ ...prev, firstName: e.target.value }))}
                 />
               </Grid>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="Last Name"
@@ -1420,7 +1480,7 @@ const OrganizationDetailPage = () => {
                   onChange={(e) => setEditForm(prev => ({ ...prev, lastName: e.target.value }))}
                 />
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <FormControl fullWidth>
                   <InputLabel>Sub-Organization</InputLabel>
                   <Select
@@ -1439,7 +1499,7 @@ const OrganizationDetailPage = () => {
                   </Select>
                 </FormControl>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <FormControlLabel
                   control={
                     <Switch

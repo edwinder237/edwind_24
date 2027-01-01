@@ -541,7 +541,13 @@ const ModernOverviewTab = () => {
               ) : (
                 <Grid container spacing={2}>
                   {successMetrics.map((metric, index) => (
-                    <Grid item xs={12} sm={6} md={3} key={index}>
+                    <Grid
+                      key={index}
+                      size={{
+                        xs: 12,
+                        sm: 6,
+                        md: 3
+                      }}>
                       {editingMetricIndex === index ? (
                         <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.main', borderRadius: 1 }}>
                           <Stack spacing={1.5}>
@@ -909,7 +915,11 @@ const ModernOverviewTab = () => {
       </Box>
 
       <Grid container spacing={3}>
-        <Grid item xs={12} md={6}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
           <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
             <Stack
               direction="row"
@@ -929,7 +939,11 @@ const ModernOverviewTab = () => {
             </Stack>
 
             <Grid container spacing={3}>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Box>
                   <Typography
                     variant="h4"
@@ -951,7 +965,11 @@ const ModernOverviewTab = () => {
                   </Typography>
                 </Box>
               </Grid>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Box>
                   <Typography
                     variant="h4"
@@ -995,7 +1013,11 @@ const ModernOverviewTab = () => {
           </Paper>
         </Grid>
 
-        <Grid item xs={12} md={6}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
           <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
             <Stack
               direction="row"

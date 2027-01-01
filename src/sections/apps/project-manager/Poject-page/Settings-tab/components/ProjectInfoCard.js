@@ -417,7 +417,11 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
         {/* Created and Last Updated - Side by Side */}
         <Grid container spacing={2}>
-          <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <Typography variant="body2" sx={{
             color: "text.secondary"
           }}>
@@ -427,7 +431,11 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
               {formattedDates.created}
             </Typography>
           </Grid>
-          <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <Typography variant="body2" sx={{
             color: "text.secondary"
           }}>

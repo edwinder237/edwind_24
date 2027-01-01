@@ -506,7 +506,11 @@ const AgendaTabRTK = React.memo(() => {
       case VIEW_MODES.AGENDA:
         return (
           <Grid container spacing={matchDownSM ? 0 : 2} sx={styles.viewContainer}>
-            <Grid item xs={12} md={8}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 8
+              }}>
               <Box sx={styles.scrollableBox}>
                 <MemoizedAgendaView
                   project={project}
@@ -518,7 +522,11 @@ const AgendaTabRTK = React.memo(() => {
               </Box>
             </Grid>
             {!matchDownSM && (
-              <Grid item xs={12} md={4}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 4
+                }}>
                 <Box sx={styles.scrollableBox}>
                   <MemoizedEventDetailsSection 
                     selectedDate={selectedDate}

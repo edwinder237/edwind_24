@@ -22,7 +22,7 @@ const RoundIconCard = ({ primary, secondary, content, iconPrimary, color, bgcolo
           alignItems: "center",
           justifyContent: "space-between"
         }}>
-        <Grid item>
+        <Grid>
           <Stack spacing={1}>
             <Typography variant="h5" sx={{
               color: "inherit"
@@ -37,7 +37,7 @@ const RoundIconCard = ({ primary, secondary, content, iconPrimary, color, bgcolo
             </Typography>
           </Stack>
         </Grid>
-        <Grid item>
+        <Grid>
           <IconButton sx={{ bgcolor, color, '& .MuiSvgIcon-root': { fontSize: '1.5rem' } }} size="large">
             {primaryIcon}
           </IconButton>

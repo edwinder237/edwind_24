@@ -49,10 +49,14 @@ const TabPersonal = () => {
 
   return (
     <Grid container spacing={3}>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <MainCard title="Personal Information">
           <Grid container spacing={3}>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Stack
                 spacing={2.5}
                 sx={{
@@ -104,31 +108,47 @@ const TabPersonal = () => {
                 />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="personal-first-name">First Name</InputLabel>
                 <TextField fullWidth defaultValue="Anshan" id="personal-first-name" placeholder="First Name" autoFocus />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="personal-first-name">Last Name</InputLabel>
                 <TextField fullWidth defaultValue="Handgun" id="personal-first-name" placeholder="Last Name" />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="personal-location">Country</InputLabel>
                 <TextField fullWidth defaultValue="New York" id="personal-location" placeholder="Location" />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="personal-zipcode">Zipcode</InputLabel>
                 <TextField fullWidth defaultValue="956754" id="personal-zipcode" placeholder="Zipcode" />
               </Stack>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="personal-location">Bio</InputLabel>
                 <TextField
@@ -141,7 +161,7 @@ const TabPersonal = () => {
                 />
               </Stack>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="personal-experience">Experiance</InputLabel>
                 <Select fullWidth id="personal-experience" value={experience} onChange={handleChange} MenuProps={MenuProps}>
@@ -156,9 +176,13 @@ const TabPersonal = () => {
           </Grid>
         </MainCard>
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="Social Network">
               <Stack spacing={1}>
                 <Stack
@@ -214,10 +238,14 @@ const TabPersonal = () => {
               </Stack>
             </MainCard>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="Contact Information">
               <Grid container spacing={3}>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-phone">Phone Number</InputLabel>
                     <Stack
@@ -238,19 +266,23 @@ const TabPersonal = () => {
                     </Stack>
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-email">Email Address</InputLabel>
                     <TextField type="email" fullWidth defaultValue="stebin.ben@gmail.com" id="personal-email" placeholder="Email Address" />
                   </Stack>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-email">Portfolio URL</InputLabel>
                     <TextField fullWidth defaultValue="https://anshan.dh.url" id="personal-url" placeholder="Portfolio URL" />
                   </Stack>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-address">Address</InputLabel>
                     <TextField
@@ -266,7 +298,7 @@ const TabPersonal = () => {
           </Grid>
         </Grid>
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Stack
           direction="row"
           spacing={2}

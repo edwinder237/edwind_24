@@ -254,7 +254,11 @@ const SingleParticipantForm = ({
             </Typography>
             
             <Grid container spacing={3}>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="First Name"
@@ -268,7 +272,11 @@ const SingleParticipantForm = ({
                 />
               </Grid>
               
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="Last Name"
@@ -282,7 +290,7 @@ const SingleParticipantForm = ({
                 />
               </Grid>
               
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="Email Address"
@@ -297,7 +305,7 @@ const SingleParticipantForm = ({
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="External ID (Optional)"
@@ -309,7 +317,7 @@ const SingleParticipantForm = ({
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <FormControl fullWidth error={formik.touched.roleId && Boolean(formik.errors.roleId)}>
                   <InputLabel>Role</InputLabel>
                   <Select
@@ -485,7 +493,7 @@ const SingleParticipantForm = ({
 
             <Paper sx={{ p: 3, bgcolor: 'background.default' }}>
               <Grid container spacing={2}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack direction="row" spacing={2} sx={{
                     alignItems: "center"
                   }}>
@@ -513,11 +521,11 @@ const SingleParticipantForm = ({
                   </Stack>
                 </Grid>
                 
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Divider sx={{ my: 1 }} />
                 </Grid>
                 
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" sx={{
                     color: "text.secondary"
                   }}>Role</Typography>
@@ -527,7 +535,7 @@ const SingleParticipantForm = ({
                 </Grid>
 
                 {formik.values.externalId && (
-                  <Grid item xs={6}>
+                  <Grid size={6}>
                     <Typography variant="body2" sx={{
                       color: "text.secondary"
                     }}>External ID</Typography>
@@ -535,7 +543,7 @@ const SingleParticipantForm = ({
                   </Grid>
                 )}
 
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" sx={{
                     color: "text.secondary"
                   }}>Group</Typography>

@@ -410,7 +410,14 @@ const RoomLayoutReference = ({ rooms = [] }) => {
         {layouts.map((layout) => {
           const count = layoutCounts[layout] || 0;
           return (
-            <Grid item xs={6} sm={4} md={3} lg={2} key={layout}>
+            <Grid
+              key={layout}
+              size={{
+                xs: 6,
+                sm: 4,
+                md: 3,
+                lg: 2
+              }}>
               <Paper
                 variant="outlined"
                 sx={{
@@ -1037,7 +1044,14 @@ function RoomsPage() {
           <Skeleton variant="text" width={200} height={32} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[...Array(12)].map((_, i) => (
-              <Grid item xs={6} sm={4} md={3} lg={2} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 3,
+                  lg: 2
+                }}>
                 <Skeleton variant="rounded" height={140} />
               </Grid>
             ))}
@@ -1079,7 +1093,12 @@ function RoomsPage() {
           )}
         </Stack>
         <Grid container spacing={2}>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <TextField
               fullWidth
               size="small"
@@ -1089,7 +1108,12 @@ function RoomsPage() {
               onChange={(e) => handleFilterChange('location', e.target.value)}
             />
           </Grid>
-          <Grid item xs={6} sm={3} md={1.5}>
+          <Grid
+            size={{
+              xs: 6,
+              sm: 3,
+              md: 1.5
+            }}>
             <TextField
               fullWidth
               size="small"
@@ -1102,7 +1126,12 @@ function RoomsPage() {
               }}
             />
           </Grid>
-          <Grid item xs={6} sm={3} md={1.5}>
+          <Grid
+            size={{
+              xs: 6,
+              sm: 3,
+              md: 1.5
+            }}>
             <TextField
               fullWidth
               size="small"
@@ -1115,7 +1144,12 @@ function RoomsPage() {
               }}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2
+            }}>
             <FormControl fullWidth size="small">
               <InputLabel>Type</InputLabel>
               <Select
@@ -1131,7 +1165,12 @@ function RoomsPage() {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2
+            }}>
             <FormControl fullWidth size="small">
               <InputLabel>Room Layout</InputLabel>
               <Select
@@ -1147,7 +1186,12 @@ function RoomsPage() {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2
+            }}>
             <FormControl fullWidth size="small">
               <InputLabel>Status</InputLabel>
               <Select
@@ -1189,7 +1233,11 @@ function RoomsPage() {
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 1 }}>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 label="Room Name"
@@ -1198,7 +1246,11 @@ function RoomsPage() {
                 required
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <FormControl fullWidth required>
                 <InputLabel>Training Recipient</InputLabel>
                 <Select
@@ -1214,7 +1266,7 @@ function RoomsPage() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 label="Location / Address"
@@ -1222,7 +1274,11 @@ function RoomsPage() {
                 onChange={(e) => handleEditFormChange('location', e.target.value)}
               />
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <TextField
                 fullWidth
                 label="Capacity"
@@ -1234,7 +1290,11 @@ function RoomsPage() {
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Type</InputLabel>
                 <Select
@@ -1247,7 +1307,11 @@ function RoomsPage() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Status</InputLabel>
                 <Select
@@ -1261,7 +1325,7 @@ function RoomsPage() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <FormControl fullWidth>
                 <InputLabel>Room Layout</InputLabel>
                 <Select
@@ -1280,7 +1344,7 @@ function RoomsPage() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 label="Notes"

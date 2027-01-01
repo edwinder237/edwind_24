@@ -560,7 +560,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
         <Box sx={{ p: 3, flex: 1, overflow: 'auto' }}>
           <Grid container spacing={2}>
             {/* Basic Information */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Typography variant="subtitle1" gutterBottom sx={{
                 fontWeight: 600
               }}>
@@ -569,7 +569,11 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Event Title */}
-            <Grid item xs={12} sm={8}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 8
+              }}>
               <TextField
                 fullWidth
                 label="Event Title"
@@ -581,7 +585,11 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Event Type */}
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <FormControl fullWidth size="small">
                 <InputLabel>Event Type</InputLabel>
                 <Select
@@ -600,7 +608,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
 
             {/* Course Selection - Only show when event type is 'course' */}
             {formData.eventType === 'course' && (
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Autocomplete
                   fullWidth
                   size="small"
@@ -620,7 +628,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             )}
 
             {/* Description */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 label="Description"
@@ -633,7 +641,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Timing Section */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Divider sx={{ my: 1 }} />
               <Stack
                 direction="row"
@@ -661,7 +669,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Start Time */}
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 fullWidth
                 label="Start"
@@ -678,7 +686,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* End Time */}
-            <Grid item xs={6}>
+            <Grid size={6}>
               <TextField
                 fullWidth
                 label="End"
@@ -696,7 +704,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Delivery Mode Toggle */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <ToggleButtonGroup
                 value={formData.deliveryMode}
                 exclusive
@@ -722,7 +730,11 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             {/* In Person: Location & Room */}
             {formData.deliveryMode === 'in_person' && (
               <>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <TextField
                     fullWidth
                     label="Location"
@@ -732,7 +744,11 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                     placeholder="Optional"
                   />
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Autocomplete
                     fullWidth
                     size="small"
@@ -769,7 +785,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
 
             {/* Remote: Meeting Link */}
             {formData.deliveryMode === 'remote' && (
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="Meeting Link"
@@ -787,7 +803,11 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             )}
 
             {/* Instructor */}
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Autocomplete
                 fullWidth
                 size="small"
@@ -806,7 +826,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Timezone */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TimezoneSelect
                 value={formData.timezone || project?.project_settings?.timezone || 'UTC'}
                 onChange={(value) => handleInputChange('timezone', value)}
@@ -816,7 +836,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Participants & Groups Section */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Divider sx={{ my: 1 }} />
               <Typography variant="subtitle1" gutterBottom sx={{
                 fontWeight: 600
@@ -826,7 +846,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Group Assignment (Batched - saves with form) */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Autocomplete
                 multiple
                 fullWidth
@@ -886,7 +906,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
             </Grid>
 
             {/* Attendees (Immediate operations) */}
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
                 <Typography variant="body2" sx={{
                   fontWeight: 600

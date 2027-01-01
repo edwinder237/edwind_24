@@ -38,7 +38,11 @@ const SMARTBlock = () => {
             mb: 4,
             textAlign: 'center'
           }}>
-          <Grid item sm={10} md={8}>
+          <Grid
+            size={{
+              sm: 10,
+              md: 8
+            }}>
             <Typography variant="subtitle1" color="primary" sx={{ mb: 1 }}>
               <FormattedMessage id="landing.smart.subtitle" />
             </Typography>
@@ -52,7 +56,11 @@ const SMARTBlock = () => {
           alignItems: "center"
         }}>
           {/* Left - Quote */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <Animation
               variants={{
                 hidden: { opacity: 0, x: -50 },
@@ -86,7 +94,11 @@ const SMARTBlock = () => {
           </Grid>
 
           {/* Right - S.M.A.R.T. Breakdown */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {smartItems.map((item, index) => (
                 <Animation

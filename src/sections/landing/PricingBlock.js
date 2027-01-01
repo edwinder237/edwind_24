@@ -195,7 +195,7 @@ const PricingBlock = () => {
         <Grid container spacing={2} sx={{
           justifyContent: "center"
         }}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Grid
               container
               spacing={1}
@@ -204,7 +204,11 @@ const PricingBlock = () => {
                 mb: 4,
                 textAlign: 'center'
               }}>
-              <Grid item sm={10} md={6}>
+              <Grid
+                size={{
+                  sm: 10,
+                  md: 6
+                }}>
                 <Typography variant="subtitle1" color="primary" sx={{ mb: 1 }}>
                   <FormattedMessage id="landing.pricing.subtitle" />
                 </Typography>
@@ -219,7 +223,7 @@ const PricingBlock = () => {
           </Grid>
 
           {/* Pricing Cards */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Grid
               container
               spacing={3}
@@ -228,7 +232,13 @@ const PricingBlock = () => {
                 justifyContent: "center"
               }}>
               {plans.map((plan, index) => (
-                <Grid item xs={12} sm={6} md={4} key={index}>
+                <Grid
+                  key={index}
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 4
+                  }}>
                   <Animation
                     variants={{
                       hidden: { opacity: 0, translateY: 550 },
@@ -343,7 +353,7 @@ const PricingBlock = () => {
           </Grid>
 
           {/* Footer text */}
-          <Grid item xs={12} sx={{ mt: 4, textAlign: 'center' }}>
+          <Grid sx={{ mt: 4, textAlign: 'center' }} size={12}>
             <Typography variant="body2" color="textSecondary">
               <FormattedMessage id="landing.pricing.footer1" />
             </Typography>
@@ -353,7 +363,7 @@ const PricingBlock = () => {
           </Grid>
 
           {/* Full Comparison Table */}
-          <Grid item xs={12} sx={{ mt: 6 }}>
+          <Grid sx={{ mt: 6 }} size={12}>
             <Typography variant="h3" sx={{ textAlign: 'center', mb: 4, fontWeight: 600 }}>
               <FormattedMessage id="landing.pricing.compareFeatures" />
             </Typography>

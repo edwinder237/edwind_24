@@ -238,7 +238,7 @@ const CreateProjectDialog = ({
         <Box sx={{ px: 3, py: 2, flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <Grid container spacing={3}>
           {/* Project Name */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <TextField
               fullWidth
               label="Project Name"
@@ -251,7 +251,7 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Description */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <TextField
               fullWidth
               multiline
@@ -264,7 +264,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Date Range and Status */}
-          <Grid item xs={12} sm={8}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 8
+            }}>
             <LocalizationProvider dateAdapter={AdapterDateFns}>
               <Stack direction="row" spacing={2}>
                 <DatePicker
@@ -378,7 +382,11 @@ const CreateProjectDialog = ({
               </Stack>
             </LocalizationProvider>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
             <FormControl fullWidth>
               <InputLabel>Status</InputLabel>
               <Select
@@ -393,7 +401,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Instructors */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <FormControl fullWidth>
               <InputLabel>Primary Instructor</InputLabel>
               <Select
@@ -434,7 +446,11 @@ const CreateProjectDialog = ({
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <FormControl fullWidth>
               <InputLabel>Second Instructor (Optional)</InputLabel>
               <Select
@@ -477,7 +493,7 @@ const CreateProjectDialog = ({
           </Grid>
 
           {formData.startDate && formData.endDate && (availableInstructors.length === 0 || roomsWithAvailability.filter(r => r.isAvailable).length === 0) && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="warning">
                 {availableInstructors.length === 0 && roomsWithAvailability.filter(r => r.isAvailable).length === 0
                   ? 'All instructors and rooms are busy during the selected dates.'
@@ -489,7 +505,11 @@ const CreateProjectDialog = ({
           )}
 
           {/* Room */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <FormControl fullWidth>
               <InputLabel>Room</InputLabel>
               <Select
@@ -537,7 +557,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Training Recipient */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <TextField
               fullWidth
               label="Training Recipient"
@@ -548,7 +572,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Location */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <TextField
               fullWidth
               label="Location"
@@ -559,7 +587,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Tags */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <Typography variant="subtitle2" gutterBottom>
               Tags
             </Typography>
@@ -591,7 +623,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Participants */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <Typography variant="subtitle2" gutterBottom>
               Participants
             </Typography>

@@ -53,7 +53,11 @@ const CallToActionPage = () => {
           }}
         >
           {/* For Training Managers & Consultants */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <motion.div
               initial={{ opacity: 0, translateY: 50 }}
               animate={{ opacity: 1, translateY: 0 }}
@@ -113,7 +117,11 @@ const CallToActionPage = () => {
           </Grid>
 
           {/* For Corporate L&D & Academies */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <motion.div
               initial={{ opacity: 0, translateY: 50 }}
               animate={{ opacity: 1, translateY: 0 }}

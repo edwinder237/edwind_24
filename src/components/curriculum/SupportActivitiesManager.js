@@ -427,7 +427,7 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
           >
             <Box sx={{ p: 3 }}>
               <Grid container spacing={3}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <TextField
                     fullWidth
                     label="Activity Title"
@@ -438,7 +438,11 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                   />
                 </Grid>
                 
-                <Grid item xs={12} md={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <TextField
                     select
                     fullWidth
@@ -455,7 +459,11 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                   </TextField>
                 </Grid>
                 
-                <Grid item xs={12} md={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <TextField
                     fullWidth
                     label="Duration (minutes)"
@@ -473,7 +481,7 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                   />
                 </Grid>
                 
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <TextField
                     fullWidth
                     label="Description"
@@ -485,7 +493,7 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                   />
                 </Grid>
 
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack
                     direction="row"
                     spacing={2}

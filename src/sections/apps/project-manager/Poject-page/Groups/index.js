@@ -923,7 +923,11 @@ const Groups = React.memo(({ index }) => {
                 maxWidth: 700,
                 mx: 'auto'
               }}>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <Paper
                   sx={{
                     p: 4,
@@ -983,7 +987,11 @@ const Groups = React.memo(({ index }) => {
                 </Paper>
               </Grid>
 
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <Paper
                   sx={{
                     p: 4,

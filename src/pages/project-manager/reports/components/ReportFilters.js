@@ -37,7 +37,7 @@ const ReportFilters = ({
   } = filterOptions;
 
   return (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <Collapse in={filtersExpanded}>
         <MainCard>
           <Box sx={{ mb: 3 }}>
@@ -71,7 +71,11 @@ const ReportFilters = ({
           
           <Grid container spacing={3}>
             {/* Course Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={courses}
@@ -110,7 +114,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Participants Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={participants}
@@ -158,7 +166,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Instructors Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={instructors}
@@ -206,7 +218,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Status Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={statusOptions}
@@ -245,7 +261,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Topics Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={topics}
@@ -284,7 +304,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Assessments Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={assessments}
@@ -332,7 +356,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Companies Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={companies}
@@ -371,7 +399,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Projects Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={projects}
@@ -419,7 +451,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Date Range */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Stack spacing={2}>
                 <TextField
                   label="Start Date"

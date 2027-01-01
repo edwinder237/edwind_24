@@ -233,7 +233,7 @@ const ImportOptionsDialog = ({
         
         <Grid container spacing={2}>
           {/* Training Plan Selection */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
               <Stack
                 direction="row"
@@ -281,12 +281,12 @@ const ImportOptionsDialog = ({
             </Box>
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider />
           </Grid>
 
           {/* Group Selection */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
               <Stack
                 direction="row"
@@ -365,12 +365,12 @@ const ImportOptionsDialog = ({
             </Box>
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider />
           </Grid>
 
           {/* Schedule Options */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
               <Stack
                 direction="row"
@@ -430,12 +430,12 @@ const ImportOptionsDialog = ({
             </Box>
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider />
           </Grid>
 
           {/* Role Assignment */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
               <Stack
                 direction="row"
@@ -525,7 +525,7 @@ const ImportOptionsDialog = ({
 
           {/* Progress Display */}
           {importInProgress && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="info">
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <CircularProgress size={16} />
@@ -537,14 +537,14 @@ const ImportOptionsDialog = ({
 
           {/* The server's reason, or a general sentence */}
           {failure && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="error">{failure}</Alert>
             </Grid>
           )}
 
           {/* Validation Alert */}
           {!isValid && !importInProgress && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="warning">
                 {!selectedTrainingPlan ? 
                   'Please select a training plan to import' : 
@@ -556,7 +556,7 @@ const ImportOptionsDialog = ({
 
           {/* When the sessions are planned */}
           {projectSettings && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Divider sx={{ mb: 2 }} />
               {savedZone.isMissing && (
                 <Box sx={{ mb: 1.5 }}>
@@ -573,7 +573,7 @@ const ImportOptionsDialog = ({
           )}
 
           {/* Action Buttons */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider sx={{ mb: 1.5 }} />
             <Stack direction="row" spacing={2} sx={{
               justifyContent: "flex-end"

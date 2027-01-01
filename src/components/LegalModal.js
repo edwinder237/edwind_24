@@ -218,7 +218,11 @@ const LegalModal = ({ open, onClose, type }) => {
                   2. Subscription Tiers
                 </Typography>
                 <Grid container spacing={2} sx={{ mt: 1 }}>
-                  <Grid item xs={12} sm={4}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 4
+                    }}>
                     <Paper sx={{ p: 2, textAlign: 'center' }}>
                       <Typography variant="subtitle2" color="primary" gutterBottom>
                         Essential
@@ -230,7 +234,11 @@ const LegalModal = ({ open, onClose, type }) => {
                       </Typography>
                     </Paper>
                   </Grid>
-                  <Grid item xs={12} sm={4}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 4
+                    }}>
                     <Paper sx={{ p: 2, textAlign: 'center' }}>
                       <Typography variant="subtitle2" color="primary" gutterBottom>
                         Professional
@@ -242,7 +250,11 @@ const LegalModal = ({ open, onClose, type }) => {
                       </Typography>
                     </Paper>
                   </Grid>
-                  <Grid item xs={12} sm={4}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 4
+                    }}>
                     <Paper sx={{ p: 2, textAlign: 'center' }}>
                       <Typography variant="subtitle2" color="primary" gutterBottom>
                         Enterprise
@@ -316,7 +328,11 @@ const LegalModal = ({ open, onClose, type }) => {
                   Security Features
                 </Typography>
                 <Grid container spacing={2}>
-                  <Grid item xs={12} sm={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6
+                    }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                       <Lock sx={{ fontSize: 20, color: 'primary.main' }} />
                       <Typography variant="body2"><strong>Data Encryption</strong></Typography>
@@ -327,7 +343,11 @@ const LegalModal = ({ open, onClose, type }) => {
                       AES-256 encryption in transit and at rest
                     </Typography>
                   </Grid>
-                  <Grid item xs={12} sm={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6
+                    }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                       <Security sx={{ fontSize: 20, color: 'primary.main' }} />
                       <Typography variant="body2"><strong>Access Controls</strong></Typography>

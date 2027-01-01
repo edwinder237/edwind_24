@@ -339,7 +339,11 @@ function ToolTemplatesTab() {
         <MainCard title={editingTool ? 'Edit Tool Template' : 'Add New Tool Template'} content={false} sx={{ m: 0 }}>
           <DialogContent>
             <Grid container spacing={2} sx={{ mt: 1 }}>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="Tool Name"
@@ -349,7 +353,11 @@ function ToolTemplatesTab() {
                   placeholder="e.g., Salesforce CRM"
                 />
               </Grid>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="Tool Type"
@@ -358,7 +366,7 @@ function ToolTemplatesTab() {
                   placeholder="e.g., crm, lms, dashboard"
                 />
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="Tool URL"
@@ -367,7 +375,7 @@ function ToolTemplatesTab() {
                   placeholder="https://example.com"
                 />
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="Description"

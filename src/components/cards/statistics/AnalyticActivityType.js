@@ -21,7 +21,7 @@ const AnalyticActivityType = ({ color = 'primary', title, count, percentage, isL
       <Grid container sx={{
         alignItems: "center"
       }}>
-        <Grid item>
+        <Grid>
           <Box sx={{ pt: 0}}>
             <Stack direction='row' sx={{ bgcolor: '', justifyContent: "space-between" }} spacing={1}>
               <Typography variant="h6" sx={{

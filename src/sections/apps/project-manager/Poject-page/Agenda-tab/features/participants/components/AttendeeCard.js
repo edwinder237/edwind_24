@@ -33,11 +33,11 @@ if (attendees.id) {
           spacing={2.5}
           sx={{ "& .Mui-checked + span": { textDecoration: "line-through" } }}
         >
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Grid container spacing={2} sx={{
               alignItems: "center"
             }}>
-              <Grid item>
+              <Grid>
                 <Checkbox
                   checked={false}
                   onChange={null}
@@ -45,10 +45,10 @@ if (attendees.id) {
                   color="primary"
                 />
               </Grid>
-              <Grid item>
+              <Grid>
                 <Avatar alt="User 1" src={Avatar1} />
               </Grid>
-              <Grid item xs zeroMinWidth>
+              <Grid size="grow">
                 <Typography align="left" variant="subtitle1">
                   {attendee.firstName}{" "}{attendee.lastName}
                 </Typography>
@@ -56,10 +56,10 @@ if (attendees.id) {
                   {attendee.derpartement}
                 </Typography>
               </Grid>
-              <Grid item>
+              <Grid>
                 <AttendeeAction />
               </Grid>
-              <Grid item>
+              <Grid>
                 <Stack
                   direction="column"
                   sx={{
@@ -85,11 +85,11 @@ if (attendees.id) {
           spacing={2.5}
           sx={{ "& .Mui-checked + span": { textDecoration: "line-through" } }}
         >
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Grid container spacing={2} sx={{
               alignItems: "center"
             }}>
-              <Grid item xs zeroMinWidth>
+              <Grid size="grow">
                 <Typography align="left" variant="subtitle1">
                   no attendees yet{" "}
                 </Typography>

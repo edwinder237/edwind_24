@@ -244,7 +244,12 @@ const InternalSubscriptionsPage = () => {
       <Container maxWidth="xl" sx={{ py: 3 }}>
         {/* Stats Cards */}
         <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <StatCard
               title="Total Subscriptions"
               value={stats.total || 0}
@@ -252,7 +257,12 @@ const InternalSubscriptionsPage = () => {
               color="primary"
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <StatCard
               title="Active"
               value={stats.byStatus?.active || 0}
@@ -260,7 +270,12 @@ const InternalSubscriptionsPage = () => {
               color="success"
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <StatCard
               title="Professional Plans"
               value={stats.byPlan?.professional || 0}
@@ -268,7 +283,12 @@ const InternalSubscriptionsPage = () => {
               color="info"
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <StatCard
               title="Enterprise Plans"
               value={stats.byPlan?.enterprise || 0}
@@ -294,7 +314,12 @@ const InternalSubscriptionsPage = () => {
         >
           {/* Filters */}
           <Grid container spacing={2} sx={{ mb: 3 }}>
-            <Grid item xs={12} sm={6} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 4
+              }}>
               <TextField
                 fullWidth
                 placeholder="Search organizations..."
@@ -311,7 +336,12 @@ const InternalSubscriptionsPage = () => {
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={3} md={2}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 3,
+                md: 2
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Status</InputLabel>
                 <Select
@@ -330,7 +360,12 @@ const InternalSubscriptionsPage = () => {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={3} md={2}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 3,
+                md: 2
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Plan</InputLabel>
                 <Select

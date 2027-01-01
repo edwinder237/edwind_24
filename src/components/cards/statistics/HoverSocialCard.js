@@ -40,14 +40,14 @@ const HoverSocialCard = ({ primary, secondary, iconPrimary, color }) => {
           {primaryIcon}
         </Box>
         <Grid container spacing={0}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography variant="h3" sx={{
               color: "inherit"
             }}>
               {secondary}
             </Typography>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography variant="subtitle2" sx={{
               color: "inherit"
             }}>

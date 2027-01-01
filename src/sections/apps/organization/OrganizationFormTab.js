@@ -223,7 +223,11 @@ const OrganizationFormTab = ({ inputRef }) => {
               <Grid container spacing={3} sx={{
                 alignItems: "center"
               }}>
-                <Grid item xs={12} sm={4}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 4
+                  }}>
                   <Stack spacing={2.5} sx={{
                     alignItems: "center"
                   }}>
@@ -291,7 +295,11 @@ const OrganizationFormTab = ({ inputRef }) => {
                     </Typography>
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={8}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 8
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel>Logo Upload</InputLabel>
                     <input
@@ -334,7 +342,11 @@ const OrganizationFormTab = ({ inputRef }) => {
             <Divider />
             <Box sx={{ p: 2.5 }}>
               <Grid container spacing={3}>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="org-name">Organization Name</InputLabel>
                     <TextField
@@ -356,7 +368,11 @@ const OrganizationFormTab = ({ inputRef }) => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="sub-org-name">Sub-Organization Name</InputLabel>
                     <TextField
@@ -380,7 +396,7 @@ const OrganizationFormTab = ({ inputRef }) => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="org-description">Description</InputLabel>
                     <TextField
@@ -409,7 +425,7 @@ const OrganizationFormTab = ({ inputRef }) => {
             <Divider />
             <Box sx={{ p: 2.5 }}>
               <Grid container spacing={3}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="org-address">Address</InputLabel>
                     <TextField
@@ -430,7 +446,11 @@ const OrganizationFormTab = ({ inputRef }) => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="org-phone">Phone Number</InputLabel>
                     <TextField
@@ -449,7 +469,11 @@ const OrganizationFormTab = ({ inputRef }) => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="org-email">Email Address</InputLabel>
                     <TextField
@@ -469,7 +493,11 @@ const OrganizationFormTab = ({ inputRef }) => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="org-website">Website (Optional)</InputLabel>
                     <TextField

@@ -34,7 +34,7 @@ const OrganizationCard = ({ focusInput }) => {
           position: 'relative',
           zIndex: 5
         }}>
-        <Grid item>
+        <Grid>
           <Stack direction="row" spacing={matchDownSM ? 1 : 2} sx={{
             alignItems: "center"
           }}>
@@ -63,7 +63,9 @@ const OrganizationCard = ({ focusInput }) => {
             </Stack>
           </Stack>
         </Grid>
-        <Grid item sx={{ mx: matchDownSM ? 2 : 3, my: matchDownSM ? 1 : 0, mb: matchDownSM ? 2 : 0 }} xs={matchDownSM ? 12 : 'auto'}>
+        <Grid
+          sx={{ mx: matchDownSM ? 2 : 3, my: matchDownSM ? 1 : 0, mb: matchDownSM ? 2 : 0 }}
+          size={matchDownSM ? 12 : 'auto'}>
           <Button variant="contained" fullWidth={matchDownSM} onClick={focusInput}>
             Edit Settings
           </Button>

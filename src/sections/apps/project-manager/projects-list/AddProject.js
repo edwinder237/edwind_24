@@ -1040,10 +1040,16 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
       <Fade in={activeStep === 0}>
         <Box>
           <Grid container spacing={3}>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Grid container spacing={2}>
                 {visibleTypes.map((type) => (
-                  <Grid item xs={12} sm={6} md={4} key={type.value}>
+                  <Grid
+                    key={type.value}
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4
+                    }}>
                     <Card
                       sx={{
                         cursor: 'pointer',
@@ -1111,7 +1117,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
         <Grid container spacing={3}>
           {!showCreateRecipient ? (
             <>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Typography variant="subtitle1" gutterBottom>
                   Select Training Recipient *
                 </Typography>
@@ -1126,7 +1132,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                 />
               </Grid>
               
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Divider sx={{ my: 2 }} />
                 <Box sx={{ textAlign: 'center' }}>
                   <Typography variant="body2" color="textSecondary" gutterBottom>
@@ -1145,7 +1151,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             </>
           ) : (
             <>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Button
                   variant="text"
                   startIcon={<ArrowLeftOutlined />}
@@ -1172,7 +1178,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                 <Paper elevation={1} sx={{ p: { xs: 1.5, sm: 2, md: 3 }, bgcolor: 'grey.50' }}>
                   <Grid container spacing={{ xs: 1.5, sm: 2 }}>
                     {/* Required fields */}
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <TextField
                         fullWidth
                         label="Training Recipient Name *"
@@ -1183,7 +1189,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                         size="small"
                       />
                     </Grid>
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       {!manualAddressMode ? (
                         <Button
                           variant="outlined"
@@ -1228,7 +1234,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                     </Grid>
 
                     {/* Optional fields toggle */}
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Button
                         variant="text"
                         size="small"
@@ -1241,10 +1247,14 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                     </Grid>
 
                     {/* Optional fields - collapsible */}
-                    <Grid item xs={12} sx={{ pt: '0 !important' }}>
+                    <Grid sx={{ pt: '0 !important' }} size={12}>
                       <Collapse in={showOptionalFields}>
                         <Grid container spacing={{ xs: 1.5, sm: 2 }} sx={{ pt: 1.5 }}>
-                          <Grid item xs={12} sm={6}>
+                          <Grid
+                            size={{
+                              xs: 12,
+                              sm: 6
+                            }}>
                             <TextField
                               fullWidth
                               label="Contact Person"
@@ -1254,7 +1264,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                               size="small"
                             />
                           </Grid>
-                          <Grid item xs={12} sm={6}>
+                          <Grid
+                            size={{
+                              xs: 12,
+                              sm: 6
+                            }}>
                             <TextField
                               fullWidth
                               label="Industry"
@@ -1264,7 +1278,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                               size="small"
                             />
                           </Grid>
-                          <Grid item xs={12} sm={6}>
+                          <Grid
+                            size={{
+                              xs: 12,
+                              sm: 6
+                            }}>
                             <TextField
                               fullWidth
                               label="Email"
@@ -1275,7 +1293,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                               size="small"
                             />
                           </Grid>
-                          <Grid item xs={12} sm={6}>
+                          <Grid
+                            size={{
+                              xs: 12,
+                              sm: 6
+                            }}>
                             <TextField
                               fullWidth
                               label="Phone"
@@ -1285,7 +1307,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                               size="small"
                             />
                           </Grid>
-                          <Grid item xs={12}>
+                          <Grid size={12}>
                             <TextField
                               fullWidth
                               label="Website"
@@ -1295,7 +1317,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                               size="small"
                             />
                           </Grid>
-                          <Grid item xs={12}>
+                          <Grid size={12}>
                             <TextField
                               fullWidth
                               multiline
@@ -1325,7 +1347,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
       <Box>
         <Grid container spacing={2.5}>
           {/* Project Title */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography
               variant="body2"
               sx={{
@@ -1353,7 +1375,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           </Grid>
 
           {/* Delivery Method */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <Typography
               variant="body2"
               sx={{
@@ -1391,7 +1417,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           </Grid>
 
           {/* Instructor */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <Typography
               variant="body2"
               sx={{
@@ -1409,7 +1439,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           </Grid>
 
           {/* Curriculum */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
               <Typography variant="body2" sx={{
                 color: "text.secondary"
@@ -1447,7 +1477,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     <Fade in={activeStep === 3}>
       <Box>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography variant="subtitle1" gutterBottom>
               Topics
             </Typography>
@@ -1457,7 +1487,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             />
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography variant="subtitle1" gutterBottom>
               Language
             </Typography>
@@ -1479,7 +1509,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           </Grid>
 
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography variant="subtitle1" gutterBottom>
               Description
             </Typography>
@@ -1515,7 +1545,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     <Fade in={activeStep === 4}>
       <Box>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Typography variant="subtitle1" gutterBottom>
               Project Dates
             </Typography>
@@ -1526,7 +1556,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
               endDate={projectEndDate}
             />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <TimezoneSelect
               value={projectTimezone}
               onChange={(value) => setProjectTimezone(value)}
@@ -1543,7 +1577,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     <Fade in={activeStep === 5}>
       <Box>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Paper elevation={1} sx={{ p: 3, bgcolor: 'grey.50' }}>
               <Typography variant="h6" gutterBottom>
                 Project Summary
@@ -1559,29 +1593,29 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                 sx={{ mb: 2 }}
               />
               <Grid container spacing={2}>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Title:</Typography>
                   <Typography variant="body1">{formik.values.title}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Type:</Typography>
                   <Typography variant="body1">{formik.values.type}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Delivery Method:</Typography>
                   <Typography variant="body1">{formik.values.deliveryMethod}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Language:</Typography>
                   <Typography variant="body1">{formik.values.language}</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Training Recipient:</Typography>
                   <Typography variant="body1">
                     {selectedTrainingRecipient?.name || (showCreateRecipient ? newRecipientData.name : 'Not selected')}
                   </Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Curriculum:</Typography>
                   <Typography variant="body1">
                     {selectedCurriculum?.isDefault
@@ -1589,13 +1623,13 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                       : selectedCurriculum?.title || 'Not selected'}
                   </Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Instructor:</Typography>
                   <Typography variant="body1">
                     {selectedInstructor ? `${selectedInstructor.firstName} ${selectedInstructor.lastName}` : 'Not selected'}
                   </Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" color="textSecondary">Timezone:</Typography>
                   <Typography variant="body1">
                     {getTimezoneLabel(projectTimezone)}
@@ -1619,7 +1653,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             onSubmit={handleFormSubmit}
           >
             <Grid container spacing={3}>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <MainCard
                   title={project ? "Edit Project" : steps[activeStep]?.label}
                   secondary={project ? undefined : steps[activeStep]?.description}

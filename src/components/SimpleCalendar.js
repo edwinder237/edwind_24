@@ -172,7 +172,7 @@ const SimpleCalendar = ({
       {/* Day Headers */}
       <Grid container sx={{ borderBottom: `1px solid ${theme.palette.divider}` }}>
         {dayNames.map((dayName) => (
-          <Grid item xs={12/7} key={dayName}>
+            <Grid key={dayName} size={12/7}>
             <Box sx={{ 
               p: 1, 
               textAlign: 'center', 
@@ -196,8 +196,6 @@ const SimpleCalendar = ({
           <Grid container key={weekIndex} sx={{ minHeight: 100 }}>
             {week.map((day, dayIndex) => (
               <Grid
-                item
-                xs={12/7}
                 key={dayIndex}
                 sx={{
                   border: `1px solid ${theme.palette.divider}`,
@@ -211,7 +209,7 @@ const SimpleCalendar = ({
                   },
                 }}
                 onClick={() => handleDateClick(day.date)}
-              >
+                  size={12/7}>
                 <Box sx={{ p: 1 }}>
                   <Typography
                     variant="body2"
@@ -315,10 +313,13 @@ const SimpleCalendar = ({
       }}>
         <Grid container sx={{ height: '100%' }}>
           {weekDays.map((day, index) => (
-            <Grid key={index} item xs={12/7} sx={{ 
+            <Grid
+              key={index}
+              sx={{ 
               borderRight: index < 6 ? `1px solid ${theme.palette.divider}` : 'none',
               p: 1
-            }}>
+              }}
+              size={12/7}>
               <Typography variant="h6" align="center" gutterBottom>
                 {dayNames[index]} {day.date.getDate()}
               </Typography>

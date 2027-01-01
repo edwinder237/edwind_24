@@ -42,12 +42,18 @@ const TabProfile = () => {
 
   return (
     <Grid container spacing={3}>
-      <Grid item xs={12} sm={5} md={4} xl={3}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 5,
+          md: 4,
+          xl: 3
+        }}>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard>
               <Grid container spacing={3}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack direction="row" sx={{
                     justifyContent: "flex-end"
                   }}>
@@ -75,10 +81,10 @@ const TabProfile = () => {
                     </Stack>
                   </Stack>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Divider />
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Stack
                     direction="row"
                     sx={{
@@ -107,10 +113,10 @@ const TabProfile = () => {
                     </Stack>
                   </Stack>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Divider />
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <List component="nav" aria-label="main mailbox folders" sx={{ py: 0, '& .MuiListItem-root': { p: 0, py: 1 } }}>
                     <ListItem>
                       <ListItemIcon>
@@ -151,43 +157,43 @@ const TabProfile = () => {
               </Grid>
             </MainCard>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="Skills">
               <Grid container spacing={1.25}>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography color="secondary">Junior</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <LinearWithLabel value={30} />
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography color="secondary">UX Reseacher</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <LinearWithLabel value={80} />
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography color="secondary">Wordpress</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <LinearWithLabel value={90} />
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography color="secondary">HTML</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <LinearWithLabel value={30} />
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography color="secondary">Graphic Design</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <LinearWithLabel value={95} />
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography color="secondary">Code Style</Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <LinearWithLabel value={75} />
                 </Grid>
               </Grid>
@@ -195,9 +201,15 @@ const TabProfile = () => {
           </Grid>
         </Grid>
       </Grid>
-      <Grid item xs={12} sm={7} md={8} xl={9}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 7,
+          md: 8,
+          xl: 9
+        }}>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="About me">
               <Typography color="secondary">
                 Hello, I’m Anshan Handgun Creative Graphic Designer & User Experience Designer based in Website, I create digital Products a
@@ -205,18 +217,26 @@ const TabProfile = () => {
               </Typography>
             </MainCard>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="Personal Details">
               <List sx={{ py: 0 }}>
                 <ListItem divider={!matchDownMD}>
                   <Grid container spacing={3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Full Name</Typography>
                         <Typography>Anshan Handgun</Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Father Name</Typography>
                         <Typography>Mr. Deepen Handgun</Typography>
@@ -226,7 +246,11 @@ const TabProfile = () => {
                 </ListItem>
                 <ListItem divider={!matchDownMD}>
                   <Grid container spacing={3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Phone</Typography>
                         <Typography>
@@ -234,7 +258,11 @@ const TabProfile = () => {
                         </Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Country</Typography>
                         <Typography>New York</Typography>
@@ -244,13 +272,21 @@ const TabProfile = () => {
                 </ListItem>
                 <ListItem divider={!matchDownMD}>
                   <Grid container spacing={3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Email</Typography>
                         <Typography>anshan.dh81@gmail.com</Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Zip Code</Typography>
                         <Typography>956 754</Typography>
@@ -267,18 +303,26 @@ const TabProfile = () => {
               </List>
             </MainCard>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="Education">
               <List sx={{ py: 0 }}>
                 <ListItem divider>
                   <Grid container spacing={matchDownMD ? 0.5 : 3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Master Degree (Year)</Typography>
                         <Typography>2014-2017</Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Institute</Typography>
                         <Typography>-</Typography>
@@ -288,13 +332,21 @@ const TabProfile = () => {
                 </ListItem>
                 <ListItem divider>
                   <Grid container spacing={matchDownMD ? 0.5 : 3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Bachelor (Year)</Typography>
                         <Typography>2011-2013</Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Institute</Typography>
                         <Typography>Imperial College London</Typography>
@@ -304,13 +356,21 @@ const TabProfile = () => {
                 </ListItem>
                 <ListItem>
                   <Grid container spacing={matchDownMD ? 0.5 : 3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">School (Year)</Typography>
                         <Typography>2009-2011</Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Higher Secondary Education</Typography>
                         <Typography>School of London, England</Typography>
@@ -321,18 +381,26 @@ const TabProfile = () => {
               </List>
             </MainCard>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="Emplyment">
               <List sx={{ py: 0 }}>
                 <ListItem divider>
                   <Grid container spacing={matchDownMD ? 0.5 : 3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Senior UI/UX designer (Year)</Typography>
                         <Typography>2019-Current</Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Job Responsibility</Typography>
                         <Typography>
@@ -345,13 +413,21 @@ const TabProfile = () => {
                 </ListItem>
                 <ListItem>
                   <Grid container spacing={matchDownMD ? 0.5 : 3}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Trainee cum Project Manager (Year)</Typography>
                         <Typography>2017-2019</Typography>
                       </Stack>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Stack spacing={0.5}>
                         <Typography color="secondary">Job Responsibility</Typography>
                         <Typography>Team management is key role in this company.</Typography>

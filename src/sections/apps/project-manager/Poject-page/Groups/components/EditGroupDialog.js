@@ -111,7 +111,7 @@ const EditGroupDialog = React.memo(({
               <Box sx={{ p: 3 }}>
                 <Grid container spacing={3}>
                   {/* Group Name Field */}
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Stack spacing={1.25}>
                       <InputLabel htmlFor="edit-group-name">Group Name</InputLabel>
                       <TextField

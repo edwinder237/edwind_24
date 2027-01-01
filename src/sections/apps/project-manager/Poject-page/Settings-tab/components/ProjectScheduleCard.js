@@ -55,7 +55,11 @@ const ProjectScheduleCard = React.memo(({
           
           {/* Date Pickers */}
           <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={0.5}>
                 <InputLabel>Start Date</InputLabel>
                 <DatePicker
@@ -70,7 +74,11 @@ const ProjectScheduleCard = React.memo(({
                 />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={0.5}>
                 <InputLabel>End Date</InputLabel>
                 <DatePicker
@@ -94,7 +102,11 @@ const ProjectScheduleCard = React.memo(({
         
         {/* Time Pickers */}
         <Grid container spacing={2}>
-          <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
             <Stack spacing={0.5}>
               <InputLabel>Start of Day</InputLabel>
               <TimePicker
@@ -110,7 +122,11 @@ const ProjectScheduleCard = React.memo(({
               />
             </Stack>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
             <Stack spacing={0.5}>
               <InputLabel>Lunch Time</InputLabel>
               <TextField
@@ -122,7 +138,11 @@ const ProjectScheduleCard = React.memo(({
               />
             </Stack>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
             <Stack spacing={0.5}>
               <InputLabel>End of Day</InputLabel>
               <TimePicker

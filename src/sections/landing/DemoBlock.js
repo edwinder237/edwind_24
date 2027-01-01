@@ -28,7 +28,7 @@ const DemoBlock = () => {
           mt: { md: 15, xs: 2.5 },
           mb: { md: 10, xs: 2.5 }
         }}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Grid
             container
             spacing={1}
@@ -37,21 +37,25 @@ const DemoBlock = () => {
               mb: 4,
               textAlign: 'center'
             }}>
-            <Grid item sm={10} md={6}>
+            <Grid
+              size={{
+                sm: 10,
+                md: 6
+              }}>
               <Grid container spacing={1} sx={{
                 justifyContent: "center"
               }}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="subtitle1" color="primary">
                     <FormattedMessage id="landing.demo.subtitle" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="h2" sx={{ mb: 2 }}>
                     <FormattedMessage id="landing.demo.title" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="body1">
                     <FormattedMessage id="landing.demo.description" />
                   </Typography>
@@ -61,7 +65,12 @@ const DemoBlock = () => {
           </Grid>
         </Grid>
 
-        <Grid item xs={12} sm={4} md={4}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 4,
+            md: 4
+          }}>
           <Animation
             variants={{
               visible: { opacity: 1 },
@@ -70,17 +79,17 @@ const DemoBlock = () => {
           >
             <MainCard contentSX={{ p: 3 }}>
               <Grid container spacing={1.5}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="h3" sx={{ fontWeight: 600, mt: 2 }}>
                     <FormattedMessage id="landing.demo.courseManagement" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="body1" color="secondary">
                     <FormattedMessage id="landing.demo.courseManagementDesc" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Box sx={{ display: 'flex', alignItems: 'center', mt: 2 }}>
                     <BookOutlined style={{ fontSize: '20px', color: '#1976d2', marginRight: '8px' }} />
                     <Typography variant="body2" color="primary" sx={{ fontWeight: 500 }}>
@@ -88,7 +97,7 @@ const DemoBlock = () => {
                     </Typography>
                   </Box>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Box sx={{ mt: 2 }}>
                     <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
                       • <FormattedMessage id="landing.demo.moduleCurriculum" />
@@ -108,7 +117,12 @@ const DemoBlock = () => {
             </MainCard>
           </Animation>
         </Grid>
-        <Grid item xs={12} sm={4} md={4}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 4,
+            md: 4
+          }}>
           <Animation
             variants={{
               visible: { opacity: 1 },
@@ -117,17 +131,17 @@ const DemoBlock = () => {
           >
             <MainCard contentSX={{ p: 3, background: theme.palette.primary.lighter }}>
               <Grid container spacing={1.5}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="h3" sx={{ fontWeight: 600, mt: 2 }}>
                     <FormattedMessage id="landing.demo.projectManagement" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="body1" color="secondary">
                     <FormattedMessage id="landing.demo.projectManagementDesc" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Box sx={{ display: 'flex', alignItems: 'center', mt: 2 }}>
                     <DashboardOutlined style={{ fontSize: '20px', color: '#1976d2', marginRight: '8px' }} />
                     <Typography variant="body2" color="primary" sx={{ fontWeight: 500 }}>
@@ -135,7 +149,7 @@ const DemoBlock = () => {
                     </Typography>
                   </Box>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Box sx={{ mt: 2 }}>
                     <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
                       • <FormattedMessage id="landing.demo.realtimeDashboard" />
@@ -155,7 +169,12 @@ const DemoBlock = () => {
             </MainCard>
           </Animation>
         </Grid>
-        <Grid item xs={12} sm={4} md={4}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 4,
+            md: 4
+          }}>
           <Animation
             variants={{
               visible: { opacity: 1 },
@@ -164,17 +183,17 @@ const DemoBlock = () => {
           >
             <MainCard contentSX={{ p: 3 }}>
               <Grid container spacing={1.5}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="h3" sx={{ fontWeight: 600, mt: 2 }}>
                     <FormattedMessage id="landing.demo.participantTracking" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="body1" color="secondary">
                     <FormattedMessage id="landing.demo.participantTrackingDesc" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Box sx={{ display: 'flex', alignItems: 'center', mt: 2 }}>
                     <TeamOutlined style={{ fontSize: '20px', color: '#1976d2', marginRight: '8px' }} />
                     <Typography variant="body2" color="primary" sx={{ fontWeight: 500 }}>
@@ -182,7 +201,7 @@ const DemoBlock = () => {
                     </Typography>
                   </Box>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Box sx={{ mt: 2 }}>
                     <Typography variant="body2" sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
                       • <FormattedMessage id="landing.demo.individualProgress" />

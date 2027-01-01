@@ -10,7 +10,7 @@ import UserCard from './UserCard';
 const EmptyUserCard = ({ title }) => {
   return (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Box
           sx={{
             p: { xs: 2.5, sm: 6 },

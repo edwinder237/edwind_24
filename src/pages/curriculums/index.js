@@ -726,7 +726,12 @@ const CurriculumsPage = () => {
               <Grid container spacing={2} sx={{
                 alignItems: "center"
               }}>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Courses</InputLabel>
                     <Select
@@ -742,7 +747,12 @@ const CurriculumsPage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Projects</InputLabel>
                     <Select
@@ -756,7 +766,12 @@ const CurriculumsPage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Support Activities</InputLabel>
                     <Select
@@ -770,7 +785,12 @@ const CurriculumsPage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <Stack direction="row" spacing={1} sx={{
                     alignItems: "center"
                   }}>

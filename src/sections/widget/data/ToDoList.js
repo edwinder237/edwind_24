@@ -70,7 +70,7 @@ const ToDoList = ({
     <CardContent>
       <Grid container spacing={0} sx={{ '& .Mui-checked + span': { textDecoration: 'line-through' } }}>
         {items.map((item, index) => (
-          <Grid item xs={12} key={item.id || index}>
+          <Grid key={item.id || index} size={12}>
             <FormControlLabel
               control={
                 <Checkbox
@@ -138,7 +138,7 @@ const ToDoList = ({
             <Collapse in={isExpanded}>
               <Grid container spacing={0}>
                 {groupItems.map((item) => (
-                  <Grid item xs={12} key={item.id}>
+                  <Grid key={item.id} size={12}>
                     <Box sx={{
                       pl: 1,
                       borderRadius: 1,

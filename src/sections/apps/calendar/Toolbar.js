@@ -63,12 +63,12 @@ const Toolbar = ({ date, view, onClickNext, onClickPrev, onClickToday, onChangeV
         justifyContent: "space-between",
         pb: 3
       }, ...(Array.isArray(others.sx) ? others.sx : [others.sx])]}>
-      <Grid item>
+      <Grid>
         <Button variant="outlined" onClick={onClickToday} size={matchDownSM ? 'small' : 'medium'}>
           Today
         </Button>
       </Grid>
-      <Grid item>
+      <Grid>
         <Stack direction="row" spacing={matchDownSM ? 1 : 3} sx={{
           alignItems: "center"
         }}>

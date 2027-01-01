@@ -866,7 +866,11 @@ const CourseEditPage = ({ courseId }) => {
               <Grid container spacing={3} sx={{
                 alignItems: "center"
               }}>
-                <Grid item xs={12} md={8}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 8
+                  }}>
                   <Stack
                     direction="row"
                     spacing={1}
@@ -948,7 +952,11 @@ const CourseEditPage = ({ courseId }) => {
                     />
                   </Stack>
                 </Grid>
-                <Grid item xs={12} md={4}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 4
+                  }}>
                   <Box sx={{
                     display: 'flex',
                     justifyContent: { xs: 'flex-start', md: 'flex-end' },

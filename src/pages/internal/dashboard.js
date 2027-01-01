@@ -266,7 +266,7 @@ const SubscriptionStatus = ({ data }) => {
         <Typography variant="h6" sx={{ mb: 3 }}>Subscription Status</Typography>
         <Grid container spacing={2}>
           {statuses.map((status) => (
-            <Grid item xs={6} key={status.label}>
+            <Grid key={status.label} size={6}>
               <Paper
                 variant="outlined"
                 sx={{
@@ -563,7 +563,12 @@ const InternalDashboardPage = () => {
 
         {/* Revenue Metrics */}
         <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <MetricCard
               title="Monthly Recurring Revenue"
               value={mockData.revenue.mrr}
@@ -573,7 +578,12 @@ const InternalDashboardPage = () => {
               color="success"
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <MetricCard
               title="Annual Recurring Revenue"
               value={mockData.revenue.arr}
@@ -583,7 +593,12 @@ const InternalDashboardPage = () => {
               color="primary"
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <MetricCard
               title="Total Organizations"
               value={mockData.organizations.total}
@@ -592,7 +607,12 @@ const InternalDashboardPage = () => {
               color="info"
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <MetricCard
               title="Active Projects"
               value={mockData.usage.totalProjects}
@@ -604,25 +624,45 @@ const InternalDashboardPage = () => {
 
         {/* Charts Row */}
         <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} md={8}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 8
+            }}>
             <MonthlyRevenueChart data={mockData.monthlyTrends} />
           </Grid>
-          <Grid item xs={12} md={4}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 4
+            }}>
             <PlanDistribution data={mockData.subscriptions.byPlan} />
           </Grid>
         </Grid>
 
         {/* Status & Usage Row */}
         <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} md={4}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 4
+            }}>
             <SubscriptionStatus data={mockData.subscriptions} />
           </Grid>
-          <Grid item xs={12} md={8}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 8
+            }}>
             <Card sx={{ height: '100%' }}>
               <CardContent>
                 <Typography variant="h6" sx={{ mb: 3 }}>Platform Usage</Typography>
                 <Grid container spacing={3}>
-                  <Grid item xs={6} sm={3}>
+                  <Grid
+                    size={{
+                      xs: 6,
+                      sm: 3
+                    }}>
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <TeamOutlined style={{ fontSize: 24, color: theme.palette.primary.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalUsers}</Typography>
@@ -631,7 +671,11 @@ const InternalDashboardPage = () => {
                       }}>Total Users</Typography>
                     </Paper>
                   </Grid>
-                  <Grid item xs={6} sm={3}>
+                  <Grid
+                    size={{
+                      xs: 6,
+                      sm: 3
+                    }}>
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <ProjectOutlined style={{ fontSize: 24, color: theme.palette.success.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalProjects}</Typography>
@@ -640,7 +684,11 @@ const InternalDashboardPage = () => {
                       }}>Total Projects</Typography>
                     </Paper>
                   </Grid>
-                  <Grid item xs={6} sm={3}>
+                  <Grid
+                    size={{
+                      xs: 6,
+                      sm: 3
+                    }}>
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <BookOutlined style={{ fontSize: 24, color: theme.palette.info.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalCourses}</Typography>
@@ -649,7 +697,11 @@ const InternalDashboardPage = () => {
                       }}>Total Courses</Typography>
                     </Paper>
                   </Grid>
-                  <Grid item xs={6} sm={3}>
+                  <Grid
+                    size={{
+                      xs: 6,
+                      sm: 3
+                    }}>
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <TeamOutlined style={{ fontSize: 24, color: theme.palette.warning.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalInstructors}</Typography>
@@ -666,10 +718,18 @@ const InternalDashboardPage = () => {
 
         {/* Tables Row */}
         <Grid container spacing={3}>
-          <Grid item xs={12} md={7}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 7
+            }}>
             <RecentSubscriptionsTable subscriptions={mockData.recentSubscriptions} />
           </Grid>
-          <Grid item xs={12} md={5}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 5
+            }}>
             <TopOrganizations organizations={mockData.topOrganizations} />
           </Grid>
         </Grid>

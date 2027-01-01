@@ -34,7 +34,6 @@ function Error404() {
         <Box sx={{ pt: 10, pl: 10 }}>
           <Stack direction="row">
             <Grid
-              item
               sx={{
                 position: 'relative',
                 width: { xs: 250, sm: 590 },
@@ -43,7 +42,7 @@ function Error404() {
             >
               <Image src={error404} alt="mantis" layout="fill" />
             </Grid>
-            <Grid item sx={{ position: 'relative' }}>
+            <Grid sx={{ position: 'relative' }}>
               <Box sx={{ position: 'absolute', top: 60, left: -40, width: { xs: 130, sm: 390 }, height: { xs: 115, sm: 330 } }}>
                 <Image src={TwoCone} alt="mantis" layout="fill" />
               </Box>

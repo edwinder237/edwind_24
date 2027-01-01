@@ -156,16 +156,32 @@ const CourseSettings = ({ course, courseId }) => {
       subtitle: 'Publishing, enrollment, schedule, and team management',
       component: (
         <Grid container spacing={3}>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <PublishingSettings formData={formData} onInputChange={handleInputChange} />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <EnrollmentSettings formData={formData} onInputChange={handleInputChange} />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <ScheduleSettings formData={formData} onInputChange={handleInputChange} />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <InstructorSettings courseId={courseId} />
           </Grid>
         </Grid>

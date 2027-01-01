@@ -287,7 +287,7 @@ const Kirkpatrick = () => {
       <ExampleNotice what="The numbers and the advice" />
       <Grid container spacing={3}>
         {/* Training Effectiveness Dashboard */}
-        <Grid item xs={12}>
+          <Grid size={12}>
           <TrainingEffectivenessDashboard
             levels={kirkpatrickLevels}
             scores={sampleData.overall}
@@ -296,7 +296,7 @@ const Kirkpatrick = () => {
         </Grid>
 
         {/* Filters Section */}
-        <Grid item xs={12}>
+          <Grid size={12}>
           <Card sx={{ p: 2 }}>
             <Stack spacing={2}>
               {/* Header Row */}
@@ -398,7 +398,7 @@ const Kirkpatrick = () => {
         </Grid>
 
         {/* Project Comparison */}
-        <Grid item xs={12}>
+          <Grid size={12}>
           <MainCard
             title="Project Comparison"
             secondary={
@@ -415,7 +415,11 @@ const Kirkpatrick = () => {
         </Grid>
 
         {/* Insights & Recommendations */}
-        <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
           <MainCard title="Key Insights">
             <Stack spacing={2}>
               <Alert severity="success" sx={{ py: 0.5 }}>
@@ -437,7 +441,11 @@ const Kirkpatrick = () => {
           </MainCard>
         </Grid>
 
-        <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
           <MainCard title="Recommendations">
             <Stack spacing={2}>
               <Paper variant="outlined" sx={{ p: 2 }}>

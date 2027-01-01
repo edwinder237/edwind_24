@@ -232,8 +232,8 @@ const GoogleMaps = React.memo(({ formik, disabled, handleLocationChange }) => {
               <Grid container sx={{
                 alignItems: "center"
               }}>
-                <Grid item><Box component={EnvironmentOutlined} sx={{ color: "text.secondary", mr: 2 }} /></Grid>
-                <Grid item xs><Typography variant="body2">{option.description}</Typography></Grid>
+                <Grid><Box component={EnvironmentOutlined} sx={{ color: "text.secondary", mr: 2 }} /></Grid>
+                <Grid size="grow"><Typography variant="body2">{option.description}</Typography></Grid>
               </Grid>
             </li>
           );
@@ -247,8 +247,8 @@ const GoogleMaps = React.memo(({ formik, disabled, handleLocationChange }) => {
             <Grid container sx={{
               alignItems: "center"
             }}>
-              <Grid item><Box component={EnvironmentOutlined} sx={{ color: "text.secondary", mr: 2 }} /></Grid>
-              <Grid item xs>
+              <Grid><Box component={EnvironmentOutlined} sx={{ color: "text.secondary", mr: 2 }} /></Grid>
+              <Grid size="grow">
                 {parts.map((part, index) => (
                   <span key={index} style={{ fontWeight: part.highlight ? 700 : 400 }}>{part.text}</span>
                 ))}

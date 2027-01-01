@@ -33,9 +33,14 @@ const HeaderPage = () => {
           pt: { md: 0, xs: 8 },
           pb: { md: 0, xs: 5 }
         }}>
-        <Grid item xs={12} lg={7} md={7}>
+        <Grid
+          size={{
+            xs: 12,
+            lg: 7,
+            md: 7
+          }}>
           <Grid container spacing={2} sx={{ pr: { lg: 4, md: 2 }, [theme.breakpoints.down('md')]: { pr: 0, textAlign: 'center' } }}>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -57,7 +62,7 @@ const HeaderPage = () => {
                 </Typography>
               </motion.div>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -82,7 +87,7 @@ const HeaderPage = () => {
                 </Typography>
               </motion.div>
             </Grid>
-            <Grid item xs={12} sx={{ my: 2 }}>
+            <Grid sx={{ my: 2 }} size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -105,7 +110,7 @@ const HeaderPage = () => {
                 />
               </motion.div>
             </Grid>
-            <Grid item xs={12} sx={{ mb: 1 }}>
+            <Grid sx={{ mb: 1 }} size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -118,7 +123,7 @@ const HeaderPage = () => {
               >
                 <Grid container spacing={2} sx={{ justifyContent: { xs: 'center', md: 'flex-start' } }}>
                   {isAuthenticated ? (
-                    <Grid item>
+                    <Grid>
                       <AnimateButton>
                         <Button
                           size="large"
@@ -145,7 +150,7 @@ const HeaderPage = () => {
                     </Grid>
                   ) : (
                     <>
-                      <Grid item>
+                      <Grid>
                         <AnimateButton>
                           <Button
                             size="large"
@@ -166,7 +171,7 @@ const HeaderPage = () => {
                           </Button>
                         </AnimateButton>
                       </Grid>
-                      <Grid item>
+                      <Grid>
                         <AnimateButton>
                           <Button
                             size="large"
@@ -194,7 +199,13 @@ const HeaderPage = () => {
             </Grid>
           </Grid>
         </Grid>
-        <Grid item xs={12} lg={5} md={5} sx={{ display: { xs: 'none', md: 'flex' }, justifyContent: 'center', alignItems: 'center' }}>
+        <Grid
+          sx={{ display: { xs: 'none', md: 'flex' }, justifyContent: 'center', alignItems: 'center' }}
+          size={{
+            xs: 12,
+            lg: 5,
+            md: 5
+          }}>
           <motion.div
             initial={{ opacity: 0, translateX: 550 }}
             animate={{ opacity: 1, translateX: 0 }}

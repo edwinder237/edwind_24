@@ -440,7 +440,7 @@ const ProjectsList = () => {
 
   // Error Display Component
   const ErrorDisplay = () => (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <Box sx={{ p: 4, textAlign: 'center' }}>
         <Alert 
           severity="error" 
@@ -778,7 +778,13 @@ const ProjectsList = () => {
                   alignItems: "flex-start"
                 }}>
                   {/* Status Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <FormControl fullWidth size="medium">
                       <Select
                         multiple
@@ -807,7 +813,13 @@ const ProjectsList = () => {
                   </Grid>
 
                   {/* Type Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <FormControl fullWidth size="medium">
                       <Select
                         multiple
@@ -831,7 +843,13 @@ const ProjectsList = () => {
                   </Grid>
 
                   {/* Training Recipient Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <FormControl fullWidth size="medium">
                       <Select
                         multiple
@@ -855,7 +873,13 @@ const ProjectsList = () => {
                   </Grid>
 
                   {/* User Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <FormControl fullWidth size="medium">
                       <Select
                         multiple
@@ -879,7 +903,13 @@ const ProjectsList = () => {
                   </Grid>
 
                   {/* Topics Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <FormControl fullWidth size="medium">
                       <Select
                         multiple
@@ -903,7 +933,13 @@ const ProjectsList = () => {
                   </Grid>
 
                   {/* Organization Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <FormControl fullWidth size="medium">
                       <Select
                         multiple
@@ -927,7 +963,13 @@ const ProjectsList = () => {
                   </Grid>
 
                   {/* Sub-Organization Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <FormControl fullWidth size="medium">
                       <Select
                         multiple
@@ -951,7 +993,13 @@ const ProjectsList = () => {
                   </Grid>
 
                   {/* Date Range Filter */}
-                  <Grid item xs={12} sm={6} md={4} lg={2}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6,
+                      md: 4,
+                      lg: 2
+                    }}>
                     <DateRangeFilterButton
                       dateRange={dateRange}
                       onDateRangeChange={setDateRange}
@@ -992,7 +1040,14 @@ const ProjectsList = () => {
         <Grid container spacing={matchDownSM ? 2 : 3}>
           <AnimatePresence mode="popLayout">
             {_DATA.currentData().map((project) => (
-              <Grid item xs={12} sm={6} md={6} lg={4} key={project.id}>
+              <Grid
+                key={project.id}
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 6,
+                  lg: 4
+                }}>
                 <motion.div
                   layout
                   initial={{ opacity: 0, scale: 0.8, y: 20 }}

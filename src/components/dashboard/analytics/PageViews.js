@@ -15,10 +15,10 @@ function PageViews() {
           alignItems: "center",
           justifyContent: "space-between"
         }}>
-        <Grid item>
+        <Grid>
           <Typography variant="h5">Page Views by Page Title</Typography>
         </Grid>
-        <Grid item />
+        <Grid />
       </Grid>
       <MainCard sx={{ mt: 2 }} content={false}>
         <List sx={{ p: 0, '& .MuiListItemButton-root': { py: 2 } }}>

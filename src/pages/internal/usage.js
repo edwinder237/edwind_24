@@ -765,7 +765,12 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -957,7 +962,12 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
 
         <Grid container spacing={3}>
           {/* Compute Hours */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1026,7 +1036,12 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Storage */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1095,7 +1110,12 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Written Data */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.warning.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1150,7 +1170,12 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Data Transfer */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.info.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1234,7 +1259,12 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -1373,7 +1403,12 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
 
         <Grid container spacing={3}>
           {/* Emails Sent */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1444,7 +1479,12 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           </Grid>
 
           {/* API Calls */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1499,7 +1539,12 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           </Grid>
 
           {/* Success Rate */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(parseFloat(metrics.successRate) >= 90 ? theme.palette.success.main : theme.palette.warning.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1541,7 +1586,12 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           </Grid>
 
           {/* By Action */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.info.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1615,7 +1665,12 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -1765,7 +1820,12 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
 
         <Grid container spacing={3}>
           {/* Total API Calls */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#4285F4', 0.05) }}>
               <Stack
                 direction="row"
@@ -1822,7 +1882,12 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Map Load */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#4285F4', 0.08) }}>
               <Stack
                 direction="row"
@@ -1866,7 +1931,12 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Autocomplete */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1910,7 +1980,12 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Place Details */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.warning.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -1954,7 +2029,12 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Success Rate */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(parseFloat(displayMetrics.successRate) >= 90 ? theme.palette.success.main : theme.palette.warning.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -2025,7 +2105,12 @@ const WorkosUsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -2136,7 +2221,12 @@ const WorkosUsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* Total Users */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.05) }}>
               <Stack
                 direction="row"
@@ -2183,7 +2273,12 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* MAU (Monthly Active Users) */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.08) }}>
               <Stack
                 direction="row"
@@ -2240,7 +2335,12 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Organizations */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.05) }}>
               <Stack
                 direction="row"
@@ -2284,7 +2384,12 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Active Users */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.05) }}>
               <Stack
                 direction="row"
@@ -2331,7 +2436,12 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Cost Breakdown */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(costs.total > 0 ? theme.palette.warning.main : theme.palette.success.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -2378,14 +2488,22 @@ const WorkosUsageCard = ({ data, loading }) => {
         {/* Additional Info */}
         <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
           <Grid container spacing={2}>
-            <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
               <Typography variant="caption" sx={{
                 color: "text.secondary"
               }}>
                 <strong>Cost Breakdown:</strong> MAU: {formatCost(costs.mau)} | Custom Domain: {costs.breakdown?.customDomainRate} | Audit Logs: {costs.breakdown?.auditLogsRate}
               </Typography>
             </Grid>
-            <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
               <Typography
                 variant="caption"
                 sx={{
@@ -2415,7 +2533,12 @@ const StripeUsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4, 5].map((i) => (
-              <Grid item xs={6} md={2.4} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 2.4
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -2517,7 +2640,12 @@ const StripeUsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* MRR */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#635BFF', 0.05) }}>
               <Stack
                 direction="row"
@@ -2561,7 +2689,12 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* ARR */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#635BFF', 0.08) }}>
               <Stack
                 direction="row"
@@ -2608,7 +2741,12 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Active Subscribers */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -2655,7 +2793,12 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Growth This Month */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(growth.netGrowth >= 0 ? theme.palette.success.main : theme.palette.error.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -2703,7 +2846,12 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Churn/Status */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.warning.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -2796,7 +2944,12 @@ const GeminiUsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -2905,7 +3058,12 @@ const GeminiUsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* Total Requests */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#8B5CF6', 0.05) }}>
               <Stack
                 direction="row"
@@ -2956,7 +3114,12 @@ const GeminiUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Tokens Used */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#8B5CF6', 0.08) }}>
               <Stack
                 direction="row"
@@ -3003,7 +3166,12 @@ const GeminiUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Average Response Time */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.info.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -3050,7 +3218,12 @@ const GeminiUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Cost This Month */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -3152,7 +3325,12 @@ const R2UsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -3258,7 +3436,12 @@ const R2UsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* Storage Size */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#F59E0B', 0.05) }}>
               <Stack
                 direction="row"
@@ -3307,7 +3490,12 @@ const R2UsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Operations This Month */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#F59E0B', 0.08) }}>
               <Stack
                 direction="row"
@@ -3354,7 +3542,12 @@ const R2UsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Storage Cost */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
               <Stack
                 direction="row"
@@ -3403,7 +3596,12 @@ const R2UsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Total Cost */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#F59E0B', 0.1) }}>
               <Stack
                 direction="row"
@@ -3583,7 +3781,12 @@ const InternalUsagePage = () => {
               <Grid container spacing={2} sx={{
                 alignItems: "center"
               }}>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <DatePicker
                     label="Start Date"
                     value={startDate}
@@ -3591,7 +3794,12 @@ const InternalUsagePage = () => {
                     slotProps={{ textField: { fullWidth: true, size: 'small' } }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <DatePicker
                     label="End Date"
                     value={endDate}
@@ -3599,7 +3807,12 @@ const InternalUsagePage = () => {
                     slotProps={{ textField: { fullWidth: true, size: 'small' } }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Provider</InputLabel>
                     <Select
@@ -3618,7 +3831,12 @@ const InternalUsagePage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Organization</InputLabel>
                     <Select
@@ -3651,7 +3869,12 @@ const InternalUsagePage = () => {
 
         {/* KPI Cards */}
         <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Total API Calls"
               value={data?.summary?.totalCalls?.toLocaleString() || '0'}
@@ -3661,7 +3884,12 @@ const InternalUsagePage = () => {
               loading={loading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Total Est. Cost"
               value={(() => {
@@ -3708,7 +3936,12 @@ const InternalUsagePage = () => {
               loading={loading || neonLoading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Gemini Tokens"
               value={(data?.summary?.totalTokens || 0).toLocaleString()}
@@ -3718,7 +3951,12 @@ const InternalUsagePage = () => {
               loading={loading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Top Provider"
               value={providerLabels[data?.summary?.topProvider] || '-'}
@@ -3728,7 +3966,12 @@ const InternalUsagePage = () => {
               loading={loading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Top Organization"
               value={data?.summary?.topOrganization || '-'}
@@ -3860,7 +4103,11 @@ const InternalUsagePage = () => {
           <>
             {/* Charts Row */}
             <Grid container spacing={3} sx={{ mb: 3 }}>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <CostByOrgChart
                   data={data?.topOrganizations || []}
                   totalCost={(() => {
@@ -3881,7 +4128,11 @@ const InternalUsagePage = () => {
                   loading={loading || neonLoading}
                 />
               </Grid>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <ProviderBreakdown data={data?.byProvider || []} loading={loading} />
               </Grid>
             </Grid>

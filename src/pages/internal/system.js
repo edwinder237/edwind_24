@@ -214,7 +214,11 @@ const InternalSystemSettingsPage = () => {
 
         <Grid container spacing={3}>
           {/* System Information */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <SystemInfoCard
               title="System Information"
               icon={<InfoCircleOutlined style={{ fontSize: 20, color: theme.palette.primary.main }} />}
@@ -236,7 +240,11 @@ const InternalSystemSettingsPage = () => {
           </Grid>
 
           {/* Service Status */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <SystemInfoCard
               title="Services"
               icon={<CloudServerOutlined style={{ fontSize: 20, color: theme.palette.primary.main }} />}
@@ -274,7 +282,11 @@ const InternalSystemSettingsPage = () => {
           </Grid>
 
           {/* Feature Flags */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <SystemInfoCard
               title="Feature Flags"
               icon={<ThunderboltOutlined style={{ fontSize: 20, color: theme.palette.warning.main }} />}
@@ -304,7 +316,11 @@ const InternalSystemSettingsPage = () => {
           </Grid>
 
           {/* Developer Settings */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <SystemInfoCard
               title="Developer Settings"
               icon={<BugOutlined style={{ fontSize: 20, color: theme.palette.error.main }} />}
@@ -345,7 +361,7 @@ const InternalSystemSettingsPage = () => {
           </Grid>
 
           {/* Quick Links */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Paper variant="outlined" sx={{ p: 2 }}>
               <Typography
                 variant="subtitle2"

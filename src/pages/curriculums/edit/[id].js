@@ -711,10 +711,18 @@ const CurriculumEditPage = () => {
           <Skeleton variant="text" width={300} height={40} sx={{ mb: 2 }} />
           <Skeleton variant="rectangular" height={200} sx={{ mb: 3 }} />
           <Grid container spacing={3}>
-            <Grid item xs={12} md={8}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 8
+              }}>
               <Skeleton variant="rectangular" height={400} />
             </Grid>
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Skeleton variant="rectangular" height={300} />
             </Grid>
           </Grid>
@@ -887,7 +895,11 @@ const CurriculumEditPage = () => {
             <TabPanel value={activeTab} index={0}>
               {/* Overview Tab */}
               <Grid container spacing={3}>
-                <Grid item xs={12} md={8}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 8
+                  }}>
                   <Card>
                     <CardContent>
                       <Typography variant="h6" gutterBottom>
@@ -955,7 +967,11 @@ const CurriculumEditPage = () => {
                   </Card>
                 </Grid>
                 
-                <Grid item xs={12} md={4}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 4
+                  }}>
                   {/* Topics Management Card */}
                   <Card sx={{ mb: 3 }}>
                     <CardContent>

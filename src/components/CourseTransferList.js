@@ -284,7 +284,11 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
         justifyContent: "center"
       }}>
       {/* Left Panel: Unassigned Courses */}
-      <Grid item xs={12} md={5}>
+      <Grid
+        size={{
+          xs: 12,
+          md: 5
+        }}>
         {renderList(
           'Available Courses',
           unassignedCourses,
@@ -299,12 +303,20 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
       </Grid>
 
       {/* Middle: Transfer Buttons */}
-      <Grid item xs={12} md={2}>
+      <Grid
+        size={{
+          xs: 12,
+          md: 2
+        }}>
         {renderTransferButtons()}
       </Grid>
 
       {/* Right Panel: Assigned Courses */}
-      <Grid item xs={12} md={5}>
+      <Grid
+        size={{
+          xs: 12,
+          md: 5
+        }}>
         {renderList(
           'Assigned Courses',
           assignedCourses,

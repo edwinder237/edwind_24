@@ -395,9 +395,14 @@ const ParticipantDetail = () => {
       {tabValue === 0 && (
         <Grid container spacing={3}>
           {/* Statistics Cards */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Grid container spacing={2}>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
                     <Stack
@@ -419,7 +424,12 @@ const ParticipantDetail = () => {
                   </CardContent>
                 </Card>
               </Grid>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
                     <Stack
@@ -441,7 +451,12 @@ const ParticipantDetail = () => {
                   </CardContent>
                 </Card>
               </Grid>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
                     <Stack
@@ -463,7 +478,12 @@ const ParticipantDetail = () => {
                   </CardContent>
                 </Card>
               </Grid>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
                     <Stack
@@ -489,7 +509,11 @@ const ParticipantDetail = () => {
           </Grid>
 
           {/* Personal Information */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <MainCard title="Personal Information">
               <List>
                 <ListItem>
@@ -528,7 +552,11 @@ const ParticipantDetail = () => {
           </Grid>
 
           {/* Projects Summary */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <MainCard title={`Projects (${projects.length})`}>
               {projects.length > 0 ? (
                 <List>
@@ -594,7 +622,7 @@ const ParticipantDetail = () => {
 
           {/* Tool Access */}
           {participant.toolAccesses && participant.toolAccesses.length > 0 && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <MainCard title="Tool Access">
                 <TableContainer>
                   <Table size="small">
@@ -642,7 +670,7 @@ const ParticipantDetail = () => {
 
           {/* Notes */}
           {participant.notes && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <MainCard title="Notes">
                 <Typography variant="body2">{participant.notes}</Typography>
               </MainCard>
@@ -729,7 +757,12 @@ const ParticipantDetail = () => {
           {curriculums.length > 0 ? (
             <Grid container spacing={2}>
               {curriculums.map((curriculum) => (
-                <Grid item xs={12} md={6} key={curriculum.id}>
+                <Grid
+                  key={curriculum.id}
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <Card variant="outlined">
                     <CardContent>
                       <Stack spacing={2}>

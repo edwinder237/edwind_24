@@ -103,7 +103,7 @@ export const TablePagination = ({ gotoPage, rows, setPageSize, pageSize, pageInd
         justifyContent: "space-between",
         width: 'auto'
       }}>
-      <Grid item>
+      <Grid>
         <Stack direction="row" spacing={1} sx={{
           alignItems: "center"
         }}>
@@ -147,7 +147,7 @@ export const TablePagination = ({ gotoPage, rows, setPageSize, pageSize, pageInd
           />
         </Stack>
       </Grid>
-      <Grid item sx={{ mt: { xs: 2, sm: 0 } }}>
+      <Grid sx={{ mt: { xs: 2, sm: 0 } }}>
         <Pagination
           count={Math.ceil(rows.length / pageSize)}
           page={pageIndex + 1}

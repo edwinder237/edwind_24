@@ -11,13 +11,13 @@ const ProductPlaceholder = () => (
     <Skeleton variant="rectangular" height={220} />
     <CardContent sx={{ p: 2 }}>
       <Grid container spacing={2}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Skeleton variant="rectangular" height={20} />
         </Grid>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Skeleton variant="rectangular" height={45} />
         </Grid>
-        <Grid item xs={12} sx={{ pt: '8px !important' }}>
+        <Grid sx={{ pt: '8px !important' }} size={12}>
           <Stack direction="row" spacing={1} sx={{
             alignItems: "center"
           }}>
@@ -25,7 +25,7 @@ const ProductPlaceholder = () => (
             <Skeleton variant="rectangular" height={20} width={38} />
           </Stack>
         </Grid>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Stack
             direction="row"
             sx={{
@@ -33,10 +33,10 @@ const ProductPlaceholder = () => (
               alignItems: "center"
             }}>
             <Grid container spacing={1}>
-              <Grid item>
+              <Grid>
                 <Skeleton variant="rectangular" height={20} width={40} />
               </Grid>
-              <Grid item>
+              <Grid>
                 <Skeleton variant="rectangular" height={17} width={20} />
               </Grid>
             </Grid>

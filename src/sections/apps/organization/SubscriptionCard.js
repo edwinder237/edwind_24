@@ -398,7 +398,12 @@ const SubscriptionCard = () => {
             <Grid container spacing={2}>
               {plans.length > 0 ? (
                 plans.map((plan) => (
-                  <Grid item xs={12} md={4} key={plan.planId}>
+                  <Grid
+                    key={plan.planId}
+                    size={{
+                      xs: 12,
+                      md: 4
+                    }}>
                     <Card
                       variant="outlined"
                       sx={{
@@ -453,7 +458,7 @@ const SubscriptionCard = () => {
                   </Grid>
                 ))
               ) : (
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <LinearProgress />
                 </Grid>
               )}
@@ -571,7 +576,12 @@ const SubscriptionCard = () => {
                     {/* Features grid */}
                     <Grid container spacing={0.5}>
                       {subscription.plan.features.map((feature, index) => (
-                        <Grid item xs={12} sm={6} key={index}>
+                        <Grid
+                          key={index}
+                          size={{
+                            xs: 12,
+                            sm: 6
+                          }}>
                           <Stack direction="row" spacing={0.75} sx={{
                             alignItems: "center"
                           }}>
@@ -873,7 +883,12 @@ const SubscriptionCard = () => {
         <DialogContent>
           <Grid container spacing={3} sx={{ mt: 0.5 }}>
             {plans.map((plan) => (
-              <Grid item xs={12} md={4} key={plan.planId}>
+              <Grid
+                key={plan.planId}
+                size={{
+                  xs: 12,
+                  md: 4
+                }}>
                 <Card
                   variant="outlined"
                   sx={{

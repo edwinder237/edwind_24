@@ -284,14 +284,14 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
             minHeight: '200px'
           }}>
           <Grid
-            item
-            xs={12}
-            sm={4}
-            md={4}
-            lg={4}
-            xl={4}
             sx={{ order: { xs: 1, sm: 0, md: 0, lg: 0, xl: 0 } }}
-          >
+            size={{
+              xs: 12,
+              sm: 4,
+              md: 4,
+              lg: 4,
+              xl: 4
+            }}>
             <MainCard
               title="Curriculum"
               content={false}
@@ -312,7 +312,14 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
               />
             </MainCard>
           </Grid>
-          <Grid item xs={12} sm={8} md={8} lg={8} xl={8}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 8,
+              md: 8,
+              lg: 8,
+              xl: 8
+            }}>
             <MainCard 
               title="Enrolled" 
               content={false}

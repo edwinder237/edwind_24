@@ -638,7 +638,12 @@ const AdminUsersPage = () => {
       >
         {/* Filters */}
         <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 4
+            }}>
             <TextField
               fullWidth
               placeholder="Search users..."
@@ -655,7 +660,13 @@ const AdminUsersPage = () => {
               }}
             />
           </Grid>
-          <Grid item xs={12} sm={3} md={2} sx={{ display: 'flex', alignItems: 'center' }}>
+          <Grid
+            sx={{ display: 'flex', alignItems: 'center' }}
+            size={{
+              xs: 12,
+              sm: 3,
+              md: 2
+            }}>
             <FormControlLabel
               control={
                 <Switch
@@ -670,7 +681,12 @@ const AdminUsersPage = () => {
               label="Show inactive"
             />
           </Grid>
-          <Grid item xs={12} sm={3} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 3,
+              md: 2
+            }}>
             <FormControl fullWidth>
               <InputLabel>WorkOS Role</InputLabel>
               <Select
@@ -688,7 +704,12 @@ const AdminUsersPage = () => {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={3} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 3,
+              md: 2
+            }}>
             <FormControl fullWidth>
               <InputLabel>App Role</InputLabel>
               <Select

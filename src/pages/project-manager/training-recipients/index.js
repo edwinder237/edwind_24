@@ -725,7 +725,7 @@ const TrainingRecipients = () => {
                 const isExpanded = expandedProjects[project.id];
                 const participants = projectParticipants[project.id] || [];
                 return (
-                  <Grid item xs={12} key={project.id}>
+                  <Grid key={project.id} size={12}>
                     <Accordion 
                       expanded={isExpanded} 
                       onChange={() => handleProjectExpand(project.id)}
@@ -894,7 +894,7 @@ const TrainingRecipients = () => {
                 );
               })
             ) : (
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Paper sx={{ p: 4, textAlign: 'center' }}>
                   <ProjectOutlined style={{ fontSize: 64, color: '#999', marginBottom: 16 }} />
                   <Typography variant="h6" gutterBottom>

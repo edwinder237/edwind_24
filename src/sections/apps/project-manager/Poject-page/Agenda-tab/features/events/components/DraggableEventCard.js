@@ -1647,7 +1647,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             </Typography>
             <Grid container spacing={1}>
               {colorOptions.map((color) => (
-                <Grid item xs={4} key={color.name}>
+                <Grid key={color.name} size={4}>
                   <Box
                     onClick={() => handleColorChange(color.value)}
                     sx={{

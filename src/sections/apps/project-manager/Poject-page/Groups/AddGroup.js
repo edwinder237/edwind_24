@@ -129,11 +129,15 @@ const AddGroup = React.memo(({
             >
               <Box sx={{ p: 3 }}>
                 <Grid container spacing={3}>
-                  <Grid item xs={12} md={12}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 12
+                    }}>
                     <Grid container spacing={3}>
                       {!isMultipleMode ? (
                         // Single Group Mode
-                        <Grid item xs={12}>
+                        <Grid size={12}>
                           <Stack spacing={1.25}>
                             <InputLabel htmlFor="group-name">Group Name</InputLabel>
                             <TextField
@@ -148,7 +152,7 @@ const AddGroup = React.memo(({
                         </Grid>
                       ) : (
                         // Multiple Groups Mode
-                        <Grid item xs={12}>
+                        <Grid size={12}>
                           <Stack spacing={3}>
                             {/* Sequential Naming Toggle */}
                             <FormControlLabel

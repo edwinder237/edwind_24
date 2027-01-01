@@ -41,7 +41,7 @@ const rows = [
 
 const TabRole = () => (
   <Grid container spacing={3}>
-    <Grid item xs={12}>
+    <Grid size={12}>
       <MainCard title="Invite Team Members" content={false}>
         <Stack spacing={2.5} sx={{ p: 2.5 }}>
           <Typography variant="h4">
@@ -129,7 +129,7 @@ const TabRole = () => (
         </TableContainer>
       </MainCard>
     </Grid>
-    <Grid item xs={12}>
+    <Grid size={12}>
       <Stack
         direction="row"
         spacing={2}

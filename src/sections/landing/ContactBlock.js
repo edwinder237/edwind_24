@@ -104,7 +104,11 @@ const ContactBlock = () => {
         alignItems: "stretch"
       }}>
         {/* Contact Information */}
-        <Grid item xs={12} md={5}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 5
+          }}>
           <Animation
             variants={{
               visible: { opacity: 1, x: 0 },
@@ -167,7 +171,11 @@ const ContactBlock = () => {
         </Grid>
 
         {/* Contact Form */}
-        <Grid item xs={12} md={7}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 7
+          }}>
           <Animation
             variants={{
               visible: { opacity: 1, x: 0 },
@@ -190,7 +198,11 @@ const ContactBlock = () => {
 
               <Box component="form" onSubmit={handleSubmit}>
                 <Grid container spacing={3}>
-                  <Grid item xs={12} sm={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6
+                    }}>
                     <TextField
                       fullWidth
                       label={intl.formatMessage({ id: 'landing.contact.fullName' })}
@@ -202,7 +214,11 @@ const ContactBlock = () => {
                     />
                   </Grid>
 
-                  <Grid item xs={12} sm={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6
+                    }}>
                     <TextField
                       fullWidth
                       label={intl.formatMessage({ id: 'landing.contact.emailAddress' })}
@@ -215,7 +231,11 @@ const ContactBlock = () => {
                     />
                   </Grid>
 
-                  <Grid item xs={12} sm={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6
+                    }}>
                     <TextField
                       fullWidth
                       label={intl.formatMessage({ id: 'landing.contact.company' })}
@@ -226,7 +246,11 @@ const ContactBlock = () => {
                     />
                   </Grid>
 
-                  <Grid item xs={12} sm={6}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      sm: 6
+                    }}>
                     <TextField
                       fullWidth
                       select
@@ -245,7 +269,7 @@ const ContactBlock = () => {
                     </TextField>
                   </Grid>
 
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <TextField
                       fullWidth
                       label={intl.formatMessage({ id: 'landing.contact.message' })}
@@ -261,12 +285,12 @@ const ContactBlock = () => {
                   </Grid>
 
                   {outcome && (
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Alert severity={outcome.severity}>{outcome.message}</Alert>
                     </Grid>
                   )}
 
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Button
                       type="submit"
                       variant="contained"

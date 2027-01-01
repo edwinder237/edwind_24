@@ -19,7 +19,12 @@ const NumberBlock = () => (
         mt: { md: 15, xs: 2.5 },
         mb: { md: 10, xs: 2.5 }
       }}>
-      <Grid item xs={12} sm={6} md={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6,
+          md: 4
+        }}>
         <motion.div
           initial={{ opacity: 0, translateY: 550 }}
           animate={{ opacity: 1, translateY: 0 }}
@@ -33,19 +38,19 @@ const NumberBlock = () => (
           <Grid container spacing={2} sx={{
             alignItems: "center"
           }}>
-            <Grid item>
+            <Grid>
               <Typography variant="h2" sx={{ minWidth: 80, textAlign: 'right' }}>
                 100+
               </Typography>
             </Grid>
-            <Grid item xs zeroMinWidth>
+            <Grid size="grow">
               <Grid container spacing={1}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="h4" sx={{ fontWeight: 600 }}>
                     <FormattedMessage id="landing.numbers.courses" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="body1">
                     <FormattedMessage id="landing.numbers.coursesDesc" />
                   </Typography>
@@ -55,7 +60,12 @@ const NumberBlock = () => (
           </Grid>
         </motion.div>
       </Grid>
-      <Grid item xs={12} sm={6} md={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6,
+          md: 4
+        }}>
         <motion.div
           initial={{ opacity: 0, translateY: 550 }}
           animate={{ opacity: 1, translateY: 0 }}
@@ -69,19 +79,19 @@ const NumberBlock = () => (
           <Grid container spacing={2} sx={{
             alignItems: "center"
           }}>
-            <Grid item>
+            <Grid>
               <Typography variant="h2" sx={{ minWidth: 80, textAlign: 'right' }}>
                 500+
               </Typography>
             </Grid>
-            <Grid item xs zeroMinWidth>
+            <Grid size="grow">
               <Grid container spacing={1}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="h4" sx={{ fontWeight: 600 }}>
                     <FormattedMessage id="landing.numbers.participants" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="body1">
                     <FormattedMessage id="landing.numbers.participantsDesc" />
                   </Typography>
@@ -91,7 +101,12 @@ const NumberBlock = () => (
           </Grid>
         </motion.div>
       </Grid>
-      <Grid item xs={12} sm={6} md={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6,
+          md: 4
+        }}>
         <motion.div
           initial={{ opacity: 0, translateY: 550 }}
           animate={{ opacity: 1, translateY: 0 }}
@@ -105,19 +120,19 @@ const NumberBlock = () => (
           <Grid container spacing={2} sx={{
             alignItems: "center"
           }}>
-            <Grid item>
+            <Grid>
               <Typography variant="h2" sx={{ minWidth: 80, textAlign: 'right' }}>
                 20+
               </Typography>
             </Grid>
-            <Grid item xs zeroMinWidth>
+            <Grid size="grow">
               <Grid container spacing={1}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="h4" sx={{ fontWeight: 600 }}>
                     <FormattedMessage id="landing.numbers.projects" />
                   </Typography>
                 </Grid>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography variant="body1">
                     <FormattedMessage id="landing.numbers.projectsDesc" />
                   </Typography>

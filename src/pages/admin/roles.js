@@ -506,7 +506,13 @@ const AdminRolesPage = () => {
         ) : (
           <Grid container spacing={3}>
             {roles.map((role) => (
-              <Grid item xs={12} sm={6} md={4} key={role.id}>
+              <Grid
+                key={role.id}
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 4
+                }}>
                 <Card
                   variant="outlined"
                   sx={{

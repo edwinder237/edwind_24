@@ -45,7 +45,7 @@ const PainPointBlock = () => {
       <Grid container spacing={2} sx={{
         justifyContent: "center"
       }}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Grid
             container
             spacing={1}
@@ -54,7 +54,11 @@ const PainPointBlock = () => {
               mb: 4,
               textAlign: 'center'
             }}>
-            <Grid item sm={10} md={6}>
+            <Grid
+              size={{
+                sm: 10,
+                md: 6
+              }}>
               <Typography variant="subtitle1" color="primary" sx={{ mb: 1 }}>
                 <FormattedMessage id="landing.painpoints.subtitle" />
               </Typography>
@@ -68,7 +72,13 @@ const PainPointBlock = () => {
         {painPoints.map((point, index) => {
           const Icon = point.icon;
           return (
-            <Grid item xs={12} sm={6} md={6} key={index}>
+            <Grid
+              key={index}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 6
+              }}>
               <Animation
                 variants={{
                   hidden: { opacity: 0, translateY: 50 },

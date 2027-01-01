@@ -314,12 +314,9 @@ const ProjectDashboard = ({ project, styles }) => {
 
   return (
     <Grid container spacing={3} sx={{ mb: 3 }}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Grid container sx={{ boxShadow: theme.shadows[4] }}>
           <Grid
-            item
-            xs={12}
-            md={8}
             sx={{
               background: `linear-gradient(135deg, ${theme.palette.grey[100]} 0%, ${theme.palette.grey[200]} 100%)`,
               position: 'relative',
@@ -328,7 +325,10 @@ const ProjectDashboard = ({ project, styles }) => {
               overflow: 'hidden',
               minHeight: matchDownSM ? 'auto' : 300
             }}
-          >
+            size={{
+              xs: 12,
+              md: 8
+            }}>
             <Stack
               spacing={matchDownSM ? 1.5 : 3}
               sx={{
@@ -620,7 +620,12 @@ const ProjectDashboard = ({ project, styles }) => {
             </Stack>
           </Grid>
           
-          <Grid item xs={12} md={4} sx={{ display: { xs: 'none', md: 'block' } }}>
+          <Grid
+            sx={{ display: { xs: 'none', md: 'block' } }}
+            size={{
+              xs: 12,
+              md: 4
+            }}>
             <MainCard 
               sx={{ 
                 borderRadius: 0,

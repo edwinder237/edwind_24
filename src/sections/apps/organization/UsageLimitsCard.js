@@ -152,7 +152,13 @@ const UsageLimitsCard = () => {
       <Box>
         <Grid container spacing={3}>
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <Grid item xs={12} sm={6} md={4} key={i}>
+            <Grid
+              key={i}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 4
+              }}>
               <Skeleton variant="rounded" height={140} />
             </Grid>
           ))}
@@ -280,7 +286,13 @@ const UsageLimitsCard = () => {
         {/* Usage Grid */}
         <Grid container spacing={3}>
           {activeUsageItems.map((item) => (
-            <Grid item xs={12} sm={6} md={4} key={item.key}>
+            <Grid
+              key={item.key}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 4
+              }}>
               <UsageItem
                 icon={item.icon}
                 label={item.label}

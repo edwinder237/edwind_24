@@ -14,7 +14,7 @@ const ElementBlock = () => (
         mt: { md: 10, xs: 2.5 },
         mb: { md: 10, xs: 2.5 }
       }}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Grid
           container
           spacing={1}
@@ -23,7 +23,11 @@ const ElementBlock = () => (
             mb: 4,
             textAlign: 'center'
           }}>
-          <Grid item sm={10} md={6}>
+          <Grid
+            size={{
+              sm: 10,
+              md: 6
+            }}>
             <Typography variant="h2" sx={{ mb: 2 }}>
               Powerful Features
             </Typography>

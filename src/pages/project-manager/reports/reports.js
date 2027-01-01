@@ -107,7 +107,7 @@ const Reports = () => {
       <Grid container spacing={3}>
         {/* Error Display */}
         {(error || readingError) && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Alert severity="error" sx={{ mb: 2 }}>
               {error || readingError}
             </Alert>
@@ -143,7 +143,7 @@ const Reports = () => {
         {/* Results */}
         {summary && (
           <Fade in>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <MainCard sx={{ overflow: 'hidden' }}>
                 <Box sx={{ 
                   backgroundColor: 'primary.lighter',

@@ -173,7 +173,11 @@ const EnterprisePage = () => {
             justifyContent: "center"
           }}>
             {/* Left: Features */}
-            <Grid item xs={12} md={5}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 5
+              }}>
               <Typography variant="h3" sx={{ color: 'white', fontWeight: 700, mb: 2 }}>
                 Enterprise Plan
               </Typography>
@@ -202,7 +206,11 @@ const EnterprisePage = () => {
             </Grid>
 
             {/* Right: Form */}
-            <Grid item xs={12} md={7}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 7
+              }}>
               <Card sx={{ borderRadius: 3, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
                 <CardContent sx={{ p: { xs: 3, md: 4 } }}>
                   <Typography variant="h4" sx={{ fontWeight: 600, mb: 1 }}>
@@ -225,7 +233,11 @@ const EnterprisePage = () => {
 
                   <Box component="form" onSubmit={handleSubmit}>
                     <Grid container spacing={2}>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           required
@@ -239,7 +251,11 @@ const EnterprisePage = () => {
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           required
@@ -254,7 +270,11 @@ const EnterprisePage = () => {
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           required
@@ -268,7 +288,11 @@ const EnterprisePage = () => {
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           label="Phone (Optional)"
@@ -281,7 +305,7 @@ const EnterprisePage = () => {
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <TextField
                           fullWidth
                           select
@@ -302,7 +326,7 @@ const EnterprisePage = () => {
                           <MenuItem value="5000+">5,000+</MenuItem>
                         </TextField>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <TextField
                           fullWidth
                           label="Tell us about your needs (Optional)"
@@ -313,7 +337,7 @@ const EnterprisePage = () => {
                           placeholder="What are you looking to achieve with EDBAHN? Any specific requirements like SSO, compliance, custom integrations?"
                         />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Button
                           type="submit"
                           variant="contained"

@@ -40,7 +40,11 @@ const OrganizationProfile = ({ focusInput }) => {
         <Grid container spacing={3} sx={{
           alignItems: "center"
         }}>
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <Stack direction="row" spacing={3} sx={{
               alignItems: "center"
             }}>
@@ -52,7 +56,11 @@ const OrganizationProfile = ({ focusInput }) => {
               </Stack>
             </Stack>
           </Grid>
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <Stack
               direction="row"
               sx={{
@@ -116,7 +124,11 @@ const OrganizationProfile = ({ focusInput }) => {
         alignItems: "center"
       }}>
         {/* Organization Icon and Info */}
-        <Grid item xs={12} md={6}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
           <Stack direction="row" spacing={3} sx={{
             alignItems: "center"
           }}>
@@ -163,7 +175,11 @@ const OrganizationProfile = ({ focusInput }) => {
         </Grid>
 
         {/* Statistics */}
-        <Grid item xs={12} md={6}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
           <Stack
             direction="row"
             sx={{

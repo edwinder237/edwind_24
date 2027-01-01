@@ -26,9 +26,13 @@ const TabSettings = () => {
 
   return (
     <Grid container spacing={3}>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <Grid container spacing={3}>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="Email Settings">
               <Stack spacing={2.5}>
                 <Typography variant="subtitle1">Setup Email Preferences</Typography>
@@ -53,7 +57,7 @@ const TabSettings = () => {
               </Stack>
             </MainCard>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <MainCard title="System Updates">
               <Stack spacing={2.5}>
                 <Typography variant="subtitle1">Email you with?</Typography>
@@ -86,7 +90,11 @@ const TabSettings = () => {
           </Grid>
         </Grid>
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <MainCard title="Activity Related Emails">
           <Stack spacing={2.5}>
             <Typography variant="subtitle1">When to email?</Typography>
@@ -172,7 +180,7 @@ const TabSettings = () => {
           </Stack>
         </MainCard>
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Stack
           direction="row"
           spacing={2}

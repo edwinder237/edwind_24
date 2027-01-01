@@ -405,9 +405,13 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
           <Fade in={true} timeout={500}>
             <Grid container spacing={3}>
               {/* Basic Information Fields */}
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Grid container spacing={3}>
-                  <Grid item xs={12} md={8}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 8
+                    }}>
                     <Stack spacing={1.25}>
                       <InputLabel htmlFor="course-title">Course Title *</InputLabel>
                       <TextField
@@ -421,7 +425,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                     </Stack>
                   </Grid>
 
-                  <Grid item xs={12} md={8}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 8
+                    }}>
                     <Stack spacing={1.25}>
                       <InputLabel htmlFor="course-translated-title">Translated Title</InputLabel>
                       <TextField
@@ -435,7 +443,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                     </Stack>
                   </Grid>
 
-                  <Grid item xs={12} md={4}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 4
+                    }}>
                     <Stack spacing={1.25}>
                       <Stack direction="row" spacing={0.5} sx={{
                         alignItems: "center"
@@ -466,7 +478,7 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                     </Stack>
                   </Grid>
 
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Stack spacing={1.25}>
                       <InputLabel htmlFor="course-summary">Course Summary (optional)</InputLabel>
                       <TextField
@@ -495,7 +507,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
         return (
           <Fade in={true} timeout={500}>
             <Grid container spacing={3}>
-              <Grid item xs={12} md={4}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 4
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="course-level">Course Level *</InputLabel>
                   <FormControl fullWidth>
@@ -517,7 +533,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Stack>
               </Grid>
 
-              <Grid item xs={12} md={4}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 4
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="course-category">Category *</InputLabel>
                   <FormControl fullWidth>
@@ -539,7 +559,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Stack>
               </Grid>
 
-              <Grid item xs={12} md={4}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 4
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="course-type">Course Type *</InputLabel>
                   <FormControl fullWidth>
@@ -561,7 +585,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Stack>
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="delivery-method">Delivery Method (optional)</InputLabel>
                   <FormControl fullWidth>
@@ -582,7 +610,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Stack>
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="course-language">Language (optional)</InputLabel>
                   <FormControl fullWidth>
@@ -608,7 +640,7 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
           <Fade in={true} timeout={500}>
             <Grid container spacing={3}>
               {/* First Row - Target Audience takes full width */}
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Stack spacing={1.25}>
                   <Paper 
                     variant="outlined" 
@@ -832,7 +864,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
               </Grid>
 
               {/* Second Row - Max Participants and Certification */}
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="max-participants">Max Participants (optional)</InputLabel>
                   <TextField
@@ -847,7 +883,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Stack>
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="certification">Certification (optional)</InputLabel>
                   <TextField
@@ -860,7 +900,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
               </Grid>
 
               {/* Third Row - Dates */}
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="go-live-date">Go Live Date (optional)</InputLabel>
                   <DatePicker
@@ -870,7 +914,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Stack>
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="deadline">Deadline (optional)</InputLabel>
                   <DatePicker
@@ -888,31 +936,47 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
         return (
           <Fade in={true} timeout={500}>
             <Grid container spacing={3}>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Paper sx={{ p: 3, bgcolor: 'background.paper', border: `1px solid ${theme.palette.divider}` }}>
                   <Typography variant="h6" gutterBottom>
                     Course Summary
                   </Typography>
                   <Grid container spacing={2}>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Typography variant="body2" color="textSecondary">Title:</Typography>
                       <Typography variant="body1" sx={{
                         fontWeight: "medium"
                       }}>{values.title || 'Not specified'}</Typography>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Typography variant="body2" color="textSecondary">Level:</Typography>
                       <Typography variant="body1" sx={{
                         fontWeight: "medium"
                       }}>{values.level || 'Not specified'}</Typography>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Typography variant="body2" color="textSecondary">Category:</Typography>
                       <Typography variant="body1" sx={{
                         fontWeight: "medium"
                       }}>{values.courseCategory || 'Not specified'}</Typography>
                     </Grid>
-                    <Grid item xs={12} md={6}>
+                    <Grid
+                      size={{
+                        xs: 12,
+                        md: 6
+                      }}>
                       <Typography variant="body2" color="textSecondary">Type:</Typography>
                       <Typography variant="body1" sx={{
                         fontWeight: "medium"
@@ -922,7 +986,11 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                 </Paper>
               </Grid>
 
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="course-status">Course Status *</InputLabel>
                   <FormControl fullWidth>
@@ -945,7 +1013,7 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
               </Grid>
 
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Stack spacing={2}>
                   <Stack
                     direction="row"

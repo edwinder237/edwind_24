@@ -359,7 +359,11 @@ const ProjectDetailsDialog = ({
         <Stack spacing={3}>
           {/* Project Name and Status */}
           <Grid container spacing={2}>
-            <Grid item xs={12} md={8}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 8
+              }}>
               {editMode ? (
                 <TextField
                   fullWidth
@@ -373,7 +377,11 @@ const ProjectDetailsDialog = ({
                 <Typography variant="h6">{project.name}</Typography>
               )}
             </Grid>
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               {editMode ? (
                 <FormControl fullWidth>
                   <InputLabel>Status</InputLabel>
@@ -426,7 +434,11 @@ const ProjectDetailsDialog = ({
 
           {/* Dates */}
           <Grid container spacing={2}>
-            <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
               {editMode ? (
                 <LocalizationProvider dateAdapter={AdapterDateFns}>
                   <DatePicker
@@ -451,7 +463,11 @@ const ProjectDetailsDialog = ({
                 </Box>
               )}
             </Grid>
-            <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
               {editMode ? (
                 <LocalizationProvider dateAdapter={AdapterDateFns}>
                   <DatePicker
@@ -482,7 +498,11 @@ const ProjectDetailsDialog = ({
 
           {/* Instructors and Location */}
           <Grid container spacing={2}>
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               {editMode ? (
                 <FormControl fullWidth>
                   <InputLabel>Primary Instructor</InputLabel>
@@ -522,7 +542,11 @@ const ProjectDetailsDialog = ({
                 </Box>
               )}
             </Grid>
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               {editMode ? (
                 <FormControl fullWidth>
                   <InputLabel>Second Instructor (Optional)</InputLabel>
@@ -557,7 +581,11 @@ const ProjectDetailsDialog = ({
                 </Box>
               )}
             </Grid>
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               {editMode ? (
                 <TextField
                   fullWidth
@@ -582,7 +610,11 @@ const ProjectDetailsDialog = ({
                 </Box>
               )}
             </Grid>
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               {editMode ? (
                 <TextField
                   fullWidth
@@ -688,7 +720,11 @@ const ProjectDetailsDialog = ({
                       {editingProjectionId ? 'Edit Milestone' : 'Add New Milestone'}
                     </Typography>
                     <Grid container spacing={1}>
-                      <Grid item xs={12} md={2.5}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2.5
+                        }}>
                         <FormControl fullWidth size="small">
                           <InputLabel>Type</InputLabel>
                           <Select
@@ -712,7 +748,11 @@ const ProjectDetailsDialog = ({
                           </Select>
                         </FormControl>
                       </Grid>
-                      <Grid item xs={12} md={2}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2
+                        }}>
                         <LocalizationProvider dateAdapter={AdapterDateFns}>
                           <DatePicker
                             label="Start"
@@ -727,7 +767,11 @@ const ProjectDetailsDialog = ({
                           />
                         </LocalizationProvider>
                       </Grid>
-                      <Grid item xs={12} md={2}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2
+                        }}>
                         <LocalizationProvider dateAdapter={AdapterDateFns}>
                           <DatePicker
                             label="End (opt)"
@@ -743,7 +787,11 @@ const ProjectDetailsDialog = ({
                           />
                         </LocalizationProvider>
                       </Grid>
-                      <Grid item xs={12} md={3.5}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 3.5
+                        }}>
                         <TextField
                           fullWidth
                           size="small"
@@ -752,7 +800,11 @@ const ProjectDetailsDialog = ({
                           onChange={(e) => setNewProjection(prev => ({ ...prev, label: e.target.value }))}
                         />
                       </Grid>
-                      <Grid item xs={12} md={2}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2
+                        }}>
                         <Stack direction="row" spacing={0.5}>
                           <Button
                             fullWidth

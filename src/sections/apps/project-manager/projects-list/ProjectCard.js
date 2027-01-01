@@ -744,7 +744,7 @@ const ProjectCard = ({ Project, projectId }) => {
                   width: '100%'
                 }}>
                 {/* Left Column */}
-                <Grid item xs="auto">
+                <Grid size="auto">
                   <Stack spacing={1}>
                     {/* Lead by */}
                     <Box>
@@ -779,7 +779,7 @@ const ProjectCard = ({ Project, projectId }) => {
                 </Grid>
 
                 {/* Right Column */}
-                <Grid item xs="auto">
+                <Grid size="auto">
                   <TopicsDisplay topics={projectTopics} />
                 </Grid>
               </Grid>

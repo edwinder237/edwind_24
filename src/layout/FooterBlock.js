@@ -82,14 +82,19 @@ const FooterBlock = ({ isFull }) => {
                 alignItems: "center",
                 justifyContent: "space-between"
               }}>
-              <Grid item xs={12} md={6} sx={{ position: 'relative', zIndex: 1 }}>
+              <Grid
+                sx={{ position: 'relative', zIndex: 1 }}
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Grid container spacing={2} sx={{ [theme.breakpoints.down('md')]: { pr: 0, textAlign: 'center' } }}>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Typography variant="subtitle1" sx={{ color: theme.palette.common.white }}>
                       Roadmap
                     </Typography>
                   </Grid>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <motion.div
                       initial={{ opacity: 0, translateY: 550 }}
                       animate={{ opacity: 1, translateY: 0 }}
@@ -110,12 +115,12 @@ const FooterBlock = ({ isFull }) => {
                       </Typography>
                     </motion.div>
                   </Grid>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Typography variant="body1" sx={{ color: theme.palette.common.white }}>
                       Timeline visualization and Kirkpatrick evaluation model — coming soon to all Professional and Enterprise plans.
                     </Typography>
                   </Grid>
-                  <Grid item xs={12} sx={{ my: 2 }}>
+                  <Grid sx={{ my: 2 }} size={12}>
                     <Box sx={{ display: 'inline-block' }}>
                       <AnimateButton>
                         <Button
@@ -140,7 +145,11 @@ const FooterBlock = ({ isFull }) => {
       <Box sx={{ pt: isFull ? 0 : 10, pb: 10, bgcolor: theme.palette.grey.A700 }}>
         <Container>
           <Grid container spacing={2}>
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -151,10 +160,10 @@ const FooterBlock = ({ isFull }) => {
                 }}
               >
                 <Grid container spacing={2}>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Logo reverse sx={{ width: '180px', height: 'auto' }} />
                   </Grid>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Typography variant="subtitle1" sx={{ fontWeight: 400, color: theme.palette.common.white }}>
                       EDBAHN is a Training Management Application (TMA) that automates the high-complexity aspects of
                       running training sessions, centralizes critical data, and ensures compliance for L&D professionals.
@@ -163,9 +172,17 @@ const FooterBlock = ({ isFull }) => {
                 </Grid>
               </motion.div>
             </Grid>
-            <Grid item xs={12} md={8}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 8
+              }}>
               <Grid container spacing={{ xs: 5, md: 2 }}>
-                <Grid item xs={6} sm={4}>
+                <Grid
+                  size={{
+                    xs: 6,
+                    sm: 4
+                  }}>
                   <Stack spacing={{ xs: 3, md: 5 }}>
                     <Typography variant="h5" sx={{ color: textColor, fontWeight: 500 }}>
                       Company
@@ -180,7 +197,11 @@ const FooterBlock = ({ isFull }) => {
                     </Stack>
                   </Stack>
                 </Grid>
-                <Grid item xs={6} sm={4}>
+                <Grid
+                  size={{
+                    xs: 6,
+                    sm: 4
+                  }}>
                   <Stack spacing={{ xs: 3, md: 5 }}>
                     <Typography variant="h5" sx={{ color: textColor, fontWeight: 500 }}>
                       Legal
@@ -245,12 +266,20 @@ const FooterBlock = ({ isFull }) => {
       >
         <Container>
           <Grid container spacing={2}>
-            <Grid item xs={12} sm={8}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 8
+              }}>
               <Typography variant="subtitle2" color="secondary">
                 © edbahn by <Link href="https://www.lumeve.ca" target="_blank" color="inherit" underline="hover">Lumeve</Link> All rights reserved
               </Typography>
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <Box sx={{ textAlign: { xs: 'left', sm: 'right' } }}>
                 <Button
                   variant="text"

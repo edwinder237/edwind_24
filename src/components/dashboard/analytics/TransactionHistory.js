@@ -54,10 +54,10 @@ function TransactionHistory() {
           alignItems: "center",
           justifyContent: "space-between"
         }}>
-        <Grid item>
+        <Grid>
           <Typography variant="h5">Transaction History</Typography>
         </Grid>
-        <Grid item />
+        <Grid />
       </Grid>
       <MainCard sx={{ mt: 2 }} content={false}>
         <List
@@ -156,7 +156,7 @@ function TransactionHistory() {
               justifyContent: "space-between",
               alignItems: "center"
             }}>
-            <Grid item>
+            <Grid>
               <Stack>
                 <Typography variant="h5" noWrap>
                   Help & Support Chat
@@ -166,7 +166,7 @@ function TransactionHistory() {
                 </Typography>
               </Stack>
             </Grid>
-            <Grid item>
+            <Grid>
               <AvatarGroup sx={{ '& .MuiAvatar-root': { width: 32, height: 32 } }}>
                 <Avatar alt="Remy Sharp" src={avatar1} />
                 <Avatar alt="Travis Howard" src={avatar2} />

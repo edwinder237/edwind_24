@@ -277,7 +277,7 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
         alignItems: "center",
         justifyContent: "center"
       }}>
-      <Grid item>
+      <Grid>
         {renderTransferList(
           'Available',
           paginatedSourceItems,
@@ -292,8 +292,8 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
           'left'
         )}
       </Grid>
-      
-      <Grid item>
+
+      <Grid>
         <Stack spacing={1} sx={{
           alignItems: "center"
         }}>
@@ -323,8 +323,8 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
           </Button>
         </Stack>
       </Grid>
-      
-      <Grid item>
+
+      <Grid>
         {renderTransferList(
           'Already Enrolled',
           paginatedTargetItems,

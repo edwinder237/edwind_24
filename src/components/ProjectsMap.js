@@ -311,7 +311,11 @@ const ProjectLocationCard = memo(({ project, index, theme }) => {
   const statusColor = mapUtils.getProjectStatusColor(project.projectStatus, theme);
   
   return (
-    <Grid item xs={12} md={6}>
+    <Grid
+      size={{
+        xs: 12,
+        md: 6
+      }}>
       <Card variant="outlined">
         <CardContent>
           <Stack spacing={2}>

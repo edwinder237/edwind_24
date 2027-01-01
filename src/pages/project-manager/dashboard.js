@@ -42,7 +42,7 @@ const ProjectManagerDashboard = () => {
         <ExampleNotice />
         <Grid container spacing={3}>
           {/* Header Section */}
-          <Grid item xs={12}>
+            <Grid size={12}>
             <Paper sx={{ p: 3, textAlign: 'center', mb: 2 }}>
               <Box sx={{ mb: 2 }}>
                 <DashboardOutlined style={{ fontSize: '48px', color: '#1976d2' }} />
@@ -81,29 +81,53 @@ const ProjectManagerDashboard = () => {
           </Grid>
 
           {/* KPI Cards */}
-          <Grid item xs={12} sm={6} md={3}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 3
+              }}>
             <AnalyticsDataCard title="Active Projects" count="24" percentage={15.2}>
               <UsersCardChart />
             </AnalyticsDataCard>
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 3
+              }}>
             <AnalyticsDataCard title="Total Participants" count="1,247" percentage={8.7}>
               <OrdersCardChart />
             </AnalyticsDataCard>
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 3
+              }}>
             <AnalyticsDataCard title="Training Hours" count="3,456" percentage={23.1}>
               <SalesCardChart />
             </AnalyticsDataCard>
           </Grid>
-          <Grid item xs={12} sm={6} md={3}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 3
+              }}>
             <AnalyticsDataCard title="Completion Rate" count="89.5%" percentage={5.3}>
               <MarketingCardChart />
             </AnalyticsDataCard>
           </Grid>
 
           {/* Charts Section */}
-          <Grid item xs={12} md={8}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 8
+              }}>
             <MainCard content={false}>
               <Box sx={{ p: 3 }}>
                   <Stack
@@ -127,7 +151,11 @@ const ProjectManagerDashboard = () => {
             </MainCard>
           </Grid>
 
-          <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
             <MainCard content={false}>
               <Box sx={{ p: 3 }}>
                 <Typography variant="h5" sx={{ mb: 2 }}>Project Analytics</Typography>
@@ -157,7 +185,11 @@ const ProjectManagerDashboard = () => {
           </Grid>
 
           {/* Quick Actions */}
-          <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
             <MainCard>
               <Typography variant="h5" sx={{ mb: 2 }}>Recent Activity</Typography>
               <Stack spacing={2}>
@@ -192,7 +224,11 @@ const ProjectManagerDashboard = () => {
             </MainCard>
           </Grid>
 
-          <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
             <MainCard>
               <Typography variant="h5" sx={{ mb: 2 }}>Upcoming Deadlines</Typography>
               <Stack spacing={2}>

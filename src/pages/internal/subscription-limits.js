@@ -563,7 +563,12 @@ const InternalSubscriptionLimitsPage = () => {
         {loading ? (
           <Grid container spacing={3}>
             {[1, 2, 3].map((i) => (
-              <Grid item xs={12} md={4} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 12,
+                  md: 4
+                }}>
                 <Card variant="outlined">
                   <CardContent>
                     <Skeleton variant="text" width="60%" height={32} sx={{ mb: 2 }} />
@@ -579,7 +584,12 @@ const InternalSubscriptionLimitsPage = () => {
         ) : (
           <Grid container spacing={3}>
             {plans.map((plan) => (
-              <Grid item xs={12} md={4} key={plan.planId}>
+              <Grid
+                key={plan.planId}
+                size={{
+                  xs: 12,
+                  md: 4
+                }}>
                 <PlanLimitCard
                   plan={plan}
                   editedLimits={editedLimits[plan.planId] || {}}

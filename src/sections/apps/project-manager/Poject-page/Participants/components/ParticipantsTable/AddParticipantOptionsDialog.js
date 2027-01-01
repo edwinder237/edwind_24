@@ -476,7 +476,13 @@ const AddParticipantOptionsDialog = ({
       <Box sx={{ display: 'flex', alignItems: 'center', minHeight: 400 }}>
         <Grid container spacing={2} sx={{ px: 2 }}>
           {participantOptions.map((type) => (
-            <Grid item xs={12} sm={6} md={4} key={type.value}>
+            <Grid
+              key={type.value}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 4
+              }}>
               <Card
                 sx={{
                   cursor: 'pointer',
@@ -531,7 +537,11 @@ const AddParticipantOptionsDialog = ({
         <Box sx={{ maxWidth: 600, width: '100%' }}>
           <form onSubmit={formik.handleSubmit} id="participant-form">
             <Grid container spacing={3}>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   id="firstName"
@@ -546,7 +556,11 @@ const AddParticipantOptionsDialog = ({
                 />
               </Grid>
 
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   id="lastName"
@@ -561,7 +575,7 @@ const AddParticipantOptionsDialog = ({
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   id="email"
@@ -577,7 +591,11 @@ const AddParticipantOptionsDialog = ({
                 />
               </Grid>
 
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   select
@@ -599,7 +617,11 @@ const AddParticipantOptionsDialog = ({
                 </TextField>
               </Grid>
 
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   select
@@ -651,11 +673,11 @@ const AddParticipantOptionsDialog = ({
                 </TextField>
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Divider sx={{ my: 1 }} />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   multiline
@@ -673,7 +695,7 @@ const AddParticipantOptionsDialog = ({
               </Grid>
 
               {formik.status && (
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Typography color="error" variant="body2">
                     {formik.status}
                   </Typography>

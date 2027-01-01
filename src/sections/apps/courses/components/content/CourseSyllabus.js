@@ -743,7 +743,11 @@ const CourseSyllabus = ({ course, modules }) => {
 
       <Grid container spacing={3}>
         {/* Left Column */}
-        <Grid item xs={12} lg={8}>
+        <Grid
+          size={{
+            xs: 12,
+            lg: 8
+          }}>
           {/* Course Description */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>
@@ -1066,7 +1070,11 @@ const CourseSyllabus = ({ course, modules }) => {
         </Grid>
 
         {/* Right Column */}
-        <Grid item xs={12} lg={4}>
+        <Grid
+          size={{
+            xs: 12,
+            lg: 4
+          }}>
           {/* Prerequisites */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>

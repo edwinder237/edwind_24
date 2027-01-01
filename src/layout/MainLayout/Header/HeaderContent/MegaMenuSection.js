@@ -108,12 +108,12 @@ const MegaMenuSection = () => {
                 <MainCard elevation={0} border={false} content={false}>
                   <Grid container>
                     <Grid
-                      item
-                      md={4}
                       sx={{
                         background: `url(${backgroundVector}), linear-gradient(183.77deg, ${theme.palette.primary.main} 11.46%, ${theme.palette.primary[700]} 100.33%)`
                       }}
-                    >
+                      size={{
+                        md: 4
+                      }}>
                       <Box sx={{ p: 4.5, pb: 3 }}>
                         <Stack sx={{ color: 'background.paper' }}>
                           <Typography variant="h2" sx={{ fontSize: '1.875rem', mb: 1 }}>
@@ -152,7 +152,10 @@ const MegaMenuSection = () => {
                         </Stack>
                       </Box>
                     </Grid>
-                    <Grid item md={8}>
+                    <Grid
+                      size={{
+                        md: 8
+                      }}>
                       <Box
                         sx={{
                           p: 4,
@@ -175,7 +178,7 @@ const MegaMenuSection = () => {
                         }}
                       >
                         <Grid container spacing={6}>
-                          <Grid item xs={4}>
+                          <Grid size={4}>
                             <List
                               component="nav"
                               aria-labelledby="nested-list-user"
@@ -229,7 +232,7 @@ const MegaMenuSection = () => {
                               </NextLink>
                             </List>
                           </Grid>
-                          <Grid item xs={4}>
+                          <Grid size={4}>
                             <List
                               component="nav"
                               aria-labelledby="nested-list-user"
@@ -291,7 +294,7 @@ const MegaMenuSection = () => {
                               </NextLink>
                             </List>
                           </Grid>
-                          <Grid item xs={4}>
+                          <Grid size={4}>
                             <List
                               component="nav"
                               aria-labelledby="nested-list-user"

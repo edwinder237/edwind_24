@@ -355,7 +355,7 @@ const SignupForm = () => {
 
   const renderAccountInfo = () => (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Typography variant="h5" gutterBottom sx={{
           textAlign: "center"
         }}>
@@ -371,7 +371,11 @@ const SignupForm = () => {
           Let&apos;s start, it&apos;s easy!
         </Typography>
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <TextField
           fullWidth
           required
@@ -390,7 +394,11 @@ const SignupForm = () => {
           }}
         />
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <TextField
           fullWidth
           label="Last Name"
@@ -408,7 +416,7 @@ const SignupForm = () => {
           }}
         />
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <TextField
           fullWidth
           required
@@ -428,7 +436,7 @@ const SignupForm = () => {
           }}
         />
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <TextField
           fullWidth
           required
@@ -475,7 +483,7 @@ const SignupForm = () => {
           </Box>
         )}
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <TextField
           fullWidth
           label="Organization Name (Optional)"
@@ -493,7 +501,7 @@ const SignupForm = () => {
           }}
         />
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Typography
           variant="body2"
           sx={{
@@ -525,7 +533,7 @@ const SignupForm = () => {
     <Grid container spacing={3} sx={{
       justifyContent: "center"
     }}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Typography variant="h5" gutterBottom sx={{
           textAlign: "center"
         }}>
@@ -543,7 +551,12 @@ const SignupForm = () => {
       </Grid>
 
       {plans.map((plan) => (
-        <Grid item xs={12} sm={6} key={plan.id}>
+        <Grid
+          key={plan.id}
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <Card
             sx={{
               height: '100%',
@@ -650,7 +663,7 @@ const SignupForm = () => {
       ))}
 
       {/* Enterprise Contact Card */}
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Card
           sx={{
             border: '1px solid',
@@ -695,7 +708,7 @@ const SignupForm = () => {
         </Card>
       </Grid>
 
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 1 }}>
           <Button onClick={handleBack} variant="text" sx={{ color: 'text.secondary' }}>
             Back
@@ -710,7 +723,7 @@ const SignupForm = () => {
 
     return (
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="h5" gutterBottom>
             Tell Us About You
           </Typography>
@@ -725,7 +738,7 @@ const SignupForm = () => {
         </Grid>
 
         {/* Individual vs Organization toggle */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Box sx={{ display: 'flex', gap: 1.5, mb: 1 }}>
             <Button
               variant={formData.isIndividual ? 'contained' : 'outlined'}
@@ -767,7 +780,7 @@ const SignupForm = () => {
         </Grid>
 
         {formData.isIndividual ? (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <TextField
               fullWidth
               label="Your Name"
@@ -787,7 +800,7 @@ const SignupForm = () => {
           </Grid>
         ) : (
           <>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 required
@@ -806,7 +819,11 @@ const SignupForm = () => {
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 label="Industry (Optional)"
@@ -824,7 +841,11 @@ const SignupForm = () => {
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 select
@@ -851,7 +872,7 @@ const SignupForm = () => {
           </>
         )}
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <TextField
             fullWidth
             label="Contact Email"
@@ -874,7 +895,7 @@ const SignupForm = () => {
 
   const renderTeamInvites = () => (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Typography variant="h5" gutterBottom>
           Invite Your Team
         </Typography>
@@ -889,7 +910,7 @@ const SignupForm = () => {
       </Grid>
 
       {formData.teamInvites.map((invite, index) => (
-        <Grid item xs={12} key={index}>
+        <Grid key={index} size={12}>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             <TextField
               fullWidth
@@ -927,7 +948,7 @@ const SignupForm = () => {
       ))}
 
       {formData.teamInvites.length < 5 && (
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Button variant="text" onClick={addInviteField} size="small">
             + Add another
           </Button>

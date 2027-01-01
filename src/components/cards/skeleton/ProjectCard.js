@@ -35,15 +35,13 @@ const ProjectCardSkeleton = () => {
         }}>
         {/* Header with status chips and menu */}
         <Grid
-          item
-          xs={12}
           sx={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             pr: 2,
           }}
-        >
+          size={12}>
           <Stack direction="row" spacing={1}>
             <Skeleton animation="wave" height={24} width={65} sx={{ borderRadius: 3 }} />
             <Skeleton animation="wave" height={24} width={75} sx={{ borderRadius: 3 }} />
@@ -53,7 +51,7 @@ const ProjectCardSkeleton = () => {
         </Grid>
         
         {/* Divider */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Divider />
         </Grid>
         

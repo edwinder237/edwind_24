@@ -20,7 +20,7 @@ const AnalyticEcommerce = ({ color = 'primary', title, count, percentage, isLoss
       <Grid container sx={{
         alignItems: "center"
       }}>
-        <Grid item>
+        <Grid>
           <Typography variant="h4" sx={{
             color: "inherit"
           }}>
@@ -28,7 +28,7 @@ const AnalyticEcommerce = ({ color = 'primary', title, count, percentage, isLoss
           </Typography>
         </Grid>
         {percentage && (
-          <Grid item>
+          <Grid>
             <Chip
               variant="combined"
               color={color}

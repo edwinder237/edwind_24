@@ -442,7 +442,12 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
         {/* Statistics Cards */}
         <Box>
           <Grid container spacing={2}>
-            <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
               <ReportCard
                 primary={projectStats.total.toString()}
                 secondary="Total Projects"
@@ -450,7 +455,12 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                 color="#1976d2"
               />
             </Grid>
-            <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
               <ReportCard
                 primary={projectStats.upcoming.toString()}
                 secondary="Upcoming"
@@ -458,7 +468,12 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                 color="#ff9800"
               />
             </Grid>
-            <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
               <ReportCard
                 primary={projectStats.inProgress.toString()}
                 secondary="In Progress"
@@ -466,7 +481,12 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                 color="#2196f3"
               />
             </Grid>
-            <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
               <ReportCard
                 primary={projectStats.completed.toString()}
                 secondary="Completed"
@@ -565,7 +585,11 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                 <Paper elevation={0} sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 2 }}>
                   <Grid container spacing={2}>
                     {/* Search Field */}
-                    <Grid item xs={12} md={3}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 3
+                        }}>
                       <TextField
                         fullWidth
                         size="small"
@@ -581,7 +605,11 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                     </Grid>
 
                     {/* Status Filter */}
-                    <Grid item xs={12} md={2}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2
+                        }}>
                       <FormControl fullWidth size="small">
                         <InputLabel>Status</InputLabel>
                         <Select
@@ -602,7 +630,11 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                     </Grid>
 
                     {/* Instructor Filter */}
-                    <Grid item xs={12} md={2}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2
+                        }}>
                       <FormControl fullWidth size="small">
                         <InputLabel>Instructor</InputLabel>
                         <Select
@@ -625,7 +657,11 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                     </Grid>
 
                     {/* Date Range Filter */}
-                    <Grid item xs={12} md={2}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2
+                        }}>
                       <LocalizationProvider dateAdapter={AdapterDateFns}>
                         <DatePicker
                           label="Start Date"
@@ -640,7 +676,11 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                         />
                       </LocalizationProvider>
                     </Grid>
-                    <Grid item xs={12} md={2}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 2
+                        }}>
                       <LocalizationProvider dateAdapter={AdapterDateFns}>
                         <DatePicker
                           label="End Date"
@@ -658,7 +698,11 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                     </Grid>
 
                     {/* Clear Filters Button */}
-                    <Grid item xs={12} md={1}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          md: 1
+                        }}>
                       <Button
                         fullWidth
                         variant="outlined"

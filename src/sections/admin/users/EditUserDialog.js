@@ -196,18 +196,18 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
       <Grid container spacing={2}>
         {/* Error/Success alerts */}
         {error && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Alert severity="error" onClose={() => setError('')}>{error}</Alert>
           </Grid>
         )}
         {success && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Alert severity="success" onClose={() => setSuccess('')}>{success}</Alert>
           </Grid>
         )}
 
         {/* User Info Section */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="subtitle2" gutterBottom sx={{
             color: "text.secondary"
           }}>
@@ -216,7 +216,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
         </Grid>
 
         {/* First Name */}
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <TextField
             fullWidth
             label="First Name"
@@ -228,7 +232,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
         </Grid>
 
         {/* Last Name */}
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <TextField
             fullWidth
             label="Last Name"
@@ -239,7 +247,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
         </Grid>
 
         {/* Sub-Organization */}
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <FormControl fullWidth>
             <InputLabel>Sub-Organization</InputLabel>
             <Select
@@ -262,7 +274,12 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
         </Grid>
 
         {/* Active Status */}
-        <Grid item xs={12} sm={6} sx={{ display: 'flex', alignItems: 'center' }}>
+        <Grid
+          sx={{ display: 'flex', alignItems: 'center' }}
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <FormControlLabel
             control={
               <Switch
@@ -277,7 +294,7 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           {user.isOffByPlatform && <FormHelperText>Switched off by EDWIND. Please contact support.</FormHelperText>}
         </Grid>
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Button
             variant="contained"
             onClick={handleSaveLocal}
@@ -288,12 +305,12 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           </Button>
         </Grid>
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Divider sx={{ my: 1 }} />
         </Grid>
 
         {/* Role Section (WorkOS) */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="subtitle2" gutterBottom sx={{
             color: "text.secondary"
           }}>
@@ -306,7 +323,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           )}
         </Grid>
 
-        <Grid item xs={12} sm={8}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 8
+          }}>
           <FormControl fullWidth>
             <InputLabel>Role</InputLabel>
             <Select
@@ -323,7 +344,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           </FormControl>
         </Grid>
 
-        <Grid item xs={12} sm={4}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 4
+          }}>
           <Button
             fullWidth
             variant="outlined"
@@ -336,12 +361,12 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           </Button>
         </Grid>
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Divider sx={{ my: 1 }} />
         </Grid>
 
         {/* App Role Section (Level 2-4) */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="subtitle2" gutterBottom sx={{
             color: "text.secondary"
           }}>
@@ -358,7 +383,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           )}
         </Grid>
 
-        <Grid item xs={12} sm={8}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 8
+          }}>
           <FormControl fullWidth>
             <InputLabel>Application Role</InputLabel>
             <Select
@@ -386,7 +415,11 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           </FormControl>
         </Grid>
 
-        <Grid item xs={12} sm={4}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 4
+          }}>
           <Button
             fullWidth
             variant="outlined"
@@ -399,12 +432,12 @@ const EditUserDialog = ({ onClose, user, subOrganizations, systemRoles }) => {
           </Button>
         </Grid>
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Divider sx={{ my: 1 }} />
         </Grid>
 
         {/* Sign-ins */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="subtitle2" gutterBottom sx={{
             color: "text.secondary"
           }}>

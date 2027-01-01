@@ -25,12 +25,9 @@ function ReaderCard() {
   const theme = useTheme();
   const [show, setShow] = useState(false);
   return (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <Grid container>
         <Grid
-          item
-          xs={12}
-          sm={7}
           sx={{
             bgcolor: `${theme.palette.primary.main}`,
             position: 'relative',
@@ -38,7 +35,10 @@ function ReaderCard() {
             borderRadius: { xs: 2, sm: '8px 0px 0px 8px' },
             overflow: 'hidden'
           }}
-        >
+          size={{
+            xs: 12,
+            sm: 7
+          }}>
           <Stack>
             <Typography sx={{ color: 'white' }} variant="h5">
               What would you want to learn today
@@ -57,10 +57,14 @@ function ReaderCard() {
             </Box>
           </Stack>
         </Grid>
-        <Grid item xs={12} sm={5}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 5
+          }}>
           <MainCard sx={{ borderRadius: { xs: 2, sm: '0px 8px 8px 0px' }, height: '100%', mt: { xs: 2.5, sm: 0 } }}>
             <Grid container spacing={3}>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Stack>
                   <Typography>Get started with new basic skills</Typography>
                   <Typography color="textSecondary" sx={{ pt: 1 }}>
@@ -69,7 +73,7 @@ function ReaderCard() {
                   <Divider sx={{ pt: 3, width: '100%' }} />
                 </Stack>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Stack
                   direction="row"
                   spacing={3}
@@ -120,7 +124,7 @@ function ReaderCard() {
                   </Button>
                 </Stack>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Typography variant="caption" color="secondary">
                   Chrome fixed the bug several versions ago, thus rendering this...
                 </Typography>

@@ -20,7 +20,7 @@ const ReportCard = ({ primary, secondary, iconPrimary, color }) => {
           justifyContent: "space-between",
           alignItems: "center"
         }}>
-        <Grid item>
+        <Grid>
           <Stack spacing={1}>
             <Typography variant="h4">{primary}</Typography>
             <Typography variant="body1" color="secondary">
@@ -28,7 +28,7 @@ const ReportCard = ({ primary, secondary, iconPrimary, color }) => {
             </Typography>
           </Stack>
         </Grid>
-        <Grid item>
+        <Grid>
           <Typography variant="h2" style={{ color }}>
             {primaryIcon}
           </Typography>

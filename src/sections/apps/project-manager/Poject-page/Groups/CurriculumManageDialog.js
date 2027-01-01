@@ -259,7 +259,11 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
           {/* Content */}
           <Grid container spacing={3} sx={{ height: 'calc(100% - 80px)' }}>
             {/* Available Curriculums */}
-            <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
               <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
                 <Typography variant="h6" sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <PlusOutlined />
@@ -346,7 +350,11 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
             </Grid>
 
             {/* Assigned Curriculums */}
-            <Grid item xs={12} md={6}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
               <Paper sx={{ p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
                 <Typography variant="h6" sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
                   <CheckCircleOutlined />

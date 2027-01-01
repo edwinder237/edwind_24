@@ -67,7 +67,7 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
             
             <Typography variant="h6" gutterBottom>Training Details</Typography>
             <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <Typography variant="body2" sx={{
                   color: "text.secondary"
                 }}>Course Name:</Typography>
@@ -77,7 +77,7 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
                   {data?.courseName || 'N/A'}
                 </Typography>
               </Grid>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <Typography variant="body2" sx={{
                   color: "text.secondary"
                 }}>Duration:</Typography>
@@ -87,7 +87,7 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
                   {data?.duration ? `${data.duration} minutes` : 'N/A'}
                 </Typography>
               </Grid>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <Typography variant="body2" sx={{
                   color: "text.secondary"
                 }}>Instructor:</Typography>
@@ -97,7 +97,7 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
                   {data?.instructor || 'N/A'}
                 </Typography>
               </Grid>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <Typography variant="body2" sx={{
                   color: "text.secondary"
                 }}>Date:</Typography>
@@ -151,7 +151,7 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
 
             <Box sx={{ mt: 4, pt: 2, borderTop: '1px solid #ddd' }}>
               <Grid container spacing={4}>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" sx={{
                     color: "text.secondary"
                   }}>Instructor Signature:</Typography>
@@ -162,7 +162,7 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
                     {data?.instructor || 'Instructor Name'}
                   </Typography>
                 </Grid>
-                <Grid item xs={6}>
+                <Grid size={6}>
                   <Typography variant="body2" sx={{
                     color: "text.secondary"
                   }}>Date:</Typography>

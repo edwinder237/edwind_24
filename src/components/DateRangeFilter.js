@@ -227,7 +227,7 @@ const DateRangeFilter = ({ dateRange, onDateRangeChange, onClose }) => {
         <RadioGroup value={selectedPreset} onChange={handlePresetChange}>
           <Grid container spacing={1}>
             {datePresets.map((preset) => (
-              <Grid item xs={6} key={preset.value}>
+              <Grid key={preset.value} size={6}>
                 <FormControlLabel
                   value={preset.value}
                   control={<Radio size="small" />}
@@ -252,7 +252,7 @@ const DateRangeFilter = ({ dateRange, onDateRangeChange, onClose }) => {
               Custom
             </Typography>
             <Grid container spacing={2}>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <DatePicker
                   label="Start Date"
                   value={customStartDate}
@@ -267,7 +267,7 @@ const DateRangeFilter = ({ dateRange, onDateRangeChange, onClose }) => {
                   maxDate={customEndDate || dayjs()}
                 />
               </Grid>
-              <Grid item xs={6}>
+              <Grid size={6}>
                 <DatePicker
                   label="End Date"
                   value={customEndDate}

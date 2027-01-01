@@ -18,7 +18,7 @@ const AttendanceSummaryCard = ({ count, label, icon: IconComponent, color }) => 
           justifyContent: "space-between",
           alignItems: "center"
         }}>
-        <Grid item>
+        <Grid>
           <Stack spacing={1}>
             <Typography variant="h3" sx={{ fontWeight: 600 }}>
               {count}
@@ -30,7 +30,7 @@ const AttendanceSummaryCard = ({ count, label, icon: IconComponent, color }) => 
             </Typography>
           </Stack>
         </Grid>
-        <Grid item>
+        <Grid>
           <Typography variant="h2" style={{ color }}>
             <IconComponent fontSize="large" />
           </Typography>
@@ -52,7 +52,11 @@ AttendanceSummaryCard.propTypes = {
 const AttendanceSummary = ({ attendanceStats }) => {
   return (
     <Grid container spacing={2}>
-      <Grid item xs={12} sm={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 4
+        }}>
         <AttendanceSummaryCard
           count={attendanceStats.present}
           label="Present"
@@ -60,7 +64,11 @@ const AttendanceSummary = ({ attendanceStats }) => {
           color="#4caf50" // success color
         />
       </Grid>
-      <Grid item xs={12} sm={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 4
+        }}>
         <AttendanceSummaryCard
           count={attendanceStats.late}
           label="Late"
@@ -68,7 +76,11 @@ const AttendanceSummary = ({ attendanceStats }) => {
           color="#ff9800" // warning color
         />
       </Grid>
-      <Grid item xs={12} sm={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 4
+        }}>
         <AttendanceSummaryCard
           count={attendanceStats.absent}
           label="Absent"

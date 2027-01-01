@@ -1076,7 +1076,11 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
 
               <Divider sx={{ mb: 3 }} />
               <Grid container spacing={3}>
-                <Grid item xs={12} md={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
                     Assigned Courses
                   </Typography>
@@ -1202,7 +1206,11 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   )}
                 </Grid>
 
-                <Grid item xs={12} md={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
                     Assigned Events
                   </Typography>

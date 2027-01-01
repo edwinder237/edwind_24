@@ -224,7 +224,11 @@ const TabPersonal = () => {
           <form noValidate onSubmit={handleSubmit}>
             <Box sx={{ p: 2.5 }}>
               <Grid container spacing={3}>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-first-name">First Name</InputLabel>
                     <TextField
@@ -245,7 +249,11 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-last-name">Last Name</InputLabel>
                     <TextField
@@ -264,7 +272,11 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-email">Email Address</InputLabel>
                     <TextField
@@ -279,7 +291,11 @@ const TabPersonal = () => {
                     />
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-timezone">Time Zone</InputLabel>
                     <Select
@@ -304,7 +320,11 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-phone">Phone Number</InputLabel>
                     <Stack
@@ -343,7 +363,11 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-designation">Job Title</InputLabel>
                     <TextField

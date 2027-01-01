@@ -20,10 +20,9 @@ const CurriculmWidget = ({ courses }) => {
 
 
   return (
-
     <Box sx={{ flexGrow: 1, maxWidth: 752 }}>
       <Grid container spacing={0} sx={{ '& .Mui-checked + span': { textDecoration: 'line-through' } }}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <List dense={true}>
             {courses.map((course, index) => (
               <ListItem
@@ -50,7 +49,6 @@ const CurriculmWidget = ({ courses }) => {
         </Grid>
       </Grid>
     </Box>
-
   );
 };
 

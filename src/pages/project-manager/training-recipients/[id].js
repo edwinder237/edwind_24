@@ -849,7 +849,11 @@ const TrainingRecipientDetail = () => {
       {tabValue === 0 && (
         <Grid container spacing={3}>
           {/* Contact Information */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <MainCard title="Contact Information">
               <List>
                 <ListItem>
@@ -973,7 +977,11 @@ const TrainingRecipientDetail = () => {
           </Grid>
 
           {/* Organization Details */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <MainCard title="Organization Details">
               <Stack spacing={3}>
                 <Box>
@@ -1019,7 +1027,13 @@ const TrainingRecipientDetail = () => {
           {projects && projects.length > 0 ? (
             <Grid container spacing={2}>
               {projects.map((project) => (
-                <Grid item xs={12} md={6} lg={4} key={project.id}>
+                <Grid
+                  key={project.id}
+                  size={{
+                    xs: 12,
+                    md: 6,
+                    lg: 4
+                  }}>
                   <Card sx={{ height: '100%' }}>
                     <CardContent>
                       <Stack spacing={2}>

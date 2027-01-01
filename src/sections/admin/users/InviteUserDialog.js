@@ -126,18 +126,18 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
       <Grid container spacing={2}>
         {/* Error/Success alerts */}
         {error && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Alert severity="error" onClose={() => setError('')}>{error}</Alert>
           </Grid>
         )}
         {success && (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Alert severity="success" onClose={() => setSuccess('')}>{success}</Alert>
           </Grid>
         )}
 
         {/* Email */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <TextField
             fullWidth
             required
@@ -151,7 +151,11 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
         </Grid>
 
         {/* First Name */}
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <TextField
             fullWidth
             label="First Name"
@@ -162,7 +166,11 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
         </Grid>
 
         {/* Last Name */}
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <TextField
             fullWidth
             label="Last Name"
@@ -173,7 +181,11 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
         </Grid>
 
         {/* Role */}
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <FormControl fullWidth>
             <InputLabel>Role</InputLabel>
             <Select
@@ -189,7 +201,11 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
         </Grid>
 
         {/* Sub-Organization */}
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <FormControl fullWidth>
             <InputLabel>Sub-Organization</InputLabel>
             <Select
@@ -211,7 +227,7 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
         </Grid>
 
         {/* Application Role */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <FormControl fullWidth>
             <InputLabel>Application Role</InputLabel>
             <Select
@@ -232,7 +248,7 @@ const InviteUserDialog = ({ onClose, subOrganizations, selectedSubOrganizationId
           </FormControl>
         </Grid>
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Button
             variant="contained"
             onClick={handleSubmit}

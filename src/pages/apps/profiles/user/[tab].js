@@ -23,13 +23,21 @@ const UserProfile = () => {
   return (
     <Page title="User Profile">
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <ProfileCard />
         </Grid>
-        <Grid item xs={12} md={3}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 3
+          }}>
           <ProfileTabs />
         </Grid>
-        <Grid item xs={12} md={9}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 9
+          }}>
           {tab === 'personal' && <TabPersonal />}
           {tab === 'password' && (
             <Stack spacing={3}>

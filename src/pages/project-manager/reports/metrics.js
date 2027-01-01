@@ -11,7 +11,7 @@ const Metrics = () => {
   return (
     <Page title="Metrics">
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Paper sx={{ p: 3, textAlign: 'center' }}>
             <Box sx={{ mb: 2 }}>
               <BarChartOutlined style={{ fontSize: '48px', color: '#1976d2' }} />
