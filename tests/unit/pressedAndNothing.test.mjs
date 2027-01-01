@@ -61,3 +61,8 @@ test('what isn\'t built yet is off and says so: the materials of a course, the K
   await act(() => new Promise((done) => { setTimeout(done, 30); }));
   assert.ok(offs().includes('View Details'), offs().join());
 });
+
+test('the password page doesn\'t say that it changed one', async (t) => {
+  await drawInApp(t, 'sections/apps/profiles/account/TabPassword.js');
+  assert.deepEqual([buttons().length, shown('OutlinedInput').length, wordsIn(shown('Typography')[0].children)], [0, 0, "Your password belongs to the sign-in service, so it can't be changed here."]);
+});
