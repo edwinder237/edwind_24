@@ -103,6 +103,9 @@ test('one project: an own one, and nothing for another organization\'s', async (
   const { statusCode, body } = await syncNow({ projectId: 90 });
   assert.deepEqual([statusCode, body.synced, globalThis.sentToCalendars.length], [200, 0, 0]);
   for (const projectId of ['90 or more', -1, { gt: 0 }]) assert.equal((await syncNow({ projectId })).statusCode, 400);
+  for (const syncScope of ['past', { all: true }]) assert.equal((await syncNow({ syncScope })).statusCode, 400);
+  // The button of the calendars page has no project
+  for (const projectId of [undefined, null, '']) assert.equal((await syncNow({ projectId, syncScope: 'future' })).body.total, 2);
 });
 
 test('without the right to see all projects, only the projects one created', async () => {

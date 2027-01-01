@@ -141,10 +141,14 @@ export const day = (what, { anyYear = false } = {}) => ({
   },
 });
 
-/** A list of one kind: listOf('The list of modules', id('a module\'s number')). `filled`: with at least one */
-export const listOf = (what, kind, { max = 500, filled = false } = {}) => ({
+/**
+ * A list of one kind: listOf('The list of modules', id('a module\'s number')). `filled`: with at least one.
+ * `inAddress`: for a filter in the address, where a list of one comes as that one, and an empty text is none
+ */
+export const listOf = (what, kind, { max = 500, filled = false, inAddress = false } = {}) => ({
   what,
-  read(value, dropped, path) {
+  read(sent, dropped, path) {
+    const value = inAddress ? [sent].flat().filter((one) => one !== '') : sent;
     if (!Array.isArray(value)) throw new DoesNotFit('not a list', 'can\'t be read');
     if (value.length > max) throw new DoesNotFit('too many', `has more than ${max} in it`);
     if (filled && value.length === 0) throw new DoesNotFit('empty', 'is empty');
@@ -276,6 +280,12 @@ function sayDropped(route, dropped) {
   console.warn(line);
 }
 
+/** Axios writes a list in the address as `name[]`. Next to a `name` without brackets, a part of the address too, that one counts */
+const withoutBrackets = (query) => Object.fromEntries(Object.entries(query ?? {}).map(([name, value]) => {
+  const plain = name.replace(/\[\]$/, '');
+  return [Object.hasOwn(query, plain) ? name : plain, value];
+}));
+
 /**
  * @param {{ query?: Object, body?: Object, onlyLogs?: boolean }} rules
  * @param {Object} req - Its query and body are replaced by what was read
@@ -283,7 +293,7 @@ function sayDropped(route, dropped) {
  */
 export function readRequest(rules, req) {
   const dropped = new Set();
-  const query = readAll(rules.query ?? {}, req.query, dropped, '');
+  const query = readAll(rules.query ?? {}, withoutBrackets(req.query), dropped, '');
   const body = readAll(rules.body ?? {}, req.body, dropped, '');
   const wrong = [...query.wrong, ...body.wrong];
   const route = `${req.method} ${routePatternOf(req)}`;

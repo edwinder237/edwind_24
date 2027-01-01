@@ -260,7 +260,7 @@ test('a notification is read by its number, or all of them; a filter without a p
   const names = async (projectId) => { const { status, says, body } = await ask('training-records/filter-options', { method: 'GET', query: { projectId } }); return status === 200 ? body.data.participants.map((one) => one.lastName ?? one.name) : says; };
   assert.deepEqual(await names('10'), await names(undefined));
   assert.equal((await names('10')).length, 1);
-  assert.deepEqual([await names('999'), await names('made-up'), await names('10x')], [[], `${N.project} is missing, or isn't a number`, `${N.project} is missing, or isn't a number`]);
+  assert.deepEqual([await names('999'), await names('made-up'), await names('10x')], [[], `${N.project} isn't a number`, `${N.project} isn't a number`]);
 });
 
 /** What these three keep, with one thing said differently */

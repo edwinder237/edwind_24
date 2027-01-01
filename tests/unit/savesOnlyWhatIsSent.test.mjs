@@ -6,6 +6,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { register } from 'node:module';
+import { Prisma } from '@prisma/client';
 import { createSchemaDb, fillRow, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { callRoute } from '../helpers/stubDb.mjs';
 import { OWN_CONTEXT, twoOrganizations } from '../helpers/twoOrganizations.mjs';
@@ -87,28 +88,68 @@ const CASES = [
   ['a session moved in the calendar', 'calendar/db-update-event', { method: 'POST', table: 'events', id: 1951, body: { eventId: 1951, event: { start: '2027-01-06T10:00:00.000Z', end: '2027-01-06T11:00:00.000Z' } } }, { start: new Date('2027-01-06T10:00:00.000Z'), end: new Date('2027-01-06T11:00:00.000Z') }]
 ];
 
-for (const [what, path, { table, id, method = 'PUT', query, body, before }, expected] of CASES) {
+/** Starts with the full record and saves. The answer, and the record before and after it */
+async function saved(path, { table, id, method = 'PUT', query, body, before }) {
+  mock.timers.enable({ apis: ['Date'], now: NOW });
+  try {
+    const { default: route } = await import(new URL(`${path}.js`, API));
+    store = createSchemaDb({ ...twoOrganizations(), calendar_integrations: [] }); // nothing is sent to a calendar
+    const row = store.tables[table].find((found) => found.id === id);
+    assert.ok(row, `there is no ${table} ${id}`);
+    fillRow(table, row);
+    Object.assign(row, structuredClone(before));
+    const was = structuredClone(row);
+    // As a browser sends it
+    const res = await callRoute(route, method, { query, body: JSON.parse(JSON.stringify(body)), cookies: { workos_user_id: 'own-workos-user' }, orgContext: structuredClone(OWN_CONTEXT) });
+    return { res, was, now: store.tables[table].find((found) => found.id === id) };
+  } finally {
+    mock.timers.reset();
+  }
+}
+
+for (const [what, path, save, expected] of CASES) {
   test(`${what}: the rest stays (${path})`, async () => {
-    mock.timers.enable({ apis: ['Date'], now: NOW });
-    try {
-      const { default: route } = await import(new URL(`${path}.js`, API));
-      store = createSchemaDb({ ...twoOrganizations(), calendar_integrations: [] }); // nothing is sent to a calendar
-      const row = store.tables[table].find((found) => found.id === id);
-      assert.ok(row, `there is no ${table} ${id}`);
-      fillRow(table, row);
-      Object.assign(row, structuredClone(before));
-      const was = structuredClone(row);
-      // As a browser sends it
-      const res = await callRoute(route, method, { query, body: JSON.parse(JSON.stringify(body)), cookies: { workos_user_id: 'own-workos-user' }, orgContext: structuredClone(OWN_CONTEXT) });
-      assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-      const now = store.tables[table].find((found) => found.id === id);
-      const changed = Object.fromEntries(Object.keys(now).filter((name) => !WHO_AND_WHEN.has(name) && JSON.stringify(now[name]) !== JSON.stringify(was[name])).map((name) => [name, now[name]]));
-      assert.deepEqual(changed, expected);
-    } finally {
-      mock.timers.reset();
-    }
+    const { res, was, now } = await saved(path, save);
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const changed = Object.fromEntries(Object.keys(now).filter((name) => !WHO_AND_WHEN.has(name) && JSON.stringify(now[name]) !== JSON.stringify(was[name])).map((name) => [name, now[name]]));
+    assert.deepEqual(changed, expected);
   });
 }
+
+// ---------- a text that is emptied ----------
+
+/** The texts of a table that may be empty, by the schema */
+const textsOf = (table) => Prisma.dmmf.datamodel.models.find(({ name }) => name[0].toLowerCase() + name.slice(1) === table).fields
+  .filter(({ type, kind, isList, isRequired, name }) => type === 'String' && kind === 'scalar' && !isList && !isRequired && !WHO_AND_WHEN.has(name)).map(({ name }) => name);
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** The request with this text in it, wherever it has a record: some screens send the record in one of their fields */
+const withText = (body, name, value) => ({ ...Object.fromEntries(Object.entries(body).map(([key, one]) => [key, isRecord(one) ? withText(one, name, value) : one])), [name]: value });
+
+const STAYS_WITHOUT_ONE = new Set([
+  'courses/updateCourse version ""', 'courses/updateCourse version null', // on purpose: a course always has one
+  // No screen does this; the page of the topics empties them with topics/[id]
+  'projects/[projectId]/topics/[topicId] description null', 'projects/[projectId]/topics/[topicId] icon null',
+]);
+
+test('a text that a route saves can be emptied: with an empty text, as a field sends it, and with null', async (t) => {
+  t.mock.method(console, 'warn', () => {}); // the fields that a route doesn't take
+  const [tried, kept] = [new Set(), []];
+  for (const [path, save] of new Map(CASES.map(([, path, save]) => [path, save]))) {
+    for (const name of textsOf(save.table)) {
+      const send = (value) => saved(path, { ...save, body: withText(save.body, name, value) });
+      const { res, now } = await send('Another text');
+      if (res.statusCode !== 200 || now[name] !== 'Another text') continue; // it doesn't save this one, or not any text
+      tried.add(`${path} ${name}`);
+      for (const empty of ['', null]) {
+        const { res: answer, was, now: after } = await send(empty);
+        if (answer.statusCode === 200 && after[name] === was[name]) kept.push(`${path} ${name} ${JSON.stringify(empty)}`);
+      }
+    }
+  }
+  assert.ok(tried.size > 60, `only ${tried.size} texts were tried`);
+  assert.deepEqual(kept.filter((one) => !STAYS_WITHOUT_ONE.has(one)), [], 'these keep the old text and say it was saved');
+  assert.deepEqual([...STAYS_WITHOUT_ONE].filter((one) => !kept.includes(one)), [], 'these can be emptied now: take them off the list');
+});
 
 test('the days of a training plan: kept when they aren\'t sent, replaced when they are', async () => {
   const { default: route } = await import(new URL('training-plans/update.js', API));
