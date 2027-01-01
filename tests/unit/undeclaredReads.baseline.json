@@ -65,8 +65,6 @@
   "src/pages/api/needs-analysis/index.js": "GET POST",
   "src/pages/api/notifications/index.js": "GET",
   "src/pages/api/notifications/mark-read.js": "PATCH",
-  "src/pages/api/participants/[participantId]/tool-access.js": "GET POST",
-  "src/pages/api/participants/[participantId]/tool-access/[toolAccessId].js": "PUT DELETE",
   "src/pages/api/participants/bulk-assign-group.js": "POST",
   "src/pages/api/participants/bulk-assign-role.js": "POST",
   "src/pages/api/participants/bulk-upload-credentials.js": "POST",

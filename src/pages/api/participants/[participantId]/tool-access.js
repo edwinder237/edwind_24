@@ -1,15 +1,23 @@
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { text } from '../../../../lib/api/accepts.js';
 import { ConflictError } from '../../../../lib/errors/index.js';
 import {
   readParticipantId,
   requireParticipant,
   readOwnOrganizationToolId,
   readToolAccessFields,
+  TOOL_ACCESS_ACCEPTS,
 } from '../../../../lib/participants/toolAccessScope';
+
+const query = { participantId: text('The participant\'s number') };
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query },
+    POST: { query, body: TOOL_ACCESS_ACCEPTS }
+  },
   GET: getToolAccesses,
   POST: createToolAccess
 });

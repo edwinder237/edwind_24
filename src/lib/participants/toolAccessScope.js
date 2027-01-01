@@ -14,6 +14,7 @@
  * as one that does not exist.
  */
 
+import { LONG, id, optional, text } from '../api/accepts.js';
 import { NotFoundError, ValidationError } from '../errors/index.js';
 import { ownOrNull, withOwn } from '../prisma/tenancy.js';
 import { toId } from '../calendar/eventLinks.js';
@@ -319,6 +320,20 @@ export const TOOL_ACCESS_LIMITS = {
   toolDescription: 1000,
   username: 255,
   accessCode: 255,
+};
+
+/**
+ * What the two routes of a tool login accept. How long each may be, and what a link is, readToolAccessFields says:
+ * it knows what is saved, and keeps that as it is
+ */
+export const TOOL_ACCESS_ACCEPTS = {
+  tool: text('The tool', { max: LONG }),
+  username: text('The username', { max: LONG }),
+  accessCode: text('The access code', { max: LONG }),
+  toolType: optional(text('The kind of tool', { max: LONG })),
+  toolUrl: optional(text('The link', { max: LONG })),
+  toolDescription: optional(text('The description', { max: LONG })),
+  organizationToolId: optional(id('The organization tool\'s number'))
 };
 
 /**
