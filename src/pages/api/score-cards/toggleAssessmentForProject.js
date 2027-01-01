@@ -1,4 +1,5 @@
 import prisma from '../../../lib/prisma';
+import { id, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireProject, requireAssessment } from '../../../lib/api/orgGuards.js';
@@ -7,21 +8,20 @@ import { requireProject, requireAssessment } from '../../../lib/api/orgGuards.js
  * Toggle assessment active status for a specific project
  * This creates or updates a project_assessment_config override
  */
-export default createHandler({ scope: 'org', POST: async (req, res) => {
-  const {
-      projectId,
-      courseAssessmentId,
-      isActive
-    } = req.body;
+export default createHandler({
+  scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        courseAssessmentId: id('The assessment\'s number'),
+        isActive: yesNo('Whether it is active'),
+      },
+    },
+  },
+  POST: async (req, res) => {
+    const { projectId, courseAssessmentId, isActive } = req.body;
     const createdBy = req.orgContext.userId;
-
-    // Validation
-    if (!projectId || !courseAssessmentId || isActive === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID, course assessment ID, and isActive status are required'
-      });
-    }
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId);
@@ -107,5 +107,5 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       config: withoutRecorderIds(result),
       isActive: result.isActive
     });
-}
+  }
 });
