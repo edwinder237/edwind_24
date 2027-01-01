@@ -73,6 +73,7 @@ const Moving = standIn('Moving');
 replace('framer-motion', { motion: new Proxy({}, { get: () => Moving }), AnimatePresence: Moving });
 replace('@fullcalendar/react', { __esModule: true, default: standIn('FullCalendar') });
 replace('../../src/components/MainCard.js', { __esModule: true, default: standIn('MainCard') });
+replace('../../src/components/Loader.js', { __esModule: true, default: standIn('Loader') });
 replace('../../src/layout/index.js'); // the frame around a page
 replace('../../src/components/third-party/ReactTable.js'); // what stands around a table: sorting, pages, export
 

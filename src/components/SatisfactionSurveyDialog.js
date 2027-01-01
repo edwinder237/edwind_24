@@ -23,6 +23,7 @@ import { Assignment } from '@mui/icons-material';
 
 // Project imports
 import MainCard from 'components/MainCard';
+import NotLoaded from 'components/NotLoaded';
 import { PopupTransition } from 'components/@extended/Transitions';
 import { formLink } from 'lib/learning/surveySettings';
 
@@ -33,6 +34,7 @@ const SatisfactionSurveyDialog = ({
   surveys = [],
   onSend,
   loading = false,
+  onRetry, // given when the surveys couldn't be loaded
 }) => {
   const [selectedSurveyId, setSelectedSurveyId] = useState(null);
   const [sending, setSending] = useState(false);
@@ -122,6 +124,8 @@ const SatisfactionSurveyDialog = ({
                   <CircularProgress size={20} />
                   <Typography variant="body2" color="text.secondary">Loading surveys...</Typography>
                 </Box>
+              ) : onRetry ? (
+                <NotLoaded what="The surveys" onRetry={onRetry} />
               ) : surveys.length === 0 ? (
                 <Alert severity="info">
                   No satisfaction surveys configured for this project&apos;s curriculum. Add a post-training survey in the curriculum settings first.

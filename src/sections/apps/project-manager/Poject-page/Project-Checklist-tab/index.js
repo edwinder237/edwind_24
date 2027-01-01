@@ -18,6 +18,9 @@ import ParticipantChecklistDialog from './ParticipantChecklistDialog';
 import { TAB_ASKS_AFTER, useGetProjectChecklistQuery } from 'store/api/projectApi';
 import { checklistCommands } from 'store/commands';
 import ToDoList from 'sections/widget/data/ToDoList';
+import NotLoaded from 'components/NotLoaded';
+
+const NO_ITEMS = [];
 
 // ==============================|| PROJECT CHECKLIST ||============================== //
 
@@ -30,13 +33,15 @@ const ProjectChecklist = ({
 
   // RTK Query - Fetch checklist data
   const {
-    data: checklistItems = [],
+    data,
     isLoading: checklistLoading,
+    isError: checklistFailed,
     refetch: onRefreshChecklist
   } = useGetProjectChecklistQuery(projectId, {
     skip: !projectId,
     refetchOnMountOrArgChange: TAB_ASKS_AFTER
   });
+  const checklistItems = data ?? NO_ITEMS;
 
   // Local UI state
   const [participantDialogOpen, setParticipantDialogOpen] = useState(false);
@@ -180,6 +185,8 @@ const ProjectChecklist = ({
       </Box>
     );
   }
+
+  if (checklistFailed && !data) return <NotLoaded what="The checklist" onRetry={onRefreshChecklist} />;
 
   return (
     <Box>

@@ -41,12 +41,14 @@ import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { answerOf, refusalText } from 'utils/refusalText';
 import MainCard from 'components/MainCard';
+import NotLoaded from 'components/NotLoaded';
 
 /** @param {(activities: Array) => void} onRead - Hears the list each time it was read: at the start and after a change */
 const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => {
   const dispatch = useDispatch();
   const [supportActivities, setSupportActivities] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingActivity, setEditingActivity] = useState(null);
   const [formData, setFormData] = useState({
@@ -77,28 +79,20 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
     
     try {
       setLoading(true);
+      setFailed(false);
       const response = await fetch('/api/supportActivities/getByCurriculum', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ curriculumId })
       });
       
-      const result = await response.json();
-      
-      if (result.success) {
-        setSupportActivities(result.supportActivities || []);
-        onRead(result.supportActivities || []);
-      } else {
-        throw new Error(result.message || 'Failed to fetch support activities');
-      }
+      const result = await answerOf(response);
+
+      setSupportActivities(result.supportActivities || []);
+      onRead(result.supportActivities || []);
     } catch (error) {
       console.error('Error fetching support activities:', error);
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to fetch support activities',
-        variant: 'alert',
-        alert: { color: 'error' }
-      }));
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -282,6 +276,8 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
               <Skeleton key={item} variant="rectangular" height={100} />
             ))}
           </Stack>
+        ) : failed ? (
+          <NotLoaded what="The support activities" onRetry={fetchSupportActivities} />
         ) : supportActivities.length === 0 ? (
           <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'grey.50' }}>
             <SupportIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />

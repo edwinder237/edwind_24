@@ -42,6 +42,8 @@ import {
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import MainCard from 'components/MainCard';
+import NotLoaded from 'components/NotLoaded';
+import { answerOf } from 'utils/refusalText';
 import Layout from 'layout';
 import DataTable, { DataTableSkeleton } from 'components/DataTable';
 import { changeCourses } from 'utils/curriculumCourses';
@@ -219,6 +221,8 @@ const CurriculumsPage = () => {
   const dispatch = useDispatch();
   const [curriculums, setCurriculums] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [coursesFailed, setCoursesFailed] = useState(false);
+  const [curriculumsFailed, setCurriculumsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -341,18 +345,11 @@ const CurriculumsPage = () => {
   const fetchCurriculums = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/curriculums/fetchCurriculums');
-      const data = await response.json();
-      setCurriculums(Array.isArray(data) ? data : []);
+      setCurriculumsFailed(false);
+      setCurriculums(await answerOf(await fetch('/api/curriculums/fetchCurriculums')));
     } catch (error) {
       console.error('Error fetching curriculums:', error);
-      setCurriculums([]);
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to fetch curriculums',
-        variant: 'alert',
-        alert: { color: 'error' }
-      }));
+      setCurriculumsFailed(true);
     } finally {
       setLoading(false);
     }
@@ -360,12 +357,12 @@ const CurriculumsPage = () => {
 
   // Fetch all courses
   const fetchCourses = async () => {
+    setCoursesFailed(false);
     try {
-      const response = await fetch('/api/courses/fetchCourses');
-      const data = await response.json();
-      setCourses(data || []);
+      setCourses(await answerOf(await fetch('/api/courses/fetchCourses')));
     } catch (error) {
       console.error('Error fetching courses:', error);
+      setCoursesFailed(true);
     }
   };
 
@@ -786,7 +783,9 @@ const CurriculumsPage = () => {
         )}
 
         {/* Empty State */}
-        {curriculums.length === 0 ? (
+        {curriculumsFailed ? (
+          <NotLoaded what="The curriculums" onRetry={fetchCurriculums} />
+        ) : curriculums.length === 0 ? (
           <MainCard>
             <Box sx={{ textAlign: 'center', py: 6 }}>
               <MenuBookIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
@@ -862,7 +861,8 @@ const CurriculumsPage = () => {
                   placeholder="Describe the curriculum objectives and learning outcomes..."
                 />
 
-                <FormControl fullWidth>
+                {coursesFailed && <NotLoaded what="The courses" onRetry={fetchCourses} />}
+                <FormControl fullWidth disabled={coursesFailed}>
                   <InputLabel>Select Courses</InputLabel>
                   <Select
                     multiple
@@ -959,7 +959,8 @@ const CurriculumsPage = () => {
                   placeholder="Describe the curriculum objectives and learning outcomes..."
                 />
 
-                <FormControl fullWidth>
+                {coursesFailed && <NotLoaded what="The courses" onRetry={fetchCourses} />}
+                <FormControl fullWidth disabled={coursesFailed}>
                   <InputLabel>Select Courses</InputLabel>
                   <Select
                     multiple

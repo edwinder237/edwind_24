@@ -25,13 +25,14 @@ import {
 import { useGetCurriculumChecklistItemsQuery, useDeleteCurriculumChecklistItemMutation } from 'store/api/projectApi';
 import AddChecklistItemDialog from './AddChecklistItemDialog';
 import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 
 const CurriculumChecklistManager = ({ curriculumId }) => {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
 
   // Fetch checklist items
-  const { data: checklistItems = [], isLoading, refetch } = useGetCurriculumChecklistItemsQuery(curriculumId, {
+  const { data: checklistItems, isError, refetch } = useGetCurriculumChecklistItemsQuery(curriculumId, {
     skip: !curriculumId
   });
 
@@ -87,8 +88,8 @@ const CurriculumChecklistManager = ({ curriculumId }) => {
     return labels[category] || category;
   };
 
-  if (isLoading) {
-    return (
+  if (!checklistItems) {
+    return isError ? <NotLoaded what="The checklist" onRetry={refetch} /> : (
       <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
         <CircularProgress />
       </Box>
