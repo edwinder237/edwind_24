@@ -59,6 +59,7 @@ async function handleGet(req, res) {
                     title: true,
                     description: true,
                     itemOrder: true,
+                    createdAt: true,
                     priority: true,
                     category: true
                   }
@@ -78,6 +79,7 @@ async function handleGet(req, res) {
                             courseId: true,
                             participantOnly: true,
                             itemOrder: true,
+                            createdAt: true,
                             priority: true,
                             category: true,
                             moduleId: true,

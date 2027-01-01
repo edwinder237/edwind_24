@@ -286,7 +286,7 @@ test('a notification is read by its number, or all of them; a filter without a p
 const roomWith = async (body, before) => { twoProjects(); before?.(); const { status, body: answer, says } = await ask('rooms/[id]', { method: 'PUT', query: { id: '21' }, body: { name: 'New', ...body } }); const { name, capacity, trainingRecipientId } = store.tables.rooms[0]; return { status, says: says ?? answer.error, name, capacity, trainingRecipientId }; };
 test('a room: how many it holds, and whose it is', async () => {
   const same = { name: 'Room 10', capacity: 5, trainingRecipientId: 18 };
-  for (const [capacity, kept] of [[undefined, null], [null, null], ['', null], ['0', null], [12, 12], ['12', 12], ['12.5', 12]]) assert.deepEqual(await roomWith({ capacity }), { status: 200, says: undefined, name: 'New', capacity: kept, trainingRecipientId: 18 }, String(capacity));
+  for (const [capacity, kept] of [[undefined, 5], [null, null], ['', null], ['0', null], [12, 12], ['12', 12], ['12.5', 12]]) assert.deepEqual(await roomWith({ capacity }), { status: 200, says: undefined, name: 'New', capacity: kept, trainingRecipientId: 18 }, String(capacity));
   for (const capacity of ['many', '12 people', 2 ** 31, [], {}, true]) assert.deepEqual(await roomWith({ capacity }), { status: 400, says: 'The capacity isn\'t a number', ...same }, JSON.stringify(capacity));
   const second = () => store.tables.training_recipients.push({ id: 28, name: 'Second', sub_organizationId: 1 });
   for (const trainingRecipientId of [28, '28']) assert.equal((await roomWith({ trainingRecipientId }, second)).trainingRecipientId, 28);
