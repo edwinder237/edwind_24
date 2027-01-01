@@ -90,6 +90,7 @@ import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { changeCourses } from 'utils/curriculumCourses';
 import { refusalText } from 'utils/refusalText';
+import { questionBeforeDaysGo, withDays } from 'utils/trainingDays';
 import { 
   askTrainingPlans, 
   createTrainingPlan, 
@@ -105,6 +106,7 @@ import { ModuleSelector, SupportActivitySelector, ModuleDropdownCell } from '../
 import SupportActivitiesManager from 'components/curriculum/SupportActivitiesManager';
 import CurriculumChecklistManager from 'components/curriculum/CurriculumChecklistManager';
 import { CurriculumSurveyManager } from 'components/curriculum/surveys';
+import { UnsavedChangesDialog } from 'components/Dialogs';
 import MainCard from 'components/MainCard';
 import CourseTransferList from 'components/CourseTransferList';
 import TagsPicker from 'sections/apps/project-manager/projects-list/tagsPicker';
@@ -141,6 +143,9 @@ const CurriculumEditPage = () => {
   
   // Training Plan states
   const [trainingDays, setTrainingDays] = useState(5);
+  // What is in its field while that isn't the number of days, and the smaller number somebody is asked about
+  const [typedDays, setTypedDays] = useState(null);
+  const [fewerDays, setFewerDays] = useState(null);
   const [trainingPlan, setTrainingPlan] = useState([]);
   const [openModuleSelectors, setOpenModuleSelectors] = useState({});
   const [openSupportActivitySelectors, setOpenSupportActivitySelectors] = useState({});
@@ -468,30 +473,26 @@ const CurriculumEditPage = () => {
     setPendingNavigation(null);
   };
 
-  // Initialize training plan when days change
-  const initializeTrainingPlan = (days) => {
-    const newPlan = [];
-    for (let i = 0; i < days; i++) {
-      const existingDay = trainingPlan[i] || {};
-      newPlan.push({
-        day: i + 1,
-        modules: existingDay.modules || [],
-        objectives: existingDay.objectives || '',
-        trainer: existingDay.trainer || '',
-        resources: existingDay.resources || '',
-        notes: existingDay.notes || '',
-        sequences: existingDay.sequences || []
-      });
-    }
-    setTrainingPlan(newPlan);
+  const changeTrainingDays = (days) => {
+    setTypedDays(null);
+    setTrainingDays(days);
+    setTrainingPlan(withDays(trainingPlan, days));
+    setHasUnsavedChanges(true);
   };
 
-  // Handle training days change
+  // A number that would take filled days away waits until the field is left: "1" can be the beginning of "12"
   const handleTrainingDaysChange = (event) => {
-    const days = parseInt(event.target.value) || 1;
-    setTrainingDays(days);
-    initializeTrainingPlan(days);
-    setHasUnsavedChanges(true);
+    const days = parseInt(event.target.value);
+    if (days >= 1 && !questionBeforeDaysGo(trainingPlan, days)) changeTrainingDays(days);
+    else setTypedDays(event.target.value);
+  };
+
+  const handleTrainingDaysLeft = () => {
+    if (typedDays === null) return;
+    const days = parseInt(typedDays);
+    const question = days >= 1 && questionBeforeDaysGo(trainingPlan, days);
+    if (question) setFewerDays({ days, ...question });
+    else setTypedDays(null);
   };
 
   // Update a specific day's field
@@ -566,7 +567,7 @@ const CurriculumEditPage = () => {
     fetchCurriculum();
     fetchCourses();
     fetchCurriculumAssessments();
-    initializeTrainingPlan(trainingDays);
+    setTrainingPlan(withDays([], trainingDays));
     // Fetch existing training plan if exists
     if (id) {
       fetchExistingTrainingPlan();
@@ -1315,8 +1316,14 @@ const CurriculumEditPage = () => {
                         </Typography>
                         <TextField
                           type="number"
-                          value={trainingDays}
+                          value={typedDays ?? trainingDays}
                           onChange={handleTrainingDaysChange}
+                          onBlur={handleTrainingDaysLeft}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'Enter') return;
+                            event.preventDefault(); // or the same key presses the button of the question
+                            handleTrainingDaysLeft();
+                          }}
                           inputProps={{ min: 1, max: 30 }}
                           size="small"
                           sx={{ width: 100 }}
@@ -2346,6 +2353,18 @@ const CurriculumEditPage = () => {
             </Box>
           </MainCard>
         </Dialog>
+
+        {fewerDays && (
+          <UnsavedChangesDialog
+            open
+            title={fewerDays.title}
+            message={fewerDays.message}
+            keepEditingLabel="Keep all days"
+            discardLabel="Remove"
+            onClose={() => { setFewerDays(null); setTypedDays(null); }}
+            onDiscard={() => { setFewerDays(null); changeTrainingDays(fewerDays.days); }}
+          />
+        )}
 
         {/* Unsaved Changes Warning Dialog */}
         <Dialog
