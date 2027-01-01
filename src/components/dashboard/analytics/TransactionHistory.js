@@ -48,11 +48,16 @@ function TransactionHistory() {
   const theme = useTheme();
   return (
     <>
-      <Grid container alignItems="center" justifyContent="space-between">
-        <Grid item>
+      <Grid
+        container
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between"
+        }}>
+        <Grid>
           <Typography variant="h5">Transaction History</Typography>
         </Grid>
-        <Grid item />
+        <Grid />
       </Grid>
       <MainCard sx={{ mt: 2 }} content={false}>
         <List
@@ -79,7 +84,9 @@ function TransactionHistory() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Payment from #002434</Typography>} secondary="Today, 2:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   + $1,430
                 </Typography>
@@ -102,7 +109,9 @@ function TransactionHistory() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Payment from #002434</Typography>} secondary="Today 6:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   - $1430
                 </Typography>
@@ -125,7 +134,9 @@ function TransactionHistory() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Pending from #002435</Typography>} secondary="Today 2:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   - $2430
                 </Typography>
@@ -139,8 +150,13 @@ function TransactionHistory() {
       </MainCard>
       <MainCard sx={{ mt: 2 }}>
         <Stack spacing={3}>
-          <Grid container justifyContent="space-between" alignItems="center">
-            <Grid item>
+          <Grid
+            container
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
+            <Grid>
               <Stack>
                 <Typography variant="h5" noWrap>
                   Help & Support Chat
@@ -150,7 +166,7 @@ function TransactionHistory() {
                 </Typography>
               </Stack>
             </Grid>
-            <Grid item>
+            <Grid>
               <AvatarGroup sx={{ '& .MuiAvatar-root': { width: 32, height: 32 } }}>
                 <Avatar alt="Remy Sharp" src={avatar1} />
                 <Avatar alt="Travis Howard" src={avatar2} />

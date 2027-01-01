@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
-import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
+import { twoOrganizations, OWN_CONTEXT, SHIFT } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 let store;
@@ -118,12 +118,32 @@ test('an agenda event sent back whole leaves every field it does not carry as it
 // filter lets PostgreSQL pick, after a statement's fifth run on a connection, a plan that walks
 // every enrolment of every organization (0.3 ms became up to 570 ms on a big made-up customer).
 test('the query reads attendees and group members by event and group, with no filter on the enrolment', async () => {
-  const { agendaFields } = await import('../../src/pages/api/projects/fetchProjectAgenda.js');
-  const fields = agendaFields({ sub_organizationId: { in: [1001] } });
-  for (const [name, list] of [['event attendees', fields.events.select.event_attendees], ['group members', fields.groups.select.participants]]) {
-    assert.equal(list.where, undefined, `${name}: no where`);
-    assert.deepEqual(list.orderBy, { id: 'asc' }, `${name}: a fixed order`);
+  const { AGENDA_FIELDS: { events, groups } } = await import('../../src/pages/api/projects/fetchProjectAgenda.js');
+  // req.db filters a link that is asked for, so none is: only numbers
+  for (const [name, list, numbers] of [['event attendees', events.select.event_attendees, ['id', 'enrolleeId', 'attendance_status']], ['group members', groups.select.participants, ['id', 'participantId']]]) {
+    assert.deepEqual(list, { orderBy: { id: 'asc' }, select: Object.fromEntries(numbers.map((field) => [field, true])) }, `${name}: no where, a fixed order, and only numbers`);
   }
+  assert.deepEqual(events.select.event_groups, { select: { groupId: true } });
+});
+
+test('people and groups of another project, by an older link: shown where the project is the organization\'s own, left out where not', async () => {
+  store = createSchemaDb(made());
+  const t = store.tables;
+  const foreign = { enrolment: t.project_participants.find((row) => row.projectId === 1301 + SHIFT).id, group: t.groups.find((row) => row.projectId === 1301 + SHIFT).id };
+  t.project_participants.push({ id: 1492, projectId: 1302, participantId: 'own-person-2', status: 'active' });
+  t.groups.push({ id: 1992, groupName: 'Of the second project', projectId: 1302, chipColor: '#222222' });
+  t.event_attendees.push(...[foreign.enrolment, 1492].map((enrolleeId, index) => ({ id: 1994 + index, eventsId: 1951, enrolleeId, attendance_status: 'scheduled' })));
+  t.group_participants.push(...[foreign.enrolment, 1492].map((participantId, index) => ({ id: 1994 + index, groupId: 1901, participantId })));
+  t.event_groups.push(...[foreign.group, 1992].map((groupId, index) => ({ id: 1994 + index, eventsId: 1951, groupId })));
+  const res = await callRoute(agendaRoute, 'POST', { body: { projectId: 1301 }, orgContext: structuredClone(OWN_CONTEXT) });
+  assert.equal(res.statusCode, 200, JSON.stringify(res.body).slice(0, 300));
+  const event = res.body.data.events.find((row) => row.id === 1951);
+  const group = res.body.data.groups.find((row) => row.id === 1901);
+  assert.deepEqual(event.event_attendees.map(({ enrolleeId, enrollee }) => [enrolleeId, enrollee.id, enrollee.participant.id]), [[1401, 1401, 'own-person'], [1492, 1492, 'own-person-2']]);
+  assert.deepEqual(group.participants.map(({ participant }) => [participant.id, participant.participant.id]), [[1401, 'own-person'], [1492, 'own-person-2']]);
+  assert.deepEqual(event.event_groups.map(({ groupId, groups }) => [groupId, groups.id, groups.groupName]), [[1901, 1901, 'Own group 1901'], [1992, 1992, 'Of the second project']]);
+  // And the lists of the project itself hold neither
+  assert.deepEqual([res.body.data.participants.map(({ id }) => id), res.body.data.groups.map(({ id }) => id)], [[1401, 1402], [1901, 1902]]);
 });
 
 test('a person taken out of the project is in no event and no group; one inactive stays', async () => {

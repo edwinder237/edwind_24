@@ -8,6 +8,29 @@
  * using the shared prisma import from '../lib/prisma'.
  */
 
+/** What lockedVersion needs of a course */
+export const VERSION_OF_COURSE = Object.freeze({ version: true, currentVersionId: true });
+
+/**
+ * People may have started a course's current version: from then on it stays as it is. Everybody's progress counts, also
+ * of people another organization trains, so this looks past the caller's own records. Nothing of them is given out.
+ *
+ * @param {Object} db - req.db
+ * @param {number} courseId - Of an own course
+ * @param {{ version: string, currentVersionId: number | null }} course
+ * @returns {Promise<Object | null>} The answer for a change that is refused (403), or null when it may go on
+ */
+export async function lockedVersion(db, courseId, { version, currentVersionId }) {
+  if (!currentVersionId || !(await isVersionLocked(db.$raw, currentVersionId))) return null;
+  return {
+    success: false,
+    error: 'Version locked',
+    message: `This course version (${version}) has participants who have started. Create a new draft version to make changes.`,
+    requiresNewVersion: true,
+    courseId
+  };
+}
+
 /**
  * Check if a course version is locked (has participant progress)
  * Call this with prisma instance from the API route.

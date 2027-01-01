@@ -36,7 +36,12 @@ class ErrorBoundary extends React.Component {
           <Typography variant="h5" color="error" gutterBottom>
             Something went wrong
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography
+            variant="body1"
+            sx={{
+              color: "text.secondary",
+              mb: 3
+            }}>
             We're sorry, but there was an error loading this section. Please try refreshing the page.
           </Typography>
           <Button 

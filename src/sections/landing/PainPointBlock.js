@@ -42,10 +42,23 @@ const PainPointBlock = () => {
 
   return (
     <Container id="why-edbahn" sx={{ py: { xs: 6, md: 10 } }}>
-      <Grid container spacing={2} justifyContent="center">
-        <Grid item xs={12}>
-          <Grid container spacing={1} justifyContent="center" sx={{ mb: 4, textAlign: 'center' }}>
-            <Grid item sm={10} md={6}>
+      <Grid container spacing={2} sx={{
+        justifyContent: "center"
+      }}>
+        <Grid size={12}>
+          <Grid
+            container
+            spacing={1}
+            sx={{
+              justifyContent: "center",
+              mb: 4,
+              textAlign: 'center'
+            }}>
+            <Grid
+              size={{
+                sm: 10,
+                md: 6
+              }}>
               <Typography variant="subtitle1" color="primary" sx={{ mb: 1 }}>
                 <FormattedMessage id="landing.painpoints.subtitle" />
               </Typography>
@@ -59,7 +72,13 @@ const PainPointBlock = () => {
         {painPoints.map((point, index) => {
           const Icon = point.icon;
           return (
-            <Grid item xs={12} sm={6} md={6} key={index}>
+            <Grid
+              key={index}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 6
+              }}>
               <Animation
                 variants={{
                   hidden: { opacity: 0, translateY: 50 },

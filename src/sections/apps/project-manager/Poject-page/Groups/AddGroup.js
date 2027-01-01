@@ -13,7 +13,7 @@ import {
   Typography,
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // Third-party
 import { useFormik, Form, FormikProvider } from 'formik';
@@ -97,7 +97,12 @@ const AddGroup = React.memo(({
           <Form autoComplete="off" noValidate onSubmit={formik.handleSubmit}>
             <MainCard
               title={
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Typography variant="h5">
                     {customer ? `Edit ${formContext}` : `New ${formContext}${isMultipleMode ? 's' : ''}`}
                   </Typography>
@@ -124,11 +129,15 @@ const AddGroup = React.memo(({
             >
               <Box sx={{ p: 3 }}>
                 <Grid container spacing={3}>
-                  <Grid item xs={12} md={12}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 12
+                    }}>
                     <Grid container spacing={3}>
                       {!isMultipleMode ? (
                         // Single Group Mode
-                        <Grid item xs={12}>
+                        <Grid size={12}>
                           <Stack spacing={1.25}>
                             <InputLabel htmlFor="group-name">Group Name</InputLabel>
                             <TextField
@@ -143,7 +152,7 @@ const AddGroup = React.memo(({
                         </Grid>
                       ) : (
                         // Multiple Groups Mode
-                        <Grid item xs={12}>
+                        <Grid size={12}>
                           <Stack spacing={3}>
                             {/* Sequential Naming Toggle */}
                             <FormControlLabel
@@ -192,12 +201,15 @@ const AddGroup = React.memo(({
                 </Grid>
 
                 {/* Action Buttons */}
-                <Stack 
-                  direction="row" 
-                  justifyContent="space-between" 
-                  alignItems="center"
-                  sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
-                >
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    pt: 2,
+                    borderTop: '1px solid',
+                    borderColor: 'divider'
+                  }}>
                   <Box>
                     {!isCreating && (
                       <Tooltip title="Delete Customer" placement="top">
@@ -207,7 +219,9 @@ const AddGroup = React.memo(({
                       </Tooltip>
                     )}
                   </Box>
-                  <Stack direction="row" spacing={2} alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{
+                    alignItems: "center"
+                  }}>
                     <Button color="error" onClick={onCancel}>
                       Cancel
                     </Button>

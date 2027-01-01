@@ -26,8 +26,21 @@ const ProjectStatusLegend = () => {
 
   return (
     <Box sx={{ py: 1, px: 0.5 }}>
-      <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap">
-        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem', fontWeight: 500, mr: 1 }}>
+      <Stack
+        direction="row"
+        spacing={0.5}
+        sx={{
+          alignItems: "center",
+          flexWrap: "wrap"
+        }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "text.secondary",
+            fontSize: '0.7rem',
+            fontWeight: 500,
+            mr: 1
+          }}>
           Status:
         </Typography>
         {statusItems.map((item) => (

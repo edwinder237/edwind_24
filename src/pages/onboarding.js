@@ -352,11 +352,21 @@ const OnboardingPage = () => {
                 Complete Your Setup
               </Typography>
 
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 1 }}>
+              <Typography
+                variant="body1"
+                sx={{
+                  color: "text.secondary",
+                  mb: 1
+                }}>
                 You selected the <strong>{planName}</strong> plan.
               </Typography>
 
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 4
+                }}>
                 {hasTrial
                   ? "Add your payment details to activate your 14-day free trial. You won\u2019t be charged until the trial ends."
                   : 'Add your payment details to activate your subscription.'}
@@ -431,13 +441,23 @@ const OnboardingPage = () => {
                 Welcome to EDBAHN!
               </Typography>
 
-              <Typography variant="h6" color="text.secondary" sx={{ mb: 1 }}>
+              <Typography
+                variant="h6"
+                sx={{
+                  color: "text.secondary",
+                  mb: 1
+                }}>
                 {isPro
                   ? 'Your 14-day Professional trial has started.'
                   : 'Your Essential subscription is active.'}
               </Typography>
 
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+              <Typography
+                variant="body1"
+                sx={{
+                  color: "text.secondary",
+                  mb: 4
+                }}>
                 Here are a few things to get you started:
               </Typography>
 
@@ -514,18 +534,33 @@ const OnboardingPage = () => {
   // ==============================|| STEP RENDERERS ||============================== //
 
   const renderPlanSelection = () => (
-    <Grid container spacing={3} justifyContent="center">
-      <Grid item xs={12}>
-        <Typography variant="h5" textAlign="center" gutterBottom>
+    <Grid container spacing={3} sx={{
+      justifyContent: "center"
+    }}>
+      <Grid size={12}>
+        <Typography variant="h5" gutterBottom sx={{
+          textAlign: "center"
+        }}>
           Choose Your Plan
         </Typography>
-        <Typography variant="body1" color="text.secondary" textAlign="center" sx={{ mb: 3 }}>
+        <Typography
+          variant="body1"
+          sx={{
+            color: "text.secondary",
+            textAlign: "center",
+            mb: 3
+          }}>
           Start with what works for you. You can upgrade anytime.
         </Typography>
       </Grid>
 
       {plans.map((plan) => (
-        <Grid item xs={12} sm={6} key={plan.id}>
+        <Grid
+          key={plan.id}
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <Card
             sx={{
               height: '100%',
@@ -553,7 +588,13 @@ const OnboardingPage = () => {
                 </Box>
               )}
 
-              <Typography variant="h4" textAlign="center" sx={{ fontWeight: 600, mb: 1 }}>
+              <Typography
+                variant="h4"
+                sx={{
+                  textAlign: "center",
+                  fontWeight: 600,
+                  mb: 1
+                }}>
                 {plan.name}
               </Typography>
 
@@ -562,13 +603,22 @@ const OnboardingPage = () => {
                   {plan.price}
                 </Typography>
                 {plan.period && (
-                  <Typography variant="h6" component="span" color="text.secondary">
+                  <Typography variant="h6" component="span" sx={{
+                    color: "text.secondary"
+                  }}>
                     {plan.period}
                   </Typography>
                 )}
               </Box>
 
-              <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 2, minHeight: 40 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  textAlign: "center",
+                  mb: 2,
+                  minHeight: 40
+                }}>
                 {plan.description}
               </Typography>
 
@@ -584,9 +634,11 @@ const OnboardingPage = () => {
                     </ListItemIcon>
                     <ListItemText
                       primary={feature.text}
-                      primaryTypographyProps={{
+                      slotProps={{
+                        primary: {
+                        sx: { color: feature.included ? 'text.primary' : 'text.disabled' },
                         variant: 'body2',
-                        color: feature.included ? 'text.primary' : 'text.disabled'
+                        }
                       }}
                     />
                   </ListItem>
@@ -615,7 +667,7 @@ const OnboardingPage = () => {
       ))}
 
       {/* Enterprise Contact Card */}
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Card
           sx={{
             border: '1px solid',
@@ -635,7 +687,9 @@ const OnboardingPage = () => {
               <Typography variant="h5" sx={{ fontWeight: 600, mb: 0.5 }}>
                 Enterprise
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Need more? Custom plans for large organizations with dedicated support, SSO, and unlimited resources.
               </Typography>
             </Box>
@@ -666,17 +720,22 @@ const OnboardingPage = () => {
 
     return (
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="h5" gutterBottom>
             Tell Us About You
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you setting this up for yourself or your organization?
           </Typography>
         </Grid>
 
         {/* Individual vs Organization toggle */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Box sx={{ display: 'flex', gap: 1.5, mb: 1 }}>
             <Button
               variant={formData.isIndividual ? 'contained' : 'outlined'}
@@ -719,25 +778,27 @@ const OnboardingPage = () => {
 
         {/* Individual: show name as read-only */}
         {formData.isIndividual ? (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <TextField
               fullWidth
               label="Your Name"
               value={displayName}
               disabled
-              InputProps={{
+              helperText="Your account will be created under your name."
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <UserOutlined />
                   </InputAdornment>
                 )
+                }
               }}
-              helperText="Your account will be created under your name."
             />
           </Grid>
         ) : (
           <>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 required
@@ -745,44 +806,58 @@ const OnboardingPage = () => {
                 value={formData.organizationName}
                 onChange={handleChange('organizationName')}
                 placeholder="e.g., Acme Training Corp"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <BankOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 label="Industry (Optional)"
                 value={formData.industry}
                 onChange={handleChange('industry')}
                 placeholder="e.g., Healthcare, Technology"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <TeamOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 select
                 label="Team Size (Optional)"
                 value={formData.teamSize}
                 onChange={handleChange('teamSize')}
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <UserOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               >
                 <MenuItem value="">Select...</MenuItem>
@@ -795,18 +870,20 @@ const OnboardingPage = () => {
           </>
         )}
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <TextField
             fullWidth
             label="Contact Email"
             value={formData.contactEmail}
             onChange={handleChange('contactEmail')}
-            InputProps={{
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <MailOutlined />
                 </InputAdornment>
               )
+              }
             }}
           />
         </Grid>
@@ -816,17 +893,22 @@ const OnboardingPage = () => {
 
   const renderTeamInvites = () => (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Typography variant="h5" gutterBottom>
           Invite Your Team
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 3
+          }}>
           Add team members to get started together. You can always invite more later from Organization Settings.
         </Typography>
       </Grid>
 
       {formData.teamInvites.map((invite, index) => (
-        <Grid item xs={12} key={index}>
+        <Grid key={index} size={12}>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             <TextField
               fullWidth
@@ -835,12 +917,14 @@ const OnboardingPage = () => {
               value={invite.email}
               onChange={handleInviteChange(index, 'email')}
               placeholder="colleague@company.com"
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <MailOutlined />
                   </InputAdornment>
                 )
+                }
               }}
             />
             <Select
@@ -862,7 +946,7 @@ const OnboardingPage = () => {
       ))}
 
       {formData.teamInvites.length < 5 && (
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Button variant="text" onClick={addInviteField} size="small">
             + Add another
           </Button>
@@ -915,10 +999,18 @@ const OnboardingPage = () => {
         <Card sx={{ borderRadius: 3, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
           <CardContent sx={{ p: { xs: 3, md: 5 } }}>
             {/* Header */}
-            <Typography variant="h4" textAlign="center" gutterBottom>
+            <Typography variant="h4" gutterBottom sx={{
+              textAlign: "center"
+            }}>
               Get Started with EDBAHN
             </Typography>
-            <Typography variant="body1" color="text.secondary" textAlign="center" sx={{ mb: 4 }}>
+            <Typography
+              variant="body1"
+              sx={{
+                color: "text.secondary",
+                textAlign: "center",
+                mb: 4
+              }}>
               Set up your training platform in just a few steps.
             </Typography>
 
@@ -991,7 +1083,13 @@ const OnboardingPage = () => {
         </Card>
 
         {/* Footer */}
-        <Typography variant="body2" color="rgba(255,255,255,0.6)" textAlign="center" sx={{ mt: 4 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "rgba(255,255,255,0.6)",
+            textAlign: "center",
+            mt: 4
+          }}>
           Need help? Contact us at {SUPPORT_EMAIL}
         </Typography>
       </Container>
@@ -1005,7 +1103,9 @@ const OnboardingPausedNotice = () => (
     <Typography variant="h3" component="h1" gutterBottom>
       New sign-ups are paused for a short while
     </Typography>
-    <Typography variant="body1" color="text.secondary">
+    <Typography variant="body1" sx={{
+      color: "text.secondary"
+    }}>
       Creating a new organisation is not possible right now. Please try again later.
     </Typography>
   </Container>

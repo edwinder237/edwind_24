@@ -77,8 +77,18 @@ const Cover = ({ phase }) => {
   };
 
   return (
-    <Dialog open fullScreen role="alertdialog" aria-labelledby="sign-in-over" sx={onTop} transitionDuration={0} PaperProps={{ elevation: 0 }}>
-      <Stack spacing={3} alignItems="center" justifyContent="center" sx={{ minHeight: '100%', p: 3, textAlign: 'center' }}>
+    <Dialog open fullScreen role="alertdialog" aria-labelledby="sign-in-over" sx={onTop} transitionDuration={0} slotProps={{
+      paper: { elevation: 0 }
+    }}>
+      <Stack
+        spacing={3}
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          minHeight: '100%',
+          p: 3,
+          textAlign: 'center'
+        }}>
         <Logo />
         {phase === 'over' ? (
           <>

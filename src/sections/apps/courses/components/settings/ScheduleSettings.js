@@ -50,12 +50,16 @@ const ScheduleSettings = ({ formData, onInputChange }) => {
               slotProps={{
                 textField: {
                   fullWidth: true,
+
                   helperText: hasGoLiveDate 
                     ? `Course becomes available on ${formatDate(formData.goLiveDate)}`
                     : "When should this course become available to learners?",
-                  InputProps: {
+
+                  slotProps: {
+                    input: {
                     startAdornment: <LaunchIcon sx={{ mr: 1, color: 'action.active' }} />
-                  }
+                    },
+                  },
                 }
               }}
             />
@@ -70,12 +74,16 @@ const ScheduleSettings = ({ formData, onInputChange }) => {
               slotProps={{
                 textField: {
                   fullWidth: true,
+
                   helperText: hasDeadline 
                     ? `Last enrollment date: ${formatDate(formData.deadline)}`
                     : "Optional: Set a cutoff date for new enrollments",
-                  InputProps: {
+
+                  slotProps: {
+                    input: {
                     startAdornment: <DeadlineIcon sx={{ mr: 1, color: 'action.active' }} />
-                  }
+                    },
+                  },
                 }
               }}
             />
@@ -130,10 +138,21 @@ const ScheduleSettings = ({ formData, onInputChange }) => {
 
           {/* Schedule Tips */}
           <Box sx={{ mt: 2 }}>
-            <Typography variant="caption" color="text.secondary" display="block">
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: "block"
+              }}>
               💡 <strong>Scheduling Tips:</strong>
             </Typography>
-            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: "block",
+                mt: 0.5
+              }}>
               • Leave dates empty for immediate availability<br/>
               • Go-live date controls when the course becomes visible<br/>
               • Deadline stops new enrollments but doesn't affect existing learners

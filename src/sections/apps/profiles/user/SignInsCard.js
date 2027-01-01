@@ -9,8 +9,12 @@ import SignOutEverywhere from 'components/SignOutEverywhere';
 
 const SignInsCard = () => (
   <MainCard title="Your Sign-ins">
-    <Stack spacing={2} alignItems="flex-start">
-      <Typography variant="body1" color="text.secondary">
+    <Stack spacing={2} sx={{
+      alignItems: "flex-start"
+    }}>
+      <Typography variant="body1" sx={{
+        color: "text.secondary"
+      }}>
         End all your sign-ins, on every device. Use this when you lost a device, or after you changed your password.
       </Typography>
       <SignOutEverywhere

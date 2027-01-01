@@ -26,12 +26,12 @@ export default function Slider(theme) {
           height: 14,
           border: `2px solid ${theme.palette.primary.main}`,
           backgroundColor: theme.palette.background.paper,
-          '&.MuiSlider-thumbColorPrimary': getColorStyle({ color: 'primary', theme }),
-          '&.MuiSlider-thumbColorSecondary': getColorStyle({ color: 'secondary', theme }),
-          '&.MuiSlider-thumbColorSuccess': getColorStyle({ color: 'success', theme }),
-          '&.MuiSlider-thumbColorWarning': getColorStyle({ color: 'warning', theme }),
-          '&.MuiSlider-thumbColorInfo': getColorStyle({ color: 'info', theme }),
-          '&.MuiSlider-thumbColorError': getColorStyle({ color: 'error', theme })
+          '.MuiSlider-colorPrimary &': getColorStyle({ color: 'primary', theme }),
+          '.MuiSlider-colorSecondary &': getColorStyle({ color: 'secondary', theme }),
+          '.MuiSlider-colorSuccess &': getColorStyle({ color: 'success', theme }),
+          '.MuiSlider-colorWarning &': getColorStyle({ color: 'warning', theme }),
+          '.MuiSlider-colorInfo &': getColorStyle({ color: 'info', theme }),
+          '.MuiSlider-colorError &': getColorStyle({ color: 'error', theme })
         },
         mark: {
           width: 4,

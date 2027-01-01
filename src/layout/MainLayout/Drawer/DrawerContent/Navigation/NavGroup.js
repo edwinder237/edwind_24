@@ -249,7 +249,7 @@ const NavGroup = ({ item, lastItem, remItems, lastItemId, setSelectedItems, sele
             item.title &&
             drawerOpen && (
               <Box sx={{ pl: 3, mb: 1.5 }}>
-                <Typography variant="subtitle2" color={theme.palette.mode === 'dark' ? 'textSecondary' : 'text.secondary'}>
+                <Typography sx={{ color: theme.palette.mode === 'dark' ? 'text.secondary' : 'text.secondary' }} variant="subtitle2">
                   {item.title}
                 </Typography>
                 {item.caption && (
@@ -292,9 +292,8 @@ const NavGroup = ({ item, lastItem, remItems, lastItemId, setSelectedItems, sele
             <ListItemText
               sx={{ mr: 1 }}
               primary={
-                <Typography
+                <Typography sx={{ color: selectedID === currentItem.id ? theme.palette.primary.main : theme.palette.secondary.dark }}
                   variant="body1"
-                  color={selectedID === currentItem.id ? theme.palette.primary.main : theme.palette.secondary.dark}
                 >
                   {currentItem.id === lastItemId ? <FormattedMessage id="More Items" /> : currentItem.title}
                 </Typography>

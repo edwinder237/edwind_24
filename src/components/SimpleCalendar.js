@@ -139,8 +139,15 @@ const SimpleCalendar = ({
           bgcolor: theme.palette.action.hover,
           borderRadius: '4px 4px 0 0'
         }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
-          <Typography variant="h5" fontWeight={600}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center"
+          }}>
+          <Typography variant="h5" sx={{
+            fontWeight: 600
+          }}>
             {monthNames[month]} {year}
           </Typography>
           <Stack direction="row" spacing={1}>
@@ -165,7 +172,7 @@ const SimpleCalendar = ({
       {/* Day Headers */}
       <Grid container sx={{ borderBottom: `1px solid ${theme.palette.divider}` }}>
         {dayNames.map((dayName) => (
-          <Grid item xs={12/7} key={dayName}>
+            <Grid key={dayName} size={12/7}>
             <Box sx={{ 
               p: 1, 
               textAlign: 'center', 
@@ -173,7 +180,9 @@ const SimpleCalendar = ({
               borderRight: `1px solid ${theme.palette.divider}`,
               '&:last-child': { borderRight: 'none' }
             }}>
-              <Typography variant="body2" fontWeight={600} color={theme.palette.text.secondary}>
+                <Typography variant="body2" sx={{ color: theme.palette.text.secondary,
+                  fontWeight: 600
+                }}>
                 {dayName}
               </Typography>
             </Box>
@@ -187,8 +196,6 @@ const SimpleCalendar = ({
           <Grid container key={weekIndex} sx={{ minHeight: 100 }}>
             {week.map((day, dayIndex) => (
               <Grid
-                item
-                xs={12/7}
                 key={dayIndex}
                 sx={{
                   border: `1px solid ${theme.palette.divider}`,
@@ -202,7 +209,7 @@ const SimpleCalendar = ({
                   },
                 }}
                 onClick={() => handleDateClick(day.date)}
-              >
+                  size={12/7}>
                 <Box sx={{ p: 1 }}>
                   <Typography
                     variant="body2"
@@ -262,7 +269,7 @@ const SimpleCalendar = ({
                       );
                     })}
                     {day.events.length > 3 && (
-                      <Typography variant="caption" color={theme.palette.text.secondary}>
+                      <Typography sx={{ color: theme.palette.text.secondary }} variant="caption">
                         +{day.events.length - 3} more
                       </Typography>
                     )}
@@ -306,10 +313,13 @@ const SimpleCalendar = ({
       }}>
         <Grid container sx={{ height: '100%' }}>
           {weekDays.map((day, index) => (
-            <Grid key={index} item xs={12/7} sx={{ 
+            <Grid
+              key={index}
+              sx={{ 
               borderRight: index < 6 ? `1px solid ${theme.palette.divider}` : 'none',
               p: 1
-            }}>
+              }}
+              size={12/7}>
               <Typography variant="h6" align="center" gutterBottom>
                 {dayNames[index]} {day.date.getDate()}
               </Typography>
@@ -410,7 +420,7 @@ const SimpleCalendar = ({
                     {getEventDisplayTitle(event)}
                   </Typography>
                   {event.start && (
-                    <Typography variant="body2" color={theme.palette.text.secondary}>
+                    <Typography sx={{ color: theme.palette.text.secondary }} variant="body2">
                       {new Date(event.start).toLocaleTimeString()}
                     </Typography>
                   )}
@@ -423,7 +433,7 @@ const SimpleCalendar = ({
               );
             })
           ) : (
-            <Typography variant="body1" color={theme.palette.text.secondary}>
+            <Typography sx={{ color: theme.palette.text.secondary }} variant="body1">
               No events for this day
             </Typography>
           )}
@@ -475,7 +485,12 @@ const SimpleCalendar = ({
                 data-event-id={event.id}
                 onClick={() => handleEventClick(event)}
                 >
-                  <Stack direction="row" justifyContent="space-between" alignItems="center">
+                  <Stack
+                    direction="row"
+                    sx={{
+                      justifyContent: "space-between",
+                      alignItems: "center"
+                    }}>
                     <Box>
                       <Typography variant="h6" sx={{ 
                         color: isSelected ? theme.palette.secondary.contrastText : 'inherit' 
@@ -490,12 +505,12 @@ const SimpleCalendar = ({
                     </Box>
                     <Box>
                       {event.start && (
-                        <Typography variant="body2" color={theme.palette.text.secondary}>
+                        <Typography sx={{ color: theme.palette.text.secondary }} variant="body2">
                           {new Date(event.start).toLocaleDateString()}
                         </Typography>
                       )}
                       {event.start && (
-                        <Typography variant="body2" color={theme.palette.text.secondary}>
+                        <Typography sx={{ color: theme.palette.text.secondary }} variant="body2">
                           {new Date(event.start).toLocaleTimeString()}
                         </Typography>
                       )}
@@ -505,7 +520,7 @@ const SimpleCalendar = ({
               );
             })
           ) : (
-            <Typography variant="body1" color={theme.palette.text.secondary}>
+            <Typography sx={{ color: theme.palette.text.secondary }} variant="body1">
               No events found
             </Typography>
           )}

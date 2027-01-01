@@ -63,7 +63,12 @@ const SettingsSidebar = ({ activeCategory, onCategoryChange }) => {
         <Typography variant="h6" sx={{ fontWeight: 600 }}>
           Settings Categories
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mt: 0.5
+          }}>
           Configure your project settings
         </Typography>
       </Box>
@@ -98,11 +103,13 @@ const SettingsSidebar = ({ activeCategory, onCategoryChange }) => {
               <ListItemText
                 primary={category.label}
                 secondary={category.description}
-                primaryTypographyProps={{
+                slotProps={{
+                  primary: {
+                  sx: { fontWeight: activeCategory === category.id ? 600 : 400 },
                   variant: 'body2',
-                  fontWeight: activeCategory === category.id ? 600 : 400
-                }}
-                secondaryTypographyProps={{
+                  },
+
+                  secondary: {
                   variant: 'caption',
                   sx: { 
                     display: 'block',
@@ -111,8 +118,8 @@ const SettingsSidebar = ({ activeCategory, onCategoryChange }) => {
                     textOverflow: 'ellipsis',
                     maxWidth: 180
                   }
-                }}
-              />
+                  }
+                }} />
             </ListItemButton>
             {index < settingsCategories.length - 1 && index === 1 && (
               <Divider sx={{ my: 1 }} />

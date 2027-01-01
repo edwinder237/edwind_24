@@ -13,23 +13,28 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { STAYS, id, number, optional } from '../../../lib/api/accepts.js';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: {
+      query: {
+        id: id('The training recipient\'s number'),
+        limit: optional(number('How many', { min: 1, max: 100, whole: true }), { empty: STAYS }),
+        offset: optional(number('From which one', { min: 0, whole: true }), { empty: STAYS })
+      }
+    }
+  },
   GET: async (req, res) => {
 
   const { orgContext } = req;
-  const { limit = 50, offset = 0 } = req.query;
-  const recipientId = requireId(req.query.id, 'The training recipient\'s number');
-  const limitNum = Math.min(parseInt(limit) || 50, 100);
-  const offsetNum = parseInt(offset) || 0;
+  const { id: recipientId, limit: limitNum = 50, offset: offsetNum = 0 } = req.query;
 
   // Verify recipient exists and belongs to org
-  const recipient = await scopedFindUnique(orgContext, 'training_recipients', {
+  const recipient = await req.db.training_recipients.findUnique({
     where: { id: recipientId }
   });
 
@@ -73,7 +78,8 @@ export default createHandler({
     });
   }
 
-  // 3. Fetch participants linked to this training recipient
+  // 3. Fetch participants linked to this training recipient. Not through req.db: somebody whose own record is another
+  // organization's stays in the list
   const participants = await prisma.participants.findMany({
     where: {
       trainingRecipientId: recipientId
@@ -110,12 +116,9 @@ export default createHandler({
   });
 
   // 4. Fetch project associations
-  const projects = await prisma.projects.findMany({
+  const projects = await req.db.projects.findMany({
     where: {
-      trainingRecipientId: recipientId,
-      sub_organizationId: {
-        in: orgContext.subOrganizationIds
-      }
+      trainingRecipientId: recipientId
     },
     select: {
       id: true,
@@ -188,7 +191,7 @@ export default createHandler({
   if (projects.length > 0) {
     const projectIds = projects.map(p => p.id);
 
-    const events = await prisma.events.findMany({
+    const events = await req.db.events.findMany({
       where: {
         projectId: { in: projectIds }
       },

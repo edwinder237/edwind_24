@@ -2,14 +2,11 @@ import PropTypes from 'prop-types';
 import { useMemo, useState } from 'react';
 
 // material-ui
-import { FormControl, MenuItem, OutlinedInput, Select, Slider, Stack, TextField, Tooltip } from '@mui/material';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { MenuItem, OutlinedInput, Select, Slider, Stack, TextField, Tooltip } from '@mui/material';
 
 // third-party
 import { useAsyncDebounce } from 'react-table';
 import { matchSorter } from 'match-sorter';
-import { format } from 'date-fns';
 
 // project import
 import IconButton from 'components/@extended/IconButton';
@@ -67,33 +64,6 @@ DefaultColumnFilter.propTypes = {
   column: PropTypes.object
 };
 
-export function DateColumnFilter({ column: { filterValue, Header, setFilter } }) {
-  return (
-    <FormControl sx={{ width: '100%' }}>
-      <LocalizationProvider dateAdapter={AdapterDateFns}>
-        <DatePicker
-          format="dd/MM/yyyy"
-          value={filterValue || null}
-          onChange={(newValue) => {
-            let formatDateFn = undefined;
-            try {
-              formatDateFn = format(newValue, 'M/d/yyyy');
-            } catch (error) {
-              formatDateFn = undefined;
-            }
-            setFilter(formatDateFn || undefined);
-          }}
-          renderInput={(params) => <TextField name={Header} {...params} placeholder={`Select ${Header}`} />}
-        />
-      </LocalizationProvider>
-    </FormControl>
-  );
-}
-
-DateColumnFilter.propTypes = {
-  column: PropTypes.object
-};
-
 export function SelectColumnFilter({ column: { filterValue, setFilter, preFilteredRows, id } }) {
   const options = useMemo(() => {
     const options = new Set();
@@ -138,7 +108,14 @@ export function SliderColumnFilter({ column: { filterValue, setFilter, preFilter
   }, [id, preFilteredRows]);
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ pl: 1, minWidth: 120 }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        pl: 1,
+        minWidth: 120
+      }}>
       <Slider
         value={filterValue || min}
         min={min}
@@ -175,7 +152,14 @@ export function NumberRangeColumnFilter({ column: { filterValue = [], preFiltere
   }, [id, preFilteredRows]);
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 168, maxWidth: 250 }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        minWidth: 168,
+        maxWidth: 250
+      }}>
       <TextField
         fullWidth
         value={filterValue[0] || ''}

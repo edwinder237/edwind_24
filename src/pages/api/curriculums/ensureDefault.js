@@ -14,7 +14,6 @@
  * }
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 
@@ -32,7 +31,7 @@ export default createHandler({
     }
 
     // Check if a default curriculum already exists for this sub-org
-    let defaultCurriculum = await prisma.curriculums.findFirst({
+    let defaultCurriculum = await req.db.curriculums.findFirst({
       where: {
         sub_organizationId: subOrgId,
         isDefault: true
@@ -63,7 +62,7 @@ export default createHandler({
     }
 
     // Check if there's an existing "Custom Training" curriculum that should be marked as default
-    const existingCustomTraining = await prisma.curriculums.findFirst({
+    const existingCustomTraining = await req.db.curriculums.findFirst({
       where: {
         sub_organizationId: subOrgId,
         title: 'Custom Training'
@@ -72,7 +71,7 @@ export default createHandler({
 
     if (existingCustomTraining) {
       // Update existing curriculum to be the default
-      defaultCurriculum = await prisma.curriculums.update({
+      defaultCurriculum = await req.db.curriculums.update({
         where: { id: existingCustomTraining.id },
         data: { isDefault: true },
         include: {
@@ -100,7 +99,7 @@ export default createHandler({
     }
 
     // Create a new default curriculum
-    defaultCurriculum = await prisma.curriculums.create({
+    defaultCurriculum = await req.db.curriculums.create({
       data: {
         title: 'Custom Training',
         description: 'Default curriculum for custom training projects. Add courses to enable full calendar scheduling.',

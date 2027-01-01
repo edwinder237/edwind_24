@@ -6,6 +6,7 @@
  */
 
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { reasonOf } from '../../../lib/errors/reasonOf.js';
@@ -13,16 +14,22 @@ import { PLACES_API } from '../../../lib/constants.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: {
+      query: {
+        input: text('The address'),
+        sessionToken: optional(text('The search session')),
+        types: optional(text('The kinds of places')),
+        components: optional(text('The countries')),
+      },
+    },
+  },
   GET: async (req, res) => {
     const { input, sessionToken, types, components } = req.query;
     const userId = req.cookies?.workos_user_id;
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
 
     const { organizationId } = req.orgContext; // the usage is counted for the one they work in
-
-    if (!input) {
-      return res.status(400).json({ error: 'Input parameter is required' });
-    }
 
     if (!apiKey) {
       return res.status(500).json({ error: 'Maps API key not configured' });
@@ -71,7 +78,7 @@ export default createHandler({
         action: 'autocomplete',
         organizationId,
         userId,
-        inputSize: input?.length || 0,
+        inputSize: input.length,
         durationMs,
         success: false,
         errorCode: reasonOf(error)

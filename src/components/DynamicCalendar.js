@@ -22,12 +22,13 @@ const DynamicCalendar = (props) => {
 
   if (isLoading || !CalendarComponent) {
     return (
-      <Box 
-        display="flex" 
-        justifyContent="center" 
-        alignItems="center" 
-        height={props.height || 400}
-      >
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          height: props.height || 400
+        }}>
         <CircularProgress />
       </Box>
     );

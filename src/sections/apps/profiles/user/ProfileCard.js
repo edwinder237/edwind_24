@@ -39,9 +39,23 @@ const ProfileCard = () => {
       <Box sx={{ position: 'absolute', bottom: '-7px', left: 0, zIndex: 1 }}>
         <BackLeft />
       </Box>
-      <Grid container justifyContent="space-between" alignItems="center" sx={{ position: 'relative', zIndex: 5, py: 1 }}>
-        <Grid item xs={12} md={6}>
-          <Stack direction="row" spacing={matchDownSM ? 1 : 2} alignItems="center">
+      <Grid
+        container
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          position: 'relative',
+          zIndex: 5,
+          py: 1
+        }}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
+          <Stack direction="row" spacing={matchDownSM ? 1 : 2} sx={{
+            alignItems: "center"
+          }}>
             <Avatar
               sx={{
                 ml: { xs: 1, sm: 2 },
@@ -61,26 +75,44 @@ const ProfileCard = () => {
                 {user?.email || ''}
               </Typography>
               {user?.role && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {user.role} {user?.organizationName ? `at ${user.organizationName}` : ''}
                 </Typography>
               )}
             </Stack>
           </Stack>
         </Grid>
-        <Grid item xs={12} md={5} sx={{ mt: { xs: 2, md: 0 } }}>
-          <Stack direction="row" justifyContent="space-around" alignItems="center">
-            <Stack spacing={0.5} alignItems="center">
+        <Grid
+          sx={{ mt: { xs: 2, md: 0 } }}
+          size={{
+            xs: 12,
+            md: 5
+          }}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-around",
+              alignItems: "center"
+            }}>
+            <Stack spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">{user?.usage?.projects || 0}</Typography>
               <Typography color="secondary">Projects</Typography>
             </Stack>
             <Divider orientation="vertical" flexItem />
-            <Stack spacing={0.5} alignItems="center">
+            <Stack spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">{user?.usage?.courses || 0}</Typography>
               <Typography color="secondary">Courses</Typography>
             </Stack>
             <Divider orientation="vertical" flexItem />
-            <Stack spacing={0.5} alignItems="center">
+            <Stack spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">{user?.usage?.curriculums || 0}</Typography>
               <Typography color="secondary">Curriculums</Typography>
             </Stack>

@@ -2,8 +2,8 @@ import PropTypes from 'prop-types';
 import { forwardRef } from 'react';
 
 // material-ui
-import MuiLoadingButton from '@mui/lab/LoadingButton';
-import { alpha, styled, useTheme } from '@mui/material/styles';
+import MuiLoadingButton from '@mui/material/Button'; // Button's own loading, without @mui/lab
+import { alpha, styled } from '@mui/material/styles';
 
 // project imports
 import getColors from 'utils/getColors';
@@ -19,7 +19,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
   const shadows = getShadow(theme, buttonShadow);
 
   const loadingIndicator = {
-    '& .MuiLoadingButton-loadingIndicator': {
+    '& .MuiButton-loadingIndicator': {
       color: main
     }
   };
@@ -52,7 +52,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
           loadingPosition !== 'center' && {
             color: contrastText
           }),
-        '& .MuiLoadingButton-loadingIndicator': {
+        '& .MuiButton-loadingIndicator': {
           color: contrastText
         },
         '&:hover': {
@@ -68,7 +68,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
           loadingPosition !== 'center' && {
             color: contrastText
           }),
-        '& .MuiLoadingButton-loadingIndicator': {
+        '& .MuiButton-loadingIndicator': {
           color: contrastText
         },
         '&:hover': {
@@ -85,7 +85,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
           loadingPosition !== 'center' && {
             color: contrastText
           }),
-        '& .MuiLoadingButton-loadingIndicator': {
+        '& .MuiButton-loadingIndicator': {
           color: contrastText
         },
         '&:hover': {
@@ -201,14 +201,12 @@ const LoadingButtonStyle = styled(MuiLoadingButton, { shouldForwardProp: (prop) 
 // ==============================|| EXTENDED - LOADING BUTTON ||============================== //
 
 const LoadingButton = forwardRef(({ variant = 'text', shape, children, color = 'primary', ...others }, ref) => {
-  const theme = useTheme();
 
   return (
     <LoadingButtonStyle
       ref={ref}
       variant={variant}
       shape={shape}
-      theme={theme}
       loadingPosition={others.loadingPosition}
       loading={others.loading}
       color={color}

@@ -3,26 +3,24 @@
  * GET /api/training-recipients/fetchSingle
  * ============================================
  *
- * Fetches a single training recipient with org scoping verification.
- * Verifies recipient belongs to user's organization before returning.
+ * A training recipient with its projects and everybody enrolled for it.
  */
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { id } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { ACTIVE_PROJECT_STATUS, projectStatusOf } from '../../../constants/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { id: id('The training recipient\'s number') } } },
   GET: async (req, res) => {
 
-  const { orgContext } = req;
-  const recipientId = requireId(req.query.id, 'The training recipient\'s number');
+  const recipientId = req.query.id;
 
-  // Fetch the training recipient with org scoping
-  const recipient = await scopedFindUnique(orgContext, 'training_recipients', {
+  const recipient = await req.db.training_recipients.findUnique({
     where: { id: recipientId }
   });
 
@@ -30,14 +28,8 @@ export default createHandler({
     throw new NotFoundError('Training recipient not found');
   }
 
-  // Fetch projects linked to this training recipient (scoped by org)
-  const projects = await prisma.projects.findMany({
-    where: {
-      trainingRecipientId: recipientId,
-      sub_organizationId: {
-        in: orgContext.subOrganizationIds
-      }
-    },
+  const projects = await req.db.projects.findMany({
+    where: { trainingRecipientId: recipientId },
     select: {
       id: true,
       title: true,
@@ -49,7 +41,7 @@ export default createHandler({
     }
   });
 
-  // Fetch all enrollments for this training recipient
+  // Fetch all enrollments for this training recipient. By the link and not through req.db, as fetchAll counts them
   const enrollments = await prisma.project_participants.findMany({
     where: {
       trainingRecipientId: recipientId
@@ -94,7 +86,7 @@ export default createHandler({
         participantData.projects.push({
           id: enrollment.project.id,
           title: enrollment.project.title,
-          status: enrollment.project.projectStatus,
+          status: projectStatusOf(enrollment.project.projectStatus),
           enrollmentStatus: enrollment.status || 'active',
           role: participant.role?.title || 'Participant'
         });
@@ -111,7 +103,7 @@ export default createHandler({
   // Calculate statistics
   const stats = {
     totalProjects: projects?.length || 0,
-    activeProjects: projects?.filter(p => p.projectStatus === 'active' || p.projectStatus === 'ongoing' || p.projectStatus === 'started')?.length || 0,
+    activeProjects: projects.filter((project) => ACTIVE_PROJECT_STATUS.includes(projectStatusOf(project.projectStatus))).length,
     totalParticipants: allParticipants.length,
     totalEvents: projects.reduce((sum, project) => sum + project._count.events, 0)
   };
@@ -139,7 +131,7 @@ export default createHandler({
     projects: projects.map(project => ({
       id: project.id,
       title: project.title,
-      status: project.projectStatus,
+      status: projectStatusOf(project.projectStatus),
       startDate: project.startDate,
       endDate: project.endDate,
       description: project.summary,

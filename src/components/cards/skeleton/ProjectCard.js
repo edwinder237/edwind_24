@@ -26,18 +26,22 @@ const ProjectCardSkeleton = () => {
         },
       }}
     >
-      <Grid bgcolor="" width="110%" container spacing={2.25}>
+      <Grid
+        container
+        spacing={2.25}
+        sx={{
+          bgcolor: "",
+          width: "110%"
+        }}>
         {/* Header with status chips and menu */}
         <Grid
-          item
-          xs={12}
           sx={{
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
             pr: 2,
           }}
-        >
+          size={12}>
           <Stack direction="row" spacing={1}>
             <Skeleton animation="wave" height={24} width={65} sx={{ borderRadius: 3 }} />
             <Skeleton animation="wave" height={24} width={75} sx={{ borderRadius: 3 }} />
@@ -47,7 +51,7 @@ const ProjectCardSkeleton = () => {
         </Grid>
         
         {/* Divider */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Divider />
         </Grid>
         
@@ -76,7 +80,9 @@ const ProjectCardSkeleton = () => {
             </Stack>
 
             {/* Date Information */}
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Stack spacing={0.25}>
                 <Skeleton animation="wave" height={14} width={70} />
                 <Skeleton animation="wave" height={16} width={90} />
@@ -88,7 +94,9 @@ const ProjectCardSkeleton = () => {
             </Stack>
 
             {/* Tags */}
-            <Stack direction="row" spacing={1} flexWrap="wrap">
+            <Stack direction="row" spacing={1} sx={{
+              flexWrap: "wrap"
+            }}>
               <Skeleton animation="wave" height={24} width={65} sx={{ borderRadius: 3 }} />
               <Skeleton animation="wave" height={24} width={75} sx={{ borderRadius: 3 }} />
               <Skeleton animation="wave" height={24} width={55} sx={{ borderRadius: 3 }} />

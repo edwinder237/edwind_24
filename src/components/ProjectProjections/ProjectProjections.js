@@ -159,7 +159,9 @@ const ProjectProjections = ({
         }}
         onClick={() => setExpanded(!expanded)}
       >
-        <Stack direction="row" spacing={2} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{
+          alignItems: "center"
+        }}>
           <CalendarOutlined style={{ fontSize: 20, color: '#1976d2' }} />
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
             Project Projections & Milestones
@@ -233,7 +235,9 @@ const ProjectProjections = ({
                         onClick={() => onProjectionClick && onProjectionClick(projection)}
                       >
                         <TableCell>
-                          <Stack direction="row" spacing={1} alignItems="center">
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
                             <Avatar
                               sx={{
                                 width: 28,
@@ -256,7 +260,9 @@ const ProjectProjections = ({
                         </TableCell>
 
                         <TableCell>
-                          <Stack direction="row" spacing={1} alignItems="center">
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
                             <Box
                               sx={{
                                 width: 8,

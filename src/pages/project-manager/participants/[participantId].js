@@ -178,7 +178,9 @@ const ParticipantDetail = () => {
     return (
       <Page title="Loading...">
         <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400 }}>
-          <Stack spacing={2} alignItems="center">
+          <Stack spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <CircularProgress />
             <Typography>Loading participant details...</Typography>
           </Stack>
@@ -226,7 +228,13 @@ const ParticipantDetail = () => {
           <Typography variant="h3" gutterBottom>
             {error || 'Participant Not Found'}
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 3, maxWidth: 400 }}>
+          <Typography
+            variant="body1"
+            sx={{
+              color: "text.secondary",
+              mb: 3,
+              maxWidth: 400
+            }}>
             The participant you're looking for doesn't exist or you don't have permission to view it.
           </Typography>
           <Button
@@ -258,7 +266,9 @@ const ParticipantDetail = () => {
     >
       {/* Header Section */}
       <MainCard sx={{ mb: 3 }}>
-        <Stack direction="row" spacing={3} alignItems="flex-start">
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{
+          alignItems: "flex-start"
+        }}>
           <Avatar
             src={participant.profileImg}
             sx={{
@@ -271,10 +281,21 @@ const ParticipantDetail = () => {
             {participant.firstName?.[0]}{participant.lastName?.[0]}
           </Avatar>
 
-          <Box sx={{ flex: 1 }}>
-            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-              <Box>
-                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+          <Box sx={{ flex: 1, width: { xs: '100%', sm: 'auto' } }}>
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "flex-start"
+              }}>
+              <Box sx={{ minWidth: { xs: 0, sm: 'auto' } }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                    mb: 1
+                  }}>
                   <Typography variant="h3">{fullName}</Typography>
                   {participant.status && (
                     <Chip
@@ -286,7 +307,16 @@ const ParticipantDetail = () => {
                   )}
                 </Stack>
 
-                <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 1, color: 'text.secondary' }}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  useFlexGap
+                  sx={{
+                    flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                    alignItems: "center",
+                    mb: 1,
+                    color: 'text.secondary'
+                  }}>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <MailOutlined style={{ fontSize: 14 }} />
                     <Typography variant="body2">{participant.email}</Typography>
@@ -303,13 +333,18 @@ const ParticipantDetail = () => {
                 </Stack>
 
                 {participant.trainingRecipient && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     {participant.trainingRecipient.name}
                     {participant.trainingRecipient.industry && ` • ${participant.trainingRecipient.industry}`}
                   </Typography>
                 )}
 
-                <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
+                <Stack direction="row" spacing={2} useFlexGap sx={{ mt: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
                   <Chip
                     icon={<ProjectOutlined />}
                     label={`${stats?.activeProjects || 0} Active Projects`}
@@ -346,7 +381,7 @@ const ParticipantDetail = () => {
 
       {/* Tabs Section */}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-        <Tabs value={tabValue} onChange={handleTabChange} aria-label="participant detail tabs">
+        <Tabs value={tabValue} onChange={handleTabChange} aria-label="participant detail tabs" variant="scrollable" allowScrollButtonsMobile>
           <Tab label="Overview" />
           <Tab label="Courses" />
           <Tab label="Curriculums" />
@@ -360,15 +395,27 @@ const ParticipantDetail = () => {
       {tabValue === 0 && (
         <Grid container spacing={3}>
           {/* Statistics Cards */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Grid container spacing={2}>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Stack
+                      direction="row"
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
                       <Box>
                         <Typography variant="h4">{stats?.totalProjects || 0}</Typography>
-                        <Typography variant="body2" color="text.secondary">Projects</Typography>
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>Projects</Typography>
                       </Box>
                       <Avatar sx={{ bgcolor: 'primary.lighter', color: 'primary.main' }}>
                         <ProjectOutlined />
@@ -377,13 +424,25 @@ const ParticipantDetail = () => {
                   </CardContent>
                 </Card>
               </Grid>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Stack
+                      direction="row"
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
                       <Box>
                         <Typography variant="h4">{stats?.completedCourses || 0}/{stats?.totalCourses || 0}</Typography>
-                        <Typography variant="body2" color="text.secondary">Courses Completed</Typography>
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>Courses Completed</Typography>
                       </Box>
                       <Avatar sx={{ bgcolor: 'success.lighter', color: 'success.main' }}>
                         <BookOutlined />
@@ -392,13 +451,25 @@ const ParticipantDetail = () => {
                   </CardContent>
                 </Card>
               </Grid>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Stack
+                      direction="row"
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
                       <Box>
                         <Typography variant="h4">{stats?.attendedEvents || 0}/{stats?.totalEvents || 0}</Typography>
-                        <Typography variant="body2" color="text.secondary">Events Attended</Typography>
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>Events Attended</Typography>
                       </Box>
                       <Avatar sx={{ bgcolor: 'warning.lighter', color: 'warning.main' }}>
                         <CalendarOutlined />
@@ -407,13 +478,25 @@ const ParticipantDetail = () => {
                   </CardContent>
                 </Card>
               </Grid>
-              <Grid item xs={12} sm={6} md={3}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 3
+                }}>
                 <Card>
                   <CardContent>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Stack
+                      direction="row"
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
                       <Box>
                         <Typography variant="h4">{stats?.averageScore || 0}%</Typography>
-                        <Typography variant="body2" color="text.secondary">Average Score</Typography>
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>Average Score</Typography>
                       </Box>
                       <Avatar sx={{ bgcolor: 'info.lighter', color: 'info.main' }}>
                         <TrophyOutlined />
@@ -426,7 +509,11 @@ const ParticipantDetail = () => {
           </Grid>
 
           {/* Personal Information */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <MainCard title="Personal Information">
               <List>
                 <ListItem>
@@ -465,7 +552,11 @@ const ParticipantDetail = () => {
           </Grid>
 
           {/* Projects Summary */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <MainCard title={`Projects (${projects.length})`}>
               {projects.length > 0 ? (
                 <List>
@@ -490,7 +581,9 @@ const ParticipantDetail = () => {
                           primary={project.title}
                           secondary={
                             <>
-                              <Typography component="span" variant="body2" color="text.secondary">
+                              <Typography component="span" variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {project.status} • {project.groups.length} group(s)
                               </Typography>
                               {project.groups.length > 0 && (
@@ -519,7 +612,9 @@ const ParticipantDetail = () => {
                 </List>
               ) : (
                 <Box sx={{ p: 3, textAlign: 'center' }}>
-                  <Typography color="text.secondary">No projects assigned</Typography>
+                  <Typography sx={{
+                    color: "text.secondary"
+                  }}>No projects assigned</Typography>
                 </Box>
               )}
             </MainCard>
@@ -527,7 +622,7 @@ const ParticipantDetail = () => {
 
           {/* Tool Access */}
           {participant.toolAccesses && participant.toolAccesses.length > 0 && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <MainCard title="Tool Access">
                 <TableContainer>
                   <Table size="small">
@@ -543,7 +638,9 @@ const ParticipantDetail = () => {
                       {participant.toolAccesses.map((tool) => (
                         <TableRow key={tool.id}>
                           <TableCell>
-                            <Stack direction="row" alignItems="center" spacing={1}>
+                            <Stack direction="row" spacing={1} sx={{
+                              alignItems: "center"
+                            }}>
                               <ToolOutlined />
                               <span>{tool.tool}</span>
                             </Stack>
@@ -573,7 +670,7 @@ const ParticipantDetail = () => {
 
           {/* Notes */}
           {participant.notes && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <MainCard title="Notes">
                 <Typography variant="body2">{participant.notes}</Typography>
               </MainCard>
@@ -612,7 +709,9 @@ const ParticipantDetail = () => {
                       </TableCell>
                       <TableCell>{course.duration ? `${course.duration} min` : '-'}</TableCell>
                       <TableCell>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {course.projectTitle}
                         </Typography>
                       </TableCell>
@@ -642,7 +741,9 @@ const ParticipantDetail = () => {
             <Box sx={{ p: 4, textAlign: 'center' }}>
               <BookOutlined style={{ fontSize: 64, color: '#999', marginBottom: 16 }} />
               <Typography variant="h6" gutterBottom>No Courses Found</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 This participant is not enrolled in any courses yet.
               </Typography>
             </Box>
@@ -656,23 +757,39 @@ const ParticipantDetail = () => {
           {curriculums.length > 0 ? (
             <Grid container spacing={2}>
               {curriculums.map((curriculum) => (
-                <Grid item xs={12} md={6} key={curriculum.id}>
+                <Grid
+                  key={curriculum.id}
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <Card variant="outlined">
                     <CardContent>
                       <Stack spacing={2}>
                         <Box>
                           <Typography variant="h6">{curriculum.title}</Typography>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>
                             {curriculum.description || 'No description'}
                           </Typography>
                         </Box>
 
                         <Box>
-                          <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
-                            <Typography variant="body2" color="text.secondary">
+                          <Stack
+                            direction="row"
+                            sx={{
+                              justifyContent: "space-between",
+                              mb: 1
+                            }}>
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               Progress
                             </Typography>
-                            <Typography variant="body2" fontWeight="medium">
+                            <Typography variant="body2" sx={{
+                              fontWeight: "medium"
+                            }}>
                               {curriculum.completedCourses}/{curriculum.totalCourses} courses ({curriculum.progress}%)
                             </Typography>
                           </Stack>
@@ -684,7 +801,9 @@ const ParticipantDetail = () => {
                           />
                         </Box>
 
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           Project: {curriculum.projectTitle}
                         </Typography>
 
@@ -695,7 +814,9 @@ const ParticipantDetail = () => {
                               {curriculum.courses.slice(0, 5).map((course) => {
                                 const isCompleted = courses.find(c => c.id === course.id)?.completed;
                                 return (
-                                  <Stack key={course.id} direction="row" alignItems="center" spacing={1}>
+                                  <Stack key={course.id} direction="row" spacing={1} sx={{
+                                    alignItems: "center"
+                                  }}>
                                     {isCompleted ? (
                                       <CheckOutlined style={{ color: '#4caf50', fontSize: 14 }} />
                                     ) : (
@@ -714,7 +835,9 @@ const ParticipantDetail = () => {
                                 );
                               })}
                               {curriculum.courses.length > 5 && (
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   +{curriculum.courses.length - 5} more courses
                                 </Typography>
                               )}
@@ -731,7 +854,9 @@ const ParticipantDetail = () => {
             <Box sx={{ p: 4, textAlign: 'center' }}>
               <FileTextOutlined style={{ fontSize: 64, color: '#999', marginBottom: 16 }} />
               <Typography variant="h6" gutterBottom>No Curriculums Found</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 This participant is not assigned to any curriculums yet.
               </Typography>
             </Box>
@@ -760,7 +885,9 @@ const ParticipantDetail = () => {
                       <TableCell>
                         <Typography variant="subtitle2">{event.title}</Typography>
                         {event.projectTitle && (
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {event.projectTitle}
                           </Typography>
                         )}
@@ -773,7 +900,9 @@ const ParticipantDetail = () => {
                       <TableCell>{event.courseTitle || '-'}</TableCell>
                       <TableCell>
                         <Typography variant="body2">{formatDateTime(event.start, event.timezone)}</Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           to {formatDateTime(event.end, event.timezone)}{otherClock(event.timezone)}
                         </Typography>
                       </TableCell>
@@ -794,7 +923,9 @@ const ParticipantDetail = () => {
             <Box sx={{ p: 4, textAlign: 'center' }}>
               <CalendarOutlined style={{ fontSize: 64, color: '#999', marginBottom: 16 }} />
               <Typography variant="h6" gutterBottom>No Events Found</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 This participant is not scheduled for any events yet.
               </Typography>
             </Box>
@@ -826,12 +957,16 @@ const ParticipantDetail = () => {
                         <Typography variant="subtitle2">{assessment.assessmentTitle}</Typography>
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {assessment.courseTitle}
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2" fontWeight="medium">
+                        <Typography variant="body2" sx={{
+                          fontWeight: "medium"
+                        }}>
                           {assessment.scoreEarned}/{assessment.scoreMaximum} ({assessment.scorePercentage}%)
                         </Typography>
                       </TableCell>
@@ -864,7 +999,9 @@ const ParticipantDetail = () => {
             <Box sx={{ p: 4, textAlign: 'center' }}>
               <TrophyOutlined style={{ fontSize: 64, color: '#999', marginBottom: 16 }} />
               <Typography variant="h6" gutterBottom>No Assessments Found</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 This participant hasn't taken any assessments yet.
               </Typography>
             </Box>
@@ -894,7 +1031,9 @@ const ParticipantDetail = () => {
                       <TableCell>
                         <Typography variant="subtitle2">{item.title}</Typography>
                         {item.description && (
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {item.description}
                           </Typography>
                         )}
@@ -904,7 +1043,9 @@ const ParticipantDetail = () => {
                         <Chip label={item.category} size="small" variant="outlined" />
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {item.projectTitle}
                         </Typography>
                       </TableCell>
@@ -935,7 +1076,9 @@ const ParticipantDetail = () => {
             <Box sx={{ p: 4, textAlign: 'center' }}>
               <FileTextOutlined style={{ fontSize: 64, color: '#999', marginBottom: 16 }} />
               <Typography variant="h6" gutterBottom>No Checklist Items Found</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 This participant doesn't have any assigned checklist items yet.
               </Typography>
             </Box>

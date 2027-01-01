@@ -39,12 +39,16 @@ import {
 } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 import MainCard from 'components/MainCard';
+import NotLoaded from 'components/NotLoaded';
 
-const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
+/** @param {(activities: Array) => void} onRead - Hears the list each time it was read: at the start and after a change */
+const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => {
   const dispatch = useDispatch();
   const [supportActivities, setSupportActivities] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingActivity, setEditingActivity] = useState(null);
   const [formData, setFormData] = useState({
@@ -75,27 +79,20 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
     
     try {
       setLoading(true);
+      setFailed(false);
       const response = await fetch('/api/supportActivities/getByCurriculum', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ curriculumId })
       });
       
-      const result = await response.json();
-      
-      if (result.success) {
-        setSupportActivities(result.supportActivities || []);
-      } else {
-        throw new Error(result.message || 'Failed to fetch support activities');
-      }
+      const result = await answerOf(response);
+
+      setSupportActivities(result.supportActivities || []);
+      onRead(result.supportActivities || []);
     } catch (error) {
       console.error('Error fetching support activities:', error);
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to fetch support activities',
-        variant: 'alert',
-        alert: { color: 'error' }
-      }));
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -121,27 +118,23 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
         body: JSON.stringify(payload)
       });
       
-      const result = await response.json();
-      
-      if (result.success) {
-        dispatch(openSnackbar({
-          open: true,
-          message: `Support activity ${isEditing ? 'updated' : 'created'} successfully`,
-          variant: 'alert',
-          alert: { color: 'success' }
-        }));
-        
-        setDialogOpen(false);
-        resetForm();
-        fetchSupportActivities();
-      } else {
-        throw new Error(result.message || `Failed to ${isEditing ? 'update' : 'create'} support activity`);
-      }
+      await answerOf(response);
+
+      dispatch(openSnackbar({
+        open: true,
+        message: `Support activity ${isEditing ? 'updated' : 'created'} successfully`,
+        variant: 'alert',
+        alert: { color: 'success' }
+      }));
+
+      setDialogOpen(false);
+      resetForm();
+      fetchSupportActivities();
     } catch (error) {
       console.error('Error saving support activity:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to save support activity',
+        message: refusalText(error, 'Failed to save support activity'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -161,25 +154,21 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
         body: JSON.stringify({ id: activityId })
       });
       
-      const result = await response.json();
-      
-      if (result.success) {
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Support activity deleted successfully',
-          variant: 'alert',
-          alert: { color: 'success' }
-        }));
-        
-        fetchSupportActivities();
-      } else {
-        throw new Error(result.message || 'Failed to delete support activity');
-      }
+      await answerOf(response);
+
+      dispatch(openSnackbar({
+        open: true,
+        message: 'Support activity deleted successfully',
+        variant: 'alert',
+        alert: { color: 'success' }
+      }));
+
+      fetchSupportActivities();
     } catch (error) {
       console.error('Error deleting support activity:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete support activity',
+        message: refusalText(error, 'Failed to delete support activity'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -258,13 +247,28 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
     <Card>
       <CardContent>
         {/* Header */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            mb: 3
+          }}>
           <Box>
-            <Typography variant="h6" fontWeight="bold" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography
+              variant="h6"
+              sx={{
+                fontWeight: "bold",
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1
+              }}>
               <SupportIcon color="primary" />
               Support Activities
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Manage additional support activities for {curriculumTitle}
             </Typography>
           </Box>
@@ -287,13 +291,22 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
               <Skeleton key={item} variant="rectangular" height={100} />
             ))}
           </Stack>
+        ) : failed ? (
+          <NotLoaded what="The support activities" onRetry={fetchSupportActivities} />
         ) : supportActivities.length === 0 ? (
           <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'grey.50' }}>
             <SupportIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-            <Typography variant="h6" color="text.secondary" gutterBottom>
+            <Typography variant="h6" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
               No Support Activities Yet
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 2
+              }}>
               Add support activities to provide additional learning assistance for this curriculum.
             </Typography>
             <Button
@@ -324,8 +337,16 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
                   
                   <ListItemText
                     primary={
-                      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                        <Typography variant="subtitle1" fontWeight="bold">
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{
+                          alignItems: "center",
+                          mb: 1
+                        }}>
+                        <Typography variant="subtitle1" sx={{
+                          fontWeight: "bold"
+                        }}>
                           {activity.title}
                         </Typography>
                         <Chip
@@ -349,7 +370,9 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
                     }
                     secondary={
                       activity.description && (
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {activity.description}
                         </Typography>
                       )
@@ -404,7 +427,7 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
           >
             <Box sx={{ p: 3 }}>
               <Grid container spacing={3}>
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <TextField
                     fullWidth
                     label="Activity Title"
@@ -415,7 +438,11 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
                   />
                 </Grid>
                 
-                <Grid item xs={12} md={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <TextField
                     select
                     fullWidth
@@ -432,7 +459,11 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
                   </TextField>
                 </Grid>
                 
-                <Grid item xs={12} md={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   <TextField
                     fullWidth
                     label="Duration (minutes)"
@@ -440,13 +471,17 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
                     value={formData.duration}
                     onChange={(e) => handleInputChange('duration', e.target.value)}
                     placeholder="e.g., 45"
-                    InputProps={{
-                      endAdornment: <Typography variant="body2" color="text.secondary">min</Typography>
+                    slotProps={{
+                      input: {
+                      endAdornment: <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>min</Typography>
+                      }
                     }}
                   />
                 </Grid>
                 
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <TextField
                     fullWidth
                     label="Description"
@@ -458,8 +493,14 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
                   />
                 </Grid>
 
-                <Grid item xs={12}>
-                  <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 2 }}>
+                <Grid size={12}>
+                  <Stack
+                    direction="row"
+                    spacing={2}
+                    sx={{
+                      justifyContent: "flex-end",
+                      mt: 2
+                    }}>
                     <Button 
                       onClick={() => setDialogOpen(false)}
                       variant="outlined"

@@ -7,19 +7,36 @@
  * Verifies recipient belongs to user's organization before updating.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { LONG, STAYS, anyRecord, id, optional, text } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    PUT: {
+      body: {
+        id: id('The training recipient\'s number'),
+        name: optional(text('The name'), { empty: STAYS }),
+        description: optional(text('The description', { max: LONG })),
+        contactPerson: optional(text('The contact person')),
+        email: optional(text('The email address')),
+        phone: optional(text('The phone number')),
+        address: optional(text('The address')),
+        website: optional(text('The website')),
+        industry: optional(text('The industry')),
+        notes: optional(text('The notes', { max: LONG })),
+        location: optional(anyRecord('The place')), // as the map gives it
+        img: optional(text('The picture', { max: 1_000_000 })), // its address. An older one can be the picture itself
+        status: optional(text('The status'), { empty: STAYS })
+      }
+    }
+  },
   PUT: async (req, res) => {
 
   const { orgContext } = req;
-  const recipientId = requireId(req.body.id, 'The training recipient\'s number');
   const {
+    id: recipientId,
     name,
     description,
     contactPerson,
@@ -37,12 +54,12 @@ export default createHandler({
   // If only updating status (for archive/activate), allow without name
   const isStatusOnlyUpdate = status && !name;
 
-  if (!isStatusOnlyUpdate && (typeof name !== 'string' || !name)) {
+  if (!isStatusOnlyUpdate && !name?.trim()) {
     throw new ValidationError('The name is missing');
   }
 
   // Check if recipient exists and belongs to org
-  const existingRecipient = await scopedFindUnique(orgContext, 'training_recipients', {
+  const existingRecipient = await req.db.training_recipients.findUnique({
     where: { id: recipientId }
   });
 
@@ -52,7 +69,7 @@ export default createHandler({
 
   // Only check for duplicate name if we're updating the name
   if (name) {
-    const duplicateCheck = await scopedFindFirst(orgContext, 'training_recipients', {
+    const duplicateCheck = await req.db.training_recipients.findFirst({
       where: {
         name: name.trim(),
         id: { not: recipientId }
@@ -87,7 +104,7 @@ export default createHandler({
   if (status !== undefined) updateData.status = status;
 
   // Update training recipient
-  const updatedRecipient = await prisma.training_recipients.update({
+  const updatedRecipient = await req.db.training_recipients.update({
     where: { id: recipientId },
     data: updateData,
     include: {

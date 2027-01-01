@@ -34,7 +34,7 @@ import {
   Alert,
 } from "@mui/material";
 import { LocalizationProvider } from "@mui/x-date-pickers";
-import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // third-party
 import * as Yup from "yup";
@@ -399,7 +399,13 @@ const BulkParticipantsForm = ({
     <Dialog open={open} onClose={onCancel} maxWidth="md" fullWidth>
       <MainCard 
         title={
-          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ width: '100%' }}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              width: '100%'
+            }}>
             <Typography variant="h6">
               {customer
                 ? "Edit Participant"
@@ -421,12 +427,17 @@ const BulkParticipantsForm = ({
               {singleParticipant ? (
                 <Grid container spacing={3}>
                   {/* avatar section */}
-                  <Grid item xs={12} md={3}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 3
+                    }}>
                     <Stack
                       direction="row"
-                      justifyContent="center"
-                      sx={{ mt: 3 }}
-                    >
+                      sx={{
+                        justifyContent: "center",
+                        mt: 3
+                      }}>
                       <FormLabel
                         htmlFor="change-avtar"
                         sx={{
@@ -459,7 +470,9 @@ const BulkParticipantsForm = ({
                             justifyContent: "center",
                           }}
                         >
-                          <Stack spacing={0.5} alignItems="center">
+                          <Stack spacing={0.5} sx={{
+                            alignItems: "center"
+                          }}>
                             <CameraOutlined
                               style={{
                                 color: theme.palette.secondary.lighter,
@@ -485,9 +498,13 @@ const BulkParticipantsForm = ({
                     </Stack>
                   </Grid>
                   {/* Form section */}
-                  <Grid item xs={12} md={8}>
+                  <Grid
+                    size={{
+                      xs: 12,
+                      md: 8
+                    }}>
                     <Grid container spacing={3}>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-firstName">
                             First Name
@@ -504,7 +521,7 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-lastName">
                             Last Name
@@ -521,7 +538,7 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-email">
                             Email
@@ -536,7 +553,7 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-externalId">
                             External ID (Optional)
@@ -549,10 +566,10 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           <InputLabel htmlFor="employee-role">
                             Role
@@ -578,7 +595,9 @@ const BulkParticipantsForm = ({
                               </MenuItem>
                               {loadingRoles ? (
                                 <MenuItem disabled>
-                                  <Stack direction="row" alignItems="center" spacing={1}>
+                                  <Stack direction="row" spacing={1} sx={{
+                                    alignItems: "center"
+                                  }}>
                                     <Typography>Loading roles...</Typography>
                                   </Stack>
                                 </MenuItem>
@@ -588,7 +607,9 @@ const BulkParticipantsForm = ({
                                     <Stack>
                                       <Typography variant="body1">{role.title}</Typography>
                                       {role.description && (
-                                        <Typography variant="caption" color="text.secondary">
+                                        <Typography variant="caption" sx={{
+                                          color: "text.secondary"
+                                        }}>
                                           {role.description}
                                         </Typography>
                                       )}
@@ -603,10 +624,10 @@ const BulkParticipantsForm = ({
                           </FormControl>
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack spacing={1.25}>
                           {!isNewGroup ? (
                             <>
@@ -701,7 +722,7 @@ const BulkParticipantsForm = ({
                             </>
                           ) : (
                             <>
-                              <Grid item xs={12}>
+                              <Grid size={12}>
                                 <Stack spacing={1.25}>
                                   <InputLabel htmlFor="employee-group">
                                     New Group
@@ -723,14 +744,14 @@ const BulkParticipantsForm = ({
                                 </Stack>
                               </Grid>
 
-                              <Grid item xs={12}>
+                              <Grid size={12}>
                                 <Grid container spacing={2}>
-                                  <Grid item xs={12}>
+                                  <Grid size={12}>
                                     <Typography variant="subtitle1">
                                       Background Color
                                     </Typography>
                                   </Grid>
-                                  <Grid item xs={12}>
+                                  <Grid size={12}>
                                     <FormControl>
                                       <RadioGroup
                                         row
@@ -778,16 +799,17 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
 
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Stack
                           direction="row"
-                          justifyContent="space-between"
-                          alignItems="flex-start"
-                        >
+                          sx={{
+                            justifyContent: "space-between",
+                            alignItems: "flex-start"
+                          }}>
                           <Stack spacing={0.5}>
                             <Typography variant="subtitle1">
                               Increment starting from the previous group name.
@@ -807,11 +829,13 @@ const BulkParticipantsForm = ({
                           />
                         </Stack>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Divider />
                       </Grid>
-                      <Grid item xs={12}>
-                        <Stack direction="row" spacing={2} justifyContent="flex-end">
+                      <Grid size={12}>
+                        <Stack direction="row" spacing={2} sx={{
+                          justifyContent: "flex-end"
+                        }}>
                           {!isCreating && (
                             <Tooltip title="Delete Customer" placement="top">
                               <IconButton
@@ -840,7 +864,7 @@ const BulkParticipantsForm = ({
                 </Grid>
               ) : (
                 <Grid container spacing={3}>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Stack spacing={1.25}>
                       <InputLabel htmlFor="group-participants">
                         Enroll existing participants from {projectInfo?.training_recipient?.name || 'training recipient'}
@@ -881,8 +905,10 @@ const BulkParticipantsForm = ({
                       )}
                     </Stack>
                   </Grid>
-                  <Grid item xs={12}>
-                    <Stack direction="row" spacing={2} justifyContent="flex-end">
+                  <Grid size={12}>
+                    <Stack direction="row" spacing={2} sx={{
+                      justifyContent: "flex-end"
+                    }}>
                       <Button color="error" onClick={onCancel}>
                         Cancel
                       </Button>

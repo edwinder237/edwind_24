@@ -19,7 +19,7 @@ export default createHandler({
     // The course must be the organisation's own
     const parsedCourseId = readId(courseId, 'course');
     const ownIds = subOrgIdsOf(req.orgContext);
-    await requireCourse(prisma, ownIds, parsedCourseId);
+    await requireCourse(req.db, parsedCourseId);
 
     const versions = await prisma.course_versions.findMany({
       where: { courseId: parsedCourseId },

@@ -80,10 +80,29 @@ const FeatureBlock = () => {
 
   return (
     <Container id="features">
-      <Grid container alignItems="center" justifyContent="center" spacing={2} sx={{ mt: { md: 15, xs: 2.5 }, mb: { md: 10, xs: 2.5 } }}>
-        <Grid item xs={12}>
-          <Grid container spacing={1} justifyContent="center" sx={{ mb: 4, textAlign: 'center' }}>
-            <Grid item sm={10} md={6}>
+      <Grid
+        container
+        spacing={2}
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          mt: { md: 15, xs: 2.5 },
+          mb: { md: 10, xs: 2.5 }
+        }}>
+        <Grid size={12}>
+          <Grid
+            container
+            spacing={1}
+            sx={{
+              justifyContent: "center",
+              mb: 4,
+              textAlign: 'center'
+            }}>
+            <Grid
+              size={{
+                sm: 10,
+                md: 6
+              }}>
               <Typography variant="subtitle1" color="primary" sx={{ mb: 1 }}>
                 <FormattedMessage id="landing.features.subtitle" />
               </Typography>
@@ -100,7 +119,13 @@ const FeatureBlock = () => {
         {features.map((feature, index) => {
           const Icon = feature.icon;
           return (
-            <Grid item xs={12} sm={6} md={4} key={index}>
+            <Grid
+              key={index}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 4
+              }}>
               <Animation
                 variants={{
                   hidden: { opacity: 0, translateY: 550 },
@@ -109,7 +134,7 @@ const FeatureBlock = () => {
               >
                 <MainCard contentSX={{ p: 3 }} sx={{ height: '100%' }}>
                   <Grid container spacing={1}>
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Box
                         sx={{
                           height: 140,
@@ -169,12 +194,12 @@ const FeatureBlock = () => {
                         )}
                       </Box>
                     </Grid>
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Typography variant="h5" sx={{ fontWeight: 600, mt: 2 }}>
                         <FormattedMessage id={feature.titleId} />
                       </Typography>
                     </Grid>
-                    <Grid item xs={12}>
+                    <Grid size={12}>
                       <Typography variant="body1" color="secondary">
                         <FormattedMessage id={feature.descId} />
                       </Typography>

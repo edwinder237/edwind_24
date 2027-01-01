@@ -1,72 +1,33 @@
-import prisma from '../../../lib/prisma';
+import { STAYS, id as idKind, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
+import { MAX_SCORE, MAY_BE_LEFT_OUT, PASSING_SCORE, requirePoints } from '../../../lib/learning/assessmentFields.js';
 
-export default createHandler({ scope: 'org', PUT: async (req, res) => {
-  const {
-      id,
-      title,
-      description,
-      maxScore,
-      passingScore,
-      isActive,
-      assessmentOrder,
-      allowRetakes,
-      maxAttempts,
-      scoreStrategy
-    } = req.body;
-    const updatedBy = req.orgContext.userId;
-
-    if (!id) {
-      return res.status(400).json({
-        success: false,
-        message: 'Assessment ID is required'
-      });
-    }
+export default createHandler({
+  scope: 'org',
+  accepts: {
+    PUT: {
+      body: {
+        id: idKind('The assessment\'s number'),
+        title: optional(text('The title'), { empty: STAYS }),
+        maxScore: optional(MAX_SCORE, { empty: STAYS }),
+        passingScore: optional(PASSING_SCORE, { empty: STAYS }),
+        ...MAY_BE_LEFT_OUT,
+      },
+    },
+  },
+  PUT: async (req, res) => {
+    const { id, ...values } = req.body;
+    requirePoints(values.maxScore);
 
     // The assessment must belong to a course of the caller's organization
     const existingAssessment = await requireAssessment(req, id);
 
-    // Validate passing score if provided
-    const finalMaxScore = maxScore !== undefined ? parseFloat(maxScore) : existingAssessment.maxScore;
-    const finalPassingScore = passingScore !== undefined ? parseFloat(passingScore) : existingAssessment.passingScore;
-
-    if (finalPassingScore > finalMaxScore) {
-      return res.status(400).json({
-        success: false,
-        message: 'Passing score cannot be greater than max score'
-      });
-    }
-
-    // Validate scoreStrategy if provided
-    if (scoreStrategy) {
-      const validStrategies = ['latest', 'highest', 'average', 'first'];
-      if (!validStrategies.includes(scoreStrategy)) {
-        return res.status(400).json({
-          success: false,
-          message: `Invalid score strategy. Must be one of: ${validStrategies.join(', ')}`
-        });
-      }
-    }
-
-    // Build update data object
-    const updateData = { updatedBy };
-
-    if (title !== undefined) updateData.title = title;
-    if (description !== undefined) updateData.description = description;
-    if (maxScore !== undefined) updateData.maxScore = parseFloat(maxScore);
-    if (passingScore !== undefined) updateData.passingScore = parseFloat(passingScore);
-    if (isActive !== undefined) updateData.isActive = isActive;
-    if (assessmentOrder !== undefined) updateData.assessmentOrder = assessmentOrder ? parseInt(assessmentOrder) : null;
-    if (allowRetakes !== undefined) updateData.allowRetakes = allowRetakes;
-    if (maxAttempts !== undefined) updateData.maxAttempts = maxAttempts ? parseInt(maxAttempts) : null;
-    if (scoreStrategy !== undefined) updateData.scoreStrategy = scoreStrategy;
-
     // Update the assessment
-    const updatedAssessment = await prisma.course_assessments.update({
+    const updatedAssessment = await req.db.course_assessments.update({
       where: { id: existingAssessment.id },
-      data: updateData,
+      data: { ...values, updatedBy: req.orgContext.userId }, // what wasn't sent stays
       include: {
         course: {
           select: {
@@ -83,5 +44,5 @@ export default createHandler({ scope: 'org', PUT: async (req, res) => {
       message: 'Assessment updated successfully',
       assessment: withoutRecorderIds(updatedAssessment)
     });
-}
+  }
 });

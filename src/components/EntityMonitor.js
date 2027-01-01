@@ -142,9 +142,13 @@ const EntityMonitor = ({ position = 'top-left', defaultOpen = false }) => {
         }}
         onClick={() => setIsOpen(!isOpen)}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <StorageIcon fontSize="small" />
-          <Typography variant="subtitle2" fontWeight={600}>
+          <Typography variant="subtitle2" sx={{
+            fontWeight: 600
+          }}>
             Entity Store Monitor
           </Typography>
         </Stack>
@@ -169,10 +173,14 @@ const EntityMonitor = ({ position = 'top-left', defaultOpen = false }) => {
         <Box sx={{ maxHeight: '60vh', display: 'flex', flexDirection: 'column' }}>
           {/* Entity Overview */}
           <Box sx={{ p: 1.5, backgroundColor: 'grey.50' }}>
-            <Typography variant="caption" color="text.secondary" gutterBottom>
+            <Typography variant="caption" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
               Entity Overview
             </Typography>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {entities.map((entity) => (
                 <Chip
                   key={entity.name}
@@ -196,8 +204,16 @@ const EntityMonitor = ({ position = 'top-left', defaultOpen = false }) => {
           {/* Entity Details */}
           {selectedEntityData && (
             <Box sx={{ p: 1.5 }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" mb={1}>
-                <Typography variant="subtitle2" color="text.primary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 1
+                }}>
+                <Typography variant="subtitle2" sx={{
+                  color: "text.primary"
+                }}>
                   {selectedEntityData.label} Details
                 </Typography>
                 <FormControlLabel
@@ -214,7 +230,9 @@ const EntityMonitor = ({ position = 'top-left', defaultOpen = false }) => {
 
               {selectedEntity === 'participants' && participantStats && (
                 <Box>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     Total: {participantStats.total}
                   </Typography>
                   
@@ -243,10 +261,17 @@ const EntityMonitor = ({ position = 'top-left', defaultOpen = false }) => {
 
               {selectedEntity === 'events' && eventStats && (
                 <Box>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     Total Events: {eventStats.totalEvents}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      display: "block"
+                    }}>
                     Avg Attendance: {eventStats.averageAttendanceRate.toFixed(1)}%
                   </Typography>
                   
@@ -275,10 +300,17 @@ const EntityMonitor = ({ position = 'top-left', defaultOpen = false }) => {
 
               {selectedEntity === 'groups' && groupStats && (
                 <Box>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     Total Groups: {groupStats.totalGroups}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      display: "block"
+                    }}>
                     Avg Size: {groupStats.averageGroupSize.toFixed(1)}
                   </Typography>
                   
@@ -311,7 +343,9 @@ const EntityMonitor = ({ position = 'top-left', defaultOpen = false }) => {
 
           {/* Performance Indicators */}
           <Box sx={{ p: 1, backgroundColor: 'grey.100' }}>
-            <Typography variant="caption" color="text.secondary" gutterBottom>
+            <Typography variant="caption" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
               Performance
             </Typography>
             <Stack direction="row" spacing={1}>

@@ -3,6 +3,7 @@
 // docs/keys.md, by name. No value is read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { globSync, readFileSync } from 'node:fs';
 import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +37,8 @@ function settingsIn(source) {
 }
 
 const files = globSync(['src/**/*.{js,jsx,mjs,cjs,ts,tsx}', 'scripts/**/*.{js,mjs,cjs}', 'prisma/**/*.{js,prisma}', '*.{js,mjs,cjs}'], { cwd: ROOT })
-  .filter((file) => file !== LIST && file !== 'bundle_analyser.js'); // a tool to look at the build by hand
+  // bundle_analyser.js: a tool to look at the build by hand; scripts/local/: runs the app on a computer, not a setting of it
+  .filter((file) => file !== LIST && file !== 'bundle_analyser.js' && !file.startsWith('scripts/local/'));
 const readBy = new Map();
 const unclear = [];
 for (const file of files) {
@@ -83,7 +85,7 @@ test('docs/keys.md and the list name the same settings', () => {
 
 test('the list says which settings a browser can see, and none of them is a secret', async () => {
   const { default: config } = await import('../../next.config.js');
-  const sent = new Set([...names.filter((name) => name.startsWith('NEXT_PUBLIC_')), ...Object.keys(config.env ?? {})]);
+  const sent = new Set([...names.filter((name) => name.startsWith('NEXT_PUBLIC_')), ...Object.keys(config('phase-production-server').env ?? {})]);
   assert.deepEqual(names.filter((name) => SETTINGS[name].browser).sort(), [...sent].sort());
   assert.deepEqual(names.filter((name) => SETTINGS[name].browser && SETTINGS[name].secret), []);
 });
@@ -119,17 +121,20 @@ test('the text for the build log has names in it, never a value', () => {
 });
 
 const { default: config } = await import('../../next.config.js');
-/** The three parts of a build, as Next.js asks for them. What it wrote about the settings, and why it stopped */
+const { PHASE_PRODUCTION_BUILD, PHASE_DEVELOPMENT_SERVER } = createRequire(import.meta.url)('next/constants');
+const { forgetCheck } = createRequire(import.meta.url)('../../scripts/check-settings.js');
+/**
+ * A build as Next.js runs it: it loads its settings more than once. What it wrote about the settings, and why it
+ * stopped
+ */
 function build(t, env, { dev = false, log = () => {} } = {}) {
   const real = process.env;
   const written = [];
   process.env = env;
+  forgetCheck();
   t.mock.method(console, 'log', (text) => { log(); written.push(text); });
   try {
-    for (const nextRuntime of ['nodejs', 'edge', undefined]) {
-      const parts = { plugins: [], resolve: {} };
-      assert.equal(config.webpack(parts, { isServer: Boolean(nextRuntime), nextRuntime, dev, webpack: { IgnorePlugin: class {} } }), parts);
-    }
+    for (let load = 0; load < 3; load += 1) config(dev ? PHASE_DEVELOPMENT_SERVER : PHASE_PRODUCTION_BUILD);
     return { written };
   } catch (error) {
     return { written, stopped: error.message };
@@ -169,4 +174,63 @@ test('when the check itself fails, the build goes on', (t) => {
   let calls = 0;
   const { written, stopped } = build(t, { VERCEL_ENV: 'production' }, { log: () => { calls += 1; if (calls === 1) throw new Error('no log'); } });
   assert.deepEqual([written, stopped], [['Settings: could not be checked'], undefined]);
+});
+
+// Every value is made up and unlike any name, so a value that shows up anywhere is found
+const VALUES = Object.fromEntries(names.map((name, i) => [name, `made-up-${i}-qZx7 with spaces, = and "quotes"`]));
+const SHOWS_A_VALUE = /qZx7/;
+
+test('the settings check prints names, never a value: in the build, in its stop and run on its own', (t) => {
+  const always = names.filter((name) => SETTINGS[name].needed === 'always');
+  const part = names.filter((name) => SETTINGS[name].needed === 'part');
+  const HOST = { ...VALUES, VERCEL_ENV: 'production' };
+  const cases = [
+    HOST,
+    { ...HOST, [always[0]]: '' },
+    Object.fromEntries(Object.entries(HOST).filter(([name]) => !always.includes(name))),
+    Object.fromEntries(Object.entries(HOST).filter(([name]) => !part.includes(name)))
+  ];
+  const { execFileSync } = createRequire(import.meta.url)('node:child_process');
+  for (const env of cases) {
+    const missing = names.filter((name) => SETTINGS[name].needed !== 'optional' && !env[name]);
+    const { written, stopped } = build(t, env);
+    const said = [...written, stopped ?? ''].join('\n');
+    assert.doesNotMatch(said, SHOWS_A_VALUE);
+    for (const name of missing) assert.match(said, new RegExp(`\\b${name}\\b`), `names ${name}`);
+    let out;
+    try {
+      out = execFileSync(process.execPath, [`${ROOT}scripts/check-settings.js`], { env: { ...env, PATH: process.env.PATH }, encoding: 'utf8', stdio: 'pipe' });
+    } catch (error) {
+      out = `${error.stdout}${error.stderr}`;
+      assert.equal(error.status, 1);
+      assert.ok(missing.some((name) => always.includes(name)), 'stops only for a setting the app needs');
+    }
+    assert.doesNotMatch(out, SHOWS_A_VALUE);
+    for (const name of missing) assert.match(out, new RegExp(`\\b${name}\\b`), `on its own, names ${name}`);
+  }
+});
+
+test('the settings check is marked as done only once it has run, and passed', (t) => {
+  const { checkSettingsOnTheHost } = createRequire(import.meta.url)('../../scripts/check-settings.js');
+  const quiet = () => t.mock.method(console, 'log', () => {});
+  quiet();
+  try {
+    forgetCheck();
+    // Outside a build on the host it doesn't run, so it isn't done: the build on the host that follows still checks
+    checkSettingsOnTheHost({ ...VALUES, VERCEL_ENV: 'preview' });
+    checkSettingsOnTheHost({ ...VALUES });
+    const stopsFor = { ...VALUES, VERCEL_ENV: 'production', DATABASE_URL: '' };
+    assert.throws(() => checkSettingsOnTheHost(stopsFor), /Set DATABASE_URL/);
+    // A stop doesn't count as done: every later load stops again
+    assert.throws(() => checkSettingsOnTheHost(stopsFor), /Set DATABASE_URL/);
+    assert.throws(() => checkSettingsOnTheHost(stopsFor), /Set DATABASE_URL/);
+    // Passed once: done, and not run again
+    checkSettingsOnTheHost({ ...VALUES, VERCEL_ENV: 'production' });
+    const calls = console.log.mock.callCount();
+    checkSettingsOnTheHost(stopsFor);
+    assert.equal(console.log.mock.callCount(), calls);
+  } finally {
+    console.log.mock.restore();
+    forgetCheck();
+  }
 });

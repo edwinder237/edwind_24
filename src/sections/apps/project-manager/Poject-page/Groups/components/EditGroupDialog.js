@@ -11,7 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // Third-party
 import * as Yup from 'yup';
@@ -91,8 +91,10 @@ const EditGroupDialog = React.memo(({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 500 } }}
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <FormikProvider value={formik}>
         <LocalizationProvider dateAdapter={AdapterDateFns}>
@@ -109,7 +111,7 @@ const EditGroupDialog = React.memo(({
               <Box sx={{ p: 3 }}>
                 <Grid container spacing={3}>
                   {/* Group Name Field */}
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Stack spacing={1.25}>
                       <InputLabel htmlFor="edit-group-name">Group Name</InputLabel>
                       <TextField
@@ -133,12 +135,15 @@ const EditGroupDialog = React.memo(({
                 </Grid>
 
                 {/* Action Buttons */}
-                <Stack 
-                  direction="row" 
-                  justifyContent="flex-end" 
+                <Stack
+                  direction="row"
                   spacing={2}
-                  sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
-                >
+                  sx={{
+                    justifyContent: "flex-end",
+                    pt: 2,
+                    borderTop: '1px solid',
+                    borderColor: 'divider'
+                  }}>
                   <Button 
                     color="error" 
                     onClick={onClose}

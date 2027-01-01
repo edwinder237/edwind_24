@@ -106,7 +106,7 @@ test('errors the app raised on purpose answer as before and are not logged', () 
 test('before the server registers its logger, only the kind of error is logged', () => {
   const log = capture(() => fresh.errorHandler(new FakeDatabaseError(), request(), answer()));
   for (const value of PERSONAL) assert.ok(!log.includes(value), `log must not hold ${value}`);
-  assert.match(log, /FakeDatabaseError/);
+  assert.match(log, /PrismaClientKnownRequestError/, 'the error\'s own name, which a build keeps');
 });
 
 test('the route wrapper registers the safe logger', async () => {

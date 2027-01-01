@@ -31,10 +31,17 @@ export default function EnhancedAutocomplete({
               +
             </Box>
             <Box>
-              <Typography variant="body2" color="primary.main" fontWeight={600}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "primary.main",
+                  fontWeight: 600
+                }}>
                 Create "{option.name}"
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {createOptionText}
               </Typography>
             </Box>
@@ -55,7 +62,9 @@ export default function EnhancedAutocomplete({
             {option.name || option.title || option.firstName + ' ' + (option.lastName || '')}
           </Typography>
           {option.description && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {option.description}
             </Typography>
           )}
@@ -89,7 +98,7 @@ export default function EnhancedAutocomplete({
       {...autocompleteProps}
       renderOption={enhancedRenderOption}
       filterOptions={enhancedFilterOptions}
-      ListboxProps={{
+      slotProps={{ listbox: {
         sx: {
           maxHeight: 250,
           overflow: 'auto',
@@ -109,7 +118,7 @@ export default function EnhancedAutocomplete({
           }
         },
         ...autocompleteProps.ListboxProps
-      }}
+      }, ...autocompleteProps.slotProps }}
     />
   );
 }

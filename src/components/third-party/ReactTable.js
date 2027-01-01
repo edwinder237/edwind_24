@@ -40,7 +40,13 @@ export const HeaderSort = ({ column, sort }) => {
   const { key, ...cleanSortProps } = sortProps;
   
   return (
-    <Stack direction="row" spacing={1} alignItems="center" sx={{ display: 'inline-flex' }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        display: 'inline-flex'
+      }}>
       <Box sx={{ width: 'max-content' }}>{column.render('Header')}</Box>
       {!column.disableSortBy && (
         <Stack sx={{ color: 'secondary.light' }} {...(sort && cleanSortProps)}>
@@ -90,10 +96,20 @@ export const TablePagination = ({ gotoPage, rows, setPageSize, pageSize, pageInd
   };
 
   return (
-    <Grid container alignItems="center" justifyContent="space-between" sx={{ width: 'auto' }}>
-      <Grid item>
-        <Stack direction="row" spacing={1} alignItems="center">
-          <Stack direction="row" spacing={1} alignItems="center">
+    <Grid
+      container
+      sx={{
+        alignItems: "center",
+        justifyContent: "space-between",
+        width: 'auto'
+      }}>
+      <Grid>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Typography variant="caption" color="secondary">
               Row per page
             </Typography>
@@ -131,7 +147,7 @@ export const TablePagination = ({ gotoPage, rows, setPageSize, pageSize, pageInd
           />
         </Stack>
       </Grid>
-      <Grid item sx={{ mt: { xs: 2, sm: 0 } }}>
+      <Grid sx={{ mt: { xs: 2, sm: 0 } }}>
         <Pagination
           count={Math.ceil(rows.length / pageSize)}
           page={pageIndex + 1}
@@ -261,7 +277,6 @@ const DragHeader = styled('div')(({ theme, x, y }) => ({
 }));
 
 export const DragPreview = () => {
-  const theme = useTheme();
   const { isDragging, item, currentOffset } = useDragLayer((monitor) => ({
     item: monitor.getItem(),
     itemType: monitor.getItemType(),
@@ -273,9 +288,11 @@ export const DragPreview = () => {
   const { x, y } = currentOffset || {};
 
   return isDragging ? (
-    <DragHeader theme={theme} x={x} y={y}>
+    <DragHeader x={x} y={y}>
       {item.header && (
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <DragOutlined style={{ fontSize: '1rem' }} />
           <Typography>{item.header}</Typography>
         </Stack>

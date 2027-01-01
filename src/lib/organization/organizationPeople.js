@@ -248,7 +248,12 @@ export async function changePerson(db, userId, organizationId, { isOn, confirmed
 }
 
 /** Undoes the half of a put-back that was written already */
-class ChangedSince extends Error {}
+class ChangedSince extends Error {
+  constructor() {
+    super('Changed since');
+    this.name = 'ChangedSince';
+  }
+}
 
 /**
  * Gives one of the organization's people a role that may do less. As in changePerson it counts at once, before the

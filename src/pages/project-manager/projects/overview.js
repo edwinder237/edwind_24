@@ -11,7 +11,7 @@ const ProjectsOverview = () => {
   return (
     <Page title="Projects Overview">
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Paper sx={{ p: 3, textAlign: 'center' }}>
             <Box sx={{ mb: 2 }}>
               <ProjectOutlined style={{ fontSize: '48px', color: '#1976d2' }} />
@@ -19,7 +19,9 @@ const ProjectsOverview = () => {
             <Typography variant="h4" gutterBottom>
               Projects Overview
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>
               Placeholder overview dashboard for all projects with summary metrics.
             </Typography>
           </Paper>

@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 
 // material-ui
-import { styled, useTheme } from '@mui/material/styles';
+import { styled } from '@mui/material/styles';
 import { Box, tooltipClasses, Tooltip as MuiTooltip } from '@mui/material';
 
 // project import
@@ -49,10 +49,11 @@ const TooltipStyle = styled(({ className, ...props }) => <MuiTooltip {...props} 
 // ==============================|| EXTENDED - TOOLTIP ||============================== //
 
 export default function CustomTooltip({ children, arrow, labelColor = '', ...rest }) {
-  const theme = useTheme();
   return (
-    <Box display="flex">
-      <TooltipStyle arrow={arrow} {...rest} theme={theme} labelColor={labelColor}>
+    <Box sx={{
+      display: "flex"
+    }}>
+      <TooltipStyle arrow={arrow} {...rest} labelColor={labelColor}>
         {children}
       </TooltipStyle>
     </Box>

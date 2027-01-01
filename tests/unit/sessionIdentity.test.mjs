@@ -9,6 +9,8 @@ import {
   attachVerifiedIdentity,
   withVerifiedIdentity,
   buildSessionCookie,
+  buildSignOutCookies,
+  buildUseCookie,
   buildClearSessionCookies,
   buildClearLegacyCookies,
   getSessionPermissions,
@@ -374,4 +376,79 @@ test('sign-in permissions count only for the role and in the organization they c
     assert.deepEqual(permissionsOf(granted, { ...granted, ...now }), [], why);
   }
   assert.deepEqual(permissionsOf({ role: null, organizationId: null }, { role: null, organizationId: null }), [], 'without a role nothing counts');
+});
+
+// ---- The names of the two cookies of a sign-in ----
+
+const SECRET = 'made up for these tests, '.repeat(2);
+const WITH = { ...ENV, NODE_ENV: 'production', SESSION_SECRET: SECRET };
+const WITHOUT = { ...ENV, NODE_ENV: 'production' };
+const [HOST_SESSION, HOST_USE] = [`__Host-${SESSION_COOKIE_NAME}`, `__Host-${USE_COOKIE_NAME}`];
+const nameOf = (cookie) => cookie.split('=')[0];
+const NONE = '; HttpOnly; Path=/; Max-Age=0; SameSite=Strict; Secure';
+
+test('the names are for this address only, in production and with the setting; otherwise as they were', () => {
+  for (const [env, names] of [
+    [WITH, [HOST_SESSION, HOST_USE]],
+    [WITHOUT, [SESSION_COOKIE_NAME, USE_COOKIE_NAME]],
+    [{ ...WITHOUT, SESSION_SECRET: 'too short' }, [SESSION_COOKIE_NAME, USE_COOKIE_NAME]],
+    [{ ...WITH, NODE_ENV: 'development' }, [SESSION_COOKIE_NAME, USE_COOKIE_NAME]],
+    [ENV, [SESSION_COOKIE_NAME, USE_COOKIE_NAME]],
+  ]) {
+    const options = { now: NOW, env };
+    const signedIn = buildSessionCookie({ userId: ALICE, sessionId: ALICE_SESSION }, options);
+    const req = request(signedIn.split(';')[0]);
+    assert.equal(attachVerifiedIdentity(req, response(), options).userId, ALICE);
+    const used = buildUseCookie(req.auth, options);
+    assert.deepEqual([signedIn, used].map(nameOf), names);
+    // What browsers ask of such a name: HTTPS only, for the whole site, and no Domain
+    for (const one of env.NODE_ENV === 'production' ? [signedIn, used] : []) assert.match(one, /; HttpOnly; Path=\/; Max-Age=\d+; SameSite=Strict; Secure$/);
+  }
+});
+
+test('signing out clears both names, whichever is in use', () => {
+  for (const env of [WITH, WITHOUT]) {
+    for (const build of [buildClearSessionCookies, buildSignOutCookies]) {
+      const cleared = build({ env });
+      for (const name of [SESSION_COOKIE_NAME, USE_COOKIE_NAME, HOST_SESSION, HOST_USE, ...LEGACY_IDENTITY_COOKIES]) assert.ok(cleared.includes(`${name}=${NONE}`), name);
+    }
+  }
+  assert.ok(buildSignOutCookies({ env: WITH }).includes(`edwind_current_org=${NONE}`));
+  assert.ok(!buildClearSessionCookies({ env: WITH }).some((one) => one.startsWith('edwind_current_org')));
+});
+
+test('a sign-in under the other name isn\'t read, doesn\'t go on to the route, and is cleared', () => {
+  for (const [env, other] of [[WITH, WITHOUT], [WITHOUT, WITH]]) {
+    const options = { now: NOW, env };
+    const [own, theirs] = [buildSessionCookie({ userId: ALICE }, options).split(';')[0], buildSessionCookie({ userId: BOB }, { now: NOW, env: other }).split(';')[0]];
+    // Also one with the right key and the wrong name
+    const misnamed = `${nameOf(theirs)}=${buildSessionCookie({ userId: BOB }, options).split(';')[0].split('=')[1]}`;
+    for (const foreign of [theirs, misnamed]) {
+      const [alone, res] = [request(`x=1; ${foreign}`), response()];
+      assert.equal(attachVerifiedIdentity(alone, res, options), null);
+      assert.deepEqual([alone.headers.cookie, alone.overSession ?? null], ['x=1', null]);
+      assert.ok([res.headers['set-cookie']].flat().includes(`${nameOf(foreign)}=${NONE}`));
+      for (const header of [`${own}; ${foreign}`, `${foreign}; ${own}`]) {
+        const both = request(header);
+        assert.equal(attachVerifiedIdentity(both, response(), options).userId, ALICE);
+        assert.ok(!both.headers.cookie.includes(foreign));
+      }
+    }
+    const clean = response();
+    attachVerifiedIdentity(request(own), clean, options);
+    assert.equal(clean.headers['set-cookie'], undefined, 'nothing to clear otherwise');
+  }
+});
+
+test('a name that only looks like it, with a space of another kind, doesn\'t count', () => {
+  const options = { now: NOW, env: WITH };
+  const token = buildSessionCookie({ userId: BOB }, options).split(';')[0].split('=')[1];
+  for (const space of ['\u00a0', '\ufeff', '\u2003', '\u000b', '\u000c', '\u2028']) {
+    for (const name of [space + HOST_SESSION, HOST_SESSION + space]) {
+      const req = request(`${name}=${token}`);
+      assert.equal(attachVerifiedIdentity(req, response(), options), null, JSON.stringify(name));
+      assert.ok(!(req.headers.cookie ?? '').includes(token));
+    }
+  }
+  assert.equal(attachVerifiedIdentity(request(` \t${HOST_SESSION}\t =${token}`), response(), options).userId, BOB, 'the ones that the header allows do');
 });

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useRouter } from 'next/router';
 
@@ -9,7 +8,6 @@ import { Box, Chip, useMediaQuery } from '@mui/material';
 import Notification from './Notification';
 import Profile from './Profile';
 import OrganizationSwitcher from './OrganizationSwitcher';
-import MegaMenuSection from './MegaMenuSection';
 import Search from './Search';
 
 import useConfig from 'hooks/useConfig';
@@ -25,9 +23,6 @@ const HeaderContent = ({ onSearchClick }) => {
   const router = useRouter();
 
   const downLG = useMediaQuery((theme) => theme.breakpoints.down('lg'));
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const megaMenu = useMemo(() => <MegaMenuSection />, []);
 
   // Trial banner calculations
   const subscription = user?.subscription;
@@ -64,5 +59,3 @@ HeaderContent.propTypes = {
 };
 
 export default HeaderContent;
-
-//{!downLG && megaMenu} <Message />

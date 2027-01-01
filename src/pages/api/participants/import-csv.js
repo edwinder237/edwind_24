@@ -4,67 +4,54 @@
  * ============================================
  *
  * Imports participants from CSV data into a project.
- * FIXED: Previously accepted any projectId without validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { anyRecord, id, listOf, readFields } from '../../../lib/api/accepts.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
+import { findPeopleByAddress } from '../../../lib/participants/byAddress.js';
 import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
+import { MOST_TIME, importPeople } from '../../../lib/participants/importPeople.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
+import { IMPORTED_PERSON, takenText } from '../../../lib/participants/personFields.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
-// What the import window sends for a row whose role column is empty
-const NO_ROLE_GIVEN = 'participant';
-
-const addressOf = (person) => person.email.toLowerCase().trim();
+const STOPPED = 'The import had to stop before this person was saved. Nothing is wrong with the row: import the same file again, nobody is added twice.';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        // Each row is read by itself below: what is wrong with one is said of that one, and the others are imported
+        participants: listOf('The list of people', anyRecord('a row'), { max: PEOPLE_PER_REQUEST, filled: true })
+      }
+    }
+  },
   POST: async (req, res) => {
-  const { orgContext } = req;
+    const until = Date.now() + MOST_TIME;
+    const { orgContext } = req;
     const { participants, projectId } = req.body;
 
-    if (!participants || !Array.isArray(participants) || participants.length === 0) {
-      throw new ValidationError('Participants array is required');
-    }
-
-    if (participants.length > PEOPLE_PER_REQUEST) {
-      throw new ValidationError(`At most ${PEOPLE_PER_REQUEST} people can be imported at once. Split the list and import the parts one by one.`);
-    }
-
-    const emptyRow = participants.findIndex((person) => !person || typeof person !== 'object');
-    if (emptyRow !== -1) {
-      throw new ValidationError(`Row ${emptyRow + 1} of the list is empty. Nobody was imported.`);
-    }
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
-
-    // Verify project ownership
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) },
-      select: {
-        trainingRecipientId: true,
-        sub_organizationId: true
-      }
-    });
-
-    if (!project) {
-      throw new NotFoundError('Project not found');
-    }
-
+    const found = await req.db.projects.findUnique({ where: { id: projectId }, select: { id: true, sub_organizationId: true, training_recipient: { select: { id: true } } } });
+    if (!found) throw new NotFoundError('Project not found');
+    const project = { id: found.id, sub_organizationId: found.sub_organizationId, trainingRecipientId: found.training_recipient?.id };
     if (!project.trainingRecipientId) {
       throw new ValidationError('Project has no training recipient. Cannot import participants: project must be linked to a training recipient');
     }
 
+    const rows = participants.map((sent) => {
+      const { values, says } = readFields(IMPORTED_PERSON, sent);
+      return { sent, says, person: values && { ...values, email: values.email.toLowerCase() } };
+    });
+
     // Before anything is saved: either there is a place for all of these people, or none of them is imported
-    const addresses = [...new Set(participants.filter(({ email }) => typeof email === 'string').map(addressOf))];
-    const newPlaces = await countNewPlaces(prisma, addresses.length, { email: { in: addresses }, sub_organization: project.sub_organizationId });
+    const addresses = [...new Set(rows.filter(({ person }) => person).map(({ person }) => person.email))];
+    const here = await findPeopleByAddress(req.db, project.sub_organizationId, addresses);
+    const newPlaces = await countNewPlaces(req.db, addresses.length, { id: { in: [...here.values()].map(({ id }) => id) } });
     if (newPlaces > 0) {
       const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.PARTICIPANTS, newPlaces);
       if (!limitCheck.allowed) {
@@ -79,151 +66,52 @@ export default createHandler({
     const createdParticipants = [];
     const errors = [];
     const withoutRole = [];
+    const alreadyHere = [];
 
-    const roles = await prisma.sub_organization_participant_role.findMany({
+    const roles = await req.db.sub_organization_participant_role.findMany({
       where: { isActive: true, sub_organizationId: project.sub_organizationId },
       select: { id: true, title: true }
     });
     /** A role by its number, otherwise by its title */
     const roleFor = (given) => {
-      const title = String(given).toLowerCase().trim();
+      const title = given.toLowerCase().trim();
       return (roles.find(({ id }) => id === Number(given)) ?? roles.find((role) => role.title.toLowerCase() === title))?.id ?? null;
     };
 
-    // Each person is saved, or refused, alone: a row that the database refuses undoes only itself
-    for (const participantData of participants) {
-      try {
-        const { participant, isNew, roleNotFound } = await prisma.$transaction(async (tx) => {
-          // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
-          const existingParticipant = await tx.participants.findFirst({
-            where: {
-              email: addressOf(participantData),
-              sub_organization: project.sub_organizationId
-            }
-          });
-
-          let participant;
-          let roleNotFound = false;
-          
-          if (existingParticipant) {
-            // Use existing participant, but update tag if provided
-            participant = existingParticipant;
-            if (participantData.tag) {
-              await tx.participants.update({
-                where: { id: participant.id },
-                data: { tag: participantData.tag }
-              });
-              participant.tag = participantData.tag;
-            }
-          } else {
-            const roleId = participantData.roleId ? roleFor(participantData.roleId) : null;
-            roleNotFound = !roleId && Boolean(participantData.roleId) && participantData.roleId !== NO_ROLE_GIVEN;
-
-            // Create new participant
-            participant = await tx.participants.create({
-              data: {
-                firstName: participantData.firstName,
-                lastName: participantData.lastName,
-                middleName: participantData.middleName || null,
-                email: addressOf(participantData),
-                derpartement: participantData.derpartement || null,
-                tag: participantData.tag || null,
-                roleId,
-                participantType: participantData.participantType || 'student',
-                participantStatus: participantData.participantStatus || 'active',
-                notes: participantData.notes || null,
-                externalId: participantData.externalId || null,
-                profilePrefs: participantData.profilePrefs || {},
-                credentials: participantData.credentials || {},
-                trainingRecipientId: project.trainingRecipientId,
-                sub_organization: project.sub_organizationId, // Use project's sub-organization
-                createdBy: 'csv-import',
-                updatedby: 'csv-import',
-              }
-            });
-          }
-
-          // Their tool login. When it can't be saved, the person isn't either, and the answer says so
-          if (participantData.toolAccess && participantData.toolAccess.tool && participantData.toolAccess.username && participantData.toolAccess.accessCode) {
-            // Check if tool access already exists for this participant and tool
-            const existingToolAccess = await tx.toolAccesses.findFirst({
-              where: {
-                participantId: participant.id,
-                tool: participantData.toolAccess.tool,
-                username: participantData.toolAccess.username
-              }
-            });
-
-            if (!existingToolAccess) {
-              await tx.toolAccesses.create({
-                data: {
-                  tool: participantData.toolAccess.tool,
-                  toolType: participantData.toolAccess.toolType || participantData.toolAccess.tool.toLowerCase(),
-                  toolUrl: participantData.toolAccess.toolUrl || null,
-                  toolDescription: participantData.toolAccess.toolDescription || null,
-                  username: participantData.toolAccess.username,
-                  accessCode: participantData.toolAccess.accessCode,
-                  participantId: participant.id,
-                  isActive: true,
-                  createdBy: 'csv-import',
-                  updatedBy: 'csv-import'
-                }
-              });
-            }
-          }
-
-          // Check if participant is already enrolled in this project
-          const existingEnrollment = await tx.project_participants.findFirst({
-            where: {
-              projectId: parseInt(projectId),
-              participantId: participant.id
-            }
-          });
-
-          if (!existingEnrollment) {
-            // Add participant to project
-            await tx.project_participants.create({
-              data: {
-                projectId: parseInt(projectId),
-                participantId: participant.id,
-                trainingRecipientId: project.trainingRecipientId, // Set TR on enrollment
-                status: 'active'
-              }
-            });
-          } else if (existingEnrollment.status !== 'active') {
-            // Reactivate if previously removed
-            await tx.project_participants.update({
-              where: { id: existingEnrollment.id },
-              data: {
-                status: 'active',
-                trainingRecipientId: project.trainingRecipientId // Update TR on reactivation
-              }
-            });
-          }
-
-          return { participant, isNew: !existingParticipant, roleNotFound };
-        }, {
-          timeout: 30000, // 30 second timeout per person
-        });
-
-        createdParticipants.push({
-          id: participant.id,
-          email: participant.email,
-          firstName: participant.firstName,
-          lastName: participant.lastName,
-          status: isNew ? 'created' : 'existing'
-        });
-        if (roleNotFound) {
-          withoutRole.push({
-            email: participantData.email,
-            error: `Imported without a role: this project has no role "${participantData.roleId}".`
-          });
-        }
-      } catch (error) {
-        logFailure('Error processing participant:', error, req);
+    const outcomes = await importPeople(req.db, { project, roleFor, rows: rows.filter(({ person }) => person), here, until });
+    // One line for each refused row, and one for all when it wasn't a row
+    for (const error of new Set([...outcomes.values()].flatMap((outcome) => outcome.error ?? []))) logFailure('Error processing participant:', error, req);
+    for (const row of rows) {
+      const { sent, says, person } = row;
+      if (says) {
+        errors.push({ email: sent.email, error: `${says}.` });
+        continue;
+      }
+      const { error, isStopped, participant, isNew, roleNotFound, notTaken } = outcomes.get(row);
+      if (error) {
         errors.push({
-          email: participantData.email,
-          error: 'This person could not be imported. Check the row and try again.'
+          email: sent.email,
+          error: isStopped ? STOPPED : takenText(error) ?? 'This person could not be imported. Check the row and try again.'
+        });
+        continue;
+      }
+      createdParticipants.push({
+        id: participant.id,
+        email: participant.email,
+        firstName: participant.firstName,
+        lastName: participant.lastName,
+        status: isNew ? 'created' : 'existing'
+      });
+      if (roleNotFound) {
+        withoutRole.push({
+          email: sent.email,
+          error: `Imported without a role: this project has no role "${person.roleId}".`
+        });
+      }
+      if (notTaken.length > 0) {
+        alreadyHere.push({
+          email: sent.email,
+          error: `Was here already, and stays as they are. Not taken from the file: ${notTaken.join(', ')}.`
         });
       }
     }
@@ -237,6 +125,7 @@ export default createHandler({
         imported: result.createdParticipants,
         errors: result.errors,
         withoutRole,
+        alreadyHere, // who keeps what the file says otherwise
         summary: {
           total: participants.length,
           successful: result.createdParticipants.length,

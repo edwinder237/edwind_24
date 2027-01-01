@@ -90,14 +90,20 @@ const SessionNotes = React.memo(({ notes, selectedEvent, events }) => {
     <MainCard
       title="Session Notes"
       secondary={
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           {hasUnsavedChanges && (
-            <Typography variant="caption" color="warning.main">
+            <Typography variant="caption" sx={{
+              color: "warning.main"
+            }}>
               Unsaved changes
             </Typography>
           )}
           {lastSaved && !hasUnsavedChanges && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {formatLastSaved()}
             </Typography>
           )}

@@ -19,18 +19,21 @@ const TwoCone = '/assets/images/maintenance/TwoCone.png';
 function Error404() {
   return (
     <Page title="404">
-      <Grid
-        container
-        spacing={10}
-        direction="column"
-        alignItems="center"
-        justifyContent="center"
-        sx={{ minHeight: '100vh', pt: 1.5, pb: 1, overflow: 'hidden' }}
-      >
-        <Grid item xs={12}>
+      <Stack
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          mt: -10,
+          ml: -10,
+          width: 'calc(100% + 80px)',
+          minHeight: '100vh',
+          pt: 1.5,
+          pb: 1,
+          overflow: 'hidden'
+        }}>
+        <Box sx={{ pt: 10, pl: 10 }}>
           <Stack direction="row">
             <Grid
-              item
               sx={{
                 position: 'relative',
                 width: { xs: 250, sm: 590 },
@@ -39,15 +42,20 @@ function Error404() {
             >
               <Image src={error404} alt="mantis" layout="fill" />
             </Grid>
-            <Grid item sx={{ position: 'relative' }}>
+            <Grid sx={{ position: 'relative' }}>
               <Box sx={{ position: 'absolute', top: 60, left: -40, width: { xs: 130, sm: 390 }, height: { xs: 115, sm: 330 } }}>
                 <Image src={TwoCone} alt="mantis" layout="fill" />
               </Box>
             </Grid>
           </Stack>
-        </Grid>
-        <Grid item xs={12}>
-          <Stack spacing={2} justifyContent="center" alignItems="center">
+        </Box>
+        <Box sx={{ pt: 10, pl: 10 }}>
+          <Stack
+            spacing={2}
+            sx={{
+              justifyContent: "center",
+              alignItems: "center"
+            }}>
             <Typography variant="h1">Page Not Found</Typography>
             <Typography color="textSecondary" align="center" sx={{ width: { xs: '73%', sm: '61%' } }}>
               The page you are looking was moved, removed, renamed, or might never exist!
@@ -56,8 +64,8 @@ function Error404() {
               <Button variant="contained">Back To Home</Button>
             </NextLink>
           </Stack>
-        </Grid>
-      </Grid>
+        </Box>
+      </Stack>
     </Page>
   );
 }

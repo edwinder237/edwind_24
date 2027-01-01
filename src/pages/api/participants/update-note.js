@@ -1,26 +1,28 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { ValidationError } from '../../../lib/errors/index.js';
-import { readNumericId, requireEnrolment } from '../../../lib/participants/toolAccessScope';
+import { id, optional, text } from '../../../lib/api/accepts.js';
+import { requireEnrolment } from '../../../lib/participants/toolAccessScope';
 
 const MAX_NOTE_LENGTH = 2000;
 
 export default createHandler({
   scope: 'org',
-  POST: async (req, res) => {
-    const enrolmentId = readNumericId(req.body?.projectParticipantId, 'project participant ID');
-    const note = req.body?.note;
-
-    if (note !== undefined && note !== null && note !== '' && (typeof note !== 'string' || note.length > MAX_NOTE_LENGTH)) {
-      throw new ValidationError(`Note must be text of at most ${MAX_NOTE_LENGTH} characters`);
+  accepts: {
+    POST: {
+      body: {
+        projectParticipantId: id('The participant\'s number'),
+        note: optional(text('The note', { max: MAX_NOTE_LENGTH }))
+      }
     }
+  },
+  POST: async (req, res) => {
+    const { projectParticipantId: enrolmentId, note } = req.body;
 
     // The enrolment must be in one of the organisation's own projects
-    await requireEnrolment(prisma, req.orgContext.subOrganizationIds, enrolmentId);
+    await requireEnrolment(req.db, enrolmentId);
 
-    const updated = await prisma.project_participants.update({
+    const updated = await req.db.project_participants.update({
       where: { id: enrolmentId },
-      data: { note: note || null },
+      data: { note },
       select: { id: true, note: true }
     });
 

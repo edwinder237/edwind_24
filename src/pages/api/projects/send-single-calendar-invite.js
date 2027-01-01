@@ -1,5 +1,5 @@
+import { id, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import {
   isValidEmail,
   cleanEmail,
@@ -15,15 +15,18 @@ import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        eventId: id('The session\'s number'),
+        participantEmail: optional(text('The email address')),
+        includeMeetingLink: optional(yesNo('Whether the meeting link is in it')),
+      },
+    },
+  },
   POST: async (req, res) => {
     const { projectId, eventId, participantEmail, includeMeetingLink = true } = req.body;
-
-    if (!projectId || !eventId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Missing required fields: projectId, eventId'
-      });
-    }
 
     if (!participantEmail || !isValidEmail(participantEmail)) {
       return res.status(400).json({
@@ -35,8 +38,7 @@ export default createHandler({
 
     // The project and the event are looked up inside the signed-in organization only
     const project = await findOwnProject({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       projectId,
       select: {
         id: true,
@@ -51,8 +53,7 @@ export default createHandler({
     }
 
     const event = withOwnNames(await findOwnEvent({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       eventId,
       projectId: project.id,
       // Groups of this project and instructors of this organization only
@@ -72,7 +73,7 @@ export default createHandler({
 
     // The recipient comes from the project's records; the address in the request only finds the record
     const recipient = await findInviteRecipient({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       projectId: project.id,
       eventId: event.id,

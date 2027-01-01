@@ -176,17 +176,21 @@ const ImportOptionsDialog = ({
       onClose={importInProgress ? undefined : onClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ 
         '& .MuiDialog-paper': { 
           p: 0,
           borderRadius: 0 
         } 
       }}
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <MainCard
         title={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <ImportIcon fontSize="small" />
             <Typography variant="h5">Import Training Plan Schedule</Typography>
           </Stack>
@@ -210,23 +214,38 @@ const ImportOptionsDialog = ({
                 ))}
               </Box>
             </Alert>
-            <Stack direction="row" justifyContent="flex-end">
+            <Stack direction="row" sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button onClick={onClose} variant="contained">Close</Button>
             </Stack>
           </Stack>
         ) : (
         <>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 2
+          }}>
           Configure how the training plan schedule should be imported to this project
         </Typography>
         
         <Grid container spacing={2}>
           {/* Training Plan Selection */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1.5
+                }}>
                 <TrainingPlanIcon color="primary" fontSize="small" />
-                <Typography variant="subtitle2" fontWeight={600}>
+                <Typography variant="subtitle2" sx={{
+                  fontWeight: 600
+                }}>
                   Select Training Plan
                 </Typography>
               </Stack>
@@ -241,13 +260,17 @@ const ImportOptionsDialog = ({
                   displayEmpty
                 >
                   <MenuItem value="">
-                    <Typography color="text.secondary">Select a training plan...</Typography>
+                    <Typography sx={{
+                      color: "text.secondary"
+                    }}>Select a training plan...</Typography>
                   </MenuItem>
                   {availableTrainingPlans.map((plan) => (
                     <MenuItem key={plan.id} value={plan.id}>
                       <Box>
                         <Typography>{plan.title}</Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {plan.curriculumTitle} • {plan.totalItems} items • {plan.actualDays} days
                         </Typography>
                       </Box>
@@ -258,16 +281,24 @@ const ImportOptionsDialog = ({
             </Box>
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider />
           </Grid>
 
           {/* Group Selection */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1.5
+                }}>
                 <GroupsIcon color="primary" fontSize="small" />
-                <Typography variant="subtitle2" fontWeight={600}>
+                <Typography variant="subtitle2" sx={{
+                  fontWeight: 600
+                }}>
                   Participant Groups
                 </Typography>
               </Stack>
@@ -302,7 +333,9 @@ const ImportOptionsDialog = ({
                   renderValue={(selected) => (
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                       {selected.length === 0 ? (
-                        <Typography color="text.secondary">No groups selected</Typography>
+                        <Typography sx={{
+                          color: "text.secondary"
+                        }}>No groups selected</Typography>
                       ) : (
                         selected.map((groupId) => {
                           const group = projectGroups.find(g => g.id === groupId);
@@ -332,16 +365,24 @@ const ImportOptionsDialog = ({
             </Box>
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider />
           </Grid>
 
           {/* Schedule Options */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1.5
+                }}>
                 <ScheduleIcon color="primary" fontSize="small" />
-                <Typography variant="subtitle2" fontWeight={600}>
+                <Typography variant="subtitle2" sx={{
+                  fontWeight: 600
+                }}>
                   Schedule Configuration
                 </Typography>
               </Stack>
@@ -356,7 +397,13 @@ const ImportOptionsDialog = ({
                 }
                 label="Follow project working hours and calendar"
               />
-              <Typography variant="caption" color="text.secondary" sx={{ ml: 4, mt: -0.5 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  ml: 4,
+                  mt: -0.5
+                }}>
                 When enabled, imported events will respect the project's defined working hours
               </Typography>
               
@@ -370,23 +417,37 @@ const ImportOptionsDialog = ({
                 label="Preserve existing events (don't overwrite)"
                 sx={{ mt: 1 }}
               />
-              <Typography variant="caption" color="text.secondary" sx={{ ml: 4, mt: -0.5 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  ml: 4,
+                  mt: -0.5
+                }}>
                 Keep current events and add new ones alongside them
               </Typography>
             </FormGroup>
             </Box>
           </Grid>
 
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider />
           </Grid>
 
           {/* Role Assignment */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Box>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1.5
+                }}>
                 <RoleIcon color="primary" fontSize="small" />
-                <Typography variant="subtitle2" fontWeight={600}>
+                <Typography variant="subtitle2" sx={{
+                  fontWeight: 600
+                }}>
                   Role-Based Assignment
                 </Typography>
               </Stack>
@@ -406,7 +467,13 @@ const ImportOptionsDialog = ({
                 }
                 label="Assign events based on participant roles"
               />
-              <Typography variant="caption" color="text.secondary" sx={{ ml: 4, mt: -0.5 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  ml: 4,
+                  mt: -0.5
+                }}>
                 Only assign events to participants with specific roles
               </Typography>
             </FormGroup>
@@ -424,7 +491,9 @@ const ImportOptionsDialog = ({
                   renderValue={(selected) => (
                     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                       {selected.length === 0 ? (
-                        <Typography color="text.secondary">No roles selected</Typography>
+                        <Typography sx={{
+                          color: "text.secondary"
+                        }}>No roles selected</Typography>
                       ) : (
                         selected.map((roleId) => {
                           const role = availableRoles.find(r => r.id === roleId);
@@ -456,7 +525,7 @@ const ImportOptionsDialog = ({
 
           {/* Progress Display */}
           {importInProgress && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="info">
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                   <CircularProgress size={16} />
@@ -468,14 +537,14 @@ const ImportOptionsDialog = ({
 
           {/* The server's reason, or a general sentence */}
           {failure && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="error">{failure}</Alert>
             </Grid>
           )}
 
           {/* Validation Alert */}
           {!isValid && !importInProgress && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="warning">
                 {!selectedTrainingPlan ? 
                   'Please select a training plan to import' : 
@@ -487,7 +556,7 @@ const ImportOptionsDialog = ({
 
           {/* When the sessions are planned */}
           {projectSettings && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Divider sx={{ mb: 2 }} />
               {savedZone.isMissing && (
                 <Box sx={{ mb: 1.5 }}>
@@ -504,9 +573,11 @@ const ImportOptionsDialog = ({
           )}
 
           {/* Action Buttons */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Divider sx={{ mb: 1.5 }} />
-            <Stack direction="row" justifyContent="flex-end" spacing={2}>
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button 
                 onClick={onClose} 
                 disabled={importInProgress}

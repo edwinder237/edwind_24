@@ -13,7 +13,8 @@ import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
 register('../helpers/routeLoader.mjs', import.meta.url);
 let store;
 useAsSharedClient(() => store);
-const { default: route, PROJECT_LIST_FIELDS } = await import('../../src/pages/api/projects/fetchProjects.js');
+const { default: route } = await import('../../src/pages/api/projects/fetchProjects.js');
+const { PROJECT_LIST_FIELDS } = await import('../../src/lib/projects/projectFields.js');
 
 const read = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 

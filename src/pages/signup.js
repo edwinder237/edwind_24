@@ -355,15 +355,27 @@ const SignupForm = () => {
 
   const renderAccountInfo = () => (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
-        <Typography variant="h5" textAlign="center" gutterBottom>
+      <Grid size={12}>
+        <Typography variant="h5" gutterBottom sx={{
+          textAlign: "center"
+        }}>
           Create Your Account
         </Typography>
-        <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            textAlign: "center",
+            mb: 3
+          }}>
           Let&apos;s start, it&apos;s easy!
         </Typography>
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <TextField
           fullWidth
           required
@@ -371,32 +383,40 @@ const SignupForm = () => {
           value={formData.firstName}
           onChange={handleChange('firstName')}
           placeholder="John"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <UserOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <TextField
           fullWidth
           label="Last Name"
           value={formData.lastName}
           onChange={handleChange('lastName')}
           placeholder="Doe"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <UserOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <TextField
           fullWidth
           required
@@ -405,16 +425,18 @@ const SignupForm = () => {
           value={formData.email}
           onChange={handleChange('email')}
           placeholder="john@company.com"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <MailOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <TextField
           fullWidth
           required
@@ -423,7 +445,8 @@ const SignupForm = () => {
           value={formData.password}
           onChange={handleChange('password')}
           placeholder="Minimum 10 characters"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <LockOutlined />
@@ -436,6 +459,7 @@ const SignupForm = () => {
                 </IconButton>
               </InputAdornment>
             )
+            }
           }}
         />
         {formData.password && (
@@ -459,24 +483,31 @@ const SignupForm = () => {
           </Box>
         )}
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <TextField
           fullWidth
           label="Organization Name (Optional)"
           value={formData.organizationName}
           onChange={handleChange('organizationName')}
           placeholder="e.g., Acme Training Corp"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <BankOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
-      <Grid item xs={12}>
-        <Typography variant="body2" color="text.secondary" textAlign="center">
+      <Grid size={12}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            textAlign: "center"
+          }}>
           Already have an account?{' '}
           <Box
             component="span"
@@ -499,18 +530,33 @@ const SignupForm = () => {
   );
 
   const renderPlanSelection = () => (
-    <Grid container spacing={3} justifyContent="center">
-      <Grid item xs={12}>
-        <Typography variant="h5" textAlign="center" gutterBottom>
+    <Grid container spacing={3} sx={{
+      justifyContent: "center"
+    }}>
+      <Grid size={12}>
+        <Typography variant="h5" gutterBottom sx={{
+          textAlign: "center"
+        }}>
           Choose Your Plan
         </Typography>
-        <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 2 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            textAlign: "center",
+            mb: 2
+          }}>
           Start with what works for you. You can upgrade anytime.
         </Typography>
       </Grid>
 
       {plans.map((plan) => (
-        <Grid item xs={12} sm={6} key={plan.id}>
+        <Grid
+          key={plan.id}
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <Card
             sx={{
               height: '100%',
@@ -538,7 +584,13 @@ const SignupForm = () => {
                 </Box>
               )}
 
-              <Typography variant="h4" textAlign="center" sx={{ fontWeight: 600, mb: 1 }}>
+              <Typography
+                variant="h4"
+                sx={{
+                  textAlign: "center",
+                  fontWeight: 600,
+                  mb: 1
+                }}>
                 {plan.name}
               </Typography>
 
@@ -547,13 +599,22 @@ const SignupForm = () => {
                   {plan.price}
                 </Typography>
                 {plan.period && (
-                  <Typography variant="h6" component="span" color="text.secondary">
+                  <Typography variant="h6" component="span" sx={{
+                    color: "text.secondary"
+                  }}>
                     {plan.period}
                   </Typography>
                 )}
               </Box>
 
-              <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 2, minHeight: 40 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  textAlign: "center",
+                  mb: 2,
+                  minHeight: 40
+                }}>
                 {plan.description}
               </Typography>
 
@@ -569,9 +630,11 @@ const SignupForm = () => {
                     </ListItemIcon>
                     <ListItemText
                       primary={feature.text}
-                      primaryTypographyProps={{
+                      slotProps={{
+                        primary: {
+                        sx: { color: feature.included ? 'text.primary' : 'text.disabled' },
                         variant: 'body2',
-                        color: feature.included ? 'text.primary' : 'text.disabled'
+                        }
                       }}
                     />
                   </ListItem>
@@ -600,7 +663,7 @@ const SignupForm = () => {
       ))}
 
       {/* Enterprise Contact Card */}
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Card
           sx={{
             border: '1px solid',
@@ -620,7 +683,9 @@ const SignupForm = () => {
               <Typography variant="h5" sx={{ fontWeight: 600, mb: 0.5 }}>
                 Enterprise
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Need more? Custom plans for large organizations with dedicated support, SSO, and unlimited resources.
               </Typography>
             </Box>
@@ -643,7 +708,7 @@ const SignupForm = () => {
         </Card>
       </Grid>
 
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: 1 }}>
           <Button onClick={handleBack} variant="text" sx={{ color: 'text.secondary' }}>
             Back
@@ -658,17 +723,22 @@ const SignupForm = () => {
 
     return (
       <Grid container spacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="h5" gutterBottom>
             Tell Us About You
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you setting this up for yourself or your organization?
           </Typography>
         </Grid>
 
         {/* Individual vs Organization toggle */}
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Box sx={{ display: 'flex', gap: 1.5, mb: 1 }}>
             <Button
               variant={formData.isIndividual ? 'contained' : 'outlined'}
@@ -710,25 +780,27 @@ const SignupForm = () => {
         </Grid>
 
         {formData.isIndividual ? (
-          <Grid item xs={12}>
+          <Grid size={12}>
             <TextField
               fullWidth
               label="Your Name"
               value={displayName}
               disabled
-              InputProps={{
+              helperText="Your account will be created under your name."
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <UserOutlined />
                   </InputAdornment>
                 )
+                }
               }}
-              helperText="Your account will be created under your name."
             />
           </Grid>
         ) : (
           <>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 required
@@ -736,44 +808,58 @@ const SignupForm = () => {
                 value={formData.organizationName}
                 onChange={handleChange('organizationName')}
                 placeholder="e.g., Acme Training Corp"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <BankOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 label="Industry (Optional)"
                 value={formData.industry}
                 onChange={handleChange('industry')}
                 placeholder="e.g., Healthcare, Technology"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <TeamOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 select
                 label="Team Size (Optional)"
                 value={formData.teamSize}
                 onChange={handleChange('teamSize')}
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <UserOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               >
                 <MenuItem value="">Select...</MenuItem>
@@ -786,18 +872,20 @@ const SignupForm = () => {
           </>
         )}
 
-        <Grid item xs={12}>
+        <Grid size={12}>
           <TextField
             fullWidth
             label="Contact Email"
             value={formData.contactEmail}
             onChange={handleChange('contactEmail')}
-            InputProps={{
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <MailOutlined />
                 </InputAdornment>
               )
+              }
             }}
           />
         </Grid>
@@ -807,17 +895,22 @@ const SignupForm = () => {
 
   const renderTeamInvites = () => (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Typography variant="h5" gutterBottom>
           Invite Your Team
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 3
+          }}>
           Add team members to get started together. You can always invite more later.
         </Typography>
       </Grid>
 
       {formData.teamInvites.map((invite, index) => (
-        <Grid item xs={12} key={index}>
+        <Grid key={index} size={12}>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             <TextField
               fullWidth
@@ -826,12 +919,14 @@ const SignupForm = () => {
               value={invite.email}
               onChange={handleInviteChange(index, 'email')}
               placeholder="colleague@company.com"
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <MailOutlined />
                   </InputAdornment>
                 )
+                }
               }}
             />
             <Select
@@ -853,7 +948,7 @@ const SignupForm = () => {
       ))}
 
       {formData.teamInvites.length < 5 && (
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Button variant="text" onClick={addInviteField} size="small">
             + Add another
           </Button>
@@ -981,10 +1076,22 @@ const SignupForm = () => {
               {/* Header — only on first step */}
               {activeStep === STEP.ACCOUNT && (
                 <>
-                  <Typography variant="h4" textAlign="center" sx={{ fontWeight: 700, mb: 0.5 }}>
+                  <Typography
+                    variant="h4"
+                    sx={{
+                      textAlign: "center",
+                      fontWeight: 700,
+                      mb: 0.5
+                    }}>
                     Get Started with EDBAHN
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ mb: 3 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      textAlign: "center",
+                      mb: 3
+                    }}>
                     Set up your training platform in just a few steps.
                   </Typography>
                 </>
@@ -1068,7 +1175,13 @@ const SignupForm = () => {
           </Card>
 
           {/* Footer */}
-          <Typography variant="body2" color="rgba(255,255,255,0.5)" textAlign="center" sx={{ mt: 3 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "rgba(255,255,255,0.5)",
+              textAlign: "center",
+              mt: 3
+            }}>
             Need help? Contact us at {SUPPORT_EMAIL}
           </Typography>
         </Container>
@@ -1083,7 +1196,9 @@ const SignupPausedNotice = () => (
     <Typography variant="h3" component="h1" gutterBottom>
       New sign-ups are paused for a short while
     </Typography>
-    <Typography variant="body1" color="text.secondary">
+    <Typography variant="body1" sx={{
+      color: "text.secondary"
+    }}>
       Already have an account? Sign in as usual. Invitations from your organisation still work.
     </Typography>
   </Container>

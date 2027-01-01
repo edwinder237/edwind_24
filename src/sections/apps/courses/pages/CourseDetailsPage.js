@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef, forwardRef } from "react";
+import { useRouter } from "next/router";
 import Loader from "components/Loader";
+import NotLoaded from "components/NotLoaded";
+import CouldNotLoad from "components/CouldNotLoad";
 import { useGetCoursesQuery, updateCourse } from "store/api/courseApi";
 import { useCourseModulesOnOpen, useCourseChecklist, createChecklistItem, updateChecklistItem, deleteChecklistItem } from "store/api/courseContentApi";
 import { useDispatch } from "store";
@@ -51,12 +54,12 @@ import AnalyticActivityType from "components/cards/statistics/AnalyticActivityTy
 import TextEditor from "../components/content/TextEditor";
 import CourseSyllabus from "../components/content/CourseSyllabus";
 import CourseContent from "../components/content/CourseContent";
-import CourseSettings from "../components/settings/CourseSettings";
+import loadWhenOpened from "components/loadWhenOpened";
 import ChecklistItemForm from "components/ChecklistItemForm";
 import UnifiedRoleAssignmentManager from "components/UnifiedRoleAssignmentManager";
 import { AuditHistoryPanel } from "../components/AuditHistory";
 
-import { calculateCourseDurationFromModules } from 'utils/durationCalculations';
+import { courseMinutes } from 'utils/durationCalculations';
 
 // assets
 import {
@@ -118,6 +121,10 @@ const status = [
   },
 ];
 
+// Loads when its tab is first opened: the settings bring the date pickers
+const CourseSettings = loadWhenOpened(() => import("../components/settings/CourseSettings"));
+const SETTINGS_TAB = 7;
+
 // Tab Panel Component - MOVED OUTSIDE to prevent recreation on re-renders
 function TabPanel({ children, value, index, ...other }) {
   return (
@@ -149,7 +156,9 @@ function renderAnalytics() {
     <Box sx={{ p: 3, textAlign: 'center' }}>
       <BarChartOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
       <Typography variant="h6" gutterBottom>Course Analytics</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Analytics and insights for course performance will be available here once data is collected.
       </Typography>
     </Box>
@@ -159,12 +168,16 @@ function renderAnalytics() {
 // ==============================|| COURSE EDIT PAGE ||============================== //
 
 const CourseEditPage = ({ courseId }) => {
+  const router = useRouter();
   const dispatch = useDispatch();
   const theme = useTheme();
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedModuleId, setSelectedModuleId] = useState(false);
   const [JSON, setJSON] = useState();
   const [currentTab, setCurrentTab] = useState(0);
+  // Settings loads when its tab is first opened, and then stays, with what was typed in it
+  const settingsOpened = useRef(false);
+  if (currentTab === SETTINGS_TAB) settingsOpened.current = true;
   const [isSaving, setIsSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -176,24 +189,15 @@ const CourseEditPage = ({ courseId }) => {
   const lastRoleAssignmentTabVisit = useRef(0);
   const [itemToDelete, setItemToDelete] = useState(null);
   const textEditorRef = useRef(null);
-  const { checklistItems, checklistLoading, openChecklist } = useCourseChecklist(courseId);
-  const { modules, loading } = useCourseModulesOnOpen(courseId);
+  const { checklistItems, checklistLoading, checklistFailed, openChecklist } = useCourseChecklist(courseId);
+  const { modules, loading, failed: modulesFailed, askAgain: askModulesAgain } = useCourseModulesOnOpen(courseId);
   const { data: courses = NO_COURSES } = useGetCoursesQuery();
 
   const course = courses.find(
     (course) => course.id.toString() === courseId
   );
 
-  // Calculate total duration - must be before conditional returns
-  const totalDuration = React.useMemo(() => {
-    if (!modules || modules.length === 0) return 0;
-    // Filter out any undefined/null modules before calculating
-    const validModules = modules.filter(m => m != null);
-    if (validModules.length === 0) return 0;
-    
-    const duration = calculateCourseDurationFromModules(validModules);
-    return duration;
-  }, [modules, course]);
+  const totalDuration = courseMinutes(modules);
   
   // Move Editor component outside to prevent recreation on every render
   const Editor = React.memo(forwardRef(({ ...props }, ref) => {
@@ -244,11 +248,8 @@ const CourseEditPage = ({ courseId }) => {
 
   const handleFormSubmit = async (formData) => {
     try {
-      if (editingItem) {
-        await dispatch(updateChecklistItem(formData));
-      } else {
-        await dispatch(createChecklistItem(formData));
-      }
+      const isSaved = await dispatch(editingItem ? updateChecklistItem(formData) : createChecklistItem(formData));
+      if (!isSaved) return;
       setFormOpen(false);
       setEditingItem(null);
     } catch (error) {
@@ -341,7 +342,9 @@ const CourseEditPage = ({ courseId }) => {
     <Paper sx={{ p: 3, textAlign: 'center' }}>
       <TeamOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
       <Typography variant="h6" gutterBottom>Course Participants</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Student enrollment, progress tracking, and participant management will be available here.
       </Typography>
     </Paper>
@@ -356,6 +359,8 @@ const CourseEditPage = ({ courseId }) => {
         </Box>
       );
     }
+
+    if (checklistFailed) return <NotLoaded what="The checklist" onRetry={openChecklist} />;
 
     // Group items by category
     const groupedItems = checklistItems.reduce((acc, item) => {
@@ -407,7 +412,12 @@ const CourseEditPage = ({ courseId }) => {
           <Paper sx={{ p: 4, textAlign: 'center' }}>
             <CheckSquareOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
             <Typography variant="h6" gutterBottom>No Checklist Items</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 3
+              }}>
               Create your first checklist item to get started.
             </Typography>
             <Button
@@ -516,11 +526,19 @@ const CourseEditPage = ({ courseId }) => {
                         secondary={
                           <Box sx={{ mt: 0.5 }}>
                             {item.description && (
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {item.description}
                               </Typography>
                             )}
-                            <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                color: "text.secondary",
+                                mt: 0.5,
+                                display: 'block'
+                              }}>
                               Category: {item.category} • Created: {new Date(item.createdAt).toLocaleDateString()}
                             </Typography>
                           </Box>
@@ -636,7 +654,12 @@ const CourseEditPage = ({ courseId }) => {
                   {itemToDelete.title}
                 </Typography>
                 {itemToDelete.description && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 1
+                    }}>
                     {itemToDelete.description}
                   </Typography>
                 )}
@@ -731,10 +754,12 @@ const CourseEditPage = ({ courseId }) => {
   };
 
   const renderSettings = () => (
-    <CourseSettings course={course} courseId={courseId} />
+    settingsOpened.current ? <CourseSettings course={course} courseId={courseId} /> : null
   );
 
   if (loading) return <Loader />;
+
+  if (modulesFailed) return <CouldNotLoad what="The modules of this course" onRetry={askModulesAgain} onBack={() => router.push('/courses')} />;
   
   if (!course) {
     return (
@@ -838,10 +863,24 @@ const CourseEditPage = ({ courseId }) => {
             }}
           >
             <CardContent sx={{ p: 4 }}>
-              <Grid container spacing={3} alignItems="center">
-                <Grid item xs={12} md={8}>
-                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
-                    <Typography variant="h3" fontWeight={700}>
+              <Grid container spacing={3} sx={{
+                alignItems: "center"
+              }}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 8
+                  }}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{
+                      alignItems: "center",
+                      mb: 1
+                    }}>
+                    <Typography variant="h3" sx={{
+                      fontWeight: 700
+                    }}>
                       {course?.title || 'Course Details'}
                     </Typography>
                     {course?.code && (
@@ -888,13 +927,17 @@ const CourseEditPage = ({ courseId }) => {
                   <Typography variant="h6" sx={{ opacity: 0.9, mb: 2 }}>
                     {course?.summary || 'Comprehensive course overview and learning path'}
                   </Typography>
-                  <Stack direction="row" spacing={2} flexWrap="wrap">
-                    <Chip
-                      icon={<ClockCircleOutlined />}
-                      label={`${totalDuration} minutes`}
-                      variant="outlined"
-                      sx={{ color: 'white', borderColor: 'white' }}
-                    />
+                  <Stack direction="row" spacing={2} sx={{
+                    flexWrap: "wrap"
+                  }}>
+                    {totalDuration > 0 && (
+                      <Chip
+                        icon={<ClockCircleOutlined />}
+                        label={`${totalDuration} minutes`}
+                        variant="outlined"
+                        sx={{ color: 'white', borderColor: 'white' }}
+                      />
+                    )}
                     <Chip
                       icon={<BookOutlined />}
                       label={`${modules?.length || 0} modules`}
@@ -909,7 +952,11 @@ const CourseEditPage = ({ courseId }) => {
                     />
                   </Stack>
                 </Grid>
-                <Grid item xs={12} md={4}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    md: 4
+                  }}>
                   <Box sx={{
                     display: 'flex',
                     justifyContent: { xs: 'flex-start', md: 'flex-end' },
@@ -917,7 +964,13 @@ const CourseEditPage = ({ courseId }) => {
                     pt: { xs: 3, md: 0 },
                     borderTop: { xs: `1px solid ${'rgba(255,255,255,0.2)'}`, md: 'none' }
                   }}>
-                    <Stack direction={{ xs: 'row', md: 'column' }} spacing={2} alignItems="center" sx={{ textAlign: { xs: 'left', md: 'center' } }}>
+                    <Stack
+                      direction={{ xs: 'row', md: 'column' }}
+                      spacing={2}
+                      sx={{
+                        alignItems: "center",
+                        textAlign: { xs: 'left', md: 'center' }
+                      }}>
                       <Avatar
                         sx={{
                           width: { xs: 60, md: 80 },
@@ -928,12 +981,22 @@ const CourseEditPage = ({ courseId }) => {
                         <UserOutlined style={{ fontSize: '2rem' }} />
                       </Avatar>
                       <Box>
-                        <Typography variant="caption" display="block" sx={{ opacity: 0.7, mb: { xs: 0, md: 1 } }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            display: "block",
+                            opacity: 0.7,
+                            mb: { xs: 0, md: 1 }
+                          }}>
                           Author
                         </Typography>
                         {course?.authorName ? (
-                          <Stack direction="row" alignItems="center" spacing={1}>
-                            <Typography variant="h6" fontWeight={600}>
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
+                            <Typography variant="h6" sx={{
+                              fontWeight: 600
+                            }}>
                               {course.authorName}
                             </Typography>
                             <IconButton
@@ -987,7 +1050,7 @@ const CourseEditPage = ({ courseId }) => {
                   iconPosition="start"
                   sx={{ 
                     minHeight: 64,
-                    '& .MuiTab-iconWrapper': { mb: 0, mr: 1 }
+                    '& .MuiTab-icon': { mb: 0, mr: 1 }
                   }}
                 />
               ))}
@@ -1026,10 +1089,10 @@ const CourseEditPage = ({ courseId }) => {
           </TabPanel>
 
           <TabPanel value={currentTab} index={6}>
-            <AuditHistoryPanel courseId={parseInt(courseId)} />
+            <AuditHistoryPanel course={course} isOpen={currentTab === 6} />
           </TabPanel>
 
-          <TabPanel value={currentTab} index={7}>
+          <TabPanel value={currentTab} index={SETTINGS_TAB}>
             {renderSettings()}
           </TabPanel>
         </Box>

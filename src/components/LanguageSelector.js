@@ -71,9 +71,6 @@ const LanguageSelector = ({ variant = 'icon', sx = {} }) => {
         anchorEl={anchorEl}
         open={open}
         onClose={handleClose}
-        MenuListProps={{
-          'aria-labelledby': 'language-button'
-        }}
         anchorOrigin={{
           vertical: 'bottom',
           horizontal: 'right'
@@ -81,6 +78,11 @@ const LanguageSelector = ({ variant = 'icon', sx = {} }) => {
         transformOrigin={{
           vertical: 'top',
           horizontal: 'right'
+        }}
+        slotProps={{
+          list: {
+            'aria-labelledby': 'language-button'
+          }
         }}
       >
         {languages.map((language) => (

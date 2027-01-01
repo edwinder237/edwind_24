@@ -62,11 +62,11 @@ const ContentSkeleton = () => (
         </Box>
         {/* Two-column row */}
         <Grid container spacing={2}>
-          <Grid item xs={6}>
+          <Grid size={6}>
             <Skeleton variant="text" width={70} height={16} sx={{ mb: 0.5 }} />
             <Skeleton variant="rounded" width="100%" height={40} />
           </Grid>
-          <Grid item xs={6}>
+          <Grid size={6}>
             <Skeleton variant="text" width={90} height={16} sx={{ mb: 0.5 }} />
             <Skeleton variant="rounded" width="100%" height={40} />
           </Grid>
@@ -94,10 +94,20 @@ export const LoadingSpinner = React.memo(() => (
   <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
     <Box sx={{ flex: 1 }}>
       <Grid container spacing={3}>
-        <Grid item xs={12} md={4} lg={3}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 4,
+            lg: 3
+          }}>
           <SidebarSkeleton />
         </Grid>
-        <Grid item xs={12} md={8} lg={9}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 8,
+            lg: 9
+          }}>
           <ContentSkeleton />
         </Grid>
       </Grid>

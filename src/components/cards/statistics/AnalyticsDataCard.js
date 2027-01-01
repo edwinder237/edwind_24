@@ -18,8 +18,12 @@ const AnalyticsDataCard = ({ color = 'primary', title, count, percentage, isLoss
         <Typography variant="h6" color="textSecondary">
           {title}
         </Typography>
-        <Stack direction="row" alignItems="center">
-          <Typography variant="h4" color="inherit">
+        <Stack direction="row" sx={{
+          alignItems: "center"
+        }}>
+          <Typography variant="h4" sx={{
+            color: "inherit"
+          }}>
             {count}
           </Typography>
           {percentage && (

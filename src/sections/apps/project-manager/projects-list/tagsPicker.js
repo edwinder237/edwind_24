@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 
 // material-ui
 import {
@@ -15,72 +15,59 @@ import {
 // assets
 import { CloseOutlined } from '@ant-design/icons';
 
+// project import
+import { useDispatch } from 'store';
+import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
+
 // ==============================|| TOPICS PICKER WITH SUGGESTIONS ||============================== //
 
 const filter = createFilterOptions();
 
-export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
-  // Ensure initialValue is always an array of strings
-  const sanitizedInitialValue = (() => {
-    if (!initialValue) return [];
-    
-    // If it's a JSON string, parse it
-    let parsed = initialValue;
-    if (typeof initialValue === 'string') {
-      try {
-        parsed = JSON.parse(initialValue);
-      } catch (error) {
-        return [];
-      }
+/** The titles in what a project or a curriculum holds as its topics: a list of titles or of topics, or such a list as JSON */
+const titlesOf = (saved) => {
+  let topics = saved;
+  if (typeof saved === 'string') {
+    try {
+      topics = JSON.parse(saved);
+    } catch (error) {
+      return [];
     }
-    
-    // Convert to string array
-    if (Array.isArray(parsed)) {
-      return parsed.map(item => {
-        if (typeof item === 'string') return item;
-        if (item && typeof item === 'object') {
-          return item.title || item.label || '';
-        }
-        return '';
-      }).filter(Boolean);
-    }
-    
-    return [];
-  })();
-  
+  }
+  if (!Array.isArray(topics)) return [];
+  return topics.map((topic) => (typeof topic === 'string' ? topic : topic?.title || topic?.label || '')).filter(Boolean);
+};
+
+/**
+ * @param {string|Array} value - The chosen topics. The page holds them, this field keeps no copy of its own
+ * @param {(titles: string[]) => void} handleTagsChange - Somebody chose another topic or took one out
+ */
+export default function TagsPicker({ handleTagsChange, value }) {
+  const dispatch = useDispatch();
   const [topics, setTopics] = useState([]);
+  const [typed, setTyped] = useState('');
   const [loading, setLoading] = useState(true);
-  const [selectedTopics, setSelectedTopics] = useState([]);
+  const selectedTopics = useMemo(() => titlesOf(value), [value]);
+
+  const sayNo = (message) => {
+    dispatch(openSnackbar({ open: true, message, variant: 'alert', alert: { color: 'error' }, close: false }));
+  };
 
   // Load topics from database
   useEffect(() => {
     fetchTopics();
   }, []);
 
-  // Set initial value if provided (for editing existing projects)
-  useEffect(() => {
-    if (sanitizedInitialValue.length > 0) {
-      setSelectedTopics(sanitizedInitialValue);
-      handleTagsChange(sanitizedInitialValue);
-    } else {
-      setSelectedTopics([]);
-    }
-  }, [sanitizedInitialValue]);
-
   const fetchTopics = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/topics');
-      if (response.ok) {
-        const data = await response.json();
-        // Transform topics to match expected format - convert to string array
-        const topicTitles = data.map(topic => topic.title).filter(Boolean);
-        setTopics(topicTitles);
-      } else {
-        console.error('Failed to load topics');
-      }
+      const data = await answerOf(await fetch('/api/topics'));
+      // Transform topics to match expected format - convert to string array
+      const topicTitles = data.map(topic => topic.title).filter(Boolean);
+      setTopics(topicTitles);
     } catch (error) {
       console.error('Failed to fetch topics:', error);
+      sayNo(refusalText(error, 'The list of topics could not be loaded'));
     } finally {
       setLoading(false);
     }
@@ -104,20 +91,16 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
         }),
       });
 
-      if (response.ok) {
-        const newTopic = await response.json();
-        const topicTitle = newTopic.title;
-        
-        // Add to the topics list
-        setTopics(prev => [...prev, topicTitle]);
-        
-        return topicTitle;
-      } else {
-        const errorData = await response.json();
-        console.error('Failed to create topic:', errorData.error);
-      }
+      const topicTitle = (await answerOf(response)).title;
+
+      // Add to the topics list
+      setTopics(prev => [...prev, topicTitle]);
+
+      return topicTitle;
     } catch (error) {
       console.error('Error creating topic:', error);
+      sayNo(`"${inputValue.trim()}" was not added. ${refusalText(error, 'Please try again.')}`);
+      setTyped(inputValue); // back in the field
     }
     return null;
   };
@@ -128,8 +111,8 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
     
     for (const item of newValue) {
       if (typeof item === 'string') {
-        // Check if it's a new topic (not in existing topics list)
-        if (!topics.includes(item)) {
+        // Check if it's a new topic (not in existing topics list). What was chosen before is never new
+        if (!topics.includes(item) && !selectedTopics.includes(item)) {
           const newTopic = await handleCreateNewTopic(item);
           if (newTopic) {
             processedValue.push(newTopic);
@@ -140,16 +123,13 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
       }
     }
     
-    setSelectedTopics(processedValue);
     handleTagsChange(processedValue);
   };
 
   // Handle clicking on suggestion chips
   const handleSuggestionClick = (topic) => {
     if (!selectedTopics.includes(topic)) {
-      const newSelection = [...selectedTopics, topic];
-      setSelectedTopics(newSelection);
-      handleTagsChange(newSelection);
+      handleTagsChange([...selectedTopics, topic]);
     }
   };
 
@@ -162,7 +142,15 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
     return (
       <Box>
         <Skeleton variant="rounded" height={52} animation="wave" sx={{ borderRadius: 1 }} />
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5, flexWrap: 'wrap', gap: 0.5 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            mt: 1.5,
+            flexWrap: 'wrap',
+            gap: 0.5
+          }}>
           <Skeleton animation="wave" height={16} width={70} />
           {[55, 65, 48, 60, 52].map((width, i) => (
             <Skeleton key={i} animation="wave" height={24} width={width} sx={{ borderRadius: 3 }} />
@@ -179,6 +167,8 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
         id="topics-picker"
         options={topics}
         value={selectedTopics}
+        inputValue={typed}
+        onInputChange={(event, newText) => setTyped(newText)}
         freeSolo
         autoHighlight
         disableCloseOnSelect
@@ -201,9 +191,9 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
             </Box>
           );
         }}
-        renderTags={(value, getTagProps) =>
+        renderValue={(value, getItemProps) =>
           value.map((option, index) => {
-            const { key, ...tagProps } = getTagProps({ index });
+            const { key, ...tagProps } = getItemProps({ index });
             return (
               <Chip
                 key={key || index}
@@ -211,7 +201,9 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
                 variant="combined"
                 color="primary"
                 label={
-                  <Typography variant="caption" color="primary.dark">
+                  <Typography variant="caption" sx={{
+                    color: "primary.dark"
+                  }}>
                     {option.toUpperCase()}
                   </Typography>
                 }
@@ -236,8 +228,12 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
           <TextField
             {...params}
             placeholder="Add topics for your project"
-            InputProps={{
-              ...params.InputProps,
+            slotProps={{
+              ...params.slotProps,
+
+              input: {
+              ...params.slotProps.input,
+              }
             }}
           />
         )}
@@ -253,10 +249,15 @@ export default function TagsPicker({ handleTagsChange, initialValue = [] }) {
         <Stack
           direction="row"
           spacing={1}
-          alignItems="center"
-          sx={{ mt: 1.5, flexWrap: 'wrap', gap: 1 }}
-        >
-          <Typography variant="caption" color="text.secondary">
+          sx={{
+            alignItems: "center",
+            mt: 1.5,
+            flexWrap: 'wrap',
+            gap: 1
+          }}>
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Suggestions:
           </Typography>
           {availableSuggestions.map((topic, index) => (

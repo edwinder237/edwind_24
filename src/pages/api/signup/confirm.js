@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { appendSetCookie } from '../../../lib/auth/sessionIdentity.js';
 import { addressIn, checkCode, isPausedFor, refuseCode, signupStep } from '../../../lib/signup/codeStep.js';
 import { accountFor, proveAccount } from '../../../lib/signup/provenAddress.js';
@@ -15,6 +16,8 @@ import { hasRecord } from '../../../lib/users/newUsers.js';
  */
 export default createHandler({
   scope: 'public',
+  // What is missing, or isn't a code, is said below, in the words of the page
+  accepts: { POST: { body: { email: optional(text('The email address')), code: optional(text('The code')) } } },
   POST: signupStep(async (req, res) => {
     if (await isPausedFor(req)) return answerPaused(res);
 

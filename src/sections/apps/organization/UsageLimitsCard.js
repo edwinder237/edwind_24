@@ -54,8 +54,15 @@ const UsageItem = ({ icon, label, current, limit, description }) => {
     <Card variant="outlined" sx={{ height: '100%' }}>
       <CardContent>
         <Stack spacing={2}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between">
-            <Stack direction="row" alignItems="center" spacing={1.5}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Stack direction="row" spacing={1.5} sx={{
+              alignItems: "center"
+            }}>
               <Box
                 sx={{
                   display: 'flex',
@@ -71,7 +78,9 @@ const UsageItem = ({ icon, label, current, limit, description }) => {
                 {icon}
               </Box>
               <Box>
-                <Typography variant="subtitle1" fontWeight={600}>
+                <Typography variant="subtitle1" sx={{
+                  fontWeight: 600
+                }}>
                   {label}
                 </Typography>
                 {description && (
@@ -90,11 +99,18 @@ const UsageItem = ({ icon, label, current, limit, description }) => {
           </Stack>
 
           <Box>
-            <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                mb: 0.5
+              }}>
               <Typography variant="body2" color="textSecondary">
                 Used
               </Typography>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{
+                fontWeight: 600
+              }}>
                 {current.toLocaleString()} / {isUnlimited ? '∞' : limit.toLocaleString()}
               </Typography>
             </Stack>
@@ -136,7 +152,13 @@ const UsageLimitsCard = () => {
       <Box>
         <Grid container spacing={3}>
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <Grid item xs={12} sm={6} md={4} key={i}>
+            <Grid
+              key={i}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 4
+              }}>
               <Skeleton variant="rounded" height={140} />
             </Grid>
           ))}
@@ -240,7 +262,12 @@ const UsageLimitsCard = () => {
     <Box>
       <Stack spacing={3}>
         {/* Plan Info Header */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Box>
             <Typography variant="h5" gutterBottom>
               Resource Usage
@@ -259,7 +286,13 @@ const UsageLimitsCard = () => {
         {/* Usage Grid */}
         <Grid container spacing={3}>
           {activeUsageItems.map((item) => (
-            <Grid item xs={12} sm={6} md={4} key={item.key}>
+            <Grid
+              key={item.key}
+              size={{
+                xs: 12,
+                sm: 6,
+                md: 4
+              }}>
               <UsageItem
                 icon={item.icon}
                 label={item.label}

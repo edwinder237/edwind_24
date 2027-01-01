@@ -143,12 +143,22 @@ const CheckoutRequiredPage = () => {
               Complete Your Setup
             </Typography>
 
-            <Typography variant="body1" color="text.secondary" sx={{ mb: 1 }}>
+            <Typography
+              variant="body1"
+              sx={{
+                color: "text.secondary",
+                mb: 1
+              }}>
               You selected the <strong>{planName}</strong> plan.
             </Typography>
 
             {!unconfirmed && (
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 4 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 4
+                }}>
                 {hasTrial
                   ? "To activate your 14-day free trial, please add your payment details. You won\u2019t be charged until the trial ends."
                   : 'Please add your payment details to activate your subscription.'}

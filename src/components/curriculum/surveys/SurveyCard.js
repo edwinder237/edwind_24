@@ -56,10 +56,23 @@ const SurveyCard = ({ survey, onEdit, onDelete }) => {
   return (
     <Card variant="outlined" sx={{ '&:hover': { borderColor: 'primary.main' } }}>
       <CardContent>
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
-          <Box sx={{ flex: 1 }}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "flex-start"
+          }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
             {/* Title and Status */}
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              sx={{
+                flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                alignItems: "center",
+                mb: 1
+              }}>
               <Typography variant="h6" component="h3">
                 {survey.title}
               </Typography>
@@ -75,13 +88,20 @@ const SurveyCard = ({ survey, onEdit, onDelete }) => {
 
             {/* Description */}
             {survey.description && (
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 2
+                }}>
                 {survey.description}
               </Typography>
             )}
 
             {/* Tags/Info */}
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {/* Provider */}
               <Chip
                 label={getProviderLabel(survey.provider)}

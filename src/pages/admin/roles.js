@@ -228,7 +228,9 @@ const AdminRolesPage = () => {
       <Container maxWidth="xl" sx={{ py: 3 }}>
         <MainCard
           title={
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">
                 {selectedRole.name} Permissions
               </Typography>
@@ -264,7 +266,12 @@ const AdminRolesPage = () => {
             </Stack>
           }
         >
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 3
+            }}>
             Customize permissions for your organization
           </Typography>
 
@@ -282,16 +289,24 @@ const AdminRolesPage = () => {
             <Stack spacing={2}>
               {/* Legend */}
               <Paper variant="outlined" sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.04) }}>
-                <Stack direction="row" spacing={3} flexWrap="wrap">
-                  <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={3} sx={{
+                  flexWrap: "wrap"
+                }}>
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <CheckCircleOutlined style={{ color: theme.palette.success.main }} />
                     <Typography variant="caption">Enabled (default)</Typography>
                   </Stack>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <CloseCircleOutlined style={{ color: theme.palette.text.disabled }} />
                     <Typography variant="caption">Disabled (default)</Typography>
                   </Stack>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box sx={{ width: 8, height: 8, bgcolor: 'warning.main', borderRadius: '50%' }} />
                     <Typography variant="caption">Custom override</Typography>
                   </Stack>
@@ -310,7 +325,14 @@ const AdminRolesPage = () => {
                   variant="outlined"
                 >
                   <AccordionSummary component="div" expandIcon={<DownOutlined />}>
-                    <Stack direction="row" spacing={2} alignItems="center" sx={{ width: '100%', mr: 1 }}>
+                      <Stack
+                        direction="row"
+                        spacing={2}
+                        sx={{
+                          alignItems: "center",
+                          width: '100%',
+                          mr: 1
+                        }}>
                       <Typography variant="body1" sx={{ flex: 1 }}>
                         {CATEGORY_CONFIG[category]?.icon} {CATEGORY_CONFIG[category]?.label || category}
                       </Typography>
@@ -361,12 +383,17 @@ const AdminRolesPage = () => {
                         >
                           <Stack
                             direction="row"
-                            justifyContent="space-between"
-                            alignItems="center"
-                          >
+                              sx={{
+                                justifyContent: "space-between",
+                                alignItems: "center"
+                              }}>
                             <Box sx={{ flex: 1 }}>
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Typography variant="body2" fontWeight={500}>
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
+                                  <Typography variant="body2" sx={{
+                                    fontWeight: 500
+                                  }}>
                                   {perm.name}
                                 </Typography>
                                 {perm.hasOverride && (
@@ -382,11 +409,15 @@ const AdminRolesPage = () => {
                                   </Tooltip>
                                 )}
                               </Stack>
-                              <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                 {perm.key}
                               </Typography>
                             </Box>
-                            <Stack direction="row" spacing={1} alignItems="center">
+                              <Stack direction="row" spacing={1} sx={{
+                                alignItems: "center"
+                              }}>
                               {!perm.isDefault && !perm.hasOverride && (
                                 <Chip
                                   label="Not default"
@@ -475,7 +506,13 @@ const AdminRolesPage = () => {
         ) : (
           <Grid container spacing={3}>
             {roles.map((role) => (
-              <Grid item xs={12} sm={6} md={4} key={role.id}>
+              <Grid
+                key={role.id}
+                size={{
+                  xs: 12,
+                  sm: 6,
+                  md: 4
+                }}>
                 <Card
                   variant="outlined"
                   sx={{
@@ -491,7 +528,12 @@ const AdminRolesPage = () => {
                 >
                   <CardContent>
                     <Stack spacing={2}>
-                      <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                      <Stack
+                        direction="row"
+                        sx={{
+                          justifyContent: "space-between",
+                          alignItems: "flex-start"
+                        }}>
                         <Box>
                           <Typography variant="h5" gutterBottom>
                             {role.name}
@@ -508,14 +550,23 @@ const AdminRolesPage = () => {
                         </IconButton>
                       </Stack>
 
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {role.description}
                       </Typography>
 
                       <Divider />
 
-                      <Stack direction="row" justifyContent="space-between" alignItems="center">
-                        <Typography variant="caption" color="text.secondary">
+                      <Stack
+                        direction="row"
+                        sx={{
+                          justifyContent: "space-between",
+                          alignItems: "center"
+                        }}>
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {role.permissionCount} permissions
                         </Typography>
                         <Chip

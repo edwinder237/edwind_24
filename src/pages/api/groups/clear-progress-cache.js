@@ -1,20 +1,15 @@
 import { clearProgressCacheForProject } from '../../../utils/progressCache';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireProject } from '../../../lib/api/orgGuards.js';
+import { id } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
-    const { projectId } = req.body;
+    const project = await req.db.projects.findFirst({ where: { id: req.body.projectId }, select: { id: true } });
+    if (!project) throw new NotFoundError('Project not found');
 
-    if (!projectId) {
-      return res.status(400).json({ error: 'Project ID is required' });
-    }
-
-    // The project must be one of the caller's organization
-    const project = await requireProject(req, projectId, { select: { id: true } });
-
-    // Clear the progress cache for this project
     clearProgressCacheForProject(project.id);
 
     res.status(200).json({

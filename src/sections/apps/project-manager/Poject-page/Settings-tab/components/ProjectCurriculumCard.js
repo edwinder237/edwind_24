@@ -148,18 +148,25 @@ const ProjectCurriculumCard = ({ projectId }) => {
                 key={pc.curriculum.id}
                 direction="row"
                 spacing={2}
-                alignItems="center"
-                justifyContent="space-between"
                 sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between",
                   p: 2,
                   border: 1,
                   borderColor: 'divider',
                   borderRadius: 1,
                   bgcolor: 'background.paper'
-                }}
-              >
-                <Stack direction="row" spacing={2} alignItems="center" flex={1}>
-                  <Typography variant="subtitle1" fontWeight="medium">
+                }}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    alignItems: "center",
+                    flex: 1
+                  }}>
+                  <Typography variant="subtitle1" sx={{
+                    fontWeight: "medium"
+                  }}>
                     {pc.curriculum.title}
                   </Typography>
                   <Chip
@@ -217,24 +224,32 @@ const ProjectCurriculumCard = ({ projectId }) => {
         }}
         maxWidth="xs"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             borderRadius: 2,
             overflow: 'hidden'
+          }
           }
         }}
       >
         <MainCard
           title={
-            <Stack direction="row" alignItems="center" spacing={2}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Avatar sx={{ bgcolor: 'primary.main', width: 40, height: 40 }}>
                 <MenuBookIcon />
               </Avatar>
               <Box>
-                <Typography variant="h5" fontWeight="medium">
+                <Typography variant="h5" sx={{
+                  fontWeight: "medium"
+                }}>
                   Add Curriculum to Project
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   Search by name or code
                 </Typography>
               </Box>
@@ -273,21 +288,28 @@ const ProjectCurriculumCard = ({ projectId }) => {
                       option.description?.toLowerCase().includes(query)
                     );
                   }}
-                  ListboxProps={{
+                  slotProps={{ listbox: {
                     sx: {
                       maxHeight: 280,
                       '&::-webkit-scrollbar': { width: 6 },
                       '&::-webkit-scrollbar-track': { bgcolor: 'action.hover', borderRadius: 1 },
                       '&::-webkit-scrollbar-thumb': { bgcolor: 'divider', borderRadius: 1 }
                     }
-                  }}
+                  } }}
                   renderOption={(props, option) => {
                     const { key, ...otherProps } = props;
                     return (
                       <li key={key} {...otherProps}>
                         <Box sx={{ width: '100%', py: 0.5 }}>
-                          <Stack direction="row" justifyContent="space-between" alignItems="center">
-                            <Typography variant="body2" fontWeight={500}>
+                          <Stack
+                            direction="row"
+                            sx={{
+                              justifyContent: "space-between",
+                              alignItems: "center"
+                            }}>
+                            <Typography variant="body2" sx={{
+                              fontWeight: 500
+                            }}>
                               {option.title}
                             </Typography>
                             <Stack direction="row" spacing={0.5}>
@@ -311,7 +333,9 @@ const ProjectCurriculumCard = ({ projectId }) => {
                             </Stack>
                           </Stack>
                           {option.description && (
-                            <Typography variant="caption" color="text.secondary" noWrap>
+                            <Typography variant="caption" noWrap sx={{
+                              color: "text.secondary"
+                            }}>
                               {option.description}
                             </Typography>
                           )}
@@ -323,16 +347,20 @@ const ProjectCurriculumCard = ({ projectId }) => {
                     <TextField
                       {...params}
                       placeholder="Search curriculums..."
-                      InputProps={{
-                        ...params.InputProps,
+                      slotProps={{
+                        ...params.slotProps,
+
+                        input: {
+                        ...params.slotProps.input,
                         startAdornment: (
                           <>
                             <InputAdornment position="start">
                               <SearchIcon color="action" fontSize="small" />
                             </InputAdornment>
-                            {params.InputProps.startAdornment}
+                            {params.slotProps.input.startAdornment}
                           </>
                         )
+                        }
                       }}
                     />
                   )}
@@ -345,7 +373,9 @@ const ProjectCurriculumCard = ({ projectId }) => {
           <Divider />
 
           <Box sx={{ p: 3, pt: 2, bgcolor: 'background.paper' }}>
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button
                 color="error"
                 onClick={() => {

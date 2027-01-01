@@ -30,6 +30,7 @@ import {
   Settings as SettingsIcon 
 } from '@mui/icons-material';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
+import LegalLink from 'components/LegalLink';
 
 const CookiePreferencesModal = () => {
   const theme = useTheme();
@@ -174,7 +175,12 @@ const CookiePreferencesModal = () => {
               </AccordionSummary>
               
               <AccordionDetails>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mb: 2
+                  }}>
                   {details.description}
                 </Typography>
                 
@@ -207,18 +213,14 @@ const CookiePreferencesModal = () => {
 
         <Divider sx={{ my: 2 }} />
 
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           You can change these settings at any time by clicking the cookie preferences 
           link in our footer. For more information about how we use cookies, please see our{' '}
-          <Button 
-            variant="text" 
-            size="small" 
-            href="/privacy-policy" 
-            target="_blank"
-            sx={{ p: 0, textTransform: 'none', textDecoration: 'underline' }}
-          >
+          <LegalLink type="privacy" underline="always">
             Privacy Policy
-          </Button>.
+          </LegalLink>.
         </Typography>
       </DialogContent>
 

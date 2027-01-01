@@ -155,16 +155,6 @@ const SupportActivitySelector = ({
                 placeholder={placeholder}
                 size="small"
                 autoFocus
-                InputProps={{
-                  ...params.InputProps,
-                  startAdornment: (
-                    <SearchIcon sx={{ 
-                      fontSize: '18px', 
-                      color: 'action.active', 
-                      mr: 1 
-                    }} />
-                  )
-                }}
                 sx={{ 
                   fontSize: '0.875rem',
                   '& .MuiOutlinedInput-root': {
@@ -172,16 +162,30 @@ const SupportActivitySelector = ({
                     paddingLeft: '12px'
                   }
                 }}
+                slotProps={{
+                  ...params.slotProps,
+
+                  input: {
+                  ...params.slotProps.input,
+                  startAdornment: (
+                    <SearchIcon sx={{ 
+                      fontSize: '18px', 
+                      color: 'action.active', 
+                      mr: 1 
+                    }} />
+                  )
+                  }
+                }}
               />
             )}
             renderOption={renderOption}
             groupBy={(option) => option.courseTitle}
-            ListboxProps={{ 
+            slotProps={{ listbox: { 
               style: { 
                 maxHeight: '400px',
                 padding: 0
               }
-            }}
+            } }}
             clearOnEscape
             selectOnFocus
             handleHomeEndKeys

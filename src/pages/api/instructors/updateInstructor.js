@@ -7,18 +7,39 @@
  * FIXED: Previously updated any instructor without org validation.
  */
 
+import { LONG, STAYS, id, listOf, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { readAmount, requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { withAddress } from '../../../lib/instructors/address.js';
-import { NotFoundError } from '../../../lib/errors/index.js';
+import { requireOwnRecord } from '../../../lib/learning/ownRecords.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    PUT: {
+      body: {
+        id: id('The instructor\'s number'),
+        firstName: optional(text('The first name'), { empty: STAYS }),
+        lastName: optional(text('The last name'), { empty: STAYS }),
+        email: optional(text('The email'), { empty: STAYS }),
+        phone: optional(text('The phone number')),
+        bio: optional(text('The biography', { max: LONG })),
+        expertise: optional(listOf('The list of expertise', text('An expertise')), { empty: STAYS }),
+        instructorType: optional(text('The type of instructor'), { empty: STAYS }),
+        status: optional(text('The status'), { empty: STAYS }),
+        profileImage: optional(text('The picture', { max: LONG })),
+        hourlyRate: optional(number('The hourly rate')),
+      },
+    },
+  },
   PUT: async (req, res) => {
     const { orgContext } = req;
-    const id = requireId(req.body.id, 'The instructor\'s number');
-    const {
+    const { id, firstName, lastName, email, phone, bio, expertise, instructorType, status, profileImage, hourlyRate } = req.body;
+
+    // Verify instructor ownership
+    await requireOwnRecord(req.db, 'instructors', id, 'Instructor');
+
+    // What isn't sent is undefined, and stays as it is
+    const updateData = {
       firstName,
       lastName,
       email,
@@ -28,40 +49,12 @@ export default createHandler({
       instructorType,
       status,
       profileImage,
-      qualifications,
-      hourlyRate,
-      availability
-    } = req.body;
-
-    // Verify instructor ownership
-    const existingInstructor = await scopedFindUnique(orgContext, 'instructors', {
-      where: { id }
-    });
-
-    if (!existingInstructor) {
-      throw new NotFoundError('Instructor not found');
-    }
-
-    const updateData = {
+      hourlyRate: hourlyRate === 0 ? null : hourlyRate,
       updatedBy: orgContext.userId,
       updatedAt: new Date()
     };
 
-    // Only update fields that are provided
-    if (firstName !== undefined) updateData.firstName = firstName;
-    if (lastName !== undefined) updateData.lastName = lastName;
-    if (email !== undefined) updateData.email = email;
-    if (phone !== undefined) updateData.phone = phone;
-    if (bio !== undefined) updateData.bio = bio;
-    if (expertise !== undefined) updateData.expertise = expertise;
-    if (instructorType !== undefined) updateData.instructorType = instructorType;
-    if (status !== undefined) updateData.status = status;
-    if (profileImage !== undefined) updateData.profileImage = profileImage;
-    if (qualifications !== undefined) updateData.qualifications = qualifications;
-    if (hourlyRate !== undefined) updateData.hourlyRate = readAmount(hourlyRate, 'The hourly rate') || null;
-    if (availability !== undefined) updateData.availability = availability;
-
-    const instructor = await withAddress(() => scopedUpdate(orgContext, 'instructors', {
+    const instructor = await withAddress(() => req.db.instructors.update({
       where: { id },
       data: updateData,
       select: {

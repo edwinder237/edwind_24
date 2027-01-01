@@ -61,7 +61,7 @@ const ToDoList = ({
   const toggleGroup = (groupKey) => {
     setExpandedGroups(prev => ({
       ...prev,
-      [groupKey]: !prev[groupKey]
+      [groupKey]: prev[groupKey] === false // a group that nobody has pressed yet is open
     }));
   };
 
@@ -70,7 +70,7 @@ const ToDoList = ({
     <CardContent>
       <Grid container spacing={0} sx={{ '& .Mui-checked + span': { textDecoration: 'line-through' } }}>
         {items.map((item, index) => (
-          <Grid item xs={12} key={item.id || index}>
+          <Grid key={item.id || index} size={12}>
             <FormControlLabel
               control={
                 <Checkbox
@@ -123,7 +123,9 @@ const ToDoList = ({
                 <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
                   {groupKey} ({groupItems.length})
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {groupCompleted} of {groupItems.length} completed
                 </Typography>
               </Box>
@@ -136,7 +138,7 @@ const ToDoList = ({
             <Collapse in={isExpanded}>
               <Grid container spacing={0}>
                 {groupItems.map((item) => (
-                  <Grid item xs={12} key={item.id}>
+                  <Grid key={item.id} size={12}>
                     <Box sx={{
                       pl: 1,
                       borderRadius: 1,
@@ -222,7 +224,13 @@ const ToDoList = ({
 
                           {/* Description */}
                           {item.description && (
-                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                            <Typography
+                              variant="caption"
+                              sx={{
+                                color: "text.secondary",
+                                display: 'block',
+                                mb: 0.5
+                              }}>
                               {item.description}
                             </Typography>
                           )}
@@ -236,7 +244,6 @@ const ToDoList = ({
                                 value={noteValue}
                                 onChange={(e) => onNoteValueChange && onNoteValueChange(e.target.value)}
                                 placeholder="Add a note (max 160 characters)"
-                                inputProps={{ maxLength: 160 }}
                                 autoFocus
                                 disabled={savingNote}
                                 sx={{
@@ -244,6 +251,9 @@ const ToDoList = ({
                                     fontSize: '0.75rem',
                                     py: 0.5
                                   }
+                                }}
+                                slotProps={{
+                                  htmlInput: { maxLength: 160 }
                                 }}
                               />
                               <IconButton
@@ -317,7 +327,13 @@ const ToDoList = ({
                           )}
 
                           {/* Metadata */}
-                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontSize: '0.65rem' }}>
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              color: "text.secondary",
+                              display: 'block',
+                              fontSize: '0.65rem'
+                            }}>
                             Created: {new Date(item.createdAt).toLocaleDateString()}
                             {item.completedAt && (
                               <> • Completed: {new Date(item.completedAt).toLocaleDateString()}</>

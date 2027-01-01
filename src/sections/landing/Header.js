@@ -24,10 +24,23 @@ const HeaderPage = () => {
 
   return (
     <Container sx={{ minHeight: '50vh', display: 'flex', alignItems: 'center', py: 4 }}>
-      <Grid container alignItems="center" justifyContent="space-between" spacing={2} sx={{ pt: { md: 0, xs: 8 }, pb: { md: 0, xs: 5 } }}>
-        <Grid item xs={12} lg={7} md={7}>
+      <Grid
+        container
+        spacing={2}
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          pt: { md: 0, xs: 8 },
+          pb: { md: 0, xs: 5 }
+        }}>
+        <Grid
+          size={{
+            xs: 12,
+            lg: 7,
+            md: 7
+          }}>
           <Grid container spacing={2} sx={{ pr: { lg: 4, md: 2 }, [theme.breakpoints.down('md')]: { pr: 0, textAlign: 'center' } }}>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -39,8 +52,7 @@ const HeaderPage = () => {
               >
                 <Typography
                   variant="h1"
-                  color="white"
-                  sx={{
+                  sx={{ color: 'white',
                     fontSize: { xs: '1.825rem', sm: '2rem', md: '2.5rem' },
                     fontWeight: 700,
                     lineHeight: { xs: 1.3, sm: 1.3, md: 1.3 }
@@ -50,7 +62,7 @@ const HeaderPage = () => {
                 </Typography>
               </motion.div>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -64,8 +76,7 @@ const HeaderPage = () => {
                 <Typography
                   variant="h6"
                   component="div"
-                  color="white"
-                  sx={{
+                  sx={{ color: 'white',
                     fontSize: { xs: '0.875rem', md: '1rem' },
                     fontWeight: 400,
                     lineHeight: { xs: 1.4, md: 1.6 },
@@ -76,7 +87,7 @@ const HeaderPage = () => {
                 </Typography>
               </motion.div>
             </Grid>
-            <Grid item xs={12} sx={{ my: 2 }}>
+            <Grid sx={{ my: 2 }} size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -99,7 +110,7 @@ const HeaderPage = () => {
                 />
               </motion.div>
             </Grid>
-            <Grid item xs={12} sx={{ mb: 1 }}>
+            <Grid sx={{ mb: 1 }} size={12}>
               <motion.div
                 initial={{ opacity: 0, translateY: 550 }}
                 animate={{ opacity: 1, translateY: 0 }}
@@ -112,7 +123,7 @@ const HeaderPage = () => {
               >
                 <Grid container spacing={2} sx={{ justifyContent: { xs: 'center', md: 'flex-start' } }}>
                   {isAuthenticated ? (
-                    <Grid item>
+                    <Grid>
                       <AnimateButton>
                         <Button
                           size="large"
@@ -139,7 +150,7 @@ const HeaderPage = () => {
                     </Grid>
                   ) : (
                     <>
-                      <Grid item>
+                      <Grid>
                         <AnimateButton>
                           <Button
                             size="large"
@@ -160,7 +171,7 @@ const HeaderPage = () => {
                           </Button>
                         </AnimateButton>
                       </Grid>
-                      <Grid item>
+                      <Grid>
                         <AnimateButton>
                           <Button
                             size="large"
@@ -188,7 +199,13 @@ const HeaderPage = () => {
             </Grid>
           </Grid>
         </Grid>
-        <Grid item xs={12} lg={5} md={5} sx={{ display: { xs: 'none', md: 'flex' }, justifyContent: 'center', alignItems: 'center' }}>
+        <Grid
+          sx={{ display: { xs: 'none', md: 'flex' }, justifyContent: 'center', alignItems: 'center' }}
+          size={{
+            xs: 12,
+            lg: 5,
+            md: 5
+          }}>
           <motion.div
             initial={{ opacity: 0, translateX: 550 }}
             animate={{ opacity: 1, translateX: 0 }}

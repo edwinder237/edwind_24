@@ -83,8 +83,8 @@ const NavItem = ({ item, level }) => {
     if (!hasPermission) return null;
   }
 
-  // Feature-based plan check — hide item if plan doesn't include the feature
-  if (item.featureKey && !featureAllowed && featureReason === 'plan_upgrade_required') {
+  // A page behind a FeatureGate: the menu asks what the page asks, so no entry leads to a page that says no
+  if (item.featureKey && !featureAllowed && ['plan_upgrade_required', 'insufficient_permissions'].includes(featureReason)) {
     return null;
   }
 
@@ -279,7 +279,9 @@ const NavItem = ({ item, level }) => {
           )}
           <ListItemText
             primary={
-              <Typography variant="h6" color="inherit">
+              <Typography variant="h6" sx={{
+                color: "inherit"
+              }}>
                 {item.title}
               </Typography>
             }

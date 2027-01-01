@@ -36,6 +36,7 @@ import AnimateButton from 'components/@extended/AnimateButton';
 import Logo from 'components/logo';
 import LanguageSelector from 'components/LanguageSelector';
 import useUser from 'hooks/useUser';
+import publicPagePart from 'utils/publicPagePart';
 
 // assets
 import { MenuOutlined, LineOutlined } from '@ant-design/icons';
@@ -107,8 +108,10 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
             <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', ml: 'auto', pr: 2 }}>
               <Stack
                 direction="row"
-                alignItems="center"
+                spacing={0.5}
                 sx={{
+                  alignItems: "center",
+
                   '& .header-link': {
                     px: 2,
                     py: 1,
@@ -123,46 +126,28 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                       bgcolor: 'rgba(255,255,255,0.1)'
                     }
                   }
-                }}
-                spacing={0.5}
-              >
+                }}>
                 <Link
-                  href="#why-edbahn"
+                  {...publicPagePart('why-edbahn')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('why-edbahn')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.whyEdbahn" />
                 </Link>
                 <Link
-                  href="#features"
+                  {...publicPagePart('features')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.features" />
                 </Link>
                 <Link
-                  href="#pricing"
+                  {...publicPagePart('pricing')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.pricing" />
                 </Link>
                 <Link
-                  href="#contact"
+                  {...publicPagePart('contact')}
                   className="header-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-                  }}
                 >
                   <FormattedMessage id="landing.nav.contact" />
                 </Link>
@@ -362,63 +347,59 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                 >
                   <List>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('why-edbahn')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('why-edbahn')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.whyEdbahn" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
+                        }}
                       />
                     </ListItemButton>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('features')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.features" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
+                        }}
                       />
                     </ListItemButton>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('pricing')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.pricing" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
+                        }}
                       />
                     </ListItemButton>
                     <ListItemButton
-                      component="span"
-                      onClick={() => {
-                        document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-                        setDrawerToggle(false);
-                      }}
+                      component="a"
+                      {...publicPagePart('contact')}
                     >
                       <ListItemIcon>
                         <LineOutlined />
                       </ListItemIcon>
                       <ListItemText
                         primary={<FormattedMessage id="landing.nav.contact" />}
-                        primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                        slotProps={{
+                          primary: { sx: { color: 'text.primary' }, variant: 'h6' }
+                        }}
                       />
                     </ListItemButton>
                     {isAuthenticated ? (
@@ -434,7 +415,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                         </ListItemIcon>
                         <ListItemText
                           primary={requiresCheckout ? 'Complete Setup' : 'Go to App'}
-                          primaryTypographyProps={{ variant: 'h6', color: requiresCheckout ? 'warning.main' : 'primary.main' }}
+                          slotProps={{
+                            primary: { sx: { color: requiresCheckout ? 'warning.main' : 'primary.main' }, variant: 'h6' }
+                          }}
                         />
                       </ListItemButton>
                     ) : (
@@ -459,7 +442,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                           </ListItemIcon>
                           <ListItemText
                             primary={<FormattedMessage id="landing.nav.login" />}
-                            primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                            slotProps={{
+                              primary: { sx: { color: 'text.primary' }, variant: 'h6' }
+                            }}
                           />
                         </ListItemButton>
                         <ListItemButton
@@ -474,7 +459,9 @@ const Header = ({ handleDrawerOpen, layout = 'landing', ...others }) => {
                           </ListItemIcon>
                           <ListItemText
                             primary={<FormattedMessage id="landing.nav.getStarted" />}
-                            primaryTypographyProps={{ variant: 'h6', color: 'text.primary' }}
+                            slotProps={{
+                              primary: { sx: { color: 'text.primary' }, variant: 'h6' }
+                            }}
                           />
                         </ListItemButton>
                       </>

@@ -37,9 +37,17 @@ const OrganizationProfile = ({ focusInput }) => {
   if (isLoading) {
     return (
       <MainCard>
-        <Grid container spacing={3} alignItems="center">
-          <Grid item xs={12} md={6}>
-            <Stack direction="row" spacing={3} alignItems="center">
+        <Grid container spacing={3} sx={{
+          alignItems: "center"
+        }}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
+            <Stack direction="row" spacing={3} sx={{
+              alignItems: "center"
+            }}>
               <Skeleton variant="rounded" width={100} height={100} />
               <Stack spacing={0.5} sx={{ flex: 1 }}>
                 <Skeleton variant="text" width={200} height={32} />
@@ -48,19 +56,34 @@ const OrganizationProfile = ({ focusInput }) => {
               </Stack>
             </Stack>
           </Grid>
-          <Grid item xs={12} md={6}>
-            <Stack direction="row" justifyContent="space-around" alignItems="center">
-              <Stack spacing={0.5} alignItems="center">
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-around",
+                alignItems: "center"
+              }}>
+              <Stack spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <Skeleton variant="text" width={40} height={32} />
                 <Skeleton variant="text" width={60} height={20} />
               </Stack>
               <Divider orientation="vertical" flexItem />
-              <Stack spacing={0.5} alignItems="center">
+              <Stack spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <Skeleton variant="text" width={40} height={32} />
                 <Skeleton variant="text" width={70} height={20} />
               </Stack>
               <Divider orientation="vertical" flexItem />
-              <Stack spacing={0.5} alignItems="center">
+              <Stack spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <Skeleton variant="text" width={40} height={32} />
                 <Skeleton variant="text" width={80} height={20} />
               </Stack>
@@ -97,10 +120,18 @@ const OrganizationProfile = ({ focusInput }) => {
 
   return (
     <MainCard>
-      <Grid container spacing={3} alignItems="center">
+      <Grid container spacing={3} sx={{
+        alignItems: "center"
+      }}>
         {/* Organization Icon and Info */}
-        <Grid item xs={12} md={6}>
-          <Stack direction="row" spacing={3} alignItems="center">
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
+          <Stack direction="row" spacing={3} sx={{
+            alignItems: "center"
+          }}>
             <Box
               sx={{
                 width: 100,
@@ -144,26 +175,43 @@ const OrganizationProfile = ({ focusInput }) => {
         </Grid>
 
         {/* Statistics */}
-        <Grid item xs={12} md={6}>
-          <Stack direction="row" justifyContent="space-around" alignItems="center">
-            <Stack spacing={0.5} alignItems="center">
+        <Grid
+          size={{
+            xs: 12,
+            md: 6
+          }}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-around",
+              alignItems: "center"
+            }}>
+            <Stack spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">{statistics.projects}</Typography>
               <Typography color="secondary">Projects</Typography>
             </Stack>
             <Divider orientation="vertical" flexItem />
-            <Stack spacing={0.5} alignItems="center">
+            <Stack spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">{statistics.instructors}</Typography>
               <Typography color="secondary">Instructors</Typography>
             </Stack>
             <Divider orientation="vertical" flexItem />
-            <Stack spacing={0.5} alignItems="center">
+            <Stack spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">{statistics.participants}</Typography>
               <Typography color="secondary">Participants</Typography>
             </Stack>
             {subscription && (
               <>
                 <Divider orientation="vertical" flexItem />
-                <Stack spacing={0.5} alignItems="center">
+                <Stack spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Chip
                     icon={getPlanIcon(subscription.planId)}
                     label={subscription.plan?.name || subscription.planId}

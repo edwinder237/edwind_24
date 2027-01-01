@@ -1,41 +1,14 @@
-/**
- * GET /api/participants/get-status
- *
- * Fetches the current participantStatus for a participant.
- * Used to bypass stale cache when opening the participant drawer.
- */
-
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { readParticipantId, requireParticipant } from '../../../lib/participants/toolAccessScope';
+import { key } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
+/** The status of one of the organization's own people, for the window about them: what it has can be older */
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { participantId: key('The participant') } } },
   GET: async (req, res) => {
-
-  const participantId = readParticipantId(req.query.participantId);
-  const { orgContext } = req;
-
-  // The participant must be the organisation's own, before anything else
-  await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
-
-  // Fetch participant with org scoping
-  const participant = await scopedFindUnique(orgContext, 'participants', {
-    where: { id: participantId },
-    select: {
-      id: true,
-      participantStatus: true
-    }
-  });
-
-  if (!participant) {
-    throw new NotFoundError('Participant not found');
-  }
-
-  return res.status(200).json({
-    participantStatus: participant.participantStatus
-  });
+    const participant = await req.db.participants.findFirst({ where: { id: req.query.participantId }, select: { participantStatus: true } });
+    if (!participant) throw new NotFoundError('Participant not found');
+    return res.status(200).json({ participantStatus: participant.participantStatus });
   }
 });

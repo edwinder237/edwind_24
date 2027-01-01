@@ -1,15 +1,22 @@
-import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
+import { text } from '../../../../lib/api/accepts.js';
 import { ConflictError } from '../../../../lib/errors/index.js';
 import {
   readParticipantId,
   requireParticipant,
   readOwnOrganizationToolId,
   readToolAccessFields,
+  TOOL_ACCESS_ACCEPTS,
 } from '../../../../lib/participants/toolAccessScope';
+
+const query = { participantId: text('The participant\'s number') };
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query },
+    POST: { query, body: TOOL_ACCESS_ACCEPTS }
+  },
   GET: getToolAccesses,
   POST: createToolAccess
 });
@@ -18,9 +25,9 @@ async function getToolAccesses(req, res) {
   const participantId = readParticipantId(req.query.participantId);
 
   // The participant must be the organisation's own
-  await requireParticipant(prisma, req.orgContext.subOrganizationIds, participantId);
+  await requireParticipant(req.db, participantId);
 
-  const toolAccesses = await prisma.toolAccesses.findMany({
+  const toolAccesses = await req.db.toolAccesses.findMany({
     where: {
       participantId: participantId,
       isActive: true
@@ -39,11 +46,11 @@ async function createToolAccess(req, res) {
   const { tool, toolType, toolUrl, toolDescription, username, accessCode } = readToolAccessFields(req.body);
 
   // The participant and the organisation tool must be the organisation's own
-  await requireParticipant(prisma, req.orgContext.subOrganizationIds, participantId);
-  const organizationToolId = await readOwnOrganizationToolId(prisma, req.orgContext.subOrganizationIds, req.body.organizationToolId);
+  await requireParticipant(req.db, participantId);
+  const organizationToolId = await readOwnOrganizationToolId(req.db, req.body.organizationToolId);
 
   // Check if tool access already exists for this participant and tool
-  const existingToolAccess = await prisma.toolAccesses.findFirst({
+  const existingToolAccess = await req.db.toolAccesses.findFirst({
     where: {
       participantId: participantId,
       tool: tool,
@@ -56,7 +63,7 @@ async function createToolAccess(req, res) {
     throw new ConflictError('Tool access already exists for this participant and tool/username combination');
   }
 
-  const toolAccess = await prisma.toolAccesses.create({
+  const toolAccess = await req.db.toolAccesses.create({
     data: {
       tool,
       toolType,

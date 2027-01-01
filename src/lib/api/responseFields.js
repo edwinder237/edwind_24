@@ -15,12 +15,6 @@ export const PERSON_SUMMARY_FIELDS = Object.freeze({
   name: true
 });
 
-/** The organisation a record sits under: which one, nothing more. */
-export const ORGANIZATION_SUMMARY_FIELDS = Object.freeze({
-  id: true,
-  title: true
-});
-
 /** User fields that never leave the server inside another record. */
 export const USER_FIELDS_NEVER_SENT = Object.freeze(['password', 'workos_user_id']);
 

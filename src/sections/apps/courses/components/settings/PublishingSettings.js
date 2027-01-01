@@ -49,7 +49,9 @@ const PublishingSettings = ({ formData, onInputChange }) => {
           {/* Current Status Display */}
           {currentStatus && (
             <Box>
-              <Typography variant="body2" color="text.secondary" gutterBottom>
+              <Typography variant="body2" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 Current Status
               </Typography>
               <Chip 
@@ -57,7 +59,12 @@ const PublishingSettings = ({ formData, onInputChange }) => {
                 color={getStatusColor(formData.courseStatus)}
                 sx={{ mb: 1 }}
               />
-              <Typography variant="caption" display="block" color="text.secondary">
+              <Typography
+                variant="caption"
+                sx={{
+                  display: "block",
+                  color: "text.secondary"
+                }}>
                 {currentStatus.description}
               </Typography>
             </Box>
@@ -80,7 +87,9 @@ const PublishingSettings = ({ formData, onInputChange }) => {
                       color={getStatusColor(option.value)}
                       sx={{ mr: 1 }}
                     />
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       {option.description}
                     </Typography>
                   </Box>
@@ -101,7 +110,13 @@ const PublishingSettings = ({ formData, onInputChange }) => {
               }
               label="Published"
             />
-            <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 4 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                display: "block",
+                color: "text.secondary",
+                ml: 4
+              }}>
               Make this course visible and accessible to learners
             </Typography>
           </Box>
@@ -117,7 +132,13 @@ const PublishingSettings = ({ formData, onInputChange }) => {
               }
               label="Mandatory for All Roles"
             />
-            <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 4 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                display: "block",
+                color: "text.secondary",
+                ml: 4
+              }}>
               Require all users to complete this course
             </Typography>
           </Box>

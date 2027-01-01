@@ -224,7 +224,11 @@ const TabPersonal = () => {
           <form noValidate onSubmit={handleSubmit}>
             <Box sx={{ p: 2.5 }}>
               <Grid container spacing={3}>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-first-name">First Name</InputLabel>
                     <TextField
@@ -245,7 +249,11 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-last-name">Last Name</InputLabel>
                     <TextField
@@ -264,7 +272,11 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-email">Email Address</InputLabel>
                     <TextField
@@ -279,7 +291,11 @@ const TabPersonal = () => {
                     />
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-timezone">Time Zone</InputLabel>
                     <Select
@@ -304,10 +320,20 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-phone">Phone Number</InputLabel>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+                    <Stack
+                      direction="row"
+                      spacing={2}
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
                       <Select value={values.countryCode} name="countryCode" onBlur={handleBlur} onChange={handleChange}>
                         <MenuItem value="+1">+1</MenuItem>
                         <MenuItem value="+91">+91</MenuItem>
@@ -337,7 +363,11 @@ const TabPersonal = () => {
                     )}
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-designation">Job Title</InputLabel>
                     <TextField
@@ -374,11 +404,11 @@ const TabPersonal = () => {
                   setFieldValue('skill', newValue);
                 }}
                 renderInput={(params) => <TextField {...params} name="skill" placeholder="Add Skills" />}
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <span key={index}>
                       <Chip
-                        {...getTagProps({ index })}
+                        {...getItemProps({ index })}
                         variant="combined"
                         label={option}
                         deleteIcon={<CloseOutlined style={{ fontSize: '0.75rem' }} />}
@@ -425,7 +455,14 @@ const TabPersonal = () => {
                   {errors.note}
                 </FormHelperText>
               )}
-              <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2} sx={{ mt: 2.5 }}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  justifyContent: "flex-end",
+                  alignItems: "center",
+                  mt: 2.5
+                }}>
                 <Button variant="outlined" color="secondary" onClick={() => fetchProfile()}>
                   Cancel
                 </Button>

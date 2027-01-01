@@ -9,6 +9,7 @@ import {
 // Field display names
 const fieldLabels = {
   title: 'Title',
+  translatedTitle: 'Translated Title',
   summary: 'Summary',
   language: 'Language',
   deliveryMethod: 'Delivery Method',
@@ -21,13 +22,24 @@ const fieldLabels = {
   code: 'Code',
   version: 'Version',
   published: 'Published',
+  tags: 'Tags',
+  accessRestrictions: 'Access Restrictions',
+  certification: 'Certification',
+  resources: 'Resources',
+  goLiveDate: 'Go-live Date',
+  deadline: 'Deadline',
+  isMandatoryToAllRole: 'Mandatory for Every Role',
+  backgroundImg: 'Picture',
+  authorName: 'Author',
   content: 'Content',
   JSONContent: 'Content (JSON)',
   customDuration: 'Duration',
   moduleStatus: 'Status',
   moduleOrder: 'Order',
   activityType: 'Activity Type',
+  activityCategory: 'Category',
   activityStatus: 'Status',
+  ActivityOrder: 'Order',
   contentUrl: 'Content URL',
   duration: 'Duration',
 };
@@ -53,8 +65,9 @@ const formatValue = (value) => {
 const FieldChangesDiff = ({ changes }) => {
   if (!changes || Object.keys(changes).length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary">
-        No changes recorded
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>No changes recorded
       </Typography>
     );
   }

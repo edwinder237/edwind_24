@@ -54,7 +54,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
   return (
     <Grid container spacing={3}>
           {/* Primary Information */}
-          <Grid item xs={12} sm={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 4
+        }}>
             <TextField
               fullWidth
               label="Course Title"
@@ -67,7 +71,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
           </Grid>
 
           {/* Translated Title */}
-          <Grid item xs={12} sm={4}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 4
+        }}>
             <TextField
               fullWidth
               label="Translated Title"
@@ -79,9 +87,17 @@ const BasicInformation = ({ formData, onInputChange }) => {
           </Grid>
 
           {/* Course Identifiers */}
-          <Grid item xs={12} sm={8}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 8
+        }}>
             <Grid container spacing={2}>
-              <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
                 <TextField
                   fullWidth
                   label="Course Code"
@@ -91,7 +107,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
                   helperText="Unique identifier for administrative purposes"
                 />
               </Grid>
-              <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
                 <TextField
                   fullWidth
                   label="Version"
@@ -101,7 +121,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
                   helperText="Track course revisions and updates"
                 />
               </Grid>
-              <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
                 <FormControl fullWidth>
                   <InputLabel>Language</InputLabel>
                   <Select
@@ -120,7 +144,7 @@ const BasicInformation = ({ formData, onInputChange }) => {
             </Grid>
           </Grid>
 
-          <Grid item xs={12}>
+      <Grid size={12}>
             <TextField
               fullWidth
               multiline
@@ -134,7 +158,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
           </Grid>
 
           {/* Course Classification */}
-          <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
             <FormControl fullWidth>
               <InputLabel>Delivery Method</InputLabel>
               <Select
@@ -151,7 +179,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
             </FormControl>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
             <FormControl fullWidth>
               <InputLabel>Course Level</InputLabel>
               <Select
@@ -172,7 +204,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
             </FormControl>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
             <FormControl fullWidth>
               <InputLabel>Category</InputLabel>
               <Select
@@ -189,7 +225,11 @@ const BasicInformation = ({ formData, onInputChange }) => {
             </FormControl>
           </Grid>
 
-          <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
             <TextField
               fullWidth
               label="Target Audience"

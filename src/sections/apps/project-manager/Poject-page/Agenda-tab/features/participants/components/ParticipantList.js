@@ -184,7 +184,14 @@ const ParticipantList = ({
               >
                 {`${participant.firstName || ''} ${participant.lastName || ''}`.trim() || participant.name || 'Unknown'}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis'
+                }}>
                 {participant.role?.title || participant.role?.name || eventParticipant.role?.title || eventParticipant.role?.name || 'No Role'}
               </Typography>
             </Box>
@@ -289,7 +296,9 @@ const ParticipantList = ({
                           py: 0.5
                         }}
                       >
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           Show all sessions
                         </Typography>
                         <Switch
@@ -376,7 +385,9 @@ const ParticipantList = ({
         onClose={handleCancelMove}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { bgcolor: 'transparent', boxShadow: 'none' } }}
+        slotProps={{
+          paper: { sx: { bgcolor: 'transparent', boxShadow: 'none' } }
+        }}
       >
         <MainCard title="Confirm Move">
           <Stack spacing={2}>
@@ -385,12 +396,20 @@ const ParticipantList = ({
               <strong>{pendingMove?.targetEvent?.title || 'the selected event'}</strong>?
             </Typography>
             {pendingMove?.targetEvent && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {dayText(pendingMove.targetEvent)}{' '}
                 {timeText(pendingMove.targetEvent)}
               </Typography>
             )}
-            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 2 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                justifyContent: "flex-end",
+                mt: 2
+              }}>
               <Button onClick={handleCancelMove}>Cancel</Button>
               <Button onClick={handleConfirmMove} variant="contained" color="primary">
                 Move
@@ -406,17 +425,27 @@ const ParticipantList = ({
         onClose={handleCancelRemove}
         maxWidth="xs"
         fullWidth
-        PaperProps={{ sx: { bgcolor: 'transparent', boxShadow: 'none' } }}
+        slotProps={{
+          paper: { sx: { bgcolor: 'transparent', boxShadow: 'none' } }
+        }}
       >
         <MainCard title="Confirm Remove">
           <Stack spacing={2}>
             <Typography>
               Remove <strong>{pendingRemove?.participantName}</strong> from this event?
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               The participant will no longer be assigned to this event.
             </Typography>
-            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 2 }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                justifyContent: "flex-end",
+                mt: 2
+              }}>
               <Button onClick={handleCancelRemove}>Cancel</Button>
               <Button onClick={handleConfirmRemove} variant="contained" color="error">
                 Remove

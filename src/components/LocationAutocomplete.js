@@ -219,33 +219,41 @@ const LocationAutocomplete = ({
           helperText={helperText}
           variant={variant}
           size={size}
-          InputProps={{
-            ...params.InputProps,
+          slotProps={{
+            ...params.slotProps,
+
+            input: {
+            ...params.slotProps.input,
             startAdornment: (
               <>
                 <InputAdornment position="start">
                   <EnvironmentOutlined style={{ fontSize: '20px', color: '#666' }} />
                 </InputAdornment>
-                {params.InputProps.startAdornment}
+                {params.slotProps.input.startAdornment}
               </>
             ),
             endAdornment: (
               <>
                 {loading ? <CircularProgress color="inherit" size={20} /> : null}
-                {params.InputProps.endAdornment}
+                {params.slotProps.input.endAdornment}
               </>
             ),
+            }
           }}
         />
       )}
       renderOption={(props, option) => (
         <Box component="li" {...props} key={option.place_id}>
           <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-            <Typography variant="body2" fontWeight={500}>
+            <Typography variant="body2" sx={{
+              fontWeight: 500
+            }}>
               {option.structured_formatting?.main_text || option.description}
             </Typography>
             {option.structured_formatting?.secondary_text && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {option.structured_formatting.secondary_text}
               </Typography>
             )}

@@ -1,21 +1,27 @@
-import {
-  scopedFindMany,
-  scopedFindFirst,
-  scopedCreate
-} from '../../../lib/prisma/scopedQueries.js';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, optional, text } from '../../../lib/api/accepts.js';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
+import { bringBack } from '../../../lib/organization/deletedNames.js';
+
+const TAKEN = 'Role with this title already exists in your organization';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        title: text('The title of the role'),
+        description: optional(text('The description')),
+        sub_organizationId: optional(id('The sub-organization\'s number'))
+      }
+    }
+  },
   GET: async (req, res) => {
-    const { orgContext } = req;
-
     // Fetch participant roles scoped to user's accessible sub-organizations
-    const participantRoles = await scopedFindMany(orgContext, 'sub_organization_participant_role', {
+    const participantRoles = await req.db.sub_organization_participant_role.findMany({
       where: {
         isActive: true
       },
@@ -61,17 +67,11 @@ export default createHandler({
     const { orgContext } = req;
     const { title, description, sub_organizationId } = req.body;
 
-    if (!title || !title.trim()) {
+    if (!title.trim()) {
       throw new ValidationError('Role title is required');
     }
 
-    // Check custom roles limit
-    const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.CUSTOM_ROLES);
-    if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
-
-    const targetSubOrgId = sub_organizationId
-      ? parseInt(sub_organizationId)
-      : subOrganizationForNew(orgContext);
+    const targetSubOrgId = sub_organizationId ?? subOrganizationForNew(orgContext);
 
     // Validate the sub_organizationId belongs to user's organization
     if (!orgContext.subOrganizationIds.includes(targetSubOrgId)) {
@@ -79,28 +79,40 @@ export default createHandler({
     }
 
     // Check if role already exists in this organization
-    const existingRole = await scopedFindFirst(orgContext, 'sub_organization_participant_role', {
+    const existingRole = await req.db.sub_organization_participant_role.findFirst({
       where: {
         title: title.trim(),
-        sub_organizationId: targetSubOrgId,
-        isActive: true
-      }
+        sub_organizationId: targetSubOrgId
+      },
+      select: { id: true, isActive: true }
     });
 
-    if (existingRole) {
-      return res.status(409).json({ error: 'Role with this title already exists in your organization' });
+    if (existingRole?.isActive) {
+      return res.status(409).json({ error: TAKEN });
     }
 
-    // Create new participant role with proper organization scoping
-    const newRole = await scopedCreate(orgContext, 'sub_organization_participant_role', {
-      title: title.trim(),
-      description: description?.trim() || null,
-      sub_organizationId: targetSubOrgId,
-      createdBy: orgContext.userId
-    });
+    const typed = { description: description?.trim() || null };
+    let newRole = existingRole;
+    if (existingRole) {
+      // The limit isn't asked: it counts the deleted roles as well, so this is no role more
+      await bringBack(req.db.sub_organization_participant_role, existingRole, { ...typed, updatedBy: orgContext.userId }, TAKEN);
+    } else {
+      // Check custom roles limit
+      const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.CUSTOM_ROLES);
+      if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
+
+      newRole = await req.db.sub_organization_participant_role.create({
+        data: {
+          title: title.trim(),
+          ...typed,
+          sub_organizationId: targetSubOrgId,
+          createdBy: orgContext.userId
+        }
+      });
+    }
 
     // Fetch the complete role with relations
-    const roleWithRelations = await scopedFindFirst(orgContext, 'sub_organization_participant_role', {
+    const roleWithRelations = await req.db.sub_organization_participant_role.findFirst({
       where: { id: newRole.id },
       include: {
         sub_organization: {

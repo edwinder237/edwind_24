@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { listOf, optional, recordOf, text } from '../../../lib/api/accepts.js';
 import { inviteFirstTeam, TURN } from '../../../lib/onboarding/firstTeam.js';
 import { signupStep } from '../../../lib/signup/codeStep.js';
 import { invitationService } from '../../../lib/users/newUsers.js';
@@ -12,6 +13,13 @@ const LAST_START = 2.5 * TURN;
 export default createHandler({
   scope: 'admin',
   skipSubscriptionCheck: true,
+  accepts: {
+    POST: {
+      body: {
+        teamInvites: optional(listOf('The list of people', recordOf('a person', { email: optional(text('the email address')), role: optional(text('the role')) })))
+      }
+    }
+  },
   POST: signupStep(async (req, res) => {
     const { organizationId, workosOrgId, userId } = req.orgContext;
     const answer = await inviteFirstTeam({
@@ -19,7 +27,7 @@ export default createHandler({
       workos: invitationService(),
       workosUserId: userId,
       organization: { organizationId, workosOrgId },
-      teamInvites: req.body?.teamInvites,
+      teamInvites: req.body.teamInvites,
       until: Date.now() + LAST_START
     });
     return res.status(200).json(answer);

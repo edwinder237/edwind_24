@@ -9,11 +9,16 @@ import MainCard from 'components/MainCard';
 function PageViews() {
   return (
     <>
-      <Grid container alignItems="center" justifyContent="space-between">
-        <Grid item>
+      <Grid
+        container
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between"
+        }}>
+        <Grid>
           <Typography variant="h5">Page Views by Page Title</Typography>
         </Grid>
-        <Grid item />
+        <Grid />
       </Grid>
       <MainCard sx={{ mt: 2 }} content={false}>
         <List sx={{ p: 0, '& .MuiListItemButton-root': { py: 2 } }}>
@@ -26,7 +31,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 7755
               </Typography>
@@ -44,7 +51,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 5215
               </Typography>
@@ -62,7 +71,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 4848
               </Typography>
@@ -80,7 +91,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 3275
               </Typography>
@@ -98,7 +111,9 @@ function PageViews() {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end">
+            <Stack sx={{
+              alignItems: "flex-end"
+            }}>
               <Typography variant="h5" color="primary">
                 3003
               </Typography>

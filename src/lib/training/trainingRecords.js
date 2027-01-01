@@ -3,13 +3,16 @@
  *
  * The records are filtered, counted and put in the order of their dates in the database. Several columns are made here
  * and not stored: to group a report or to sort it by one of them, four short fields of every record are read, and each
- * event and person once. That has a limit, MAX_COUNTED, and above it the answer says so in place of numbers. An event belongs to the organization of its project. What an event or a person is linked to is
- * shown only when it is the organization's own (src/lib/prisma/tenancy.js).
+ * event and person once. That has a limit, MAX_COUNTED, and above it the answer says so in place of numbers.
+ *
+ * `db` is req.db, and it finds the records: attendees of events in the organization's own projects. What belongs to them
+ * is then read by its id without that filter (`$raw`), and is shown only when it is the organization's own.
  */
 
-import { ConflictError, ValidationError } from '../errors/index.js';
+import { day, id, key, listOf, number, oneOf, optional, text } from '../api/accepts.js';
+import { ConflictError } from '../errors/index.js';
 import { withForeignParticipantsReduced } from '../participants/toolAccessScope.js';
-import { ownContent, ownOrNull, toRecordId } from '../prisma/tenancy.js';
+import { ownContent, ownOrNull } from '../prisma/tenancy.js';
 import { projectClock } from '../projects/projectClock.js';
 import { COLUMNS, COLUMN_OF_GROUP, MAX_COUNTED, MAX_RECORDS, RECORDS_ON_SCREEN, compareValues } from './reportRules.js';
 
@@ -21,33 +24,46 @@ const STATUS_OF = Object.freeze({ present: 'Completed', late: 'Completed', absen
 const COMPLETED = Object.keys(STATUS_OF).filter((attendance) => STATUS_OF[attendance] === 'Completed');
 const statusOf = (attendance) => (Object.hasOwn(STATUS_OF, attendance) ? STATUS_OF[attendance] : 'Not Started');
 
-/** A filter from the address, which axios writes as `name[]`: its values, none when it is not given */
-function valuesOf(query, name) {
-  const given = query[name] || query[`${name}[]`] || [];
-  return [given].flat().map(String).filter((value) => value.trim() !== '');
-}
+const several = (what, kind) => optional(listOf(what, kind, { max: 1000, inAddress: true }), { empty: [] });
 
-function idsOf(query, name) {
-  return valuesOf(query, name).map((value) => {
-    const id = toRecordId(value);
-    if (id === null) throw new ValidationError(`Invalid ${name}`);
-    return id;
-  });
-}
+/** A day, or a moment, kept as it was sent: a day begins at another moment in each time zone */
+const endOfPeriod = (what) => {
+  const kind = day(what, { anyYear: true });
+  return optional({ ...kind, read: (value) => (kind.read(value), value) });
+};
+
+/** The filters of a report, as they come in the address (lib/api/accepts.js). Without any it is about everything */
+export const REPORT_FILTERS = Object.freeze({
+  projectId: optional(id('The project\'s number')),
+  projects: several('The list of projects', id('a project\'s number')),
+  courses: several('The list of courses', id('a course\'s number')),
+  instructors: several('The list of instructors', id('an instructor\'s number')),
+  assessments: several('The list of assessments', id('an assessment\'s number')),
+  participants: several('The list of people', key('a person\'s number')),
+  topics: several('The list of topics', text('a topic')),
+  companies: several('The list of companies', text('a company')),
+  trainingRecipients: several('The list of training recipients', text('a training recipient')),
+  status: several('The list of statuses', oneOf('a status', [...new Set(Object.values(STATUS_OF)), 'Not Started'])),
+  startDate: endOfPeriod('The start date'),
+  endDate: endOfPeriod('The end date'),
+});
+
+/** Which records of it, and in which order */
+export const REPORT_PAGE = Object.freeze({
+  page: optional(number('The page', { min: 1, whole: true })),
+  limit: optional(number('The number of records on a page', { min: 1, whole: true })),
+  sortBy: optional(oneOf('The column to sort by', COLUMNS.map((column) => column.key))),
+  sortOrder: optional(oneOf('The order', ['asc', 'desc'])),
+});
+
+export const REPORT_GROUPS = Object.freeze({ groupBy: optional(oneOf('The grouping', Object.keys(COLUMN_OF_GROUP))) });
 
 const IS_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY = 24 * 60 * 60 * 1000;
 
-function dateOf(query, name) {
-  if (!query[name]) return undefined;
-  const date = new Date(query[name]);
-  if (Number.isNaN(date.getTime())) throw new ValidationError(`Invalid ${name}`);
-  return date;
-}
-
 /** The period of a report on one clock. A day is the one on that clock, and as the end it counts as a whole */
 function periodOn(clock, query) {
-  const [from, until] = [dateOf(query, 'startDate'), dateOf(query, 'endDate')];
+  const [from, until] = ['startDate', 'endDate'].map((name) => query[name] && new Date(query[name]));
   const isDay = (name) => IS_DAY.test(query[name]);
   return {
     ...(from && { start: { gte: isDay('startDate') ? clock.toMoment(from) : from } }),
@@ -59,10 +75,10 @@ function periodOn(clock, query) {
  * The period of a report, as a `where` on its events. A day begins at another moment in each time zone, so the events
  * are asked for zone by zone: the ones that these projects have in their settings. Without a readable one it is UTC.
  */
-async function periodWhere(db, query, project) {
+async function periodWhere(db, query, ofProjects) {
   const inUtc = periodOn(projectClock(), query);
   if (Object.keys(inUtc).length === 0) return {};
-  const settings = await db.project_settings.groupBy({ by: ['timezone'], where: { project } });
+  const settings = await db.project_settings.groupBy({ by: ['timezone'], where: ofProjects });
   const zones = settings.map(({ timezone }) => ({ timezone, clock: projectClock(timezone) })).filter(({ clock }) => clock.timeZone !== 'UTC');
   if (zones.length === 0) return inUtc;
   return {
@@ -71,19 +87,6 @@ async function periodWhere(db, query, project) {
       ...zones.map(({ timezone, clock }) => ({ project: { project_settings: { timezone } }, ...periodOn(clock, query) }))
     ]
   };
-}
-
-function oneOf(query, name, allowed) {
-  if (!query[name]) return undefined;
-  if (!allowed.includes(query[name])) throw new ValidationError(`Invalid ${name}`);
-  return query[name];
-}
-
-function wholeNumberOf(query, name, fallback) {
-  if (query[name] === undefined) return fallback;
-  const number = toRecordId(query[name]);
-  if (number === null) throw new ValidationError(`Invalid ${name}`);
-  return number;
 }
 
 function statusWhere(statuses) {
@@ -100,23 +103,18 @@ function statusWhere(statuses) {
 /** The attendees that are the records of a report, as a Prisma `where` */
 async function recordsWhere(db, query, subOrganizationIds) {
   const own = ownContent(subOrganizationIds);
-  const projects = valuesOf(query, 'projects').length > 0 ? idsOf(query, 'projects') : idsOf(query, 'projectId');
-  const courses = idsOf(query, 'courses');
-  const instructors = idsOf(query, 'instructors');
-  const topics = valuesOf(query, 'topics');
-  const participants = valuesOf(query, 'participants');
-  const statuses = valuesOf(query, 'status');
+  const projects = query.projects?.length > 0 ? query.projects : [query.projectId].filter(Boolean);
+  const { courses = [], instructors = [], topics = [], participants = [], status: statuses = [] } = query;
   // A company is a training recipient by another name: a person has to match both filters
-  const clients = ['companies', 'trainingRecipients'].map((name) => valuesOf(query, name)).filter((names) => names.length > 0);
+  const clients = [query.companies, query.trainingRecipients].filter((names) => names?.length > 0);
 
-  const period = await periodWhere(db, query, { ...own, ...(projects.length > 0 && { id: { in: projects } }) });
+  const period = await periodWhere(db, query, projects.length > 0 ? { projectId: { in: projects } } : {});
 
   return {
     event: {
       deletedAt: null, // the shared client adds this only to a query on the events themselves
       eventType: 'course',
       courseId: courses.length > 0 ? { in: courses } : { not: null },
-      project: own,
       ...(projects.length > 0 && { projectId: { in: projects } }),
       // An own event can be linked to a course or an instructor of another organization: that is no way to find it
       ...(instructors.length > 0 && { event_instructors: { some: { instructorId: { in: instructors }, instructor: own } } }),
@@ -192,9 +190,8 @@ function assessmentOf(score) {
 }
 
 /** What a record says of its event */
-function ofEvent(event, subOrganizationIds) {
-  const course = ownOrNull(event.course, subOrganizationIds);
-  const [lead] = event.event_instructors;
+function ofEvent(event) {
+  const { course, event_instructors: [lead] } = event;
   return {
     courseId: course ? event.courseId : null,
     courseName: course?.title || event.title,
@@ -245,13 +242,13 @@ function ofScore(score) {
   };
 }
 
-function toRecord(attendee, event, enrollee, score, subOrganizationIds) {
+function toRecord(attendee, event, enrollee, score) {
   const attendance = ofAttendance(attendee.attendance_status, event);
   const clock = projectClock(event.project?.project_settings?.timezone); // the days are the project's
   return {
     id: `${event.id}-${attendee.id}`,
     ...ofPerson(enrollee),
-    ...ofEvent(event, subOrganizationIds),
+    ...ofEvent(event),
     startedDate: clock.dayOf(event.start),
     ...attendance,
     completionDate: attendance.status === 'Completed' ? clock.dayOf(event.end) : null,
@@ -265,9 +262,9 @@ function toRecord(attendee, event, enrollee, score, subOrganizationIds) {
   };
 }
 
-/** Per enrolment: its current score for one assessment of the organization */
+/** Per enrolment: its current score for one assessment of the organization. Without req.db's filter, as the enrolments */
 function currentScores(db, enrolleeIds, { assessmentId, subOrganizationIds }) {
-  return db.participant_assessment_scores.findMany({
+  return db.$raw.participant_assessment_scores.findMany({
     where: {
       participantId: { in: enrolleeIds },
       courseAssessmentId: assessmentId,
@@ -286,17 +283,24 @@ async function readById(ids, read) {
   return (await Promise.all(parts.map(read))).flat();
 }
 
-const readEvents = async (db, ids, { subOrganizationIds }, how = { isShort: true }) =>
-  new Map((await readById(ids, (part) => db.events.findMany({ where: { id: { in: part } }, select: eventFields(ownContent(subOrganizationIds), how) }))).map((event) => [event.id, event]));
+/**
+ * The events of attendees, with what is the organization's own of their links. Not through req.db: the attendees were
+ * found through it, and with its condition next to thousands of ids PostgreSQL can compare every event with every id.
+ */
+async function readEvents(db, ids, { subOrganizationIds }, how = { isShort: true }) {
+  const events = await readById(ids, (part) => db.$raw.events.findMany({ where: { id: { in: part } }, select: eventFields(ownContent(subOrganizationIds), how) }));
+  return new Map(events.map((event) => [event.id, { ...event, course: ownOrNull(event.course, subOrganizationIds) }]));
+}
 
 /**
  * Enrolments with their person. Somebody can be enrolled in many projects, and is read once: with the first of them, not
- * on their own, because the shared client leaves out deleted people then, and their records count.
+ * on their own, because the client leaves out deleted people then, and their records count. Not through req.db: the ids
+ * are those of people at own events, and an enrolment in another organization's project is a record too.
  */
 async function readEnrollees(db, ids, { subOrganizationIds }, how = { isShort: true }) {
-  const enrollees = await readById(ids, (part) => db.project_participants.findMany({ where: { id: { in: part } }, select: { id: true, participantId: true } }));
+  const enrollees = await readById(ids, (part) => db.$raw.project_participants.findMany({ where: { id: { in: part } }, select: { id: true, participantId: true } }));
   const firsts = new Map(enrollees.map(({ id, participantId }) => [participantId, id]));
-  const people = new Map((await readById([...firsts.values()], (part) => db.project_participants.findMany({ where: { id: { in: part } }, select: { participantId: true, participant: { select: personFields(how) } } })))
+  const people = new Map((await readById([...firsts.values()], (part) => db.$raw.project_participants.findMany({ where: { id: { in: part } }, select: { participantId: true, participant: { select: personFields(how) } } })))
     .map(({ participantId, participant }) => [participantId, participant]));
   const found = enrollees.filter(({ participantId }) => people.has(participantId)).map(({ id, participantId }) => ({ id, participant: people.get(participantId) }));
   return new Map(withForeignParticipantsReduced(found, subOrganizationIds).map((enrollee) => [enrollee.id, enrollee]));
@@ -314,7 +318,7 @@ async function recordsOf(db, attendees, report) {
   return attendees.flatMap((attendee) => {
     const [event, enrollee] = [events.get(attendee.eventsId), enrollees.get(attendee.enrolleeId)];
     if (!event || !enrollee) return []; // deleted between the two questions
-    return [toRecord(attendee, event, enrollee, scores.get(enrollee.id), report.subOrganizationIds)];
+    return [toRecord(attendee, event, enrollee, scores.get(enrollee.id))];
   });
 }
 
@@ -322,7 +326,7 @@ async function recordsOf(db, attendees, report) {
 const reportOf = async (db, query, subOrganizationIds) => ({
   subOrganizationIds,
   where: await recordsWhere(db, query, subOrganizationIds),
-  assessmentId: idsOf(query, 'assessments')[0] // several can be chosen; a record shows the first
+  assessmentId: query.assessments?.[0] // several can be chosen; a record shows the first
 });
 
 // Many events start at the same time: the ids keep every record on one page
@@ -330,7 +334,7 @@ const NEWEST_FIRST = [{ event: { start: 'desc' } }, { eventsId: 'desc' }, { id: 
 
 /** Where a column gets its value from: what has to be read for it, by which id of an attendee, and what makes it */
 const FROM_PERSON = [readEnrollees, 'enrolleeId', (enrollee) => ofPerson(enrollee)];
-const FROM_EVENT = [readEvents, 'eventsId', (event, { subOrganizationIds }) => ofEvent(event, subOrganizationIds)];
+const FROM_EVENT = [readEvents, 'eventsId', (event) => ofEvent(event)];
 const FROM_SCORE = [readScores, 'enrolleeId', (score) => ofScore(score)];
 const SOURCE_OF = Object.freeze({
   participantName: FROM_PERSON, participantCompany: FROM_PERSON, participantRole: FROM_PERSON, participantTrainingRecipient: FROM_PERSON,
@@ -399,16 +403,16 @@ async function newestPage(db, { where }, { skip, limit }) {
  * One page of a report and how many records there are in all. The newest events come first, unless `sortBy` names a column.
  * By its date a report of any size is sorted. By another column it is up to MAX_COUNTED records: above that the
  * answer has no records and says `tooMany`.
- * @param {Object} db - Prisma client
- * @param {Object} query - The filters, `page`, `limit`, `sortBy` and `sortOrder`, as they come in the address
+ * @param {Object} db - req.db
+ * @param {Object} query - What was read of REPORT_FILTERS and REPORT_PAGE
  * @param {number[]} subOrganizationIds - The caller's own
  */
 export async function readTrainingRecords(db, query, subOrganizationIds) {
   const report = await reportOf(db, query, subOrganizationIds);
-  const page = wholeNumberOf(query, 'page', 1);
-  const limit = Math.min(wholeNumberOf(query, 'limit', RECORDS_ON_SCREEN), MAX_RECORDS);
-  const sortBy = oneOf(query, 'sortBy', COLUMNS.map(({ key }) => key));
-  const sortOrder = oneOf(query, 'sortOrder', ['asc', 'desc']) ?? 'desc';
+  const page = query.page ?? 1;
+  const limit = Math.min(query.limit ?? RECORDS_ON_SCREEN, MAX_RECORDS);
+  const { sortBy } = query;
+  const sortOrder = query.sortOrder ?? 'desc';
   const skip = (page - 1) * limit;
 
   const readPage = !sortBy ? newestPage : sortBy === 'completionDate' ? pageByCompletion : sortedPage;
@@ -477,7 +481,7 @@ async function factsFor(db, counts, report) {
   const [events, enrollees, scores] = await Promise.all([readEvents(db, eventIds, report), readEnrollees(db, enrolleeIds, report), readScores(db, enrolleeIds, report)]);
   if (events.size < eventIds.length || enrollees.size < enrolleeIds.length) return null;
   return {
-    events: new Map([...events].map(([id, event]) => [id, { minutes: ofAttendance('present', event).duration, record: ofEvent(event, report.subOrganizationIds) }])),
+    events: new Map([...events].map(([id, event]) => [id, { minutes: ofAttendance('present', event).duration, record: ofEvent(event) }])),
     people: new Map([...enrollees].map(([id, enrollee]) => [id, { score: ofScore(scores.get(id)).score, record: ofPerson(enrollee) }]))
   };
 }
@@ -535,13 +539,13 @@ function groupsOf(attendees, column, facts) {
 /**
  * The totals of a report and, with `groupBy`, its groups. Made from every record that matches the filters. Above
  * MAX_COUNTED records there are none: the answer says `tooMany`, and how many records there are.
- * @param {Object} db - Prisma client
- * @param {Object} query - The filters and `groupBy`, as they come in the address
+ * @param {Object} db - req.db
+ * @param {Object} query - What was read of REPORT_FILTERS and REPORT_GROUPS
  * @param {number[]} subOrganizationIds - The caller's own
  */
 export async function readTrainingSummary(db, query, subOrganizationIds) {
   const report = await reportOf(db, query, subOrganizationIds);
-  const column = COLUMN_OF_GROUP[oneOf(query, 'groupBy', Object.keys(COLUMN_OF_GROUP))];
+  const column = COLUMN_OF_GROUP[query.groupBy];
   const total = await db.event_attendees.count({ where: report.where });
   if (total > MAX_COUNTED) return { tooMany: true, totals: { totalRecords: total }, groups: [] };
 

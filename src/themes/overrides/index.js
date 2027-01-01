@@ -46,6 +46,7 @@ import ListItemButton from './ListItemButton';
 import ListItemIcon from './ListItemIcon';
 import LoadingButton from './LoadingButton';
 import OutlinedInput from './OutlinedInput';
+import PickersOutlinedInput from './PickersOutlinedInput';
 import Pagination from './Pagination';
 import PaginationItem from './PaginationItem';
 import Popover from './Popover';
@@ -95,6 +96,7 @@ export default function ComponentsOverrides(theme) {
     ListItemIcon(theme),
     LoadingButton(),
     OutlinedInput(theme),
+    PickersOutlinedInput(theme),
     Pagination(),
     PaginationItem(theme),
     Popover(theme),

@@ -79,63 +79,118 @@ const DashboardAnalytics = () => {
     <Page title="Analytic Dashboard">
       <ExampleNotice />
       <Grid container rowSpacing={4.5} columnSpacing={3}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <WelcomeBanner />
         </Grid>
         {/* row 1 */}
 
-        <Grid item xs={12} sm={6} md={4} lg={3}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6,
+            md: 4,
+            lg: 3
+          }}>
           <AnalyticsDataCard title="Total Users" count="78,250" percentage={70.5}>
             <UsersCardChart />
           </AnalyticsDataCard>
         </Grid>
-        <Grid item xs={12} sm={6} md={4} lg={3}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6,
+            md: 4,
+            lg: 3
+          }}>
           <AnalyticsDataCard title="Total Order" count="18,800" percentage={27.4} isLoss color="warning">
             <OrdersCardChart />
           </AnalyticsDataCard>
         </Grid>
-        <Grid item xs={12} sm={6} md={4} lg={3}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6,
+            md: 4,
+            lg: 3
+          }}>
           <AnalyticsDataCard title="Total Sales" count="$35,078" percentage={27.4} isLoss color="warning">
             <SalesCardChart />
           </AnalyticsDataCard>
         </Grid>
-        <Grid item xs={12} sm={6} md={4} lg={3}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6,
+            md: 4,
+            lg: 3
+          }}>
           <AnalyticsDataCard title="Total Marketing" count="$1,12,083" percentage={70.5}>
             <MarketingCardChart />
           </AnalyticsDataCard>
         </Grid>
 
-        <Grid item md={8} sx={{ display: { sm: 'none', md: 'block', lg: 'none' } }} />
+        <Grid
+          sx={{ display: { sm: 'none', md: 'block', lg: 'none' } }}
+          size={{
+            md: 8
+          }} />
 
         {/* row 2 */}
-        <Grid item xs={12} md={7} lg={8}>
-          <Grid container alignItems="center" justifyContent="space-between">
-            <Grid item>
+        <Grid
+          size={{
+            xs: 12,
+            md: 7,
+            lg: 8
+          }}>
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Grid>
               <Typography variant="h5">Income Overview</Typography>
             </Grid>
           </Grid>
           <MainCard content={false} sx={{ mt: 1.5 }}>
-            <Grid item>
+            <Grid>
               <Grid container>
-                <Grid item xs={12} sm={6}>
-                  <Stack sx={{ ml: 2, mt: 3 }} alignItems={{ xs: 'center', sm: 'flex-start' }}>
-                    <Stack direction="row" alignItems="center">
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
+                  <Stack
+                    sx={{
+                      alignItems: { xs: 'center', sm: 'flex-start' },
+                      ml: 2,
+                      mt: 3
+                    }}>
+                    <Stack direction="row" sx={{
+                      alignItems: "center"
+                    }}>
                       <CaretDownOutlined style={{ color: theme.palette.error.main, paddingRight: '4px' }} />
-                      <Typography color={theme.palette.error.main}>$1,12,900 (45.67%)</Typography>
+                      <Typography sx={{ color: theme.palette.error.main }}>$1,12,900 (45.67%)</Typography>
                     </Stack>
                     <Typography color="textSecondary" sx={{ display: 'block' }}>
                       Compare to : 01 Dec 2021-08 Jan 2022
                     </Typography>
                   </Stack>
                 </Grid>
-                <Grid item xs={12} sm={6}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6
+                  }}>
                   <Stack
                     direction="row"
                     spacing={1}
-                    alignItems="center"
-                    justifyContent={{ xs: 'center', sm: 'flex-end' }}
-                    sx={{ mt: 3, mr: 2 }}
-                  >
+                    sx={{
+                      alignItems: "center",
+                      justifyContent: { xs: 'center', sm: 'flex-end' },
+                      mt: 3,
+                      mr: 2
+                    }}>
                     <ToggleButtonGroup exclusive onChange={handleChange} size="small" value={slot}>
                       <ToggleButton disabled={slot === 'week'} value="week" sx={{ px: 2, py: 0.5 }}>
                         Week
@@ -167,28 +222,53 @@ const DashboardAnalytics = () => {
             </Box>
           </MainCard>
         </Grid>
-        <Grid item xs={12} md={5} lg={4}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 5,
+            lg: 4
+          }}>
           <PageViews />
         </Grid>
 
         {/* row 3 */}
-        <Grid item xs={12} md={7} lg={8}>
-          <Grid container alignItems="center" justifyContent="space-between">
-            <Grid item>
+        <Grid
+          size={{
+            xs: 12,
+            md: 7,
+            lg: 8
+          }}>
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Grid>
               <Typography variant="h5">Recent Orders</Typography>
             </Grid>
-            <Grid item />
+            <Grid />
           </Grid>
           <MainCard sx={{ mt: 2 }} content={false}>
             <OrdersList />
           </MainCard>
         </Grid>
-        <Grid item xs={12} md={5} lg={4}>
-          <Grid container alignItems="center" justifyContent="space-between">
-            <Grid item>
+        <Grid
+          size={{
+            xs: 12,
+            md: 5,
+            lg: 4
+          }}>
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Grid>
               <Typography variant="h5">Analytics Report</Typography>
             </Grid>
-            <Grid item />
+            <Grid />
           </Grid>
           <MainCard sx={{ mt: 2 }} content={false}>
             <List sx={{ p: 0, '& .MuiListItemButton-root': { py: 2 } }}>
@@ -210,12 +290,22 @@ const DashboardAnalytics = () => {
         </Grid>
 
         {/* row 4 */}
-        <Grid item xs={12} md={7} lg={8}>
-          <Grid container alignItems="center" justifyContent="space-between">
-            <Grid item>
+        <Grid
+          size={{
+            xs: 12,
+            md: 7,
+            lg: 8
+          }}>
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Grid>
               <Typography variant="h5">Sales Report</Typography>
             </Grid>
-            <Grid item>
+            <Grid>
               <TextField
                 id="standard-select-currency"
                 size="small"
@@ -234,18 +324,33 @@ const DashboardAnalytics = () => {
           </Grid>
           <SalesChart />
         </Grid>
-        <Grid item xs={12} md={5} lg={4}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 5,
+            lg: 4
+          }}>
           <TransactionHistory />
         </Grid>
 
         {/* row 5 */}
-        <Grid item xs={12} md={7} lg={8}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 7,
+            lg: 8
+          }}>
           <Stack spacing={3}>
             <LabelledTasks />
             <ReaderCard />
           </Stack>
         </Grid>
-        <Grid item xs={12} md={5} lg={4}>
+        <Grid
+          size={{
+            xs: 12,
+            md: 5,
+            lg: 4
+          }}>
           <AcquisitionChannels />
         </Grid>
       </Grid>
