@@ -84,6 +84,7 @@ test('linked people, groups and instructors are filtered to the project and the 
     assert.ok(!/participants: \{\s*include/.test(source), `${name} must not write its own group member include`);
     assert.ok(!/instructor: true/.test(source), `${name} must not include instructors without a filter`);
   }
+  assert.match(read('trainer-schedule.js'), /event_attendees: links\.namesOfIndividuals/, 'the schedule shows only these, so it reads only these');
   assert.match(read('send-single-calendar-invite.js'), /findInviteRecipient\(\{\s*db: req\.db,\s*orgContext: req\.orgContext,/);
 });
 

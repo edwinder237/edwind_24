@@ -111,7 +111,7 @@ async function buildSchedule(req, emptyMessage) {
     include: {
       course: true,
       event_groups: links.eventGroups,
-      event_attendees: links.eventAttendees
+      event_attendees: links.namesOfIndividuals // the others are shown as their group
     }
   });
 

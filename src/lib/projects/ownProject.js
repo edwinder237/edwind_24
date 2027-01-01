@@ -129,7 +129,7 @@ export async function findOwnEvent({ db, eventId, projectId, include }) {
  * @param {Object} params
  * @param {number} params.projectId - Id of a project already found inside the signed-in organization
  * @param {Object} params.orgContext - Verified request context
- * @returns {{ eventGroups: Object, eventAttendees: Object, eventInstructors: Object, groupMembers: Object, projectInstructors: Object }}
+ * @returns {{ eventGroups: Object, eventAttendees: Object, namesOfIndividuals: Object, eventInstructors: Object, groupMembers: Object, projectInstructors: Object }}
  */
 export function projectLinks({ projectId, orgContext }) {
   const enrolledHere = { projectId, status: { not: 'removed' } };
@@ -140,6 +140,12 @@ export function projectLinks({ projectId, orgContext }) {
     eventGroups: { where: { groups: { projectId } }, include: { groups: true } },
     // events.event_attendees
     eventAttendees: { where: { enrollee: enrolledHere }, include: { enrollee: { include: { participant: true } } } },
+    // events.event_attendees: only who was added by themselves, and only by name. In a big project that is a few of many thousands
+    namesOfIndividuals: {
+      where: { enrollee: enrolledHere, attendanceType: 'individual' },
+      select: { attendanceType: true, enrollee: { select: { participant: { select: { firstName: true, lastName: true, email: true } } } } },
+      orderBy: { id: 'asc' } // as they were added: without an order the same schedule can show them in another one
+    },
     // events.event_instructors
     eventInstructors: { where: ownInstructor, include: { instructor: true } },
     // groups.participants

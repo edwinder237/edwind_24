@@ -337,7 +337,7 @@ for (const [road, back] of Object.entries(BACK)) {
 
 test('every place that reads who was on a session, or is in a group, says what it does with who left', () => {
   const root = new URL('../../src/', import.meta.url).pathname;
-  const SAYS = /attendeesStillIn|membersStillIn|stillEnrolled|eventAttendeesWhere|eventAttendees\b|groupMembersToAddWhere|activeEnrolleeIds|status: \{ not: 'removed' \}|pp\.status = 'active'|status: 'active'/;
+  const SAYS = /attendeesStillIn|membersStillIn|stillEnrolled|eventAttendeesWhere|eventAttendees\b|namesOfIndividuals|groupMembersToAddWhere|activeEnrolleeIds|status: \{ not: 'removed' \}|pp\.status = 'active'|status: 'active'/;
   const silent = readdirSync(root, { recursive: true }).filter((file) => /^(pages\/api|lib)\/.*\.js$/.test(file)).filter((file) => {
     const text = readFileSync(root + file, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
     return /\b(event_attendees|group_participants)\b/.test(text) && !SAYS.test(text);

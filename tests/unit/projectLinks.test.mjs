@@ -114,6 +114,17 @@ test('an older enrolment of a person kept under another organization still works
   assert.ok(names(event.event_attendees.map(a => a.enrollee.participant)).includes('shared@example.test'));
 });
 
+test('a schedule gets only who was added to an event by themselves, and only their names', async () => {
+  const { db } = setup();
+  for (const attendee of store.tables.event_attendees) attendee.attendanceType = attendee.id === 1 ? 'group' : 'individual';
+  store.tables.project_participants.push({ id: 5, projectId: 10, participantId: 'pa-3', status: 'active' });
+  store.tables.event_attendees.unshift({ id: 6, eventsId: 100, enrolleeId: 5, attendanceType: 'individual' }); // added last, stored first
+  const links = projectLinks({ projectId: 10, orgContext: ORG_A });
+  const [event] = await findProjectEvents({ db, projectId: 10, eventIds: [100], include: { event_attendees: links.namesOfIndividuals } });
+  const named = (firstName, lastName, email) => ({ attendanceType: 'individual', enrollee: { participant: { firstName, lastName, email } } });
+  assert.deepEqual(event.event_attendees, [named('Sha', 'Red', 'shared@example.test'), named('Next', 'Door', 'next@example.test')], 'in the order they were added');
+});
+
 test('an event gives only groups of its project and instructors of the signed-in organization', async () => {
   const { db } = setup();
   const links = projectLinks({ projectId: 10, orgContext: ORG_A });
@@ -155,6 +166,7 @@ test('the filters are the same for every route', () => {
   const links = projectLinks({ projectId: 10, orgContext: { subOrganizationIds: [1, 2] } });
   const enrolledHere = { projectId: 10, status: { not: 'removed' } };
   assert.deepEqual(links.eventAttendees.where, { enrollee: enrolledHere });
+  assert.deepEqual(links.namesOfIndividuals.where, { enrollee: enrolledHere, attendanceType: 'individual' });
   assert.deepEqual(links.groupMembers.where, { participant: enrolledHere });
   assert.deepEqual(links.eventGroups.where, { groups: { projectId: 10 } });
   assert.deepEqual(links.eventInstructors.where, { instructor: { sub_organizationId: { in: [1, 2] } } });
