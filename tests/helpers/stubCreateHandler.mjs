@@ -7,13 +7,16 @@ import { accepting } from '../../src/lib/api/accepts.js';
 // `made` keeps them in order, for a route whose default export wraps its handler.
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 export const made = [];
+/** Asked for once, when a request first needs it: two requests sent together start together */
+let scoping;
 export function createHandler(config) {
   const route = { ...config };
   for (const method of METHODS.filter((name) => typeof config[name] === 'function')) {
     const handler = accepting(config.accepts?.[method], config[method]);
     route[method] = (req, res) => {
       if (!req?.orgContext || 'db' in req) return handler(req, res);
-      return import('../../src/lib/api/scopedDb.js').then(({ createScopedDb }) => {
+      scoping ??= import('../../src/lib/api/scopedDb.js');
+      return scoping.then(({ createScopedDb }) => {
         req.db = createScopedDb(req.orgContext);
         return handler(req, res);
       });
