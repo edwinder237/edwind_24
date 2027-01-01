@@ -69,3 +69,18 @@ export function logEmailBatch(records) {
  * @returns {Promise<number>} How many rows were written
  */
 export const logEmailsNow = records => saveEmailLogs({ db: prisma, records });
+
+/**
+ * The log of emails that go out one after another: each is written as soon as it is sent, so that it is there when the
+ * mail service says what became of it. Writing neither stops the sending nor holds it up.
+ *
+ * @returns {{ add: (record: Object) => void, written: () => Promise<number[]> }} `written` waits for all of them: to be
+ *   awaited before the answer, or the last ones are lost when the request ends
+ */
+export function logEachEmail() {
+  const writes = [];
+  return {
+    add: (record) => { writes.push(logEmailsNow([record])); },
+    written: () => Promise.all(writes),
+  };
+}

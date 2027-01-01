@@ -79,6 +79,12 @@ test('deleting one: its own people go along, and a project, also a deleted one, 
     assert.equal(row('participants', 'own-there').deletedAt, null);
   }
   store.tables.projects = rows('projects').filter(({ id }) => id !== 1399);
+  // When its own record can't be marked, its people aren't either
+  const { update } = store.db.training_recipients;
+  store.db.training_recipients.update = async () => { throw new Error('made up'); };
+  assert.ok((await call('delete', 'DELETE', { body: { id: 1102 } }).catch(() => [500]))[0] >= 500);
+  assert.equal(row('participants', 'own-there').deletedAt, null);
+  store.db.training_recipients.update = update;
   const [status, answer] = await call('delete', 'DELETE', { body: { id: 1102 } });
   assert.deepEqual([status, answer.deletedParticipants], [200, 1]);
   const { status: state, deletedBy } = row('training_recipients', 1102);
@@ -90,12 +96,12 @@ test('who is listed for a training recipient stays listed, also when their own r
   const visitor = rows('participants').find(({ sub_organization: part }) => part > SHIFT);
   const counted = async () => (await Promise.all(['fetchAll', 'fetchTrainingRecipients'].map(async (name) => (await call(name, 'GET'))[1].find(({ id }) => id === 1101)._count))).map(({ projects, participants }) => [projects, participants]);
   const before = await counted();
-  Object.assign(visitor, { trainingRecipientId: 1101 });
+  Object.assign(visitor, { trainingRecipientId: 1101, middleName: 'Not shown', derpartement: 'Not shown' });
   Object.assign(rows('projects').find(({ id }) => id > SHIFT), { trainingRecipientId: 1101 });
   assert.deepEqual(await counted(), [[before[0][0] + 1, before[0][1]], [before[1][0] + 1, before[1][1] + 1]], 'and the numbers in the lists are the ones of today');
   const [, { participants }] = await call('fetch-participants', 'GET', { query: { trainingRecipientId: '1101' } });
   const shown = participants.find(({ id }) => id === visitor.id);
-  assert.deepEqual([shown.email, shown.department, shown.trainingRecipientName, shown.role], [visitor.email, null, null, 'Participant']);
+  assert.deepEqual([shown.email, shown.middleName, shown.department, shown.trainingRecipientName, shown.role, shown.roleId], [visitor.email, null, null, null, 'Participant', null]);
   const [, { data }] = await call('fetchActivity', 'GET', { query: { id: '1101', limit: '100' } });
   assert.ok(data.activities.some(({ id }) => id === `participant-added-${visitor.id}`));
   const [, { data: first }] = await call('fetchActivity', 'GET', { query: { id: '1101', limit: '1', offset: '1' } });

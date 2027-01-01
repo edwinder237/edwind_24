@@ -1,7 +1,6 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id } from '../../../lib/api/accepts.js';
 import {
-  readNumericId,
   requireEvent,
   eventAttendeesWhere,
   shapeEventParticipants,
@@ -9,15 +8,15 @@ import {
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { eventId: id('The event\'s number') } } },
   POST: async (req, res) => {
-    const eventId = readNumericId(req.body?.eventId, 'event');
     const subOrganizationIds = req.orgContext.subOrganizationIds;
 
     // The event must be in a project of the caller's organisation
-    const event = await requireEvent(prisma, subOrganizationIds, eventId);
+    const event = await requireEvent(req.db, subOrganizationIds, req.body.eventId);
 
     // Attendees enrolled in this event's own project, with their tool logins
-    const eventAttendees = await prisma.event_attendees.findMany({
+    const eventAttendees = await req.db.event_attendees.findMany({
       where: eventAttendeesWhere(event.id, event.projectId),
       include: {
         enrollee: {

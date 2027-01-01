@@ -1,43 +1,19 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { text, trimmed } from '../../../lib/api/accepts.js';
 import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
+/**
+ * POST /api/participants/check-training-recipient: which client one of the organization's own people belongs to, for
+ * the window that adds somebody to a project. It only reads; the address is in the body, so it isn't part of a link.
+ */
 export default createHandler({
   scope: 'org',
-  GET: async (req, res) => {
-    const { email } = req.query;
-    const { orgContext } = req;
-
-    if (!email) {
-      return res.status(400).json({ message: 'Email is required' });
-    }
-
-    if (!orgContext || !orgContext.subOrganizationIds?.length) {
-      return res.status(403).json({ message: 'Organization context required' });
-    }
-
-    // Check if participant with this email exists WITHIN the user's accessible sub-organizations
-    const participant = await prisma.participants.findFirst({
-      where: {
-        email: email.toLowerCase().trim(),
-        sub_organization: {
-          in: orgContext.subOrganizationIds
-        }
-      },
-      include: {
-        training_recipient: {
-          select: {
-            id: true,
-            name: true,
-            sub_organizationId: true
-          }
-        }
-      }
+  accepts: { POST: { body: { email: trimmed(text('The email address')) } } },
+  POST: async (req, res) => {
+    const participant = await req.db.participants.findFirst({
+      where: { email: req.body.email.toLowerCase() },
+      select: { trainingRecipientId: true, training_recipient: { select: { name: true, sub_organizationId: true } } }
     });
-
-    return res.status(200).json({
-      success: true,
-      participant: participant && withOwnLinks(participant, orgContext.subOrganizationIds)
-    });
+    res.status(200).json({ success: true, participant: participant && withOwnLinks(participant, req.orgContext.subOrganizationIds) });
   }
 });

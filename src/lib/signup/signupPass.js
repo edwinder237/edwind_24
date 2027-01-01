@@ -15,8 +15,8 @@ export const CODE_SECONDS = 10 * 60;
 export const SIGNUP_PASS_SECONDS = 30 * 60;
 
 /**
- * An encrypted cookie for one use, which is written in it too: that tells it apart from the others that
- * are encrypted with the same key. With 'lax' the browser also sends it on the way back from the sign-in
+ * An encrypted cookie for one use, with a key of its own. The use is written in it too: without SESSION_SECRET
+ * they have the same key (auth/sessionKeys.js). With 'lax' the browser also sends it on the way back from the sign-in
  * service, and still not with what another website asks here.
  */
 export function passCookie(use, sameSite = 'strict') {
@@ -25,14 +25,14 @@ export function passCookie(use, sameSite = 'strict') {
     httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite, path: '/', maxAge,
   });
   return {
-    write: (pass, seconds) => cookie(encrypt({ use, ...pass }), seconds),
+    write: (pass, seconds) => cookie(encrypt({ use, ...pass }, use), seconds),
     clear: () => cookie('', 0),
     /** What is in it; null when there is none, or it wasn't made for this */
     read(req) {
       const value = parse(req.headers?.cookie || '')[name()];
       if (!value) return null;
       try {
-        const pass = decrypt(value);
+        const pass = decrypt(value, use);
         return pass?.use === use ? pass : null;
       } catch {
         return null;
