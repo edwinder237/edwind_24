@@ -141,7 +141,7 @@ test('a sent email is recorded with its project, and without one in the selected
   const survey = { ...people, surveyUrl: link, surveyTitle: 'S' };
   const credentials = { ...people, credentials: [{ tool: 'Own tool' }] };
   for (const [route, body, expected] of [
-    ['email/send-module-link', { eventId: 1951, moduleTitle: 'M', activityTitle: 'A', moduleUrl: link }, FIRST],
+    ['email/send-module-link', { eventId: 1951, moduleTitle: 'M', activityTitle: 'A', moduleUrl: link, participantIds: ['own-person'] }, FIRST],
     ['email/send-survey-batch', { ...survey, projectId: 1301 }, FIRST],
     ['email/send-survey-batch', survey, SECOND],
     ['email/send-credentials-batch', { ...credentials, projectId: 1301 }, FIRST],
