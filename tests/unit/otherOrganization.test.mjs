@@ -822,6 +822,7 @@ test('a part of a deleted course or project isn\'t found, and nothing changes, w
 // themselves, a record that the request names, which is swapped above, or one that an earlier question of this kind found.
 const STAYS_SHARED = JSON.parse(readFileSync(new URL('./sharedClient.stays.json', import.meta.url), 'utf8'));
 const [OF_THE_ORGANIZATION, CHOOSES, OF_THE_PLATFORM, OF_THE_PERSON, ONE_STEP] = Object.keys(STAYS_SHARED);
+const OWN_FILTER = Object.keys(STAYS_SHARED).find((reason) => reason.includes('with a filter of its own'));
 /** Those that name no record and so aren't in REQUESTS */
 const ALSO_ASKED = {
   'POST organization/sub-organizations/create': { title: 'N' },
@@ -860,7 +861,7 @@ const OWN = [OWN_CONTEXT.organizationId, OWN_CONTEXT.workosOrgId, OWN_CONTEXT.us
 test('a route that stays on the shared client for the organization itself, or for the person, asks with the caller\'s own', async () => {
   const every = { ...REQUESTS, ...ALSO_ASKED };
   const problems = [];
-  for (const file of [...STAYS_SHARED[OF_THE_ORGANIZATION], ...STAYS_SHARED[OF_THE_PERSON]]) {
+  for (const file of [...STAYS_SHARED[OF_THE_ORGANIZATION], ...STAYS_SHARED[OF_THE_PERSON], ...STAYS_SHARED[OWN_FILTER]]) {
     const code = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
     const path = file.replace(/^src\/pages\/api\/|\.js$/g, '');
     const served = [...code.matchAll(/\b(?:prisma|tx|\$raw)\.(\w+)\.\w+\(/g)].map(([, model]) => model).filter(hasOwner);

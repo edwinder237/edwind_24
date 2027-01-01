@@ -77,7 +77,11 @@ export function ownWhere(model, ids, named = null) {
   }));
 }
 
-/** A `where` that asks for one record by its own number, as a request names it */
+/**
+ * A `where` that asks for one record by its own number, as a request names it. Only `{ id: 7 }`: with `equals`, with a key
+ * of several fields and in an upsert a part of something deleted is still found, always the caller's own. So this makes
+ * the answer "not found" where a screen asks; it is no wall
+ */
 const naming = (where) => (typeof where?.id === 'number' ? where : null);
 
 /**

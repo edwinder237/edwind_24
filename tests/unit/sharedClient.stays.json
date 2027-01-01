@@ -60,7 +60,6 @@
     "src/pages/api/calendar-integrations/google/connect.js",
     "src/pages/api/calendar-integrations/index.js",
     "src/pages/api/calendar-integrations/microsoft/connect.js",
-    "src/pages/api/calendar-integrations/sync.js",
     "src/pages/api/onboarding/complete.js",
     "src/pages/api/user.js",
     "src/pages/api/user/profile.js"
@@ -98,5 +97,8 @@
     "src/pages/api/curriculums/delete.js",
     "src/pages/api/curriculums/updateCurriculum.js",
     "src/pages/api/training-recipients/delete.js"
+  ],
+  "of the signed-in person, and the sessions that go into their calendars, with a filter of its own (lib/calendar/syncScope.js): the same service runs after a request too, for other people's calendars, where there is no req.db": [
+    "src/pages/api/calendar-integrations/sync.js"
   ]
 }
