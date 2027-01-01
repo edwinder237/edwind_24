@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
-import { addParticipantsAndGroupsToEvent } from '../../../lib/projects/projectMembers';
+import { id, idOf, listOf, optional } from '../../../lib/api/accepts.js';
+import { MAX_LINKS_PER_REQUEST, addParticipantsAndGroupsToEvent } from '../../../lib/projects/projectMembers';
 
 /**
  * Bulk API endpoint for adding multiple participants and groups to an event.
@@ -9,11 +9,20 @@ import { addParticipantsAndGroupsToEvent } from '../../../lib/projects/projectMe
  */
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        eventId: id('The event\'s number'),
+        participants: optional(listOf('The list of participants', idOf('a participant\'s number'), { max: MAX_LINKS_PER_REQUEST })),
+        groups: optional(listOf('The list of groups', idOf('a group\'s number'), { max: MAX_LINKS_PER_REQUEST }))
+      }
+    }
+  },
   POST: async (req, res) => {
     const { eventId, participants, groups } = req.body;
 
     const outcome = await addParticipantsAndGroupsToEvent({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       eventId,
       participants,

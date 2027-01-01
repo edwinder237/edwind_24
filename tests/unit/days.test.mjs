@@ -127,7 +127,6 @@ test('an unknown time zone is UTC, as on the server, and what is no date has no 
 // toISOString gives the day in London. In what the browser runs, a day comes from src/utils/days.js
 const LONDON_DAY = /toISOString\(\)\)?\s*\??\.\s*(split\(\s*['"`]T|(slice|substring|substr)\(\s*0\s*,\s*10\s*\))/;
 const LEFT_ALONE = [
-  'src/pages/internal/system.js', // the day of a build
   'src/sections/apps/project-manager/Poject-page/Agenda-tab/shared/components/DailyFocus.js', // opened by nothing
   'src/utils/agendaClock.js' // counts days, and has no clock there
 ];

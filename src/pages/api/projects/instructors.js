@@ -1,51 +1,43 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, optional, text } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { readSubOrganizationIds, toRecordId } from '../../../lib/prisma/tenancy.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { withVisitingInstructorsReduced } from '../../../lib/projects/visitingInstructors.js';
+
+const query = { projectId: id('The project\'s number') };
+const instructorId = id('The instructor\'s number');
+
+/** With whose the instructor is: withVisitingInstructorsReduced takes that out again */
+const WITH_INSTRUCTOR = Object.freeze({
+  instructor: {
+    select: {
+      id: true, firstName: true, lastName: true, email: true, phone: true, bio: true, expertise: true, instructorType: true,
+      status: true, profileImage: true, qualifications: true, hourlyRate: true, availability: true, sub_organizationId: true
+    }
+  }
+});
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query },
+    POST: { query, body: { instructorId, instructorType: optional(text('What the instructor does here'), { empty: 'main' }) } },
+    PUT: { query, body: { instructorId, instructorType: text('What the instructor does here') } },
+    DELETE: { query, body: { instructorId } }
+  },
 
   GET: async (req, res) => {
     const { projectId } = req.query;
-
-    if (!projectId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID is required'
-      });
-    }
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Get project instructors
-    const projectInstructors = await prisma.project_instructors.findMany({
+    const projectInstructors = await req.db.project_instructors.findMany({
       where: {
         projectId: project.id
       },
-      include: {
-        instructor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            bio: true,
-            expertise: true,
-            instructorType: true,
-            status: true,
-            profileImage: true,
-            qualifications: true,
-            hourlyRate: true,
-            availability: true,
-            sub_organizationId: true
-          }
-        }
-      },
+      include: WITH_INSTRUCTOR,
       orderBy: {
         createdAt: 'asc'
       }
@@ -60,30 +52,15 @@ export default createHandler({
   POST: async (req, res) => {
     const { projectId } = req.query;
 
-    if (!projectId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID is required'
-      });
-    }
-
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Add instructor to project
     const { instructorId, instructorType = 'main' } = req.body;
 
-    if (!instructorId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Instructor ID is required'
-      });
-    }
-
     // The instructor must be one of the caller's organization too
-    const requestedInstructorId = toRecordId(instructorId);
-    const instructor = requestedInstructorId === null ? null : await scopedFindFirst(req.orgContext, 'instructors', {
-      where: { id: requestedInstructorId },
+    const instructor = await req.db.instructors.findFirst({
+      where: { id: instructorId },
       select: { id: true }
     });
 
@@ -95,7 +72,7 @@ export default createHandler({
     }
 
     // Check if instructor already assigned to this project
-    const existingAssignment = await prisma.project_instructors.findUnique({
+    const existingAssignment = await req.db.project_instructors.findUnique({
       where: {
         projectId_instructorId: {
           projectId: project.id,
@@ -112,32 +89,13 @@ export default createHandler({
     }
 
     // Add instructor to project
-    const projectInstructor = await prisma.project_instructors.create({
+    const projectInstructor = await req.db.project_instructors.create({
       data: {
         projectId: project.id,
         instructorId: instructor.id,
         instructorType: instructorType
       },
-      include: {
-        instructor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            bio: true,
-            expertise: true,
-            instructorType: true,
-            status: true,
-            profileImage: true,
-            qualifications: true,
-            hourlyRate: true,
-            availability: true,
-            sub_organizationId: true
-          }
-        }
-      }
+      include: WITH_INSTRUCTOR
     });
 
     res.status(201).json({
@@ -150,54 +108,21 @@ export default createHandler({
   PUT: async (req, res) => {
     const { projectId } = req.query;
 
-    if (!projectId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID is required'
-      });
-    }
-
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Update instructor type in project
     const { instructorId, instructorType } = req.body;
 
-    if (!instructorId || !instructorType) {
-      return res.status(400).json({
-        success: false,
-        message: 'Instructor ID and instructor type are required'
-      });
-    }
-
-    const updatedInstructor = await prisma.project_instructors.update({
+    const updatedInstructor = await req.db.project_instructors.update({
       where: {
         projectId_instructorId: {
           projectId: project.id,
-          instructorId: parseInt(instructorId)
+          instructorId
         }
       },
       data: { instructorType },
-      include: {
-        instructor: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            phone: true,
-            bio: true,
-            expertise: true,
-            instructorType: true,
-            status: true,
-            profileImage: true,
-            qualifications: true,
-            hourlyRate: true,
-            availability: true,
-            sub_organizationId: true
-          }
-        }
-      }
+      include: WITH_INSTRUCTOR
     });
 
     res.status(200).json({
@@ -210,31 +135,17 @@ export default createHandler({
   DELETE: async (req, res) => {
     const { projectId } = req.query;
 
-    if (!projectId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID is required'
-      });
-    }
-
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Remove instructor from project
     const { instructorId } = req.body;
 
-    if (!instructorId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Instructor ID is required'
-      });
-    }
-
-    await prisma.project_instructors.delete({
+    await req.db.project_instructors.delete({
       where: {
         projectId_instructorId: {
           projectId: project.id,
-          instructorId: parseInt(instructorId)
+          instructorId
         }
       }
     });

@@ -54,8 +54,15 @@ const UsageItem = ({ icon, label, current, limit, description }) => {
     <Card variant="outlined" sx={{ height: '100%' }}>
       <CardContent>
         <Stack spacing={2}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between">
-            <Stack direction="row" alignItems="center" spacing={1.5}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
+            <Stack direction="row" spacing={1.5} sx={{
+              alignItems: "center"
+            }}>
               <Box
                 sx={{
                   display: 'flex',
@@ -71,7 +78,9 @@ const UsageItem = ({ icon, label, current, limit, description }) => {
                 {icon}
               </Box>
               <Box>
-                <Typography variant="subtitle1" fontWeight={600}>
+                <Typography variant="subtitle1" sx={{
+                  fontWeight: 600
+                }}>
                   {label}
                 </Typography>
                 {description && (
@@ -90,11 +99,18 @@ const UsageItem = ({ icon, label, current, limit, description }) => {
           </Stack>
 
           <Box>
-            <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                mb: 0.5
+              }}>
               <Typography variant="body2" color="textSecondary">
                 Used
               </Typography>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{
+                fontWeight: 600
+              }}>
                 {current.toLocaleString()} / {isUnlimited ? '∞' : limit.toLocaleString()}
               </Typography>
             </Stack>
@@ -240,7 +256,12 @@ const UsageLimitsCard = () => {
     <Box>
       <Stack spacing={3}>
         {/* Plan Info Header */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Box>
             <Typography variant="h5" gutterBottom>
               Resource Usage

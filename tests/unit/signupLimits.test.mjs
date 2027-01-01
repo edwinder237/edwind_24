@@ -626,7 +626,10 @@ test('somebody who asks for a code has the old rows deleted too', async () => {
 test('the host runs the clean-up every eight hours, and its file sets nothing else', async () => {
   // The host ignores a main word it doesn't know, so a slip here would mean that it never runs
   assert.deepEqual(JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8')), {
+    buildCommand: 'bash scripts/vercel-build.sh', // migrations, then the build (docs/operations.md)
+    regions: ['cle1'], // the functions run next to the database (docs/hosting.md)
     schedules: { 'signup-limits': { schedule: '17 */8 * * *', path: '/api/signup/clean-up' } },
+    git: { deploymentEnabled: { main: true, '**': false } }, // only main deploys (docs/operations.md)
   });
   const { default: route } = await import('../../src/pages/api/signup/clean-up.js');
   assert.equal(typeof route.POST, 'function', 'which is how it is called');

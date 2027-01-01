@@ -39,3 +39,6 @@ backups/
 
 # Pictures of the key screens (tests/pictures)
 /tests/pictures/out/
+
+# Times of the reading routes (tests/timing)
+/tests/timing/out/

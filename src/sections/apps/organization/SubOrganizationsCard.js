@@ -252,7 +252,9 @@ const SubOrganizationsCard = () => {
       <MainCard
         title="Sub-Organizations"
         secondary={
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <Typography variant="body2" color="textSecondary">
               {limits.max === -1
                 ? `${limits.current} sub-organization(s)`
@@ -301,7 +303,9 @@ const SubOrganizationsCard = () => {
                   <TableRow key={subOrg.id} hover>
                     <TableCell>
                       <Stack spacing={0.5}>
-                        <Typography variant="subtitle1" fontWeight={600}>
+                        <Typography variant="subtitle1" sx={{
+                          fontWeight: 600
+                        }}>
                           {subOrg.title}
                         </Typography>
                         {subOrg.description && (
@@ -314,31 +318,57 @@ const SubOrganizationsCard = () => {
                       </Stack>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" spacing={0.5} justifyContent="center" alignItems="center">
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{
+                          justifyContent: "center",
+                          alignItems: "center"
+                        }}>
                         <ProjectOutlined style={{ color: theme.palette.primary.main }} />
                         <Typography variant="body2">{subOrg._count?.projects || 0}</Typography>
                       </Stack>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" spacing={0.5} justifyContent="center" alignItems="center">
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{
+                          justifyContent: "center",
+                          alignItems: "center"
+                        }}>
                         <UserOutlined style={{ color: theme.palette.info.main }} />
                         <Typography variant="body2">{subOrg._count?.instructors || 0}</Typography>
                       </Stack>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" spacing={0.5} justifyContent="center" alignItems="center">
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{
+                          justifyContent: "center",
+                          alignItems: "center"
+                        }}>
                         <TeamOutlined style={{ color: theme.palette.success.main }} />
                         <Typography variant="body2">{subOrg._count?.users || 0}</Typography>
                       </Stack>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" spacing={0.5} justifyContent="center" alignItems="center">
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{
+                          justifyContent: "center",
+                          alignItems: "center"
+                        }}>
                         <BookOutlined style={{ color: theme.palette.warning.main }} />
                         <Typography variant="body2">{subOrg._count?.courses || 0}</Typography>
                       </Stack>
                     </TableCell>
                     <TableCell align="right">
-                      <Stack direction="row" spacing={1} justifyContent="flex-end">
+                      <Stack direction="row" spacing={1} sx={{
+                        justifyContent: "flex-end"
+                      }}>
                         <Tooltip title="Edit">
                           <IconButton
                             size="small"
@@ -445,7 +475,9 @@ const SubOrganizationsCard = () => {
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onClose={handleCloseDeleteDialog} maxWidth="xs" fullWidth>
         <DialogTitle>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <WarningOutlined style={{ color: theme.palette.error.main }} />
             <span>Delete Sub-Organization</span>
           </Stack>
@@ -460,8 +492,7 @@ const SubOrganizationsCard = () => {
              selectedSubOrg._count.users > 0 ||
              selectedSubOrg._count.courses > 0) && (
               <Alert severity="warning" sx={{ mt: 2 }}>
-                This sub-organization has associated data and cannot be deleted until
-                the data is moved or removed.
+                There is still something in this sub-organization, so it can&apos;t be deleted.
               </Alert>
             )
           )}

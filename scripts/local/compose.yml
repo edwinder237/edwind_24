@@ -1,0 +1,19 @@
+# The database of `npm run local`: PostgreSQL 16 in Docker, on this computer only (127.0.0.1:5433).
+# The same project, service and volume as the first local set-up, so its data is found again. The password is
+# made up and written here in the open: the database answers nobody but this computer.
+name: edwind-local
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: local-only
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+volumes:
+  data:

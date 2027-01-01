@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useRouter } from 'next/router';
 
 // material-ui
 import {
@@ -72,16 +71,25 @@ const StatCard = ({ title, value, icon, color = 'primary', subtitle }) => {
       }}
     >
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Box>
             <Typography variant="h3" sx={{ mb: 0.5 }}>
               {value}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {title}
             </Typography>
             {subtitle && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {subtitle}
               </Typography>
             )}
@@ -154,7 +162,6 @@ const NO_STATS = { byPlan: {}, byStatus: {}, total: 0 };
 
 const InternalSubscriptionsPage = () => {
   const theme = useTheme();
-  const router = useRouter();
   const { user, isLoading: userLoading, isAuthenticated } = useUser();
 
   // State
@@ -220,7 +227,9 @@ const InternalSubscriptionsPage = () => {
               <Typography variant="h4" gutterBottom>
                 Owner Access Required
               </Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 This page is only accessible to platform owners.
               </Typography>
             </Box>
@@ -291,12 +300,14 @@ const InternalSubscriptionsPage = () => {
                 placeholder="Search organizations..."
                 value={search}
                 onChange={handleSearchChange}
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <SearchOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
@@ -373,7 +384,9 @@ const InternalSubscriptionsPage = () => {
                 ) : subscriptions.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
-                      <Typography color="text.secondary">
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>
                         No subscriptions found
                       </Typography>
                     </TableCell>
@@ -392,7 +405,9 @@ const InternalSubscriptionsPage = () => {
                         <Typography variant="subtitle2">
                           {sub.organizationName}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {sub.organizationId?.slice(0, 8)}...
                         </Typography>
                       </TableCell>
@@ -427,30 +442,38 @@ const InternalSubscriptionsPage = () => {
                         />
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            color: "text.secondary",
+                            fontFamily: 'monospace'
+                          }}>
                           {sub.stripeCustomerId ? sub.stripeCustomerId.slice(0, 15) + '...' : '-'}
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {sub.currentPeriodEnd
                             ? new Date(sub.currentPeriodEnd).toLocaleDateString()
                             : '-'}
                         </Typography>
                       </TableCell>
                       <TableCell>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {new Date(sub.createdAt).toLocaleDateString()}
                         </Typography>
                       </TableCell>
                       <TableCell align="center">
-                        <Tooltip title="View Details">
-                          <IconButton
-                            size="small"
-                            onClick={() => router.push(`/internal/subscriptions/${sub.id}`)}
-                          >
-                            <EyeOutlined />
-                          </IconButton>
+                        <Tooltip title="View Details: not available yet">
+                          <span>
+                            <IconButton size="small" aria-label="View Details" disabled>
+                              <EyeOutlined />
+                            </IconButton>
+                          </span>
                         </Tooltip>
                       </TableCell>
                     </TableRow>

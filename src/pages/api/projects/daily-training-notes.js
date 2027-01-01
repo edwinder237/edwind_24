@@ -1,57 +1,56 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireDate, requireId } from '../../../lib/api/requestFields.js';
-import { NotFoundError } from '../../../lib/errors/index.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { listToSave, textToSave } from '../../../lib/api/partialUpdate.js';
-
-async function verifyProjectAccess(orgContext, projectId) {
-  const project = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: projectId }
-  });
-  if (!project) {
-    throw new NotFoundError('Project not found');
-  }
-  return project;
-}
+import { LONG, day, id, listOf, optional, text } from '../../../lib/api/accepts.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 
 /** Saves the notes of a day: what is sent of them, or a new note */
 async function saveNote(req, res) {
-  const projectId = requireId(req.query.projectId, 'The project\'s number');
-  const day = requireDate(req.query.date, 'The day');
+  const { projectId, date } = req.query;
 
-  await verifyProjectAccess(req.orgContext, projectId);
+  await requireProject(req, projectId, { select: { id: true } });
 
   const { keyHighlights, challenges, sessionNotes, author, authorRole } = req.body;
-  const sent = {
-    keyHighlights: listToSave(keyHighlights),
-    challenges: listToSave(challenges),
-    sessionNotes: textToSave(sessionNotes),
-    author: textToSave(author),
-    authorRole: textToSave(authorRole)
-  };
+  const sent = { keyHighlights, challenges, sessionNotes, author, authorRole };
 
-  const upsertedNote = await prisma.daily_training_notes.upsert({
-    where: { projectId_date: { date: day, projectId } },
+  const upsertedNote = await req.db.daily_training_notes.upsert({
+    where: { projectId_date: { date, projectId } },
     update: { ...sent, updatedAt: new Date(), updatedBy: req.orgContext.userId },
-    create: { ...sent, date: day, projectId, createdBy: req.orgContext.userId }
+    create: { ...sent, date, projectId, createdBy: req.orgContext.userId }
   });
 
   return res.status(200).json(upsertedNote);
 }
 
-export default createHandler({
-  GET: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const { date } = req.query;
+const query = { projectId: id('The project\'s number'), date: day('The day') };
+/** An empty line in a list is no reason to refuse the day */
+const lines = (what) => optional(listOf(what, optional(text('a line of it'), { empty: '' })), { empty: [] });
+const save = {
+  query,
+  body: {
+    keyHighlights: lines('The list of highlights'),
+    challenges: lines('The list of challenges'),
+    sessionNotes: optional(text('The notes of the sessions', { max: LONG })),
+    author: optional(text('The author')),
+    authorRole: optional(text('The author\'s role'))
+  }
+};
 
-    await verifyProjectAccess(req.orgContext, projectId);
+export default createHandler({
+  accepts: {
+    GET: { query: { ...query, date: optional(query.date) } },
+    POST: save,
+    PUT: save,
+    DELETE: { query }
+  },
+  GET: async (req, res) => {
+    const { projectId, date } = req.query;
+
+    await requireProject(req, projectId, { select: { id: true } });
 
     if (date) {
-      const dailyNote = await prisma.daily_training_notes.findUnique({
+      const dailyNote = await req.db.daily_training_notes.findUnique({
         where: {
           projectId_date: {
-            date: requireDate(date, 'The day'),
+            date,
             projectId
           }
         }
@@ -59,7 +58,7 @@ export default createHandler({
       return res.status(200).json(dailyNote);
     }
 
-    const dailyNotes = await prisma.daily_training_notes.findMany({
+    const dailyNotes = await req.db.daily_training_notes.findMany({
       where: { projectId },
       orderBy: { date: 'desc' }
     });
@@ -71,15 +70,14 @@ export default createHandler({
   PUT: saveNote,
 
   DELETE: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const day = requireDate(req.query.date, 'The day');
+    const { projectId, date } = req.query;
 
-    await verifyProjectAccess(req.orgContext, projectId);
+    await requireProject(req, projectId, { select: { id: true } });
 
-    await prisma.daily_training_notes.delete({
+    await req.db.daily_training_notes.delete({
       where: {
         projectId_date: {
-          date: day,
+          date,
           projectId
         }
       }

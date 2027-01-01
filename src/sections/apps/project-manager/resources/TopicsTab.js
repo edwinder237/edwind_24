@@ -210,7 +210,9 @@ function TopicsTab() {
         accessor: 'id',
         className: 'cell-center',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             #{value}
           </Typography>
         ),
@@ -239,7 +241,9 @@ function TopicsTab() {
         Header: 'Description',
         accessor: 'description',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {value || 'No description'}
           </Typography>
         ),
@@ -392,7 +396,9 @@ function TopicsTab() {
               onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value.toUpperCase() }))}
               placeholder="Enter topic name (e.g., DATA SCIENCE, WEB DEVELOPMENT, etc.)"
               sx={{ mb: 3 }}
-              inputProps={{ style: { textTransform: 'uppercase' } }}
+              slotProps={{
+                htmlInput: { style: { textTransform: 'uppercase' } }
+              }}
             />
 
             <TextField
@@ -415,8 +421,10 @@ function TopicsTab() {
                 onChange={(e) => setFormData(prev => ({ ...prev, icon: e.target.value }))}
                 placeholder="🌐"
                 sx={{ width: '120px' }}
-                inputProps={{ maxLength: 2, style: { textAlign: 'center', fontSize: '18px' } }}
                 helperText="Emoji or icon"
+                slotProps={{
+                  htmlInput: { maxLength: 2, style: { textAlign: 'center', fontSize: '18px' } }
+                }}
               />
               <TextField
                 label="Color (Hex)"
@@ -448,7 +456,12 @@ function TopicsTab() {
                   />
                 </Box>
                 {formData.description && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mt: 1
+                    }}>
                     {formData.description}
                   </Typography>
                 )}

@@ -31,6 +31,7 @@ import {
 } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 import {
   useCreateCurriculumSurveyMutation,
   useUpdateCurriculumSurveyMutation
@@ -277,7 +278,7 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
     } catch (error) {
       dispatch(openSnackbar({
         open: true,
-        message: error.message || `Failed to ${isEditing ? 'update' : 'create'} survey`,
+        message: refusalText(error, `Failed to ${isEditing ? 'update' : 'create'} survey`),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -337,7 +338,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                   <MenuItem key={type.key} value={type.key}>
                     <Box>
                       <Typography>{type.label}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {type.description}
                       </Typography>
                     </Box>
@@ -362,7 +365,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                   <MenuItem key={provider.key} value={provider.key}>
                     <Box>
                       <Typography>{provider.label}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {provider.description}
                       </Typography>
                     </Box>
@@ -373,7 +378,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
 
             <Divider />
 
-            <Typography variant="subtitle2" color="text.secondary">
+            <Typography variant="subtitle2" sx={{
+              color: "text.secondary"
+            }}>
               Provider Configuration
             </Typography>
 
@@ -439,7 +446,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
             <Typography variant="subtitle2">
               Custom Answer Key
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Enter question titles exactly as they appear in your form, along with the correct answer(s). For multiple correct answers, separate with commas.
             </Typography>
 
@@ -455,7 +464,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                       size="small"
                       placeholder="e.g., What year is it?"
                     />
-                    <Stack direction="row" spacing={1} alignItems="flex-start">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "flex-start"
+                    }}>
                       <TextField
                         label="Correct Answer(s)"
                         value={entry.answer}
@@ -488,7 +499,12 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
             </Stack>
 
             {answerKeyEntries.length === 0 && (
-              <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  fontStyle: 'italic'
+                }}>
                 No custom answer key defined. Results will show without grading unless your form uses Google Forms quiz mode.
               </Typography>
             )}
@@ -558,7 +574,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                 error={!!errors.customTriggerDays}
                 helperText={errors.customTriggerDays || 'Survey will be sent X days after participant enrollment'}
                 fullWidth
-                inputProps={{ min: 1 }}
+                slotProps={{
+                  htmlInput: { min: 1 }
+                }}
               />
             )}
           </Stack>

@@ -18,9 +18,13 @@ const contentChanged = (courseId) => (courseId
   : ['CourseModules', { type: 'Course', id: 'LIST' }, ...SHOWN_IN_PROJECTS]);
 
 /** A change sent as it was before; `courseId` only names what it refreshes, it is not sent */
-const change = (builder, url, method = 'POST') => builder.mutation({
+const change = (builder, url, method = 'POST', { checklist = false } = {}) => builder.mutation({
   query: ({ body, path = '' }) => ({ url: `courses/${url}${path}`, method, body }),
-  invalidatesTags: (answer, _, { courseId }) => contentChanged(answer?.courseId ?? courseId)
+  invalidatesTags: (answer, _, { courseId }) => {
+    const id = answer?.courseId ?? courseId;
+    // The checklist names each item's module, and a module's deletion takes its items with it
+    return checklist ? [...contentChanged(id), id ? checklistOf(id) : 'CourseChecklist'] : contentChanged(id);
+  }
 });
 
 const checklistOf = (courseId) => ({ type: 'CourseChecklist', id: Number(courseId) });
@@ -45,8 +49,8 @@ export const courseContentApi = courseApi.enhanceEndpoints({ addTagTypes: ['Cour
     createModule: change(builder, 'db-create-module'),
     duplicateModule: change(builder, 'duplicate-module'),
     updateModuleLevel: change(builder, 'update-module-level', 'PUT'),
-    updateModule: change(builder, 'db-update-module'),
-    deleteModule: change(builder, 'db-delete-module'),
+    updateModule: change(builder, 'db-update-module', 'POST', { checklist: true }),
+    deleteModule: change(builder, 'db-delete-module', 'POST', { checklist: true }),
     updateModulesOrder: change(builder, 'update-module-order'),
     updateModuleContent: change(builder, 'db-update-module-content'),
     updateActivitiesOrder: change(builder, 'update-activity-order'),
@@ -78,12 +82,17 @@ export const useCourseModulesOnOpen = (courseId) => {
   const [asked, setAsked] = useState(() => ({ courseId, at: Date.now() }));
   if (asked.courseId !== courseId) setAsked({ courseId, at: Date.now() }); // another course: wait for its answer again
   const [answeredFor, setAnsweredFor] = useState(null);
-  const { currentData = NO_MODULES, fulfilledTimeStamp = 0, isError, isFetching } = courseContentApi.useGetCourseModulesQuery(
+  const { currentData, fulfilledTimeStamp = 0, isError, isFetching, refetch } = courseContentApi.useGetCourseModulesQuery(
     Number(courseId), { skip: !courseId, refetchOnMountOrArgChange: true }
   );
   const done = asked.courseId === courseId && (!courseId || fulfilledTimeStamp >= asked.at || (isError && !isFetching));
   useEffect(() => { if (done) setAnsweredFor(courseId); }, [done, courseId]);
-  return { modules: currentData, loading: !(answeredFor === courseId || done) };
+  return {
+    modules: currentData ?? NO_MODULES,
+    loading: !(answeredFor === courseId || done) || (isFetching && !currentData),
+    failed: isError && !currentData, // no modules to show: not the same as a course without any
+    askAgain: refetch
+  };
 };
 
 /** A course's modules, for a part of the course page: the page has asked for them already. Never another course's */
@@ -106,7 +115,6 @@ const show = (courseId, recipe) => courseContentApi.util.updateQueryData('getCou
 const send = (endpoint, courseId, body, path) => (dispatch) =>
   dispatch(courseContentApi.endpoints[endpoint].initiate({ courseId: courseId && Number(courseId), body, path })).unwrap();
 const asSent = (value) => JSON.parse(JSON.stringify(value));
-const isVersionLocked = (error) => error?.status === 403 && error?.data?.error === 'Version locked';
 const saved = (message, alert = { color: 'success', variant: 'filled' }) => openSnackbar({ open: true, message, variant: 'alert', alert });
 const refused = (message) => openSnackbar({ open: true, message, variant: 'alert', alert: { color: 'error', variant: 'filled' } });
 const newVersion = (dispatch, courseId, answer) => {
@@ -120,7 +128,7 @@ export const addModule = (modules, module) => async (dispatch) => {
     newVersion(dispatch, module.courseId, answer);
     dispatch(saved('Module created successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to create module')));
+    dispatch(refused(errorMessage(error, 'Failed to create module')));
   }
 };
 
@@ -155,8 +163,10 @@ export const editModule = (editedModule, moduleId, modules) => async (dispatch, 
     const answer = await dispatch(send('updateModule', courseId, { editedModule, moduleId }));
     if (editedModule.courseId) newVersion(dispatch, editedModule.courseId, answer);
     dispatch(saved('Module updated successfully'));
+    return true;
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to update module')));
+    dispatch(refused(errorMessage(error, 'Failed to update module')));
+    return false;
   }
 };
 
@@ -173,7 +183,7 @@ export const deleteItem = (moduleId, modules) => async (dispatch, getState) => {
   } catch (error) {
     dispatch(openSnackbar({
       open: true,
-      message: isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to delete module'),
+      message: errorMessage(error, 'Failed to delete module'),
       variant: 'alert',
       alert: { color: 'error' },
       close: true
@@ -228,7 +238,7 @@ export const createActivity = (activityData) => async (dispatch, getState) => {
     dispatch(saved('Activity created successfully'));
     return true;
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to create activity')));
+    dispatch(refused(errorMessage(error, 'Failed to create activity')));
     return false;
   }
 };
@@ -246,7 +256,7 @@ export const updateActivity = (activityId, activityData) => async (dispatch, get
     dispatch(saved('Activity updated successfully'));
     return true;
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to update activity')));
+    dispatch(refused(errorMessage(error, 'Failed to update activity')));
     return false;
   }
 };
@@ -262,7 +272,7 @@ export const deleteActivity = (activityId) => async (dispatch, getState) => {
     newVersion(dispatch, answer.courseId, answer);
     dispatch(saved('Activity deleted successfully'));
   } catch (error) {
-    dispatch(refused(isVersionLocked(error) ? error.data.message : errorMessage(error, 'Failed to delete activity')));
+    dispatch(refused(errorMessage(error, 'Failed to delete activity')));
   }
 };
 
@@ -303,34 +313,37 @@ const sendChecklist = (endpoint, courseId, body, path) => (dispatch) =>
  */
 export const useCourseChecklist = (courseId) => {
   // `currentData`: the checklist of the course of the address, never the one of the course before it
-  const [ask, { currentData = NO_ITEMS, originalArgs }] = courseContentApi.useLazyGetCourseChecklistQuery();
+  const [ask, { currentData, originalArgs, isError }] = courseContentApi.useLazyGetCourseChecklistQuery();
   const [loading, setLoading] = useState(false);
-  const dispatch = useDispatch();
   const open = useCallback(async () => {
     setLoading(true);
     try {
       await ask(Number(courseId)).unwrap();
-    } catch (error) {
-      dispatch(refused(errorMessage(error, 'Failed to load checklist items')));
+    } catch {
+      // The page says so, in the place of the list
     } finally {
       setLoading(false);
     }
-  }, [ask, courseId, dispatch]);
+  }, [ask, courseId]);
   // Opened for one course and the page shows another now: ask for the other one's
   useEffect(() => {
     if (originalArgs !== undefined && courseId && originalArgs !== Number(courseId)) open();
   }, [courseId]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { checklistItems: originalArgs === Number(courseId) ? currentData : NO_ITEMS, checklistLoading: loading, openChecklist: open };
+  const items = originalArgs === Number(courseId) ? currentData : undefined;
+  return { checklistItems: items ?? NO_ITEMS, checklistLoading: loading, checklistFailed: isError && !items, openChecklist: open };
 };
 const NO_ITEMS = [];
 
+/** Answers true when saved; false keeps the form open, so nothing typed is lost. As does updateChecklistItem */
 export const createChecklistItem = (itemData) => async (dispatch) => {
   try {
     const item = await dispatch(sendChecklist('createChecklistItem', itemData.courseId, itemData));
     dispatch(showChecklist(itemData.courseId, (items) => { items.push(item); }));
     dispatch(saved('Checklist item created successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to create checklist item')));
+    return false;
   }
 };
 
@@ -344,8 +357,10 @@ export const updateChecklistItem = (itemData) => async (dispatch, getState) => {
       if (index !== -1) items[index] = item;
     }));
     dispatch(saved('Checklist item updated successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to update checklist item')));
+    return false;
   }
 };
 

@@ -122,8 +122,19 @@ const CopyableId = ({ label, value }) => {
   };
 
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
-      <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      sx={{
+        alignItems: "center",
+        mb: 1.5
+      }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          minWidth: 160
+        }}>
         {label}:
       </Typography>
       {value ? (
@@ -147,7 +158,9 @@ const CopyableId = ({ label, value }) => {
           </Tooltip>
         </>
       ) : (
-        <Typography variant="body2" color="text.disabled">
+        <Typography variant="body2" sx={{
+          color: "text.disabled"
+        }}>
           Not set
         </Typography>
       )}
@@ -163,10 +176,17 @@ const StatCard = ({ title, value, icon, color = 'primary' }) => {
   return (
     <Card sx={{ borderLeft: `3px solid ${theme.palette[color].main}`, height: '100%' }}>
       <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Box>
             <Typography variant="h4">{value}</Typography>
-            <Typography variant="caption" color="text.secondary">{title}</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>{title}</Typography>
           </Box>
           <Box
             sx={{
@@ -219,7 +239,13 @@ const ReactivateSubscription = ({ org, busy, onReactivate }) => (
       >
         {busy ? 'Reactivating...' : 'Reactivate Subscription'}
       </Button>
-      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>{reactivationEffect(org)}</Typography>
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          display: "block",
+          mt: 1
+        }}>{reactivationEffect(org)}</Typography>
     </Box>
   )
 );
@@ -433,7 +459,9 @@ const OrganizationDetailPage = () => {
             <Box sx={{ textAlign: 'center', py: 6 }}>
               <CrownOutlined style={{ fontSize: '4rem', color: theme.palette.warning.main, marginBottom: 16 }} />
               <Typography variant="h4" gutterBottom>Owner Access Required</Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 This page is only accessible to platform owners.
               </Typography>
             </Box>
@@ -447,7 +475,13 @@ const OrganizationDetailPage = () => {
     <Page title={org ? `${org.title} - Organization` : 'Organization Details'}>
       <Container maxWidth="xl" sx={{ py: 3 }}>
         {/* Back button + header */}
-        <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            alignItems: "center",
+            mb: 3
+          }}>
           <Button
             component={NextLink}
             href="/internal/organizations"
@@ -491,8 +525,17 @@ const OrganizationDetailPage = () => {
           <>
             {/* Org header */}
             <MainCard sx={{ mb: 3 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2}>
-                <Stack direction="row" alignItems="center" spacing={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: 2
+                }}>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   {org.logoUrl ? (
                     <Box
                       component="img"
@@ -516,7 +559,9 @@ const OrganizationDetailPage = () => {
                     </Box>
                   )}
                   <Box>
-                    <Stack direction="row" alignItems="center" spacing={1.5}>
+                    <Stack direction="row" spacing={1.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h4">{org.title}</Typography>
                       <StatusBadge status={org.status} />
                       {org.subscription && (
@@ -524,13 +569,20 @@ const OrganizationDetailPage = () => {
                       )}
                     </Stack>
                     {org.description && (
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          mt: 0.5
+                        }}>
                         {org.description}
                       </Typography>
                     )}
                   </Box>
                 </Stack>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Created {new Date(org.createdAt).toLocaleDateString()}
                 </Typography>
               </Stack>
@@ -614,16 +666,50 @@ const OrganizationDetailPage = () => {
                     <CopyableId label="Stripe Customer ID" value={org.subscription?.stripeCustomerId} />
                     <CopyableId label="Stripe Subscription ID" value={org.subscription?.stripeSubscriptionId} />
 
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 2, mb: 1 }}>
-                      <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Status:</Typography>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                        mt: 2,
+                        mb: 1
+                      }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          minWidth: 160
+                        }}>Status:</Typography>
                       <StatusBadge status={org.status} />
                     </Stack>
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                      <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Type:</Typography>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                        mb: 1
+                      }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          minWidth: 160
+                        }}>Type:</Typography>
                       <Typography variant="body2">{org.type || 'N/A'}</Typography>
                     </Stack>
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                      <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Created:</Typography>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                        mb: 1
+                      }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          minWidth: 160
+                        }}>Created:</Typography>
                       <Typography variant="body2">{new Date(org.createdAt).toLocaleString()}</Typography>
                     </Stack>
                   </Grid>
@@ -676,12 +762,34 @@ const OrganizationDetailPage = () => {
                     {org.subscription && (
                       <>
                         <Typography variant="h6" sx={{ mb: 2 }}>Subscription Summary</Typography>
-                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                          <Typography variant="body2" color="text.secondary" sx={{ minWidth: 140 }}>Plan:</Typography>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{
+                            alignItems: "center",
+                            mb: 1
+                          }}>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: "text.secondary",
+                              minWidth: 140
+                            }}>Plan:</Typography>
                           <PlanBadge planId={org.subscription.planId} planName={org.subscription.planName} />
                         </Stack>
-                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                          <Typography variant="body2" color="text.secondary" sx={{ minWidth: 140 }}>Status:</Typography>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{
+                            alignItems: "center",
+                            mb: 1
+                          }}>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: "text.secondary",
+                              minWidth: 140
+                            }}>Status:</Typography>
                           <Chip
                             size="small"
                             label={org.subscription.status || 'unknown'}
@@ -690,20 +798,53 @@ const OrganizationDetailPage = () => {
                           />
                         </Stack>
                         {org.subscription.trialEnd && (
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                            <Typography variant="body2" color="text.secondary" sx={{ minWidth: 140 }}>Trial Ends:</Typography>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              alignItems: "center",
+                              mb: 1
+                            }}>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: "text.secondary",
+                                minWidth: 140
+                              }}>Trial Ends:</Typography>
                             <Typography variant="body2">{new Date(org.subscription.trialEnd).toLocaleDateString()}</Typography>
                           </Stack>
                         )}
                         {org.subscription.currentPeriodEnd && (
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                            <Typography variant="body2" color="text.secondary" sx={{ minWidth: 140 }}>Period Ends:</Typography>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              alignItems: "center",
+                              mb: 1
+                            }}>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: "text.secondary",
+                                minWidth: 140
+                              }}>Period Ends:</Typography>
                             <Typography variant="body2">{new Date(org.subscription.currentPeriodEnd).toLocaleDateString()}</Typography>
                           </Stack>
                         )}
                         {org.subscription.canceledAt && (
-                          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
-                            <Typography variant="body2" color="text.secondary" sx={{ minWidth: 140 }}>Canceled:</Typography>
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              alignItems: "center",
+                              mb: 1
+                            }}>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: "text.secondary",
+                                minWidth: 140
+                              }}>Canceled:</Typography>
                             <Typography variant="body2" color="error">{new Date(org.subscription.canceledAt).toLocaleString()}</Typography>
                           </Stack>
                         )}
@@ -750,7 +891,9 @@ const OrganizationDetailPage = () => {
                       {!org.members?.length ? (
                         <TableRow>
                           <TableCell colSpan={9} align="center" sx={{ py: 4 }}>
-                            <Typography color="text.secondary">No members found</Typography>
+                            <Typography sx={{
+                              color: "text.secondary"
+                            }}>No members found</Typography>
                           </TableCell>
                         </TableRow>
                       ) : (
@@ -795,7 +938,9 @@ const OrganizationDetailPage = () => {
                               )}
                             </TableCell>
                             <TableCell>
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {member.subOrganization?.title || '—'}
                               </Typography>
                             </TableCell>
@@ -805,17 +950,23 @@ const OrganizationDetailPage = () => {
                               </Typography>
                             </TableCell>
                             <TableCell>
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {member.createdAt ? new Date(member.createdAt).toLocaleDateString() : '—'}
                               </Typography>
                             </TableCell>
                             <TableCell>
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {member.lastSignInAt ? new Date(member.lastSignInAt).toLocaleDateString() : '—'}
                               </Typography>
                             </TableCell>
                             <TableCell align="center">
-                              <Stack direction="row" spacing={0.5} justifyContent="center">
+                              <Stack direction="row" spacing={0.5} sx={{
+                                justifyContent: "center"
+                              }}>
                                 {actionLoading === member.id ? (
                                   <CircularProgress size={20} />
                                 ) : (
@@ -869,12 +1020,26 @@ const OrganizationDetailPage = () => {
                     <Grid item xs={12} md={5}>
                       <Typography variant="h6" sx={{ mb: 2 }}>Subscription Details</Typography>
                       <Stack spacing={1.5}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Plan:</Typography>
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: "text.secondary",
+                              minWidth: 160
+                            }}>Plan:</Typography>
                           <PlanBadge planId={org.subscription.planId} planName={org.subscription.planName} />
                         </Stack>
-                        <Stack direction="row" alignItems="center" spacing={1}>
-                          <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Status:</Typography>
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: "text.secondary",
+                              minWidth: 160
+                            }}>Status:</Typography>
                           <Chip
                             size="small"
                             label={org.subscription.status}
@@ -886,7 +1051,12 @@ const OrganizationDetailPage = () => {
                         <CopyableId label="Stripe Sub ID" value={org.subscription.stripeSubscriptionId} />
                         {org.subscription.trialStart && (
                           <Stack direction="row" spacing={1}>
-                            <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Trial Period:</Typography>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: "text.secondary",
+                                minWidth: 160
+                              }}>Trial Period:</Typography>
                             <Typography variant="body2">
                               {new Date(org.subscription.trialStart).toLocaleDateString()} — {new Date(org.subscription.trialEnd).toLocaleDateString()}
                             </Typography>
@@ -894,7 +1064,12 @@ const OrganizationDetailPage = () => {
                         )}
                         {org.subscription.currentPeriodStart && (
                           <Stack direction="row" spacing={1}>
-                            <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Billing Period:</Typography>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: "text.secondary",
+                                minWidth: 160
+                              }}>Billing Period:</Typography>
                             <Typography variant="body2">
                               {new Date(org.subscription.currentPeriodStart).toLocaleDateString()} — {new Date(org.subscription.currentPeriodEnd).toLocaleDateString()}
                             </Typography>
@@ -902,7 +1077,12 @@ const OrganizationDetailPage = () => {
                         )}
                         {org.subscription.canceledAt && (
                           <Stack direction="row" spacing={1}>
-                            <Typography variant="body2" color="text.secondary" sx={{ minWidth: 160 }}>Canceled At:</Typography>
+                            <Typography
+                              variant="body2"
+                              sx={{
+                                color: "text.secondary",
+                                minWidth: 160
+                              }}>Canceled At:</Typography>
                             <Typography variant="body2" color="error">
                               {new Date(org.subscription.canceledAt).toLocaleString()}
                             </Typography>
@@ -966,7 +1146,9 @@ const OrganizationDetailPage = () => {
                                     />
                                   </TableCell>
                                   <TableCell align="center">
-                                    <Stack direction="row" spacing={0.5} justifyContent="center">
+                                    <Stack direction="row" spacing={0.5} sx={{
+                                      justifyContent: "center"
+                                    }}>
                                       {inv.invoicePdf && (
                                         <Tooltip title="Download PDF">
                                           <IconButton
@@ -1032,13 +1214,17 @@ const OrganizationDetailPage = () => {
                                 <Chip size="small" label={h.eventType} variant="outlined" />
                               </TableCell>
                               <TableCell>
-                                <Typography variant="body2" color="text.secondary">{h.fromStatus || '—'}</Typography>
+                                <Typography variant="body2" sx={{
+                                  color: "text.secondary"
+                                }}>{h.fromStatus || '—'}</Typography>
                               </TableCell>
                               <TableCell>
                                 <Typography variant="body2">{h.toStatus || '—'}</Typography>
                               </TableCell>
                               <TableCell>
-                                <Typography variant="body2" color="text.secondary">{h.reason || '—'}</Typography>
+                                <Typography variant="body2" sx={{
+                                  color: "text.secondary"
+                                }}>{h.reason || '—'}</Typography>
                               </TableCell>
                             </TableRow>
                           ))}
@@ -1069,14 +1255,18 @@ const OrganizationDetailPage = () => {
                       {!org.subOrganizations?.length ? (
                         <TableRow>
                           <TableCell colSpan={5} align="center" sx={{ py: 4 }}>
-                            <Typography color="text.secondary">No sub-organizations found</Typography>
+                            <Typography sx={{
+                              color: "text.secondary"
+                            }}>No sub-organizations found</Typography>
                           </TableCell>
                         </TableRow>
                       ) : (
                         org.subOrganizations.map((so) => (
                           <TableRow key={so.id}>
                             <TableCell>
-                              <Stack direction="row" alignItems="center" spacing={1}>
+                              <Stack direction="row" spacing={1} sx={{
+                                alignItems: "center"
+                              }}>
                                 <ApartmentOutlined style={{ fontSize: 16, color: theme.palette.info.main }} />
                                 <Typography variant="body2">{so.title}</Typography>
                               </Stack>
@@ -1141,8 +1331,15 @@ const OrganizationDetailPage = () => {
                         opacity: changingPlan && !isCurrent ? 0.6 : 1
                       }}
                     >
-                      <Stack direction="row" alignItems="center" justifyContent="space-between">
-                        <Stack direction="row" alignItems="center" spacing={2}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          alignItems: "center",
+                          justifyContent: "space-between"
+                        }}>
+                        <Stack direction="row" spacing={2} sx={{
+                          alignItems: "center"
+                        }}>
                           <Box
                             sx={{
                               p: 1,
@@ -1156,7 +1353,9 @@ const OrganizationDetailPage = () => {
                             <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                               {plan.name}
                             </Typography>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               {plan.description || `${plan.planId} plan`}
                             </Typography>
                           </Box>

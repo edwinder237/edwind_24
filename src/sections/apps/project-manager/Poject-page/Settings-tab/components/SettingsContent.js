@@ -64,7 +64,9 @@ const SettingsContent = ({
       default:
         return (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="h6" color="text.secondary">
+            <Typography variant="h6" sx={{
+              color: "text.secondary"
+            }}>
               Select a category to view settings
             </Typography>
           </Box>
@@ -109,7 +111,9 @@ const SettingsContent = ({
         <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
           {getCategoryTitle()}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {getCategoryDescription()}
         </Typography>
       </Box>

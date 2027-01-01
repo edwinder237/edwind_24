@@ -208,7 +208,15 @@ const ModuleSelector = ({
                 placeholder={placeholder}
                 size="small"
                 autoFocus
-                InputProps={{
+                sx={{ 
+                  fontSize: '0.875rem',
+                  '& .MuiOutlinedInput-root': {
+                    borderRadius: '6px 6px 0 0',
+                    paddingLeft: '12px'
+                  }
+                }}
+                slotProps={{
+                  input: {
                   ...params.InputProps,
                   startAdornment: (
                     <SearchIcon sx={{ 
@@ -217,24 +225,18 @@ const ModuleSelector = ({
                       mr: 1 
                     }} />
                   )
-                }}
-                sx={{ 
-                  fontSize: '0.875rem',
-                  '& .MuiOutlinedInput-root': {
-                    borderRadius: '6px 6px 0 0',
-                    paddingLeft: '12px'
                   }
                 }}
               />
             )}
             renderOption={renderOption}
             groupBy={(option) => option.courseTitle}
-            ListboxProps={{ 
+            slotProps={{ listbox: { 
               style: { 
                 maxHeight: '400px',
                 padding: 0
               }
-            }}
+            } }}
             clearOnEscape
             selectOnFocus
             handleHomeEndKeys

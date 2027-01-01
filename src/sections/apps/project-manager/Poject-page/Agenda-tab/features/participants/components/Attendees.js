@@ -216,8 +216,16 @@ const AttendeesRTK = ({
     <>
       <MainCard
         title={
-          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ width: '100%' }}>
-            <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between",
+              width: '100%'
+            }}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 600, color: 'text.primary' }}>
                 Participants
               </Typography>
@@ -285,14 +293,20 @@ const AttendeesRTK = ({
           </Stack>
         }
         subheader={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             {eventCourse && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {eventCourse}
               </Typography>
             )}
             {agendaData?.lastUpdated && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 • Updated: {new Date(agendaData.lastUpdated).toLocaleTimeString()}
               </Typography>
             )}

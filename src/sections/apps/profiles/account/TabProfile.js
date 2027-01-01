@@ -48,10 +48,14 @@ const TabProfile = () => {
             <MainCard>
               <Grid container spacing={3}>
                 <Grid item xs={12}>
-                  <Stack direction="row" justifyContent="flex-end">
+                  <Stack direction="row" sx={{
+                    justifyContent: "flex-end"
+                  }}>
                     <FeatureBadge tier="pro" />
                   </Stack>
-                  <Stack spacing={2.5} alignItems="center">
+                  <Stack spacing={2.5} sx={{
+                    alignItems: "center"
+                  }}>
                     <Avatar 
                       size="xl" 
                       sx={{ 
@@ -63,7 +67,9 @@ const TabProfile = () => {
                     >
                       {getInitials('Admin Nelson')}
                     </Avatar>
-                    <Stack spacing={0.5} alignItems="center">
+                    <Stack spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h5">admin nelson</Typography>
                       <Typography color="secondary">User</Typography>
                     </Stack>
@@ -73,18 +79,29 @@ const TabProfile = () => {
                   <Divider />
                 </Grid>
                 <Grid item xs={12}>
-                  <Stack direction="row" justifyContent="space-around" alignItems="center">
-                    <Stack spacing={0.5} alignItems="center">
+                  <Stack
+                    direction="row"
+                    sx={{
+                      justifyContent: "space-around",
+                      alignItems: "center"
+                    }}>
+                    <Stack spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h5">86</Typography>
                       <Typography color="secondary">Post</Typography>
                     </Stack>
                     <Divider orientation="vertical" flexItem />
-                    <Stack spacing={0.5} alignItems="center">
+                    <Stack spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h5">40</Typography>
                       <Typography color="secondary">Project</Typography>
                     </Stack>
                     <Divider orientation="vertical" flexItem />
-                    <Stack spacing={0.5} alignItems="center">
+                    <Stack spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <Typography variant="h5">4.5K</Typography>
                       <Typography color="secondary">Members</Typography>
                     </Stack>

@@ -41,6 +41,8 @@ import {
 import axios from 'utils/axios';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 
 const ParkingLot = () => {
   const dispatch = useDispatch();
@@ -48,6 +50,7 @@ const ParkingLot = () => {
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -82,16 +85,12 @@ const ParkingLot = () => {
   const fetchItems = async () => {
     try {
       setLoading(true);
+      setFailed(false);
       const response = await axios.get(`/api/projects/parking-lot?projectId=${projectId}`);
       setItems(response.data || []);
     } catch (error) {
       console.error('Error fetching parking lot items:', error);
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to load parking lot items',
-        variant: 'alert',
-        alert: { color: 'error' }
-      }));
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -176,7 +175,7 @@ const ParkingLot = () => {
       console.error('Error creating items:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to add items',
+        message: refusalText(error, 'Failed to add items'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -224,7 +223,7 @@ const ParkingLot = () => {
       console.error('Error updating item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -254,7 +253,7 @@ const ParkingLot = () => {
       console.error('Error marking complete:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -277,7 +276,7 @@ const ParkingLot = () => {
       console.error('Error deleting item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete item',
+        message: refusalText(error, 'Failed to delete item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -298,7 +297,7 @@ const ParkingLot = () => {
       console.error('Error updating status:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update status',
+        message: refusalText(error, 'Failed to update status'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -340,7 +339,13 @@ const ParkingLot = () => {
   return (
     <Box>
       {/* Header */}
-      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
+          mb: 2
+        }}>
         <Box>
           <Typography variant="h5" gutterBottom>
             Parking Lot
@@ -365,7 +370,9 @@ const ParkingLot = () => {
         </Typography>
         <Stack spacing={1.5}>
           {newItems.map((item) => (
-            <Stack key={item.id} direction="row" spacing={1.5} alignItems="center">
+            <Stack key={item.id} direction="row" spacing={1.5} sx={{
+              alignItems: "center"
+            }}>
               <FormControl size="small" sx={{ minWidth: 110 }}>
                 <Select
                   value={item.type}
@@ -423,10 +430,20 @@ const ParkingLot = () => {
 
       {/* Filter Section */}
       <Paper sx={{ p: 2, mb: 2, bgcolor: 'background.paper' }}>
-        <Stack direction="row" spacing={2} alignItems="center" flexWrap="wrap">
-          <Stack direction="row" spacing={0.5} alignItems="center">
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            alignItems: "center",
+            flexWrap: "wrap"
+          }}>
+          <Stack direction="row" spacing={0.5} sx={{
+            alignItems: "center"
+          }}>
             <FilterOutlined style={{ color: '#999' }} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Filters:
             </Typography>
           </Stack>
@@ -478,7 +495,9 @@ const ParkingLot = () => {
             </Button>
           )}
           {hasActiveFilters && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Showing {filteredItems.length} of {items.length} items
             </Typography>
           )}
@@ -503,10 +522,18 @@ const ParkingLot = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {filteredItems.length === 0 ? (
+            {failed ? (
+              <TableRow>
+                <TableCell colSpan={10}>
+                  <NotLoaded what="The parking lot" onRetry={fetchItems} />
+                </TableCell>
+              </TableRow>
+            ) : filteredItems.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
-                  <Typography color="text.secondary">
+                  <Typography sx={{
+                    color: "text.secondary"
+                  }}>
                     {hasActiveFilters ? 'No items match the current filters' : 'No items in parking lot'}
                   </Typography>
                 </TableCell>
@@ -540,7 +567,13 @@ const ParkingLot = () => {
                       {item.title}
                     </Typography>
                     {item.description && (
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          display: 'block',
+                          mt: 0.5
+                        }}>
                         {item.description.length > 60 ? `${item.description.substring(0, 60)}...` : item.description}
                       </Typography>
                     )}
@@ -574,7 +607,7 @@ const ParkingLot = () => {
                     <Typography variant="body2">{formatDate(item.reportedDate)}</Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" color={item.solvedDate ? 'success.main' : 'text.secondary'}>
+                    <Typography sx={{ color: item.solvedDate ? 'success.main' : 'text.secondary' }} variant="body2">
                       {formatDate(item.solvedDate)}
                     </Typography>
                   </TableCell>
@@ -594,12 +627,19 @@ const ParkingLot = () => {
                     <Typography variant="body2">{item.reportedBy || '-'}</Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 150 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        maxWidth: 150
+                      }}>
                       {item.notes ? (item.notes.length > 40 ? `${item.notes.substring(0, 40)}...` : item.notes) : '-'}
                     </Typography>
                   </TableCell>
                   <TableCell align="center">
-                    <Stack direction="row" spacing={0.5} justifyContent="center">
+                    <Stack direction="row" spacing={0.5} sx={{
+                      justifyContent: "center"
+                    }}>
                       {item.status !== 'resolved' && (
                         <Tooltip title="Mark Complete">
                           <IconButton

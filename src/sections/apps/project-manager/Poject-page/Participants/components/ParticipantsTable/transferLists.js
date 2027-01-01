@@ -158,14 +158,16 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
             placeholder="Search..."
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
-            InputProps={{
+            sx={{ mb: 2 }}
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <Search fontSize="small" />
                 </InputAdornment>
               ),
+              }
             }}
-            sx={{ mb: 2 }}
           />
           <List sx={{ height: 280, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
             {items.map((item) => {
@@ -198,16 +200,23 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
                           ? `${item.description} • Already enrolled`
                           : item.description
                       }
-                      primaryTypographyProps={{ fontSize: '0.875rem' }}
-                      secondaryTypographyProps={{ fontSize: '0.75rem' }}
-                    />
+                      slotProps={{
+                        primary: { fontSize: '0.875rem' },
+                        secondary: { fontSize: '0.75rem' }
+                      }} />
                   </ListItemButton>
                 </ListItem>
               );
             })}
           {items.length === 0 && (
             <ListItem>
-              <Typography variant="body2" color="text.secondary" sx={{ width: '100%', textAlign: 'center' }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  width: '100%',
+                  textAlign: 'center'
+                }}>
                 No items found
               </Typography>
             </ListItem>
@@ -261,7 +270,13 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
   };
 
   return (
-    <Grid container spacing={2} alignItems="center" justifyContent="center">
+    <Grid
+      container
+      spacing={2}
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       <Grid item>
         {renderTransferList(
           'Available',
@@ -279,7 +294,9 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
       </Grid>
       
       <Grid item>
-        <Stack spacing={1} alignItems="center">
+        <Stack spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Button
             variant="contained"
             onClick={() => {

@@ -43,14 +43,17 @@ const CalendarToolbar = ({
       borderRadius: 1,
       border: `1px solid ${theme.palette.divider}`,
     }}>
-      <Stack 
-        direction={{ xs: 'column', sm: 'row' }} 
-        justifyContent="space-between" 
-        alignItems={{ xs: 'stretch', sm: 'center' }}
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
         spacing={2}
-      >
+        sx={{
+          justifyContent: "space-between",
+          alignItems: { xs: 'stretch', sm: 'center' }
+        }}>
         {/* Left side - Navigation */}
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Button
             variant="outlined"
             size="small"

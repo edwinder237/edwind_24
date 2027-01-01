@@ -4,49 +4,45 @@
  * ============================================
  *
  * Marks a participant as "not needed" for all events of a specific course.
- * This creates event_attendees records with attendance_status = 'not_needed'
- * for all course events that the participant doesn't already have a record for.
+ * This gives them attendance_status = 'not_needed' on all course events where
+ * nothing else is recorded of them (present, late, absent).
  *
  * Can also unmark (revert) by deleting those records.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { id, oneOf, optional } from '../../../lib/api/accepts.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        courseId: id('The course\'s number'),
+        enrolleeId: id('The participant\'s number'),
+        projectId: id('The project\'s number'),
+        action: optional(oneOf('The action', ['mark', 'unmark'])) // left out: mark
+      }
+    }
+  },
   POST: async (req, res) => {
     const { orgContext } = req;
 
     try {
-    const courseId = requireId(req.body.courseId, 'The course\'s number');
-    const enrolleeId = requireId(req.body.enrolleeId, 'The participant\'s number');
-    const projectId = requireId(req.body.projectId, 'The project\'s number');
-    const { action = 'mark' } = req.body;
+    const { courseId, enrolleeId, projectId, action } = req.body;
 
-    if (!['mark', 'unmark'].includes(action)) {
-      throw new ValidationError('Action must be "mark" or "unmark"');
-    }
-
-    // Verify project ownership
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: projectId }
-    });
-
-    if (!project) {
-      throw new NotFoundError('Project not found');
-    }
+    await requireProject(req, projectId, { select: { id: true } });
 
     // Verify participant belongs to this project
     // enrolleeId is actually project_participants.id
-    const participant = await prisma.project_participants.findFirst({
+    const participant = await req.db.project_participants.findFirst({
       where: {
         id: enrolleeId,
-        projectId
+        projectId,
+        status: { not: 'removed' }
       }
     });
 
@@ -55,7 +51,7 @@ export default createHandler({
     }
 
     // Find all events for this course in the project
-    const courseEvents = await prisma.events.findMany({
+    const courseEvents = await req.db.events.findMany({
       where: {
         projectId,
         courseId
@@ -69,54 +65,35 @@ export default createHandler({
 
     const eventIds = courseEvents.map(e => e.id);
 
-    if (action === 'mark') {
-      // Create "not_needed" records for all events that don't have one
-      const results = await Promise.all(
-        eventIds.map(async (eventId) => {
-          // Check if record already exists
-          const existing = await prisma.event_attendees.findFirst({
-            where: {
-              eventsId: eventId,
-              enrolleeId: enrolleeId
-            }
-          });
-
-          if (existing) {
-            // If existing record is not 'not_needed', update it
-            if (existing.attendance_status !== 'not_needed') {
-              return prisma.event_attendees.update({
-                where: { id: existing.id },
-                data: {
-                  attendance_status: 'not_needed',
-                  updatedby: orgContext.userId
-                }
-              });
-            }
-            return existing; // Already marked as not_needed
-          }
-
-          // Create new record with not_needed status
-          return prisma.event_attendees.create({
-            data: {
-              eventsId: eventId,
-              enrolleeId: enrolleeId,
-              attendanceType: 'individual',
-              attendance_status: 'not_needed',
-              createdBy: orgContext.userId,
-              updatedby: orgContext.userId
-            }
-          });
-        })
-      );
+    if (action !== 'unmark') {
+      // In one step: a planned place becomes "not needed", and so does a session they aren't on. What is recorded stays
+      const eventsUpdated = await req.db.$transaction(async (tx) => {
+        const planned = await tx.event_attendees.updateMany({
+          where: { eventsId: { in: eventIds }, enrolleeId, attendance_status: 'scheduled' },
+          data: { attendance_status: 'not_needed', updatedby: orgContext.userId }
+        });
+        const added = await tx.event_attendees.createMany({
+          data: eventIds.map((eventsId) => ({
+            eventsId,
+            enrolleeId,
+            attendanceType: 'individual',
+            attendance_status: 'not_needed',
+            createdBy: orgContext.userId,
+            updatedby: orgContext.userId
+          })),
+          skipDuplicates: true
+        });
+        return planned.count + added.count;
+      });
 
       return res.status(200).json({
         message: 'Participant marked as not needed for all course events',
-        eventsUpdated: results.length
+        eventsUpdated
       });
 
     } else {
       // Unmark: Delete all "not_needed" records for this participant and course events
-      const deleteResult = await prisma.event_attendees.deleteMany({
+      const deleteResult = await req.db.event_attendees.deleteMany({
         where: {
           eventsId: { in: eventIds },
           enrolleeId: enrolleeId,

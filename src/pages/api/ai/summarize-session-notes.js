@@ -5,6 +5,7 @@
  * Analyzes session notes and generates key highlights and challenges using Google Gemini AI
  */
 
+import { LONG, listOf, number, oneOf, optional, recordOf, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { AiError, summarizeSessionNotes } from '../../../lib/ai/gemini';
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
@@ -12,8 +13,39 @@ import { enforceResourceLimit, getOrgSubscription, getResourceUsage } from '../.
 import { RESOURCES, hasResourceCapacity } from '../../../lib/features/featureAccess';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
+const people = (what) => optional(number(what, { min: 0 }), { empty: 0 });
+
+// Who was there on the day, as the journal counted them
+const ATTENDANCE = recordOf('The attendance', {
+  total: people('The number of people'),
+  present: people('The number of people who were there'),
+  late: people('The number of people who came late'),
+  absent: people('The number of people who weren\'t there'),
+  absentNames: optional(listOf('The list of names', text('a name'), { max: 2000 }), { empty: [] }),
+});
+
+const PARKED = recordOf('an item', {
+  type: optional(text('the kind of an item')),
+  title: optional(text('the title of an item', { max: LONG }), { empty: '' }),
+  priority: optional(text('the priority of an item')),
+  status: optional(text('the state of an item')),
+});
+
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        sessionNotes: text('The text of the session notes', { max: LONG }),
+        attendanceData: optional(ATTENDANCE),
+        parkingLotItems: optional(listOf('The parking lot', PARKED, { max: 2000 })),
+        tone: optional(oneOf('The tone', ['natural', 'formal', 'executive', 'custom'])),
+        customTone: optional(text('The tone in your own words'), { empty: '' }),
+        language: optional(oneOf('The language', ['auto', 'en', 'fr', 'es', 'pt', 'de'])),
+      },
+    },
+  },
+
   POST: async (req, res) => {
     // The daily limit and the usage are the ones of the organization they work in
     const { userId, organizationId } = req.orgContext;
@@ -22,13 +54,6 @@ export default createHandler({
 
     // Extract session notes, attendance data, parking lot items, and AI settings from request body
     const { sessionNotes, attendanceData, parkingLotItems, tone, customTone, language } = req.body;
-
-    // Validate input
-    if (!sessionNotes || typeof sessionNotes !== 'string') {
-      return res.status(400).json({
-        error: 'Invalid request: sessionNotes (string) is required'
-      });
-    }
 
     // Check if session notes are empty or too short
     if (sessionNotes.trim().length < 10) {
@@ -120,7 +145,7 @@ export default createHandler({
         provider: PROVIDERS.GEMINI,
         action: 'summarize_session_notes',
         userId: req.orgContext.userId,
-        inputSize: req.body?.sessionNotes?.length || 0,
+        inputSize: sessionNotes.length,
         success: false,
         errorCode: errorType
       });

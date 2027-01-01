@@ -11,6 +11,7 @@ import Hero from 'sections/landing/Header';
 import PainPointBlock from 'sections/landing/PainPointBlock';
 import FeatureBlock from 'sections/landing/FeatureBlock';
 import ErrorBoundary from 'components/ErrorBoundary';
+import useOpenAtPart from 'hooks/useOpenAtPart';
 
 // lazy load non-critical components
 const SMARTBlock = lazy(() => import('sections/landing/SMARTBlock'));
@@ -32,6 +33,7 @@ const LoadingFallback = () => (
 
 const Landing = () => {
   const theme = useTheme();
+  useOpenAtPart();
 
   return (
     <ErrorBoundary>

@@ -239,7 +239,7 @@ export function addProject(newProject, isAdding) {
       // Shown by the form: the list of projects is still good
       return {
         success: false,
-        error: getErrorMessage(error)
+        error: getErrorMessage(error, 'The project could not be created')
       };
     }
   };
@@ -266,7 +266,7 @@ export function updateProject(projectData) {
       // Shown by the caller: the list of projects is still good
       return { 
         success: false, 
-        message: error.response?.data?.message || error.message || 'Failed to update project' 
+        message: getErrorMessage(error, 'Failed to update project')
       };
     }
   };

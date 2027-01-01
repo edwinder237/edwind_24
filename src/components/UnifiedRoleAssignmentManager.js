@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
+import { assignmentsAfter, isTouched, roleChanges } from 'utils/roleChanges';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 
@@ -125,6 +127,8 @@ import {
   DownOutlined
 } from '@ant-design/icons';
 
+const NO_ROLES = { chosen: new Set(), required: new Map() };
+
 const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => {
   const dispatch = useDispatch();
   const instanceId = useRef(`role-mgr-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`);
@@ -136,8 +140,11 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
   const [courseRoleRequirements, setCourseRoleRequirements] = useState(new Map());
   const [moduleSelectedRoles, setModuleSelectedRoles] = useState({});
   const [moduleRoleRequirements, setModuleRoleRequirements] = useState({});
+  // What the screen showed at first, { chosen, required } of the course and of each module: only what differs is saved
+  const [before, setBefore] = useState({ course: NO_ROLES, modules: {} });
   const [error, setError] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [expandedModules, setExpandedModules] = useState(new Set());
   const loadingRef = useRef(false);
   const dataLoadedRef = useRef(false);
@@ -151,11 +158,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
     };
   }, []);
 
+  // Answers true once the roles on the screen are the saved ones
   const loadData = useCallback(async () => {
     // Prevent multiple simultaneous calls and too frequent calls (min 2 seconds between calls)
     const now = Date.now();
     if (loadingRef.current || !courseId || (now - lastLoadTime.current < 2000)) {
-      return;
+      return false;
     }
 
     try {
@@ -287,8 +295,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
       
       setCourseSelectedRoles(courseAssignedRoleIds);
       setCourseRoleRequirements(courseRequirements);
+      setBefore({
+        course: { chosen: courseAssignedRoleIds, required: courseRequirements },
+        modules: Object.fromEntries(Object.keys(moduleSelectedRolesData).map((id) => [id, { chosen: moduleSelectedRolesData[id], required: moduleRoleRequirementsData[id] }]))
+      });
       setHasChanges(false);
-      
+      return true;
     } catch (error) {
       console.error('Error loading role assignments:', error);
       dispatch(openSnackbar({
@@ -300,6 +312,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
         }
       }));
       setError('Failed to load role assignments');
+      return false;
     } finally {
       setLoading(false);
       loadingRef.current = false;
@@ -323,7 +336,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
     loadingRef.current = false;
     lastLoadTime.current = 0; // Reset time limit
     apiCache.clearCourse(courseId); // Clear course-specific cache
-    loadData();
+    return loadData();
   }, [loadData, courseId]);
 
   // Expose refresh method to parent component
@@ -435,124 +448,57 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
     setHasChanges(true);
   };
 
+  const say = (message, color) => dispatch(openSnackbar({ open: true, message, variant: 'alert', alert: { color } }));
+
+  // Every change in one request: all of them are saved, or none
   const handleSave = async () => {
+    const now = {
+      course: { chosen: courseSelectedRoles, required: courseRoleRequirements },
+      modules: Object.fromEntries(modules.map(({ id }) => [id, { chosen: moduleSelectedRoles[id] || NO_ROLES.chosen, required: moduleRoleRequirements[id] || NO_ROLES.required }]))
+    };
+    const course = { entityType: 'course', entityId: Number(courseId), saved: courseAssignments, before: before.course, ...now.course };
+    const ofModules = modules.map(({ id }) => ({
+      entityType: 'module',
+      entityId: id,
+      saved: moduleAssignments[id] || [],
+      before: before.modules[id] || NO_ROLES,
+      ...now.modules[id]
+    }));
+    const places = [course, ...ofModules];
+    const operations = roleChanges(places);
+    setError('');
+    if (operations.length === 0) {
+      setBefore(now);
+      setHasChanges(false);
+      say(isTouched(places) ? 'Nothing to save: that role was only ticked by default, and not saved for the module' : 'Nothing to save: the roles are as they were', 'info');
+      return;
+    }
+
+    setSaving(true);
     try {
-      setError('');
-      const promises = [];
-      
-      // Handle course assignments
-      const currentCourseAssignedRoles = new Set(courseAssignments.map(a => a.roleId));
-      const coursesToAdd = Array.from(courseSelectedRoles).filter(roleId => !currentCourseAssignedRoles.has(roleId));
-      const coursesToRemove = Array.from(currentCourseAssignedRoles).filter(roleId => !courseSelectedRoles.has(roleId));
-      const coursesToUpdate = courseAssignments.filter(assignment => 
-        courseSelectedRoles.has(assignment.roleId) && 
-        assignment.isRequired !== courseRoleRequirements.get(assignment.roleId)
-      );
-      
-      // Course operations
-      coursesToAdd.forEach(roleId => {
-        promises.push(
-          axios.post('/api/courses/manage-role-assignments', {
-            courseId: courseId,
-            roleId: roleId,
-            isRequired: courseRoleRequirements.get(roleId)
-          })
-        );
-      });
-      
-      coursesToRemove.forEach(roleId => {
-        const assignment = courseAssignments.find(a => a.roleId === roleId);
-        if (assignment) {
-          promises.push(axios.delete(`/api/courses/manage-role-assignments?id=${assignment.id}`));
-        }
-      });
-      
-      coursesToUpdate.forEach(assignment => {
-        promises.push(
-          axios.put('/api/courses/manage-role-assignments', {
-            id: assignment.id,
-            isRequired: courseRoleRequirements.get(assignment.roleId)
-          })
-        );
-      });
-      
-      // Handle module assignments
-      for (const module of modules) {
-        const currentModuleAssignedRoles = new Set((moduleAssignments[module.id] || []).map(a => a.roleId));
-        const moduleSelected = moduleSelectedRoles[module.id] || new Set();
-        const moduleRequirements = moduleRoleRequirements[module.id] || new Map();
-        
-        const modulesToAdd = Array.from(moduleSelected).filter(roleId => !currentModuleAssignedRoles.has(roleId));
-        const modulesToRemove = Array.from(currentModuleAssignedRoles).filter(roleId => !moduleSelected.has(roleId));
-        const modulesToUpdate = (moduleAssignments[module.id] || []).filter(assignment => 
-          moduleSelected.has(assignment.roleId) && 
-          assignment.isRequired !== moduleRequirements.get(assignment.roleId)
-        );
-        
-        modulesToAdd.forEach(roleId => {
-          promises.push(
-            axios.post('/api/courses/manage-module-role-assignments', {
-              moduleId: module.id,
-              roleId: roleId,
-              isRequired: moduleRequirements.get(roleId)
-            })
-          );
-        });
-        
-        modulesToRemove.forEach(roleId => {
-          const assignment = (moduleAssignments[module.id] || []).find(a => a.roleId === roleId);
-          if (assignment) {
-            promises.push(axios.delete(`/api/courses/manage-module-role-assignments?id=${assignment.id}`));
-          }
-        });
-        
-        modulesToUpdate.forEach(assignment => {
-          promises.push(
-            axios.put('/api/courses/manage-module-role-assignments', {
-              id: assignment.id,
-              isRequired: moduleRequirements.get(assignment.roleId)
-            })
-          );
-        });
-      }
-      
-      await Promise.all(promises);
-      await loadData();
-      
-      // Success message
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Role assignments saved successfully',
-        variant: 'alert',
-        alert: {
-          color: 'success'
-        }
-      }));
-      
-    } catch (error) {
-      const errorMessage = error.response?.data?.error || 'Failed to save role assignments';
-      setError(errorMessage);
-      dispatch(openSnackbar({
-        open: true,
-        message: errorMessage,
-        variant: 'alert',
-        alert: {
-          color: 'error'
-        }
-      }));
+      const { data: { results } } = await axios.post('/api/courses/bulk-role-assignments', { operations });
+      apiCache.clearCourse(courseId); // what it holds is from before
+      setCourseAssignments(assignmentsAfter(course, results));
+      setModuleAssignments((held) => ({ ...held, ...Object.fromEntries(ofModules.map((place) => [place.entityId, assignmentsAfter(place, results)])) }));
+      setBefore(now);
+      setHasChanges(false);
+      say('Role assignments saved successfully', 'success');
+    } catch (failure) {
+      // An assignment that is gone, or there already: somebody else was faster, or an earlier answer got lost
+      const overtaken = ['NOT_FOUND', 'CONFLICT'].includes(failure?.code) && (await refreshData());
+      const message = overtaken
+        ? 'The roles have changed in the meantime, so this was not saved. You see them as they are now.'
+        : refusalText(failure, 'The roles could not be saved. Please try again.');
+      setError(message);
+      say(message, 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDiscard = () => {
-    loadData(); // Reload original data
-    dispatch(openSnackbar({
-      open: true,
-      message: 'Changes discarded successfully',
-      variant: 'alert',
-      alert: {
-        color: 'info'
-      }
-    }));
+  const handleDiscard = async () => {
+    setError('');
+    if (await refreshData()) say('Changes discarded successfully', 'info');
   };
 
   const toggleModuleExpansion = (moduleId) => {
@@ -604,6 +550,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Checkbox
                 checked={selectedRoles.has(role.id)}
                 onChange={() => onRoleToggle(role.id)}
+                disabled={saving}
                 color="primary"
                 sx={{ 
                   '& .MuiSvgIcon-root': { 
@@ -640,7 +587,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                 </Box>
               }
               secondary={
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mt: 0.5
+                  }}>
                   {role.description || 'No description available'}
                 </Typography>
               }
@@ -658,7 +610,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                   checked={roleRequirements.get(role.id) || false}
                   onChange={() => onRequirementToggle(role.id)}
                   color="primary"
-                  disabled={!selectedRoles.has(role.id)}
+                  disabled={saving || !selectedRoles.has(role.id)}
                   sx={{
                     '& .MuiSwitch-track': {
                       backgroundColor: !selectedRoles.has(role.id) ? 'grey.300' : undefined
@@ -666,9 +618,8 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                   }}
                 />
                 <Typography 
-                  variant="caption" 
-                  color={!selectedRoles.has(role.id) ? 'text.disabled' : 'text.secondary'}
-                  sx={{ fontWeight: 500, textAlign: 'center' }}
+                  variant="caption"
+                  sx={{ color: !selectedRoles.has(role.id) ? 'text.disabled' : 'text.secondary', fontWeight: 500, textAlign: 'center' }}
                 >
                   {roleRequirements.get(role.id) ? 'Required' : 'Optional'}
                 </Typography>
@@ -716,7 +667,9 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
                   Role Assignments
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   Manage course and module access for participant roles
                 </Typography>
               </Box>
@@ -736,7 +689,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Button
                 variant="outlined"
                 onClick={handleDiscard}
-                disabled={!hasChanges}
+                disabled={!hasChanges || saving}
                 sx={{ 
                   minWidth: 100,
                   fontWeight: 500
@@ -747,14 +700,14 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Button
                 variant="contained"
                 onClick={handleSave}
-                disabled={!hasChanges}
+                disabled={!hasChanges || saving}
                 sx={{ 
                   minWidth: 120,
                   fontWeight: 500,
                   boxShadow: hasChanges ? 2 : 1
                 }}
               >
-                Save All Changes
+                {saving ? 'Saving...' : 'Save All Changes'}
               </Button>
             </Box>
           }
@@ -780,7 +733,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
             <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
               Course Access
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 3
+              }}>
               Select which participant roles should have access to this course.
             </Typography>
             
@@ -800,7 +758,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
                 Module-Specific Access
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 3
+                }}>
                 Override course-level access for specific modules. These settings provide granular control over who can access individual modules.
               </Typography>
               
@@ -825,12 +788,19 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                           </Typography>
                           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
                             {(moduleSelectedRoles[module.id] || new Set()).size === 0 ? (
-                              <Typography variant="body2" color="text.secondary">
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>
                                 No roles assigned
                               </Typography>
                             ) : (
                               <>
-                                <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    color: "text.secondary",
+                                    mr: 1
+                                  }}>
                                   Assigned to:
                                 </Typography>
                                 {Array.from(moduleSelectedRoles[module.id] || new Set()).map(roleId => {

@@ -11,7 +11,14 @@ import { motion } from 'framer-motion';
 
 const NumberBlock = () => (
   <Container>
-    <Grid container alignItems="center" spacing={2} sx={{ mt: { md: 15, xs: 2.5 }, mb: { md: 10, xs: 2.5 } }}>
+    <Grid
+      container
+      spacing={2}
+      sx={{
+        alignItems: "center",
+        mt: { md: 15, xs: 2.5 },
+        mb: { md: 10, xs: 2.5 }
+      }}>
       <Grid item xs={12} sm={6} md={4}>
         <motion.div
           initial={{ opacity: 0, translateY: 550 }}
@@ -23,7 +30,9 @@ const NumberBlock = () => (
             delay: 0.2
           }}
         >
-          <Grid container spacing={2} alignItems="center">
+          <Grid container spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <Grid item>
               <Typography variant="h2" sx={{ minWidth: 80, textAlign: 'right' }}>
                 100+
@@ -57,7 +66,9 @@ const NumberBlock = () => (
             delay: 0.4
           }}
         >
-          <Grid container spacing={2} alignItems="center">
+          <Grid container spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <Grid item>
               <Typography variant="h2" sx={{ minWidth: 80, textAlign: 'right' }}>
                 500+
@@ -91,7 +102,9 @@ const NumberBlock = () => (
             delay: 0.6
           }}
         >
-          <Grid container spacing={2} alignItems="center">
+          <Grid container spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <Grid item>
               <Typography variant="h2" sx={{ minWidth: 80, textAlign: 'right' }}>
                 20+

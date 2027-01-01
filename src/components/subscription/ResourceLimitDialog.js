@@ -81,7 +81,9 @@ export default function ResourceLimitDialog({ open, onClose, limitError }) {
           width: { xs: 'calc(100% - 50px)', sm: 400 }
         }}
         title={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <WarningAmberRounded color="warning" />
             <Typography id="resource-limit-title" variant="h5">
               {title}
@@ -89,15 +91,27 @@ export default function ResourceLimitDialog({ open, onClose, limitError }) {
           </Stack>
         }
       >
-        <Typography variant="body1" color="text.secondary" sx={{ mb: 2.5 }}>
+        <Typography
+          variant="body1"
+          sx={{
+            color: "text.secondary",
+            mb: 2.5
+          }}>
           {description}
         </Typography>
 
         {/* Usage bar - only for resource limit errors with numeric data */}
         {!isFeatureError && typeof current === 'number' && typeof limit === 'number' && (
           <Box sx={{ mb: 2 }}>
-            <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
-              <Typography variant="body2" color="text.secondary">
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                mb: 0.5
+              }}>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Current usage
               </Typography>
               <Typography variant="subtitle2">
@@ -137,7 +151,9 @@ export default function ResourceLimitDialog({ open, onClose, limitError }) {
           </Box>
         )}
 
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{
+          color: "text.secondary"
+        }}>
           {canUpgrade
             ? 'Upgrade your plan to increase your limits and unlock more capacity.'
             : 'Please contact your organization administrator to upgrade the plan.'}
@@ -145,7 +161,9 @@ export default function ResourceLimitDialog({ open, onClose, limitError }) {
 
         <Divider sx={{ my: 2 }} />
 
-        <Stack direction="row" justifyContent="flex-end" spacing={1.5}>
+        <Stack direction="row" spacing={1.5} sx={{
+          justifyContent: "flex-end"
+        }}>
           <Button onClick={onClose} color="inherit" size="small">
             Close
           </Button>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -21,12 +21,20 @@ import {
   Event as EventIcon,
 } from '@mui/icons-material';
 import axios from 'utils/axios';
+import { browserTimeZone } from 'utils/projectZone';
+import { refusalText } from 'utils/refusalText';
 import AuditLogEntry from './AuditLogEntry';
 import AuditLogFilters from './AuditLogFilters';
 
 const ITEMS_PER_PAGE = 20;
 
-const AuditHistoryPanel = ({ courseId }) => {
+/**
+ * The changes of a course
+ * @param {Object} course - The saved course: when it is another one, its history is read again
+ * @param {boolean} isOpen - Whether the panel can be seen: only then is anything asked
+ */
+const AuditHistoryPanel = ({ course, isOpen }) => {
+  const courseId = course?.id;
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -39,24 +47,27 @@ const AuditHistoryPanel = ({ courseId }) => {
     startDate: '',
     endDate: '',
   });
-  const [offset, setOffset] = useState(0);
 
   // Tab to entity type mapping
   const tabEntityType = ['', 'course', 'module', 'activity', 'event'];
 
-  const fetchHistory = useCallback(async (reset = false) => {
+  const asked = useRef(0);
+
+  /** Reads the changes after the first `skip` ones, which are on the screen already. An answer that came too late is left out */
+  const fetchHistory = useCallback(async (skip = 0) => {
     if (!courseId) return;
+    const question = ++asked.current;
 
     try {
       setLoading(true);
       setError(null);
 
-      const currentOffset = reset ? 0 : offset;
       const entityType = tabEntityType[activeTab] || filters.entityType;
 
       const params = new URLSearchParams({
         limit: ITEMS_PER_PAGE,
-        offset: currentOffset,
+        offset: skip,
+        timezone: browserTimeZone(),
       });
 
       if (entityType) params.append('entityType', entityType);
@@ -65,44 +76,35 @@ const AuditHistoryPanel = ({ courseId }) => {
       if (filters.endDate) params.append('endDate', filters.endDate);
 
       const response = await axios.get(`/api/courses/${courseId}/audit-history?${params}`);
+      if (question !== asked.current) return;
 
       if (response.data.success) {
         setCourseInfo(response.data.course);
         setPagination(response.data.pagination);
 
-        if (reset || currentOffset === 0) {
-          setHistory(response.data.history);
-        } else {
-          setHistory((prev) => [...prev, ...response.data.history]);
-        }
-
-        if (reset) {
-          setOffset(0);
-        }
+        setHistory((shown) => [...shown.slice(0, skip), ...response.data.history]);
       } else {
         setError(response.data.message || 'Failed to fetch audit history');
       }
     } catch (err) {
+      if (question !== asked.current) return;
       console.error('Error fetching audit history:', err);
-      setError(err.response?.data?.message || 'Failed to fetch audit history');
+      setError(refusalText(err, 'Failed to fetch audit history'));
     } finally {
-      setLoading(false);
+      if (question === asked.current) setLoading(false);
     }
-  }, [courseId, offset, activeTab, filters]);
-
-  // Initial fetch and refetch on filter/tab changes
-  useEffect(() => {
-    fetchHistory(true);
   }, [courseId, activeTab, filters]);
+
+  useEffect(() => {
+    if (isOpen) fetchHistory();
+  }, [isOpen, course, fetchHistory]);
 
   const handleTabChange = (event, newValue) => {
     setActiveTab(newValue);
-    setOffset(0);
   };
 
   const handleFilterChange = (newFilters) => {
     setFilters(newFilters);
-    setOffset(0);
   };
 
   const handleClearFilters = () => {
@@ -112,31 +114,35 @@ const AuditHistoryPanel = ({ courseId }) => {
       startDate: '',
       endDate: '',
     });
-    setOffset(0);
   };
 
   const handleLoadMore = () => {
-    setOffset((prev) => prev + ITEMS_PER_PAGE);
-    fetchHistory(false);
+    fetchHistory(history.length);
   };
 
   const handleRefresh = () => {
-    fetchHistory(true);
+    fetchHistory();
   };
 
   return (
     <Box>
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Stack direction="row" spacing={2} alignItems="center">
+        <Stack direction="row" spacing={2} sx={{
+          alignItems: "center"
+        }}>
           <HistoryIcon sx={{ fontSize: 28, color: 'primary.main' }} />
           <Box>
             <Typography variant="h5" sx={{ fontWeight: 600 }}>
               Audit History
             </Typography>
             {courseInfo && (
-              <Stack direction="row" spacing={1} alignItems="center">
-                <Typography variant="body2" color="text.secondary">
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {courseInfo.title}
                 </Typography>
                 {courseInfo.version && (
@@ -185,7 +191,12 @@ const AuditHistoryPanel = ({ courseId }) => {
       )}
 
       {/* Summary */}
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         {pagination.total} change{pagination.total !== 1 ? 's' : ''} recorded
       </Typography>
 
@@ -217,10 +228,14 @@ const AuditHistoryPanel = ({ courseId }) => {
           }}
         >
           <HistoryIcon sx={{ fontSize: 48, color: 'text.secondary', mb: 2 }} />
-          <Typography variant="h6" color="text.secondary">
+          <Typography variant="h6" sx={{
+            color: "text.secondary"
+          }}>
             No history found
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Changes to this course will appear here
           </Typography>
         </Paper>

@@ -306,6 +306,12 @@ test('a letter the font lacks (emoji, Chinese) becomes a neutral sign: no gap, n
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
 });
 
+test('only a day that has a focus says something about one', () => {
+  const about = (focusOfDays) => contents(trainerScheduleDocument({ ...SCHEDULE, dailyFocusData: focusOfDays, covers })).text.filter((text) => /focus|découvrir|disponible/i.test(text));
+  assert.deepEqual(about(SCHEDULE.dailyFocusData), ['Focus du jour', 'Découvrir les outils']);
+  assert.deepEqual(about({}), []);
+});
+
 test('the logo is placed only when it is given as PNG or JPEG data; an address is never placed', () => {
   const placed = (logoData, showLogo = true) => contents(trainerScheduleDocument({ ...SCHEDULE, logoData, showLogo, covers })).images;
   assert.deepEqual(placed(PNG), [PNG]);
@@ -324,4 +330,24 @@ test('the font is ours, on disk, with its licence next to it', () => {
   assert.match(config, /'\/api\/projects\/trainer-schedule': \['\.\/src\/lib\/projects\/fonts\/\*\*', '\.\/\.next\/server\/chunks\/schedule-pdf-worker\.js'\]/, 'the font files and the worker ship with the route');
   const job = readFileSync(path.join(root, 'src/lib/projects/schedulePdfJob.js'), 'utf8');
   assert.match(job, /new Worker\(\/\* webpackChunkName: "schedule-pdf-worker" \*\/ new URL\('\.\/pdfWorker\.js', import\.meta\.url\), options\)/, 'the name the build gives the worker');
+});
+
+test('the zone beside the hours is the one of the sessions\' days, in the mail and in the PDF', async () => {
+  const { buildTrainerScheduleHtml, timezoneLabel } = await import('../../src/lib/projects/trainerScheduleHtml.js');
+  const at = (iso) => ({ id: iso, title: 'Made-up session', start: new Date(iso), end: new Date(iso), event_groups: [], event_attendees: [] });
+  const winter = [at('2027-01-11T14:00:00Z')]; // 09:00 in Toronto, standard time
+  const summer = [at('2027-07-12T13:00:00Z')]; // 09:00 in Toronto, summer time
+  assert.equal(timezoneLabel('America/Toronto', winter), 'America/Toronto GMT-5');
+  assert.equal(timezoneLabel('America/Toronto', summer), 'America/Toronto GMT-4', 'whatever day it is sent on');
+  assert.equal(timezoneLabel('America/Toronto', [...winter, ...summer]), 'America/Toronto', 'two offsets in one schedule: the name alone');
+  assert.equal(timezoneLabel('America/Toronto', []), 'America/Toronto');
+  assert.equal(timezoneLabel('Not/A_Zone', summer), 'Not/A Zone', 'an unknown zone: its name, no offset');
+  for (const [events, label] of [[winter, 'America/Toronto GMT-5'], [summer, 'America/Toronto GMT-4'], [[...winter, ...summer], 'America/Toronto']]) {
+    const given = { ...SCHEDULE, events, timezone: 'America/Toronto', language: 'en', showTimezone: true };
+    const { text } = contents(trainerScheduleDocument({ ...given, covers }));
+    assert.ok(text.join('').includes(`(${label})`), `PDF: ${label}`);
+    assert.ok(buildTrainerScheduleHtml(given).includes(`(${label})</span>`), `mail: ${label}`);
+    const hours = text.join('\n');
+    assert.match(hours, /09:00/, 'the hours are the sessions\' own, as before');
+  }
 });

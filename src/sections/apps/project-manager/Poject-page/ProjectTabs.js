@@ -1,6 +1,5 @@
 import React, { Suspense } from 'react';
 import PropTypes from 'prop-types';
-import dynamic from "next/dynamic";
 import useProjectId from 'hooks/useProjectId';
 import {
   Box,
@@ -30,28 +29,19 @@ import {
   FileTextOutlined,
   InboxOutlined,
 } from "@ant-design/icons";
-import Loader from "components/Loader";
+import loadWhenOpened from "components/loadWhenOpened";
 // Import from index.js which controls which version to use (Legacy or RTK)
-import TabSettings from "./Settings-tab";
-import ProjectChecklist from "./Project-Checklist-tab";
-import ProjectAssessmentsTab from "./Assessments-tab";
 import AgendaTab from "./Agenda-tab";
 import getTabIcons from "utils/getTabIcons";
-import GroupTable from "./Groups";
 import ParticipantsDrawer from "./Participants";
-import ParkingLot from "./ParkingLot";
 
-// Dynamic imports
-
-const OverviewTab = dynamic(() =>
-  import("./Overview-tab").catch(
-    (err) => console.error(err)
-  ),
-  {
-    ssr: false,
-    loading: () => <Loader />
-  }
-);
+// The agenda is seen first. The other tabs are loaded when they are opened
+const OverviewTab = loadWhenOpened(() => import("./Overview-tab"));
+const ProjectChecklist = loadWhenOpened(() => import("./Project-Checklist-tab"));
+const ProjectAssessmentsTab = loadWhenOpened(() => import("./Assessments-tab"));
+const GroupTable = loadWhenOpened(() => import("./Groups"));
+const ParkingLot = loadWhenOpened(() => import("./ParkingLot"));
+const TabSettings = loadWhenOpened(() => import("./Settings-tab"));
 
 // Tab Panel Component
 function TabPanel(props) {
@@ -168,14 +158,17 @@ const ProjectTabs = ({
       {/* Sticky tabs bar - positioned outside MainCard for proper sticky behavior */}
       <Stack
         direction="row"
-        justifyContent="space-between"
-        alignItems="center"
         sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
           borderBottom: 1,
           borderColor: 'divider',
           minHeight: '48px',
           position: 'sticky',
-          top: { xs: 56, sm: 60 }, // Position below the app header (header height)
+
+          // Position below the app header (header height)
+          top: { xs: 56, sm: 60 },
+
           zIndex: 1100,
           bgcolor: theme.palette.background.paper
         }}

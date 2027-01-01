@@ -1,3 +1,4 @@
+import { projectStatusOf } from '../../constants/index.js';
 import { OMITTED_FIELDS } from '../prisma/omittedFields.js';
 import { idFieldOf, ownsRecord } from '../prisma/tenancy.js';
 
@@ -9,7 +10,8 @@ import { idFieldOf, ownsRecord } from '../prisma/tenancy.js';
  * - a course, curriculum, topic, role, support activity, room or training recipient of
  *   another organization is not shown (null), nor is its id. Lists of links leave such links out in the
  *   query already, with a filter on the owner;
- * - fields of a participant that no screen reads are left out, whoever the person belongs to.
+ * - fields of a participant that no screen reads are left out, whoever the person belongs to;
+ * - a status is one of the app's own, also where an older one was saved.
  *
  * It works at any depth, because the same person appears in a project's participants, groups
  * and events. A record is shown only when its owner is known: a query that forgets to select
@@ -75,9 +77,12 @@ function person(record, owner, subOrganizationIds) {
 export function projectAnswer(value, subOrganizationIds) {
   if (Array.isArray(value)) return value.map((item) => projectAnswer(item, subOrganizationIds));
   if (!isRecord(value)) return value;
-  const hiddenIds = Object.keys(CONTENT).filter((link) => isRecord(value[link]) && !ownsRecord(CONTENT[link](value[link]), subOrganizationIds)).map(idFieldOf);
+  // An empty link with an id is one that req.db left out: another organization's
+  const isOwn = (link) => isRecord(value[link]) && ownsRecord(CONTENT[link](value[link]), subOrganizationIds);
+  const hiddenIds = Object.keys(CONTENT).filter((link) => value[link] !== undefined && !isOwn(link)).map(idFieldOf);
   return Object.fromEntries(Object.entries(value).map(([field, inner]) => {
     if (FREE_FORM.has(field)) return [field, inner];
+    if (field === 'projectStatus') return [field, projectStatusOf(inner)];
     if (hiddenIds.includes(field)) return [field, null];
     if (!isRecord(inner)) return [field, projectAnswer(inner, subOrganizationIds)];
     if (Object.hasOwn(PEOPLE, field) && !isEnrolment(inner)) return [field, person(inner, PEOPLE[field](inner), subOrganizationIds)];

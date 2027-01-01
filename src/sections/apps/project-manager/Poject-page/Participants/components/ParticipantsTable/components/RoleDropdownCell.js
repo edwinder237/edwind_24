@@ -13,11 +13,10 @@ const RoleDropdownCell = ({ value, row }) => {
 
   // Use participant.id (the nested participant's actual ID) for the API call
   const participantId = row.original.participant?.id;
-  const currentRoleTitle = value?.title || 'No Role';
   const selectedRole = value?.id || '';
 
   // RTK Query hook - fetch available roles with caching (QUERY)
-  const { data: availableRoles = [], isLoading: rolesLoading } = useGetAvailableRolesQuery(projectId, {
+  const { data: availableRoles = [], isLoading: rolesLoading, isError: rolesFailed } = useGetAvailableRolesQuery(projectId, {
     skip: !projectId
   });
 
@@ -63,8 +62,8 @@ const RoleDropdownCell = ({ value, row }) => {
         onChange={handleRoleChange}
         displayEmpty
         renderValue={(selected) => {
-          if (!selected) return <em>No Role</em>;
-          return availableRoles.find(role => role.id === selected)?.title || currentRoleTitle;
+          // The person's own role also while the list isn't there, or when it isn't one to choose any more
+          return availableRoles.find(role => role.id === selected)?.title || value?.title || <em>No Role</em>;
         }}
         sx={{ 
           minWidth: 120,
@@ -76,6 +75,7 @@ const RoleDropdownCell = ({ value, row }) => {
         <MenuItem value="">
           <em>No Role</em>
         </MenuItem>
+        {rolesFailed && <MenuItem disabled>The roles couldn&apos;t be loaded</MenuItem>}
         {rolesLoading ? (
           <MenuItem disabled>
             <CircularProgress size={16} sx={{ mr: 1 }} />

@@ -81,7 +81,12 @@ const PaymentCard = ({ card }) => {
           control={<Radio value={id} />}
           sx={{ display: 'flex', '& .MuiFormControlLabel-label': { flex: 1 } }}
           label={
-            <Grid container justifyContent="space-between" alignItems="center">
+            <Grid
+              container
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
               <Grid item>
                 <Stack spacing={0.5} sx={{ ml: 1 }}>
                   <Typography color="secondary">{name}</Typography>
@@ -91,7 +96,13 @@ const PaymentCard = ({ card }) => {
                 </Stack>
               </Grid>
               <Grid item>
-                <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={1}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    justifyContent: "flex-end",
+                    alignItems: "center"
+                  }}>
                   <Image
                     src={type === 'master' ? masterCard : visaCard}
                     alt="payment card"
@@ -142,7 +153,13 @@ const TabPayment = () => {
     <MainCard title="Payment">
       <Grid container spacing={3}>
         <Grid item xs={12}>
-          <Stack spacing={1.25} direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            spacing={1.25}
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Stack direction="row" spacing={1}>
               <Button
                 variant="outlined"
@@ -196,7 +213,13 @@ const TabPayment = () => {
               </RadioGroup>
             </Grid>
             <Grid item xs={12}>
-              <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  justifyContent: "flex-end",
+                  alignItems: "center"
+                }}>
                 <Button variant="outlined" color="secondary">
                   Cancel
                 </Button>
@@ -261,7 +284,13 @@ const TabPayment = () => {
                       </Stack>
                     </Grid>
                     <Grid item xs={12}>
-                      <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+                      <Stack
+                        direction="row"
+                        spacing={2}
+                        sx={{
+                          justifyContent: "flex-end",
+                          alignItems: "center"
+                        }}>
                         <Button color="error" onClick={() => setMethod('card')}>
                           Cancel
                         </Button>
@@ -377,9 +406,6 @@ const TabPayment = () => {
                             onChange={(newValue) => {
                               setExpiry(newValue);
                             }}
-                            renderInput={(params) => <TextField id="payment-card-expiry" fullWidth {...params} helperText={null} />}
-                            inputFormat="MM/yyyy"
-                            mask="__/____"
                           />
                         </LocalizationProvider>
                       </Stack>
@@ -444,7 +470,13 @@ const TabPayment = () => {
                       </Stack>
                     </Grid>
                     <Grid item xs={12}>
-                      <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+                      <Stack
+                        direction="row"
+                        spacing={2}
+                        sx={{
+                          justifyContent: "flex-end",
+                          alignItems: "center"
+                        }}>
                         <Button variant="outlined" color="secondary" onClick={() => setMethod('card')}>
                           Cancel
                         </Button>

@@ -19,8 +19,8 @@ function buildDb() {
   const roleA2 = { id: 62, title: 'Coach', sub_organizationId: 2 };
   // Own sub-organisation, switched off
   const roleOld = { id: 64, title: 'Former', sub_organizationId: 1, isActive: false };
-  const toolA = { id: 81, participantId: 'pa-1', tool: 'LMS', username: 'ua', accessCode: 'code-a', isActive: true, organizationToolId: null };
-  const toolB = { id: 82, participantId: 'pb-1', tool: 'LMS', username: 'ub', accessCode: 'code-b', isActive: true, organizationToolId: null };
+  const toolA = { id: 81, participantId: 'pa-1', tool: 'LMS', username: 'ua', accessCode: 'code-a', isActive: true, organizationToolId: null, participant: { sub_organization: 1 } };
+  const toolB = { id: 82, participantId: 'pb-1', tool: 'LMS', username: 'ub', accessCode: 'code-b', isActive: true, organizationToolId: null, participant: { sub_organization: 3 } };
   const pa = { id: 'pa-1', sub_organization: 1, roleId: 61, firstName: 'Own', lastName: 'One', email: 'own@example.test', participantStatus: 'active', role: roleA, toolAccesses: [toolA] };
   const pb = {
     id: 'pb-1', sub_organization: 3, firstName: 'Other', lastName: 'One', email: 'other@example.test', profileImg: 'b.png', participantStatus: 'active',
@@ -39,12 +39,13 @@ function buildDb() {
       { id: 91, projectId: 10, project: projectA },
       { id: 92, projectId: 20, project: projectB },
     ]),
+    group_participants: model([501, 503].map((participantId, index) => ({ id: index + 1, groupId: 71, group: { project: projectA }, participantId }))),
     event_attendees: model([
-      { id: 1, eventsId: 91, enrolleeId: 501, attendance_status: 'scheduled', enrollee: { id: 501, projectId: 10, status: 'active', participant: pa } },
+      { id: 1, eventsId: 91, event: { project: projectA }, enrolleeId: 501, attendance_status: 'scheduled', enrollee: { id: 501, projectId: 10, project: projectA, status: 'active', participant: pa } },
       // Enrolled in project 10 from organisation B
-      { id: 2, eventsId: 91, enrolleeId: 502, attendance_status: 'scheduled', enrollee: { id: 502, projectId: 10, status: 'active', participant: pb } },
+      { id: 2, eventsId: 91, event: { project: projectA }, enrolleeId: 502, attendance_status: 'scheduled', enrollee: { id: 502, projectId: 10, project: projectA, status: 'active', participant: pb } },
       // Planted: an enrolment of another project attached to event 91
-      { id: 3, eventsId: 91, enrolleeId: 503, attendance_status: 'scheduled', enrollee: { id: 503, projectId: 20, status: 'active', participant: pb } },
+      { id: 3, eventsId: 91, event: { project: projectA }, enrolleeId: 503, attendance_status: 'scheduled', enrollee: { id: 503, projectId: 20, project: projectB, status: 'active', participant: pb } },
     ]),
     project_participants: model([
       { id: 501, projectId: 10, status: 'active', note: 'n-a', participant: pa, project: projectA },
@@ -156,11 +157,12 @@ test('get-note (GET) and update-note (POST): only enrolments of own projects; th
 });
 
 test('bulk removal (POST): all or nothing, only own enrolments, strict and capped ids', async () => {
-  db.event_attendees.rows.push({ id: 9, eventsId: 92, enrolleeId: 601, enrollee: { id: 601 } });
+  db.event_attendees.rows.push({ id: 9, eventsId: 92, enrolleeId: 601, attendance_status: 'scheduled', enrollee: { id: 601 } });
+  db.event_attendees.rows.push({ id: 10, eventsId: 93, enrolleeId: 501, attendance_status: 'present', enrollee: { id: 501 } });
   const mixed = await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: [501, 601] } });
   assert.equal(mixed.statusCode, 404);
   assert.deepEqual(db.project_participants.rows.map((r) => r.status), ['active', 'active', 'active'], 'nothing changed');
-  assert.equal(db.event_attendees.rows.length, 4, 'no attendance removed');
+  assert.equal(db.event_attendees.rows.length, 5, 'nobody off a session');
 
   assert.equal((await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: [501], projectId: 20 } })).statusCode, 404, 'not of the given project');
   assert.equal((await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: ['501 '] } })).statusCode, 400);
@@ -170,7 +172,8 @@ test('bulk removal (POST): all or nothing, only own enrolments, strict and cappe
   const own = await callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: ['501', 502], projectId: 10 } });
   assert.equal(own.statusCode, 200);
   assert.deepEqual(db.project_participants.rows.map((r) => r.status), ['removed', 'removed', 'active']);
-  assert.deepEqual(db.event_attendees.rows.map((r) => r.enrolleeId).sort(), [503, 601]);
+  assert.deepEqual(db.event_attendees.rows.map((r) => r.enrolleeId).sort(), [501, 503, 601], 'what is recorded stays');
+  assert.deepEqual(db.group_participants.rows.map((r) => r.participantId), [503]);
 });
 
 // ---------- participant tools (#93) ----------
@@ -327,8 +330,8 @@ test('updateParticipant: an inactive role is refused unless it is the one alread
 test('bulk-assign-role (POST): own participants, a role of each one\'s own sub-organisation, all or nothing', async () => {
   // A second own participant, in another sub-organisation of the same organisation
   db.participants.rows.push({ id: 'pa-2', sub_organization: 2, roleId: null, firstName: 'Own', lastName: 'Two' });
-  const roleOf = (id) => db.participants.rows.find((p) => p.id === id).role;
-  const before = () => db.participants.rows.map((p) => JSON.stringify(p.role ?? null));
+  const roleOf = (id) => db.participants.rows.find((p) => p.id === id).roleId;
+  const before = () => db.participants.rows.map((p) => p.roleId ?? null);
   const untouched = before();
 
   const call = (body) => callRoute(routes.bulkRole, 'POST', { orgContext: A, body });
@@ -348,10 +351,12 @@ test('bulk-assign-role (POST): own participants, a role of each one\'s own sub-o
   }
   assert.deepEqual(before(), untouched, 'nothing changed');
 
+  db.participants.rows[0].roleId = null;
   const own = await call({ participantIds: ['pa-1', 'pa-1'], roleId: '61' });
   assert.equal(own.statusCode, 200);
   assert.equal(own.body.updatedCount, 1, 'repeats counted once');
-  assert.deepEqual(roleOf('pa-1'), { connect: { id: 61 } });
+  assert.equal(roleOf('pa-1'), 61);
+  assert.equal(roleOf('pa-2'), null, 'nobody else');
   assert.equal(db.participants.rows[0].updatedby, 'user_a');
 
   // Inactive role already set on the participant: accepted
@@ -361,23 +366,48 @@ test('bulk-assign-role (POST): own participants, a role of each one\'s own sub-o
   // null removes the role, across sub-organisations
   const cleared = await call({ participantIds: ['pa-1', 'pa-2'], roleId: null });
   assert.equal(cleared.statusCode, 200);
-  assert.deepEqual([roleOf('pa-1'), roleOf('pa-2')], [{ disconnect: true }, { disconnect: true }]);
+  assert.deepEqual([roleOf('pa-1'), roleOf('pa-2')], [null, null]);
 });
 
-test('bulk-assign-role: if one update fails, no participant changes', async () => {
+test('bulk-assign-role: somebody of another organisation gets the same words as somebody who doesn\'t exist', async () => {
+  for (const roleId of [61, null]) {
+    const [foreign, unknown, both] = await Promise.all([['pb-1'], ['nobody'], ['pa-1', 'pb-1']].map(async (participantIds) => {
+      const { statusCode, body } = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds, roleId } });
+      return [statusCode, body];
+    }));
+    assert.equal(foreign[0], 404);
+    assert.match(JSON.stringify(foreign[1]), /Participants not found or not accessible/);
+    assert.deepEqual(foreign, unknown);
+    assert.deepEqual(both, unknown);
+  }
+});
+
+test('bulk-assign-role: if somebody is deleted at that moment, no participant changes', async () => {
   db.participants.rows.push({ id: 'pa-3', sub_organization: 1, roleId: null, firstName: 'Own', lastName: 'Three' });
-  const update = db.participants.update;
-  db.participants.update = (args) => (args.where.id === 'pa-3' ? failing() : update(args));
-  await assert.rejects(callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds: ['pa-1', 'pa-3'], roleId: 61 } }), /stopped/);
-  assert.equal(db.participants.rows[0].role.id, 61, 'pa-1 kept its role as it was');
-  assert.equal(db.participants.rows[0].role.connect, undefined);
+  const begin = db.$transaction;
+  db.$transaction = (work) => {
+    db.participants.rows.find((p) => p.id === 'pa-3').deletedAt = new Date();
+    return begin(work);
+  };
+  const gone = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds: ['pa-1', 'pa-3'], roleId: null } });
+  assert.equal(gone.statusCode, 404);
+  assert.equal(db.participants.rows[0].roleId, 61, 'pa-1 kept its role as it was');
 });
 
-test('bulk removal: if the second step fails, nothing changes', async () => {
+test('bulk-assign-role: the answer has the people in the order they were named', async () => {
+  db.participants.rows.push({ id: 'pa-0', sub_organization: 1, roleId: null, firstName: 'Own', lastName: 'Zero' });
+  for (const participantIds of [['pa-1', 'pa-0'], ['pa-0', 'pa-1']]) {
+    const { body } = await callRoute(routes.bulkRole, 'POST', { orgContext: A, body: { participantIds, roleId: 61 } });
+    assert.deepEqual(body.participants.map(({ id }) => id), participantIds);
+  }
+});
+
+test('bulk removal: if one step fails, nothing changes', async () => {
   db.event_attendees.deleteMany = () => failing();
   await assert.rejects(callRoute(routes.removeMany, 'POST', { orgContext: A, body: { participantIds: [501, 502], projectId: 10 } }), /stopped/);
   assert.deepEqual(db.project_participants.rows.map((r) => r.status), ['active', 'active', 'active'], 'no enrolment marked removed');
-  assert.equal(db.event_attendees.rows.length, 3, 'no attendance removed');
+  assert.equal(db.event_attendees.rows.length, 3, 'nobody off a session');
+  assert.equal(db.group_participants.rows.length, 2, 'nobody out of a group');
 });
 
 test('bulk-assign-role: the role is checked once per sub-organisation', async () => {

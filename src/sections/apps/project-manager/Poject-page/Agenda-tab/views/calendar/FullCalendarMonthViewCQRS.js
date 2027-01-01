@@ -20,7 +20,9 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
+import { answerOf, refusalText } from 'utils/refusalText';
 import calendarZonePlugin from '../../utils/calendarZone';
+import { closeMark, keepInside } from '../../utils/moreWindow';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
@@ -161,12 +163,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
         })
       });
 
-      if (!response.ok) {
-        dropInfo.revert();
-        throw new Error('Failed to update event');
-      }
-
-      const data = await response.json();
+      const data = await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query
       if (project?.id) {
@@ -205,7 +202,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update event',
+          message: refusalText(error, 'Failed to update event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -296,17 +293,18 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
     const isToday = clock.isSameDay(currentMonth, new Date());
 
     return (
-      <Stack 
-        direction="row" 
-        justifyContent="space-between" 
-        alignItems="center" 
-        sx={{ 
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
           px: 3,
           py: 2,
           borderBottom: `1px solid ${alpha(theme.palette.divider, 0.15)}`
-        }}
-      >
-        <Stack direction="row" spacing={1} alignItems="center">
+        }}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Tooltip title="Previous month" arrow>
             <IconButton onClick={() => handleNavigate('PREV')} size="small">
               <NavigateBefore />
@@ -332,7 +330,9 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
           </Button>
         </Stack>
 
-        <Typography variant="h5" fontWeight={600}>
+        <Typography variant="h5" sx={{
+          fontWeight: 600
+        }}>
           {clock.print(currentMonth, { month: 'long', year: 'numeric' })}
         </Typography>
 
@@ -371,6 +371,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
             minHeight: 0,
             position: 'relative',
             '& .fc': {
+              '--fc-page-bg-color': theme.palette.background.paper, // white if not set: the ground of the weekday row
               height: '100%',
               fontFamily: theme.typography.fontFamily,
               margin: 0
@@ -475,7 +476,8 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
               opacity: 0.7,
               '&:hover': {
                 opacity: 1
-              }
+              },
+              '&::before': closeMark
             },
             '& .fc-popover-body': {
               backgroundColor: `${theme.palette.background.paper} !important`,
@@ -505,7 +507,8 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
                     sx={{ 
                       fontSize: '0.8rem', 
                       fontWeight: 600,
-                      color: '#666',
+                      color: 'text.primary',
+                      opacity: 0.7,
                       textTransform: 'uppercase',
                       letterSpacing: '0.05em'
                     }}
@@ -524,6 +527,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
             eventContent={renderEventContent}
             dayMaxEvents={3}
             moreLinkContent={(args) => `+${args.num} more`}
+            dayCellDidMount={keepInside}
             eventDisplay="block"
             displayEventTime={false}
             eventMouseEnter={(info) => {

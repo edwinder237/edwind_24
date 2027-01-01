@@ -309,16 +309,16 @@ export function getCurrentTimeInTimezone(timezone) {
 /**
  * Get timezone offset display string (e.g., "EST", "UTC-5")
  * @param {string} timezone - IANA timezone string
+ * @param {Date|string} moment - The moment it stands beside: a zone has another name in winter than in summer
  * @returns {string} - Short timezone abbreviation
  */
-export function getTimezoneOffset(timezone) {
+export function getTimezoneOffset(timezone, moment) {
   try {
-    const now = new Date();
     const formatter = new Intl.DateTimeFormat('en-US', {
       timeZone: timezone,
       timeZoneName: 'short'
     });
-    const parts = formatter.formatToParts(now);
+    const parts = formatter.formatToParts(new Date(moment));
     const tzName = parts.find(p => p.type === 'timeZoneName');
     return tzName ? tzName.value : timezone;
   } catch {

@@ -1,10 +1,8 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
-import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
-import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { requireOwnRecord } from '../../../lib/learning/ownRecords';
+import { recordChange } from '../../../lib/learning/courseChange.js';
 import { LONG, STAYS, day, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 /** A form sends the dates that it didn't touch as they were saved: only a changed one is asked for its year */
 function changedDay(sent, saved, what) {
@@ -74,17 +72,10 @@ export default createHandler({
     } = req.body;
 
     // The course must be the organisation's own
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
-
-    // Check if course exists
-    const existingCourse = await prisma.courses.findUnique({
-      where: { id: courseId },
-    });
-
-    if (!existingCourse) throw new NotFoundError('Course not found');
+    const existingCourse = await requireOwnRecord(req.db, 'courses', courseId, 'Course');
 
     // Update the course
-    const course = await prisma.courses.update({
+    const course = await req.db.courses.update({
       where: { id: courseId },
       data: {
         title,
@@ -112,34 +103,18 @@ export default createHandler({
         authorName,
         lastUpdated: new Date(),
       },
-    });
-
-    // Fetch the updated course with additional info
-    const fullCourse = await prisma.courses.findUnique({
-      where: { id: courseId },
       include: {
         modules: true,
         course_tags: true,
       },
     });
 
-    // Calculate field changes and log audit entry
-    const fieldChanges = calculateFieldChanges(existingCourse, course, TRACKED_FIELDS.course);
-    await createAuditLog(prisma, {
-      courseId,
-      entityType: 'course',
-      entityId: courseId,
-      actionType: 'update',
-      fieldChanges,
-      metadata: { title: course.title },
-      changedBy: req.orgContext.userId,
-      changedByName: await signedInName(req),
-    });
+    await recordChange(req, 'course', courseId, existingCourse, course);
 
     res.status(200).json({
       success: true,
       message: 'Course updated successfully',
-      course: fullCourse,
+      course,
     });
   }
 });

@@ -4,35 +4,24 @@
  * ============================================
  *
  * Deletes a participant and all related records.
- * FIXED: Previously deleted any participant without org validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { readParticipantId, requireParticipant } from '../../../lib/participants/toolAccessScope';
+import { key } from '../../../lib/api/accepts.js';
+import { requireParticipant } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
+  accepts: { DELETE: { query: { participantId: key('The participant') } } },
   DELETE: async (req, res) => {
-  const { orgContext } = req;
-    const participantId = readParticipantId(req.query.participantId);
+    const { orgContext } = req;
+    const { participantId } = req.query;
 
     // The participant must be the organisation's own, before anything else
-    await requireParticipant(prisma, orgContext.subOrganizationIds, participantId);
-
-    // Verify participant ownership
-    const existingParticipant = await scopedFindUnique(orgContext, 'participants', {
-      where: { id: participantId }
-    });
-
-    if (!existingParticipant) {
-      throw new NotFoundError('Participant not found');
-    }
+    await requireParticipant(req.db, participantId);
 
     // Soft delete the participant (data retained for audit trail)
-    await prisma.participants.update({
+    await req.db.participants.update({
       where: { id: participantId },
       data: {
         deletedAt: new Date(),

@@ -35,15 +35,17 @@ const EnrollmentSettings = ({ formData, onInputChange }) => {
                 ? `Course limited to ${formData.maxParticipants} participants`
                 : "Leave empty for unlimited enrollment"
               }
-              inputProps={{ min: 0 }}
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <PeopleIcon />
                   </InputAdornment>
                 ),
-              }}
-            />
+                },
+
+                htmlInput: { min: 0 }
+              }} />
           </Box>
 
 
@@ -56,12 +58,14 @@ const EnrollmentSettings = ({ formData, onInputChange }) => {
               onChange={(e) => onInputChange('certification', e.target.value)}
               placeholder="e.g., Certificate of Completion"
               helperText="What certificate will learners receive upon completion?"
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <CertificateIcon />
                   </InputAdornment>
                 ),
+                }
               }}
             />
           </Box>

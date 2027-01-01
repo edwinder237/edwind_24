@@ -60,7 +60,8 @@ const PricingBlock = () => {
       buttonText: intl.formatMessage({ id: 'landing.pricing.startFreeTrial' }),
       buttonVariant: 'outlined',
       popular: false,
-      showTrialChip: true
+      showTrialChip: true,
+      href: '/signup'
     },
     {
       title: intl.formatMessage({ id: 'landing.pricing.professional' }),
@@ -82,7 +83,8 @@ const PricingBlock = () => {
       buttonText: intl.formatMessage({ id: 'landing.pricing.getStarted' }),
       buttonVariant: 'contained',
       popular: true,
-      showTrialChip: false
+      showTrialChip: false,
+      href: '/signup'
     },
     {
       title: intl.formatMessage({ id: 'landing.pricing.enterprise' }),
@@ -104,7 +106,8 @@ const PricingBlock = () => {
       buttonText: intl.formatMessage({ id: 'landing.pricing.contactSales' }),
       buttonVariant: 'outlined',
       popular: false,
-      showTrialChip: false
+      showTrialChip: false,
+      href: '/enterprise'
     }
   ];
 
@@ -189,9 +192,18 @@ const PricingBlock = () => {
   return (
     <Box id="pricing" sx={{ py: { xs: 4, md: 10 }, bgcolor: theme.palette.mode === ThemeMode.DARK ? 'grey.0' : 'grey.100' }}>
       <Container>
-        <Grid container spacing={2} justifyContent="center">
+        <Grid container spacing={2} sx={{
+          justifyContent: "center"
+        }}>
           <Grid item xs={12}>
-            <Grid container spacing={1} justifyContent="center" sx={{ mb: 4, textAlign: 'center' }}>
+            <Grid
+              container
+              spacing={1}
+              sx={{
+                justifyContent: "center",
+                mb: 4,
+                textAlign: 'center'
+              }}>
               <Grid item sm={10} md={6}>
                 <Typography variant="subtitle1" color="primary" sx={{ mb: 1 }}>
                   <FormattedMessage id="landing.pricing.subtitle" />
@@ -208,7 +220,13 @@ const PricingBlock = () => {
 
           {/* Pricing Cards */}
           <Grid item xs={12}>
-            <Grid container spacing={3} alignItems="center" justifyContent="center">
+            <Grid
+              container
+              spacing={3}
+              sx={{
+                alignItems: "center",
+                justifyContent: "center"
+              }}>
               {plans.map((plan, index) => (
                 <Grid item xs={12} sm={6} md={4} key={index}>
                   <Animation
@@ -285,10 +303,12 @@ const PricingBlock = () => {
                               </ListItemIcon>
                               <ListItemText
                                 primary={feature.text}
-                                primaryTypographyProps={{
+                                slotProps={{
+                                  primary: {
                                   variant: 'body2',
                                   color: feature.included === 'soon' ? 'warning.main' : feature.included ? 'textPrimary' : 'textSecondary',
                                   sx: { textDecoration: feature.included && feature.included !== 'soon' ? 'none' : feature.included === 'soon' ? 'none' : 'line-through', fontStyle: feature.included === 'soon' ? 'italic' : 'normal' }
+                                  }
                                 }}
                               />
                             </ListItem>
@@ -297,6 +317,7 @@ const PricingBlock = () => {
 
                         <AnimateButton>
                           <Button
+                            href={plan.href}
                             fullWidth
                             size="large"
                             variant={plan.buttonVariant}
@@ -368,15 +389,21 @@ const PricingBlock = () => {
                       </TableCell>
                       <TableCell align="center" sx={{ fontWeight: 700, fontSize: '0.9rem', minWidth: 120 }}>
                         <FormattedMessage id="landing.pricing.essential" />
-                        <Typography variant="caption" display="block" color="textSecondary">$29/mo</Typography>
+                        <Typography variant="caption" color="textSecondary" sx={{
+                          display: "block"
+                        }}>$29/mo</Typography>
                       </TableCell>
                       <TableCell align="center" sx={{ fontWeight: 700, fontSize: '0.9rem', color: theme.palette.primary.main, minWidth: 120 }}>
                         <FormattedMessage id="landing.pricing.professional" />
-                        <Typography variant="caption" display="block" color="primary">$49/mo</Typography>
+                        <Typography variant="caption" color="primary" sx={{
+                          display: "block"
+                        }}>$49/mo</Typography>
                       </TableCell>
                       <TableCell align="center" sx={{ fontWeight: 700, fontSize: '0.9rem', minWidth: 120 }}>
                         <FormattedMessage id="landing.pricing.enterprise" />
-                        <Typography variant="caption" display="block" color="textSecondary">$250/mo</Typography>
+                        <Typography variant="caption" color="textSecondary" sx={{
+                          display: "block"
+                        }}>$250/mo</Typography>
                       </TableCell>
                     </TableRow>
                   </TableHead>

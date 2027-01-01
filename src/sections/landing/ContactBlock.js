@@ -100,7 +100,9 @@ const ContactBlock = () => {
 
   return (
     <Container id="contact" sx={{ py: { xs: 6, md: 10 } }}>
-      <Grid container spacing={4} alignItems="stretch">
+      <Grid container spacing={4} sx={{
+        alignItems: "stretch"
+      }}>
         {/* Contact Information */}
         <Grid item xs={12} md={5}>
           <Animation
@@ -114,7 +116,12 @@ const ContactBlock = () => {
                 <FormattedMessage id="landing.contact.title" />
               </Typography>
 
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+              <Typography
+                variant="body1"
+                sx={{
+                  color: "text.secondary",
+                  mb: 4
+                }}>
                 <FormattedMessage id="landing.contact.description" />
               </Typography>
 
@@ -137,7 +144,9 @@ const ContactBlock = () => {
                       <Typography variant="h6">
                         <FormattedMessage id="landing.contact.emailUs" />
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {SUPPORT_EMAIL}
                       </Typography>
                     </Box>
@@ -146,7 +155,9 @@ const ContactBlock = () => {
               </Box>
 
               <Box sx={{ mt: 'auto' }}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   <strong><FormattedMessage id="landing.contact.responseTime" /></strong>{' '}
                   <FormattedMessage id="landing.contact.responseTimeDesc" />
                 </Typography>

@@ -91,9 +91,10 @@ export default function FilesPreview({ showList = false, files, onRemove, type }
             <ListItemText
               primary={typeof file === 'string' ? file : name}
               secondary={typeof file === 'string' ? '' : size}
-              primaryTypographyProps={{ variant: 'subtitle2' }}
-              secondaryTypographyProps={{ variant: 'caption' }}
-            />
+              slotProps={{
+                primary: { variant: 'subtitle2' },
+                secondary: { variant: 'caption' }
+              }} />
 
             {onRemove && (
               <IconButton edge="end" size="small" onClick={() => onRemove(file)}>

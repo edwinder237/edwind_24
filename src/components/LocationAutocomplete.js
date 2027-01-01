@@ -219,7 +219,8 @@ const LocationAutocomplete = ({
           helperText={helperText}
           variant={variant}
           size={size}
-          InputProps={{
+          slotProps={{
+            input: {
             ...params.InputProps,
             startAdornment: (
               <>
@@ -235,17 +236,22 @@ const LocationAutocomplete = ({
                 {params.InputProps.endAdornment}
               </>
             ),
+            }
           }}
         />
       )}
       renderOption={(props, option) => (
         <Box component="li" {...props} key={option.place_id}>
           <Box sx={{ display: 'flex', flexDirection: 'column' }}>
-            <Typography variant="body2" fontWeight={500}>
+            <Typography variant="body2" sx={{
+              fontWeight: 500
+            }}>
               {option.structured_formatting?.main_text || option.description}
             </Typography>
             {option.structured_formatting?.secondary_text && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {option.structured_formatting.secondary_text}
               </Typography>
             )}

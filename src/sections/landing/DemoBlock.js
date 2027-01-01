@@ -19,11 +19,28 @@ const DemoBlock = () => {
 
   return (
     <Container id="demo">
-      <Grid container alignItems="center" justifyContent="center" spacing={2} sx={{ mt: { md: 15, xs: 2.5 }, mb: { md: 10, xs: 2.5 } }}>
+      <Grid
+        container
+        spacing={2}
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          mt: { md: 15, xs: 2.5 },
+          mb: { md: 10, xs: 2.5 }
+        }}>
         <Grid item xs={12}>
-          <Grid container spacing={1} justifyContent="center" sx={{ mb: 4, textAlign: 'center' }}>
+          <Grid
+            container
+            spacing={1}
+            sx={{
+              justifyContent: "center",
+              mb: 4,
+              textAlign: 'center'
+            }}>
             <Grid item sm={10} md={6}>
-              <Grid container spacing={1} justifyContent="center">
+              <Grid container spacing={1} sx={{
+                justifyContent: "center"
+              }}>
                 <Grid item xs={12}>
                   <Typography variant="subtitle1" color="primary">
                     <FormattedMessage id="landing.demo.subtitle" />

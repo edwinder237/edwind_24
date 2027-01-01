@@ -16,25 +16,21 @@
  * }
  */
 
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { curriculumId: id('The curriculum\'s number') } } },
   POST: async (req, res) => {
-    const { orgContext } = req;
-    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
+    const { curriculumId } = req.body;
 
     // The curriculum must be the caller's organization's
-    const own = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
-    const curriculum = await scopedFindUnique(orgContext, 'curriculums', {
+    const curriculum = await req.db.curriculums.findUnique({
       where: { id: curriculumId },
       include: {
         curriculum_courses: {
-          where: { course: own },
           include: {
             course: {
               select: {
@@ -50,7 +46,6 @@ export default createHandler({
                 backgroundImg: true,
                 isActive: true,
                 course_participant_roles: {
-                  where: { role: own },
                   include: {
                     role: {
                       select: {
@@ -111,7 +106,6 @@ export default createHandler({
           ]
         },
         project_curriculums: {
-          where: { project: own },
           include: {
             project: {
               select: {
@@ -123,7 +117,6 @@ export default createHandler({
           }
         },
         curriculum_topics: {
-          where: { topic: own },
           include: {
             topic: {
               select: {

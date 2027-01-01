@@ -4,53 +4,63 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
+import { STAYS, number, oneOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import prisma from '../../../lib/prisma';
 import { countBillingStates } from '../../../lib/billing/billingCounts.js';
 import { countRoles } from '../../../lib/users/roleCounts.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { holds } from '../../../lib/prisma/typedText.js';
 import { signInService } from '../../../lib/auth/signInService.js';
 
 /** A count is made only when asked. The list is still shown when it fails: the count is then null */
 const countIf = (wanted, count, what, req) =>
-  wanted === 'true'
+  wanted
     ? count(prisma).catch((error) => {
       logFailure(`Counting ${what} failed:`, error, req);
       return null;
     })
     : undefined;
 
+/** What the database sorts by, and what is counted first and sorts only the page that is shown */
+const DB_SORTED = ['title', 'status', 'createdAt'];
+const PAGE_SORTED = ['plan', 'subOrganizations', 'members', 'projects', 'courses', 'lastActiveAt'];
+
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    GET: {
+      query: {
+        search: optional(text('What to look for')),
+        page: optional(number('The page', { min: 1, whole: true }), { empty: STAYS }),
+        limit: optional(number('The number of organizations on a page', { min: 1, max: 100, whole: true }), { empty: STAYS }),
+        sortBy: optional(oneOf('What to sort by', [...DB_SORTED, ...PAGE_SORTED]), { empty: STAYS }),
+        sortOrder: optional(oneOf('The order', ['asc', 'desc']), { empty: STAYS }),
+        countRoles: optional(yesNo('Whether to count the people per role')),
+        countBilling: optional(yesNo('Whether to count the billing states'))
+      }
+    }
+  },
   GET: async (req, res) => {
     // Parse query params
     const {
       search,
-      page = '1',
-      limit = '25',
+      page = 1,
+      limit = 25,
       sortBy = 'createdAt',
       sortOrder = 'desc',
       countRoles: rolesWanted,
       countBilling: billingWanted
     } = req.query;
 
-    const pageNum = parseInt(page, 10);
-    const limitNum = parseInt(limit, 10);
-    const skip = (pageNum - 1) * limitNum;
-
-    // Validate sort params - only allow DB-level sortable fields
-    const dbSortableFields = ['title', 'status', 'createdAt'];
-    const validSortOrder = sortOrder === 'asc' ? 'asc' : 'desc';
-    const useDbSort = dbSortableFields.includes(sortBy);
+    const skip = (page - 1) * limit;
+    const useDbSort = DB_SORTED.includes(sortBy);
     const clientSortField = !useDbSort ? sortBy : null;
 
     // Build where clause
     const where = {};
 
     if (search) {
-      where.title = {
-        contains: search,
-        mode: 'insensitive'
-      };
+      where.title = holds(search);
     }
 
     // Get organizations with related data
@@ -83,9 +93,9 @@ export default createHandler({
             }
           }
         },
-        orderBy: useDbSort ? { [sortBy]: validSortOrder } : { createdAt: 'desc' },
+        orderBy: useDbSort ? { [sortBy]: sortOrder } : { createdAt: 'desc' },
         skip,
-        take: limitNum
+        take: limit
       }),
       prisma.organizations.count({ where })
     ]);
@@ -204,9 +214,9 @@ export default createHandler({
           const aVal = accessor(a);
           const bVal = accessor(b);
           if (typeof aVal === 'string') {
-            return validSortOrder === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+            return sortOrder === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
           }
-          return validSortOrder === 'asc' ? aVal - bVal : bVal - aVal;
+          return sortOrder === 'asc' ? aVal - bVal : bVal - aVal;
         });
       }
     }
@@ -223,10 +233,10 @@ export default createHandler({
     return res.status(200).json({
       organizations: formattedOrganizations,
       pagination: {
-        page: pageNum,
-        limit: limitNum,
+        page,
+        limit,
         total,
-        totalPages: Math.ceil(total / limitNum)
+        totalPages: Math.ceil(total / limit)
       },
       stats: {
         totalOrganizations: totalOrgs,

@@ -50,10 +50,12 @@ const EventColorPicker = React.memo(({
       onClose={onClose}
       maxWidth="xs"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           borderRadius: 2,
           minHeight: 300
+        }
         }
       }}
     >
@@ -72,7 +74,9 @@ const EventColorPicker = React.memo(({
       </DialogTitle>
 
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" gutterBottom>
+        <Typography variant="body2" gutterBottom sx={{
+          color: "text.secondary"
+        }}>
           Select a color for this event
         </Typography>
 
@@ -93,10 +97,10 @@ const EventColorPicker = React.memo(({
                   />
                 )}
               </IconButton>
-              <Typography 
-                variant="caption" 
-                display="block" 
-                sx={{ 
+              <Typography
+                variant="caption"
+                sx={{
+                  display: "block",
                   mt: 0.5,
                   fontSize: '0.7rem',
                   color: theme.palette.text.secondary

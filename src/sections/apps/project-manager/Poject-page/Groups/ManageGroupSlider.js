@@ -110,7 +110,9 @@ const ManageGroupSlider = ({
     >
       <MainCard
         title={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Typography variant="h5">Manage Group Participants</Typography>
           </Stack>
         }
@@ -141,13 +143,17 @@ const ManageGroupSlider = ({
             size="small"
           >
             <MenuItem value="">
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Select a group...
               </Typography>
             </MenuItem>
             {groups && groups.map((group) => (
               <MenuItem key={group?.id || Math.random()} value={group?.id || ''}>
-                <Stack direction="row" alignItems="center" spacing={2}>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <Chip
                     size="small"
                     label={group?.groupName || 'Unknown Group'}
@@ -401,7 +407,9 @@ const ManageGroupSlider = ({
 
         {!error && !selectedGroup && groups.length === 0 && loading && (
           <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Stack alignItems="center" spacing={2}>
+            <Stack spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <CircularProgress size={40} />
               <Typography variant="body2">Loading groups...</Typography>
             </Stack>

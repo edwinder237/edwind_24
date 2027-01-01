@@ -131,12 +131,16 @@ const EmailAccessDialog = ({
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 600 } }}
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <MainCard
         title={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <MailOutlined />
             <Typography variant="h5">Email Access Credentials</Typography>
           </Stack>
@@ -151,7 +155,12 @@ const EmailAccessDialog = ({
               <Typography variant="subtitle1" gutterBottom>
                 Selected Participants ({selectedParticipants.length})
               </Typography>
-              <Box display="flex" flexWrap="wrap" gap={1}>
+              <Box
+                sx={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 1
+                }}>
                 {selectedParticipants.map((participant, index) => (
                   <Chip
                     key={participant.id || index}
@@ -168,7 +177,13 @@ const EmailAccessDialog = ({
 
             {/* Credential Selection */}
             <Box>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" mb={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 2
+                }}>
                 <Typography variant="subtitle1">
                   Select Credentials to Send
                 </Typography>
@@ -196,7 +211,9 @@ const EmailAccessDialog = ({
                           <ListItem>
                             <ListItemText
                               primary={
-                                <Stack direction="row" alignItems="center" spacing={1}>
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <ToolOutlined />
                                   <Typography variant="subtitle2">
                                     {tool.tool}
@@ -207,15 +224,21 @@ const EmailAccessDialog = ({
                                     color="secondary"
                                     variant="outlined"
                                   />
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     ({tool.participantCount} participants)
                                   </Typography>
                                 </Stack>
                               }
                               secondary={
-                                <Box mt={1}>
+                                <Box sx={{
+                                  mt: 1
+                                }}>
                                   {tool.toolDescription && (
-                                    <Typography variant="body2" color="text.secondary">
+                                    <Typography variant="body2" sx={{
+                                      color: "text.secondary"
+                                    }}>
                                       {tool.toolDescription}
                                     </Typography>
                                   )}
@@ -265,12 +288,15 @@ const EmailAccessDialog = ({
             )}
 
             {/* Action Buttons */}
-            <Stack 
-              direction="row" 
-              justifyContent="flex-end" 
+            <Stack
+              direction="row"
               spacing={2}
-              sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
-            >
+              sx={{
+                justifyContent: "flex-end",
+                pt: 2,
+                borderTop: '1px solid',
+                borderColor: 'divider'
+              }}>
               <Button
                 onClick={handleClose}
                 disabled={sending}

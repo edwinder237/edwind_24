@@ -343,7 +343,9 @@ function ParticipantRolesPage() {
         accessor: 'id',
         className: 'cell-center',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             #{value}
           </Typography>
         ),
@@ -366,7 +368,9 @@ function ParticipantRolesPage() {
         Header: 'Description',
         accessor: 'description',
         Cell: ({ value }) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {value || 'No description'}
           </Typography>
         ),
@@ -471,7 +475,6 @@ function ParticipantRolesPage() {
         onClose={handleClose}
         maxWidth="sm"
         fullWidth
-        disableEscapeKeyDown={submitting}
         sx={{
           '& .MuiDialog-paper': {
             maxWidth: '500px',
@@ -514,7 +517,9 @@ function ParticipantRolesPage() {
               helperText={formErrors.title}
               disabled={submitting}
               sx={{ mb: 3 }}
-              inputProps={{ maxLength: 50 }}
+              slotProps={{
+                htmlInput: { maxLength: 50 }
+              }}
             />
             
             <TextField
@@ -535,7 +540,9 @@ function ParticipantRolesPage() {
               helperText={formErrors.description || `${formData.description?.length || 0}/255 characters`}
               disabled={submitting}
               sx={{ mb: 3 }}
-              inputProps={{ maxLength: 255 }}
+              slotProps={{
+                htmlInput: { maxLength: 255 }
+              }}
             />
 
             {/* Preview */}
@@ -552,7 +559,12 @@ function ParticipantRolesPage() {
                     />
                   </Box>
                   {formData.description && (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        mt: 1
+                      }}>
                       {formData.description}
                     </Typography>
                   )}
@@ -560,7 +572,9 @@ function ParticipantRolesPage() {
               </Fade>
             )}
 
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button 
                 onClick={handleClose} 
                 variant="outlined"
@@ -596,7 +610,12 @@ function ParticipantRolesPage() {
           <Typography>
             Are you sure you want to delete the role <strong>"{deleteConfirm.role?.title}"</strong>?
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mt: 1
+            }}>
             This action cannot be undone. The role will be deactivated and no longer available for selection.
           </Typography>
         </DialogContent>

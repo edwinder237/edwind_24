@@ -111,7 +111,8 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
     try {
       if (onUpdateTitle) {
-        await onUpdateTitle(trimmedTitle);
+        // Refused: the reason is on the screen, and what was typed stays
+        if ((await onUpdateTitle(trimmedTitle)) === false) return;
       }
       setIsEditingTitle(false);
       setTitleError('');
@@ -188,7 +189,8 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
     try {
       if (onUpdateSummary) {
-        await onUpdateSummary(trimmedSummary);
+        // Refused: the reason is on the screen, and what was typed stays
+        if ((await onUpdateSummary(trimmedSummary)) === false) return;
       }
       setIsEditingSummary(false);
       setSummaryError('');
@@ -203,7 +205,12 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
     <Stack spacing={3} sx={{ width: '100%' }}>
       {/* Editable Project Title */}
       <Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 1
+            }}>
             Project Title
           </Typography>
           {isEditingTitle ? (
@@ -261,7 +268,12 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
         {/* Editable Project Description */}
         <Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 1
+          }}>
             Project Description
           </Typography>
           {isEditingSummary ? (
@@ -325,7 +337,12 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
         {/* Editable Training Recipient */}
         <Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 1
+          }}>
             Training Recipient
           </Typography>
           {isEditingRecipient ? (
@@ -385,7 +402,12 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
 
         {/* Other Project Information */}
         <Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 1
+          }}>
             Project ID
           </Typography>
           <Typography variant="body1">
@@ -396,7 +418,9 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
         {/* Created and Last Updated - Side by Side */}
         <Grid container spacing={2}>
           <Grid item xs={12} sm={6}>
-            <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
               Created
             </Typography>
             <Typography variant="body1">
@@ -404,7 +428,9 @@ const ProjectInfoCard = React.memo(({ project, projectSettings, onUpdateTitle, o
             </Typography>
           </Grid>
           <Grid item xs={12} sm={6}>
-            <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
               Last Updated
             </Typography>
             <Typography variant="body1">

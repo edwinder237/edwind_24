@@ -1,6 +1,7 @@
 import { putImageToR2 } from '../../../lib/r2-client-cloudflare';
+import { text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { readFolder, readUploadedImage, imageKey } from '../../../lib/images/safeImages';
+import { readUploadedImage, imageKey } from '../../../lib/images/safeImages';
 
 export const config = {
   api: {
@@ -20,11 +21,12 @@ export const config = {
  */
 export default createHandler({
   scope: 'org',
+  // As long as a request can be: how large the picture may be is for readUploadedImage to say
+  accepts: { POST: { body: { image: text('The picture', { max: 5_000_000 }) } } },
   POST: async (req, res) => {
-    const folder = readFolder(req.body?.prefix ?? 'training-recipients', ['training-recipients']);
-    const { bytes, contentType } = readUploadedImage(req.body?.image);
+    const { bytes, contentType } = readUploadedImage(req.body.image);
 
-    const result = await putImageToR2(imageKey(folder, req.orgContext.organizationId, contentType), bytes, contentType);
+    const result = await putImageToR2(imageKey('training-recipients', req.orgContext.organizationId, contentType), bytes, contentType);
 
     res.status(200).json({
       success: true,

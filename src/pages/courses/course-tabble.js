@@ -33,8 +33,11 @@ import Avatar from "components/@extended/Avatar";
 import IconButton from "components/@extended/IconButton";
 import AppTable, { SelectionCell, SelectionHeader } from "components/AppTable";
 
-import { AddCourseForm } from "sections/apps/courses";
-import { CourseDeleteAlert } from "sections/apps/courses";
+import CourseDeleteAlert from "sections/apps/courses/components/forms/CourseDeleteAlert";
+import loadWhenOpened from "components/loadWhenOpened";
+
+// Loads when its dialog opens
+const AddCourseForm = loadWhenOpened(() => import("sections/apps/courses/components/forms/AddCourseForm"));
 
 // assets
 import {
@@ -98,12 +101,20 @@ const CourseLevelChip = ({ level, theme }) => {
 const CourseLevelLegend = ({ theme, showInactive, onToggleInactive }) => {
   return (
     <Paper sx={{ p: 2, mb: 2 }}>
-      <Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={{ mb: 1.5 }}>
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "flex-start",
+          mb: 1.5
+        }}>
         <Box>
           <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
             Course Level Legend
           </Typography>
-          <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+          <Stack direction="row" spacing={2} useFlexGap sx={{
+            flexWrap: "wrap"
+          }}>
             {courseLevels.map((level) => {
               const colors = getLevelColor(level, theme);
               return (
@@ -168,10 +179,11 @@ const ActionsCell = (
   return (
     <Stack
       direction="row"
-      alignItems="center"
-      justifyContent="center"
       spacing={0}
-    >
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       <Tooltip title="View">
         <IconButton
           color="secondary"
@@ -612,7 +624,9 @@ const CoursesTable = () => {
           const isInactive = !row.original.isActive;
           const levelColors = getLevelColor(row.original.level, theme);
           return (
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Box
                 sx={{
                   width: 8,
@@ -751,12 +765,22 @@ const CoursesTable = () => {
           const date = lastUpdated || createdAt;
           const isModified = lastUpdated && createdAt && new Date(lastUpdated).getTime() !== new Date(createdAt).getTime();
           return (
-            <Stack spacing={0} alignItems="center">
-              <Typography variant="caption" color="text.secondary">
+            <Stack spacing={0} sx={{
+              alignItems: "center"
+            }}>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {date ? new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
               </Typography>
               {authorName && (
-                <Typography variant="caption" color="text.disabled" noWrap sx={{ maxWidth: 120 }}>
+                <Typography
+                  variant="caption"
+                  noWrap
+                  sx={{
+                    color: "text.disabled",
+                    maxWidth: 120
+                  }}>
                   {isModified ? 'edited' : 'by'} {authorName}
                 </Typography>
               )}
@@ -897,8 +921,10 @@ const CoursesTable = () => {
             zIndex: 1300
           }}
           disablePortal={false}
-          BackdropProps={{
+          slotProps={{
+            backdrop: {
             sx: { backgroundColor: 'rgba(0, 0, 0, 0.5)' }
+            }
           }}
         >
           <AddCourseForm course={course} onCancel={handleAdd} />

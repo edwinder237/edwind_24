@@ -5,6 +5,7 @@ import {
   sendContactForm
 } from '../../lib/email';
 import { createHandler } from '../../lib/api/createHandler';
+import { LONG, optional, text } from '../../lib/api/accepts.js';
 import { SUPPORT_EMAIL } from '../../lib/constants.js';
 import { logFailure } from '../../lib/errors/errorLog.js';
 import prisma from '../../lib/prisma';
@@ -13,6 +14,18 @@ import { finishEmailUsage } from '../../lib/usage/emailUsage.js';
 
 const innerHandler = createHandler({
   scope: 'public',
+  // What is missing, or too long for the form, readContactForm says
+  accepts: {
+    POST: {
+      body: {
+        name: optional(text('The name')),
+        email: optional(text('The email address')),
+        company: optional(text('The company')),
+        subject: optional(text('The subject')),
+        message: optional(text('The message', { max: LONG }))
+      }
+    }
+  },
   POST: async (req, res) => {
     if (!isEmailServiceConfigured()) {
       console.error('[contact] RESEND_API_KEY not configured');

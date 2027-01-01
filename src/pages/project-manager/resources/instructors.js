@@ -17,6 +17,7 @@ import { EditTwoTone, DeleteTwoTone, MailOutlined, CloseOutlined } from '@ant-de
 import React, { useState, useMemo, useEffect } from 'react';
 import axios from 'utils/axios';
 import { isPlaceholderEmail, knownEmail } from 'utils/placeholderEmail';
+import { refusalText } from 'utils/refusalText';
 
 // project import
 import Layout from 'layout';
@@ -138,7 +139,7 @@ const Instructors = () => {
         }
       } catch (err) {
         console.error('Error creating instructor:', err);
-        setError(err.response?.data?.message || 'Failed to create instructor');
+        setError(refusalText(err, 'Failed to create instructor'));
       } finally {
         setSubmitting(false);
       }
@@ -175,7 +176,7 @@ const Instructors = () => {
         }
       } catch (err) {
         console.error('Error updating instructor:', err);
-        setError(err.response?.data?.message || 'Failed to update instructor');
+        setError(refusalText(err, 'Failed to update instructor'));
       } finally {
         setSubmitting(false);
       }
@@ -236,7 +237,9 @@ const Instructors = () => {
       Header: "Email",
       accessor: "email",
       Cell: ({ value }) => (
-        <Stack direction="row" alignItems="center" spacing={0.5}>
+        <Stack direction="row" spacing={0.5} sx={{
+          alignItems: "center"
+        }}>
           <MailOutlined style={{ fontSize: '14px', color: '#666' }} />
           <Typography variant="body2">{knownEmail(value) || 'No email'}</Typography>
         </Stack>
@@ -248,7 +251,9 @@ const Instructors = () => {
       Cell: ({ value }) => {
         const skills = Array.isArray(value) ? value : [];
         return (
-          <Stack direction="row" spacing={0.5} flexWrap="wrap">
+          <Stack direction="row" spacing={0.5} sx={{
+            flexWrap: "wrap"
+          }}>
             {skills.map((skill, index) => (
               <Chip
                 key={index}
@@ -275,7 +280,9 @@ const Instructors = () => {
             color="default"
           />
         ) : (
-          <Typography variant="body2" color="text.secondary">-</Typography>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>-</Typography>
         );
       },
     },
@@ -326,7 +333,13 @@ const Instructors = () => {
       className: "cell-center",
       disableSortBy: true,
       Cell: ({ row }) => (
-        <Stack direction="row" alignItems="center" justifyContent="center" spacing={0}>
+        <Stack
+          direction="row"
+          spacing={0}
+          sx={{
+            alignItems: "center",
+            justifyContent: "center"
+          }}>
           <Tooltip title="Edit">
             <IconButton 
               size="small" 
@@ -364,7 +377,12 @@ const Instructors = () => {
       
       <MainCard content={false}>
         {loading ? (
-          <Stack alignItems="center" justifyContent="center" sx={{ py: 10 }}>
+          <Stack
+            sx={{
+              alignItems: "center",
+              justifyContent: "center",
+              py: 10
+            }}>
             <CircularProgress />
             <Typography variant="body2" sx={{ mt: 2 }}>Loading instructors...</Typography>
           </Stack>
@@ -411,7 +429,9 @@ const Instructors = () => {
         maxWidth="sm"
         fullWidth
         scroll="paper"
-        PaperProps={{ sx: { maxHeight: '90vh' } }}
+        slotProps={{
+          paper: { sx: { maxHeight: '90vh' } }
+        }}
       >
         <MainCard
           title="Add New Instructor"
@@ -501,7 +521,17 @@ const Instructors = () => {
               <MenuItem value="on_leave">On Leave</MenuItem>
             </TextField>
           </Stack>
-          <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              justifyContent: "flex-end",
+              px: 2,
+              py: 1.5,
+              borderTop: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper'
+            }}>
             <Button onClick={handleClose} color="secondary">
               Cancel
             </Button>
@@ -524,7 +554,9 @@ const Instructors = () => {
         maxWidth="sm"
         fullWidth
         scroll="paper"
-        PaperProps={{ sx: { maxHeight: '90vh' } }}
+        slotProps={{
+          paper: { sx: { maxHeight: '90vh' } }
+        }}
       >
         <MainCard
           title="Edit Instructor"
@@ -614,7 +646,17 @@ const Instructors = () => {
               <MenuItem value="on_leave">On Leave</MenuItem>
             </TextField>
           </Stack>
-          <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ px: 2, py: 1.5, borderTop: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              justifyContent: "flex-end",
+              px: 2,
+              py: 1.5,
+              borderTop: '1px solid',
+              borderColor: 'divider',
+              bgcolor: 'background.paper'
+            }}>
             <Button onClick={handleEditClose} color="secondary">
               Cancel
             </Button>

@@ -67,14 +67,16 @@ import GroupDropdownCell from './GroupDropdownCell';
 import TagSelectorCell from './TagSelectorCell';
 
 // Editable Cell Component - simple and self-contained
-const EditableCell = ({ value, row, column, updateMyData, editableRowIndex, onSave }) => {
+const EditableCell = ({ value, row, column, updateMyData, typedIn, editableRowIndex, onSave }) => {
   const isEditing = editableRowIndex === row.index;
-  const [localValue, setLocalValue] = React.useState(value || '');
+  // The table builds its cells anew when a save begins and ends: what was typed is still in them after a refusal
+  const shown = () => typedIn(row.index, column.id) ?? (value || '');
+  const [localValue, setLocalValue] = React.useState(shown);
 
   // Update local value when entering edit mode or value changes
   React.useEffect(() => {
-    setLocalValue(value || '');
-  }, [value, editableRowIndex]);
+    setLocalValue(shown());
+  }, [value, editableRowIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && onSave) {
@@ -92,7 +94,7 @@ const EditableCell = ({ value, row, column, updateMyData, editableRowIndex, onSa
       value={localValue}
       onChange={(e) => {
         setLocalValue(e.target.value);
-        updateMyData(column.id, e.target.value);
+        updateMyData(column.id, e.target.value, row.index);
       }}
       onKeyDown={handleKeyDown}
       size="small"
@@ -150,17 +152,22 @@ const ReactTable = ({
   const editValuesRef = useRef(editValues);
   editValuesRef.current = editValues;
 
+  const typedRowRef = useRef(null);
+  const typedIn = useCallback((rowIndex, field) => (rowIndex === typedRowRef.current ? editValuesRef.current[field] : undefined), []);
+
   // Clear edit values when row changes
   useEffect(() => {
     setEditValues({});
   }, [editableRowIndex]);
 
   // Stable update handler
-  const updateField = useCallback((field, value) => {
+  const updateField = useCallback((field, value, rowIndex) => {
+    typedRowRef.current = rowIndex;
     setEditValues(prev => ({ ...prev, [field]: value }));
   }, []);
 
   // Move handleSubmit here before tableColumns to avoid reference error
+  // Answers false when it wasn't saved: the row stays open then, with what was typed
   const handleSubmit = useCallback(async () => {
     // Get current editValues from ref (always up-to-date, no closure issues)
     const currentEditValues = editValuesRef.current;
@@ -188,6 +195,7 @@ const ReactTable = ({
         setEditableRowIndex(null);
       } catch (error) {
         console.error('Update failed:', error);
+        return false;
       } finally {
         setIsSaving(false);
       }
@@ -234,6 +242,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -252,6 +261,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -282,6 +292,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -300,6 +311,7 @@ const ReactTable = ({
           row={row}
           column={column}
           updateMyData={updateField}
+          typedIn={typedIn}
           editableRowIndex={editableRowIndex}
           onSave={handleSubmit}
         />
@@ -363,6 +375,7 @@ const ReactTable = ({
             row={row}
             column={column}
             updateMyData={updateField}
+            typedIn={typedIn}
             editableRowIndex={editableRowIndex}
             onSave={handleSubmit}
           />
@@ -403,8 +416,7 @@ const ReactTable = ({
 
         const handleSave = async () => {
           try {
-            await handleSubmit();
-            setEditableRowIndex(null);
+            if (await handleSubmit() !== false) setEditableRowIndex(null);
           } catch (error) {
             console.error('[Actions] Save failed:', error);
           }
@@ -422,7 +434,9 @@ const ReactTable = ({
         // If row is being edited, show save/cancel buttons
         if (isEditing) {
           return (
-            <Stack direction="row" spacing={0.5} justifyContent="flex-start">
+            <Stack direction="row" spacing={0.5} sx={{
+              justifyContent: "flex-start"
+            }}>
               <Tooltip title={isSaving ? "Saving..." : "Save Changes"}>
                 <span>
                   <IconButton
@@ -467,7 +481,9 @@ const ReactTable = ({
         }
 
         return (
-          <Stack direction="row" spacing={0.5} justifyContent="flex-start">
+          <Stack direction="row" spacing={0.5} sx={{
+            justifyContent: "flex-start"
+          }}>
             <Tooltip title="View Details">
               <IconButton
                 size="small"
@@ -643,10 +659,15 @@ const ReactTable = ({
         {!hideToolbar && (
           <Stack
             direction="row"
-            justifyContent="space-between"
-            sx={{ p: 2, pb: 1, flexShrink: 0 }}
-          >
-            <Stack direction="row" spacing={2} alignItems="center">
+            sx={{
+              justifyContent: "space-between",
+              p: 2,
+              pb: 1,
+              flexShrink: 0
+            }}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               {!isEmpty && (
                 <>
                   <GlobalFilter
@@ -680,7 +701,9 @@ const ReactTable = ({
               )}
             </Stack>
 
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               {!isEmpty && (
                 <>
                   {/* Mobile column visibility - shown on smaller screens (up to md) */}
@@ -797,11 +820,13 @@ const ReactTable = ({
               >
                 Importing participants...
               </Typography>
-              <Typography 
-                variant="body2" 
-                color="text.secondary" 
-                sx={{ textAlign: 'center', maxWidth: 300 }}
-              >
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  textAlign: 'center',
+                  maxWidth: 300
+                }}>
                 Please wait while we process your CSV file and add the participants to your project.
               </Typography>
             </Box>
@@ -818,49 +843,50 @@ const ReactTable = ({
                   const { key, ...headerGroupProps } = headerGroup.getHeaderGroupProps();
                   return (
                     <TableRow key={i} {...headerGroupProps}>
-                    {headerGroup.headers.map((column, index) => {
-                      const groupIcon = column.isGrouped ? (
-                        <UngroupOutlined />
-                      ) : (
-                        <GroupOutlined />
-                      );
-                      
-                      const { key: headerKey, ...headerProps } = column.getHeaderProps([
-                        { className: column.className },
-                      ]);
-                      
-                      return (
-                        <TableCell
-                          key={`header-cell-${index}`}
-                          {...headerProps}
-                        >
-                          <Stack
-                            direction="row"
-                            spacing={1.15}
-                            alignItems="center"
-                            sx={{ display: "inline-flex" }}
+                      {headerGroup.headers.map((column, index) => {
+                        const groupIcon = column.isGrouped ? (
+                          <UngroupOutlined />
+                        ) : (
+                          <GroupOutlined />
+                        );
+                        
+                        const { key: headerKey, ...headerProps } = column.getHeaderProps([
+                          { className: column.className },
+                        ]);
+                        
+                        return (
+                          <TableCell
+                            key={`header-cell-${index}`}
+                            {...headerProps}
                           >
-                            <HeaderSort column={column} sort />
-                            
-                            <Box sx={{ position: "relative" }}>
-                              {column.canGroupBy ? (
-                                <Box
-                                  sx={{
-                                    color: column.isGrouped ? "error.main" : "primary.main",
-                                    fontSize: "1rem",
-                                  }}
-                                  {...column.getGroupByToggleProps()}
-                                >
-                                  {groupIcon}
-                                </Box>
-                              ) : null}
-                            </Box>
-                          </Stack>
-                          
-                          {column.canFilter ? column.render("Filter") : null}
-                        </TableCell>
-                      );
-                    })}
+                            <Stack
+                              direction="row"
+                              spacing={1.15}
+                              sx={{
+                                alignItems: "center",
+                                display: "inline-flex"
+                              }}>
+                              <HeaderSort column={column} sort />
+                              
+                              <Box sx={{ position: "relative" }}>
+                                {column.canGroupBy ? (
+                                  <Box
+                                    sx={{
+                                      color: column.isGrouped ? "error.main" : "primary.main",
+                                      fontSize: "1rem",
+                                    }}
+                                    {...column.getGroupByToggleProps()}
+                                  >
+                                    {groupIcon}
+                                  </Box>
+                                ) : null}
+                              </Box>
+                            </Stack>
+
+                            {column.canFilter ? column.render("Filter") : null}
+                          </TableCell>
+                        );
+                      })}
                     </TableRow>
                   );
                 })}

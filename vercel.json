@@ -1,8 +1,18 @@
 {
+  "buildCommand": "bash scripts/vercel-build.sh",
+  "regions": [
+    "cle1"
+  ],
   "schedules": {
     "signup-limits": {
       "schedule": "17 */8 * * *",
       "path": "/api/signup/clean-up"
+    }
+  },
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "**": false
     }
   }
 }

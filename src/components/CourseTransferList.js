@@ -128,7 +128,9 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
         </ListItemIcon>
         <ListItemText
           primary={
-            <Typography variant="body2" fontWeight={600} noWrap>
+            <Typography variant="body2" noWrap sx={{
+              fontWeight: 600
+            }}>
               {course.title}
             </Typography>
           }
@@ -181,7 +183,9 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
             />
           }
           title={
-            <Typography variant="subtitle1" fontWeight={600}>
+            <Typography variant="subtitle1" sx={{
+              fontWeight: 600
+            }}>
               {title}
             </Typography>
           }
@@ -196,12 +200,14 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
             placeholder="Search by name, code, or version..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            InputProps={{
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <Search fontSize="small" color="action" />
                 </InputAdornment>
               ),
+              }
             }}
           />
         </Box>
@@ -220,9 +226,12 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
             <ListItem>
               <Typography
                 variant="body2"
-                color="text.secondary"
-                sx={{ width: '100%', textAlign: 'center', py: 4 }}
-              >
+                sx={{
+                  color: "text.secondary",
+                  width: '100%',
+                  textAlign: 'center',
+                  py: 4
+                }}>
                 {search ? 'No courses match your search' : emptyMessage}
               </Typography>
             </ListItem>
@@ -237,10 +246,11 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
     <Stack
       direction={isMobile ? 'row' : 'column'}
       spacing={1}
-      alignItems="center"
-      justifyContent="center"
-      sx={{ py: isMobile ? 2 : 0 }}
-    >
+      sx={{
+        alignItems: "center",
+        justifyContent: "center",
+        py: isMobile ? 2 : 0
+      }}>
       <Button
         variant="contained"
         size="small"
@@ -268,10 +278,11 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
     <Grid
       container
       spacing={2}
-      alignItems="center"
-      justifyContent="center"
       direction={isMobile ? 'column' : 'row'}
-    >
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       {/* Left Panel: Unassigned Courses */}
       <Grid item xs={12} md={5}>
         {renderList(

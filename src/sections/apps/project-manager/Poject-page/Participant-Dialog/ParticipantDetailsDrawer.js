@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Dialog, Box, Typography, IconButton, Stack, Avatar, Divider, Chip,
   Card, CardContent, List, ListItem, ListItemIcon, ListItemText,
@@ -9,7 +9,7 @@ import {
 } from '@mui/material';
 import {
   Close, Email, Phone, School, CheckCircle, RadioButtonUnchecked,
-  AccessTime, CalendarMonth, Grade, EmojiEvents, Quiz, Event, SwapHoriz,
+  AccessTime, CalendarMonth, Grade, EmojiEvents, Quiz, Event,
   Schedule, Group as GroupIcon, PlaylistAddCheck, Edit, Delete, Person,
   Notes as NotesIcon, Send, ExpandMore
 } from '@mui/icons-material';
@@ -29,9 +29,12 @@ import { recordAssessmentScore } from 'store/commands/assessmentCommands';
 import { participantUpdated } from 'store/entities/participantsSlice';
 import AttendanceHistory from './AttendanceHistory';
 import AttendanceSummary from './AttendanceSummary';
+import MoveToEvent from './MoveToEvent';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
-import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
+import { PARTICIPANT_STATUS, PARTICIPANT_STATUS_CONFIG } from 'constants/index';
+import { answerOf, refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
 
 // The panel's colours besides the theme's page and card backgrounds.
@@ -69,18 +72,26 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   const [activeTab, setActiveTab] = useState(0);
   const [courseChecklists, setCourseChecklists] = useState([]);
   const [checklistLoading, setChecklistLoading] = useState(false);
+  const [checklistFailed, setChecklistFailed] = useState(false);
   const [updatingItems, setUpdatingItems] = useState(new Set());
 
   // Learning activities state
   const [learningActivities, setLearningActivities] = useState([]);
   const [activitiesLoading, setActivitiesLoading] = useState(false);
+  const [activitiesFailed, setActivitiesFailed] = useState(false);
 
   // Note state
   const [note, setNote] = useState('');
+  // 'asking', 'failed' or 'read'. Only a note that was read can be changed and saved: another one isn't known to be empty
+  const [noteState, setNoteState] = useState('asking');
+  const noteAsked = useRef(0);
   const [noteSaving, setNoteSaving] = useState(false);
 
   // Send invite state - tracks which event is currently sending
   const [sendingInviteEventId, setSendingInviteEventId] = useState(null);
+
+  // The list of sessions begins with the first four
+  const [showAllEvents, setShowAllEvents] = useState(false);
 
   // Assessment score recording state
   const [scoreDialogOpen, setScoreDialogOpen] = useState(false);
@@ -103,8 +114,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   // Note: Using projectParticipantId (numeric ID from project_participants table)
   // not the UUID from participants table
   const {
-    data: assessmentData,
-    isLoading: assessmentsLoading,
+    currentData: assessmentData, // this person's: `data` is the person's before, until the answer is here
+    isFetching: assessmentsAsked,
+    isError: assessmentsFailed,
     refetch: refetchAssessments
   } = useGetParticipantAssessmentsQuery(
     { participantId: participant?.projectParticipantId, currentOnly: false },
@@ -113,6 +125,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       refetchOnMountOrArgChange: true
     }
   );
+
+  const assessmentsLoading = assessmentsAsked && !assessmentData;
 
   // RTK Query mutation for toggling assessment status
   const [toggleAssessmentForProject, { isLoading: isTogglingAssessment }] = useToggleAssessmentForProjectMutation();
@@ -176,19 +190,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     if (!participantId || !projectId) return;
     
     setChecklistLoading(true);
+    setChecklistFailed(false);
     try {
-      const response = await fetch(`/api/participants/checklist-items?participantId=${participantId}&projectId=${projectId}`);
-      
-      if (response.ok) {
-        const data = await response.json();
-        setCourseChecklists(data);
-      } else {
-        console.error('Failed to fetch checklist items');
-        setCourseChecklists([]);
-      }
+      setCourseChecklists(await answerOf(await fetch(`/api/participants/checklist-items?participantId=${participantId}&projectId=${projectId}`)));
     } catch (error) {
       console.error('Error fetching checklist items:', error);
       setCourseChecklists([]);
+      setChecklistFailed(true);
     } finally {
       setChecklistLoading(false);
     }
@@ -198,19 +206,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     if (!participantId || !projectId) return;
     
     setActivitiesLoading(true);
+    setActivitiesFailed(false);
     try {
-      const response = await fetch(`/api/participants/learning-activities?participantId=${participantId}&projectId=${projectId}`);
-      
-      if (response.ok) {
-        const data = await response.json();
-        setLearningActivities(data.activities || []);
-      } else {
-        console.error('Failed to fetch learning activities');
-        setLearningActivities([]);
-      }
+      const data = await answerOf(await fetch(`/api/participants/learning-activities?participantId=${participantId}&projectId=${projectId}`));
+      setLearningActivities(data.activities || []);
     } catch (error) {
       console.error('Error fetching learning activities:', error);
       setLearningActivities([]);
+      setActivitiesFailed(true);
     } finally {
       setActivitiesLoading(false);
     }
@@ -262,7 +265,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       console.error('Error toggling completion:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Error updating completion status',
+        message: refusalText(error, 'The checklist item could not be saved'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -440,62 +443,46 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   }, [open, participant?.id]);
 
   // Fetch note directly from API when drawer opens (bypasses stale cache)
-  useEffect(() => {
-    const fetchNote = async () => {
-      if (!open || !participant?.projectParticipantId) return;
+  const askNote = useCallback(async () => {
+    if (!open || !participant?.projectParticipantId) return;
 
-      try {
-        const response = await fetch(`/api/participants/get-note?projectParticipantId=${participant.projectParticipantId}`);
-        if (response.ok) {
-          const data = await response.json();
-          setNote(data.note || '');
-        } else {
-          // Fallback to prop if API fails
-          setNote(participant.note || '');
-        }
-      } catch (error) {
-        console.error('Error fetching note:', error);
-        setNote(participant.note || '');
-      }
-    };
-
-    fetchNote();
+    noteAsked.current += 1;
+    const question = noteAsked.current;
+    const isLast = () => question === noteAsked.current; // not the note of the person the window showed before
+    setNoteState('asking');
+    try {
+      const data = await answerOf(await fetch(`/api/participants/get-note?projectParticipantId=${participant.projectParticipantId}`));
+      if (!isLast()) return;
+      setNote(data.note || '');
+      setNoteState('read');
+    } catch (error) {
+      console.error('Error fetching note:', error);
+      if (isLast()) setNoteState('failed');
+    }
   }, [open, participant?.projectParticipantId]);
 
+  useEffect(() => {
+    askNote();
+    return () => { noteAsked.current += 1; };
+  }, [askNote]);
+
+  // Who is on a session is in its own list, also who came with a group: joining the group puts them there. Somebody who
+  // is in the group and not in the list was taken off or moved
   const participantEvents = useMemo(() => {
     if (!singleProject?.events || !participant) return [];
-    
-    return singleProject.events.filter(event => {
-      const isDirectAttendee = event.event_attendees?.some(attendee => 
-        attendee.enrollee?.participant?.id === participant.id
-      );
-      
-      const isInGroupAttendee = event.event_groups?.some(eventGroup => {
-        const group = singleProject.groups?.find(g => g.id === eventGroup.groupId);
-        return group?.participants?.some(gp => 
-          gp.participant?.participant?.id === participant.id
-        );
-      });
-      
-      return isDirectAttendee || isInGroupAttendee;
-    }).map(event => {
-      const attendeeRecord = event.event_attendees?.find(attendee => 
-        attendee.enrollee?.participant?.id === participant.id
-      );
-      
-      const assignedGroup = event.event_groups?.find(eventGroup => {
-        const group = singleProject.groups?.find(g => g.id === eventGroup.groupId);
-        return group?.participants?.some(gp => 
-          gp.participant?.participant?.id === participant.id
-        );
-      });
-      
-      return {
+
+    return singleProject.events.flatMap((event) => {
+      const attendee = event.event_attendees?.find(({ enrollee }) => enrollee?.participant?.id === participant.id);
+      if (!attendee) return [];
+      const group = singleProject.groups?.find(({ id, participants }) =>
+        event.event_groups?.some(({ groupId }) => groupId === id) &&
+        participants?.some((member) => member.participant?.participant?.id === participant.id));
+      return [{
         ...event,
-        attendanceStatus: attendeeRecord?.attendance_status || 'scheduled',
-        assignmentType: attendeeRecord ? 'direct' : 'group',
-        assignedGroupName: assignedGroup ? singleProject.groups?.find(g => g.id === assignedGroup.groupId)?.groupName : null
-      };
+        enrolleeId: attendee.enrolleeId,
+        attendanceStatus: attendee.attendance_status || 'scheduled',
+        assignedGroupName: group?.groupName ?? null
+      }];
     });
   }, [singleProject?.events, singleProject?.groups, participant]);
 
@@ -674,42 +661,39 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           note: note
         })
       });
+      await answerOf(response);
 
-      if (response.ok) {
-        // Update RTK Query cache directly AND invalidate to force refetch
-        // This ensures both immediate update and fresh data on next load
-        dispatch(
-          projectApi.util.updateQueryData('getProjectParticipants', parseInt(projectId), (draft) => {
-            const participantToUpdate = draft.find(p => p.id === participant.projectParticipantId);
-            if (participantToUpdate) {
-              participantToUpdate.note = note;
-            }
-          })
-        );
+      // Update RTK Query cache directly AND invalidate to force refetch
+      // This ensures both immediate update and fresh data on next load
+      dispatch(
+        projectApi.util.updateQueryData('getProjectParticipants', parseInt(projectId), (draft) => {
+          const participantToUpdate = draft.find(p => p.id === participant.projectParticipantId);
+          if (participantToUpdate) {
+            participantToUpdate.note = note;
+          }
+        })
+      );
 
-        // Also update the normalized entities store directly
-        dispatch(participantUpdated({
-          id: participant.projectParticipantId,
-          changes: { note: note }
-        }));
+      // Also update the normalized entities store directly
+      dispatch(participantUpdated({
+        id: participant.projectParticipantId,
+        changes: { note: note }
+      }));
 
-        // Force cache invalidation to ensure fresh data includes note on next fetch
-        dispatch(refreshAnswers({ type: 'ProjectParticipants', id: parseInt(projectId) }));
+      // Force cache invalidation to ensure fresh data includes note on next fetch
+      dispatch(refreshAnswers({ type: 'ProjectParticipants', id: parseInt(projectId) }));
 
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Note saved successfully',
-          variant: 'alert',
-          alert: { color: 'success' }
-        }));
-      } else {
-        throw new Error('Failed to save note');
-      }
+      dispatch(openSnackbar({
+        open: true,
+        message: 'Note saved successfully',
+        variant: 'alert',
+        alert: { color: 'success' }
+      }));
     } catch (error) {
       console.error('Error saving note:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to save note',
+        message: refusalText(error, 'The note could not be saved'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -723,7 +707,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     if (!participant?.id) return;
 
     // Confirm before termination — this removes from groups, events, and the project
-    if (newStatus === 'terminated') {
+    if (newStatus === PARTICIPANT_STATUS.TERMINATED) {
       const confirmed = window.confirm(
         'Terminating this participant will remove them from all groups and events in this project. Continue?'
       );
@@ -734,6 +718,22 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     setStatusMenuAnchor(null);
 
     try {
+      if (newStatus === PARTICIPANT_STATUS.TERMINATED) {
+        await dispatch(projectApi.endpoints.terminateParticipant.initiate({
+          personId: participant.id,
+          participantId: participant.projectParticipantId,
+          projectId: parseInt(projectId)
+        })).unwrap();
+        dispatch(openSnackbar({
+          open: true,
+          message: 'Participant terminated and removed from project',
+          variant: 'alert',
+          alert: { color: 'success' }
+        }));
+        onClose();
+        return;
+      }
+
       const response = await fetch('/api/participants/updateParticipant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -745,39 +745,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         })
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
 
       if (response.ok) {
-        // If terminated, cascade: remove from groups, events, and the project
-        if (newStatus === 'terminated') {
-          try {
-            await dispatch(projectApi.endpoints.removeParticipant.initiate({
-              participantId: participant.projectParticipantId,
-              projectId: parseInt(projectId)
-            })).unwrap();
-
-            dispatch(openSnackbar({
-              open: true,
-              message: 'Participant terminated and removed from project',
-              variant: 'alert',
-              alert: { color: 'success' }
-            }));
-
-            onClose();
-            return;
-          } catch (cascadeError) {
-            console.error('Failed to cascade termination:', cascadeError);
-            dispatch(openSnackbar({
-              open: true,
-              message: 'Status updated but failed to remove from project. Please remove manually.',
-              variant: 'alert',
-              alert: { color: 'warning' }
-            }));
-            setStatusUpdating(false);
-            return;
-          }
-        }
-
         setCurrentStatus(newStatus);
 
         // Update RTK Query cache to reflect the new status
@@ -809,13 +779,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           alert: { color: 'success' }
         }));
       } else {
-        throw new Error(result.message || 'Failed to update status');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error updating participant status:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update participant status',
+        message: refusalText(error, 'Failed to update participant status'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -830,7 +800,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           maxHeight: '90vh',
           overflow: 'hidden',
@@ -852,6 +823,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             },
           },
         }
+        }
       }}
     >
       {!participant ? (
@@ -862,9 +834,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           minHeight: 400,
           bgcolor: 'background.default'
         }}>
-          <Stack alignItems="center" spacing={2}>
+          <Stack spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <CircularProgress size={60} />
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>
               Loading participant details...
             </Typography>
           </Stack>
@@ -893,7 +869,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           <Close />
         </IconButton>
 
-        <Stack direction="row" spacing={3} alignItems="center">
+        <Stack direction="row" spacing={3} sx={{
+          alignItems: "center"
+        }}>
           <Avatar
             sx={{
               width: 80,
@@ -908,11 +886,17 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             {participant.firstName?.[0]}{participant.lastName?.[0]}
           </Avatar>
           
-          <Box flex={1}>
-            <Typography variant="h4" fontWeight="bold" gutterBottom>
+          <Box sx={{
+            flex: 1
+          }}>
+            <Typography variant="h4" gutterBottom sx={{
+              fontWeight: "bold"
+            }}>
               {participant.firstName} {participant.lastName}
             </Typography>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               <Chip
                 icon={<School />}
                 label={participant.role?.title || participant.role || 'Participant'}
@@ -988,7 +972,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                       }
                     }}
                   >
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       <Box
                         sx={{
                           width: 8,
@@ -1043,7 +1029,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         {activeTab === 0 && (
           <Card>
             <CardContent>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 3
+                }}>
                 <Typography variant="h6">Learning Progress & Schedule</Typography>
                 <Stack direction="row" spacing={1}>
                   <Chip label={`${completedCourses}/${totalCourses} completed`} size="small" color="primary" />
@@ -1052,11 +1044,20 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               </Stack>
 
               <Box sx={{ mb: 3 }}>
-                <Stack direction="row" justifyContent="space-between" sx={{ mb: 1 }}>
-                  <Typography variant="body2" color="text.secondary">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    mb: 1
+                  }}>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Overall Progress
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {progressPercentage.toFixed(1)}%
                   </Typography>
                 </Stack>
@@ -1080,17 +1081,25 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   </Typography>
                   {activitiesLoading ? (
                     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200 }}>
-                      <Stack alignItems="center" spacing={2}>
+                      <Stack spacing={2} sx={{
+                        alignItems: "center"
+                      }}>
                         <CircularProgress />
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           Loading learning activities...
                         </Typography>
                       </Stack>
                     </Box>
+                  ) : activitiesFailed ? (
+                    <NotLoaded what="The courses" onRetry={() => fetchLearningActivities(participant.id, singleProject.id)} />
                   ) : learningActivities.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 3, bgcolor: 'background.default', borderRadius: 1 }}>
                       <School sx={{ fontSize: 32, color: 'text.disabled', mb: 1 }} />
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No learning activities found
                       </Typography>
                     </Box>
@@ -1132,13 +1141,21 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               {activity.title}
                             </Typography>
 
-                            <Stack direction="row" spacing={1.5} alignItems="center">
-                              <Stack direction="row" spacing={0.5} alignItems="center">
-                                <AccessTime sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                <Typography variant="caption" color="text.secondary">
-                                  {activity.duration}
-                                </Typography>
-                              </Stack>
+                            <Stack direction="row" spacing={1.5} sx={{
+                              alignItems: "center"
+                            }}>
+                              {activity.duration && (
+                                <Stack direction="row" spacing={0.5} sx={{
+                                  alignItems: "center"
+                                }}>
+                                  <AccessTime sx={{ fontSize: 12, color: 'text.secondary' }} />
+                                  <Typography variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}>
+                                    {activity.duration}
+                                  </Typography>
+                                </Stack>
+                              )}
 
                               {/* Show module progress for incomplete courses */}
                               {!activity.completed && activity.totalModules > 0 && (
@@ -1154,16 +1171,25 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               )}
 
                               {activity.completed && activity.score !== null && (
-                                <Stack direction="row" spacing={0.5} alignItems="center">
+                                <Stack direction="row" spacing={0.5} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Grade sx={{ fontSize: 12, color: 'warning.main' }} />
-                                  <Typography variant="caption" color="warning.main" sx={{ fontWeight: 600 }}>
+                                  <Typography
+                                    variant="caption"
+                                    sx={{
+                                      color: "warning.main",
+                                      fontWeight: 600
+                                    }}>
                                     {activity.score}%
                                   </Typography>
                                 </Stack>
                               )}
 
                               {activity.date && (
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {activity.date}
                                 </Typography>
                               )}
@@ -1181,7 +1207,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   </Typography>
                   {participantEvents.length > 0 ? (
                     <Stack spacing={1.5}>
-                      {participantEvents.slice(0, 4).map((event) => (
+                      {(showAllEvents ? participantEvents : participantEvents.slice(0, 4)).map((event) => (
                         <Box
                           key={event.id}
                           sx={{
@@ -1195,11 +1221,26 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                             }
                           }}
                         >
-                          <Stack direction="row" justifyContent="space-between" alignItems="center">
-                            <Box flex={1}>
-                              <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                          <Stack
+                            direction="row"
+                            sx={{
+                              justifyContent: "space-between",
+                              alignItems: "center"
+                            }}>
+                            <Box sx={{
+                              flex: 1
+                            }}>
+                              <Stack
+                                direction="row"
+                                spacing={1}
+                                sx={{
+                                  alignItems: "center",
+                                  mb: 0.5
+                                }}>
                                 <Event sx={{ fontSize: 16, color: 'primary.main' }} />
-                                <Typography variant="body2" fontWeight={500}>
+                                <Typography variant="body2" sx={{
+                                  fontWeight: 500
+                                }}>
                                   {event.title}
                                 </Typography>
                                 <Chip
@@ -1214,18 +1255,28 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 />
                               </Stack>
                               
-                              <Stack direction="row" spacing={1.5} alignItems="center">
-                                <Stack direction="row" spacing={0.5} alignItems="center">
+                              <Stack direction="row" spacing={1.5} sx={{
+                                alignItems: "center"
+                              }}>
+                                <Stack direction="row" spacing={0.5} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Schedule sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     {clock.print(event.start, { year: 'numeric', month: 'numeric', day: 'numeric' }, [])} • {clock.print(event.start, { hour: '2-digit', minute: '2-digit' }, [])}
                                   </Typography>
                                 </Stack>
                                 
                                 {event.assignedGroupName && (
-                                  <Stack direction="row" spacing={0.5} alignItems="center">
+                                  <Stack direction="row" spacing={0.5} sx={{
+                                    alignItems: "center"
+                                  }}>
                                     <GroupIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                    <Typography variant="caption" color="text.secondary">
+                                    <Typography variant="caption" sx={{
+                                      color: "text.secondary"
+                                    }}>
                                       {event.assignedGroupName}
                                     </Typography>
                                   </Stack>
@@ -1233,7 +1284,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 
                                 <Chip
                                   size="small"
-                                  label={event.assignmentType === 'direct' ? 'Direct' : 'Group'}
+                                  label={event.assignedGroupName ? 'Group' : 'Direct'}
                                   variant="outlined"
                                   sx={{ height: 16, fontSize: '0.65rem' }}
                                 />
@@ -1254,23 +1305,28 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 )}
                               </IconButton>
                             </Tooltip>
-                            <Tooltip title="Move to another event">
-                              <IconButton
-                                size="small"
-                                onClick={() => {}}
-                                disabled={availableEvents.length === 0}
-                              >
-                                <SwapHoriz sx={{ fontSize: 18 }} />
-                              </IconButton>
-                            </Tooltip>
+                            <MoveToEvent
+                              event={event}
+                              others={availableEvents}
+                              enrolleeId={event.enrolleeId}
+                              name={`${participant.firstName || ''} ${participant.lastName || ''}`.trim() || 'this participant'}
+                              projectId={projectId}
+                            />
                           </Stack>
                         </Box>
                       ))}
+                      {participantEvents.length > 4 && (
+                        <Button size="small" onClick={() => setShowAllEvents(!showAllEvents)} sx={{ alignSelf: 'flex-start' }}>
+                          {showAllEvents ? 'Show fewer' : `Show all ${participantEvents.length} events`}
+                        </Button>
+                      )}
                     </Stack>
                   ) : (
                     <Box sx={{ textAlign: 'center', py: 3, bgcolor: 'background.default', borderRadius: 1 }}>
                       <Event sx={{ fontSize: 32, color: 'text.disabled', mb: 1 }} />
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No events assigned
                       </Typography>
                     </Box>
@@ -1300,16 +1356,29 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
                       <CircularProgress size={32} />
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          mt: 2
+                        }}>
                         Loading assessments...
                       </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : assessmentsFailed && !assessmentData ? (
+                  <TableRow>
+                    <TableCell colSpan={7}>
+                      <NotLoaded what="The assessments" onRetry={refetchAssessments} />
                     </TableCell>
                   </TableRow>
                 ) : assessments.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
                       <Grade sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No assessments found for this participant
                       </Typography>
                     </TableCell>
@@ -1332,7 +1401,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                       color: isDisabled ? 'text.disabled' : 'text.primary',
                       textDecoration: isDisabled ? 'line-through' : 'none'
                     }}>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
                         <Typography variant="body2">{assessment.title}</Typography>
                         {isDisabled && (
                           <Chip
@@ -1386,7 +1457,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                       </Typography>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" spacing={1} justifyContent="center" alignItems="center">
+                          <Stack
+                            direction="row"
+                            spacing={1}
+                            sx={{
+                              justifyContent: "center",
+                              alignItems: "center"
+                            }}>
                         <Button
                           size="small"
                           variant="outlined"
@@ -1448,20 +1525,30 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           <Stack spacing={3}>
             {checklistLoading ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 200 }}>
-                <Stack alignItems="center" spacing={2}>
+                <Stack spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <CircularProgress />
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Loading checklist items...
                   </Typography>
                 </Stack>
               </Box>
+            ) : checklistFailed ? (
+              <NotLoaded what="The checklist" onRetry={() => fetchChecklistItems(participant.id, projectId)} />
             ) : courseChecklists.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 6 }}>
                 <PlaylistAddCheck sx={{ fontSize: 64, color: 'text.disabled', mb: 2 }} />
-                <Typography variant="h6" color="text.secondary" gutterBottom>
+                <Typography variant="h6" gutterBottom sx={{
+                  color: "text.secondary"
+                }}>
                   No Participant Checklists
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   This participant doesn't have any participant-only checklist items from their enrolled courses.
                 </Typography>
               </Box>
@@ -1470,10 +1557,20 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                 {courseChecklists.map((checklist) => (
                   <Card key={checklist.courseId} sx={{ border: 1, borderColor: 'divider' }}>
                     <CardContent sx={{ pb: 2 }}>
-                      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          mb: 2
+                        }}>
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
                           <PlaylistAddCheck sx={{ color: 'primary.main', fontSize: 20 }} />
-                          <Typography variant="subtitle1" fontWeight={600}>
+                          <Typography variant="subtitle1" sx={{
+                            fontWeight: 600
+                          }}>
                             {checklist.courseTitle}
                           </Typography>
                           <Chip
@@ -1503,7 +1600,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               }
                             }}
                           >
-                            <Stack direction="row" alignItems="center" spacing={2} flex={1}>
+                            <Stack
+                              direction="row"
+                              spacing={2}
+                              sx={{
+                                alignItems: "center",
+                                flex: 1
+                              }}>
                               <IconButton
                                 size="small"
                                 onClick={() => toggleItemCompletion(item.id, item.completed)}
@@ -1524,8 +1627,12 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 )}
                               </IconButton>
 
-                              <Box flex={1}>
-                                <Stack direction="row" spacing={1} alignItems="center">
+                              <Box sx={{
+                                flex: 1
+                              }}>
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Typography
                                     variant="body2"
                                     sx={{
@@ -1566,7 +1673,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                     </Box>
                                   )}
                                 </Stack>
-                                <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 0.5 }}>
+                                <Stack
+                                  direction="row"
+                                  spacing={1.5}
+                                  sx={{
+                                    alignItems: "center",
+                                    mt: 0.5
+                                  }}>
                                   <Chip
                                     label={item.category}
                                     size="small"
@@ -1584,11 +1697,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                       sx={{ height: 16, fontSize: '0.65rem' }}
                                     />
                                   )}
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     Created: {new Date(item.createdAt).toLocaleDateString()}
                                   </Typography>
                                   {item.completed && item.completedAt && (
-                                    <Typography variant="caption" color={colors.good}>
+                                    <Typography sx={{ color: colors.good }} variant="caption">
                                       Completed: {new Date(item.completedAt).toLocaleDateString()}
                                     </Typography>
                                   )}
@@ -1606,40 +1721,45 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           </Stack>
         )}
 
-        {activeTab === 4 && (
+        {activeTab === 4 && (noteState === 'failed' ? <NotLoaded what="The note" onRetry={askNote} /> : (
           <Box>
             <TextField
               fullWidth
               multiline
               rows={10}
-              placeholder="Add notes about this participant..."
+              placeholder={noteState === 'read' ? 'Add notes about this participant...' : 'Loading the note...'}
+              disabled={noteState !== 'read'}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              inputProps={{ maxLength: 2000 }}
               helperText={`${note.length}/2000 characters`}
               sx={{
                 '& .MuiOutlinedInput-root': {
                   bgcolor: 'background.paper'
                 }
               }}
+              slotProps={{
+                htmlInput: { maxLength: 2000 }
+              }}
             />
             <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
               <Button
                 variant="contained"
                 onClick={handleSaveNote}
-                disabled={noteSaving}
+                disabled={noteSaving || noteState !== 'read'}
                 startIcon={noteSaving ? <CircularProgress size={16} color="inherit" /> : null}
               >
                 {noteSaving ? 'Saving...' : 'Save Note'}
               </Button>
             </Box>
           </Box>
-        )}
+        ))}
 
       </Box>
 
           <Box sx={{ p: 2, borderTop: 1, borderColor: 'divider', bgcolor: colors.bar }}>
-            <Stack direction="row" spacing={2} justifyContent="flex-end">
+            <Stack direction="row" spacing={2} sx={{
+              justifyContent: "flex-end"
+            }}>
               <Button variant="outlined" onClick={onClose}>
                 Close
               </Button>
@@ -1654,14 +1774,21 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         onClose={handleCloseScoreDialog}
         maxWidth="sm"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             borderRadius: 2
+          }
           }
         }}
       >
         <DialogTitle sx={{ pb: 1 }}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between">
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
             <Typography variant="h5" sx={{ fontWeight: 600 }}>
               Record Assessment Score
             </Typography>
@@ -1670,7 +1797,12 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             </IconButton>
           </Stack>
           {selectedAssessment && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>
               {selectedAssessment.title} - {participant?.firstName} {participant?.lastName}
             </Typography>
           )}
@@ -1683,21 +1815,25 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                 Score *
               </Typography>
-              <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <TextField
                   fullWidth
                   type="number"
                   placeholder="Enter score earned"
                   value={scoreForm.scoreEarned}
                   onChange={(e) => setScoreForm({ ...scoreForm, scoreEarned: e.target.value })}
-                  inputProps={{
-                    min: 0,
-                    max: selectedAssessment?.maxScore || 100,
-                    step: 0.1
-                  }}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       bgcolor: colors.raised
+                    }
+                  }}
+                  slotProps={{
+                    htmlInput: {
+                      min: 0,
+                      max: selectedAssessment?.maxScore || 100,
+                      step: 0.1
                     }
                   }}
                 />
@@ -1706,7 +1842,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                 </Typography>
               </Stack>
               {scoreForm.scoreEarned && (
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    mt: 0.5,
+                    display: 'block'
+                  }}>
                   Percentage: {((parseFloat(scoreForm.scoreEarned) / (selectedAssessment?.maxScore || 100)) * 100).toFixed(1)}%
                 </Typography>
               )}

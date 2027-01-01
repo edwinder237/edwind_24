@@ -16,50 +16,19 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
+import { signedInPerson } from '../../../lib/api/signedInPerson.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { PROJECT_LIST_FIELDS } from '../../../lib/projects/projectFields.js';
 import { canViewAll } from '../../../lib/auth/permissionService.js';
-
-/**
- * What the projects list reads of each project: what its cards, search, filters, sorts and the
- * training recipients page show, and no more (no curriculum, settings or person rows). A linked
- * record keeps its sub_organizationId so that projectAnswer can tell it is the organisation's own;
- * projectAnswer takes it out of the answer.
- */
-export const PROJECT_LIST_FIELDS = Object.freeze({
-  id: true,
-  title: true,
-  summary: true,
-  projectStatus: true,
-  projectType: true,
-  tags: true,
-  published: true,
-  startDate: true,
-  endDate: true,
-  createdAt: true,
-  CreatedBy: true,
-  trainingRecipientId: true,
-  backgroundImg: true,
-  user: { select: { id: true, name: true } },
-  training_recipient: { select: { name: true, img: true, sub_organizationId: true } },
-  sub_organization: { select: { title: true, organization: { select: { title: true } } } },
-  project_settings: { select: { startDate: true, endDate: true, timezone: true } },
-  project_instructors: { select: { instructorType: true, instructor: { select: { firstName: true, lastName: true, sub_organizationId: true } } } }
-});
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
     const { orgContext } = req;
 
-    // Get user from database
-    const dbUser = await prisma.user.findUnique({
-      where: { workos_user_id: orgContext.userId },
-      select: { id: true }
-    });
+    const dbUser = await signedInPerson(req);
 
     if (!dbUser) {
       return res.status(401).json({ error: 'User not found in database' });
@@ -71,14 +40,11 @@ export default createHandler({
     const hasAccessAllProjects = orgContext.isAdmin || canViewAll(orgContext.permissions, 'projects');
 
     // Build where clause based on permissions
-    // Note: scopedFindMany will automatically add sub_organizationId filter
     const whereClause = hasAccessAllProjects
       ? {} // Can see all projects in organization (admin or has permission)
       : { CreatedBy: dbUser.id }; // Can only see their own projects
 
-    // Fetch projects with organization scoping
-    const ids = readSubOrganizationIds(orgContext);
-    const projects = await scopedFindMany(orgContext, 'projects', {
+    const projects = await req.db.projects.findMany({
       where: whereClause,
       orderBy: {
         createdAt: 'desc'
@@ -86,6 +52,6 @@ export default createHandler({
       select: PROJECT_LIST_FIELDS
     });
 
-    return res.status(200).json({ projects: projectAnswer(projects, ids) });
+    return res.status(200).json({ projects: projectAnswer(projects, readSubOrganizationIds(orgContext)) });
   }
 });

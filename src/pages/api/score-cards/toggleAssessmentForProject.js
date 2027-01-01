@@ -1,27 +1,27 @@
-import prisma from '../../../lib/prisma';
+import { id, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireProject, requireAssessment } from '../../../lib/api/orgGuards.js';
+import { madeMeanwhile } from '../../../lib/errors/index.js';
 
 /**
  * Toggle assessment active status for a specific project
  * This creates or updates a project_assessment_config override
  */
-export default createHandler({ scope: 'org', POST: async (req, res) => {
-  const {
-      projectId,
-      courseAssessmentId,
-      isActive
-    } = req.body;
+export default createHandler({
+  scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        courseAssessmentId: id('The assessment\'s number'),
+        isActive: yesNo('Whether it is active'),
+      },
+    },
+  },
+  POST: async (req, res) => {
+    const { projectId, courseAssessmentId, isActive } = req.body;
     const createdBy = req.orgContext.userId;
-
-    // Validation
-    if (!projectId || !courseAssessmentId || isActive === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID, course assessment ID, and isActive status are required'
-      });
-    }
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId);
@@ -42,7 +42,7 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
     const parsedAssessmentId = assessment.id;
 
     // Check if override already exists
-    const existingOverride = await prisma.project_assessment_config.findUnique({
+    const existingOverride = await req.db.project_assessment_config.findUnique({
       where: {
         unique_project_assessment: {
           projectId: parsedProjectId,
@@ -55,7 +55,7 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
 
     if (existingOverride) {
       // Update existing override
-      result = await prisma.project_assessment_config.update({
+      result = await req.db.project_assessment_config.update({
         where: { id: existingOverride.id },
         data: {
           isActive: isActive,
@@ -77,7 +77,7 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       });
     } else {
       // Create new override
-      result = await prisma.project_assessment_config.create({
+      result = await req.db.project_assessment_config.create({
         data: {
           projectId: parsedProjectId,
           courseAssessmentId: parsedAssessmentId,
@@ -96,7 +96,7 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
             }
           }
         }
-      });
+      }).catch(madeMeanwhile('This assessment was switched at the same moment. Reload the page to see how it is now'));
     }
 
     const actionText = isActive ? 'enabled' : 'disabled';
@@ -107,5 +107,5 @@ export default createHandler({ scope: 'org', POST: async (req, res) => {
       config: withoutRecorderIds(result),
       isActive: result.isActive
     });
-}
+  }
 });

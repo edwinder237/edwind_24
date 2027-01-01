@@ -133,16 +133,28 @@ const MetricCard = ({ title, value, change, changeLabel, icon, color = 'primary'
   return (
     <Card sx={{ height: '100%' }}>
       <CardContent>
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "flex-start"
+          }}>
           <Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 1
+              }}>
               {title}
             </Typography>
             <Typography variant="h3" sx={{ mb: 1 }}>
               {prefix}{typeof value === 'number' ? value.toLocaleString() : value}{suffix}
             </Typography>
             {change !== undefined && (
-              <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Stack direction="row" spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 {isPositive ? (
                   <ArrowUpOutlined style={{ color: theme.palette.success.main, fontSize: 14 }} />
                 ) : (
@@ -154,7 +166,9 @@ const MetricCard = ({ title, value, change, changeLabel, icon, color = 'primary'
                 >
                   {Math.abs(change)}%
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {changeLabel || 'vs last month'}
                 </Typography>
               </Stack>
@@ -194,12 +208,22 @@ const PlanDistribution = ({ data }) => {
         <Stack spacing={2}>
           {plans.map((plan) => (
             <Box key={plan.name}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
-                <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 0.5
+                }}>
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <Box sx={{ color: plan.color }}>{plan.icon}</Box>
                   <Typography variant="body2">{plan.name}</Typography>
                 </Stack>
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{
+                  fontWeight: 600
+                }}>
                   {plan.count} ({Math.round((plan.count / total) * 100)}%)
                 </Typography>
               </Stack>
@@ -255,7 +279,9 @@ const SubscriptionStatus = ({ data }) => {
                   {status.icon}
                 </Box>
                 <Typography variant="h4">{status.value}</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {status.label}
                 </Typography>
               </Paper>
@@ -312,15 +338,21 @@ const RecentSubscriptionsTable = ({ subscriptions }) => {
               {subscriptions.map((sub) => (
                 <TableRow key={sub.id} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={500}>{sub.org}</Typography>
+                    <Typography variant="body2" sx={{
+                      fontWeight: 500
+                    }}>{sub.org}</Typography>
                   </TableCell>
                   <TableCell>{getPlanChip(sub.plan)}</TableCell>
                   <TableCell>{getStatusChip(sub.status)}</TableCell>
                   <TableCell align="right">
-                    <Typography variant="body2" fontWeight={600}>${sub.amount}</Typography>
+                    <Typography variant="body2" sx={{
+                      fontWeight: 600
+                    }}>${sub.amount}</Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{
+                      color: "text.secondary"
+                    }}>
                       {new Date(sub.date).toLocaleDateString()}
                     </Typography>
                   </TableCell>
@@ -375,17 +407,25 @@ const TopOrganizations = ({ organizations }) => {
                 </ListItemAvatar>
                 <ListItemText
                   primary={
-                    <Stack direction="row" alignItems="center" spacing={1}>
-                      <Typography variant="body2" fontWeight={500}>{org.name}</Typography>
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 500
+                      }}>{org.name}</Typography>
                       {getPlanIcon(org.plan)}
                     </Stack>
                   }
                   secondary={
                     <Stack direction="row" spacing={2} sx={{ mt: 0.5 }}>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         <ProjectOutlined /> {org.projects} projects
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         <TeamOutlined /> {org.users} users
                       </Typography>
                     </Stack>
@@ -411,7 +451,13 @@ const MonthlyRevenueChart = ({ data }) => {
     <Card sx={{ height: '100%' }}>
       <CardContent>
         <Typography variant="h6" sx={{ mb: 3 }}>Monthly Revenue</Typography>
-        <Stack direction="row" spacing={1} alignItems="flex-end" sx={{ height: 200 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "flex-end",
+            height: 200
+          }}>
           {data.map((item) => (
             <Box key={item.month} sx={{ flex: 1, textAlign: 'center' }}>
               <Box
@@ -424,10 +470,17 @@ const MonthlyRevenueChart = ({ data }) => {
                   transition: 'height 0.3s ease'
                 }}
               />
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {item.month}
               </Typography>
-              <Typography variant="caption" display="block" fontWeight={600}>
+              <Typography
+                variant="caption"
+                sx={{
+                  display: "block",
+                  fontWeight: 600
+                }}>
                 ${(item.revenue / 1000).toFixed(1)}k
               </Typography>
             </Box>
@@ -469,7 +522,9 @@ const InternalDashboardPage = () => {
               <Typography variant="h4" gutterBottom>
                 Owner Access Required
               </Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 This page is only accessible to platform owners.
               </Typography>
             </Box>
@@ -483,10 +538,18 @@ const InternalDashboardPage = () => {
     <Page title="Internal Dashboard">
       <Container maxWidth="xl" sx={{ py: 3 }}>
         {/* Header */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
           <Box>
             <Typography variant="h4">Internal Dashboard</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Platform overview and key metrics
             </Typography>
           </Box>
@@ -563,28 +626,36 @@ const InternalDashboardPage = () => {
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <TeamOutlined style={{ fontSize: 24, color: theme.palette.primary.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalUsers}</Typography>
-                      <Typography variant="caption" color="text.secondary">Total Users</Typography>
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>Total Users</Typography>
                     </Paper>
                   </Grid>
                   <Grid item xs={6} sm={3}>
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <ProjectOutlined style={{ fontSize: 24, color: theme.palette.success.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalProjects}</Typography>
-                      <Typography variant="caption" color="text.secondary">Total Projects</Typography>
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>Total Projects</Typography>
                     </Paper>
                   </Grid>
                   <Grid item xs={6} sm={3}>
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <BookOutlined style={{ fontSize: 24, color: theme.palette.info.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalCourses}</Typography>
-                      <Typography variant="caption" color="text.secondary">Total Courses</Typography>
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>Total Courses</Typography>
                     </Paper>
                   </Grid>
                   <Grid item xs={6} sm={3}>
                     <Paper variant="outlined" sx={{ p: 2, textAlign: 'center' }}>
                       <TeamOutlined style={{ fontSize: 24, color: theme.palette.warning.main }} />
                       <Typography variant="h4" sx={{ my: 1 }}>{mockData.usage.totalInstructors}</Typography>
-                      <Typography variant="caption" color="text.secondary">Instructors</Typography>
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>Instructors</Typography>
                     </Paper>
                   </Grid>
                 </Grid>

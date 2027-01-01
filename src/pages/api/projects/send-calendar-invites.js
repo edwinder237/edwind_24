@@ -1,5 +1,5 @@
+import { anyRecord, id, listOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import {
   isValidEmail,
@@ -13,9 +13,9 @@ import {
   EMAIL_SENDERS
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
-import { logEmailsNow } from '../../../lib/email/emailLogger';
+import { logEachEmail } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
-import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, NAMED_EVENTS, projectLinks } from '../../../lib/projects/ownProject';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { projectClock } from '../../../lib/projects/projectClock.js';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
@@ -29,12 +29,23 @@ const RATE_LIMIT_DELAY = 600; // 600ms to be safe (slightly more than 500ms)
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        events: NAMED_EVENTS,
+        groupIds: optional(listOf('The list of groups', id('a group\'s number')), { empty: [] }),
+        instructorEmails: optional(listOf('The list of instructors', text('an email address')), { empty: [] }),
+        dailyFocusData: optional(anyRecord('The focus of the days')),
+        includeMeetingLink: optional(yesNo('Whether the meeting link is in it')),
+        customMeetingLink: optional(text('The meeting link')),
+        timezone: optional(text('The time zone')),
+      },
+    },
+  },
   POST: async (req, res) => {
-    const { projectId, dailyFocusData, includeMeetingLink = true } = req.body;
-    const groupIds = (Array.isArray(req.body.groupIds) ? req.body.groupIds : []).map(toRecordId).filter(Boolean);
-    const instructorEmails = (Array.isArray(req.body.instructorEmails) ? req.body.instructorEmails : [])
-      .filter(email => typeof email === 'string')
-      .map(email => email.trim().toLowerCase());
+    const { projectId, dailyFocusData, includeMeetingLink = true, groupIds = [] } = req.body;
+    const instructorEmails = (req.body.instructorEmails ?? []).map(email => email.trim().toLowerCase());
     const timezone = safeTimeZone(req.body.timezone, 'UTC');
 
     // Require either groups or instructors to send to
@@ -59,12 +70,11 @@ export default createHandler({
 
     // A link alone is not enough: group members must be enrolled in this project and not removed,
     // groups must be groups of this project, instructors must belong to this organization
-    const links = projectLinks({ projectId: toRecordId(projectId), orgContext: req.orgContext });
+    const links = projectLinks({ projectId, orgContext: req.orgContext });
 
     // Fetch project details and groups with participants, inside the signed-in organization only
     const project = await findOwnProject({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       projectId,
       include: {
         project_settings: { select: { timezone: true } },
@@ -94,7 +104,7 @@ export default createHandler({
 
     // Only events of this project are used, as they are stored
     const events = (await findProjectEvents({
-      db: prisma,
+      db: req.db,
       projectId: project.id,
       eventIds,
       include: {
@@ -219,7 +229,7 @@ export default createHandler({
       const endDate = event.end ? new Date(event.end) : null;
       const dateKey = clock.dayOf(startDate);
       // The day's focus is text from the sender: kept as text, with a length cap
-      const focusText = dailyFocusData && typeof dailyFocusData === 'object' ? dailyFocusData[dateKey] : null;
+      const focusText = dailyFocusData?.[dateKey];
       const dailyFocus = typeof focusText === 'string' ? focusText.slice(0, DAILY_FOCUS_MAX_LENGTH) : null;
 
       // Get group names for this event
@@ -273,10 +283,28 @@ export default createHandler({
 
     // Send individual calendar event invites to each participant
     const inviteResults = [];
-    
+    const emailLog = logEachEmail();
+
     for (const participant of allParticipants) {
       const participantResults = [];
-      
+      const keep = (er) => {
+        participantResults.push(er);
+        emailLog.add({
+          sub_organizationId: project.sub_organizationId,
+          recipientEmail: participant.email,
+          recipientName: `${participant.firstName} ${participant.lastName}`,
+          recipientType: participant.groupName ? 'participant' : 'instructor',
+          subject: oneLine(`Training Session: ${er.eventTitle} | ${projectTitle}`),
+          emailType: 'calendar_invite',
+          status: er.status,
+          errorMessage: logText(er),
+          resendEmailId: er.emailId || null,
+          projectId: project.id,
+          projectTitle: projectTitle || null,
+          sentByUserId: req.orgContext?.userId || null,
+        });
+      };
+
       // Send separate invitation for each event
       for (const event of calendarEvents) {
         try {
@@ -297,13 +325,10 @@ export default createHandler({
             attachments: [createICSAttachment(eventIcal, event.title)]
           });
 
-          // Rate limiting delay - wait before next email
-          await delay(RATE_LIMIT_DELAY);
-
           // Check if Resend returned an error
           if (emailResponse.error) {
             const errorInfo = emailResponse.error;
-            participantResults.push({
+            keep({
               eventTitle: event.title,
               status: 'failed',
               ...sendFailure(errorInfo),
@@ -311,20 +336,22 @@ export default createHandler({
               isRateLimited: errorInfo.code === 'RATE_LIMIT_EXCEEDED' || errorInfo.statusCode === 429
             });
           } else {
-            participantResults.push({
+            keep({
               eventTitle: event.title,
               status: 'sent',
               emailId: emailResponse.data?.id || emailResponse.id
             });
           }
-          
         } catch (error) {
-          participantResults.push({
+          keep({
             eventTitle: event.title,
             status: 'failed',
             ...sendStopped(error)
           });
         }
+
+        // Rate limiting delay - wait before next email
+        await delay(RATE_LIMIT_DELAY);
       }
       
       const successCount = participantResults.filter(r => r.status === 'sent').length;
@@ -368,34 +395,9 @@ export default createHandler({
 
     // Correct the usage row to what was really sent (awaited)
     const totalEmailsSent = inviteResults.reduce((sum, r) => sum + (r.successfulInvites || 0), 0);
-    const userId = req.orgContext?.userId;
-
     if (usage) await finishEmailUsage({ id: usage.id, emailsSent: totalEmailsSent, errorCode: failureCount > 0 ? 'PARTIAL_FAILURE' : null });
 
-    // Log individual emails (awaited; a failed log does not fail the send)
-    const subOrgId = project.sub_organizationId;
-    if (subOrgId) {
-      const emailLogRecords = [];
-      for (const r of inviteResults) {
-        for (const er of (r.eventResults || [])) {
-          emailLogRecords.push({
-            sub_organizationId: subOrgId,
-            recipientEmail: r.email,
-            recipientName: r.name,
-            recipientType: r.groupName ? 'participant' : 'instructor',
-            subject: oneLine(`Training Session: ${er.eventTitle} | ${projectTitle}`),
-            emailType: 'calendar_invite',
-            status: er.status === 'sent' ? 'sent' : 'failed',
-            errorMessage: logText(er),
-            resendEmailId: er.emailId || null,
-            projectId: project.id,
-            projectTitle: projectTitle || null,
-            sentByUserId: userId || null,
-          });
-        }
-      }
-      await logEmailsNow(emailLogRecords);
-    }
+    await emailLog.written();
 
     // Build response message
     let responseMessage = `Calendar invites processed: ${successCount} sent, ${failureCount} failed`;

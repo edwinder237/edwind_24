@@ -24,7 +24,15 @@ const HeaderPage = () => {
 
   return (
     <Container sx={{ minHeight: '50vh', display: 'flex', alignItems: 'center', py: 4 }}>
-      <Grid container alignItems="center" justifyContent="space-between" spacing={2} sx={{ pt: { md: 0, xs: 8 }, pb: { md: 0, xs: 5 } }}>
+      <Grid
+        container
+        spacing={2}
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between",
+          pt: { md: 0, xs: 8 },
+          pb: { md: 0, xs: 5 }
+        }}>
         <Grid item xs={12} lg={7} md={7}>
           <Grid container spacing={2} sx={{ pr: { lg: 4, md: 2 }, [theme.breakpoints.down('md')]: { pr: 0, textAlign: 'center' } }}>
             <Grid item xs={12}>
@@ -39,8 +47,7 @@ const HeaderPage = () => {
               >
                 <Typography
                   variant="h1"
-                  color="white"
-                  sx={{
+                  sx={{ color: 'white',
                     fontSize: { xs: '1.825rem', sm: '2rem', md: '2.5rem' },
                     fontWeight: 700,
                     lineHeight: { xs: 1.3, sm: 1.3, md: 1.3 }
@@ -64,8 +71,7 @@ const HeaderPage = () => {
                 <Typography
                   variant="h6"
                   component="div"
-                  color="white"
-                  sx={{
+                  sx={{ color: 'white',
                     fontSize: { xs: '0.875rem', md: '1rem' },
                     fontWeight: 400,
                     lineHeight: { xs: 1.4, md: 1.6 },

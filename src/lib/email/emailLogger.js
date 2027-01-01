@@ -9,6 +9,7 @@
 import prisma from '../prisma';
 import { saveEmailLogs } from './emailLogStore.js';
 import { logFailure } from '../errors/errorLog.js';
+import { soonWritten } from './afterSending.js';
 
 /**
  * Log a single email send (fire-and-forget).
@@ -69,3 +70,24 @@ export function logEmailBatch(records) {
  * @returns {Promise<number>} How many rows were written
  */
 export const logEmailsNow = records => saveEmailLogs({ db: prisma, records });
+
+/**
+ * The log of emails that go out one after another: each is written as soon as it is sent, so that it is there when the
+ * mail service says what became of it. Writing neither stops the sending nor holds it up.
+ *
+ * @returns {{ add: (record: Object) => void, written: () => Promise<void> }} `written` waits for all of them, a few
+ *   seconds at most: to be awaited before the answer, or the last ones are lost when the request ends
+ */
+export function logEachEmail() {
+  const writes = [];
+  let open = 0;
+  return {
+    add: (record) => {
+      open += 1;
+      writes.push(logEmailsNow([record]).finally(() => { open -= 1; }));
+    },
+    written: () => soonWritten(Promise.all(writes).then(() => {}), () => {
+      console.error(`[EmailLogger] The database didn't answer in time: ${open} of ${writes.length} emails may be missing in the log`);
+    }),
+  };
+}

@@ -18,17 +18,25 @@ const AnalyticActivityType = ({ color = 'primary', title, count, percentage, isL
       <Typography variant="h6" color="textSecondary">
         {title}
       </Typography>
-      <Grid container alignItems="center">
+      <Grid container sx={{
+        alignItems: "center"
+      }}>
         <Grid item>
           <Box sx={{ pt: 0}}>
             <Stack direction='row' sx={{ bgcolor: '', justifyContent: "space-between" }} spacing={1}>
-              <Typography variant="h6" color="inherit">
+              <Typography variant="h6" sx={{
+                color: "inherit"
+              }}>
                 Pratical: {count.practical}
               </Typography>
-              <Typography variant="h6" color="inherit">
+              <Typography variant="h6" sx={{
+                color: "inherit"
+              }}>
                 Passive: {count.passive}
               </Typography>
-              <Typography variant="h6" color="inherit">
+              <Typography variant="h6" sx={{
+                color: "inherit"
+              }}>
                 Quiz: {count.quiz}
               </Typography>
             </Stack>

@@ -92,7 +92,9 @@ const GlassmorphismLoader = ({
             },
           }}
         >
-          <Stack spacing={3} alignItems="center">
+          <Stack spacing={3} sx={{
+            alignItems: "center"
+          }}>
             {/* EDBAHN Logo */}
             <Box
               sx={{
@@ -145,7 +147,9 @@ const GlassmorphismLoader = ({
             </Stack>
 
             {/* Progress Dots */}
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               {[0, 1, 2].map((index) => (
                 <Box
                   key={index}

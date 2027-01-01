@@ -91,8 +91,10 @@ const EditGroupDialog = React.memo(({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      TransitionComponent={PopupTransition}
       sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 500 } }}
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <FormikProvider value={formik}>
         <LocalizationProvider dateAdapter={AdapterDateFns}>
@@ -133,12 +135,15 @@ const EditGroupDialog = React.memo(({
                 </Grid>
 
                 {/* Action Buttons */}
-                <Stack 
-                  direction="row" 
-                  justifyContent="flex-end" 
+                <Stack
+                  direction="row"
                   spacing={2}
-                  sx={{ pt: 2, borderTop: '1px solid', borderColor: 'divider' }}
-                >
+                  sx={{
+                    justifyContent: "flex-end",
+                    pt: 2,
+                    borderTop: '1px solid',
+                    borderColor: 'divider'
+                  }}>
                   <Button 
                     color="error" 
                     onClick={onClose}

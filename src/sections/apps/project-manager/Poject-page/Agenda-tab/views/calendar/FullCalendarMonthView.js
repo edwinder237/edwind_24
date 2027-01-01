@@ -321,17 +321,18 @@ const FullCalendarMonthView = ({ project, events, onEventSelect }) => {
     const isToday = currentMonth.toDateString() === new Date().toDateString();
 
     return (
-      <Stack 
-        direction="row" 
-        justifyContent="space-between" 
-        alignItems="center" 
-        sx={{ 
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
           px: 3,
           py: 2,
           borderBottom: `1px solid ${alpha(theme.palette.divider, 0.15)}`
-        }}
-      >
-        <Stack direction="row" spacing={1} alignItems="center">
+        }}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <IconButton onClick={() => handleNavigate('PREV')} size="small">
             <NavigateBefore />
           </IconButton>
@@ -350,7 +351,9 @@ const FullCalendarMonthView = ({ project, events, onEventSelect }) => {
           </IconButton>
         </Stack>
 
-        <Typography variant="h5" fontWeight={600}>
+        <Typography variant="h5" sx={{
+          fontWeight: 600
+        }}>
           {currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
         </Typography>
 

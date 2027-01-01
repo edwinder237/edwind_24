@@ -235,7 +235,9 @@ const NavItem = ({ item }) => {
           )}
           <ListItemText
             primary={
-              <Typography variant="h6" color="inherit">
+              <Typography variant="h6" sx={{
+                color: "inherit"
+              }}>
                 {item.title}
               </Typography>
             }

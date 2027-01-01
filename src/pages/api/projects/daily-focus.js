@@ -1,38 +1,66 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireDate, requireId } from '../../../lib/api/requestFields.js';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { day, id, optional, text } from '../../../lib/api/accepts.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
-async function verifyProjectAccess(orgContext, projectId) {
-  const project = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: projectId }
+/** Saves the focus of a day, in place of the one before */
+async function saveFocus(req, res) {
+  const { projectId, date } = req.query;
+  const focus = req.body.focus.trim();
+  if (!focus) throw new ValidationError('The focus is missing');
+
+  await requireProject(req, projectId, { select: { id: true } });
+
+  const upsertedFocus = await req.db.daily_focus.upsert({
+    where: {
+      date_projectId: {
+        date,
+        projectId
+      }
+    },
+    update: {
+      focus,
+      updatedAt: new Date(),
+      updatedBy: req.orgContext.userId
+    },
+    create: {
+      date,
+      focus,
+      projectId,
+      createdBy: req.orgContext.userId
+    }
   });
-  if (!project) {
-    throw new NotFoundError('Project not found');
-  }
-  return project;
+
+  return res.status(200).json(upsertedFocus);
 }
 
-export default createHandler({
-  GET: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const { date } = req.query;
+const query = { projectId: id('The project\'s number'), date: day('The day') };
+const save = { query, body: { focus: text('The focus', { max: 500 }) } };
 
-    await verifyProjectAccess(req.orgContext, projectId);
+export default createHandler({
+  accepts: {
+    GET: { query: { ...query, date: optional(query.date) } },
+    POST: save,
+    PUT: save,
+    DELETE: { query }
+  },
+  GET: async (req, res) => {
+    const { projectId, date } = req.query;
+
+    await requireProject(req, projectId, { select: { id: true } });
 
     if (!date) {
-      const allFocus = await prisma.daily_focus.findMany({
+      const allFocus = await req.db.daily_focus.findMany({
         where: { projectId },
         orderBy: { date: 'asc' }
       });
       return res.status(200).json(allFocus);
     }
 
-    const focus = await prisma.daily_focus.findUnique({
+    const focus = await req.db.daily_focus.findUnique({
       where: {
         date_projectId: {
-          date: requireDate(date, 'The day'),
+          date,
           projectId
         }
       }
@@ -41,82 +69,19 @@ export default createHandler({
     return res.status(200).json(focus);
   },
 
-  POST: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const day = requireDate(req.query.date, 'The day');
-    const { focus: focusText } = req.body;
+  POST: saveFocus,
 
-    if (typeof focusText !== 'string' || focusText.trim().length === 0) throw new ValidationError('Focus text is required');
-    if (focusText.length > 500) throw new ValidationError('Focus text must be 500 characters or less');
-
-    await verifyProjectAccess(req.orgContext, projectId);
-
-    const upsertedFocus = await prisma.daily_focus.upsert({
-      where: {
-        date_projectId: {
-          date: day,
-          projectId
-        }
-      },
-      update: {
-        focus: focusText.trim(),
-        updatedAt: new Date(),
-        updatedBy: req.orgContext.userId
-      },
-      create: {
-        date: day,
-        focus: focusText.trim(),
-        projectId,
-        createdBy: req.orgContext.userId
-      }
-    });
-
-    return res.status(200).json(upsertedFocus);
-  },
-
-  PUT: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const day = requireDate(req.query.date, 'The day');
-    const { focus: focusText } = req.body;
-
-    if (typeof focusText !== 'string' || focusText.trim().length === 0) throw new ValidationError('Focus text is required');
-    if (focusText.length > 500) throw new ValidationError('Focus text must be 500 characters or less');
-
-    await verifyProjectAccess(req.orgContext, projectId);
-
-    const upsertedFocus = await prisma.daily_focus.upsert({
-      where: {
-        date_projectId: {
-          date: day,
-          projectId
-        }
-      },
-      update: {
-        focus: focusText.trim(),
-        updatedAt: new Date(),
-        updatedBy: req.orgContext.userId
-      },
-      create: {
-        date: day,
-        focus: focusText.trim(),
-        projectId,
-        createdBy: req.orgContext.userId
-      }
-    });
-
-    return res.status(200).json(upsertedFocus);
-  },
+  PUT: saveFocus,
 
   DELETE: async (req, res) => {
-    const projectId = requireId(req.query.projectId, 'The project\'s number');
-    const day = requireDate(req.query.date, 'The day');
+    const { projectId, date } = req.query;
 
-    await verifyProjectAccess(req.orgContext, projectId);
+    await requireProject(req, projectId, { select: { id: true } });
 
-    await prisma.daily_focus.delete({
+    await req.db.daily_focus.delete({
       where: {
         date_projectId: {
-          date: day,
+          date,
           projectId
         }
       }

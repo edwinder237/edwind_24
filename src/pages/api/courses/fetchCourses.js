@@ -18,7 +18,6 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 
 /*
  * What the list's screens read (the courses table, the course page's settings form, the
@@ -43,10 +42,7 @@ export const COURSE_LIST_RELATIONS = Object.freeze({
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
-    const { orgContext } = req;
-
-    // Fetch courses filtered by organization's sub-organizations
-    const courses = await scopedFindMany(orgContext, 'courses', {
+    const courses = await req.db.courses.findMany({
       where: {
         isActive: true
       },

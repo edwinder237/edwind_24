@@ -29,6 +29,7 @@ import {
   useSyncNotificationsMutation,
   useMarkNotificationReadMutation,
 } from 'store/api/notificationApi';
+import { askWhileThere } from 'utils/signInUse';
 
 // assets
 import {
@@ -66,10 +67,7 @@ const Notification = () => {
   const anchorRef = useRef(null);
   const [open, setOpen] = useState(false);
 
-  const { data } = useGetNotificationsQuery(
-    { page: 1, limit: 20 },
-    { pollingInterval: 300000 } // 5 minutes
-  );
+  const { data, refetch } = useGetNotificationsQuery({ page: 1, limit: 20 });
   const [syncNotifications] = useSyncNotificationsMutation();
   const [markRead] = useMarkNotificationReadMutation();
 
@@ -77,6 +75,9 @@ const Notification = () => {
   useEffect(() => {
     syncNotifications();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Asked again every 5 minutes, as long as somebody is there
+  useEffect(() => askWhileThere(refetch), [refetch]);
 
   const notifications = data?.notifications || [];
   const unreadCount = data?.unreadCount || 0;
@@ -167,7 +168,9 @@ const Notification = () => {
                   content={false}
                   sx={{ bgcolor: 'background.paper' }}
                   secondary={
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       {unreadCount > 0 && (
                         <Button size="small" onClick={handleMarkAllRead}>
                           Mark All Read
@@ -194,7 +197,12 @@ const Notification = () => {
                     {notifications.length === 0 ? (
                       <Box sx={{ p: 3, textAlign: 'center' }}>
                         <CheckCircleOutlined style={{ fontSize: 32, color: theme.palette.success.main }} />
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            color: "text.secondary",
+                            mt: 1
+                          }}>
                           No notifications
                         </Typography>
                       </Box>
@@ -219,14 +227,17 @@ const Notification = () => {
                               primary={
                                 <Typography
                                   variant="body2"
-                                  color="text.primary"
-                                  sx={{ fontWeight: n.isRead ? 400 : 600 }}
-                                >
+                                  sx={{
+                                    color: "text.primary",
+                                    fontWeight: n.isRead ? 400 : 600
+                                  }}>
                                   {n.message}
                                 </Typography>
                               }
                               secondary={
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {timeAgo(n.createdAt)}
                                 </Typography>
                               }

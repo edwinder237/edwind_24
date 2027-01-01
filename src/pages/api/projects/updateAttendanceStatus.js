@@ -1,43 +1,29 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, oneOf } from '../../../lib/api/accepts.js';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
-import prisma from "../../../lib/prisma";
-
-// Simple cache clearing function - inline to avoid import issues
-function clearProgressCacheForProject(projectId) {
-  // Since we can't reliably import the shared cache in Turbopack,
-  // the client-side will handle the actual cache invalidation
-  return true;
-}
+import { ATTENDANCE_STATUSES } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        eventId: id('The event\'s number'),
+        participantId: id('The participant\'s number'),
+        attendance_status: oneOf('The attendance', ATTENDANCE_STATUSES)
+      }
+    }
+  },
   POST: async (req, res) => {
     const { eventId, participantId, attendance_status } = req.body;
 
-    if (!eventId || !participantId || !attendance_status) {
-      return res.status(400).json({ error: 'Event ID, participant ID, and attendance status are required' });
-    }
-
-    // Validate attendance status
-    const validStatuses = ['scheduled', 'present', 'absent', 'late', 'not_needed'];
-    if (!validStatuses.includes(attendance_status)) {
-      return res.status(400).json({ error: 'Invalid attendance status' });
-    }
-
     // The event must belong to a project of the caller's organization
-    const event = await requireEvent(req, eventId, { select: { id: true, projectId: true } });
+    const event = await requireEvent(req, eventId, { select: { id: true } });
 
-    const enrolmentId = toRecordId(participantId);
-    if (enrolmentId === null) {
-      return res.status(400).json({ error: 'Participant ID is not valid' });
-    }
-
-    // Update attendance status
-    const updatedAttendee = await prisma.event_attendees.updateMany({
+    const updatedAttendee = await req.db.event_attendees.updateMany({
       where: {
         eventsId: event.id,
-        enrolleeId: enrolmentId
+        enrolleeId: participantId
       },
       data: {
         attendance_status: attendance_status,
@@ -49,17 +35,9 @@ export default createHandler({
       return res.status(404).json({ error: 'Attendee not found for this event' });
     }
 
-    // Clear progress cache for this project since attendance affects progress calculations
-    try {
-      clearProgressCacheForProject(event.projectId);
-    } catch (cacheError) {
-      // Don't fail the request if cache clearing fails
-    }
-
     return res.status(200).json({
       message: 'Attendance status updated successfully',
-      count: updatedAttendee.count,
-      progressCacheCleared: true
+      count: updatedAttendee.count
     });
   }
 });

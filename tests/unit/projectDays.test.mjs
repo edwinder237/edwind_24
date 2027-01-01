@@ -1,7 +1,9 @@
 // Run with: node --test tests/unit/projectDays.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { countProjectDays, readProjectDay } from '../../src/utils/projectDays.js';
+import { countProjectDays, projectDatesProblem, readProjectDay } from '../../src/utils/projectDays.js';
+import { dayOf } from '../../src/lib/api/requestFields.js';
+import { dayToSave } from '../../src/utils/days.js';
 
 const at = (month, day, ...time) => new Date(2026, month - 1, day, ...time).toISOString();
 
@@ -57,4 +59,20 @@ test('without both dates, or with the end before the start, there is no number',
   }
   assert.equal(countProjectDays(at(1, 9), at(1, 5)), null);
   assert.equal(countProjectDays('not a date', at(1, 5)), null);
+});
+
+test('a date that is missing, or has a year typed halfway, is named before the form is sent', () => {
+  const inYear = (year) => { const day = new Date(2027, 0, 4); day.setFullYear(year); return day; };
+  const good = inYear(2027);
+  assert.equal(projectDatesProblem(good, good), null);
+  for (const missing of [null, undefined, new Date(NaN)]) {
+    assert.equal(projectDatesProblem(missing, good), 'Please choose a start date and an end date.');
+    assert.equal(projectDatesProblem(good, missing), 'Please choose a start date and an end date.');
+  }
+  assert.equal(projectDatesProblem(inYear(202), good), 'Please check the year of the start date: it says 0202.');
+  assert.equal(projectDatesProblem(good, inYear(2)), 'Please check the year of the end date: it says 0002.');
+  // The form and the server agree on every year
+  for (const year of [2, 20, 202, 1999, 2000, 2026, 2099, 2100, 20270]) {
+    assert.equal(projectDatesProblem(good, inYear(year)) === null, dayOf(dayToSave(inYear(year))) !== null, String(year));
+  }
 });

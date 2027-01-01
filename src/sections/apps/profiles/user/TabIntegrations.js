@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
 
 // material-ui
 import {
@@ -41,6 +42,7 @@ import {
 
 // project import
 import useCalendarIntegrations from 'hooks/useCalendarIntegrations';
+import { getCalendarNotice } from 'utils/calendarConnectNotice';
 
 const PROVIDERS = [
   {
@@ -68,9 +70,21 @@ const ProviderContent = ({ provider, integration, syncing, syncMenuRef, syncMenu
   return (
     <Card variant="outlined">
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           {/* Left: Icon + Info */}
-          <Stack direction="row" alignItems="center" spacing={2} sx={{ minWidth: 0 }}>
+          <Stack
+            direction="row"
+            spacing={2}
+            sx={{
+              alignItems: "center",
+              minWidth: 0
+            }}>
             <Box
               sx={{
                 width: 48,
@@ -86,8 +100,12 @@ const ProviderContent = ({ provider, integration, syncing, syncMenuRef, syncMenu
               <Icon style={{ fontSize: 24, color: provider.color }} />
             </Box>
             <Box sx={{ minWidth: 0 }}>
-              <Stack direction="row" alignItems="center" spacing={1}>
-                <Typography variant="subtitle1" fontWeight={600}>
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
+                <Typography variant="subtitle1" sx={{
+                  fontWeight: 600
+                }}>
                   {provider.name}
                 </Typography>
                 <Chip
@@ -98,13 +116,17 @@ const ProviderContent = ({ provider, integration, syncing, syncMenuRef, syncMenu
                   sx={{ height: 22 }}
                 />
               </Stack>
-              <Typography variant="body2" color="text.secondary" noWrap>
+              <Typography variant="body2" noWrap sx={{
+                color: "text.secondary"
+              }}>
                 {isConnected
                   ? integration.providerEmail || 'Connected'
                   : provider.description}
               </Typography>
               {isConnected && integration.lastSyncAt && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Last synced: {new Date(integration.lastSyncAt).toLocaleString()}
                 </Typography>
               )}
@@ -112,7 +134,9 @@ const ProviderContent = ({ provider, integration, syncing, syncMenuRef, syncMenu
           </Stack>
 
           {/* Right: Actions */}
-          <Stack direction="row" spacing={1} flexShrink={0}>
+          <Stack direction="row" spacing={1} sx={{
+            flexShrink: 0
+          }}>
             {isConnected ? (
               <>
                 <ButtonGroup variant="outlined" size="small" ref={syncMenuRef}>
@@ -199,9 +223,22 @@ const TabIntegrations = () => {
   const [syncMenuOpen, setSyncMenuOpen] = useState(false);
   const [tabValue, setTabValue] = useState(0);
   const syncMenuRef = useRef(null);
+  const router = useRouter();
+  const [connectNotice, setConnectNotice] = useState(null);
+
+  // Whoever comes back from Google or Microsoft has the result in the address: it is said once
+  useEffect(() => {
+    const { success, error: reason, ...rest } = router.query;
+    if (!success && !reason) return;
+    const notice = getCalendarNotice(router.query);
+    setConnectNotice(notice);
+    if (notice?.provider) setTabValue(PROVIDERS.findIndex(({ key }) => key === notice.provider));
+    router.replace({ pathname: router.pathname, query: rest }, undefined, { shallow: true });
+  }, [router.query.success, router.query.error]);
 
   const handleDisconnect = async () => {
     if (!disconnectDialog) return;
+    setConnectNotice(null);
     const success = await disconnect(disconnectDialog.id);
     if (success) {
       setDisconnectDialog(null);
@@ -225,7 +262,12 @@ const TabIntegrations = () => {
 
   if (loading) {
     return (
-      <Box display="flex" justifyContent="center" py={4}>
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "center",
+          py: 4
+        }}>
         <CircularProgress />
       </Box>
     );
@@ -234,15 +276,25 @@ const TabIntegrations = () => {
   return (
     <Stack spacing={3}>
       {/* Header */}
-      <Stack direction="row" alignItems="center" spacing={1.5}>
+      <Stack direction="row" spacing={1.5} sx={{
+        alignItems: "center"
+      }}>
         <CalendarOutlined style={{ fontSize: 24 }} />
         <Box>
           <Typography variant="h5">Calendar Integrations</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Connect your external calendars to automatically sync training events
           </Typography>
         </Box>
       </Stack>
+
+      {connectNotice && (
+        <Alert severity={connectNotice.severity} onClose={() => setConnectNotice(null)}>
+          {connectNotice.text}
+        </Alert>
+      )}
 
       {/* Error Banner */}
       {error && (
@@ -272,7 +324,9 @@ const TabIntegrations = () => {
               <Tab
                 key={provider.key}
                 label={
-                  <Stack direction="row" alignItems="center" spacing={1}>
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Icon style={{ fontSize: 18, color: provider.color }} />
                     <span>{provider.name}</span>
                   </Stack>
@@ -302,7 +356,9 @@ const TabIntegrations = () => {
       </Box>
 
       {/* Info */}
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Events created, updated, or deleted in your EDBAHN projects will automatically sync to your
         connected calendars. This is a one-way sync — changes made directly in Google Calendar or
         Outlook will not sync back to EDBAHN.

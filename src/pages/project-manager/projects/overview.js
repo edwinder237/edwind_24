@@ -19,7 +19,9 @@ const ProjectsOverview = () => {
             <Typography variant="h4" gutterBottom>
               Projects Overview
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>
               Placeholder overview dashboard for all projects with summary metrics.
             </Typography>
           </Paper>

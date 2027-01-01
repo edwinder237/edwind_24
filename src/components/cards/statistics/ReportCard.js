@@ -14,7 +14,12 @@ const ReportCard = ({ primary, secondary, iconPrimary, color }) => {
 
   return (
     <MainCard>
-      <Grid container justifyContent="space-between" alignItems="center">
+      <Grid
+        container
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center"
+        }}>
         <Grid item>
           <Stack spacing={1}>
             <Typography variant="h4">{primary}</Typography>

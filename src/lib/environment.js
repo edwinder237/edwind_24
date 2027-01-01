@@ -15,11 +15,14 @@
 export const SETTINGS = {
   // The app itself
   DATABASE_URL: { use: 'The database', needed: 'always', secret: true },
+  DIRECT_URL: { use: "The database's direct address, only for migrations in the production build (scripts/vercel-build.sh). Without it, migrations are skipped", needed: 'optional', secret: true },
   NEXT_PUBLIC_APP_URL: { use: "The app's own address, in links, emails and the return from a payment. Default: this computer", needed: 'always', browser: true },
-  ENCRYPTION_SECRET: { use: 'Encrypts the cookie with the chosen organization. A change makes the app forget the choice', needed: 'optional', secret: true },
+  SESSION_SECRET: { use: 'The keys for sign-ins, the chosen organization and sign-up codes are made from it. At least 32 characters. A change asks everybody to sign in again', needed: 'optional', secret: true },
+  ENCRYPTION_SECRET: { use: 'Until SESSION_SECRET is set: encrypts the cookie with the chosen organization. A change makes the app forget the choice', needed: 'optional', secret: true },
   PLATFORM_ADMIN_USER_IDS: { use: 'The accounts allowed into the owner console', needed: 'part' },
   REACT_APP_VERSION: { use: 'A version number for screens. No screen shows it', needed: 'optional', browser: true },
   NODE_ENV: { use: 'Production, or on a developer\'s computer', needed: 'optional', setBy: 'host' },
+  TURBOPACK: { use: 'Set by Next.js itself while it builds with Turbopack; next.config.js then bundles the pages\' packages. Nobody sets it', needed: 'optional', setBy: 'host' },
   VERCEL_ENV: { use: 'Which environment this is: written on what the app makes at Stripe. Missing in production: counts as production', needed: 'optional', setBy: 'host' },
   PORT: { use: 'The port on this computer, for the default address', needed: 'optional', setBy: 'host' },
 
@@ -27,7 +30,7 @@ export const SETTINGS = {
   WORKOS_API_KEY: { use: 'Sign-in, people and organizations', needed: 'always', secret: true },
   WORKOS_CLIENT_ID: { use: 'Sign-in', needed: 'always' },
   NEXT_PUBLIC_WORKOS_REDIRECT_URI: { use: 'Where a person returns after signing in', needed: 'always', browser: true },
-  WORKOS_COOKIE_PASSWORD: { use: 'Signs the session. A change asks people to sign in again', needed: 'optional', secret: true },
+  WORKOS_COOKIE_PASSWORD: { use: 'Until SESSION_SECRET is set: signs the session. A change asks people to sign in again', needed: 'optional', secret: true },
   WORKOS_CUSTOM_DOMAIN: { use: 'Usage page: whether we pay for a custom domain', needed: 'optional' },
   WORKOS_AUDIT_LOGS: { use: 'Usage page: whether we pay for audit logs', needed: 'optional' },
 

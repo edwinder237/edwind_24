@@ -25,13 +25,23 @@ const GroupByButtons = ({ groupBy, setGroupBy }) => {
       p: 3, 
       backgroundColor: 'grey.50'
     }}>
-      <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{
+          alignItems: "center",
+          mb: 2
+        }}>
         <GroupWorkOutlined color="primary" />
-        <Typography variant="h6" fontWeight="bold">
+        <Typography variant="h6" sx={{
+          fontWeight: "bold"
+        }}>
           Group Results By
         </Typography>
       </Stack>
-      <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+      <Stack direction="row" spacing={1.5} useFlexGap sx={{
+        flexWrap: "wrap"
+      }}>
         {groupingOptions.map((option) => (
           <Button
             key={option.key}

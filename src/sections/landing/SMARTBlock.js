@@ -30,7 +30,14 @@ const SMARTBlock = () => {
       }}
     >
       <Container>
-        <Grid container spacing={1} justifyContent="center" sx={{ mb: 4, textAlign: 'center' }}>
+        <Grid
+          container
+          spacing={1}
+          sx={{
+            justifyContent: "center",
+            mb: 4,
+            textAlign: 'center'
+          }}>
           <Grid item sm={10} md={8}>
             <Typography variant="subtitle1" color="primary" sx={{ mb: 1 }}>
               <FormattedMessage id="landing.smart.subtitle" />
@@ -41,7 +48,9 @@ const SMARTBlock = () => {
           </Grid>
         </Grid>
 
-        <Grid container spacing={4} alignItems="center">
+        <Grid container spacing={4} sx={{
+          alignItems: "center"
+        }}>
           {/* Left - Quote */}
           <Grid item xs={12} md={6}>
             <Animation

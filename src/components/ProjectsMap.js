@@ -280,7 +280,12 @@ const ProjectLocationsList = memo(({ projects }) => {
       gap: 3
     }}>
       <LocationOnOutlined sx={{ fontSize: 64, color: 'text.secondary' }} />
-      <Typography variant="h6" color="text.secondary" textAlign="center">
+      <Typography
+        variant="h6"
+        sx={{
+          color: "text.secondary",
+          textAlign: "center"
+        }}>
         Map view requires Google Maps API key
       </Typography>
       {projects.length > 1 && mapsUrl && (
@@ -310,7 +315,9 @@ const ProjectLocationCard = memo(({ project, index, theme }) => {
       <Card variant="outlined">
         <CardContent>
           <Stack spacing={2}>
-            <Stack direction="row" alignItems="center" spacing={2}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Box
                 sx={{
                   width: 32,
@@ -341,7 +348,9 @@ const ProjectLocationCard = memo(({ project, index, theme }) => {
             </Stack>
 
             <Box>
-              <Typography variant="body2" color="text.secondary" gutterBottom>
+              <Typography variant="body2" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 Location
               </Typography>
               <Typography variant="body2">
@@ -358,7 +367,9 @@ const ProjectLocationCard = memo(({ project, index, theme }) => {
             </Box>
 
             <Box>
-              <Typography variant="body2" color="text.secondary" gutterBottom>
+              <Typography variant="body2" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 Timeline
               </Typography>
               <Typography variant="body2">
@@ -390,7 +401,9 @@ const ProjectStatusLegend = memo(({ theme }) => {
       <Typography variant="subtitle1" gutterBottom sx={{ fontWeight: 600 }}>
         Project Status Legend
       </Typography>
-      <Stack direction="row" spacing={3} flexWrap="wrap">
+      <Stack direction="row" spacing={3} sx={{
+        flexWrap: "wrap"
+      }}>
         {statusItems.map(item => (
           <Box key={item.status} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <Box 
@@ -435,7 +448,9 @@ const ProjectDetailsCard = memo(({ project, theme }) => {
           </Box>
           
           <Box>
-            <Typography variant="body2" color="text.secondary" gutterBottom>
+            <Typography variant="body2" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
               Location
             </Typography>
             <Typography variant="body2">
@@ -444,7 +459,9 @@ const ProjectDetailsCard = memo(({ project, theme }) => {
           </Box>
 
           <Box>
-            <Typography variant="body2" color="text.secondary" gutterBottom>
+            <Typography variant="body2" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
               Timeline
             </Typography>
             <Typography variant="body2">
@@ -457,7 +474,9 @@ const ProjectDetailsCard = memo(({ project, theme }) => {
 
           {project.organizationInfo?.organizationName && (
             <Box>
-              <Typography variant="body2" color="text.secondary" gutterBottom>
+              <Typography variant="body2" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 Organization
               </Typography>
               <Typography variant="body2">
@@ -616,7 +635,9 @@ const ProjectsMap = ({ projects = [], height = 500, showDirections = false, goog
         <Typography variant="h6" gutterBottom>
           No Project Locations Available
         </Typography>
-        <Typography color="text.secondary">
+        <Typography sx={{
+          color: "text.secondary"
+        }}>
           Add location data to your projects to see them on the map.
         </Typography>
       </Paper>
@@ -697,7 +718,9 @@ const ProjectsMap = ({ projects = [], height = 500, showDirections = false, goog
                 }}
               >
                 <Paper sx={{ p: 3, textAlign: 'center' }}>
-                  <Stack spacing={2} alignItems="center">
+                  <Stack spacing={2} sx={{
+                    alignItems: "center"
+                  }}>
                     <CircularProgress size={32} />
                     <Typography variant="body2">
                       Loading project locations...

@@ -232,7 +232,9 @@ const RoleAssignmentManager = ({
                 <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
                   {title}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   Manage participant role access for this {entityType}
                 </Typography>
               </Box>
@@ -307,10 +309,18 @@ const RoleAssignmentManager = ({
               }}>
                 <UserOutlined style={{ fontSize: 32, color: '#999' }} />
               </Box>
-              <Typography variant="h6" color="text.secondary" sx={{ mb: 1, fontWeight: 500 }}>
+              <Typography
+                variant="h6"
+                sx={{
+                  color: "text.secondary",
+                  mb: 1,
+                  fontWeight: 500
+                }}>
                 No participant roles available
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Create participant roles in your organization settings first
               </Typography>
             </Box>
@@ -323,10 +333,18 @@ const RoleAssignmentManager = ({
                 border: '1px solid',
                 borderColor: 'primary.100'
               }}>
-                <Typography variant="body2" color="primary.main" sx={{ fontWeight: 500, mb: 0.5 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "primary.main",
+                    fontWeight: 500,
+                    mb: 0.5
+                  }}>
                   📋 Instructions
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   Select participant roles that should have access to this {entityType}. Use the switches to mark assignments as required or optional.
                 </Typography>
               </Box>
@@ -391,7 +409,12 @@ const RoleAssignmentManager = ({
                           </Box>
                         }
                         secondary={
-                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              color: "text.secondary",
+                              mt: 0.5
+                            }}>
                             {role.description || 'No description available'}
                           </Typography>
                         }
@@ -417,9 +440,8 @@ const RoleAssignmentManager = ({
                             }}
                           />
                           <Typography 
-                            variant="caption" 
-                            color={!selectedRoles.has(role.id) ? 'text.disabled' : 'text.secondary'}
-                            sx={{ fontWeight: 500, textAlign: 'center' }}
+                            variant="caption"
+                            sx={{ color: !selectedRoles.has(role.id) ? 'text.disabled' : 'text.secondary', fontWeight: 500, textAlign: 'center' }}
                           >
                             {roleRequirements.get(role.id) ? 'Required' : 'Optional'}
                           </Typography>

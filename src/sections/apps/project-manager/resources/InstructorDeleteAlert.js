@@ -90,13 +90,17 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
       open={open}
       onClose={close}
       keepMounted
-      TransitionComponent={PopupTransition}
       maxWidth="xs"
       aria-labelledby="instructor-delete-title"
       aria-describedby="instructor-delete-description"
+      slots={{
+        transition: PopupTransition
+      }}
     >
       <DialogContent sx={{ mt: 2, my: 1 }}>
-        <Stack alignItems="center" spacing={3.5}>
+        <Stack spacing={3.5} sx={{
+          alignItems: "center"
+        }}>
           <Avatar color={hasAssignments ? "warning" : "error"} sx={{ width: 72, height: 72, fontSize: '1.75rem' }}>
             {hasAssignments ? <StopOutlined /> : <DeleteFilled />}
           </Avatar>
@@ -114,7 +118,13 @@ export default function InstructorDeleteAlert({ instructor, open, handleClose, o
                   {' '}is currently assigned to{' '}
                   <strong>{instructor.projectCount || 0}</strong> project(s) and{' '}
                   <strong>{instructor.courseCount || 0}</strong> course(s).
-                  <Typography variant="body2" color="warning.main" sx={{ mt: 1, fontWeight: 'bold' }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "warning.main",
+                      mt: 1,
+                      fontWeight: 'bold'
+                    }}>
                     You can deactivate this instructor instead, which will preserve all assignments.
                   </Typography>
                 </>

@@ -15,8 +15,6 @@ import {
   Select,
   MenuItem,
   Box,
-  Dialog,
-  Slide,
   Pagination,
   Typography,
   Alert,
@@ -37,10 +35,9 @@ import {
 
 // project import
 import Loader from "components/Loader";
-import { PopupTransition } from "components/@extended/Transitions";
 import { EmptyUserCard, ProjectsListSkeleton } from "components/cards/skeleton";
 import ProjectCard from "./ProjectCard";
-import AddProject from "./AddProject";
+import { dialogWhenOpened } from "components/loadWhenOpened";
 import DateRangeFilterButton from "components/DateRangeFilter";
 
 import { GlobalFilter } from "utils/react-table";
@@ -51,6 +48,8 @@ import { PROJECT_STATUS_CONFIG } from "constants/index";
 // assets
 import { PlusOutlined, ReloadOutlined, FilterOutlined, ClearOutlined, UpOutlined, DownOutlined, SortAscendingOutlined, SortDescendingOutlined } from "@ant-design/icons";
 import AddButton from "../../../../components/StyledButtons";
+
+const AddProjectDialog = dialogWhenOpened(() => import("./AddProjectDialog"));
 
 // ==============================|| PROJECTS - CARDS ||============================== //
 
@@ -74,13 +73,10 @@ const allColumns = [
 ];
 
 const ProjectsList = () => {
-  // Optimized selector - only get what the project list page needs
-  const { projects, isAdding, error, loading: reduxLoading } = useSelector((state) => ({
-    projects: state.projects.projects,
-    isAdding: state.projects.isAdding,
-    error: state.projects.error,
-    loading: state.projects.loading
-  }));
+  // Each for itself: an object made here would be another one in every draw, and count as a change
+  const projects = useSelector((state) => state.projects.projects);
+  const error = useSelector((state) => state.projects.error);
+  const reduxLoading = useSelector((state) => state.projects.loading);
   const dispatch = useDispatch();
   const [localError, setLocalError] = useState(null);
   // Track if initial load has completed (to avoid showing empty state before data loads)
@@ -156,8 +152,6 @@ const ProjectsList = () => {
   const [sortOrder, setSortOrder] = useState("desc");
   const [globalFilter, setGlobalFilter] = useState("");
   const [add, setAdd] = useState(false);
-  const [formHasChanges, setFormHasChanges] = useState(false);
-  const [triggerCloseConfirmation, setTriggerCloseConfirmation] = useState(false);
   const [project, setProject] = useState(null);
   const [userCard, setUserCard] = useState([]);
   const [page, setPage] = useState(1);
@@ -180,31 +174,6 @@ const ProjectsList = () => {
   const handleAdd = () => {
     setAdd(!add);
     if (project && !add) setProject(null);
-    // Reset form state when dialog closes
-    if (add) {
-      setFormHasChanges(false);
-    }
-  };
-
-  // Handle dialog close attempt (backdrop click or escape)
-  // This triggers AddProject's confirmation dialog if there are changes
-  const handleDialogClose = (event, reason) => {
-    // If form has changes, trigger the confirmation dialog in AddProject
-    if (formHasChanges) {
-      setTriggerCloseConfirmation(true);
-    } else {
-      handleAdd();
-    }
-  };
-
-  // Reset the trigger after AddProject handles it
-  const resetCloseConfirmationTrigger = () => {
-    setTriggerCloseConfirmation(false);
-  };
-
-  // Callback for AddProject to report form changes
-  const handleFormStateChange = (hasChanges) => {
-    setFormHasChanges(hasChanges);
   };
 
   // Filter helpers
@@ -518,9 +487,10 @@ const ProjectsList = () => {
             <Stack
               direction="row"
               spacing={matchDownSM ? 1 : 2}
-              justifyContent="space-between"
-              alignItems="center"
-            >
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
               {/* Search */}
               <Box sx={{
                 flex: '1 1 auto',
@@ -536,8 +506,20 @@ const ProjectsList = () => {
 
               {/* Mobile: Project count + Filter icon */}
               {matchDownSM && (
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500, whiteSpace: 'nowrap' }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{
+                    alignItems: "center",
+                    flexShrink: 0
+                  }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      fontWeight: 500,
+                      whiteSpace: 'nowrap'
+                    }}>
                     {userCard.length}{getActiveFilterCount() > 0 ? `/${projects?.length || 0}` : ''} projects
                   </Typography>
                   {!showFilters && (
@@ -579,9 +561,10 @@ const ProjectsList = () => {
                 <Stack
                   direction="row"
                   spacing={1.5}
-                  alignItems="center"
-                  sx={{ flexShrink: 0 }}
-                >
+                  sx={{
+                    alignItems: "center",
+                    flexShrink: 0
+                  }}>
                   {!showFilters && (
                     <Button
                       variant="outlined"
@@ -699,7 +682,13 @@ const ProjectsList = () => {
               borderRadius: 1,
               position: 'relative'
             }}>
-              <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  mb: 2
+                }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
                   Filter Options
                   {getActiveFilterCount() > 0 && (
@@ -712,7 +701,9 @@ const ProjectsList = () => {
                   )}
                 </Typography>
 
-                <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <FormControlLabel
                     control={
                       <Switch
@@ -722,7 +713,12 @@ const ProjectsList = () => {
                       />
                     }
                     label={
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500
+                        }}>
                         Hide Completed
                       </Typography>
                     }
@@ -737,7 +733,12 @@ const ProjectsList = () => {
                       />
                     }
                     label={
-                      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 500 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500
+                        }}>
                         Show Archived
                       </Typography>
                     }
@@ -773,7 +774,9 @@ const ProjectsList = () => {
                 </Stack>
               </Stack>
                 
-                <Grid container spacing={matchDownSM ? 1.5 : 2.5} alignItems="flex-start">
+                <Grid container spacing={matchDownSM ? 1.5 : 2.5} sx={{
+                  alignItems: "flex-start"
+                }}>
                   {/* Status Filter */}
                   <Grid item xs={12} sm={6} md={4} lg={2}>
                     <FormControl fullWidth size="medium">
@@ -962,7 +965,12 @@ const ProjectsList = () => {
           {/* Results Summary - Desktop only (mobile shows compact version in search row) */}
           {!matchDownSM && (
             <Box sx={{ textAlign: 'right' }}>
-              <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  fontWeight: 500
+                }}>
                 <strong>{userCard.length}</strong> {getActiveFilterCount() > 0 ? `of ${projects?.length || 0}` : ''} projects
                 {getActiveFilterCount() > 0 && (
                   <span style={{ color: 'var(--mui-palette-primary-main)' }}>
@@ -1017,10 +1025,18 @@ const ProjectsList = () => {
             p: 4
           }}
         >
-          <Typography variant="h4" color="text.primary" gutterBottom>
+          <Typography variant="h4" gutterBottom sx={{
+            color: "text.primary"
+          }}>
             {canCreateProjects ? 'Create Your First Project' : 'No Projects Available'}
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{ mb: 3, maxWidth: 400 }}>
+          <Typography
+            variant="body1"
+            sx={{
+              color: "text.secondary",
+              mb: 3,
+              maxWidth: 400
+            }}>
             {canCreateProjects
               ? 'Get started by creating a new training project. You can add curriculums, participants, and schedule events.'
               : 'There are no projects to display. Contact your administrator if you believe you should have access to projects.'}
@@ -1048,7 +1064,12 @@ const ProjectsList = () => {
         </Box>
       )}
       {!hasError && !loading && initialLoadComplete && userCard.length > 0 && (
-        <Stack spacing={2} sx={{ p: 2.5 }} alignItems="flex-end">
+        <Stack
+          spacing={2}
+          sx={{
+            alignItems: "flex-end",
+            p: 2.5
+          }}>
           <Pagination
             count={count}
             size="medium"
@@ -1063,34 +1084,7 @@ const ProjectsList = () => {
       )}
 
       {/* add project dialog */}
-      <Dialog
-        maxWidth="sm"
-        fullWidth
-        fullScreen={matchDownSM}
-        TransitionComponent={matchDownSM ? Slide : PopupTransition}
-        TransitionProps={matchDownSM ? { direction: "up" } : {}}
-        onClose={handleDialogClose}
-        open={add}
-        sx={{
-          "& .MuiDialog-paper": {
-            p: 0,
-            ...(matchDownSM && {
-              margin: 0,
-              maxWidth: '100%',
-              maxHeight: '100%',
-              borderRadius: 0
-            })
-          }
-        }}
-      >
-        <AddProject
-          project={project}
-          onCancel={handleAdd}
-          getStateChange={handleFormStateChange}
-          triggerCloseConfirmation={triggerCloseConfirmation}
-          onCloseConfirmationHandled={resetCloseConfirmationTrigger}
-        />
-      </Dialog>
+      <AddProjectDialog open={add} project={project} onClose={handleAdd} />
 
     </Fragment>
   );

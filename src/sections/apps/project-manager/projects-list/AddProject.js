@@ -8,6 +8,7 @@ import { addProject, updateProject, getProjects } from "store/reducers/project";
 import { setLoading, clearLoading } from "store/reducers/loading";
 import { fetchUser } from "store/reducers/user";
 import axios from "utils/axios";
+import { refusalText } from "utils/refusalText";
 
 // material-ui
 import { useTheme } from "@mui/material/styles";
@@ -65,7 +66,7 @@ import CurriculumPicker from "./CurriculumPicker";
 import TimezoneSelect from "components/TimezoneSelect";
 import { getTimezoneLabel } from "utils/timezone";
 import { dayToSave } from "utils/days";
-import { readProjectDay } from "utils/projectDays";
+import { projectDatesProblem, readProjectDay } from "utils/projectDays";
 
 // assets
 import {
@@ -448,17 +449,14 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             }
           } catch (error) {
             console.error('Error creating training recipient:', error);
-            // Axios interceptor unwraps error.response.data, so error may be the data object directly
-            const errData = error.response?.data || error;
             // Global dialog already shown by axios interceptor for limit errors
-            if (errData?._limitHandled) {
+            if (error?._limitHandled) {
               setSubmitting(false);
               return;
             }
-            const errMsg = errData?.message || errData?.error || 'Failed to create training recipient. Please try again.';
             dispatch(openSnackbar({
               open: true,
-              message: errMsg,
+              message: refusalText(error, 'Failed to create training recipient. Please try again.'),
               variant: 'alert',
               alert: { color: 'error' }
             }));
@@ -810,12 +808,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     }
   }
 
-  // Both dates are needed: a field can be emptied, or hold a day that doesn't exist
   const datesAreFilledIn = () => {
-    if ([projectStartDate, projectEndDate].every((date) => date && !Number.isNaN(date.getTime()))) return true;
+    const problem = projectDatesProblem(projectStartDate, projectEndDate);
+    if (!problem) return true;
     dispatch(openSnackbar({
       open: true,
-      message: 'Please choose a start date and an end date.',
+      message: problem,
       variant: 'alert',
       alert: { color: 'warning' }
     }));
@@ -953,14 +951,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
         });
       }
     } catch (error) {
-      // Axios interceptor unwraps error.response.data, so error may be the data object directly
-      const errData = error.response?.data || error;
       // Global dialog already shown by axios interceptor for limit errors
-      if (errData?._limitHandled) return;
-      const errMsg = errData?.message || errData?.error || 'Failed to create training recipient.';
+      if (error?._limitHandled) return;
       dispatch(openSnackbar({
         open: true,
-        message: errMsg,
+        message: refusalText(error, 'Failed to create training recipient.'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -1201,7 +1196,14 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                         </Button>
                       ) : (
                         <>
-                          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mt: 0.5, mb: 1 }}>
+                          <Stack
+                            direction="row"
+                            sx={{
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              mt: 0.5,
+                              mb: 1
+                            }}>
                             <Typography variant="subtitle2">Address</Typography>
                             <Button
                               variant="text"
@@ -1324,7 +1326,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
         <Grid container spacing={2.5}>
           {/* Project Title */}
           <Grid item xs={12}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 0.5
+              }}>
               Project Title *
             </Typography>
             <TextField
@@ -1347,7 +1354,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
 
           {/* Delivery Method */}
           <Grid item xs={12} sm={6}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 0.5
+              }}>
               Delivery Method *
             </Typography>
             <FormControl fullWidth>
@@ -1357,7 +1369,11 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
                 displayEmpty
                 renderValue={(selected) => {
                   if (!selected) {
-                    return <Typography color="text.secondary">Select delivery method</Typography>;
+                    return (
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>Select delivery method</Typography>
+                    );
                   }
                   return selected;
                 }}
@@ -1376,7 +1392,12 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
 
           {/* Instructor */}
           <Grid item xs={12} sm={6}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 0.5
+              }}>
               Instructor (optional)
             </Typography>
             <InstructorPicker
@@ -1390,7 +1411,9 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           {/* Curriculum */}
           <Grid item xs={12}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Curriculum *
               </Typography>
               <Tooltip
@@ -1430,7 +1453,7 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             </Typography>
             <TagsPicker
               handleTagsChange={handleTopicsChange}
-              initialValue={projectTopics}
+              value={projectTopics}
             />
           </Grid>
 

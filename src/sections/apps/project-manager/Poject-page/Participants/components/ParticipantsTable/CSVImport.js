@@ -220,9 +220,13 @@ const CSVImport = ({ open, onClose, onImport, loading = false }) => {
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="lg" fullWidth PaperProps={{ sx: { maxHeight: '90vh' } }}>
+    <Dialog open={open} onClose={handleClose} maxWidth="lg" fullWidth slotProps={{
+      paper: { sx: { maxHeight: '90vh' } }
+    }}>
       <DialogTitle>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <UploadOutlined />
           <Typography variant="h6">Import Participants from CSV</Typography>
         </Stack>
@@ -306,7 +310,9 @@ const CSVImport = ({ open, onClose, onImport, loading = false }) => {
                     <TableRow>
                       {csvHeaders.map((header) => (
                         <TableCell key={header}>
-                          <Stack direction="row" alignItems="center" spacing={1}>
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
                             <Typography variant="body2">{header}</Typography>
                             {requiredFields.includes(header) && (
                               <Chip label="Required" size="small" color="primary" />
@@ -331,7 +337,9 @@ const CSVImport = ({ open, onClose, onImport, loading = false }) => {
                     {csvData.length > 5 && (
                       <TableRow>
                         <TableCell colSpan={csvHeaders.length} align="center">
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>
                             ... and {csvData.length - 5} more participants
                           </Typography>
                         </TableCell>

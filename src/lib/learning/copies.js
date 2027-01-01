@@ -23,8 +23,11 @@ export const copyOfCourse = ({
 /** The data of a checklist item's copy, without its course and its module */
 export const copyOfChecklistItem = ({ courseId, moduleId, updatedBy, ...item }) => ownFields(item);
 
+/** The data of a support activity's copy, without its curriculum */
+export const copyOfSupportActivity = ({ curriculumId, updatedBy, ...activity }) => ownFields(activity);
+
 /** The records to make together with a curriculum's copy: it has the same courses, and support activities of its own */
 export const contentOfCurriculum = ({ curriculum_courses, supportActivities }, createdBy) => ({
   curriculum_courses: { create: curriculum_courses.map(({ courseId }) => ({ courseId })) },
-  supportActivities: { create: supportActivities.map(({ curriculumId, updatedBy, ...activity }) => ({ ...ownFields(activity), createdBy })) }
+  supportActivities: { create: supportActivities.map((activity) => ({ ...copyOfSupportActivity(activity), createdBy })) }
 });

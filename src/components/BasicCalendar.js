@@ -46,7 +46,13 @@ const BasicCalendar = (props) => {
 
   if (!isClient) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" height={400}>
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          height: 400
+        }}>
         <CircularProgress />
       </Box>
     );
@@ -54,7 +60,13 @@ const BasicCalendar = (props) => {
 
   if (error) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" height={400}>
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          height: 400
+        }}>
         <div>Error loading calendar: {error}</div>
       </Box>
     );
@@ -62,7 +74,13 @@ const BasicCalendar = (props) => {
 
   if (!Calendar) {
     return (
-      <Box display="flex" justifyContent="center" alignItems="center" height={400}>
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          height: 400
+        }}>
         <CircularProgress />
       </Box>
     );

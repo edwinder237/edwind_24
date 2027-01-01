@@ -1,27 +1,22 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { ownOrNull, ownsRecord, toRecordId } from '../../../lib/prisma/tenancy.js';
-import prisma from '../../../lib/prisma';
+import { ownsRecord } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { projectId: id('The project\'s number'), checklistItemId: id('The checklist item\'s number') } } },
   GET: async (req, res) => {
-    const { projectId, checklistItemId } = req.query;
-
-    if (!projectId || !checklistItemId) {
-      return res.status(400).json({ message: 'Project ID and Checklist Item ID are required' });
-    }
+    const { projectId, checklistItemId: itemId } = req.query;
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
-    const itemId = toRecordId(checklistItemId);
 
     try {
-      // First, get the checklist item to find which course it belongs to.
-      // Its course must be one of the caller's organization too.
-      const checklistItem = itemId === null ? null : await prisma.course_checklist_items.findFirst({
-        where: { id: itemId, course: { sub_organizationId: { in: req.orgContext.subOrganizationIds } } },
+      // First, get the checklist item to find which course it belongs to
+      const checklistItem = await req.db.course_checklist_items.findFirst({
+        where: { id: itemId },
         select: { courseId: true }
       });
 
@@ -31,9 +26,10 @@ export default createHandler({
 
       // Get participants who are assigned to events for this specific course
       // Include both: participants in groups assigned to events AND participants directly assigned to events
-      const participantsInCourseEvents = await prisma.project_participants.findMany({
+      const participantsInCourseEvents = await req.db.project_participants.findMany({
         where: {
           projectId: project.id,
+          status: { not: 'removed' }, // who left keeps the sessions that they attended, and isn't asked for the rest
           OR: [
             // Find participants who are in groups that are assigned to events with this courseId
             {
@@ -77,9 +73,7 @@ export default createHandler({
               roleId: true,
               role: {
                 select: {
-                  id: true,
-                  title: true,
-                  sub_organizationId: true
+                  title: true
                 }
               }
             }
@@ -88,7 +82,7 @@ export default createHandler({
       });
 
       // Get progress records for this checklist item
-      const progressRecords = await prisma.project_participants_course_checklist_progress.findMany({
+      const progressRecords = await req.db.project_participants_course_checklist_progress.findMany({
         where: {
           projectId: project.id,
           checklistItemId: itemId
@@ -112,7 +106,7 @@ export default createHandler({
           trainingRecipientId: own ? userData.trainingRecipientId : null,
           name: `${userData.firstName} ${userData.lastName}`,
           email: userData.email,
-          role: (own && ownOrNull(userData.role, req.orgContext.subOrganizationIds)?.title) || 'Participant',
+          role: (own && userData.role?.title) || 'Participant',
           status: participant.status,
           isActive: participant.status === 'active',
           completed: progress?.completed || false,

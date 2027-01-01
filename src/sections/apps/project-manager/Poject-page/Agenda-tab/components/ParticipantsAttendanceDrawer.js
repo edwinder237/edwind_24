@@ -216,10 +216,12 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           width: { xs: '100%', sm: 500, md: 600 },
           bgcolor: theme.palette.background.paper
+        }
         }
       }}
     >
@@ -231,8 +233,15 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
           background: `linear-gradient(135deg, ${alpha(theme.palette.primary.main, 0.1)} 0%, ${alpha(theme.palette.primary.dark, 0.05)} 100%)`
         }}
       >
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
-          <Stack direction="row" spacing={1.5} alignItems="center">
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center"
+          }}>
+          <Stack direction="row" spacing={1.5} sx={{
+            alignItems: "center"
+          }}>
             <Avatar
               sx={{
                 bgcolor: theme.palette.primary.main,
@@ -243,10 +252,14 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
               <Person />
             </Avatar>
             <Box>
-              <Typography variant="h5" fontWeight={600}>
+              <Typography variant="h5" sx={{
+                fontWeight: 600
+              }}>
                 Participants Attendance
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {MOCK_PARTICIPANTS.length} participants enrolled
               </Typography>
             </Box>
@@ -259,39 +272,78 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
 
       {/* Summary Stats */}
       <Box sx={{ p: 2, bgcolor: alpha(theme.palette.grey[500], 0.04) }}>
-        <Typography variant="subtitle2" color="text.secondary" gutterBottom>
+        <Typography variant="subtitle2" gutterBottom sx={{
+          color: "text.secondary"
+        }}>
           Overall Summary
         </Typography>
-        <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={2} useFlexGap sx={{
+          flexWrap: "wrap"
+        }}>
           <Box sx={{ textAlign: 'center', minWidth: 70 }}>
-            <Typography variant="h4" color="success.main" fontWeight={600}>
+            <Typography
+              variant="h4"
+              sx={{
+                color: "success.main",
+                fontWeight: 600
+              }}>
               {summaryStats.present}
             </Typography>
-            <Typography variant="caption" color="text.secondary">Present</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Present</Typography>
           </Box>
           <Box sx={{ textAlign: 'center', minWidth: 70 }}>
-            <Typography variant="h4" color="error.main" fontWeight={600}>
+            <Typography
+              variant="h4"
+              sx={{
+                color: "error.main",
+                fontWeight: 600
+              }}>
               {summaryStats.absent}
             </Typography>
-            <Typography variant="caption" color="text.secondary">Absent</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Absent</Typography>
           </Box>
           <Box sx={{ textAlign: 'center', minWidth: 70 }}>
-            <Typography variant="h4" color="warning.main" fontWeight={600}>
+            <Typography
+              variant="h4"
+              sx={{
+                color: "warning.main",
+                fontWeight: 600
+              }}>
               {summaryStats.late}
             </Typography>
-            <Typography variant="caption" color="text.secondary">Late</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Late</Typography>
           </Box>
           <Box sx={{ textAlign: 'center', minWidth: 70 }}>
-            <Typography variant="h4" color="text.secondary" fontWeight={600}>
+            <Typography
+              variant="h4"
+              sx={{
+                color: "text.secondary",
+                fontWeight: 600
+              }}>
               {summaryStats.scheduled}
             </Typography>
-            <Typography variant="caption" color="text.secondary">Scheduled</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Scheduled</Typography>
           </Box>
           <Box sx={{ textAlign: 'center', minWidth: 80 }}>
-            <Typography variant="h4" color="primary.main" fontWeight={600}>
+            <Typography
+              variant="h4"
+              sx={{
+                color: "primary.main",
+                fontWeight: 600
+              }}>
               {summaryStats.avgAttendance}%
             </Typography>
-            <Typography variant="caption" color="text.secondary">Avg Rate</Typography>
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>Avg Rate</Typography>
           </Box>
         </Stack>
       </Box>
@@ -322,7 +374,9 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
                 sx={{ '&:last-child td': { border: 0 } }}
               >
                 <TableCell>
-                  <Stack direction="row" spacing={1.5} alignItems="center">
+                  <Stack direction="row" spacing={1.5} sx={{
+                    alignItems: "center"
+                  }}>
                     <Avatar
                       sx={{
                         width: 36,
@@ -336,17 +390,23 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
                       {participant.firstName[0]}{participant.lastName[0]}
                     </Avatar>
                     <Box>
-                      <Typography variant="body2" fontWeight={500}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 500
+                      }}>
                         {participant.firstName} {participant.lastName}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {participant.role}
                       </Typography>
                     </Box>
                   </Stack>
                 </TableCell>
                 <TableCell align="center">
-                  <Stack spacing={0.5} alignItems="center">
+                  <Stack spacing={0.5} sx={{
+                    alignItems: "center"
+                  }}>
                     <Chip
                       size="small"
                       label={`${participant.attendance.percentage}%`}
@@ -370,7 +430,14 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
                   </Stack>
                 </TableCell>
                 <TableCell>
-                  <Stack direction="row" spacing={0.5} justifyContent="center" flexWrap="wrap" useFlexGap>
+                  <Stack
+                    direction="row"
+                    spacing={0.5}
+                    useFlexGap
+                    sx={{
+                      justifyContent: "center",
+                      flexWrap: "wrap"
+                    }}>
                     <AttendanceStatusChip status="present" count={participant.attendance.present} />
                     <AttendanceStatusChip status="absent" count={participant.attendance.absent} />
                     <AttendanceStatusChip status="late" count={participant.attendance.late} />
@@ -391,7 +458,9 @@ const ParticipantsAttendanceDrawer = ({ open, onClose }) => {
           bgcolor: alpha(theme.palette.grey[500], 0.02)
         }}
       >
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           Attendance data is updated in real-time as events are completed.
         </Typography>
       </Box>

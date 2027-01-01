@@ -42,6 +42,7 @@ import {
 
 // utils
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 
 // project components
 import MainCard from 'components/MainCard';
@@ -231,7 +232,7 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
       handleCloseForm();
     } catch (error) {
       console.error('Error saving tool access:', error);
-      setError(error.response?.data?.error || 'Failed to save tool access');
+      setError(refusalText(error, 'Failed to save tool access'));
     } finally {
       setLoading(false);
     }
@@ -266,7 +267,7 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
       onUpdate && onUpdate(); // Notify parent component to refresh
     } catch (error) {
       console.error('Error deleting tool access:', error);
-      setError(error.response?.data?.error || 'Failed to delete tool access');
+      setError(refusalText(error, 'Failed to delete tool access'));
     } finally {
       setLoading(false);
       setToolAccessToDelete(null);
@@ -290,7 +291,9 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
       <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
         <MainCard
           title={
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <ToolOutlined />
               <Typography variant="h6">
                 Tool Access Management - {participantName}
@@ -328,14 +331,25 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
 
               {/* Tool Accesses List */}
               {loading && !formOpen ? (
-                <Box display="flex" justifyContent="center" p={3}>
+                <Box
+                  sx={{
+                    display: "flex",
+                    justifyContent: "center",
+                    p: 3
+                  }}>
                   <CircularProgress />
                 </Box>
               ) : (
                 <MainCard content={false} sx={{ maxHeight: 400, overflow: 'auto' }}>
                   {toolAccesses.length === 0 ? (
-                    <Box p={3} textAlign="center">
-                      <Typography variant="body2" color="text.secondary">
+                    <Box
+                      sx={{
+                        p: 3,
+                        textAlign: "center"
+                      }}>
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         No tool accesses configured for this participant.
                       </Typography>
                     </Box>
@@ -346,7 +360,9 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
                           <ListItem>
                             <ListItemText
                               primary={
-                                <Stack direction="row" spacing={1} alignItems="center">
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Typography variant="subtitle1">
                                     {toolAccess.tool}
                                   </Typography>
@@ -360,14 +376,20 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
                               }
                               secondary={
                                 <Box sx={{ mt: 1 }}>
-                                  <Typography variant="body2" color="text.secondary">
+                                  <Typography variant="body2" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     <strong>Username:</strong> {toolAccess.username}
                                   </Typography>
-                                  <Typography variant="body2" color="text.secondary">
+                                  <Typography variant="body2" sx={{
+                                    color: "text.secondary"
+                                  }}>
                                     <strong>Access Code:</strong> {toolAccess.accessCode}
                                   </Typography>
                                   {toolAccess.toolDescription && (
-                                    <Typography variant="body2" color="text.secondary">
+                                    <Typography variant="body2" sx={{
+                                      color: "text.secondary"
+                                    }}>
                                       <strong>Description:</strong> {toolAccess.toolDescription}
                                     </Typography>
                                   )}
@@ -453,7 +475,9 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
                 >
                   {orgTools.map((tool) => (
                     <MenuItem key={tool.id} value={tool.id}>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={1} sx={{
+                        alignItems: "center"
+                      }}>
                         <Typography>{tool.name}</Typography>
                         {tool.toolType && (
                           <Chip label={tool.toolType} size="small" variant="outlined" />
@@ -509,7 +533,13 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
               {/* Show auto-filled info when an org tool is selected */}
               {!isCustomTool && formData.organizationToolId && (
                 <Paper variant="outlined" sx={{ p: 2, bgcolor: 'action.hover' }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ mb: 1, display: 'block' }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 1,
+                      display: 'block'
+                    }}>
                     Tool details (from template)
                   </Typography>
                   {formData.toolType && (
@@ -527,7 +557,9 @@ const ToolAccessManager = ({ open, onClose, participantId, participantName, onUp
                     <Typography variant="body2"><strong>Description:</strong> {formData.toolDescription}</Typography>
                   )}
                   {!formData.toolType && !formData.toolUrl && !formData.toolDescription && (
-                    <Typography variant="body2" color="text.secondary">No additional details configured for this tool.</Typography>
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>No additional details configured for this tool.</Typography>
                   )}
                 </Paper>
               )}

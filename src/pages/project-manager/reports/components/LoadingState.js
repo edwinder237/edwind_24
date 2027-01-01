@@ -13,9 +13,16 @@ const LoadingState = () => {
   return (
     <Grid item xs={12}>
       <MainCard>
-        <Stack alignItems="center" spacing={3} sx={{ py: 6 }}>
+        <Stack
+          spacing={3}
+          sx={{
+            alignItems: "center",
+            py: 6
+          }}>
           <CircularProgress size={60} />
-          <Typography variant="h6" color="text.secondary">
+          <Typography variant="h6" sx={{
+            color: "text.secondary"
+          }}>
             Generating your report...
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

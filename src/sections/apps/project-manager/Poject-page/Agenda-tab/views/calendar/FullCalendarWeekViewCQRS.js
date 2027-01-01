@@ -26,6 +26,7 @@ import timeGridPlugin from '@fullcalendar/timegrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
+import { answerOf, refusalText } from 'utils/refusalText';
 import calendarZonePlugin from '../../utils/calendarZone';
 import useAgendaClock from 'hooks/useAgendaClock';
 import DeleteCard from 'components/cards/DeleteCard';
@@ -309,12 +310,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         })
       });
 
-      if (!response.ok) {
-        dropInfo.revert();
-        throw new Error('Failed to update event');
-      }
-
-      const data = await response.json();
+      const data = await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -353,7 +349,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update event',
+          message: refusalText(error, 'Failed to update event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -383,12 +379,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         })
       });
 
-      if (!response.ok) {
-        resizeInfo.revert();
-        throw new Error('Failed to update event');
-      }
-
-      const data = await response.json();
+      const data = await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -427,7 +418,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update event duration',
+          message: refusalText(error, 'Failed to update event duration'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -480,7 +471,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         eventId: parseInt(eventToDelete.id),
         eventTitle: eventToDelete.title,
         projectId: project?.id
-      }));
+      })).unwrap();
 
       setDeleteDialogOpen(false);
       setEventToDelete(null);
@@ -549,9 +540,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         body: JSON.stringify({ eventId, groupId })
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to assign group to event');
-      }
+      await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -575,7 +564,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to assign group to event',
+          message: refusalText(error, 'Failed to assign group to event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -627,9 +616,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         body: JSON.stringify({ eventId, groupId })
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to remove group from event');
-      }
+      await answerOf(response);
 
       // CQRS: Refresh agenda data using RTK Query (safe wrapper prevents DB crashes)
       if (project?.id) {
@@ -653,7 +640,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to remove group from event',
+          message: refusalText(error, 'Failed to remove group from event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -846,10 +833,21 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
         {/* Show groups if available or quick assign dropdown if none - only for course events */}
         {event.extendedProps.eventType === 'course' && (
           hasGroups ? (
-            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 'auto', pt: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
+            <Stack
+              direction="row"
+              spacing={0.5}
+              sx={{
+                alignItems: "center",
+                mt: 'auto',
+                pt: 0.5,
+                flexWrap: 'wrap',
+                gap: 0.5
+              }}>
               {event.extendedProps.event_groups.slice(0, 2).map((eg, idx) => 
                 eg.groups ? (
-                  <Stack key={idx} direction="row" alignItems="center" spacing={0.3}>
+                  <Stack key={idx} direction="row" spacing={0.3} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box
                       sx={{
                         width: 6,
@@ -1074,17 +1072,18 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
     };
 
     return (
-      <Stack 
-        direction="row" 
-        justifyContent="space-between" 
-        alignItems="center" 
-        sx={{ 
+      <Stack
+        direction="row"
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center",
           px: 3,
           py: 2,
           borderBottom: `1px solid ${alpha(theme.palette.divider, 0.15)}`
-        }}
-      >
-        <Stack direction="row" spacing={1} alignItems="center">
+        }}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <IconButton onClick={() => handleNavigate('PREV')} size="small">
             <NavigateBefore />
           </IconButton>
@@ -1117,11 +1116,20 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
           </Button>
         </Stack>
 
-        <Stack alignItems="center" spacing={0.5}>
-          <Typography variant="h5" fontWeight={600}>
+        <Stack spacing={0.5} sx={{
+          alignItems: "center"
+        }}>
+          <Typography variant="h5" sx={{
+            fontWeight: 600
+          }}>
             {getWeekInfo().range}
           </Typography>
-          <Typography variant="caption" color="text.secondary" fontWeight={500}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              fontWeight: 500
+            }}>
             Week {getWeekInfo().weekNum}
           </Typography>
         </Stack>
@@ -1217,6 +1225,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
             minHeight: 0,
             position: 'relative',
             '& .fc': {
+              '--fc-page-bg-color': theme.palette.background.paper, // white if not set: the ground of the weekday row
               height: '100%',
               fontFamily: theme.typography.fontFamily,
               margin: 0
@@ -1419,7 +1428,8 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
                     sx={{ 
                       fontSize: '0.75rem', 
                       fontWeight: 500,
-                      color: '#666',
+                      color: 'text.primary',
+                      opacity: 0.7,
                       textTransform: 'uppercase',
                       letterSpacing: '0.05em',
                       mb: 0.25,
@@ -1432,7 +1442,7 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
                     sx={{ 
                       fontSize: '0.9rem', 
                       fontWeight: isToday ? 700 : 600,
-                      color: isToday ? theme.palette.primary.main : '#333',
+                      color: isToday ? theme.palette.primary.main : 'text.primary',
                       lineHeight: 1.2
                     }}
                   >
@@ -1509,8 +1519,8 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
 
       <Typography
         variant="caption"
-        color="text.secondary"
         sx={{
+          color: "text.secondary",
           fontSize: '0.75rem',
           fontStyle: 'italic',
           textAlign: 'left',
@@ -1523,8 +1533,8 @@ const FullCalendarWeekViewCQRS = ({ project, events, onEventSelect }) => {
       </Typography>
       <Typography
         variant="caption"
-        color="text.secondary"
         sx={{
+          color: "text.secondary",
           fontSize: '0.75rem',
           fontStyle: 'italic',
           textAlign: 'left',

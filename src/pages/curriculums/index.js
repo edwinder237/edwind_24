@@ -42,13 +42,18 @@ import {
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import MainCard from 'components/MainCard';
+import NotLoaded from 'components/NotLoaded';
+import { answerOf } from 'utils/refusalText';
 import Layout from 'layout';
 import DataTable, { DataTableSkeleton } from 'components/DataTable';
+import { changeCourses } from 'utils/curriculumCourses';
 
 // ==============================|| CELL RENDERERS ||============================== //
 
 const TitleCell = ({ value, row }) => (
-  <Stack direction="row" spacing={1.5} alignItems="center">
+  <Stack direction="row" spacing={1.5} sx={{
+    alignItems: "center"
+  }}>
     <Box
       sx={{
         width: 40,
@@ -66,14 +71,16 @@ const TitleCell = ({ value, row }) => (
       {value?.charAt(0)?.toUpperCase() || 'C'}
     </Box>
     <Stack spacing={0}>
-      <Typography variant="subtitle1" fontWeight={600}>
+      <Typography variant="subtitle1" sx={{
+        fontWeight: 600
+      }}>
         {value}
       </Typography>
       {row.original.description && (
         <Typography
           variant="caption"
-          color="text.secondary"
           sx={{
+            color: "text.secondary",
             maxWidth: 300,
             overflow: 'hidden',
             textOverflow: 'ellipsis',
@@ -97,7 +104,9 @@ const ChipCell = ({ value, label, color = 'primary' }) => (
 );
 
 const DateCell = ({ value }) => (
-  <Typography variant="body2" color="text.secondary">
+  <Typography variant="body2" sx={{
+    color: "text.secondary"
+  }}>
     {value ? new Date(value).toLocaleDateString() : '-'}
   </Typography>
 );
@@ -119,7 +128,13 @@ const ActionCell = ({ row, onEdit, onDelete, onDuplicate, onRestore, duplicating
   };
 
   return (
-    <Stack direction="row" alignItems="center" justifyContent="center" spacing={0}>
+    <Stack
+      direction="row"
+      spacing={0}
+      sx={{
+        alignItems: "center",
+        justifyContent: "center"
+      }}>
       <Tooltip title="Edit & Manage">
         <IconButton
           component={NextLink}
@@ -218,6 +233,8 @@ const CurriculumsPage = () => {
   const dispatch = useDispatch();
   const [curriculums, setCurriculums] = useState([]);
   const [courses, setCourses] = useState([]);
+  const [coursesFailed, setCoursesFailed] = useState(false);
+  const [curriculumsFailed, setCurriculumsFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -340,18 +357,11 @@ const CurriculumsPage = () => {
   const fetchCurriculums = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/curriculums/fetchCurriculums');
-      const data = await response.json();
-      setCurriculums(Array.isArray(data) ? data : []);
+      setCurriculumsFailed(false);
+      setCurriculums(await answerOf(await fetch('/api/curriculums/fetchCurriculums')));
     } catch (error) {
       console.error('Error fetching curriculums:', error);
-      setCurriculums([]);
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to fetch curriculums',
-        variant: 'alert',
-        alert: { color: 'error' }
-      }));
+      setCurriculumsFailed(true);
     } finally {
       setLoading(false);
     }
@@ -359,12 +369,12 @@ const CurriculumsPage = () => {
 
   // Fetch all courses
   const fetchCourses = async () => {
+    setCoursesFailed(false);
     try {
-      const response = await fetch('/api/courses/fetchCourses');
-      const data = await response.json();
-      setCourses(data || []);
+      setCourses(await answerOf(await fetch('/api/courses/fetchCourses')));
     } catch (error) {
       console.error('Error fetching courses:', error);
+      setCoursesFailed(true);
     }
   };
 
@@ -395,26 +405,13 @@ const CurriculumsPage = () => {
       const result = await response.json();
 
       if (result.success) {
-        if (formData.selectedCourses.length > 0) {
-          await Promise.all(
-            formData.selectedCourses.map(courseId =>
-              fetch('/api/curriculums/add-course', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  curriculumId: result.curriculum.id,
-                  courseId
-                })
-              })
-            )
-          );
-        }
+        const { notDone } = await changeCourses(result.curriculum.id, { add: formData.selectedCourses }, courses);
 
         dispatch(openSnackbar({
           open: true,
-          message: 'Curriculum created successfully',
+          message: ['Curriculum created successfully', notDone].filter(Boolean).join('. '),
           variant: 'alert',
-          alert: { color: 'success' }
+          alert: { color: notDone ? 'warning' : 'success' }
         }));
 
         setCreateDialogOpen(false);
@@ -470,37 +467,13 @@ const CurriculumsPage = () => {
         const coursesToRemove = currentCourseIds.filter(id => !newCourseIds.includes(id));
         const coursesToAdd = newCourseIds.filter(id => !currentCourseIds.includes(id));
 
-        await Promise.all(
-          coursesToRemove.map(courseId =>
-            fetch('/api/curriculums/remove-course', {
-              method: 'DELETE',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                curriculumId: selectedCurriculum.id,
-                courseId
-              })
-            })
-          )
-        );
-
-        await Promise.all(
-          coursesToAdd.map(courseId =>
-            fetch('/api/curriculums/add-course', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                curriculumId: selectedCurriculum.id,
-                courseId
-              })
-            })
-          )
-        );
+        const { notDone } = await changeCourses(selectedCurriculum.id, { add: coursesToAdd, remove: coursesToRemove }, courses);
 
         dispatch(openSnackbar({
           open: true,
-          message: 'Curriculum updated successfully',
+          message: ['Curriculum updated successfully', notDone].filter(Boolean).join('. '),
           variant: 'alert',
-          alert: { color: 'success' }
+          alert: { color: notDone ? 'warning' : 'success' }
         }));
 
         setEditDialogOpen(false);
@@ -737,7 +710,12 @@ const CurriculumsPage = () => {
     <Container maxWidth="xl">
       <Box sx={{ py: 3 }}>
         {/* Page Description */}
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 3
+          }}>
           Organize courses into structured learning paths. Create and manage curriculums to define training programs for your projects.
         </Typography>
 
@@ -745,7 +723,9 @@ const CurriculumsPage = () => {
         {curriculums.length > 0 && (
           <Card variant="outlined" sx={{ mb: 2 }}>
             <CardContent sx={{ py: 2, '&:last-child': { pb: 2 } }}>
-              <Grid container spacing={2} alignItems="center">
+              <Grid container spacing={2} sx={{
+                alignItems: "center"
+              }}>
                 <Grid item xs={12} sm={6} md={3}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Courses</InputLabel>
@@ -791,7 +771,9 @@ const CurriculumsPage = () => {
                   </FormControl>
                 </Grid>
                 <Grid item xs={12} sm={6} md={3}>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Button
                       variant="text"
                       size="small"
@@ -810,7 +792,9 @@ const CurriculumsPage = () => {
                       {showArchived ? 'Hide Archived' : 'Show Archived'}
                     </Button>
                     {(hasActiveFilters || showArchived) && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {filteredCurriculums.length} of {curriculums.length}
                       </Typography>
                     )}
@@ -822,14 +806,23 @@ const CurriculumsPage = () => {
         )}
 
         {/* Empty State */}
-        {curriculums.length === 0 ? (
+        {curriculumsFailed ? (
+          <NotLoaded what="The curriculums" onRetry={fetchCurriculums} />
+        ) : curriculums.length === 0 ? (
           <MainCard>
             <Box sx={{ textAlign: 'center', py: 6 }}>
               <MenuBookIcon sx={{ fontSize: 64, color: 'text.secondary', mb: 2 }} />
-              <Typography variant="h6" color="text.secondary" gutterBottom>
+              <Typography variant="h6" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 No Curriculums Found
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  mb: 3
+                }}>
                 Create your first curriculum to get started with organized learning paths.
               </Typography>
               <Button
@@ -898,7 +891,8 @@ const CurriculumsPage = () => {
                   placeholder="Describe the curriculum objectives and learning outcomes..."
                 />
 
-                <FormControl fullWidth>
+                {coursesFailed && <NotLoaded what="The courses" onRetry={fetchCourses} />}
+                <FormControl fullWidth disabled={coursesFailed}>
                   <InputLabel>Select Courses</InputLabel>
                   <Select
                     multiple
@@ -932,7 +926,13 @@ const CurriculumsPage = () => {
                   </Select>
                 </FormControl>
 
-                <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 3 }}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    justifyContent: "flex-end",
+                    mt: 3
+                  }}>
                   <Button
                     onClick={() => setCreateDialogOpen(false)}
                     variant="outlined"
@@ -995,7 +995,8 @@ const CurriculumsPage = () => {
                   placeholder="Describe the curriculum objectives and learning outcomes..."
                 />
 
-                <FormControl fullWidth>
+                {coursesFailed && <NotLoaded what="The courses" onRetry={fetchCourses} />}
+                <FormControl fullWidth disabled={coursesFailed}>
                   <InputLabel>Select Courses</InputLabel>
                   <Select
                     multiple
@@ -1029,7 +1030,13 @@ const CurriculumsPage = () => {
                   </Select>
                 </FormControl>
 
-                <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 3 }}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    justifyContent: "flex-end",
+                    mt: 3
+                  }}>
                   <Button
                     onClick={() => setEditDialogOpen(false)}
                     variant="outlined"
@@ -1086,7 +1093,9 @@ const CurriculumsPage = () => {
                         </Typography>
                       ))}
                     </Box>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Archiving "{selectedCurriculum?.title}" will hide it from active views. You can restore it later.
                     </Typography>
                   </>
@@ -1095,13 +1104,17 @@ const CurriculumsPage = () => {
                     <Typography variant="body1">
                       Are you sure you want to delete "{selectedCurriculum?.title}"?
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       This action cannot be undone. All associated support activities will also be deleted.
                     </Typography>
                   </>
                 )}
 
-                <Stack direction="row" spacing={2} justifyContent="flex-end">
+                <Stack direction="row" spacing={2} sx={{
+                  justifyContent: "flex-end"
+                }}>
                   <Button onClick={() => setDeleteDialogOpen(false)}>
                     Cancel
                   </Button>

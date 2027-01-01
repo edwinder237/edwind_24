@@ -1,0 +1,5 @@
+[
+  "src/pages/api/training-recipients/fetch-participants.js",
+  "src/pages/api/training-recipients/fetchActivity.js",
+  "src/pages/api/training-recipients/fetchSingle.js"
+]

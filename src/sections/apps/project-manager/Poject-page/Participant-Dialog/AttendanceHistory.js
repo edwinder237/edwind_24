@@ -14,7 +14,9 @@ function AttendanceHistory({ attendanceHistory = [], getStatusColor }) {
       <MainCard content={false}>
         <Box sx={{ textAlign: 'center', py: 4 }}>
           <CalendarMonth sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             No attendance records found
           </Typography>
         </Box>
@@ -32,8 +34,12 @@ function AttendanceHistory({ attendanceHistory = [], getStatusColor }) {
           >
             <ListItemText
               primary={
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <Typography variant="subtitle1" fontWeight={500}>
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
+                  <Typography variant="subtitle1" sx={{
+                    fontWeight: 500
+                  }}>
                     {readDay(record.date).toLocaleDateString('en-US', {
                       weekday: 'short',
                       year: 'numeric',
@@ -49,7 +55,9 @@ function AttendanceHistory({ attendanceHistory = [], getStatusColor }) {
                 </Typography>
               }
             />
-            <Stack alignItems="flex-end" spacing={0.5}>
+            <Stack spacing={0.5} sx={{
+              alignItems: "flex-end"
+            }}>
               <Chip
                 size="small"
                 label={record.status.toUpperCase()}
@@ -57,12 +65,16 @@ function AttendanceHistory({ attendanceHistory = [], getStatusColor }) {
                 sx={{ height: 22, minWidth: 80, fontWeight: 600 }}
               />
               {record.checkIn && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {record.checkIn}
                 </Typography>
               )}
               {record.checkOut && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {record.checkOut}
                 </Typography>
               )}

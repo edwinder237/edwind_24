@@ -3,92 +3,28 @@
  * POST /api/projects/remove-participant-from-group
  * ============================================
  *
- * Removes a participant from a group.
- * FIXED: Previously accepted any groupId/participantId without validation.
+ * Removes a participant from a group, and from its sessions where nothing is recorded of them yet.
+ * The group must belong to the signed-in organization.
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { id } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
-import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersStillIn, moveParticipantBetweenGroups } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { groupId: id('The group\'s number'), participantId: id('The participant\'s number') } } },
   POST: async (req, res) => {
-    const { orgContext } = req;
+    const { groupId, participantId } = req.body;
 
-    try {
-    const groupId = requireId(req.body.groupId, 'The group\'s number');
-    const participantId = requireId(req.body.participantId, 'The participant\'s number');
-
-    // Get group and verify it belongs to a project in user's org
-    const group = await prisma.groups.findUnique({
-      where: { id: groupId },
-      select: { id: true, projectId: true }
-    });
-
-    if (!group) {
-      throw new NotFoundError('Group not found');
-    }
-
-    // Verify project ownership (validates group ownership)
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: group.projectId }
-    });
-
-    if (!project) {
-      throw new NotFoundError('Group not found');
-    }
-
-    // Remove participant from group
-    const deletedRelation = await prisma.group_participants.deleteMany({
-      where: {
-        groupId,
-        participantId,
-      },
-    });
-
-    if (deletedRelation.count === 0) {
-      throw new NotFoundError('Participant not found in this group');
-    }
-
-    // CASCADE: Remove participant from events where they were added via this group
-    const eventGroups = await prisma.event_groups.findMany({
-      where: { groupId },
-      select: { eventsId: true }
-    });
-
-    const affectedEventIds = [];
-    for (const eg of eventGroups) {
-      // Check if participant is in any OTHER group assigned to this event
-      const otherGroupMembership = await prisma.event_groups.findFirst({
-        where: {
-          eventsId: eg.eventsId,
-          groupId: { not: groupId },
-          groups: {
-            participants: {
-              some: { participantId }
-            }
-          }
-        }
-      });
-
-      // Only remove if not in any other group for this event
-      if (!otherGroupMembership) {
-        await prisma.event_attendees.deleteMany({
-          where: {
-            eventsId: eg.eventsId,
-            enrolleeId: participantId
-          }
-        });
-        affectedEventIds.push(eg.eventsId);
-      }
-    }
+    // Out of the group, and off its sessions where nothing is recorded yet
+    const { error, result } = await moveParticipantBetweenGroups({ db: req.db, participantId, fromGroupId: groupId });
+    if (error) throw new NotFoundError(error.message);
+    if (result.operations[0].count === 0) throw new NotFoundError('Participant not found in this group');
 
     // Fetch the updated group with all participants
-    const updatedGroup = await prisma.groups.findUnique({
+    const updatedGroup = await req.db.groups.findUnique({
       where: { id: groupId },
       include: {
         participants: {
@@ -115,12 +51,8 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Participant removed from group successfully',
-      group: updatedGroup,
-      affectedEventIds
+      group: { ...updatedGroup, participants: membersStillIn(updatedGroup.participants) },
+      affectedEventIds: result.eventsToRemoveFrom
     });
-    } catch (error) {
-      logFailure('Error removing participant from group:', error, req);
-      throw error;
-    }
   }
 });

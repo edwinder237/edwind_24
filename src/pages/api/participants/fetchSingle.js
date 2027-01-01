@@ -11,47 +11,29 @@
  * - Assessment scores
  * - Checklist items
  *
- * Multi-tenancy: All queries are scoped to the user's organization via:
- * 1. createHandler with org scope validates authentication and org membership
- * 2. Primary participant lookup verifies sub_organization ownership
- * 3. All related data queries filter by sub_organizationId
+ * All of it through req.db: what an older link names of another organization is left out of every list, and a link that
+ * can be empty is empty then.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
-import { ownContent } from '../../../lib/prisma/tenancy.js';
-import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
+import { key } from '../../../lib/api/accepts.js';
+import { projectStatusOf } from '../../../constants/index.js';
+import { minutesOf, MODULES_WITH_LENGTH } from '../../../lib/learning/courseProgress.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { participantId: key('The participant') } } },
   GET: async (req, res) => {
-  const { orgContext } = req;
   const { participantId } = req.query;
 
-  if (!participantId) {
-    return res.status(400).json({
-      success: false,
-      message: 'Participant ID is required'
-    });
-  }
-    // Multi-tenancy gate: First verify participant belongs to user's organization
-    // Query with org filter to prevent enumeration attacks
-    const own = ownContent(orgContext.subOrganizationIds);
-    const found = await prisma.participants.findFirst({
-      where: {
-        id: participantId,
-        sub_organization: {
-          in: orgContext.subOrganizationIds
-        }
-      },
+    const participant = await req.db.participants.findFirst({
+      where: { id: participantId },
       include: {
         role: {
           select: {
             id: true,
             title: true,
-            description: true,
-            sub_organizationId: true
+            description: true
           }
         },
         training_recipient: {
@@ -59,8 +41,7 @@ export default createHandler({
             id: true,
             name: true,
             industry: true,
-            address: true,
-            sub_organizationId: true
+            address: true
           }
         },
         toolAccesses: {
@@ -78,27 +59,16 @@ export default createHandler({
       }
     });
 
-    // Return 404 for both not found AND access denied (prevents enumeration)
-    if (!found) {
+    if (!participant) {
       return res.status(404).json({
         success: false,
         message: 'Participant not found'
       });
     }
 
-    // The role and the training recipient only when they are the organization's too
-    const participant = withOwnLinks(found, orgContext.subOrganizationIds);
-
     // Get all projects the participant is enrolled in with enrollment details
-    const projectParticipants = await prisma.project_participants.findMany({
-      where: {
-        participantId: participantId,
-        project: {
-          sub_organizationId: {
-            in: orgContext.subOrganizationIds
-          }
-        }
-      },
+    const projectParticipants = await req.db.project_participants.findMany({
+      where: { participantId },
       include: {
         project: {
           select: {
@@ -116,15 +86,13 @@ export default createHandler({
                     id: true,
                     title: true,
                     description: true,
-                    sub_organizationId: true, // Include for validation
                     curriculum_courses: {
                       include: {
                         course: {
                           select: {
                             id: true,
                             title: true,
-                            duration: true,
-                            sub_organizationId: true // Include for validation
+                            duration: true
                           }
                         }
                       }
@@ -135,9 +103,7 @@ export default createHandler({
             }
           }
         },
-        // The lists below leave out what an older link names of another organization
         group: {
-          where: { group: { project: own } },
           include: {
             group: {
               select: {
@@ -154,16 +120,14 @@ export default createHandler({
               select: {
                 id: true,
                 title: true,
-                duration: true,
+                modules: MODULES_WITH_LENGTH,
                 CourseType: true,
-                level: true,
-                sub_organizationId: true // Include for validation
+                level: true
               }
             }
           }
         },
         event_attendees: {
-          where: { event: { project: own } },
           include: {
             event: {
               select: {
@@ -174,13 +138,12 @@ export default createHandler({
                 eventType: true,
                 eventStatus: true,
                 courseId: true,
-                course: EVENT_NAMES.course
+                course: { select: { id: true, title: true } }
               }
             }
           }
         },
         assessment_scores: {
-          where: { courseAssessment: { course: own } },
           include: {
             courseAssessment: {
               include: {
@@ -205,7 +168,6 @@ export default createHandler({
           }
         },
         checklist_progress: {
-          where: { checklistItem: { course: own } },
           include: {
             checklistItem: {
               include: {
@@ -223,12 +185,9 @@ export default createHandler({
     });
 
     // Get additional event attendance data for events the participant attended via groups
-    const groupAttendedEvents = await prisma.events.findMany({
+    const groupAttendedEvents = await req.db.events.findMany({
       where: {
         project: {
-          sub_organizationId: {
-            in: orgContext.subOrganizationIds
-          },
           participants: {
             some: {
               participantId: participantId
@@ -241,7 +200,8 @@ export default createHandler({
               participants: {
                 some: {
                   participant: {
-                    participantId: participantId
+                    participantId: participantId,
+                    status: { not: 'removed' } // who left is in no group of the project any more
                   }
                 }
               }
@@ -257,7 +217,7 @@ export default createHandler({
         eventType: true,
         eventStatus: true,
         courseId: true,
-        course: EVENT_NAMES.course,
+        course: { select: { id: true, title: true } },
         project: { select: { project_settings: { select: { timezone: true } } } },
         event_attendees: {
           where: {
@@ -272,73 +232,65 @@ export default createHandler({
       }
     });
 
-    // Process and aggregate the data with multi-tenancy filtering
+    // Process and aggregate the data
     const projects = projectParticipants.map(pp => {
-      // Filter curriculums to only include those from user's org
-      const scopedCurriculums = pp.project.project_curriculums
-        .filter(pc => orgContext.subOrganizationIds.includes(pc.curriculum.sub_organizationId))
-        .map(pc => {
-          // Filter courses within curriculum to only include those from user's org
-          const scopedCourses = pc.curriculum.curriculum_courses
-            .filter(cc => orgContext.subOrganizationIds.includes(cc.course.sub_organizationId))
-            .map(cc => ({
-              id: cc.course.id,
-              title: cc.course.title,
-              duration: cc.course.duration
-            }));
+      const curriculums = pp.project.project_curriculums.map(({ curriculum }) => {
+        const courses = curriculum.curriculum_courses.map(({ course }) => ({
+          id: course.id,
+          title: course.title,
+          duration: course.duration
+        }));
 
-          return {
-            id: pc.curriculum.id,
-            title: pc.curriculum.title,
-            description: pc.curriculum.description,
-            courseCount: scopedCourses.length,
-            courses: scopedCourses
-          };
-        });
+        return {
+          id: curriculum.id,
+          title: curriculum.title,
+          description: curriculum.description,
+          courseCount: courses.length,
+          courses
+        };
+      });
 
       return {
         id: pp.project.id,
         title: pp.project.title,
-        status: pp.project.projectStatus,
+        status: projectStatusOf(pp.project.projectStatus),
         enrollmentStatus: pp.status,
         startDate: pp.project.startDate,
         endDate: pp.project.endDate,
         // In which its days and hours are shown
         timezone: pp.project.project_settings?.timezone ?? null,
-        groups: pp.group.map(g => ({
+        groups: pp.status === 'removed' ? [] : pp.group.map(g => ({
           id: g.group.id,
           name: g.group.groupName,
           color: g.group.chipColor
         })),
-        curriculums: scopedCurriculums
+        curriculums
       };
     });
 
-    // Aggregate courses across all projects (with org scoping)
+    // Aggregate courses across all projects
     const coursesMap = new Map();
     projectParticipants.forEach(pp => {
-      pp.courses_enrollee_progress
-        .filter(cep => orgContext.subOrganizationIds.includes(cep.course.sub_organizationId))
-        .forEach(cep => {
-          const courseId = cep.course.id;
-          if (!coursesMap.has(courseId)) {
-            coursesMap.set(courseId, {
-              id: courseId,
-              title: cep.course.title,
-              duration: cep.course.duration,
-              type: cep.course.CourseType,
-              level: cep.course.level,
-              completed: cep.completed,
-              projectId: pp.project.id,
-              projectTitle: pp.project.title,
-              lastUpdated: cep.lastUpdated
-            });
-          } else if (cep.completed && !coursesMap.get(courseId).completed) {
-            // Update if this enrollment shows completed
-            coursesMap.get(courseId).completed = true;
-            coursesMap.get(courseId).lastUpdated = cep.lastUpdated;
-          }
-        });
+      pp.courses_enrollee_progress.forEach(cep => {
+        const courseId = cep.course.id;
+        if (!coursesMap.has(courseId)) {
+          coursesMap.set(courseId, {
+            id: courseId,
+            title: cep.course.title,
+            duration: minutesOf(cep.course) || null,
+            type: cep.course.CourseType,
+            level: cep.course.level,
+            completed: cep.completed,
+            projectId: pp.project.id,
+            projectTitle: pp.project.title,
+            lastUpdated: cep.lastUpdated
+          });
+        } else if (cep.completed && !coursesMap.get(courseId).completed) {
+          // Update if this enrollment shows completed
+          coursesMap.get(courseId).completed = true;
+          coursesMap.get(courseId).lastUpdated = cep.lastUpdated;
+        }
+      });
     });
     const courses = Array.from(coursesMap.values());
 
@@ -347,7 +299,7 @@ export default createHandler({
     projectParticipants.forEach(pp => {
       pp.event_attendees.forEach(ea => {
         const eventId = ea.event.id;
-        const { course } = withOwnNames(ea.event, orgContext.subOrganizationIds);
+        const { course } = ea.event;
         if (!eventsMap.has(eventId)) {
           eventsMap.set(eventId, {
             id: eventId,
@@ -370,7 +322,7 @@ export default createHandler({
     // Add group-attended events
     groupAttendedEvents.forEach(event => {
       if (!eventsMap.has(event.id)) {
-        const { course } = withOwnNames(event, orgContext.subOrganizationIds);
+        const { course } = event;
         eventsMap.set(event.id, {
           id: event.id,
           title: event.title,
@@ -479,14 +431,6 @@ export default createHandler({
     });
     const curriculums = Array.from(curriculumsMap.values());
 
-    // Clean up training recipient data (remove internal org ID)
-    const cleanTrainingRecipient = participant.training_recipient ? {
-      id: participant.training_recipient.id,
-      name: participant.training_recipient.name,
-      industry: participant.training_recipient.industry,
-      address: participant.training_recipient.address
-    } : null;
-
     return res.status(200).json({
       success: true,
       participant: {
@@ -502,7 +446,7 @@ export default createHandler({
         notes: participant.notes,
         profileImg: participant.profileImg,
         role: participant.role,
-        trainingRecipient: cleanTrainingRecipient,
+        trainingRecipient: participant.training_recipient,
         toolAccesses: participant.toolAccesses,
         createdAt: participant.createdAt,
         lastUpdated: participant.lastUpdated

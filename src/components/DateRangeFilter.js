@@ -189,7 +189,13 @@ const DateRangeFilter = ({ dateRange, onDateRangeChange, onClose }) => {
         }}
       >
         {/* Header */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            mb: 2
+          }}>
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
             Date Range
           </Typography>
@@ -327,18 +333,6 @@ const DateRangeFilterButton = ({ dateRange, onDateRangeChange, sx, ...props }) =
         label="Date Range"
         value={displayText}
         onClick={handleClick}
-        InputProps={{
-          readOnly: true,
-          endAdornment: (
-            <IconButton size="small" onClick={handleClick}>
-              <CalendarOutlined />
-            </IconButton>
-          ),
-          style: { cursor: 'pointer' }
-        }}
-        InputLabelProps={{
-          style: { fontWeight: 500 }
-        }}
         sx={{
           '& .MuiOutlinedInput-root': {
             cursor: 'pointer',
@@ -351,8 +345,22 @@ const DateRangeFilterButton = ({ dateRange, onDateRangeChange, sx, ...props }) =
             fontSize: hasDateFilter ? '0.875rem' : '0.875rem'
           }
         }}
-      />
-      
+        slotProps={{
+          input: {
+            readOnly: true,
+            endAdornment: (
+              <IconButton size="small" onClick={handleClick}>
+                <CalendarOutlined />
+              </IconButton>
+            ),
+            style: { cursor: 'pointer' }
+          },
+
+          inputLabel: {
+            style: { fontWeight: 500 }
+          }
+        }} />
+
       {open && (
         <DateRangeFilter
           dateRange={dateRange}
