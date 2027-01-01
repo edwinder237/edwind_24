@@ -42,6 +42,9 @@ const UNREADABLE = 'A failure was logged without its facts: they could not be re
 // id, or anything with an "@"
 const LOOKS_LIKE_ID = /^(\d+|[0-9a-f]{8}-[0-9a-f-]{27,}|[A-Za-z0-9_-]{20,}|.*@.*)$/i;
 
+/** Where lib/api/accepts.js keeps the query as it was sent: the route gets one with numbers as numbers */
+export const QUERY_AS_SENT = Symbol('the query as it was sent');
+
 /**
  * The route's pattern, e.g. /api/participants/[participantId]/tool-access:
  * a segment filled in from the address becomes the name of the route's own
@@ -53,7 +56,8 @@ export function routePatternOf(req) {
   const raw = typeof req?.url === 'string' ? req.url : '';
   const [path, search = ''] = raw.split('#')[0].split('?');
   if (!path) return 'unknown';
-  const query = req?.query && typeof req.query === 'object' ? req.query : {};
+  const asked = req?.[QUERY_AS_SENT] ?? req?.query;
+  const query = asked && typeof asked === 'object' ? asked : {};
   // The route's own parts: in req.query (Next.js puts them there) but not in the query string
   const sent = new Set(new URLSearchParams(search).keys());
   const matches = (value, decoded) => value === decoded || (Array.isArray(value) && value.includes(decoded));

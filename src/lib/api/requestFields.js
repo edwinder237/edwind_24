@@ -25,7 +25,7 @@ export function requireRecords(value, what) {
 }
 
 /** The largest number that the database keeps for a record. It can't even look for a larger one */
-const LARGEST = 2 ** 31 - 1;
+export const LARGEST = 2 ** 31 - 1;
 
 /**
  * The number of a record, as a number or written in digits.
@@ -46,21 +46,32 @@ export function readAmount(value, what) {
   return amount;
 }
 
-const DAY = /^(20\d\d-\d\d-\d\d)(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d))?$/;
+const DAY = /^(\d\d\d\d-\d\d-\d\d)(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d))?$/;
 
 /**
- * A day (2026-12-31) or a moment with its time zone (2026-12-31T10:00:00.000Z), of a day that exists.
+ * A day (2026-12-31) or a moment with its time zone (2026-12-31T10:00:00.000Z), of a day that exists, or null.
+ * @param {unknown} value
+ * @param {{ anyYear?: boolean }} [options] - Also outside 2000 to 2099. Not the year 0, which the database doesn't know
+ * @returns {Date|null}
+ */
+export function dayOf(value, { anyYear = false } = {}) {
+  const [text, day] = DAY.exec(typeof value === 'string' ? value : '') ?? [];
+  if (!day || !day.startsWith(anyYear ? '' : '20') || day.startsWith('0000')) return null;
+  const midnight = new Date(day);
+  // 30 February would become 2 March
+  if (Number.isNaN(new Date(text).getTime()) || midnight.toISOString().slice(0, 10) !== day) return null;
+  return new Date(text);
+}
+
+/**
+ * The same, for a route that needs one.
  * @param {unknown} value
  * @param {string} what - For example 'The day'
  */
 export function requireDate(value, what) {
-  const [text, day] = DAY.exec(typeof value === 'string' ? value : '') ?? [];
-  const midnight = new Date(day);
-  // 30 February would become 2 March
-  if (Number.isNaN(new Date(text).getTime()) || midnight.toISOString().slice(0, 10) !== day) {
-    throw new ValidationError(`${what} is missing, or can't be read`);
-  }
-  return new Date(text);
+  const day = dayOf(value);
+  if (day === null) throw new ValidationError(`${what} is missing, or can't be read`);
+  return day;
 }
 
 /** The name of a time zone (America/Toronto) that may be left out: null without one. */
