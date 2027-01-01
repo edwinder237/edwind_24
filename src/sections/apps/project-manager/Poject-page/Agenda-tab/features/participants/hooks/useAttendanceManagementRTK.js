@@ -7,6 +7,7 @@ import {
   useMoveParticipantToGroupMutation
 } from 'store/api/projectApi';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 
 /**
  * RTK Query version of attendance management hook
@@ -111,7 +112,7 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
       console.error('Error updating attendance status:', error);
       dispatch(openSnackbar({
         open: true,
-        message: `Failed to update ${participantName}'s attendance status`,
+        message: refusalText(error, `Failed to update ${participantName}'s attendance status`),
         variant: 'alert',
         alert: { color: 'error', variant: 'filled' }
       }));
@@ -156,7 +157,7 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
       console.error('Error removing participant from event:', error);
       dispatch(openSnackbar({
         open: true,
-        message: `Failed to remove ${participantName} from event`,
+        message: refusalText(error, `Failed to remove ${participantName} from event`),
         variant: 'alert',
         alert: { color: 'error', variant: 'filled' }
       }));
@@ -198,7 +199,7 @@ export const useAttendanceManagementRTK = (eventParticipants, selectedEvent, sin
       console.error('Error moving participant to group:', error);
       dispatch(openSnackbar({
         open: true,
-        message: `Failed to move ${participantName} to ${targetGroup.groupName}`,
+        message: refusalText(error, `Failed to move ${participantName} to ${targetGroup.groupName}`),
         variant: 'alert',
         alert: { color: 'error', variant: 'filled' }
       }));
