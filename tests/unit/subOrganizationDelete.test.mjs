@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { Prisma } from '@prisma/client';
 import { makeRes } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { OWN_CONTEXT, twoOrganizations } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -51,7 +51,10 @@ test('everything that links to a sub-organization in the schema blocks the delet
   for (const [name, { fields }] of LINKS.filter(([one]) => one in LEFT_IN_IT)) {
     const has = (field) => fields.some((one) => one.name === field);
     assert.equal(Boolean(LEFT_IN_IT[name].marked), has('deletedAt'), `${name}: marked says whether it has deletedAt`);
-    if (LEFT_IN_IT[name].off) assert.ok(has('isActive'), `${name} can be switched off`);
+    const { usedBy } = LEFT_IN_IT[name];
+    if (!usedBy) continue;
+    assert.ok(has('isActive'), `${name} can be switched off`);
+    assert.deepEqual([...usedBy].sort(), fields.filter(({ isList, kind }) => isList && kind === 'object').map((field) => field.name).sort(), `${name}: everything that can use one`);
   }
   // A few models name theirs without a link. Participants are counted; of the emails that were sent only the log says so, and it stays
   const linked = new Set(LINKS.map(([, { name }]) => clientName(name)));
@@ -86,9 +89,9 @@ test('several at once are all named', async () => {
     projects: [into('projects', { id: 991 }), into('projects', { id: 992 }), into('projects', { id: 993, deletedAt: new Date(0) })],
     curriculums: [into('curriculums')], participants: [into('participants', { deletedAt: new Date(0) })]
   });
-  const { message, counts, deleted } = await remove();
+  const { message, counts, unlisted } = await remove();
   assert.equal(message, 'This sub-organization can\'t be deleted. In it: 1 deleted participant, 2 projects, 1 deleted project and 1 curriculum. The app keeps participants and projects for your records, also deleted ones.');
-  assert.deepEqual([counts.projects, deleted.projects, counts.participants, deleted.participants], [2, 1, 0, 1]);
+  assert.deepEqual([counts.projects, unlisted.projects, counts.participants, unlisted.participants], [2, 1, 0, 1]);
   begin({ curriculums: [into('curriculums')], user: [into('user', { isActive: true })] });
   assert.equal((await remove()).message, 'This sub-organization can\'t be deleted yet. Still in it: 1 curriculum and 1 user. Move, delete or switch off what is left first.');
 });
@@ -121,6 +124,34 @@ test('roles, topics and tools that are switched off are not in the way', async (
   const off = (table) => [into(table, { isActive: false })];
   begin({ sub_organization_participant_role: off('sub_organization_participant_role'), topics: off('topics'), organization_tools: off('organization_tools') });
   assert.equal((await remove()).status, 200);
+});
+
+test('one that is switched off and still used, also in another sub-organization, is in the way and named so', async () => {
+  // The own organization's other sub-organization has these rows. Each is given the switched-off one
+  const uses = {
+    sub_organization_participant_role: [['participants', 'roleId'], ['course_participant_roles', 'roleId'], ['module_participant_roles', 'roleId']],
+    topics: [['course_topics', 'topicId'], ['curriculum_topics', 'topicId'], ['project_topics', 'topicId']],
+    organization_tools: [['toolAccesses', 'organizationToolId']]
+  };
+  for (const [table, links] of Object.entries(uses)) {
+    const { one } = Object.values(LEFT_IN_IT)[Object.keys(LEFT_IN_IT).indexOf(LINKS.find(([, { name }]) => name === table)[0])];
+    for (const [other, field] of links) {
+      begin({ [table]: [into(table, { isActive: false })] });
+      store.tables[other][0][field] = 990;
+      const { status, message } = await remove();
+      assert.deepEqual([status, message], [400, `This sub-organization can't be deleted yet. Still in it: 1 switched-off ${one} still in use. Move, delete or switch off what is left first, and take what is switched off out of everything that uses it.`], `${table} by ${other}`);
+    }
+  }
+});
+
+test('the organization\'s sub-organizations are held before anything is counted', async () => {
+  begin();
+  const all = stepsOfTransactions(store.db);
+  assert.equal((await remove()).status, 200);
+  const [[first, values], ...others] = all[0];
+  assert.match(first, /^SELECT "id" FROM "sub_organizations" WHERE "organizationId" = \? ORDER BY "id" FOR UPDATE$/);
+  assert.deepEqual(values, ['own-org']);
+  assert.ok(others.length >= 4, 'the counting and the deletion come after it');
 });
 
 test('the last one stays, and another organization\'s is not found', async () => {
