@@ -216,10 +216,10 @@ test("adding a group brings in only enrolments of the event's own project", () =
 test('the update route uses these filters, a strict event id, and never changes the project', async () => {
   const route = await readFile(new URL('../../src/pages/api/calendar/db-update-event.js', import.meta.url), 'utf8');
   assert.match(route, /where: groupMembersToAddWhere\(groupId, existingEvent\.projectId\)/);
-  assert.match(route, /takeOffWithoutGroup\(tx, \{ eventIds: \[parsedEventId\], enrolleeIds: await membersOfGroups\(tx, groupsToRemove\) \}\)/);
+  assert.match(route, /takeOffWithoutGroup\(tx, \{ eventIds: \[eventId\], enrolleeIds: await membersOfGroups\(tx, groupsToRemove\) \}\)/);
   assert.doesNotMatch(route, /event_attendees\.delete/, 'nobody goes off a session by another rule');
   assert.doesNotMatch(route, /where: \{ groupId(: groupId)? \}/, 'no unfiltered member query left');
-  assert.match(route, /const parsedEventId = toId\(eventId\);/);
+  assert.match(route, /eventId: id\('The event\\'s number'\)/);
   assert.doesNotMatch(route, /parseInt\(/);
 
   // The client sends event.projectId: updateData must never carry it
