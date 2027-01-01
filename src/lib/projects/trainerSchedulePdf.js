@@ -146,14 +146,14 @@ export function trainerScheduleDocument({ projectTitle, projectGroups = [], even
       h(View, { style: [styles.scheduleCell, { width: showFocusOfDay ? '50%' : '75%' }] },
         h(Text, { style: styles.scheduleHeading },
           h(Text, { style: styles.scheduleLabel }, say(t.schedule)),
-          showTimezone ? h(Text, { style: styles.zone }, ` (${say(timezoneLabel(timezone))})`) : null),
+          showTimezone ? h(Text, { style: styles.zone }, ` (${say(timezoneLabel(timezone, events))})`) : null),
         ...day.events.map((event, index) => h(Text, { key: index, style: styles.event, wrap: false },
           h(Text, { style: styles.time }, event.timeRange),
           ` ${say(event.title)}`,
           event.withNames.length > 0 ? h(Text, { style: styles.withNames }, ` with: ${say(event.withNames.join(', '))}`) : null))),
       showFocusOfDay ? h(View, { style: [styles.focusCell, { width: '25%' }] },
-        h(Text, { style: styles.focusLabel }, say(t.focusOfTheDay)),
-        h(Text, { style: styles.focusText }, say(day.focus) || say(t.availableOnTrainingDay))) : null));
+        day.focus ? h(Text, { style: styles.focusLabel }, say(t.focusOfTheDay)) : null,
+        day.focus ? h(Text, { style: styles.focusText }, say(day.focus)) : null) : null));
 
   return h(Document, { title: say(projectTitle), creator: 'EDWIND', producer: 'EDWIND' },
     h(Page, { size: 'A4', style: styles.page, wrap: true },

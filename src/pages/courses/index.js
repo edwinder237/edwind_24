@@ -1,10 +1,12 @@
 import React from "react";
 import { useEffect } from 'react';
+import { useRouter } from 'next/router';
 
 // project imports
 import Layout from "layout";
 import Page from "components/Page";
 import Loader from 'components/Loader';
+import CouldNotLoad from 'components/CouldNotLoad';
 import CoursesTable from "./course-tabble";
 
 import { useDispatch } from "store";
@@ -14,9 +16,10 @@ import { useCoursesOnOpen } from 'store/api/courseApi';
 // ==============================|| APPLICATION - COURSES ||============================== //
 
 function CourseDetailsPage() {
-const dispatch = useDispatch();
+  const router = useRouter();
+  const dispatch = useDispatch();
 
-  const { loading } = useCoursesOnOpen();
+  const { loading, failed, askAgain } = useCoursesOnOpen();
 
 
   useEffect(() => {
@@ -26,6 +29,8 @@ const dispatch = useDispatch();
   }, []);
 
   if (loading) return <Loader />;
+
+  if (failed) return <CouldNotLoad what="The courses" onRetry={askAgain} onBack={() => router.back()} />;
 
 
   return (

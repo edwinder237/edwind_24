@@ -20,6 +20,7 @@
  */
 
 import crypto from 'crypto';
+import { keyFor } from './sessionKeys.js';
 
 export const SESSION_TOKEN_VERSION = 'v1';
 const USE_TOKEN_VERSION = 'u1';
@@ -33,70 +34,11 @@ export const KEPT_AFTER_SECONDS = 90 * 24 * 60 * 60;
 // Keeps the cookie under the 4096-byte limit browsers apply, name and attributes included.
 const MAX_TOKEN_LENGTH = 3800;
 const MAX_CLOCK_SKEW_SECONDS = 300;
-const MIN_SECRET_LENGTH = 32;
 const MAX_PERMISSIONS = 200;
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const PERMISSION_PATTERN = /^[A-Za-z0-9_:.*/-]{1,128}$/;
 const nameOrNull = (value) => (typeof value === 'string' && PERMISSION_PATTERN.test(value) ? value : null);
-
-// Binds the derived key to this one job, so the same secret used elsewhere yields a different key.
-const KEY_SALT = 'edbahn-session';
-const KEY_INFO = 'session-token-v1';
-
-let cachedKey = null;
-let cachedKeySecret = null;
-let announcedKeySource = false;
-
-/**
- * Picks the secret the signing key is derived from.
- * A dedicated value is preferred; the identity provider's key is the fallback
- * so that sign-in keeps working where the dedicated value is absent or too short.
- *
- * @param {Object} env - Environment variables
- * @returns {{secret: string, source: string}|null}
- */
-export function resolveSessionSecret(env = process.env) {
-  const dedicated = env.WORKOS_COOKIE_PASSWORD;
-  if (typeof dedicated === 'string' && dedicated.length >= MIN_SECRET_LENGTH) {
-    return { secret: dedicated, source: 'WORKOS_COOKIE_PASSWORD' };
-  }
-
-  const fallback = env.WORKOS_API_KEY;
-  if (typeof fallback === 'string' && fallback.length >= MIN_SECRET_LENGTH) {
-    return { secret: fallback, source: 'WORKOS_API_KEY' };
-  }
-
-  return null;
-}
-
-/**
- * Derives the signing key. Done once per process, then reused.
- */
-function getSigningKey(env) {
-  const resolved = resolveSessionSecret(env);
-  if (!resolved) {
-    return null;
-  }
-
-  if (cachedKey && cachedKeySecret === resolved.secret) {
-    return cachedKey;
-  }
-
-  // Say once per process which variable the key comes from (the name only, never the value).
-  if (!announcedKeySource && env === process.env) {
-    announcedKeySource = true;
-    if (resolved.source === 'WORKOS_COOKIE_PASSWORD') {
-      console.info('[session] Signing key derived from WORKOS_COOKIE_PASSWORD.');
-    } else {
-      console.warn(`[session] WORKOS_COOKIE_PASSWORD is missing or shorter than ${MIN_SECRET_LENGTH} characters; signing key derived from ${resolved.source}.`);
-    }
-  }
-
-  cachedKey = Buffer.from(crypto.hkdfSync('sha256', resolved.secret, KEY_SALT, KEY_INFO, 32));
-  cachedKeySecret = resolved.secret;
-  return cachedKey;
-}
 
 function sign(key, signingInput) {
   return crypto.createHmac('sha256', key).update(signingInput).digest('base64url');
@@ -148,7 +90,7 @@ export function normalizePermissions(permissions) {
  * @throws {Error} If no signing key is configured or the user id is malformed
  */
 export function createSessionToken({ userId, sessionId = null, mark = null, permissions = [], role, organizationId } = {}, { now = Date.now(), env = process.env } = {}) {
-  const key = getSigningKey(env);
+  const key = keyFor('session', env);
   if (!key) {
     throw new Error('Session signing key is not configured');
   }
@@ -233,7 +175,7 @@ function readSessionToken(token, { now = Date.now(), env = process.env } = {}) {
     return null;
   }
 
-  const key = getSigningKey(env);
+  const key = keyFor('session', env);
   if (!key) {
     return null;
   }
@@ -307,7 +249,7 @@ const signedAboutUse = ({ userId, sessionId, issuedAt }, seconds) => [USE_TOKEN_
  */
 export function createUseToken(session, { now = Date.now(), env = process.env } = {}) {
   const seconds = Math.floor(now / 1000);
-  return `${USE_TOKEN_VERSION}.${seconds}.${sign(getSigningKey(env), signedAboutUse(session, seconds))}`;
+  return `${USE_TOKEN_VERSION}.${seconds}.${sign(keyFor('lastUse', env), signedAboutUse(session, seconds))}`;
 }
 
 /**
@@ -324,7 +266,7 @@ export function verifyUseToken(token, session, { now = Date.now(), env = process
     return null;
   }
   const seconds = Number(digits);
-  const expected = Buffer.from(sign(getSigningKey(env), signedAboutUse(session, seconds)), 'utf8');
+  const expected = Buffer.from(sign(keyFor('lastUse', env), signedAboutUse(session, seconds)), 'utf8');
   if (!crypto.timingSafeEqual(Buffer.from(signature, 'utf8'), expected)) {
     return null;
   }

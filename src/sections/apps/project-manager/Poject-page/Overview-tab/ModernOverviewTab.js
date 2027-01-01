@@ -37,10 +37,13 @@ import {
   ChevronRight,
   ContentCopy
 } from '@mui/icons-material';
-import { useSelector } from 'store';
+import { useDispatch, useSelector } from 'store';
+import { openSnackbar } from 'store/reducers/snackbar';
 import useAgendaClock from 'hooks/useAgendaClock';
 import useProjectId from 'hooks/useProjectId';
 import { laterDay } from 'utils/agendaClock';
+import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import DailyNotes from './DailyNotes';
 import LearningObjectives from './LearningObjectives';
 import { derivedSelectors } from 'store/selectors';
@@ -86,6 +89,7 @@ const SECTION_TABS = [
 ];
 
 const ModernOverviewTab = () => {
+  const dispatch = useDispatch();
   const participants = useSelector(selectAllParticipants);
   const hasParticipants = participants && participants.length > 0;
   const allEvents = useSelector(selectAllEvents);
@@ -96,11 +100,26 @@ const ModernOverviewTab = () => {
 
   // Needs Analysis data
   const projectId = useProjectId();
-  const { data: needsAnalysis, isLoading: naLoading } = useGetNeedsAnalysisQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
+  const { currentData: needsAnalysis, isError: naFailed, refetch: askNeedsAnalysis } = useGetNeedsAnalysisQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
   // The attendance and the sessions below are counted from these two answers
   useGetProjectAgendaQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
   useGetProjectParticipantsQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
-  const [updateNeedsAnalysis] = useUpdateNeedsAnalysisMutation();
+  const [sendNeedsAnalysis] = useUpdateNeedsAnalysisMutation();
+  /** Answers true when saved. After a refusal the reason is on the screen, and the field stays open with what was typed */
+  const updateNeedsAnalysis = useCallback(async (changes) => {
+    try {
+      await sendNeedsAnalysis(changes).unwrap();
+      return true;
+    } catch (error) {
+      dispatch(openSnackbar({
+        open: true,
+        message: refusalText(error, 'Failed to update the needs analysis'),
+        variant: 'alert',
+        alert: { color: 'error' }
+      }));
+      return false;
+    }
+  }, [sendNeedsAnalysis, dispatch]);
 
   // Needs Analysis editing state
   const [editingField, setEditingField] = useState(null);
@@ -115,7 +134,7 @@ const ModernOverviewTab = () => {
 
   const handleSaveField = useCallback(async (field) => {
     if (!projectId) return;
-    await updateNeedsAnalysis({ projectId, [field]: editValue });
+    if (!(await updateNeedsAnalysis({ projectId, [field]: editValue }))) return;
     setEditingField(null);
     setEditValue('');
   }, [projectId, editValue, updateNeedsAnalysis]);
@@ -130,7 +149,7 @@ const ModernOverviewTab = () => {
   const handleAddRootCause = useCallback(async () => {
     if (!projectId) return;
     const current = needsAnalysis?.rootCauses || [];
-    await updateNeedsAnalysis({ projectId, rootCauses: [...current, ''] });
+    if (!(await updateNeedsAnalysis({ projectId, rootCauses: [...current, ''] }))) return;
     setEditingCauseIndex(current.length);
     setEditValue('');
   }, [projectId, needsAnalysis, updateNeedsAnalysis]);
@@ -139,7 +158,7 @@ const ModernOverviewTab = () => {
     if (!projectId) return;
     const current = [...(needsAnalysis?.rootCauses || [])];
     current[index] = editValue;
-    await updateNeedsAnalysis({ projectId, rootCauses: current });
+    if (!(await updateNeedsAnalysis({ projectId, rootCauses: current }))) return;
     setEditingCauseIndex(null);
     setEditValue('');
   }, [projectId, needsAnalysis, editValue, updateNeedsAnalysis]);
@@ -155,7 +174,7 @@ const ModernOverviewTab = () => {
     if (!projectId) return;
     const current = needsAnalysis?.successMetrics || [];
     const newMetric = { label: '', value: '', description: '' };
-    await updateNeedsAnalysis({ projectId, successMetrics: [...current, newMetric] });
+    if (!(await updateNeedsAnalysis({ projectId, successMetrics: [...current, newMetric] }))) return;
     setEditingMetricIndex(current.length);
   }, [projectId, needsAnalysis, updateNeedsAnalysis]);
 
@@ -163,7 +182,7 @@ const ModernOverviewTab = () => {
     if (!projectId) return;
     const current = [...(needsAnalysis?.successMetrics || [])];
     current[index] = metric;
-    await updateNeedsAnalysis({ projectId, successMetrics: current });
+    if (!(await updateNeedsAnalysis({ projectId, successMetrics: current }))) return;
     setEditingMetricIndex(null);
   }, [projectId, needsAnalysis, updateNeedsAnalysis]);
 
@@ -306,8 +325,9 @@ const ModernOverviewTab = () => {
   // --- Section Content Renderers ---
 
   const renderNeedsAnalysis = () => {
-    if (naLoading) {
-      return (
+    // Causes and metrics are saved as whole lists: what wasn't read can't be changed. A project without one answers null
+    if (needsAnalysis === undefined) {
+      return naFailed ? <NotLoaded what="The needs analysis" onRetry={askNeedsAnalysis} /> : (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
           <CircularProgress size={32} />
         </Box>

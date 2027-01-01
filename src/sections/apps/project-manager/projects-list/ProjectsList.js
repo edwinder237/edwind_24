@@ -15,8 +15,6 @@ import {
   Select,
   MenuItem,
   Box,
-  Dialog,
-  Slide,
   Pagination,
   Typography,
   Alert,
@@ -37,10 +35,9 @@ import {
 
 // project import
 import Loader from "components/Loader";
-import { PopupTransition } from "components/@extended/Transitions";
 import { EmptyUserCard, ProjectsListSkeleton } from "components/cards/skeleton";
 import ProjectCard from "./ProjectCard";
-import AddProject from "./AddProject";
+import { dialogWhenOpened } from "components/loadWhenOpened";
 import DateRangeFilterButton from "components/DateRangeFilter";
 
 import { GlobalFilter } from "utils/react-table";
@@ -51,6 +48,8 @@ import { PROJECT_STATUS_CONFIG } from "constants/index";
 // assets
 import { PlusOutlined, ReloadOutlined, FilterOutlined, ClearOutlined, UpOutlined, DownOutlined, SortAscendingOutlined, SortDescendingOutlined } from "@ant-design/icons";
 import AddButton from "../../../../components/StyledButtons";
+
+const AddProjectDialog = dialogWhenOpened(() => import("./AddProjectDialog"));
 
 // ==============================|| PROJECTS - CARDS ||============================== //
 
@@ -74,13 +73,10 @@ const allColumns = [
 ];
 
 const ProjectsList = () => {
-  // Optimized selector - only get what the project list page needs
-  const { projects, isAdding, error, loading: reduxLoading } = useSelector((state) => ({
-    projects: state.projects.projects,
-    isAdding: state.projects.isAdding,
-    error: state.projects.error,
-    loading: state.projects.loading
-  }));
+  // Each for itself: an object made here would be another one in every draw, and count as a change
+  const projects = useSelector((state) => state.projects.projects);
+  const error = useSelector((state) => state.projects.error);
+  const reduxLoading = useSelector((state) => state.projects.loading);
   const dispatch = useDispatch();
   const [localError, setLocalError] = useState(null);
   // Track if initial load has completed (to avoid showing empty state before data loads)
@@ -156,8 +152,6 @@ const ProjectsList = () => {
   const [sortOrder, setSortOrder] = useState("desc");
   const [globalFilter, setGlobalFilter] = useState("");
   const [add, setAdd] = useState(false);
-  const [formHasChanges, setFormHasChanges] = useState(false);
-  const [triggerCloseConfirmation, setTriggerCloseConfirmation] = useState(false);
   const [project, setProject] = useState(null);
   const [userCard, setUserCard] = useState([]);
   const [page, setPage] = useState(1);
@@ -180,31 +174,6 @@ const ProjectsList = () => {
   const handleAdd = () => {
     setAdd(!add);
     if (project && !add) setProject(null);
-    // Reset form state when dialog closes
-    if (add) {
-      setFormHasChanges(false);
-    }
-  };
-
-  // Handle dialog close attempt (backdrop click or escape)
-  // This triggers AddProject's confirmation dialog if there are changes
-  const handleDialogClose = (event, reason) => {
-    // If form has changes, trigger the confirmation dialog in AddProject
-    if (formHasChanges) {
-      setTriggerCloseConfirmation(true);
-    } else {
-      handleAdd();
-    }
-  };
-
-  // Reset the trigger after AddProject handles it
-  const resetCloseConfirmationTrigger = () => {
-    setTriggerCloseConfirmation(false);
-  };
-
-  // Callback for AddProject to report form changes
-  const handleFormStateChange = (hasChanges) => {
-    setFormHasChanges(hasChanges);
   };
 
   // Filter helpers
@@ -1063,34 +1032,7 @@ const ProjectsList = () => {
       )}
 
       {/* add project dialog */}
-      <Dialog
-        maxWidth="sm"
-        fullWidth
-        fullScreen={matchDownSM}
-        TransitionComponent={matchDownSM ? Slide : PopupTransition}
-        TransitionProps={matchDownSM ? { direction: "up" } : {}}
-        onClose={handleDialogClose}
-        open={add}
-        sx={{
-          "& .MuiDialog-paper": {
-            p: 0,
-            ...(matchDownSM && {
-              margin: 0,
-              maxWidth: '100%',
-              maxHeight: '100%',
-              borderRadius: 0
-            })
-          }
-        }}
-      >
-        <AddProject
-          project={project}
-          onCancel={handleAdd}
-          getStateChange={handleFormStateChange}
-          triggerCloseConfirmation={triggerCloseConfirmation}
-          onCloseConfirmationHandled={resetCloseConfirmationTrigger}
-        />
-      </Dialog>
+      <AddProjectDialog open={add} project={project} onClose={handleAdd} />
 
     </Fragment>
   );

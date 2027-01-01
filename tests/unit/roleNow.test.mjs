@@ -842,7 +842,7 @@ test('a membership that came since the last look-up counts, but not every row do
     ['one that is off', () => add({ status: 'inactive' }), 403],
     ['of somebody else', () => add({ userId: 'ada' }), 403],
     ['in an organization that is off', () => { add(); there.status = 'inactive'; }, 403],
-    ['in one that is deleted', () => { add(); there.deletedAt = new Date(); }, 403],
+    ['in one that is deleted', () => { add(); there.deletedAt = new Date(); }, 401], // it isn't found, so none is selected
     ['in one that is being deleted', () => { add(); there.info = { deletionStartedAt: new Date().toISOString() }; }, 403],
   ]) {
     const [rows, before] = [store.tables.organization_memberships.length, { ...there }];

@@ -19,25 +19,26 @@
  * }
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
+import { id, listOf, orNone } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { assignParticipantsToGroup } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
-  POST: async (req, res) => {
-    if (!Array.isArray(req.body.participantIds) || req.body.participantIds.length === 0) {
-      throw new ValidationError('participantIds array is required and must not be empty');
+  accepts: {
+    POST: {
+      body: {
+        participantIds: listOf('The list of participants', id('a participant\'s number'), { max: 5_000, filled: true }),
+        projectId: id('The project\'s number'),
+        groupId: orNone(id('The group\'s number')) // null: out of all of them
+      }
     }
+  },
+  POST: async (req, res) => {
+    const { participantIds, projectId, groupId } = req.body;
 
-    const participantIds = req.body.participantIds.map((id) => requireId(id, 'A participant\'s number'));
-    const projectId = requireId(req.body.projectId, 'The project\'s number');
-    // Without a group on purpose: out of all of them
-    const groupId = req.body.groupId === null ? null : requireId(req.body.groupId, 'The group\'s number');
-
-    const { error, result } = await assignParticipantsToGroup({ db: prisma, orgContext: req.orgContext, projectId, participantIds, groupId });
+    const { error, result } = await assignParticipantsToGroup({ db: req.db, orgContext: req.orgContext, projectId, participantIds, groupId });
     if (error) throw new NotFoundError(error.message);
 
     return res.status(200).json({

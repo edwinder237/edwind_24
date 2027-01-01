@@ -8,19 +8,27 @@
  * enrolled in that project.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, optional } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { moveParticipantBetweenGroups } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        participantId: id('The participant\'s number'),
+        fromGroupId: optional(id('The number of the group to leave')),
+        toGroupId: optional(id('The number of the group to join'))
+      }
+    }
+  },
   POST: async (req, res) => {
     const { participantId, fromGroupId, toGroupId } = req.body;
 
     const outcome = await moveParticipantBetweenGroups({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       participantId,
       fromGroupId,
       toGroupId

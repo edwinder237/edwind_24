@@ -4,10 +4,9 @@ import { useCallback } from 'react';
  * Custom hook for training plan operations
  * @param {Array} trainingPlan - Current training plan state
  * @param {Function} setTrainingPlan - State setter for training plan
- * @param {Function} setHasUnsavedChanges - State setter for unsaved changes flag
  * @returns {Object} Training plan operations
  */
-export const useTrainingPlan = (trainingPlan, setTrainingPlan, setHasUnsavedChanges) => {
+export const useTrainingPlan = (trainingPlan, setTrainingPlan) => {
   
   const updateModule = useCallback((dayIndex, moduleIndex, updates) => {
     const updatedPlan = [...trainingPlan];
@@ -16,8 +15,7 @@ export const useTrainingPlan = (trainingPlan, setTrainingPlan, setHasUnsavedChan
       ...updates
     };
     setTrainingPlan(updatedPlan);
-    if (setHasUnsavedChanges) setHasUnsavedChanges(true);
-  }, [trainingPlan, setTrainingPlan, setHasUnsavedChanges]);
+  }, [trainingPlan, setTrainingPlan]);
 
   const moveModuleUp = useCallback((dayIndex, moduleIndex) => {
     if (moduleIndex === 0) return;
@@ -27,8 +25,7 @@ export const useTrainingPlan = (trainingPlan, setTrainingPlan, setHasUnsavedChan
     [modules[moduleIndex - 1], modules[moduleIndex]] = [modules[moduleIndex], modules[moduleIndex - 1]];
     updatedPlan[dayIndex].modules = modules;
     setTrainingPlan(updatedPlan);
-    if (setHasUnsavedChanges) setHasUnsavedChanges(true);
-  }, [trainingPlan, setTrainingPlan, setHasUnsavedChanges]);
+  }, [trainingPlan, setTrainingPlan]);
 
   const moveModuleDown = useCallback((dayIndex, moduleIndex) => {
     const updatedPlan = [...trainingPlan];
@@ -40,8 +37,7 @@ export const useTrainingPlan = (trainingPlan, setTrainingPlan, setHasUnsavedChan
     [newModules[moduleIndex], newModules[moduleIndex + 1]] = [newModules[moduleIndex + 1], newModules[moduleIndex]];
     updatedPlan[dayIndex].modules = newModules;
     setTrainingPlan(updatedPlan);
-    if (setHasUnsavedChanges) setHasUnsavedChanges(true);
-  }, [trainingPlan, setTrainingPlan, setHasUnsavedChanges]);
+  }, [trainingPlan, setTrainingPlan]);
 
   const addModule = useCallback((dayIndex, moduleType = 'course') => {
     const updatedPlan = [...trainingPlan];
@@ -55,15 +51,13 @@ export const useTrainingPlan = (trainingPlan, setTrainingPlan, setHasUnsavedChan
     
     updatedPlan[dayIndex].modules.push(newModule);
     setTrainingPlan(updatedPlan);
-    if (setHasUnsavedChanges) setHasUnsavedChanges(true);
-  }, [trainingPlan, setTrainingPlan, setHasUnsavedChanges]);
+  }, [trainingPlan, setTrainingPlan]);
 
   const removeModule = useCallback((dayIndex, moduleIndex) => {
     const updatedPlan = [...trainingPlan];
     updatedPlan[dayIndex].modules.splice(moduleIndex, 1);
     setTrainingPlan(updatedPlan);
-    if (setHasUnsavedChanges) setHasUnsavedChanges(true);
-  }, [trainingPlan, setTrainingPlan, setHasUnsavedChanges]);
+  }, [trainingPlan, setTrainingPlan]);
 
   const updateModuleFromSelection = useCallback((dayIndex, moduleIndex, selectedOption, curriculum) => {
     if (!selectedOption) return;

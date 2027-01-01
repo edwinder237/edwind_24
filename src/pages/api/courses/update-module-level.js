@@ -1,7 +1,6 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, oneOf } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { requireModule } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -17,10 +16,10 @@ export default createHandler({
     const { moduleId, level } = req.body;
 
     // The module must be in one of the organisation's own courses
-    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
+    await requireModule(req.db, moduleId);
 
     // Update the module level
-    const updatedModule = await prisma.modules.update({
+    const updatedModule = await req.db.modules.update({
       where: { id: moduleId },
       data: {
         level: level,

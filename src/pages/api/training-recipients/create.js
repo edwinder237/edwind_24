@@ -8,13 +8,30 @@
  */
 
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
+import { LONG, anyRecord, optional, text } from '../../../lib/api/accepts.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { getOrgSubscription, enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { canAccessFeature, RESOURCES } from '../../../lib/features/featureAccess';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        name: text('The name'),
+        description: optional(text('The description', { max: LONG })),
+        contactPerson: optional(text('The contact person')),
+        email: optional(text('The email address')),
+        phone: optional(text('The phone number')),
+        address: optional(text('The address')),
+        website: optional(text('The website')),
+        industry: optional(text('The industry')),
+        notes: optional(text('The notes', { max: LONG })),
+        location: optional(anyRecord('The place')), // as the map gives it
+        img: optional(text('The picture', { max: 1_000_000 })), // its address. An older one can be the picture itself
+      }
+    }
+  },
   POST: async (req, res) => {
 
   const { orgContext } = req;
@@ -32,8 +49,8 @@ export default createHandler({
     img
   } = req.body;
 
-  if (!name) {
-    throw new ValidationError('Name is required');
+  if (!name.trim()) {
+    throw new ValidationError('The name is missing');
   }
 
   // Check training recipients limit
@@ -61,11 +78,7 @@ export default createHandler({
   }
 
   // Check if training recipient already exists in this organization
-  const existingRecipient = await scopedFindFirst(orgContext, 'training_recipients', {
-    where: {
-      name: name.trim()
-    }
-  });
+  const existingRecipient = await req.db.training_recipients.findFirst({ where: { name: name.trim() } });
 
   if (existingRecipient) {
     return res.status(409).json({
@@ -74,7 +87,7 @@ export default createHandler({
   }
 
   // Create new training recipient with automatic org scoping
-  const newRecipient = await scopedCreate(orgContext, 'training_recipients', {
+  const newRecipient = await req.db.training_recipients.create({ data: {
     name: name.trim(),
     description: description || null,
     contactPerson: contactPerson || null,
@@ -87,7 +100,7 @@ export default createHandler({
     location: location ? JSON.stringify(location) : null,
     img: img || null,
     createdBy: orgContext.userId
-  });
+  } });
 
   return res.status(201).json({
     success: true,

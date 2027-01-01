@@ -41,6 +41,8 @@ import {
 import axios from 'utils/axios';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 
 const ParkingLot = () => {
   const dispatch = useDispatch();
@@ -48,6 +50,7 @@ const ParkingLot = () => {
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -82,16 +85,12 @@ const ParkingLot = () => {
   const fetchItems = async () => {
     try {
       setLoading(true);
+      setFailed(false);
       const response = await axios.get(`/api/projects/parking-lot?projectId=${projectId}`);
       setItems(response.data || []);
     } catch (error) {
       console.error('Error fetching parking lot items:', error);
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to load parking lot items',
-        variant: 'alert',
-        alert: { color: 'error' }
-      }));
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -176,7 +175,7 @@ const ParkingLot = () => {
       console.error('Error creating items:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to add items',
+        message: refusalText(error, 'Failed to add items'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -224,7 +223,7 @@ const ParkingLot = () => {
       console.error('Error updating item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -254,7 +253,7 @@ const ParkingLot = () => {
       console.error('Error marking complete:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -277,7 +276,7 @@ const ParkingLot = () => {
       console.error('Error deleting item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete item',
+        message: refusalText(error, 'Failed to delete item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -298,7 +297,7 @@ const ParkingLot = () => {
       console.error('Error updating status:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update status',
+        message: refusalText(error, 'Failed to update status'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -503,7 +502,13 @@ const ParkingLot = () => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {filteredItems.length === 0 ? (
+            {failed ? (
+              <TableRow>
+                <TableCell colSpan={10}>
+                  <NotLoaded what="The parking lot" onRetry={fetchItems} />
+                </TableCell>
+              </TableRow>
+            ) : filteredItems.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
                   <Typography color="text.secondary">

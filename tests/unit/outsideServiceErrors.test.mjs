@@ -8,6 +8,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import { register, syncBuiltinESMExports } from 'node:module';
+import { inspect } from 'node:util';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
@@ -29,8 +30,7 @@ syncBuiltinESMExports();
 // The pauses between two emails, a hundred times shorter; and no cache keeps this file running
 const { setInterval, setTimeout } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref();
-let pauseFails = false;
-globalThis.setTimeout = (work, pause, ...rest) => { if (pauseFails) throw Object.assign(new TypeError(`${SERVICE_WORDS} own-person@example.test`), { code: 'E_MADE_UP' }); return setTimeout(work, pause / 100, ...rest); };
+globalThis.setTimeout = (work, pause, ...rest) => setTimeout(work, pause / 100, ...rest);
 
 let store;
 useAsSharedClient(() => store);
@@ -88,12 +88,13 @@ for (const [path, values] of Object.entries(EMAILS)) for (const [what, [failure,
   });
 }
 
-for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-module-link')) { // the ones that pause between two emails
+for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-module-link')) { // it takes every failure as one of the service
   test(`${path}: something else goes wrong during a send`, async () => {
     reset();
-    reply = () => Response.json({ id: 'made-up' }); // so that only the pause fails
-    pauseFails = true;
-    const answer = await call(path, 'POST', EMAILS[path]).finally(() => { pauseFails = false; });
+    // An answer that can't be read, after the service took the mail
+    const answered = { get id() { throw Object.assign(new TypeError(`${SERVICE_WORDS} own-person@example.test`), { code: 'E_MADE_UP' }); } };
+    reply = () => Object.assign(Response.json({}), { json: async () => answered, text: async () => '{}' });
+    const answer = await call(path, 'POST', EMAILS[path]);
     assert.deepEqual(answer.body.results.flatMap((result) => result.eventResults ?? result).map(({ status, error }) => [status, error]), [['failed', TRY_AGAIN]], answer.text);
     assert.doesNotMatch(answer.text, /words of/);
     assert.match(answer.logged, /An email was not sent: TypeError E_MADE_UP/);
@@ -101,26 +102,30 @@ for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-mod
   });
 }
 
-test('the import of credentials: an access code is in neither the answer nor the log', async () => {
+test('the import of credentials: when the database fails nothing is saved, and the log has no access code', async (t) => {
   reset();
   const counted = { calls: 0 };
-  const credentials = [{ email: 'own-person@example.test', tool: 'New tool', username: 'someone', accessCode: 'made-up-code' }];
+  const credentials = [{ email: 'own-person@example.test', toolId: 1861, username: 'someone', accessCode: 'made-up-code' }];
   store.db = failingAt(store.db, 0, null, counted);
   const good = await call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials });
   assert.equal(good.body.data?.summary.created, 1, good.text);
-  let named = 0;
+  let failed = 0;
+  const { logFailure } = await import('../../src/lib/errors/errorLog.js');
+  const logged = t.mock.method(console, 'error', () => {});
   for (let at = 1; at <= counted.calls; at += 1) {
     reset();
     store.db = failingAt(store.db, at, new Error('accessCode: "made-up-code"'));
-    const answer = await call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials }).catch(() => ({ text: '', logged: '' }));
-    if (answer.text.includes('This credential could not be saved.')) {
-      named += 1;
-      assert.doesNotMatch(answer.logged, /made-up-code/);
-    }
-    assert.doesNotMatch(answer.text, /made-up-code/);
+      await assert.rejects(call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials }), (error) => {
+      logFailure('A route failed', error, { method: 'POST', url: '/' });
+      return true;
+    }, `question ${at}`);
+    assert.ok(!store.tables.toolAccesses.some(({ accessCode }) => accessCode === 'made-up-code'));
+    failed += 1;
   }
-  assert.ok(named >= 1);
-});
+  assert.ok(failed >= 4);
+  const written = inspect(logged.mock.calls.map((one) => one.arguments), { depth: 9 });
+  assert.match(written, /A route failed/);
+  assert.doesNotMatch(written, /made-up-code/);});
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const SURVEYS = {
@@ -164,7 +169,7 @@ const NOT_SENT = 'The invitation could not be sent. Try again in a few minutes.'
 const SIGN_IN_SERVICE = [
   ['admin/users/invite', 'POST', INVITE, failsAt('/invitations'), 500, NOT_SENT, /^[^@]*error: 500$/],
   ['admin/users/invite', 'POST', INVITE, failsAt('/invitations', 422), 400, 'The invitation could not be sent. Check the email address and the role.', /^[^@]*error: 422$/],
-  ['admin/users/[id]/role', 'PUT', { id: 'own-user-2', role: 'admin' }, failsAt('/organization_memberships/m-1'), 500, 'The role could not be changed. Try again in a few minutes.', /^(?![\s\S]*words of the service)WorkOS role update error: .*"reason":"500"/],
+  ['admin/users/[id]/role', 'PUT', { id: 'own-user-2', role: 'admin' }, failsAt('/organization_memberships/m-1'), 500, 'The role could not be changed. Try again in a few minutes.', /^(?![\s\S]*words of the service)(?:PUT .* didn't get: .*\n)?WorkOS role update error: .*"reason":"500"/],
   ['auth/password-reset', 'POST', {}, failsAt('/password_reset'), 500, 'The email to reset your password could not be sent. Try again in a few minutes.'],
 ];
 for (const [path, method, values, failure, status, text, kept = /words of the service/] of SIGN_IN_SERVICE) {

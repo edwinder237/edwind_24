@@ -7,7 +7,6 @@
  * organization, and the group to the event's project.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
@@ -19,7 +18,7 @@ export default createHandler({
   POST: async (req, res) => {
     const { eventId, groupId } = req.body;
 
-    const { error, results } = await addParticipantsAndGroupsToEvent({ db: prisma, orgContext: req.orgContext, eventId, groups: [groupId] });
+    const { error, results } = await addParticipantsAndGroupsToEvent({ db: req.db, orgContext: req.orgContext, eventId, groups: [groupId] });
     if (error) throw new NotFoundError(error.message);
     if (results.errors.length > 0) throw new NotFoundError('Group not found in this project');
     const [eventGroup] = results.addedGroups;

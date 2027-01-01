@@ -36,6 +36,7 @@ import { createStartingSubscription } from './onboardingFinish.js';
 export class ProviderUnavailableError extends AppError {
   constructor() {
     super('Sign-in service unavailable. Please try again in a moment.', 503, 'SERVICE_UNAVAILABLE');
+    this.name = 'ProviderUnavailableError';
   }
 }
 

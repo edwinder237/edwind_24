@@ -19,31 +19,28 @@
  * ]
  */
 
-import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { withForeignParticipantsReduced } from '../../../lib/participants/toolAccessScope';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
-    const projectId = requireId(req.body.projectId, 'The project\'s number');
+    const { projectId } = req.body;
     const { orgContext } = req;
 
     // Verify project ownership
-    const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: projectId }
-    });
+    const projectOwnership = await req.db.projects.findUnique({ where: { id: projectId }, select: { id: true } });
 
     if (!projectOwnership) {
       throw new NotFoundError('Project not found');
     }
 
     try {
-    const projectParticipants = await prisma.project_participants.findMany({
+    const projectParticipants = await req.db.project_participants.findMany({
       where: {
         projectId,
         status: { not: "removed" } // Only fetch active participants

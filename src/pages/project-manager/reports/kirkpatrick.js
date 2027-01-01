@@ -256,12 +256,16 @@ const Kirkpatrick = () => {
                   </Typography>
                 </Stack>
                 <Stack direction="row" spacing={1}>
-                  <Button variant="outlined" startIcon={<Download />} size="small">
-                    Export
+                  <Button variant="outlined" startIcon={<Download />} size="small" disabled>
+                    Export (Not available yet)
                   </Button>
-                  <IconButton size="small" color="primary">
-                    <Refresh fontSize="small" />
-                  </IconButton>
+                  <Tooltip title="Refresh: not available yet">
+                    <span>
+                      <IconButton size="small" color="primary" aria-label="Refresh" disabled>
+                        <Refresh fontSize="small" />
+                      </IconButton>
+                    </span>
+                  </Tooltip>
                 </Stack>
               </Stack>
 

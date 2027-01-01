@@ -1,15 +1,29 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { id, listOf, optional, recordOf, yesNo } from '../../../../../lib/api/accepts.js';
 import prisma from '../../../../../lib/prisma';
+
+const query = { id: id('The role\'s number') };
 
 export default createHandler({
   scope: 'admin',
+  accepts: {
+    GET: { query },
+    PUT: {
+      query,
+      body: {
+        permissionId: optional(id('The permission\'s number')),
+        isEnabled: optional(yesNo('Whether it is allowed')),
+        overrides: optional(listOf('The list of permissions', recordOf('a permission', { permissionId: id('The permission\'s number'), isEnabled: yesNo('Whether it is allowed') })))
+      }
+    }
+  },
 
   GET: async (req, res) => {
     const { organizationId } = req.orgContext;
     const { id: roleId } = req.query;
 
     const role = await prisma.system_roles.findUnique({
-      where: { id: parseInt(roleId, 10) }
+      where: { id: roleId }
     });
 
     if (!role) {
@@ -78,7 +92,7 @@ export default createHandler({
     const { id: roleId } = req.query;
 
     const role = await prisma.system_roles.findUnique({
-      where: { id: parseInt(roleId, 10) }
+      where: { id: roleId }
     });
 
     if (!role) {
@@ -93,7 +107,7 @@ export default createHandler({
 
     const { permissionId, isEnabled, overrides } = req.body;
 
-    if (overrides && Array.isArray(overrides)) {
+    if (overrides) {
       const results = [];
 
       for (const override of overrides) {
@@ -114,7 +128,7 @@ export default createHandler({
       });
     }
 
-    if (permissionId === undefined || isEnabled === undefined) {
+    if (permissionId == null || isEnabled == null) {
       return res.status(400).json({
         error: 'Missing required fields: permissionId and isEnabled'
       });
@@ -134,7 +148,7 @@ export default createHandler({
 
 async function updateOverride(organizationId, roleId, permissionId, isEnabled, userId) {
   const permission = await prisma.permissions.findUnique({
-    where: { id: parseInt(permissionId, 10) }
+    where: { id: permissionId }
   });
 
   if (!permission) {

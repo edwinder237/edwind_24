@@ -4,6 +4,7 @@
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { optional, text } from '../../../../../lib/api/accepts.js';
 import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
 import { getStripe } from '../../../../../lib/stripe/stripeService';
@@ -386,6 +387,10 @@ async function handleDelete(req, res) {
 
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    GET: { query: { id: text('The organization\'s number') } },
+    DELETE: { query: { id: text('The organization\'s number') }, body: { confirmTitle: optional(text('The name of the organization')) } }
+  },
   GET: handleGet,
   DELETE: handleDelete
 });

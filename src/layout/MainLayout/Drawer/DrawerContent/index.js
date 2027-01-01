@@ -4,7 +4,8 @@ import { Box, Typography } from '@mui/material';
 // project import
 import Navigation from './Navigation';
 import SimpleBar from 'components/third-party/SimpleBar';
-import packageJson from '../../../../../package.json';
+// The app's version, written in by the build (next.config.js: compiler.define), so package.json stays out of the page
+const VERSION = typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__;
 
 // ==============================|| DRAWER CONTENT ||============================== //
 
@@ -26,7 +27,7 @@ const DrawerContent = () => (
     </SimpleBar>
     <Box sx={{ p: 2, textAlign: 'center' }}>
       <Typography variant="caption" color="text.secondary">
-        v{packageJson.version}
+        v{VERSION}
       </Typography>
     </Box>
   </Box>

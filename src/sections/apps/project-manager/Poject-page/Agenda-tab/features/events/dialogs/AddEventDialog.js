@@ -147,6 +147,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
   const creationInProgressRef = operationInProgressRef || localRef;
 
   // Helper function to handle event creation using CQRS architecture
+  /** Answers true once the session is there. After a refusal the window stays, with what was typed */
   const createEventWithStateUpdate = async (eventData) => {
     // CRITICAL: Check ref FIRST - it's synchronous and prevents race conditions
     if (creationInProgressRef.current) {
@@ -175,7 +176,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       await dispatch(eventCommands.createEvent({
         projectId: project.id,
         eventData: eventData
-      }));
+      })).unwrap();
 
       // Update the next available time slot based on the event we just created
       // This ensures subsequent events don't overlap
@@ -206,6 +207,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
 
       // Close dialog after successful creation
       onClose();
+      return true;
 
     } catch (error) {
       console.error('[AddEventDialog] Error creating event:', error);
@@ -229,11 +231,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
     return clock.isSameDay(lastEvent.end, date) ? clock.timeOf(lastEvent.end) : '18:00';
   };
 
+  const typedStart = () => clock.momentOf(clock.dayOf(selectedDate), timeInputValue || '09:00');
+
   // The typed start and end, on the project's clock. Without an end, it follows from the minutes.
   const typedTimes = (minutes) => {
-    const day = clock.dayOf(selectedDate);
-    const start = clock.momentOf(day, timeInputValue || '09:00');
-    const end = endTimeInputValue ? clock.momentOf(day, endTimeInputValue) : new Date(start.getTime() + minutes * 60000);
+    const start = typedStart();
+    const end = endTimeInputValue ? clock.momentOf(clock.dayOf(selectedDate), endTimeInputValue) : new Date(start.getTime() + minutes * 60000);
     return { start: start.toISOString(), end: end.toISOString() };
   };
 
@@ -883,7 +886,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       };
 
       // Use the helper function to create event with proper state updates
-      await createEventWithStateUpdate(eventData);
+      if (await createEventWithStateUpdate(eventData)) setShowCustomForm(false);
 
     } catch (error) {
       console.error('Error creating custom event:', error);
@@ -901,7 +904,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       );
     } finally {
       setIsCreatingEvent(false);
-      setShowCustomForm(false);
     }
   };
 
@@ -1086,7 +1088,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {/* Timezone Indicator */}
                 <Chip
                   size="small"
-                  label={getTimezoneOffset(clock.timeZone)}
+                  label={getTimezoneOffset(clock.timeZone, typedStart())}
                   variant="outlined"
                   sx={{
                     fontSize: '0.7rem',

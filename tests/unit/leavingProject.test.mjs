@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
-import { createSchemaDb, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, failingAt, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 process.env.WORKOS_API_KEY = 'sk_test_placeholder';
@@ -44,6 +44,7 @@ const world = (people) => createSchemaDb({
   participants: people.map((id) => ({ id: `p-${id}`, firstName: 'P', lastName: `Number ${id}`, email: `p${id}@example.test`, sub_organization: 1, roleId: 70, trainingRecipientId: 60, profilePrefs: {}, credentials: {} })),
   project_participants: people.map((id) => ({ id, projectId: 10, participantId: `p-${id}`, trainingRecipientId: 60, status: 'active' })),
   event_module_progress: [],
+  toolAccesses: [],
   courses_enrollee_progress: [],
   group_participants: [[RED, ANN], [RED, BEN], [RED, CAS], [BLUE, ANN]].map(([groupId, participantId], i) => ({ id: i + 1, groupId, participantId })).filter((row) => people.includes(row.participantId)),
   event_groups: [1, 2, 3, 4].map((eventsId, i) => ({ id: i + 1, eventsId, groupId: RED })),
@@ -63,9 +64,11 @@ const done = async (path, method, sent) => {
 };
 const post = (path, body) => done(path, 'POST', { body });
 
+const TERMINATE = { participantId: `p-${ANN}`, updates: { participantStatus: 'terminated' }, projectId: 10 };
 const LEAVING = {
   'one person': () => post('projects/db-delete-project_participant', { participantId: ANN }),
-  'several at once': () => post('projects/db-delete-many-project_participant', { participantIds: [ANN], projectId: 10 })
+  'several at once': () => post('projects/db-delete-many-project_participant', { participantIds: [ANN], projectId: 10 }),
+  'terminated': async () => (await post('participants/updateParticipant', TERMINATE)).removedFromProject
 };
 const sessionsOf = (enrolleeId) => Object.fromEntries(store.tables.event_attendees.filter((one) => one.enrolleeId === enrolleeId).map((one) => [one.eventsId, one.attendance_status]));
 const groupsOf = (participantId) => store.tables.group_participants.filter((one) => one.participantId === participantId).map((one) => one.groupId);
@@ -118,7 +121,9 @@ for (const [road, leave] of Object.entries(LEAVING)) {
     const steps = stepsOfTransactions(store.db);
     await leave();
     assert.equal(steps.length, 1);
-    assert.deepEqual(store.writes.map(({ model }) => model).sort(), ['event_attendees', 'group_participants', 'project_participants']);
+    const written = steps[0].map(([what]) => what).filter((what) => /\.(update|delete)/.test(what));
+    assert.equal(written.length, store.writes.length, `${written}`);
+    assert.deepEqual(store.writes.map(({ model }) => model).sort(), ['event_attendees', 'group_participants', ...(road === 'terminated' ? ['participants'] : []), 'project_participants']);
   });
 }
 
@@ -135,6 +140,70 @@ test('the answers name who left, and how much ended', async () => {
   assert.deepEqual(several, { message: '3 participants successfully marked as removed', count: 3, eventAttendeesRemoved: 4 });
   assert.deepEqual([ANN, BEN, CAS].map(sessionsOf), [RECORDED, { 1: 'present', 2: 'absent' }, { 1: 'late' }]);
   assert.deepEqual(store.tables.group_participants, []);
+});
+
+// ---------- terminated: the status is the person's, and they leave the project that is named ----------
+
+const statusOf = () => store.tables.participants.find(({ id }) => id === `p-${ANN}`).participantStatus ?? null;
+
+test('terminated: the answer says what ended, and the removal that an older page still sends changes nothing', async () => {
+  const { participant, removedFromProject } = await post('participants/updateParticipant', TERMINATE);
+  assert.deepEqual([participant.participantStatus, removedFromProject], ['terminated', { projectId: 10, projectParticipantId: ANN, groupMembershipsRemoved: 2, eventAttendeesRemoved: 2 }]);
+  const before = structuredClone(store.tables);
+  const { participant: again, groupMembershipsRemoved, eventAttendeesRemoved } = await LEAVING['one person']();
+  assert.deepEqual([again.status, groupMembershipsRemoved, eventAttendeesRemoved, store.tables], ['removed', 0, 0, before]);
+});
+
+test('terminated: both are saved or neither, whatever step the database refuses', async () => {
+  const counted = { calls: 0 };
+  const whole = store;
+  store = { ...whole, db: failingAt(whole.db, -1, null, counted) };
+  await post('participants/updateParticipant', TERMINATE);
+  assert.ok(counted.calls >= 6, `${counted.calls}`);
+  for (let at = 1; at <= counted.calls; at += 1) {
+    const fresh = world([ANN, BEN, CAS]);
+    const before = structuredClone(fresh.tables);
+    store = { ...fresh, db: failingAt(fresh.db, at, new Error('refused')) };
+    await assert.rejects(call('participants/updateParticipant', 'POST', { body: TERMINATE }), /refused/);
+    assert.deepEqual(fresh.tables, before, `question ${at}`);
+  }
+});
+
+test('terminated, but still in the project because that was refused before: once more takes them out', async () => {
+  store.tables.participants.find(({ id }) => id === `p-${ANN}`).participantStatus = 'terminated';
+  assert.equal((await LEAVING.terminated()).groupMembershipsRemoved, 2);
+  assert.deepEqual([sessionsOf(ANN), groupsOf(ANN)], [RECORDED, []]);
+});
+
+test('terminated: they stay in their other projects, and without a project in all of them', async () => {
+  const other = () => {
+    store.tables.projects.push({ id: 11, title: 'Another', sub_organizationId: 1, trainingRecipientId: 60 });
+    store.tables.project_participants.push({ id: 511, projectId: 11, participantId: `p-${ANN}`, trainingRecipientId: 60, status: 'active' });
+  };
+  const enrolments = () => store.tables.project_participants.filter(({ participantId }) => participantId === `p-${ANN}`).map(({ status }) => status);
+  other();
+  await LEAVING.terminated();
+  assert.deepEqual([statusOf(), enrolments()], ['terminated', ['removed', 'active']]);
+  store = world([ANN, BEN, CAS]);
+  other();
+  for (const projectId of [undefined, null]) {
+    const answer = await post('participants/updateParticipant', { ...TERMINATE, projectId });
+    assert.deepEqual([Object.keys(answer), statusOf(), enrolments(), groupsOf(ANN)], [['message', 'participant'], 'terminated', ['active', 'active'], [RED, BLUE]]);
+  }
+});
+
+test('a project that the person is not in, or with another status: refused, and nothing is saved', async () => {
+  store.tables.projects.push({ id: 11, title: 'Another', sub_organizationId: 1, trainingRecipientId: 60 });
+  store.tables.project_participants.push({ id: 590, projectId: 90, participantId: `p-${ANN}`, status: 'active' });
+  const before = structuredClone(store.tables);
+  for (const [changed, status] of [
+    [{ projectId: 11 }, 404], [{ projectId: 90 }, 404], [{ projectId: 999 }, 404], [{ projectId: 'x' }, 400],
+    [{ updates: { participantStatus: 'active' } }, 400], [{ updates: { participantStatus: null } }, 400], [{ updates: { firstName: 'Ann' } }, 400]
+  ]) {
+    const { statusCode } = await call('participants/updateParticipant', 'POST', { body: { ...TERMINATE, ...changed } }).catch((error) => error);
+    assert.equal(statusCode, status, JSON.stringify(changed));
+    assert.deepEqual(store.tables, before);
+  }
 });
 
 // ---------- the project's own pages ----------
@@ -275,10 +344,10 @@ test('every place that reads who was on a session, or is in a group, says what i
   }).sort();
   assert.deepEqual(silent, [
     'lib/prisma/devProxy.js', // names the tables
+    'lib/prisma/tenancy.js', // says whose the records are
     'lib/projects/trainerScheduleHtml.js', // writes the list that trainer-schedule.js gives it
     'lib/training/trainingRecords.js', // the record: shows them
     'pages/api/participants/learning-activities.js', // one person, who has to be in the project
-    'pages/api/projects/db-create-project_participant.js', // one person, who is being added
     'pages/api/projects/remove-group.js', // everybody in the group, and the group
     'pages/api/projects/removeEventParticipant.js', // one person, here and in the last
     'pages/api/projects/updateAttendanceStatus.js'

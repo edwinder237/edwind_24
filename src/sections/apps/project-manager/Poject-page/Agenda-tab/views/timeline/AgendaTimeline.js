@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -55,9 +55,12 @@ import DraggableEventCard from '../../features/events/components/DraggableEventC
 import AddEventDialog from '../../features/events/dialogs/AddEventDialog';
 import EditEventDialog from '../../features/events/dialogs/EditEventDialog';
 import { groupEventsByDay } from '../../utils/eventsByDay';
+import { hourSlots } from '../../utils/hourSlots';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { useDispatch } from 'store';
+import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { updateEvent } from 'store/commands/eventCommands';
 
 // Drag types
@@ -72,7 +75,7 @@ const fullHour = (hour) => `${String(hour).padStart(2, '0')}:00`;
 
 // ==============================|| DROP ZONE TIME SLOT ||============================== //
 
-const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect, onTimeEdit, selectedTimeSlot, theme, localEvents, project, setSelectedEventTime, setSelectedEventDate, setAddEventDialogOpen, onEventUpdate, onEditEvent, conflictingEvents, isMobile }) => {
+const DropZoneTimeSlot = ({ time, events, hour, dayDate, isLast, onDrop, onSelect, onTimeEdit, selectedTimeSlot, theme, localEvents, project, setSelectedEventTime, setSelectedEventDate, setAddEventDialogOpen, onEventUpdate, onEditEvent, conflictingEvents, isMobile }) => {
   const [isHovering, setIsHovering] = useState(false);
   
   const [{ isOver, canDrop }, drop] = useDrop({
@@ -86,8 +89,7 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
     }),
   });
 
-  const hasEvent = !!event;
-  const isSelected = selectedTimeSlot === event?.id;
+  const hasEvent = events.length > 0;
   const isDropActive = isOver && canDrop;
 
   const handleAddEvent = () => {
@@ -124,7 +126,7 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
             width: 12,
             height: 12,
             borderRadius: '50%',
-            bgcolor: hasEvent ? (event.eventType === 'course' ? theme.palette.primary.main : theme.palette.info.main) : theme.palette.grey[700],
+            bgcolor: hasEvent ? (events[0].eventType === 'course' ? theme.palette.primary.main : theme.palette.info.main) : theme.palette.grey[700],
             border: `2px solid ${theme.palette.background.paper}`,
             boxShadow: hasEvent ? theme.shadows[2] : 'none',
             zIndex: 1
@@ -142,18 +144,23 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
 
       {/* Event Card or Drop Zone */}
       {hasEvent ? (
-        <DraggableEventCard
-          event={event}
-          isSelected={isSelected}
-          isConflicting={conflictingEvents && conflictingEvents.includes(event.id)}
-          onSelect={onSelect}
-          onTimeEdit={onTimeEdit}
-          onMoveToNextDay={onTimeEdit}
-          allEvents={localEvents}
-          project={project}
-          onEventUpdate={onEventUpdate}
-          onEditEvent={onEditEvent}
-        />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {events.map((event) => (
+            <DraggableEventCard
+              key={event.id}
+              event={event}
+              isSelected={selectedTimeSlot === event.id}
+              isConflicting={conflictingEvents && conflictingEvents.includes(event.id)}
+              onSelect={onSelect}
+              onTimeEdit={onTimeEdit}
+              onMoveToNextDay={onTimeEdit}
+              allEvents={localEvents}
+              project={project}
+              onEventUpdate={onEventUpdate}
+              onEditEvent={onEditEvent}
+            />
+          ))}
+        </Box>
       ) : (
         <Box
           onMouseEnter={() => setIsHovering(true)}
@@ -229,15 +236,23 @@ const DropZoneTimeSlot = ({ time, event, hour, dayDate, isLast, onDrop, onSelect
 
 // ==============================|| DAY FOCUS FIELD ||============================== //
 
-const DayFocusField = ({ value, onSave }) => {
+const DayFocusField = ({ value, isRead, onRetry, onSave }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const saving = useRef(false);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const text = draft.trim();
+    if (saving.current) return;
+    if (text || value) { // emptied, the focus is taken away
+      saving.current = true;
+      const saved = await onSave(text);
+      saving.current = false;
+      // Not saved: what was typed stays in the field, and can be saved again
+      if (!saved) return;
+    }
     setIsEditing(false);
     setDraft('');
-    if (text) onSave(text);
   };
 
   if (isEditing) {
@@ -268,18 +283,17 @@ const DayFocusField = ({ value, onSave }) => {
     );
   }
 
-  return (
+  const words = (text, color, onClick) => (
     <Typography
       variant="caption"
       onClick={(e) => {
         e.stopPropagation();
-        setDraft(value || '');
-        setIsEditing(true);
+        onClick();
       }}
       sx={{
         mt: 0.5,
         display: 'block',
-        color: value ? 'text.secondary' : 'text.disabled',
+        color,
         fontStyle: value ? 'normal' : 'italic',
         cursor: 'pointer',
         '&:hover': {
@@ -288,9 +302,16 @@ const DayFocusField = ({ value, onSave }) => {
         }
       }}
     >
-      {value ? `Focus: ${value}` : '+ Add focus of the day'}
+      {text}
     </Typography>
   );
+
+  if (onRetry) return words('The focus of the day couldn\'t be loaded. Try again', 'error.main', onRetry);
+  if (!isRead) return null;
+  return words(value ? `Focus: ${value}` : '+ Add focus of the day', value ? 'text.secondary' : 'text.disabled', () => {
+    setDraft(value || '');
+    setIsEditing(true);
+  });
 };
 
 // ==============================|| AGENDA VIEW ||============================== //
@@ -316,42 +337,62 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
   const [eventToEdit, setEventToEdit] = useState(null);
 
   // Focus of the day - single bulk fetch for all days
-  const [dayFocusMap, setDayFocusMap] = useState({});
+  const [dayFocusMap, setDayFocusMap] = useState(null); // null until it was read: no day is known to be without one
+  const [focusFailed, setFocusFailed] = useState(false);
+  const focusAsked = useRef(0);
 
-  useEffect(() => {
+  const fetchAllFocus = useCallback(async () => {
     if (!project?.id) return;
-    let cancelled = false;
-    const fetchAllFocus = async () => {
-      try {
-        const res = await fetch(`/api/projects/daily-focus?projectId=${project.id}`);
-        if (res.ok && !cancelled) {
-          const data = await res.json();
-          const map = {};
-          if (Array.isArray(data)) {
-            data.forEach(entry => {
-              const dateKey = dayKeyOf(readDay(entry.date));
-              map[dateKey] = entry.focus;
-            });
-          }
-          setDayFocusMap(map);
-        }
-      } catch (e) { /* silent */ }
-    };
-    fetchAllFocus();
-    return () => { cancelled = true; };
+    focusAsked.current += 1;
+    const question = focusAsked.current;
+    const isLast = () => question === focusAsked.current;
+    setDayFocusMap(null);
+    setFocusFailed(false);
+    try {
+      const data = await answerOf(await fetch(`/api/projects/daily-focus?projectId=${project.id}`));
+      const map = {};
+      if (Array.isArray(data)) {
+        data.forEach(entry => {
+          const dateKey = dayKeyOf(readDay(entry.date));
+          map[dateKey] = entry.focus;
+        });
+      }
+      if (isLast()) setDayFocusMap(map);
+    } catch (error) {
+      console.error('Error fetching the focus of the days:', error);
+      if (isLast()) setFocusFailed(true);
+    }
   }, [project?.id]);
 
+  useEffect(() => {
+    fetchAllFocus();
+    return () => { focusAsked.current += 1; };
+  }, [fetchAllFocus]);
+
   const handleSaveFocus = useCallback(async (dateStr, text) => {
-    if (!project?.id) return;
-    setDayFocusMap(prev => ({ ...prev, [dateStr]: text }));
+    if (!project?.id) return false;
     try {
-      await fetch(`/api/projects/daily-focus?projectId=${project.id}&date=${dateStr}`, {
+      const response = await fetch(`/api/projects/daily-focus?projectId=${project.id}&date=${dateStr}`, text ? {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ focus: text })
-      });
-    } catch (e) { /* optimistic UI already updated */ }
-  }, [project?.id]);
+      } : { method: 'DELETE' });
+      const isGoneAlready = !text && response.status === 404; // somebody else took it away
+      if (!isGoneAlready) await answerOf(response);
+      setDayFocusMap(prev => ({ ...prev, [dateStr]: text }));
+      return true;
+    } catch (error) {
+      console.error('Error saving the focus of the day:', error);
+      dispatch(openSnackbar({
+        open: true,
+        message: refusalText(error, text ? 'The focus of the day could not be saved' : 'The focus of the day could not be taken away'),
+        variant: 'alert',
+        alert: { color: 'error' },
+        close: false
+      }));
+      return false;
+    }
+  }, [project?.id, dispatch]);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -589,7 +630,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
           title: updatedEvent.title
         },
         projectId: project?.id
-      }));
+      })).unwrap();
 
       // Success notification is handled by the semantic command
     } catch (error) {
@@ -604,14 +645,8 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
 
 
   const handleTimeEdit = useCallback(async (updatedEvent) => {
-    // Optimistically update the UI first
-    const updatedEvents = localEvents.map(event =>
-      event.id === updatedEvent.id ? updatedEvent : event
-    );
-    setLocalEvents(updatedEvents);
-
     try {
-      // Use semantic command for updating event time
+      // Use semantic command for updating event time. The card moves when it's saved: until then its fields stay open
       await dispatch(updateEvent({
         eventId: parseInt(updatedEvent.id),
         updates: {
@@ -620,29 +655,29 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
           title: updatedEvent.title
         },
         projectId: project?.id
-      }));
+      })).unwrap();
+      setLocalEvents(prevEvents => prevEvents.map(event => event.id === updatedEvent.id ? updatedEvent : event));
+      return true;
     } catch (error) {
       console.error('Error updating event time:', error);
-      
-      // Revert the optimistic update on error
-      setLocalEvents(localEvents);
-      
       // Error notification is handled by the semantic command
+      return false;
     }
-  }, [localEvents, project?.id, dispatch]);
+  }, [project?.id, dispatch]);
 
-  // Day section component
-  const DaySection = ({ day, isExpanded, onToggle, isCompact = false }) => {
+  // Draws one day. Called, and not used as a component: a component made in here would be a new one each time this
+  // view draws itself, and what somebody was typing in the day would be gone
+  const drawDay = (day, { isCompact = false } = {}) => {
+    const isExpanded = expandedDays.includes(day.dayNumber);
     const dayEvents = day.events.sort((a, b) => new Date(a.start) - new Date(b.start));
     
     // Count conflicts for this day
     const dayConflicts = dayEvents.filter(event => conflictingEvents.includes(event.id)).length;
 
     // Generate time slots based on project settings or fallback
-    const timeSlots = useMemo(() => {
+    const timeSlots = (() => {
       if (dayEvents.length === 0) return [];
 
-      const slots = [];
       let startHour = 6; // Fallback default
       let endHour = 22; // Fallback default
       
@@ -657,37 +692,12 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
         }
       }
 
-      // Create a map of hours that are occupied by events
-      const occupiedHours = new Set();
-      dayEvents.forEach(event => {
-        const eventStartHour = parseInt(clock.timeOf(event.start));
-        const [eventEndHour, eventEndMinutes] = clock.timeOf(event.end).split(':').map(Number);
-        
-        // Mark all hours from start to end as occupied
-        for (let h = eventStartHour; h < eventEndHour || (h === eventEndHour && eventEndMinutes > 0); h++) {
-          if (h !== eventStartHour) { // Don't mark the start hour as occupied (we want to show the event there)
-            occupiedHours.add(h);
-          }
-        }
-      });
-
-      for (let hour = startHour; hour <= endHour; hour++) {
-        // Skip hours that are occupied by an event (except the event start time)
-        if (occupiedHours.has(hour)) {
-          continue;
-        }
-
-        const time = `${hour > 12 ? hour - 12 : hour === 12 ? 12 : hour}:00 ${hour >= 12 ? 'PM' : 'AM'}`;
-        const event = dayEvents.find(e => parseInt(clock.timeOf(e.start)) === hour);
-
-        slots.push({ time, event, hour });
-      }
-
-      return slots;
-    }, [dayEvents, project?.project_settings, useProjectTimeRange, clock]);
+      return hourSlots(dayEvents, { firstHour: startHour, lastHour: endHour }, clock);
+    })();
 
     return (
       <Box
+        key={day.dayNumber}
         id={`day-section-${day.dayNumber}`}
         sx={{
           mb: 2,
@@ -699,7 +709,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
       >
         {/* Day Header */}
         <Box
-          onClick={() => onToggle(day.dayNumber)}
+          onClick={() => handleDayToggle(day.dayNumber)}
           sx={{
             p: 2,
             cursor: 'pointer',
@@ -756,7 +766,9 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                 </Typography>
                 {/* Focus of the Day */}
                 <DayFocusField
-                  value={dayFocusMap[day.key] || ''}
+                  isRead={Boolean(dayFocusMap)}
+                  onRetry={focusFailed ? fetchAllFocus : undefined}
+                  value={dayFocusMap?.[day.key] || ''}
                   onSave={(text) => handleSaveFocus(day.key, text)}
                 />
               </Box>
@@ -922,9 +934,9 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
             <Box sx={{ p: 3, bgcolor: theme.palette.background.default }}>
               {timeSlots.map((slot, index) => (
                 <DropZoneTimeSlot
-                  key={index}
+                  key={slot.hour}
                   time={slot.time}
-                  event={slot.event}
+                  events={slot.events}
                   hour={slot.hour}
                   dayDate={day.date}
                   isLast={index === timeSlots.length - 1}
@@ -1313,27 +1325,12 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
         ) : viewMode === 'compact' ? (
           /* Compact View - Same cards, no gaps */
           <Box>
-            {eventsByDay.map((day) => (
-              <DaySection
-                key={day.dayNumber}
-                day={day}
-                isExpanded={expandedDays.includes(day.dayNumber)}
-                onToggle={handleDayToggle}
-                isCompact={true}
-              />
-            ))}
+            {eventsByDay.map((day) => drawDay(day, { isCompact: true }))}
           </Box>
         ) : (
           /* Detailed View */
           <Box>
-            {eventsByDay.map((day) => (
-              <DaySection
-                key={day.dayNumber}
-                day={day}
-                isExpanded={expandedDays.includes(day.dayNumber)}
-                onToggle={handleDayToggle}
-              />
-            ))}
+            {eventsByDay.map((day) => drawDay(day))}
           </Box>
         )}
       </MainCard>

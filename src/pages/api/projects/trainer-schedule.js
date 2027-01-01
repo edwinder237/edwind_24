@@ -1,4 +1,4 @@
-import prisma from '../../../lib/prisma';
+import { anyRecord, id, listOf, oneOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import {
   isValidEmail,
@@ -7,7 +7,7 @@ import {
   EMAIL_SENDERS
 } from '../../../lib/email';
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
-import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, NAMED_EVENTS, projectLinks } from '../../../lib/projects/ownProject';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
 import { buildTrainerScheduleHtml, SCHEDULE_LANGUAGES } from '../../../lib/projects/trainerScheduleHtml';
 import { makeSchedulePdf, PDF_BUDGET_MS } from '../../../lib/projects/schedulePdfJob';
@@ -22,6 +22,8 @@ const MAX_SCHEDULE_RECIPIENTS = 20;
 // Longest subject line accepted from the sender
 const MAX_SUBJECT_LENGTH = 200;
 
+const addresses = (what) => optional(listOf(what, text('an email address')), { empty: [] });
+
 /**
  * Unified trainer schedule API handler
  * Supports both preview and send actions
@@ -32,16 +34,29 @@ const MAX_SUBJECT_LENGTH = 200;
 export default createHandler({
   scope: 'org',
 
-  POST: async (req, res) => {
-    const { action = 'preview' } = req.body;
+  accepts: {
+    POST: {
+      body: {
+        action: optional(oneOf('What to do', ['preview', 'send'])),
+        projectId: id('The project\'s number'),
+        events: NAMED_EVENTS,
+        dailyFocusData: optional(anyRecord('The focus of the days')),
+        showLogo: optional(yesNo('Whether the logo is shown')),
+        showFocusOfDay: optional(yesNo('Whether the focus of the day is shown')),
+        showTimezone: optional(yesNo('Whether the time zone is shown')),
+        timezone: optional(text('The time zone')),
+        language: optional(oneOf('The language', SCHEDULE_LANGUAGES)),
+        trainerEmails: addresses('The list of addresses'),
+        ccEmails: addresses('The list of addresses for a copy'),
+        bccEmails: addresses('The list of addresses for a hidden copy'),
+        customSubject: optional(text('The subject')),
+        includePdf: optional(yesNo('Whether the PDF is attached')),
+      },
+    },
+  },
 
-    if (action === 'preview') {
-      return handlePreview(req, res);
-    } else if (action === 'send') {
-      return handleSend(req, res);
-    } else {
-      return res.status(400).json({ message: 'Invalid action. Use "preview" or "send".' });
-    }
+  POST: async (req, res) => {
+    return req.body.action === 'send' ? handleSend(req, res) : handlePreview(req, res);
   }
 });
 
@@ -52,11 +67,7 @@ export default createHandler({
  * @returns {Promise<{ status: number, message: string }|{ html: string, params: Object, project: Object, eventsLeftOut: number }>}
  */
 async function buildSchedule(req, emptyMessage) {
-  const { projectId, dailyFocusData, showLogo = true, showFocusOfDay = true, showTimezone = true } = req.body;
-
-  if (!projectId) {
-    return { status: 400, message: 'Missing required field: projectId' };
-  }
+  const { projectId, dailyFocusData, showLogo, showFocusOfDay, showTimezone, language } = req.body;
 
   const eventIds = eventIdsFrom(req.body.events);
   if (!eventIds) {
@@ -65,10 +76,10 @@ async function buildSchedule(req, emptyMessage) {
 
   // A link alone is not enough: group members and attendees must be enrolled in this
   // project and not removed, and groups must be groups of this project
-  const links = projectLinks({ projectId: toRecordId(projectId), orgContext: req.orgContext });
+  const links = projectLinks({ projectId, orgContext: req.orgContext });
 
   const project = await findOwnProject({
-    db: prisma,
+    db: req.db,
     orgContext: req.orgContext,
     projectId,
     include: {
@@ -95,7 +106,7 @@ async function buildSchedule(req, emptyMessage) {
   }
 
   const events = await findProjectEvents({
-    db: prisma,
+    db: req.db,
     projectId: project.id,
     eventIds,
     include: {
@@ -120,7 +131,7 @@ async function buildSchedule(req, emptyMessage) {
     showFocusOfDay: showFocusOfDay !== false,
     showTimezone: showTimezone !== false,
     timezone: safeTimeZone(req.body.timezone, DEFAULT_TIME_ZONE),
-    language: SCHEDULE_LANGUAGES.includes(req.body.language) ? req.body.language : 'en'
+    language: language ?? 'en'
   };
 
   return { html: buildTrainerScheduleHtml(params), params, project, eventsLeftOut: countEventsLeftOut(req.body.events, events) };
@@ -134,12 +145,12 @@ async function buildSchedule(req, emptyMessage) {
 function addressList(value) {
   const valid = [];
   const invalid = [];
-  for (const entry of Array.isArray(value) ? value : []) {
+  for (const entry of value ?? []) {
     if (isValidEmail(entry)) {
       const address = cleanEmail(entry);
       if (!valid.includes(address)) valid.push(address);
     } else {
-      invalid.push(typeof entry === 'string' ? entry.slice(0, 100) : '(not text)');
+      invalid.push(entry.slice(0, 100));
     }
   }
   return { valid, invalid };
@@ -183,8 +194,8 @@ async function handleSend(req, res) {
     const cc = addressList(req.body.ccEmails);
     const bcc = addressList(req.body.bccEmails);
 
-    if (!req.body.projectId || to.valid.length + to.invalid.length === 0) {
-      return res.status(400).json({ message: 'Missing required fields: projectId and trainerEmails' });
+    if (to.valid.length + to.invalid.length === 0) {
+      return res.status(400).json({ message: 'Nobody is named to send the schedule to' });
     }
 
     const invalidEmails = [...to.invalid, ...cc.invalid, ...bcc.invalid];
@@ -246,7 +257,7 @@ async function handleSend(req, res) {
       }
     }
 
-    const subject = typeof customSubject === 'string' && customSubject.trim()
+    const subject = customSubject?.trim()
       ? customSubject.replace(/[\r\n]+/g, ' ').trim().slice(0, MAX_SUBJECT_LENGTH)
       : `Training Schedule - ${projectTitle}`;
 

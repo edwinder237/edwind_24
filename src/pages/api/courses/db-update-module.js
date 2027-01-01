@@ -1,8 +1,7 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { isVersionLocked } from '../../../lib/utils/versionProtection';
+import { VERSION_OF_COURSE, lockedVersion } from '../../../lib/utils/versionProtection';
 import { LONG, STAYS, id, number, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { recordChange } from '../../../lib/learning/courseChange.js';
 
 const accepts = {
@@ -28,36 +27,20 @@ const handler = async (req, res) => {
   const updateData = { ...req.body.editedModule };
 
   // The module must be in one of the organisation's own courses
-  await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
-  const existingModule = await prisma.modules.findUnique({
-    where: { id: moduleId },
-  });
+  const module = await req.db.modules.findUnique({ where: { id: moduleId }, include: { course: { select: VERSION_OF_COURSE } } });
+  if (!module) throw new NotFoundError('Module not found');
 
-  // Check if the course's current version is locked
-  const course = await prisma.courses.findUnique({
-    where: { id: existingModule.courseId },
-    select: { currentVersionId: true, version: true }
-  });
+  const { course, ...existingModule } = module;
+  const { courseId } = existingModule;
+  const locked = await lockedVersion(req.db, courseId, course);
+  if (locked) return res.status(403).json(locked);
 
-  if (course?.currentVersionId) {
-    const locked = await isVersionLocked(prisma, course.currentVersionId);
-    if (locked) {
-      return res.status(403).json({
-        success: false,
-        error: 'Version locked',
-        message: `This course version (${course.version}) has participants who have started. Create a new draft version to make changes.`,
-        requiresNewVersion: true,
-        courseId: existingModule.courseId
-      });
-    }
-  }
-
-  const updatedModule = await prisma.modules.update({
+  const updatedModule = await req.db.modules.update({
     where: { id: moduleId },
     data: updateData,
   });
 
-  const courseVersion = await recordChange(req, 'module', existingModule.courseId, existingModule, updatedModule);
+  const courseVersion = await recordChange(req, 'module', courseId, existingModule, updatedModule);
 
   res.status(200).json({
     success: true,

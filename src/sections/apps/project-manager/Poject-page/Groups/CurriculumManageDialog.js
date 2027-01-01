@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
+import { answerOf, refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import { refreshAnswers } from 'store/api/projectApi';
 import {
   Dialog,
@@ -44,6 +46,8 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
   const dispatch = useDispatch();
   const [availableCurriculums, setAvailableCurriculums] = useState([]);
   const [assignedCurriculums, setAssignedCurriculums] = useState([]);
+  const [availableFailed, setAvailableFailed] = useState(false);
+  const [assignedFailed, setAssignedFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [notification, setNotification] = useState({ open: false, message: '', severity: 'success' });
@@ -67,17 +71,12 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
     
     try {
       setLoading(true);
-      const response = await fetch(`/api/groups/fetch-available-curriculums?groupId=${group.id}`);
-      const data = await response.json();
-      
-      if (data.success) {
-        setAvailableCurriculums(data.availableCurriculums || []);
-      } else {
-        showNotification('Failed to fetch available curriculums', 'error');
-      }
+      setAvailableFailed(false);
+      const data = await answerOf(await fetch(`/api/groups/fetch-available-curriculums?groupId=${group.id}`));
+      setAvailableCurriculums(data.availableCurriculums || []);
     } catch (error) {
       console.error('Error fetching available curriculums:', error);
-      showNotification('Failed to fetch available curriculums', 'error');
+      setAvailableFailed(true);
     } finally {
       setLoading(false);
     }
@@ -87,18 +86,13 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
   const fetchAssignedCurriculums = async () => {
     if (!group?.id) return;
     
+    setAssignedFailed(false);
     try {
-      const response = await fetch(`/api/groups/fetch-group-curriculums?groupId=${group.id}`);
-      const data = await response.json();
-      
-      if (data.success) {
-        setAssignedCurriculums(data.curriculums || []);
-      } else {
-        showNotification('Failed to fetch assigned curriculums', 'error');
-      }
+      const data = await answerOf(await fetch(`/api/groups/fetch-group-curriculums?groupId=${group.id}`));
+      setAssignedCurriculums(data.curriculums || []);
     } catch (error) {
       console.error('Error fetching assigned curriculums:', error);
-      showNotification('Failed to fetch assigned curriculums', 'error');
+      setAssignedFailed(true);
     }
   };
 
@@ -114,7 +108,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         })
       });
       
-      const result = await response.json();
+      const result = await answerOf(response);
       
       if (result.success) {
         showNotification('Curriculum assigned successfully', 'success');
@@ -130,7 +124,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
       }
     } catch (error) {
       console.error('Error assigning curriculum:', error);
-      showNotification('Failed to assign curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to assign curriculum'), 'error');
     }
   };
 
@@ -146,7 +140,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         })
       });
       
-      const result = await response.json();
+      const result = await answerOf(response);
       
       if (result.success) {
         showNotification('Curriculum removed successfully', 'success');
@@ -162,7 +156,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
       }
     } catch (error) {
       console.error('Error removing curriculum:', error);
-      showNotification('Failed to remove curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to remove curriculum'), 'error');
     }
   };
 
@@ -264,6 +258,8 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                         <Skeleton key={item} variant="rectangular" height={120} />
                       ))}
                     </Stack>
+                  ) : availableFailed ? (
+                    <NotLoaded what="The available curriculums" onRetry={fetchAvailableCurriculums} />
                   ) : filteredAvailableCurriculums.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 4 }}>
                       <Typography color="text.secondary">
@@ -324,7 +320,9 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                 </Typography>
                 
                 <Box sx={{ flex: 1, overflow: 'auto' }}>
-                  {assignedCurriculums.length === 0 ? (
+                  {assignedFailed ? (
+                    <NotLoaded what="The group's curriculums" onRetry={fetchAssignedCurriculums} />
+                  ) : assignedCurriculums.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 4 }}>
                       <Typography color="text.secondary">
                         No curriculums assigned to this group yet

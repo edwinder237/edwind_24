@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { appendSetCookie, buildSessionCookie, buildClearLegacyCookies } from '../../../lib/auth/sessionIdentity.js';
 import { markOf } from '../../../lib/auth/signIns.js';
@@ -30,6 +31,23 @@ function refuse(res, answer) {
 
 export default createHandler({
   scope: 'public',
+  // None is needed here: the step says below what is missing, in the words of the page, and only after the pause
+  accepts: {
+    POST: {
+      body: {
+        firstName: optional(text('The first name')),
+        lastName: optional(text('The last name')),
+        email: optional(text('The email address')),
+        password: optional(text('The password')),
+        selectedPlan: optional(text('The plan')),
+        isIndividual: optional(yesNo('Whether it is one person')),
+        organizationName: optional(text('The name of the organization')),
+        industry: optional(text('The industry')),
+        teamSize: optional(text('The size of the team')),
+        contactEmail: optional(text('The contact\'s email address'))
+      }
+    }
+  },
   POST: signupStep(async (req, res) => {
     const begun = Date.now();
     // New sign-ups paused: answer before reading or creating anything
@@ -48,10 +66,10 @@ export default createHandler({
       contactEmail
     } = req.body;
 
-    if (typeof email !== 'string' || !email.trim()) {
+    if (!email?.trim()) {
       return res.status(400).json({ error: 'Email is required' });
     }
-    if (typeof password !== 'string' || password.length < 10) {
+    if (!password || password.length < 10) {
       return res.status(400).json({ error: 'Password must be at least 10 characters' });
     }
     if (!/[A-Z]/.test(password)) {
@@ -60,7 +78,7 @@ export default createHandler({
     if (!/[0-9]/.test(password)) {
       return res.status(400).json({ error: 'Password must contain at least one number' });
     }
-    if (!firstName || !firstName.trim()) {
+    if (!firstName?.trim()) {
       return res.status(400).json({ error: 'First name is required' });
     }
 

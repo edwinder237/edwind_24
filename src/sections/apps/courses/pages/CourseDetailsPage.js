@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef, forwardRef } from "react";
+import { useRouter } from "next/router";
 import Loader from "components/Loader";
+import NotLoaded from "components/NotLoaded";
+import CouldNotLoad from "components/CouldNotLoad";
 import { useGetCoursesQuery, updateCourse } from "store/api/courseApi";
 import { useCourseModulesOnOpen, useCourseChecklist, createChecklistItem, updateChecklistItem, deleteChecklistItem } from "store/api/courseContentApi";
 import { useDispatch } from "store";
@@ -51,12 +54,12 @@ import AnalyticActivityType from "components/cards/statistics/AnalyticActivityTy
 import TextEditor from "../components/content/TextEditor";
 import CourseSyllabus from "../components/content/CourseSyllabus";
 import CourseContent from "../components/content/CourseContent";
-import CourseSettings from "../components/settings/CourseSettings";
+import loadWhenOpened from "components/loadWhenOpened";
 import ChecklistItemForm from "components/ChecklistItemForm";
 import UnifiedRoleAssignmentManager from "components/UnifiedRoleAssignmentManager";
 import { AuditHistoryPanel } from "../components/AuditHistory";
 
-import { calculateCourseDurationFromModules } from 'utils/durationCalculations';
+import { courseMinutes } from 'utils/durationCalculations';
 
 // assets
 import {
@@ -118,6 +121,10 @@ const status = [
   },
 ];
 
+// Loads when its tab is first opened: the settings bring the date pickers
+const CourseSettings = loadWhenOpened(() => import("../components/settings/CourseSettings"));
+const SETTINGS_TAB = 7;
+
 // Tab Panel Component - MOVED OUTSIDE to prevent recreation on re-renders
 function TabPanel({ children, value, index, ...other }) {
   return (
@@ -159,12 +166,16 @@ function renderAnalytics() {
 // ==============================|| COURSE EDIT PAGE ||============================== //
 
 const CourseEditPage = ({ courseId }) => {
+  const router = useRouter();
   const dispatch = useDispatch();
   const theme = useTheme();
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedModuleId, setSelectedModuleId] = useState(false);
   const [JSON, setJSON] = useState();
   const [currentTab, setCurrentTab] = useState(0);
+  // Settings loads when its tab is first opened, and then stays, with what was typed in it
+  const settingsOpened = useRef(false);
+  if (currentTab === SETTINGS_TAB) settingsOpened.current = true;
   const [isSaving, setIsSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -176,24 +187,15 @@ const CourseEditPage = ({ courseId }) => {
   const lastRoleAssignmentTabVisit = useRef(0);
   const [itemToDelete, setItemToDelete] = useState(null);
   const textEditorRef = useRef(null);
-  const { checklistItems, checklistLoading, openChecklist } = useCourseChecklist(courseId);
-  const { modules, loading } = useCourseModulesOnOpen(courseId);
+  const { checklistItems, checklistLoading, checklistFailed, openChecklist } = useCourseChecklist(courseId);
+  const { modules, loading, failed: modulesFailed, askAgain: askModulesAgain } = useCourseModulesOnOpen(courseId);
   const { data: courses = NO_COURSES } = useGetCoursesQuery();
 
   const course = courses.find(
     (course) => course.id.toString() === courseId
   );
 
-  // Calculate total duration - must be before conditional returns
-  const totalDuration = React.useMemo(() => {
-    if (!modules || modules.length === 0) return 0;
-    // Filter out any undefined/null modules before calculating
-    const validModules = modules.filter(m => m != null);
-    if (validModules.length === 0) return 0;
-    
-    const duration = calculateCourseDurationFromModules(validModules);
-    return duration;
-  }, [modules, course]);
+  const totalDuration = courseMinutes(modules);
   
   // Move Editor component outside to prevent recreation on every render
   const Editor = React.memo(forwardRef(({ ...props }, ref) => {
@@ -244,11 +246,8 @@ const CourseEditPage = ({ courseId }) => {
 
   const handleFormSubmit = async (formData) => {
     try {
-      if (editingItem) {
-        await dispatch(updateChecklistItem(formData));
-      } else {
-        await dispatch(createChecklistItem(formData));
-      }
+      const isSaved = await dispatch(editingItem ? updateChecklistItem(formData) : createChecklistItem(formData));
+      if (!isSaved) return;
       setFormOpen(false);
       setEditingItem(null);
     } catch (error) {
@@ -356,6 +355,8 @@ const CourseEditPage = ({ courseId }) => {
         </Box>
       );
     }
+
+    if (checklistFailed) return <NotLoaded what="The checklist" onRetry={openChecklist} />;
 
     // Group items by category
     const groupedItems = checklistItems.reduce((acc, item) => {
@@ -731,10 +732,12 @@ const CourseEditPage = ({ courseId }) => {
   };
 
   const renderSettings = () => (
-    <CourseSettings course={course} courseId={courseId} />
+    settingsOpened.current ? <CourseSettings course={course} courseId={courseId} /> : null
   );
 
   if (loading) return <Loader />;
+
+  if (modulesFailed) return <CouldNotLoad what="The modules of this course" onRetry={askModulesAgain} onBack={() => router.push('/courses')} />;
   
   if (!course) {
     return (
@@ -889,12 +892,14 @@ const CourseEditPage = ({ courseId }) => {
                     {course?.summary || 'Comprehensive course overview and learning path'}
                   </Typography>
                   <Stack direction="row" spacing={2} flexWrap="wrap">
-                    <Chip
-                      icon={<ClockCircleOutlined />}
-                      label={`${totalDuration} minutes`}
-                      variant="outlined"
-                      sx={{ color: 'white', borderColor: 'white' }}
-                    />
+                    {totalDuration > 0 && (
+                      <Chip
+                        icon={<ClockCircleOutlined />}
+                        label={`${totalDuration} minutes`}
+                        variant="outlined"
+                        sx={{ color: 'white', borderColor: 'white' }}
+                      />
+                    )}
                     <Chip
                       icon={<BookOutlined />}
                       label={`${modules?.length || 0} modules`}
@@ -1026,10 +1031,10 @@ const CourseEditPage = ({ courseId }) => {
           </TabPanel>
 
           <TabPanel value={currentTab} index={6}>
-            <AuditHistoryPanel courseId={parseInt(courseId)} />
+            <AuditHistoryPanel course={course} isOpen={currentTab === 6} />
           </TabPanel>
 
-          <TabPanel value={currentTab} index={7}>
+          <TabPanel value={currentTab} index={SETTINGS_TAB}>
             {renderSettings()}
           </TabPanel>
         </Box>

@@ -255,6 +255,16 @@ test('the page, the words and the time are the same for everybody; only the emai
   assert.deepEqual([noCode[1].reason, wrongCode[1].reason], ['wrong', 'wrong']);
 });
 
+test('asking for a code says yes or no to a new one; anything else is refused, and nothing is sent', async (t) => {
+  invitation();
+  const one = browser();
+  await one.signIn();
+  const before = service.asked.length;
+  await assert.rejects(one.ask(t, { again: 'made-up' }), ({ statusCode, message, details }) => statusCode === 400 && !message.includes('made-up') && Object.keys(details.fields)[0] === 'again');
+  assert.equal(service.asked.length, before);
+  assert.deepEqual((await one.ask(t, null)).body, ASKED, 'nothing said is no');
+});
+
 test('the answer comes after three seconds, whatever the mail service and the sign-in service do', async (t) => {
   const { default: route } = await import('../../src/pages/api/signin/code.js');
   // The record at the end: without an answer the email may have gone out, so it stays counted

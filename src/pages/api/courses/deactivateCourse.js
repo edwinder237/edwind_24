@@ -1,8 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
-import { NotFoundError } from '../../../lib/errors/index.js';
 import { id } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
+import { requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -11,17 +9,10 @@ export default createHandler({
     const { id: courseId } = req.query;
 
     // The course must be the organisation's own
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
-
-    // Check if course exists
-    const existingCourse = await prisma.courses.findUnique({
-      where: { id: courseId }
-    });
-
-    if (!existingCourse) throw new NotFoundError('Course not found');
+    await requireCourse(req.db, courseId);
 
     // Update course to inactive
-    const updatedCourse = await prisma.courses.update({
+    const updatedCourse = await req.db.courses.update({
       where: { id: courseId },
       data: {
         isActive: false,

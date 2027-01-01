@@ -17,32 +17,21 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { id, key } from '../../../lib/api/accepts.js';
+import { findColleague } from '../../../lib/api/signedInPerson.js';
 import { withOwn } from '../../../lib/prisma/tenancy.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number'), newUserId: key('The new owner') } } },
   POST: async (req, res) => {
-    const { orgContext } = req;
-
-    try {
-    const { projectId, newUserId } = req.body;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
-
-    if (!newUserId) {
-      throw new ValidationError('New user ID is required');
-    }
+    const { orgContext, body: { projectId, newUserId } } = req;
 
     // Verify project exists and belongs to the organization
-    const existingProject = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) },
+    const existingProject = await req.db.projects.findUnique({
+      where: { id: projectId },
       include: {
         user: {
           select: {
@@ -60,19 +49,7 @@ export default createHandler({
 
     // Verify the new user exists and belongs to the same organization
     // Users are linked to organizations via their sub_organization
-    const newUser = await prisma.user.findFirst({
-      where: {
-        id: newUserId,
-        sub_organizationId: {
-          in: orgContext.subOrganizationIds
-        }
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true
-      }
-    });
+    const newUser = await findColleague(req, newUserId);
 
     if (!newUser) {
       throw new NotFoundError('User not found in your organization');
@@ -80,23 +57,13 @@ export default createHandler({
 
     // Check if user is already the owner (CreatedBy is the foreign key field in projects)
     if (existingProject.CreatedBy === newUserId) {
-      return res.status(400).json({
-        success: false,
-        message: 'User is already the owner of this project'
-      });
+      throw new ValidationError('User is already the owner of this project');
     }
 
-    // Update the project owner using Prisma relation connect syntax
-    // The projects model uses 'CreatedBy' as the FK and 'user' as the relation name
-    const updatedProject = await scopedUpdate(orgContext, 'projects', {
-      where: {
-        id: parseInt(projectId)
-      },
-      data: {
-        user: {
-          connect: { id: newUserId }
-        }
-      },
+    // Both were found above, in the caller's organization: req.db can't check a person
+    const updatedProject = await req.db.$raw.projects.update({
+      where: { id: existingProject.id },
+      data: { CreatedBy: newUser.id },
       include: {
         user: {
           select: {
@@ -122,9 +89,5 @@ export default createHandler({
       previousOwner: existingProject.user,
       newOwner: newUser
     });
-    } catch (error) {
-      logFailure('Error reassigning project:', error, req);
-      throw error;
-    }
   }
 });

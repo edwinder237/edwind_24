@@ -1,7 +1,19 @@
-import prisma from '../prisma.js';
 import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../utils/auditLog.js';
 import { bumpVersion } from '../utils/versionUtils.js';
 import { signedInName } from '../api/signedInPerson.js';
+
+/** A line in the course's history, with who did it */
+async function writeDown(req, entityType, courseId, { id, title }, change) {
+  await createAuditLog(req.db, {
+    courseId,
+    entityType,
+    entityId: id,
+    metadata: { title },
+    changedBy: req.orgContext.userId,
+    changedByName: await signedInName(req),
+    ...change,
+  });
+}
 
 /** Which part of the course's version goes up, and for which fields. Not for a module's title: another name is no other content */
 const RAISES = {
@@ -22,27 +34,32 @@ const RAISES = {
  * @returns {Promise<string|null>} The version that the course has now
  */
 export async function recordChange(req, entityType, courseId, before, after) {
-  const { version: previousVersion } = await prisma.courses.findUnique({ where: { id: courseId }, select: { version: true } });
+  const { version: previousVersion } = await req.db.courses.findUnique({ where: { id: courseId }, select: { version: true } });
   const fieldChanges = calculateFieldChanges(before, after, TRACKED_FIELDS[entityType]);
   if (!fieldChanges) return previousVersion;
 
   const { part, fields } = RAISES[entityType];
   const isRaised = fields.some((field) => Object.hasOwn(fieldChanges, field));
   const newVersion = isRaised ? bumpVersion(previousVersion, part) : previousVersion;
-  if (isRaised) await prisma.courses.update({ where: { id: courseId }, data: { version: newVersion } });
+  if (isRaised) await req.db.courses.update({ where: { id: courseId }, data: { version: newVersion } });
 
-  await createAuditLog(prisma, {
-    courseId,
-    entityType,
-    entityId: after.id,
-    actionType: 'update',
-    fieldChanges,
-    previousVersion,
-    newVersion,
-    versionBumpType: isRaised ? part : null,
-    metadata: { title: after.title },
-    changedBy: req.orgContext.userId,
-    changedByName: await signedInName(req),
-  });
+  await writeDown(req, entityType, courseId, after, { actionType: 'update', fieldChanges, previousVersion, newVersion, versionBumpType: isRaised ? part : null });
+  return newVersion;
+}
+
+/** After a module or an activity was made: a line in the history. The version goes up once it has content */
+export const recordNew = (req, entityType, courseId, made) => writeDown(req, entityType, courseId, made, { actionType: 'create' });
+
+/**
+ * After a module or an activity was taken out: a new version of the course, and a line in its history.
+ * @param {Object} removed - The record as it was
+ * @returns {Promise<string>} The version that the course has now
+ */
+export async function recordRemoval(req, entityType, courseId, removed) {
+  const { version: previousVersion } = await req.db.courses.findUnique({ where: { id: courseId }, select: { version: true } });
+  const { part } = RAISES[entityType];
+  const newVersion = bumpVersion(previousVersion, part);
+  await req.db.courses.update({ where: { id: courseId }, data: { version: newVersion } });
+  await writeDown(req, entityType, courseId, removed, { actionType: 'delete', previousVersion, newVersion, versionBumpType: part, metadata: { deletedTitle: removed.title } });
   return newVersion;
 }

@@ -112,6 +112,7 @@ export async function hasRecord(db, { id, email }, { besides = null } = {}) {
 export class InvitationNotSent extends Error {
   constructor(cause) {
     super('The invitation was not sent', { cause });
+    this.name = 'InvitationNotSent';
   }
 }
 

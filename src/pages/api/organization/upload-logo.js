@@ -1,4 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, text } from '../../../lib/api/accepts.js';
 import prisma from '../../../lib/prisma';
 import { logUsage, PROVIDERS } from '../../../lib/usage/usageLogger';
 import { replaceOwnOrganizationLogo } from '../../../lib/organization/organizationSettings';
@@ -10,13 +11,24 @@ const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
 const R2_TOKEN = process.env.R2_TOKEN;
 const PUBLIC_URL_BASE = STORAGE_PUBLIC_BASE;
 
+/** The most characters a picture is sent in: as much as the request below. Its own limit is in LOGO */
+const MOST_SENT = 4 * 1024 * 1024;
+
 export default createHandler({
   scope: 'admin',
+  accepts: {
+    POST: {
+      body: {
+        imageData: text('The picture', { max: MOST_SENT }),
+        organizationId: optional(text('The organization\'s number'))
+      }
+    }
+  },
   POST: async (req, res) => {
     const { userId: workosUserId } = req.orgContext;
 
     // The type is read from the picture itself: what the browser says it is, isn't asked
-    const { bytes, contentType, extension } = readUploadedImage(req.body?.imageData, LOGO);
+    const { bytes, contentType, extension } = readUploadedImage(req.body.imageData, LOGO);
     const objectUrl = (key) =>
       `${storageApiAddress(CLOUDFLARE_ACCOUNT_ID)}/objects/${key}`;
 

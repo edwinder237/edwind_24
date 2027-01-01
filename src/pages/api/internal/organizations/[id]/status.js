@@ -10,6 +10,7 @@
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { STAYS, oneOf, optional, text } from '../../../../../lib/api/accepts.js';
 import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
 import { changeOrganization } from '../../../../../lib/organization/changeOrganization.js';
@@ -24,15 +25,20 @@ const STRIPE_BUDGET_MS = 8000;
 
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    PUT: {
+      query: { id: text('The organization\'s number') },
+      body: {
+        isActive: oneOf('Whether the organization is on', [true, false]), // a word switches no organization off
+        finish: optional(oneOf('Whether to finish', [true, false]), { empty: STAYS })
+      }
+    }
+  },
   PUT: async (req, res) => {
     const { userId } = req.platformAdmin;
     const { id: orgId } = req.query;
     // `finish`: goes on with a deactivation that stopped halfway, and never starts one
     const { isActive, finish } = req.body;
-
-    if (typeof isActive !== 'boolean') {
-      return res.status(400).json({ error: 'isActive (boolean) is required' });
-    }
 
     // Fetch the org
     const org = await prisma.organizations.findUnique({

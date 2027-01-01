@@ -1,5 +1,4 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import { projectClock } from '../../../lib/projects/projectClock.js';
 
 /** How many days the last day of a project is past, on the project's own calendar: on that day itself none */
@@ -14,7 +13,7 @@ export default createHandler({
   POST: async (req, res) => {
     const now = new Date();
 
-    // Find non-completed projects with their settings (org-scoped via req.db)
+    // Find non-completed projects with their settings
     const projects = await req.db.projects.findMany({
       where: {
         projectStatus: { notIn: ['completed', 'archived', 'cancelled'] },
@@ -51,7 +50,7 @@ export default createHandler({
     }));
 
     // Bulk insert, skipping duplicates (idempotent)
-    const result = await prisma.notifications.createMany({
+    const result = await req.db.notifications.createMany({
       data: notifications,
       skipDuplicates: true,
     });

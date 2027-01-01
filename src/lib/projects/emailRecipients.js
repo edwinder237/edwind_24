@@ -10,9 +10,20 @@
  * The database is passed in, so the unit tests run without one.
  */
 
+import { id, listOf, optional, recordOf, text } from '../api/accepts.js';
 import { cleanEmail } from '../email/validators.js';
-import { scopeWhere } from '../prisma/tenancy.js';
-import { findOwnParticipants, findOwnProject, ownSubOrganizationIds, participantIdsFrom, shortText, toRecordId } from './ownProject.js';
+import { ownContent } from '../prisma/tenancy.js';
+import { findOwnParticipants, findOwnProject, MAX_PEOPLE_PER_REQUEST, ownSubOrganizationIds, participantIdsFrom, shortText, toRecordId } from './ownProject.js';
+
+/** What a request says about whom it writes to (lib/api/accepts.js): the rows that were chosen in the table, and their project */
+export const WHO_GETS_IT = {
+  participants: listOf('The list of people', recordOf('a person', {
+    id: optional(id('the number of the row')),
+    participant: recordOf('the person', { id: text('the person\'s number', { max: 64 }) }),
+  }), { max: MAX_PEOPLE_PER_REQUEST }),
+  projectId: optional(id('The project\'s number')),
+  projectName: optional(text('The name of the project')),
+};
 
 const PARTICIPANT_FIELDS = {
   id: true,
@@ -44,7 +55,7 @@ export function senderDisplayName(value) {
 
 /**
  * @param {Object} params
- * @param {Object} params.db - Prisma client (or a stand-in with the same calls)
+ * @param {Object} params.db - req.db
  * @param {Object} params.orgContext - Verified request context
  * @param {Object} params.body - Request body: participants, and optionally projectId and projectName
  * @param {boolean} [params.withToolAccesses] - Also read each person's active tool accesses
@@ -53,7 +64,7 @@ export function senderDisplayName(value) {
 export async function loadBatchEmailContext({ db, orgContext, body, withToolAccesses = false }) {
   const participantIds = participantIdsFrom(body?.participants);
   if (!participantIds) {
-    return { error: { status: 400, message: 'Participants array is required' } };
+    return { error: { status: 400, message: 'Nobody was chosen' } };
   }
 
   // The id each screen row carries for the same person. It is only echoed back in the answer to
@@ -79,7 +90,7 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
         sub_organizationId: true,
         project_instructors: {
           // Instructors of the signed-in organization only
-          where: { instructor: scopeWhere('instructors', ownSubOrganizationIds(orgContext)) },
+          where: { instructor: ownContent(ownSubOrganizationIds(orgContext)) },
           orderBy: { createdAt: 'asc' },
           select: {
             instructorType: true,
@@ -128,7 +139,8 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
     });
   }
 
-  const organization = await db.organizations.findUnique({
+  // The organization itself, by its number in the verified context: req.db has only what belongs to a sub-organization
+  const organization = await db.$raw.organizations.findUnique({
     where: { id: orgContext.organizationId },
     select: { logo_url: true, title: true }
   });

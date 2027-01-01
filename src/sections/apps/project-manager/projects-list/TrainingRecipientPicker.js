@@ -15,6 +15,7 @@ import {
 
 // project imports
 import axios from 'utils/axios';
+import NotLoaded from 'components/NotLoaded';
 import EnhancedAutocomplete from 'components/EnhancedAutocomplete';
 
 // ==============================|| AUTOCOMPLETE - TRAINING RECIPIENTS ||============================== //
@@ -27,22 +28,25 @@ export default function TrainingRecipientPicker({
 }) {
   const [trainingRecipients, setTrainingRecipients] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selectedRecipient, setSelectedRecipient] = useState(initialValue);
 
   // Fetch training recipients on component mount
-  useEffect(() => {
-    const fetchTrainingRecipients = async () => {
-      setLoading(true);
-      try {
-        const response = await axios.get('/api/training-recipients/fetchTrainingRecipients');
-        setTrainingRecipients(response.data);
-      } catch (error) {
-        console.error('Error fetching training recipients:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const fetchTrainingRecipients = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const response = await axios.get('/api/training-recipients/fetchTrainingRecipients');
+      setTrainingRecipients(response.data);
+    } catch (error) {
+      console.error('Error fetching training recipients:', error);
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  useEffect(() => {
     fetchTrainingRecipients();
   }, []);
 
@@ -79,6 +83,8 @@ export default function TrainingRecipientPicker({
       </Stack>
     );
   }
+
+  if (failed) return <NotLoaded what="The training recipients" onRetry={fetchTrainingRecipients} />;
 
   return (
     <EnhancedAutocomplete

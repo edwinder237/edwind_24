@@ -58,6 +58,7 @@ import { useDispatch, useSelector } from 'store';
 import { deleteEvent, updateEvent, duplicateEvent, addGroupToEvent } from 'store/commands/eventCommands';
 import { refreshSessions } from 'store/api/projectApi';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 import EventDetailsSection from './EventDetailsSection';
 import EmailAccessDialog from 'components/EmailAccessDialog';
 import { emailSendOutcome } from 'utils/emailSendOutcome';
@@ -109,6 +110,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
     _setEndTimeRaw
   } = useTimeRangeInput({ minDurationMinutes: 60 });
   const [isEditingTime, setIsEditingTime] = useState(false);
+  const [isSavingTime, setIsSavingTime] = useState(false);
   const [allDay, setAllDay] = useState(false);
   const [menuAnchorEl, setMenuAnchorEl] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -277,11 +279,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             })
           });
 
-          const result = await response.json();
-
-          if (!response.ok || !result.success) {
-            throw new Error(result.message || 'Failed to load participant data');
-          }
+          const result = await answerOf(response);
 
           // Set participants for the dialog and open it
           setEmailAccessParticipants(result.participants || []);
@@ -291,7 +289,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           dispatch(
             openSnackbar({
               open: true,
-              message: error.message || 'Failed to load participant data',
+              message: refusalText(error, 'Failed to load participant data'),
               variant: 'alert',
               alert: { color: 'error' },
               close: false,
@@ -351,11 +349,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             })
           });
 
-          const result = await response.json();
-
-          if (!response.ok || !result.success) {
-            throw new Error(result.message || 'Failed to send invite');
-          }
+          const result = await answerOf(response);
 
           const instructorName = `${leadInstructor.firstName || ''} ${leadInstructor.lastName || ''}`.trim() || leadInstructor.email;
           dispatch(
@@ -373,7 +367,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           dispatch(
             openSnackbar({
               open: true,
-              message: error.message || 'Failed to send instructor invite',
+              message: refusalText(error, 'Failed to send instructor invite'),
               variant: 'alert',
               alert: { color: 'error' },
               close: false,
@@ -410,11 +404,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             body: JSON.stringify({ eventId: event.id })
           });
 
-          const result = await response.json();
-
-          if (!response.ok || !result.success) {
-            throw new Error(result.message || 'Failed to load participant data');
-          }
+          const result = await answerOf(response);
 
           // Set participants for the dialog and open it
           setSendInviteParticipants(result.participants || []);
@@ -424,7 +414,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           dispatch(
             openSnackbar({
               open: true,
-              message: error.message || 'Failed to load participants',
+              message: refusalText(error, 'Failed to load participants'),
               variant: 'alert',
               alert: { color: 'error' },
               close: false,
@@ -456,11 +446,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Failed to send emails');
-      }
+      const result = await answerOf(response);
 
       const { summary } = result;
       // A warning when nobody was sent anything, saying how many were skipped
@@ -488,7 +474,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       console.error('Failed to send email:', error);
       dispatch(openSnackbar({
         open: true,
-        message: `Failed to send emails: ${error.message}`,
+        message: refusalText(error, 'The emails could not be sent. Please try again.'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false,
@@ -513,11 +499,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         })
       });
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Failed to send calendar invites');
-      }
+      const result = await answerOf(response);
 
       const { summary } = result;
       let message = `Calendar invites sent to ${summary?.emailsSent || 0} participant(s)`;
@@ -529,7 +511,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         open: true,
         message,
         variant: 'alert',
-        alert: { color: summary?.emailsFailed > 0 ? 'warning' : 'success' },
+        alert: { color: summary?.emailsFailed > 0 || !summary?.emailsSent ? 'warning' : 'success' },
         close: false,
         anchorOrigin: { vertical: 'bottom', horizontal: 'right' }
       }));
@@ -538,7 +520,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       console.error('Failed to send calendar invites:', error);
       dispatch(openSnackbar({
         open: true,
-        message: `Failed to send invites: ${error.message}`,
+        message: refusalText(error, 'The invites could not be sent. Please try again.'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false,
@@ -629,9 +611,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         body: JSON.stringify({ eventId: event.id, participantId })
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to assign participant to event');
-      }
+      await answerOf(response);
 
       // Refresh project agenda data to ensure consistency with database
       if (project?.id) {
@@ -655,7 +635,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to assign participant to event',
+          message: refusalText(error, 'Failed to assign participant to event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -740,11 +720,12 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
   };
 
   React.useEffect(() => {
-    if (event) {
+    // Not while somebody is changing them
+    if (event && !isEditingTime) {
       _setStartTimeRaw(clock.timeOf(event.start));
       _setEndTimeRaw(clock.timeOf(event.end));
     }
-  }, [event, clock, _setStartTimeRaw, _setEndTimeRaw]);
+  }, [event, clock, isEditingTime, _setStartTimeRaw, _setEndTimeRaw]);
 
 
   // Group dropdown handlers
@@ -777,40 +758,39 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         })
       });
 
-      if (response.ok) {
-        
-        // Update the local event state immediately for instant UI feedback
-        const selectedGroup = groups.find(g => g.id === parseInt(newGroupId));
-        if (onEventUpdate && selectedGroup) {
-          const updatedEventData = {
-            event_groups: [{
-              groups: selectedGroup
-            }]
-          };
-          onEventUpdate(event.id, updatedEventData);
-        }
-        
-        // Refresh project agenda data to ensure consistency with database
-        if (project?.id) {
-          await dispatch(refreshSessions(project.id));
-        }
-        
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Group assignment updated successfully',
-            variant: 'alert',
-            alert: { color: 'success' },
-            close: false
-          })
-        );
+      await answerOf(response);
+
+      // Update the local event state immediately for instant UI feedback
+      const selectedGroup = groups.find(g => g.id === parseInt(newGroupId));
+      if (onEventUpdate && selectedGroup) {
+        const updatedEventData = {
+          event_groups: [{
+            groups: selectedGroup
+          }]
+        };
+        onEventUpdate(event.id, updatedEventData);
       }
+
+      // Refresh project agenda data to ensure consistency with database
+      if (project?.id) {
+        await dispatch(refreshSessions(project.id));
+      }
+
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: 'Group assignment updated successfully',
+          variant: 'alert',
+          alert: { color: 'success' },
+          close: false
+        })
+      );
     } catch (error) {
       console.error('Error updating group assignment:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update group assignment',
+          message: refusalText(error, 'Failed to update group assignment'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false
@@ -841,36 +821,36 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         })
       });
 
-      if (response.ok) {
-        // Update the local event state immediately for instant UI feedback
-        if (onEventUpdate) {
-          const updatedEventData = {
-            event_groups: [] // Remove all groups
-          };
-          onEventUpdate(event.id, updatedEventData);
-        }
-        
-        // Refresh project agenda data to ensure consistency with database
-        if (project?.id) {
-          await dispatch(refreshSessions(project.id));
-        }
-        
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Group removed from event successfully',
-            variant: 'alert',
-            alert: { color: 'success' },
-            close: false
-          })
-        );
+      await answerOf(response);
+
+      // Update the local event state immediately for instant UI feedback
+      if (onEventUpdate) {
+        const updatedEventData = {
+          event_groups: [] // Remove all groups
+        };
+        onEventUpdate(event.id, updatedEventData);
       }
+
+      // Refresh project agenda data to ensure consistency with database
+      if (project?.id) {
+        await dispatch(refreshSessions(project.id));
+      }
+
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: 'Group removed from event successfully',
+          variant: 'alert',
+          alert: { color: 'success' },
+          close: false
+        })
+      );
     } catch (error) {
       console.error('Error removing group from event:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to remove group from event',
+          message: refusalText(error, 'Failed to remove group from event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false
@@ -892,6 +872,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
   };
 
   const formatTime = (date, onClock = clock) => onClock.print(date, { hour: 'numeric', minute: '2-digit', hour12: true });
+  const zoneName = (timeZone) => getTimezoneOffset(timeZone, event.start);
 
   return (
     <>
@@ -1343,7 +1324,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               {/* Show timezone conversion if different from project - show what time it is for participants in event timezone */}
               {event.timezone && project?.project_settings?.timezone && ![project.project_settings.timezone, clock.timeZone].includes(event.timezone) && (
                 <Tooltip
-                  title={`Event is in ${getTimezoneOffset(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${getTimezoneOffset(clock.timeZone)} is ${formatTime(event.start, agendaClock(event.timezone))} ${getTimezoneOffset(event.timezone)}`}
+                  title={`Event is in ${zoneName(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${zoneName(clock.timeZone)} is ${formatTime(event.start, agendaClock(event.timezone))} ${zoneName(event.timezone)}`}
                   arrow
                 >
                   <Typography
@@ -1354,7 +1335,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    ({formatTime(event.start, agendaClock(event.timezone))} {getTimezoneOffset(event.timezone)})
+                    ({formatTime(event.start, agendaClock(event.timezone))} {zoneName(event.timezone)})
                   </Typography>
                 </Tooltip>
               )}
@@ -1709,15 +1690,19 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               <Button
                 variant="contained"
                 size="small"
-                disabled={!canSaveTime}
-                onClick={() => {
+                disabled={!canSaveTime || isSavingTime}
+                onClick={async () => {
                   if (startTime && endTime) {
                     const day = clock.dayOf(event.start);
-                    onTimeEdit({
+                    setIsSavingTime(true);
+                    const saved = await onTimeEdit({
                       ...event,
                       start: clock.momentOf(day, startTime).toISOString(),
                       end: clock.momentOf(day, endTime).toISOString()
                     });
+                    setIsSavingTime(false);
+                    // Not saved: the times that were typed stay, and can be saved again
+                    if (!saved) return;
                   }
                   setIsEditingTime(false);
                 }}

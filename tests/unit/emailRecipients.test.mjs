@@ -77,6 +77,7 @@ function setup() {
       }
     }
   };
+  db.$raw = db; // req.db has the unfiltered client as $raw: the organization itself is read there
   return { db, calls, data };
 }
 
@@ -197,7 +198,7 @@ test('a request with no usable participant list is refused', async () => {
   const { db, calls } = setup();
   for (const participants of [undefined, [], 'pa-1', [{ participant: { id: 'a b' } }]]) {
     const context = await loadBatchEmailContext({ db, orgContext: ORG_A, body: { participants } });
-    assert.deepEqual(context.error, { status: 400, message: 'Participants array is required' });
+    assert.deepEqual(context.error, { status: 400, message: 'Nobody was chosen' });
   }
   assert.deepEqual(calls, []);
 });

@@ -5,29 +5,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { model, callRoute } from '../helpers/stubDb.mjs';
+import { callRoute } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
 const A = { subOrganizationIds: [1, 2], userId: 'user_a', organizationId: 'org-a', isAdmin: false, permissions: [] };
 
-function buildDb() {
+function buildStore() {
   const curriculumA = { id: 50, sub_organizationId: 1, title: 'Own' };
   const curriculumB = { id: 60, sub_organizationId: 3, title: 'Other' };
   // provider 'other': the results route answers without asking any outside service
   const survey = (id, curriculum) => ({
-    id, curriculumId: curriculum.id, curriculum, title: `Survey ${id}`, provider: 'other',
+    id, curriculumId: curriculum.id, title: `Survey ${id}`, provider: 'other',
     providerConfig: { formUrl: 'https://forms.example.test/x' }, isActive: true, displayOrder: 1, triggerCourseId: null,
   });
-  return {
-    curriculums: model([curriculumA, curriculumB]),
-    courses: model([{ id: 10, sub_organizationId: 2 }, { id: 20, sub_organizationId: 3 }]),
-    curriculum_surveys: model([survey(1, curriculumA), survey(2, curriculumB)]),
-  };
+  return createSchemaDb({
+    organizations: [{ id: 'org-a', title: 'A' }, { id: 'org-b', title: 'B' }],
+    sub_organizations: [{ id: 1, title: 'A1', organizationId: 'org-a' }, { id: 2, title: 'A2', organizationId: 'org-a' }, { id: 3, title: 'B1', organizationId: 'org-b' }],
+    curriculums: [curriculumA, curriculumB],
+    courses: [{ id: 10, sub_organizationId: 2, title: 'C' }, { id: 20, sub_organizationId: 3, title: 'Other course' }],
+    curriculum_surveys: [survey(1, curriculumA), survey(2, curriculumB)],
+  });
 }
 
-let db = buildDb();
-globalThis.prisma = new Proxy({}, { get: (_, name) => db[name] });
+let store = buildStore();
+useAsSharedClient(() => store);
 
 const load = (path) => import(new URL(`../../src/pages/api/${path}`, import.meta.url).href).then((m) => m.default);
 const routes = {
@@ -40,11 +43,11 @@ const routes = {
 };
 
 const call = (route, method, args) => callRoute(routes[route], method, { orgContext: A, ...args });
-const survey = (id) => db.curriculum_surveys.rows.find((s) => s.id === id);
+const survey = (id) => store.tables.curriculum_surveys.find((s) => s.id === id);
 const newSurvey = { title: 'New', provider: 'google_forms', providerConfig: { formUrl: 'https://forms.example.test/y' } };
 
 test.beforeEach(() => {
-  db = buildDb();
+  store = buildStore();
 });
 
 test('create: own curriculum and own trigger course only; author from the session', async () => {
@@ -53,12 +56,12 @@ test('create: own curriculum and own trigger course only; author from the sessio
   assert.equal(own.body.survey.createdBy, 'user_a');
   assert.equal(own.body.survey.triggerCourseId, 10);
 
-  const count = db.curriculum_surveys.rows.length;
+  const count = store.tables.curriculum_surveys.length;
   assert.equal((await call('create', 'POST', { body: { ...newSurvey, curriculumId: 60 } })).statusCode, 404);
   assert.equal((await call('create', 'POST', { body: { ...newSurvey, curriculumId: 50, triggerCourseId: 20 } })).statusCode, 404);
   assert.equal((await call('create', 'POST', { body: { ...newSurvey, curriculumId: '5O' } })).statusCode, 400);
   assert.equal((await call('create', 'POST', { body: { ...newSurvey, title: { a: 1 }, curriculumId: 50 } })).statusCode, 400);
-  assert.equal(db.curriculum_surveys.rows.length, count, 'nothing created');
+  assert.equal(store.tables.curriculum_surveys.length, count, 'nothing created');
 });
 
 test('update: own survey only; trigger course own; author from the session', async () => {
