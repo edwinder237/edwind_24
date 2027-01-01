@@ -1,6 +1,5 @@
 import React, { Suspense } from 'react';
 import PropTypes from 'prop-types';
-import dynamic from "next/dynamic";
 import useProjectId from 'hooks/useProjectId';
 import {
   Box,
@@ -30,7 +29,7 @@ import {
   FileTextOutlined,
   InboxOutlined,
 } from "@ant-design/icons";
-import Loader from "components/Loader";
+import loadWhenOpened from "components/loadWhenOpened";
 // Import from index.js which controls which version to use (Legacy or RTK)
 import TabSettings from "./Settings-tab";
 import ProjectChecklist from "./Project-Checklist-tab";
@@ -41,17 +40,8 @@ import GroupTable from "./Groups";
 import ParticipantsDrawer from "./Participants";
 import ParkingLot from "./ParkingLot";
 
-// Dynamic imports
-
-const OverviewTab = dynamic(() =>
-  import("./Overview-tab").catch(
-    (err) => console.error(err)
-  ),
-  {
-    ssr: false,
-    loading: () => <Loader />
-  }
-);
+// The agenda is seen first. The other tabs are loaded when they are opened
+const OverviewTab = loadWhenOpened(() => import("./Overview-tab"));
 
 // Tab Panel Component
 function TabPanel(props) {
