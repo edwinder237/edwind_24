@@ -34,8 +34,8 @@ function buildDb() {
       { id: 2, curriculumId: 60, curriculum: curriculumB, title: 'Other', isActive: true },
     ]),
     course_audit_logs: model([
-      { id: 1, courseId: 10, entityType: 'module', actionType: 'create' },
-      { id: 2, courseId: 20, entityType: 'module', actionType: 'create' },
+      { id: 1, courseId: 10, course: courseA, entityType: 'module', actionType: 'create' },
+      { id: 2, courseId: 20, course: courseB, entityType: 'module', actionType: 'create' },
     ]),
   };
   // The full curriculum read back after saving

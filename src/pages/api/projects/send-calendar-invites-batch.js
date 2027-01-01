@@ -46,8 +46,7 @@ export default createHandler({
     // The event is looked up inside the signed-in organization only, with its attendees.
     // When the request names a project, the event must belong to it.
     const event = withOwnNames(await findOwnEvent({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       eventId,
       projectId,
       // A link alone is not enough: attendees must be enrolled in the event's project and not removed,

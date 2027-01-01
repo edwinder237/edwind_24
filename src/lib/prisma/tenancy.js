@@ -263,12 +263,11 @@ export const JSON_FIELDS = Object.freeze({
 });
 
 /**
- * The only writes through a relation the scoped helpers accept: linking to one existing
+ * The only write through a relation the scoped helpers accept: linking to one existing
  * record by its id, or unlinking. The route looks that record up in the caller's
  * organization first. Anything not listed is refused, whatever the relation is called.
  */
 export const ALLOWED_RELATION_WRITES = Object.freeze({
-  projects: { user: ['connect'] }, // projects/reassign: the new owner is looked up first
   participants: { role: ['connect', 'disconnect'] } // participants/updateParticipant: the role is looked up first
 });
 

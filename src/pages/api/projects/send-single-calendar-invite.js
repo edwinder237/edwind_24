@@ -55,8 +55,7 @@ export default createHandler({
     }
 
     const event = withOwnNames(await findOwnEvent({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       eventId,
       projectId: project.id,
       // Groups of this project and instructors of this organization only

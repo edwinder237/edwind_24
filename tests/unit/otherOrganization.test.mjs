@@ -24,6 +24,7 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 // Read when a service's client is made. None is real, and nothing leaves this machine:
 for (const name of ['STRIPE_SECRET_KEY', 'WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'RESEND_API_KEY', 'GOOGLE_MAPS_API_KEY', 'GOOGLE_CALENDAR_CLIENT_ID', 'GOOGLE_CALENDAR_CLIENT_SECRET', 'GOOGLE_CALENDAR_REDIRECT_URI', 'MICROSOFT_CALENDAR_CLIENT_ID', 'MICROSOFT_CALENDAR_CLIENT_SECRET', 'MICROSOFT_CALENDAR_REDIRECT_URI']) process.env[name] = 'made_up';
 process.env.CALENDAR_TOKEN_ENCRYPTION_KEY = '0'.repeat(64);
+process.env.WORKOS_COOKIE_PASSWORD = 'made up, for the cookie with the chosen organization';
 const refuse = (request) => { current.getStore()?.outside.push(JSON.stringify(request ?? null)); throw new Error('no test reaches the network'); };
 globalThis.fetch = async (...request) => {
   // Some routes first ask the sign-in service who the signed-in person is
@@ -411,6 +412,12 @@ function watched(value, path, missing) {
 }
 
 /** `failure`: { at, error } makes one call to the database fail */
+const { encrypt } = await import('../../src/lib/crypto/index.js');
+const { ORGANIZATION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
+const SIGNED_IN = { // as the browser and the session check say it
+  headers: { cookie: `${ORGANIZATION_COOKIE_NAME}=${encodeURIComponent(encrypt({ organizationId: OWN_CONTEXT.organizationId }))}` },
+  cookies: { workos_user_id: OWN_CONTEXT.userId }, auth: { userId: OWN_CONTEXT.userId }
+};
 async function send(name, values, failure, prepare = (rows) => rows, through = (db) => db) {
   const route = await load(pathOf(name));
   const method = methodOf(name);
@@ -424,7 +431,7 @@ async function send(name, values, failure, prepare = (rows) => rows, through = (
   const query = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value !== null && typeof value === 'object' ? value : String(value)]));
   await quietly(() => current.run(store, async () => {
     try {
-      await route[method]({ method, url: '/', query: watched(query, [], missing), body: watched(structuredClone(values), [], missing), orgContext, headers: {}, cookies: { workos_user_id: orgContext.userId }, db: createScopedDb(orgContext) }, res);
+      await route[method]({ method, url: '/', query: watched(query, [], missing), body: watched(structuredClone(values), [], missing), orgContext, ...structuredClone(SIGNED_IN), db: createScopedDb(orgContext) }, res);
     } catch (error) {
       // As createHandler answers: an error with a status of its own, or a record the database did not find
       const status = error?.statusCode ?? (error?.code === 'P2025' ? 404 : undefined);
@@ -782,13 +789,45 @@ test('the filter of req.db changes no answer and nothing that is saved, in any r
   assert.deepEqual(changed, []);
 });
 
+/** What still answers when every course, or every project, is deleted. A list of everything, or a part that isn't named */
+const WITHOUT_IT = {
+  courses: {
+    'GET courses/fetchCourses': 'a list', 'POST courses/createCourse': 'a new one',
+    'GET score-cards/getCurriculumAssessments': 'of a curriculum', 'GET score-cards/getParticipantScores': 'of a person', 'GET score-cards/getProjectAssessments': 'of a project',
+    'GET courses/versions/[id]': 'no screen calls it (issue 252)', 'POST courses/versions/publish': 'no screen calls it (issue 252)'
+  },
+  projects: {
+    'GET projects/fetchProjects': 'a list', 'GET events/fetchBySubOrganization': 'a list', 'POST projects/db-create-project': 'a new one', 'GET projects/employees': 'made up',
+    'POST projects/db-delete-many-project_participant': 'a list of people', 'POST projects/fetchEnrolleCourseProgress': 'a list of people'
+  }
+};
+const PLACES = { courses: ['courses/', 'score-cards/'], projects: ['projects/', 'groups/', 'events/', 'calendar/'] };
+
+test('a part of a deleted course or project isn\'t found, and nothing changes, whichever route is asked', async () => {
+  for (const [whole, places] of Object.entries(PLACES)) {
+    const deleted = (rows) => { for (const row of rows[whole]) row.deletedAt = new Date(0); return rows; };
+    const answering = [];
+    for (const name of Object.keys(REQUESTS).filter((one) => places.some((place) => pathOf(one).startsWith(place)))) {
+      if ((await send(name, requestOf(REQUESTS[name]))).status >= 300) continue; // not asked as a screen does
+      const { status, before, after } = await send(name, requestOf(REQUESTS[name]), undefined, deleted);
+      if (status !== 404) answering.push(name);
+      else assert.deepEqual(after, before, `${name} answers "not found", and nothing changes`);
+    }
+    assert.deepEqual(answering.sort(), Object.keys(WITHOUT_IT[whole]).sort(), `The ${whole} are deleted: ask for the part by its number, through req.db`);
+  }
+});
+
 // The routes that stay on the shared client (sharedClient.stays.json): req.db refuses what they ask about, because it is of
-// the organization itself. So each question has to say whose: the caller's organization, their sub-organizations, they
+// the organization itself or of the signed-in person. So each question has to say whose: the caller's organization, their sub-organizations, they
 // themselves, a record that the request names, which is swapped above, or one that an earlier question of this kind found.
 const STAYS_SHARED = JSON.parse(readFileSync(new URL('./sharedClient.stays.json', import.meta.url), 'utf8'));
-const [OF_THE_ORGANIZATION, CHOOSES, OF_THE_PLATFORM] = Object.keys(STAYS_SHARED);
+const [OF_THE_ORGANIZATION, CHOOSES, OF_THE_PLATFORM, OF_THE_PERSON, ONE_STEP] = Object.keys(STAYS_SHARED);
 /** Those that name no record and so aren't in REQUESTS */
-const ALSO_ASKED = { 'POST organization/sub-organizations/create': { title: 'N' } };
+const ALSO_ASKED = {
+  'POST organization/sub-organizations/create': { title: 'N' },
+  'GET user': {}, 'GET user/profile': {}, 'PUT user/profile': { firstName: 'N' }, 'POST auth/sign-out-everywhere': {},
+  'POST onboarding/complete': { organizationName: 'N' }, 'POST onboarding/invitations': { teamInvites: [{ email: 'n@example.test', role: 'member' }] }
+};
 /** And the questions that are about everybody, with the reason */
 const ABOUT_EVERYBODY = {
   'POST admin/users/invite: user.findUnique {"email":"n@example.test"}': 'an address has one account, whatever the organization',
@@ -818,10 +857,10 @@ function questioned(db, known, unclear) {
 }
 const OWN = [OWN_CONTEXT.organizationId, OWN_CONTEXT.workosOrgId, OWN_CONTEXT.userId, ...OWN_CONTEXT.subOrganizationIds];
 
-test('a route that stays on the shared client for the organization itself asks with the caller\'s own organization', async () => {
+test('a route that stays on the shared client for the organization itself, or for the person, asks with the caller\'s own', async () => {
   const every = { ...REQUESTS, ...ALSO_ASKED };
   const problems = [];
-  for (const file of STAYS_SHARED[OF_THE_ORGANIZATION]) {
+  for (const file of [...STAYS_SHARED[OF_THE_ORGANIZATION], ...STAYS_SHARED[OF_THE_PERSON]]) {
     const code = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
     const path = file.replace(/^src\/pages\/api\/|\.js$/g, '');
     const served = [...code.matchAll(/\b(?:prisma|tx|\$raw)\.(\w+)\.\w+\(/g)].map(([, model]) => model).filter(hasOwner);
@@ -837,6 +876,16 @@ test('a route that stays on the shared client for the organization itself asks w
     }
   }
   assert.deepEqual(problems.sort(), Object.keys(ABOUT_EVERYBODY).sort(), 'Ask with req.orgContext, or through req.db. A question that has to be about everybody goes into ABOUT_EVERYBODY, with the reason');
+});
+
+test('a route that takes one step past the filter takes only that one, with the reason next to it', () => {
+  for (const file of STAYS_SHARED[ONE_STEP]) {
+    const lines = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8').split('\n');
+    const steps = lines.flatMap((line, at) => (/\$raw\b/.test(line.replace(/\/\/.*$/, '')) ? [at] : []));
+    assert.equal(steps.length, 1, file);
+    assert.match(lines.slice(Math.max(0, steps[0] - 3), steps[0]).join('\n'), /\/\//, `${file}: say why, in a line above`);
+    assert.doesNotMatch(lines.join('\n'), /lib\/prisma(\.js)?['"]/, `${file}: and nothing else on the shared client`);
+  }
 });
 
 test('and the others that stay there are for the platform owner, or choose the organization', async () => {

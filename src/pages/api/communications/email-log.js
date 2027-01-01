@@ -2,6 +2,7 @@ import { day, id, number, oneOf, optional, STAYS, text } from '../../../lib/api/
 import { createHandler } from '../../../lib/api/createHandler';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
 import { hasResourceCapacity, RESOURCES } from '../../../lib/features/featureAccess';
+import { holds } from '../../../lib/prisma/typedText.js';
 
 const SORTED_BY = ['createdAt', 'recipientEmail', 'emailType', 'status', 'deliveryStatus', 'subject'];
 const MOST_AT_ONCE = 100;
@@ -58,9 +59,9 @@ export default createHandler({
     }
     if (search) {
       where.OR = [
-        { recipientEmail: { contains: search, mode: 'insensitive' } },
-        { recipientName: { contains: search, mode: 'insensitive' } },
-        { subject: { contains: search, mode: 'insensitive' } }
+        { recipientEmail: holds(search) },
+        { recipientName: holds(search) },
+        { subject: holds(search) }
       ];
     }
 

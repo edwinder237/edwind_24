@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { LONG, STAYS, id, listOf, oneOf, optional, recordOf, text } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
@@ -50,7 +49,7 @@ export default createHandler({
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Fetch all parking lot items for a project
-    const items = await prisma.parking_lot_items.findMany({
+    const items = await req.db.parking_lot_items.findMany({
       where: {
         projectId: project.id
       },
@@ -74,7 +73,7 @@ export default createHandler({
 
     // Handle bulk create (multiple items)
     if (newItems) {
-      const createdItems = await prisma.parking_lot_items.createMany({
+      const createdItems = await req.db.parking_lot_items.createMany({
         data: newItems.map(item => ({
           projectId: project.id,
           type: item.type || 'issue',
@@ -90,7 +89,7 @@ export default createHandler({
       });
 
       // Fetch the created items to return them
-      const allItems = await prisma.parking_lot_items.findMany({
+      const allItems = await req.db.parking_lot_items.findMany({
         where: {
           projectId: project.id
         },
@@ -110,7 +109,7 @@ export default createHandler({
     if (singleItem || req.body.title) {
       const itemData = singleItem || req.body;
 
-      const createdItem = await prisma.parking_lot_items.create({
+      const createdItem = await req.db.parking_lot_items.create({
         data: {
           projectId: project.id,
           type: itemData.type || 'issue',
@@ -138,7 +137,7 @@ export default createHandler({
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // The item must be one of this project's
-    const item = await prisma.parking_lot_items.findFirst({
+    const item = await req.db.parking_lot_items.findFirst({
       where: { id, projectId: project.id },
       select: { id: true }
     });
@@ -148,7 +147,7 @@ export default createHandler({
     }
 
     const { type, title, description, priority, status, reportedBy, notes } = req.body;
-    const updatedItem = await prisma.parking_lot_items.update({
+    const updatedItem = await req.db.parking_lot_items.update({
       where: {
         id: item.id
       },
@@ -176,7 +175,7 @@ export default createHandler({
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // The item must be one of this project's
-    const item = await prisma.parking_lot_items.findFirst({
+    const item = await req.db.parking_lot_items.findFirst({
       where: { id, projectId: project.id },
       select: { id: true }
     });
@@ -185,7 +184,7 @@ export default createHandler({
       return res.status(404).json({ error: 'Item not found' });
     }
 
-    await prisma.parking_lot_items.delete({
+    await req.db.parking_lot_items.delete({
       where: {
         id: item.id
       }

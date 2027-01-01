@@ -1,18 +1,7 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { day, id, optional, text } from '../../../lib/api/accepts.js';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-
-async function verifyProjectAccess(orgContext, projectId) {
-  const project = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: projectId }
-  });
-  if (!project) {
-    throw new NotFoundError('Project not found');
-  }
-  return project;
-}
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 /** Saves the focus of a day, in place of the one before */
 async function saveFocus(req, res) {
@@ -20,9 +9,9 @@ async function saveFocus(req, res) {
   const focus = req.body.focus.trim();
   if (!focus) throw new ValidationError('The focus is missing');
 
-  await verifyProjectAccess(req.orgContext, projectId);
+  await requireProject(req, projectId, { select: { id: true } });
 
-  const upsertedFocus = await prisma.daily_focus.upsert({
+  const upsertedFocus = await req.db.daily_focus.upsert({
     where: {
       date_projectId: {
         date,
@@ -58,17 +47,17 @@ export default createHandler({
   GET: async (req, res) => {
     const { projectId, date } = req.query;
 
-    await verifyProjectAccess(req.orgContext, projectId);
+    await requireProject(req, projectId, { select: { id: true } });
 
     if (!date) {
-      const allFocus = await prisma.daily_focus.findMany({
+      const allFocus = await req.db.daily_focus.findMany({
         where: { projectId },
         orderBy: { date: 'asc' }
       });
       return res.status(200).json(allFocus);
     }
 
-    const focus = await prisma.daily_focus.findUnique({
+    const focus = await req.db.daily_focus.findUnique({
       where: {
         date_projectId: {
           date,
@@ -87,9 +76,9 @@ export default createHandler({
   DELETE: async (req, res) => {
     const { projectId, date } = req.query;
 
-    await verifyProjectAccess(req.orgContext, projectId);
+    await requireProject(req, projectId, { select: { id: true } });
 
-    await prisma.daily_focus.delete({
+    await req.db.daily_focus.delete({
       where: {
         date_projectId: {
           date,

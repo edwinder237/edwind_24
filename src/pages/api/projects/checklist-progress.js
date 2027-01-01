@@ -13,41 +13,33 @@
  * - DELETE: Delete progress record
  */
 
-import prisma from "../../../lib/prisma";
 import { Prisma } from "@prisma/client";
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, oneOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ITEM_MODULE, withOwnModule } from '../../../lib/learning/ownRecords';
-import { NotFoundError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
+import { requireOwnRecord } from '../../../lib/learning/ownRecords';
+import { withoutOlderLinks } from '../../../lib/prisma/olderLinks.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+
+const ITEM_MODULE = Object.freeze({ select: { id: true, title: true } });
+/** An item of a copied course may still point at the original course's module: shown when that is the organization's own */
+const shown = (item) => withoutOlderLinks(item, ['module']);
 
 // GET - Fetch checklist progress for a project (both course and curriculum items)
 async function handleGet(req, res) {
   const { projectId } = req.query;
-  const { orgContext } = req;
 
-  // Verify project ownership
-  const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: projectId }
-  });
-
-  if (!projectOwnership) {
-    throw new NotFoundError('Project not found');
-  }
+  // The project must be one of the caller's organization
+  await requireProject(req, projectId, { select: { id: true } });
 
   try {
     // OPTIMIZATION 2: Use select to reduce payload size
     // Only fetch fields that are actually needed for the response
-    const ownContent = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };
-    const project = await prisma.projects.findUnique({
+    const project = await req.db.projects.findUnique({
       where: { id: projectId },
       select: {
         id: true,
-        // Only curriculums and courses of the caller's organization
         project_curriculums: {
-          where: { curriculum: ownContent },
           select: {
             curriculum: {
               select: {
@@ -64,7 +56,6 @@ async function handleGet(req, res) {
                   }
                 },
                 curriculum_courses: {
-                  where: { course: ownContent },
                   select: {
                     course: {
                       select: {
@@ -121,14 +112,14 @@ async function handleGet(req, res) {
     // OPTIMIZATION 3: Fetch progress records in parallel using Promise.all
     const [courseProgressRecords, curriculumProgressRecords] = await Promise.all([
       // Get progress records for COURSE checklist items
-      prisma.project_course_checklist_progress.findMany({
+      req.db.project_course_checklist_progress.findMany({
         where: {
           projectId,
           checklistItemId: { in: courseChecklistItemIds }
         }
       }),
       // Get progress records for CURRICULUM checklist items
-      prisma.project_curriculum_checklist_progress.findMany({
+      req.db.project_curriculum_checklist_progress.findMany({
         where: {
           projectId,
           checklistItemId: { in: curriculumChecklistItemIds }
@@ -162,7 +153,7 @@ async function handleGet(req, res) {
     // OPTIMIZATION 1: Batch participant count queries
     // Instead of N queries (one per participant-only item), do 2 queries total
     // Get active participant data for participant-only items
-    const participantProgress = await prisma.project_participants_course_checklist_progress.findMany({
+    const participantProgress = await req.db.project_participants_course_checklist_progress.findMany({
       where: {
         projectId,
         checklistItemId: { in: participantOnlyItemIds },
@@ -175,7 +166,7 @@ async function handleGet(req, res) {
 
     // STEP 1: Batch fetch all checklist items with their courseIds
     const checklistItemsWithCourses = participantOnlyItemIds.length > 0
-      ? await prisma.course_checklist_items.findMany({
+      ? await req.db.course_checklist_items.findMany({
           where: { id: { in: participantOnlyItemIds } },
           select: { id: true, courseId: true }
         })
@@ -193,8 +184,8 @@ async function handleGet(req, res) {
     // STEP 3: Batch fetch participant counts for all courses in a single query
     // Using raw SQL for optimal performance with complex joins
     if (uniqueCourseIds.length > 0) {
-      // Build the SQL query with proper Prisma.sql interpolation
-      const courseParticipantCounts = await prisma.$queryRaw(
+      // Past req.db, which has no words for it: the project and the courses were found above, as the caller's own
+      const courseParticipantCounts = await req.db.$raw.$queryRaw(
         Prisma.sql`
           SELECT DISTINCT
             e."courseId",
@@ -275,7 +266,7 @@ async function handleGet(req, res) {
             // Auto-update the main progress if all participants completed but main task isn't marked complete
             if (allParticipantsCompleted && !isCompleted) {
               // Update the main task progress
-              prisma.project_course_checklist_progress.upsert({
+              req.db.project_course_checklist_progress.upsert({
                 where: {
                   projectId_checklistItemId: {
                     projectId,
@@ -303,7 +294,7 @@ async function handleGet(req, res) {
           }
 
           checklistItems.push({
-            ...withOwnModule(item, orgContext.subOrganizationIds),
+            ...shown(item),
             courseName: curriculumCourse.course.title,
             curriculumName: projectCurriculum.curriculum.title,
             completed: isCompleted,
@@ -345,39 +336,16 @@ async function handlePost(req, res) {
   const { projectId, checklistItemId: itemId, itemType } = req.body;
   const { orgContext } = req;
 
-  // Verify project ownership
-  const projectOwnership = await scopedFindUnique(orgContext, 'projects', {
-    where: { id: projectId }
-  });
-
-  if (!projectOwnership) {
-    throw new NotFoundError('Project not found');
-  }
-
-  // The checklist item must belong to a course or a curriculum of the caller's organization
-  const subOrganizationIds = readSubOrganizationIds(orgContext);
-  const ownItem = !subOrganizationIds
-    ? null
-    : itemType === 'curriculum'
-      ? await prisma.curriculum_checklist_items.findFirst({
-          where: { id: itemId, curriculum: { sub_organizationId: { in: subOrganizationIds } } },
-          select: { id: true }
-        })
-      : await prisma.course_checklist_items.findFirst({
-          where: { id: itemId, course: { sub_organizationId: { in: subOrganizationIds } } },
-          select: { id: true }
-        });
-
-  if (!ownItem) {
-    throw new NotFoundError('Checklist item not found');
-  }
+  // The project must be one of the caller's organization, and so must the course or the curriculum that the item is of
+  await requireProject(req, projectId, { select: { id: true } });
+  await requireOwnRecord(req.db, itemType === 'curriculum' ? 'curriculum_checklist_items' : 'course_checklist_items', itemId, 'Checklist item');
 
   try {
     let progress;
 
     const progressTable = itemType === 'curriculum'
-      ? prisma.project_curriculum_checklist_progress
-      : prisma.project_course_checklist_progress;
+      ? req.db.project_curriculum_checklist_progress
+      : req.db.project_course_checklist_progress;
     const before = await progressTable.findUnique({
       where: { projectId_checklistItemId: { projectId, checklistItemId: itemId } },
       select: { completed: true }
@@ -387,7 +355,7 @@ async function handlePost(req, res) {
     // Determine which table to update based on itemType
     if (itemType === 'curriculum') {
       // Update curriculum checklist progress
-      progress = await prisma.project_curriculum_checklist_progress.upsert({
+      progress = await req.db.project_curriculum_checklist_progress.upsert({
         where: {
           projectId_checklistItemId: {
             projectId,
@@ -411,7 +379,7 @@ async function handlePost(req, res) {
       });
     } else {
       // Default to course checklist progress (backward compatibility)
-      progress = await prisma.project_course_checklist_progress.upsert({
+      progress = await req.db.project_course_checklist_progress.upsert({
         where: {
           projectId_checklistItemId: {
             projectId,
@@ -441,7 +409,7 @@ async function handlePost(req, res) {
 
     return res.status(200).json({
       message: 'Checklist progress updated successfully',
-      progress: { ...progress, checklistItem: withOwnModule(progress.checklistItem, subOrganizationIds) }
+      progress: itemType === 'curriculum' ? progress : { ...progress, checklistItem: shown(progress.checklistItem) }
     });
   } catch (error) {
     logFailure('Error updating checklist progress:', error, req);
@@ -453,25 +421,18 @@ async function handlePost(req, res) {
 
 // PUT - Update existing progress
 async function handlePut(req, res) {
-  // The progress record must belong to a project of the caller's organization
-  const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-  const ownProgress = !subOrganizationIds
-    ? null
-    : await prisma.project_course_checklist_progress.findFirst({
-        where: {
-          id: req.query.id,
-          project: { sub_organizationId: { in: subOrganizationIds } },
-          checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
-        },
-        select: { id: true, completed: true }
-      });
+  // Asked for with its item, so that the item has to be the caller's too, and not only the project
+  const ownProgress = await req.db.project_course_checklist_progress.findFirst({
+    where: { id: req.query.id },
+    select: { id: true, completed: true, checklistItem: { select: { id: true } } }
+  });
 
   if (!ownProgress) {
     return res.status(404).json({ message: 'Progress record not found' });
   }
 
   try {
-    const progress = await prisma.project_course_checklist_progress.update({
+    const progress = await req.db.project_course_checklist_progress.update({
       where: { id: ownProgress.id },
       data: {
         ...whatChanges(req.body, ownProgress, req.orgContext),
@@ -489,7 +450,7 @@ async function handlePut(req, res) {
 
     return res.status(200).json({
       message: 'Checklist progress updated successfully',
-      progress: { ...progress, checklistItem: withOwnModule(progress.checklistItem, subOrganizationIds) }
+      progress: { ...progress, checklistItem: shown(progress.checklistItem) }
     });
   } catch (error) {
     logFailure('Error updating checklist progress:', error, req);
@@ -501,25 +462,18 @@ async function handlePut(req, res) {
 
 // DELETE - Delete progress record
 async function handleDelete(req, res) {
-  // The progress record must belong to a project of the caller's organization
-  const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-  const ownProgress = !subOrganizationIds
-    ? null
-    : await prisma.project_course_checklist_progress.findFirst({
-        where: {
-          id: req.query.id,
-          project: { sub_organizationId: { in: subOrganizationIds } },
-          checklistItem: { course: { sub_organizationId: { in: subOrganizationIds } } }
-        },
-        select: { id: true }
-      });
+  // Asked for with its item, as above
+  const ownProgress = await req.db.project_course_checklist_progress.findFirst({
+    where: { id: req.query.id },
+    select: { id: true, checklistItem: { select: { id: true } } }
+  });
 
   if (!ownProgress) {
     return res.status(404).json({ message: 'Progress record not found' });
   }
 
   try {
-    await prisma.project_course_checklist_progress.delete({
+    await req.db.project_course_checklist_progress.delete({
       where: { id: ownProgress.id }
     });
 

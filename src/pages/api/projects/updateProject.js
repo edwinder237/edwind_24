@@ -9,11 +9,9 @@
  * Response: { success: true, message, project }
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
-import { scopedFindFirst, scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ownContent, projectWhere, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { CHANGED_PROJECT, PROJECT_LIST_FIELDS } from '../../../lib/projects/projectFields.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
@@ -22,10 +20,9 @@ export default createHandler({
   scope: 'org',
   accepts: { PUT: { body: { id: id('The project\'s number'), ...CHANGED_PROJECT } } },
   PUT: async (req, res) => {
-    const { orgContext } = req;
     const { trainingRecipientId, curriculumId, replacedCurriculumId } = req.body;
 
-    const project = await scopedFindUnique(orgContext, 'projects', {
+    const project = await req.db.projects.findUnique({
       where: { id: req.body.id },
       select: { id: true, trainingRecipientId: true }
     });
@@ -33,8 +30,7 @@ export default createHandler({
       throw new NotFoundError('Project not found');
     }
 
-    const subOrganizationIds = readSubOrganizationIds(orgContext);
-    const ownRecipient = (recipientId) => scopedFindFirst(orgContext, 'training_recipients', { where: { id: recipientId }, select: { id: true } });
+    const ownRecipient = (recipientId) => req.db.training_recipients.findUnique({ where: { id: recipientId }, select: { id: true } });
 
     // The training recipient. The one the project already has is not a change, whoever it
     // belongs to; a new one must be the caller's organization's.
@@ -48,17 +44,19 @@ export default createHandler({
     // The curriculum. A project can have several. Naming one adds it when the project does not
     // have it yet; `replacedCurriculumId` says which one it takes the place of. Every other link
     // stays, and nothing is removed that the request does not name.
-    const addsCurriculum = Boolean(curriculumId) && !(await prisma.project_curriculums.findFirst({
+    const addsCurriculum = Boolean(curriculumId) && !(await req.db.project_curriculums.findFirst({
       where: { projectId: project.id, curriculumId },
       select: { id: true }
     }));
-    if (addsCurriculum && !(await scopedFindFirst(orgContext, 'curriculums', { where: { id: curriculumId }, select: { id: true } }))) {
+    if (addsCurriculum && !(await req.db.curriculums.findUnique({ where: { id: curriculumId }, select: { id: true } }))) {
       throw new NotFoundError('Curriculum not found');
     }
-    const removesCurriculum = curriculumId !== undefined && Boolean(replacedCurriculumId) && replacedCurriculumId !== curriculumId;
+    // Only a curriculum of the organization's: an older link to another one's isn't shown, so nobody chose to replace it
+    const removesCurriculum = curriculumId !== undefined && Boolean(replacedCurriculumId) && replacedCurriculumId !== curriculumId
+      && Boolean(await req.db.curriculums.findUnique({ where: { id: replacedCurriculumId }, select: { id: true } }));
 
     // All of it or none of it
-    const updatedProject = await prisma.$transaction(async (tx) => {
+    const updatedProject = await req.db.$transaction(async (tx) => {
       // A new training recipient applies to the project's enrolments too
       if (changesRecipient && trainingRecipientId !== null) {
         await tx.project_participants.updateMany({
@@ -69,7 +67,7 @@ export default createHandler({
 
       if (removesCurriculum) {
         await tx.project_curriculums.deleteMany({
-          where: { projectId: project.id, curriculumId: replacedCurriculumId, curriculum: ownContent(subOrganizationIds) }
+          where: { projectId: project.id, curriculumId: replacedCurriculumId }
         });
       }
 
@@ -81,7 +79,7 @@ export default createHandler({
       }
 
       return tx.projects.update({
-        where: projectWhere(project.id, subOrganizationIds),
+        where: { id: project.id },
         data: {
           title: req.body.title,
           summary: req.body.description,
@@ -104,7 +102,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Project updated successfully',
-      project: projectAnswer(updatedProject, subOrganizationIds)
+      project: projectAnswer(updatedProject, readSubOrganizationIds(req.orgContext))
     });
   }
 });

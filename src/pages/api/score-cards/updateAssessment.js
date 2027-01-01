@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { STAYS, id as idKind, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
@@ -26,7 +25,7 @@ export default createHandler({
     const existingAssessment = await requireAssessment(req, id);
 
     // Update the assessment
-    const updatedAssessment = await prisma.course_assessments.update({
+    const updatedAssessment = await req.db.course_assessments.update({
       where: { id: existingAssessment.id },
       data: { ...values, updatedBy: req.orgContext.userId }, // what wasn't sent stays
       include: {

@@ -1,8 +1,6 @@
-import prisma from '../../../lib/prisma';
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 /**
  * Get project-level assessment data aggregated across all participants
@@ -17,8 +15,6 @@ export default createHandler({
   GET: async (req, res) => {
     const { projectId } = req.query;
 
-    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-
     // Fetch project with curriculum courses and their assessments
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, {
@@ -28,8 +24,6 @@ export default createHandler({
             curriculum: {
               include: {
                 curriculum_courses: {
-                  // Only courses of the caller's organization: an assessment belongs to its course
-                  where: { course: { sub_organizationId: { in: subOrganizationIds } } },
                   include: {
                     course: {
                       include: {
@@ -52,7 +46,7 @@ export default createHandler({
     const parsedProjectId = project.id;
 
     // Get project-level assessment overrides
-    const projectOverrides = await prisma.project_assessment_config.findMany({
+    const projectOverrides = await req.db.project_assessment_config.findMany({
       where: {
         projectId: parsedProjectId
       }
@@ -64,8 +58,9 @@ export default createHandler({
       overrideMap[override.courseAssessmentId] = override.isActive;
     });
 
-    // Get all active participants for this project
-    const projectParticipants = await prisma.project_participants.findMany({
+    // Get all active participants for this project, each with their scores, the newest first: the current ones, and the
+    // earlier attempts, which are only counted
+    const projectParticipants = await req.db.project_participants.findMany({
       where: {
         projectId: parsedProjectId,
         status: { not: 'removed' }
@@ -78,6 +73,10 @@ export default createHandler({
             lastName: true,
             email: true
           }
+        },
+        assessment_scores: {
+          select: { participantId: true, courseAssessmentId: true, attemptNumber: true, isCurrent: true, scorePercentage: true, passed: true, assessmentDate: true },
+          orderBy: { assessmentDate: 'desc' }
         }
       }
     });
@@ -123,44 +122,8 @@ export default createHandler({
       });
     }
 
-    // Get all current assessment scores for participants in this project
-    const participantIds = projectParticipants.map(p => p.id);
-
-    const assessmentScores = await prisma.participant_assessment_scores.findMany({
-      where: {
-        participantId: { in: participantIds },
-        isCurrent: true
-      },
-      include: {
-        participant: {
-          include: {
-            participant: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true
-              }
-            }
-          }
-        }
-      },
-      orderBy: {
-        assessmentDate: 'desc'
-      }
-    });
-
-    // Get all attempts (not just current) for attempt counting
-    const allAttempts = await prisma.participant_assessment_scores.findMany({
-      where: {
-        participantId: { in: participantIds }
-      },
-      select: {
-        participantId: true,
-        courseAssessmentId: true,
-        attemptNumber: true
-      }
-    });
+    const allAttempts = projectParticipants.flatMap(({ assessment_scores: scores }) => scores);
+    const assessmentScores = allAttempts.filter(({ isCurrent }) => isCurrent);
 
     // Create attempt count map
     const attemptCountMap = {};

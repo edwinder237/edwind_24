@@ -1,5 +1,5 @@
 // Run with: node --test tests/unit/allowedRelationWrites.test.mjs
-// The scoped helpers accept two writes through a relation. Each belongs to one route, which
+// The scoped helpers accept one write through a relation. It belongs to one route, which
 // looks the other record up in the caller's organization first. A new use needs its own
 // lookup, so it has to be added here on purpose.
 import test from 'node:test';
@@ -13,7 +13,6 @@ const SRC = fileURLToPath(new URL('../../src/', import.meta.url));
 
 // model.relation -> the file that may write it, and the lookup that must come before the write
 const PLACES = {
-  'projects.user': { file: 'pages/api/projects/reassign.js', operations: ['connect'], lookup: /prisma\.user\.findFirst\(\{\s*where: \{\s*id: newUserId,\s*sub_organizationId: \{\s*in: orgContext\.subOrganizationIds/ },
   'participants.role': { file: 'pages/api/participants/updateParticipant.js', operations: ['connect', 'disconnect'], lookup: /await requireParticipantRole\(/ }
 };
 

@@ -1,10 +1,9 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { formOf } from '../../../lib/api/accepts.js';
 import { readTimeZone } from '../../../lib/api/requestFields.js';
+import { signedInPerson } from '../../../lib/api/signedInPerson.js';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
-import prisma from "../../../lib/prisma";
-import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { ownContent, subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
+import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { NEW_PROJECT } from '../../../lib/projects/projectFields.js';
 import { RESOURCES, WITHOUT_SUBSCRIPTION } from "../../../lib/features/featureAccess";
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
@@ -29,11 +28,7 @@ export default createHandler({
     }
 
     // The creator is the signed-in user: never a value from the request, never another user.
-    const creator = await prisma.user.findUnique({
-      where: { workos_user_id: orgContext.userId },
-      select: { id: true }
-    });
-
+    const creator = await signedInPerson(req);
     if (!creator) {
       return res.status(403).json({ error: 'Your account is not set up to create projects' });
     }
@@ -51,16 +46,13 @@ export default createHandler({
     // Records the project links to must belong to the caller's organization too.
     const { trainingRecipientId, curriculumId, instructorId } = newProject;
     const [recipient, curriculum, instructor] = await Promise.all([
-      trainingRecipientId && scopedFindFirst(orgContext, 'training_recipients', { where: { id: trainingRecipientId }, select: { id: true } }),
-      curriculumId && scopedFindFirst(orgContext, 'curriculums', {
+      trainingRecipientId && req.db.training_recipients.findUnique({ where: { id: trainingRecipientId }, select: { id: true } }),
+      curriculumId && req.db.curriculums.findUnique({
         where: { id: curriculumId },
-        include: {
-          // A copy links the organization's own courses
-          curriculum_courses: { where: { course: ownContent(orgContext.subOrganizationIds) } },
-          supportActivities: true
-        }
+        // The course is asked for: a copy links the organization's own only
+        include: { curriculum_courses: { include: { course: { select: { id: true } } } }, supportActivities: true }
       }),
-      instructorId && scopedFindFirst(orgContext, 'instructors', { where: { id: instructorId }, select: { id: true } })
+      instructorId && req.db.instructors.findUnique({ where: { id: instructorId }, select: { id: true } })
     ]);
     if (trainingRecipientId && !recipient) throw new ValidationError('Training recipient not found');
     if (curriculumId && !curriculum) throw new ValidationError('Curriculum not found');
@@ -103,9 +95,11 @@ export default createHandler({
       }
     } : { curriculumId: curriculum.id });
 
-    const { id: projectId } = await scopedCreate(orgContext, 'projects', projectData, {
+    // Everything that it points to was found above, as the caller's own. req.db can't check the person who makes it
+    const { id: projectId } = await req.db.$raw.projects.create({
       select: { id: true },
-      madeTogether: {
+      data: {
+        ...projectData,
         ...((startDate || endDate || timezone) && {
           project_settings: { create: { ...NEW_PROJECT_SETTINGS, startDate, endDate, timezone: timezone ?? NEW_PROJECT_SETTINGS.timezone, createdBy: creator.id } }
         }),

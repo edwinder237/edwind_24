@@ -63,8 +63,8 @@ export default createHandler({
     if (selectedCourses?.length === 0 && linkedCourses.length > 0) {
       throw new ValidationError('Choose at least one course');
     }
-    const courseIds = selectedCourses && await readOwnCourseIds(prisma, ownIds, selectedCourses, linkedCourses.map((link) => link.courseId));
-    const topicIds = selectedTopicIds && await readOwnTopicIds(prisma, ownIds, selectedTopicIds);
+    const courseIds = selectedCourses && await readOwnCourseIds(req.db, selectedCourses, linkedCourses.map((link) => link.courseId));
+    const topicIds = selectedTopicIds && await readOwnTopicIds(req.db, selectedTopicIds);
 
     // Basic info, course links and topic links change together: if a step
     // fails, the curriculum keeps its old links

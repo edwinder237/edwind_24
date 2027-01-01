@@ -9,6 +9,7 @@ import prisma from '../../../lib/prisma';
 import { countBillingStates } from '../../../lib/billing/billingCounts.js';
 import { countRoles } from '../../../lib/users/roleCounts.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { holds } from '../../../lib/prisma/typedText.js';
 import { signInService } from '../../../lib/auth/signInService.js';
 
 /** A count is made only when asked. The list is still shown when it fails: the count is then null */
@@ -59,10 +60,7 @@ export default createHandler({
     const where = {};
 
     if (search) {
-      where.title = {
-        contains: search,
-        mode: 'insensitive'
-      };
+      where.title = holds(search);
     }
 
     // Get organizations with related data

@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
@@ -11,17 +10,10 @@ export default createHandler({
     const { participantId: enrolleeId } = req.body;
 
     // Verify the project_participant exists and belongs to a project in the user's org
-    const projectParticipant = await prisma.project_participants.findUnique({
-      where: { id: enrolleeId },
-      include: { project: { select: { sub_organizationId: true } } }
-    });
+    const enrolment = await req.db.project_participants.findUnique({ where: { id: enrolleeId } });
+    if (!enrolment) throw new NotFoundError('Participant not found');
 
-    if (!projectParticipant || !req.orgContext.subOrganizationIds.includes(projectParticipant.project.sub_organizationId)) {
-      throw new NotFoundError('Participant not found');
-    }
-
-    const ended = await takeOutOfProject(prisma, [enrolleeId]);
-    const { project, ...enrolment } = projectParticipant;
+    const ended = await takeOutOfProject(req.db, [enrolleeId]);
 
     res.status(200).json({
       message: 'Participant successfully marked as removed',

@@ -1,7 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, listOf, optional } from '../../../lib/api/accepts.js';
-import prisma from "../../../lib/prisma";
-import { MAX_ENROLMENTS_PER_REQUEST, requireEnrolments } from '../../../lib/participants/toolAccessScope';
+import { NotFoundError } from '../../../lib/errors/index.js';
+import { MAX_ENROLMENTS_PER_REQUEST } from '../../../lib/participants/toolAccessScope';
 import { takeOutOfProject } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
@@ -19,9 +19,10 @@ export default createHandler({
     const ids = [...new Set(req.body.participantIds)];
 
     // All or nothing: every enrolment must be in one of the organisation's own projects
-    await requireEnrolments(prisma, req.orgContext.subOrganizationIds, ids, projectId);
+    const found = await req.db.project_participants.count({ where: { id: { in: ids }, ...(projectId && { projectId }) } });
+    if (found !== ids.length) throw new NotFoundError('Participant not found');
 
-    const ended = await takeOutOfProject(prisma, ids);
+    const ended = await takeOutOfProject(req.db, ids);
 
     res.status(200).json({
       message: `${ended.people} participants successfully marked as removed`,

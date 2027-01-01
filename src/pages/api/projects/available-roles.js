@@ -1,7 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import prisma from "../../../lib/prisma";
 
 export default createHandler({
   scope: 'org',
@@ -10,20 +9,10 @@ export default createHandler({
     const { projectId } = req.query;
 
     // The project must be one of the caller's organization
-    const { id: verifiedProjectId } = await requireProject(req, projectId, { select: { id: true } });
+    const project = await requireProject(req, projectId, { select: { sub_organizationId: true } });
 
-    // Get the project to find the sub_organizationId
-    const project = await prisma.projects.findUnique({
-      where: { id: verifiedProjectId },
-      select: { sub_organizationId: true }
-    });
-
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
-
-    // Fetch all active roles for the organization
-    const availableRoles = await prisma.sub_organization_participant_role.findMany({
+    // Fetch all active roles of the sub-organization that the project is in
+    const availableRoles = await req.db.sub_organization_participant_role.findMany({
       where: {
         sub_organizationId: project.sub_organizationId,
         isActive: true

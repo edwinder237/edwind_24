@@ -20,7 +20,6 @@ export default createHandler({
 
     const outcome = await addParticipantToGroup({
       db: req.db,
-      orgContext: req.orgContext,
       groupId,
       participantId
     });

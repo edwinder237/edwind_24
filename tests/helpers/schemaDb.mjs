@@ -56,13 +56,14 @@ export function fillRow(model, row) {
   return row;
 }
 
-// What PostgreSQL makes of "equal, whatever the capitals": a pattern, in which "_" and "%" are
-// wildcards unless a "\" comes first
-const ilike = (stored, pattern) => {
+// What PostgreSQL makes of "equal, whatever the capitals", "contains" and "starts with": a pattern, in which "_" and "%"
+// are wildcards unless a "\" comes first
+const like = (stored, pattern) => {
   const plain = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const source = pattern.replace(/\\([^])|[^]/g, (found, escaped) => (escaped ? plain(escaped) : { '%': '[^]*', _: '[^]' }[found] ?? plain(found)));
-  return new RegExp(`^${source}$`, 'iu').test(stored);
+  return new RegExp(`^${source}$`, 'u').test(stored);
 };
+const ilike = (stored, pattern) => like(stored.toLowerCase(), pattern.toLowerCase());
 
 function scalarMatches(stored, filter) {
   if (!isObject(filter)) return same(stored, filter);
@@ -75,8 +76,8 @@ function scalarMatches(stored, filter) {
     if (op === 'notIn') return stored !== null && stored !== undefined && !wanted.some((v) => same(stored, v));
     if (op === 'not') return isObject(wanted) ? !scalarMatches(stored, wanted) : !same(stored, wanted);
     if (stored === null || stored === undefined) return false;
-    if (op === 'contains') return text(stored).includes(text(wanted));
-    if (op === 'startsWith') return text(stored).startsWith(text(wanted));
+    if (op === 'contains') return like(text(stored), `%${text(wanted)}%`);
+    if (op === 'startsWith') return like(text(stored), `${text(wanted)}%`);
     return { gt: stored > wanted, gte: stored >= wanted, lt: stored < wanted, lte: stored <= wanted }[op];
   });
 }

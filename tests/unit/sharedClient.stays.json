@@ -24,7 +24,8 @@
     "src/pages/api/subscriptions/invoices.js",
     "src/pages/api/subscriptions/payment-method.js",
     "src/pages/api/subscriptions/plans.js",
-    "src/pages/api/subscriptions/sync.js"
+    "src/pages/api/subscriptions/sync.js",
+    "src/pages/api/onboarding/invitations.js"
   ],
   "chooses the current organization, from the memberships the sign-in service gives": [
     "src/pages/api/organization/list-organizations.js",
@@ -52,5 +53,45 @@
     "src/pages/api/internal/usage/stats.js",
     "src/pages/api/internal/usage/stripe.js",
     "src/pages/api/internal/usage/workos.js"
+  ],
+  "of the signed-in person alone, or from before they have an organization": [
+    "src/pages/api/auth/sign-out-everywhere.js",
+    "src/pages/api/calendar-integrations/[id]/disconnect.js",
+    "src/pages/api/calendar-integrations/google/connect.js",
+    "src/pages/api/calendar-integrations/index.js",
+    "src/pages/api/calendar-integrations/microsoft/connect.js",
+    "src/pages/api/calendar-integrations/sync.js",
+    "src/pages/api/onboarding/complete.js",
+    "src/pages/api/user.js",
+    "src/pages/api/user/profile.js"
+  ],
+  "one step past the filter, the rest through req.db: who a project belongs to, whether anybody uses what is deleted, a transaction's time and turn, a count over many tables": [
+    "src/pages/api/courses/deleteCourse.js",
+    "src/pages/api/projects/checklist-progress.js",
+    "src/pages/api/projects/db-create-project.js",
+    "src/pages/api/projects/import-agenda.js",
+    "src/pages/api/projects/reassign.js",
+    "src/pages/api/score-cards/deleteAssessment.js"
+  ],
+  "no screen calls them: they wait for the owner's word about unused files (issue 252)": [
+    "src/pages/api/courses/db-update-activities-order.js",
+    "src/pages/api/courses/updateModuleDuration.js",
+    "src/pages/api/courses/versions/[id].js",
+    "src/pages/api/courses/versions/create-draft.js",
+    "src/pages/api/courses/versions/index.js",
+    "src/pages/api/courses/versions/publish.js",
+    "src/pages/api/curriculums/createCurriculum.js",
+    "src/pages/api/curriculums/deleteCurriculum.js",
+    "src/pages/api/events/[eventId]/index.js",
+    "src/pages/api/events/assignInstructor.js",
+    "src/pages/api/events/fetchBySubOrganization.js",
+    "src/pages/api/events/sync-course-progress.js",
+    "src/pages/api/projects/db-count-enrollee.js",
+    "src/pages/api/projects/fetch-project-settings.js",
+    "src/pages/api/projects/fetchEnrolleCourseProgress.js",
+    "src/pages/api/projects/fetchEvents.js",
+    "src/pages/api/projects/fetchGroupsDetails.js",
+    "src/pages/api/projects/fetchProjectDashboard.js",
+    "src/pages/api/projects/import-curriculum-schedule.js"
   ]
 }

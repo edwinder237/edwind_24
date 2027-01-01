@@ -8,10 +8,9 @@
  * FIXED: Previously accepted any eventId/groupId without validation.
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { requireEvent } from '../../../lib/api/orgGuards.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { membersOfGroups, takeOffWithoutGroup } from '../../../lib/projects/projectMembers';
@@ -20,32 +19,13 @@ export default createHandler({
   scope: 'org',
   accepts: { POST: { body: { eventId: id('The event\'s number'), groupId: id('The group\'s number') } } },
   POST: async (req, res) => {
-    const { orgContext } = req;
-
     try {
     const { eventId, groupId } = req.body;
 
-    // Get event and verify it belongs to a project in user's org
-    const event = await prisma.events.findUnique({
-      where: { id: eventId },
-      select: { id: true, projectId: true }
-    });
-
-    if (!event) {
-      throw new NotFoundError('Event not found');
-    }
-
-    // Verify project ownership (validates event ownership)
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: event.projectId }
-    });
-
-    if (!project) {
-      throw new NotFoundError('Event not found');
-    }
+    const event = await requireEvent(req, eventId, { select: { projectId: true } });
 
     // Verify group belongs to the same project
-    const group = await prisma.groups.findFirst({
+    const group = await req.db.groups.findFirst({
       where: {
         id: groupId,
         projectId: event.projectId
@@ -57,7 +37,7 @@ export default createHandler({
     }
 
     // Check if group is assigned to this event
-    const existingEventGroup = await prisma.event_groups.findFirst({
+    const existingEventGroup = await req.db.event_groups.findFirst({
       where: {
         eventsId: eventId,
         groupId
@@ -69,7 +49,7 @@ export default createHandler({
     }
 
     // The group leaves, and its members where nothing is recorded of them yet
-    await prisma.$transaction(async (tx) => {
+    await req.db.$transaction(async (tx) => {
       await tx.event_groups.delete({ where: { id: existingEventGroup.id } });
       await takeOffWithoutGroup(tx, { eventIds: [eventId], enrolleeIds: await membersOfGroups(tx, [groupId]) });
     });

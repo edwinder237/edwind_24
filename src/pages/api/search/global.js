@@ -26,6 +26,7 @@ import prisma from "../../../lib/prisma";
 import { text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
+import { holds } from '../../../lib/prisma/typedText.js';
 
 const RESULTS_PER_TYPE = 5;
 
@@ -59,8 +60,8 @@ export default createHandler({
       scopedFindMany(orgContext, 'projects', {
         where: {
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { summary: { contains: searchTerm, mode: 'insensitive' } }
+            { title: holds(searchTerm) },
+            { summary: holds(searchTerm) }
           ]
         },
         select: {
@@ -79,9 +80,9 @@ export default createHandler({
         where: {
           isActive: true,
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { summary: { contains: searchTerm, mode: 'insensitive' } },
-            { code: { contains: searchTerm, mode: 'insensitive' } }
+            { title: holds(searchTerm) },
+            { summary: holds(searchTerm) },
+            { code: holds(searchTerm) }
           ]
         },
         select: {
@@ -99,8 +100,8 @@ export default createHandler({
       scopedFindMany(orgContext, 'curriculums', {
         where: {
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { description: { contains: searchTerm, mode: 'insensitive' } }
+            { title: holds(searchTerm) },
+            { description: holds(searchTerm) }
           ]
         },
         select: {
@@ -129,8 +130,8 @@ export default createHandler({
             sub_organization: { in: orgContext.subOrganizationIds },
             AND: searchParts.map(part => ({
               OR: [
-                { firstName: { contains: part, mode: 'insensitive' } },
-                { lastName: { contains: part, mode: 'insensitive' } }
+                { firstName: holds(part) },
+                { lastName: holds(part) }
               ]
             }))
           };
@@ -139,9 +140,9 @@ export default createHandler({
           participantWhere = {
             sub_organization: { in: orgContext.subOrganizationIds },
             OR: [
-              { firstName: { contains: searchTerm, mode: 'insensitive' } },
-              { lastName: { contains: searchTerm, mode: 'insensitive' } },
-              { email: { contains: searchTerm, mode: 'insensitive' } }
+              { firstName: holds(searchTerm) },
+              { lastName: holds(searchTerm) },
+              { email: holds(searchTerm) }
             ]
           };
         }

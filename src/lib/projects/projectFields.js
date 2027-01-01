@@ -5,7 +5,6 @@
 import { PROJECT_STATUS } from '../../constants/index.js';
 import { LONG, STAYS, day, id, key, listOf, number, oneOf, optional, orStays, text, trimmed, yesNo } from '../api/accepts.js';
 import { PERSON_SUMMARY_FIELDS } from '../api/responseFields.js';
-import { ownContent } from '../prisma/tenancy.js';
 import { DAY_NAMES } from './importSchedule.js';
 
 const TITLE = trimmed(text('The title', { max: 255 }));
@@ -95,7 +94,7 @@ export const PROJECT_LIST_FIELDS = Object.freeze({
 });
 
 /** A curriculum as the settings of a project show it: with its courses, which are counted there */
-export const curriculumWithItsCourses = (subOrganizationIds) => ({
+export const CURRICULUM_WITH_ITS_COURSES = Object.freeze({
   select: {
     id: true,
     cuid: true,
@@ -104,6 +103,10 @@ export const curriculumWithItsCourses = (subOrganizationIds) => ({
     createdAt: true,
     updatedAt: true,
     sub_organizationId: true, // for projectAnswer
-    curriculum_courses: { where: { course: ownContent(subOrganizationIds) }, select: { id: true } }
+    // The course is asked for, so that one of another organization isn't counted
+    curriculum_courses: { select: { id: true, course: { select: { id: true } } } }
   }
 });
+
+/** That curriculum as the answer has it: only the numbers of the places that its courses have in it */
+export const withPlacesOnly = ({ curriculum_courses: places, ...curriculum }) => ({ ...curriculum, curriculum_courses: places.map(({ id }) => ({ id })) });

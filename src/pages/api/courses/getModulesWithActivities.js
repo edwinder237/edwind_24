@@ -1,7 +1,6 @@
-import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
+import { requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -10,10 +9,10 @@ export default createHandler({
     const { courseId } = req.query;
 
     // The course must be the organisation's own
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    await requireCourse(req.db, courseId);
 
     // Fetch modules with activities for the given course
-    const modules = await prisma.modules.findMany({
+    const modules = await req.db.modules.findMany({
       where: { courseId },
       orderBy: { moduleOrder: 'asc' },
       include: {

@@ -3,8 +3,11 @@
 // Those in sharedClient.baseline.json still do that themselves, with the guards and scopedQueries.js, and
 // otherOrganization.test.mjs asks each one that takes a record's number for another organization's. That list may only
 // get shorter: a new route on the shared client fails, and so does a listed one that is on req.db now. Then take it off.
-// Those in sharedClient.stays.json stay there, each under its reason: what they ask about isn't in req.db, because it is
-// of the organization itself and not of a sub-organization. otherOrganization.test.mjs looks at every question they ask.
+// Three of training-recipients wait for the owner: fetch-participants, fetchActivity and fetchSingle. Through req.db their
+// figures would leave out deleted records, and whether they should is the owner's to say.
+// Those in sharedClient.stays.json stay there, each under its reason. Most ask about what isn't in req.db, because it is of
+// the organization itself or of the signed-in person, and not of a sub-organization: otherOrganization.test.mjs looks at
+// every question they ask.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

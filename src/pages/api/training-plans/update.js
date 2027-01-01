@@ -1,13 +1,11 @@
-import prisma from "../../../lib/prisma";
 import { LONG, STAYS, id as idKind, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import {
-  subOrgIdsOf,
   requireTrainingPlan,
   verifyPlanReferences,
   TRAINING_PLAN_RESULT_INCLUDE,
 } from '../../../lib/learning/ownLearning';
-import { PLAN_DAYS, planDaysCreate } from '../../../lib/learning/planDays.js';
+import { PLAN_DAYS, savePlanDays } from '../../../lib/learning/planDays.js';
 
 export default createHandler({
   scope: 'org',
@@ -25,21 +23,19 @@ export default createHandler({
   },
   PUT: async (req, res) => {
     const { id, title, description, totalDays, status, days } = req.body; // without days: they stay
-    const subOrganizationIds = subOrgIdsOf(req.orgContext);
 
     // Check first: the plan and everything the days point to must be the organisation's own
-    await requireTrainingPlan(prisma, subOrganizationIds, id);
-    if (days) await verifyPlanReferences(prisma, subOrganizationIds, days);
+    await requireTrainingPlan(req.db, id);
+    if (days) await verifyPlanReferences(req.db, days);
 
     // Then replace the days and update the plan in one transaction
-    const trainingPlan = await prisma.$transaction(async (tx) => {
+    const trainingPlan = await req.db.$transaction(async (db) => {
       if (days) {
-        await tx.training_plan_days.deleteMany({
-          where: { trainingPlanId: id }
-        });
+        await db.training_plan_days.deleteMany({ where: { trainingPlanId: id } });
+        await savePlanDays(db, id, days);
       }
 
-      return tx.training_plans.update({
+      return db.training_plans.update({
         where: { id },
         data: {
           title,
@@ -47,8 +43,7 @@ export default createHandler({
           totalDays,
           status,
           updatedBy: req.orgContext.userId,
-          updatedAt: new Date(),
-          ...(days && { days: { create: planDaysCreate(days) } })
+          updatedAt: new Date()
         },
         include: TRAINING_PLAN_RESULT_INCLUDE
       });

@@ -2,8 +2,6 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
 import { readTimeZone } from '../../../lib/api/requestFields.js';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
-import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import prisma from "../../../lib/prisma";
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { requireWorkingHours } from '../../../lib/projects/importSchedule.js';
 import { PROJECT_SETTINGS } from '../../../lib/projects/projectFields.js';
@@ -19,7 +17,7 @@ export default createHandler({
     const { projectId, ...changes } = req.body;
 
     // Check the project exists in the caller's organization
-    const project = await scopedFindFirst(req.orgContext, 'projects', {
+    const project = await req.db.projects.findUnique({
       where: { id: projectId },
       select: { id: true, title: true }
     });
@@ -28,7 +26,7 @@ export default createHandler({
       throw new NotFoundError('Project not found');
     }
 
-    const existing = await prisma.project_settings.findUnique({
+    const existing = await req.db.project_settings.findUnique({
       where: { projectId },
       select: { timezone: true, startOfDayTime: true, endOfDayTime: true, lunchTime: true, workingDays: true }
     });
@@ -42,7 +40,7 @@ export default createHandler({
     const movesZone = changes.timezone !== undefined && changes.timezone !== existing?.timezone;
     if (movesZone) readTimeZone(changes.timezone, 'The time zone');
 
-    const [settings, affectedEvents] = await prisma.$transaction(async (tx) => {
+    const [settings, affectedEvents] = await req.db.$transaction(async (tx) => {
       const saved = await tx.project_settings.upsert({
         where: { projectId },
         update: { ...changes, updatedBy: userId },

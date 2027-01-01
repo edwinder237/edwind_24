@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 process.env.WORKOS_API_KEY = 'sk_test_placeholder';
@@ -118,6 +118,29 @@ test('who has left the project: nothing is saved for them, and the others go on'
   await mark(SESSION.one, 43);
   assert.deepEqual(saved(), { [ANN]: true, [BEN]: false });
   assert.deepEqual(store.tables.courses_enrollee_progress.find(({ enrolleeId }) => enrolleeId === BEN), before);
+});
+
+test('many activities ticked at once are saved with as many questions as one, and only those of the module', async () => {
+  const tick = async (activityIds) => {
+    const counted = { calls: 0 };
+    const whole = store;
+    store = { ...whole, db: failingAt(whole.db, 0, null, counted) };
+    const { results } = await call('mark', 'POST', { body: { eventId: SESSION.one, moduleId: 41, activityIds } });
+    store = whole;
+    return [counted.calls, results.filter(({ type }) => type === 'activity').map(({ data }) => [data.activityId, data.completed])];
+  };
+  await tick([410]); // the history notes the first one
+  const [ofOne] = await tick([410]);
+  const many = Array.from({ length: 30 }, (_, i) => 4100 + i);
+  store.tables.activities.push(...many.map((id) => ({ id, moduleId: 41, title: 'A' })));
+  store.tables.event_activity_progress.push({ id: 90, eventId: SESSION.one, activityId: 4105, completed: false, completedAt: null }, { id: 91, eventId: SESSION.two, activityId: 4106, completed: false, completedAt: null });
+  const [ofMany, saved] = await tick([...many, 420, 999]);
+  assert.equal(ofMany, ofOne);
+  assert.deepEqual(saved, many.map((id) => [id, true]), '420 is of another module, 999 of none');
+  const rows = store.tables.event_activity_progress;
+  assert.equal(rows.length, 32, 'each once');
+  assert.equal(rows.find(({ id }) => id === 90).completed, true, 'one that was there is changed');
+  assert.equal(rows.find(({ id }) => id === 91).completed, false, 'in this session only');
 });
 
 test('a module without activities doesn\'t count; in a course of only such modules it does', async () => {

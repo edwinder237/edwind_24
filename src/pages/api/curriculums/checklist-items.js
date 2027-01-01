@@ -1,7 +1,7 @@
 import prisma from "../../../lib/prisma";
 import { LONG, STAYS, id, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { requireCurriculum } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord } from '../../../lib/learning/ownRecords';
 
 /** What the window of an item has, besides its title */
@@ -24,7 +24,7 @@ export default createHandler({
     const { curriculumId } = req.query;
 
     // The curriculum must be the organisation's own
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), curriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     const checklistItems = await prisma.curriculum_checklist_items.findMany({
       where: {
@@ -50,7 +50,7 @@ export default createHandler({
     } = req.body;
 
     // The curriculum must be the organisation's own
-    await requireCurriculum(prisma, subOrgIdsOf(req.orgContext), curriculumId);
+    await requireCurriculum(req.db, curriculumId);
 
     // If no order specified, get the max order and add 1
     let order = itemOrder;
@@ -87,7 +87,7 @@ export default createHandler({
     } = req.body;
 
     // The item must be of one of the organisation's own curriculums
-    await requireOwnRecord(prisma, 'curriculum_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
+    await requireOwnRecord(req.db, 'curriculum_checklist_items', itemId, 'Checklist item');
 
     const updatedItem = await prisma.curriculum_checklist_items.update({
       where: { id: itemId },
@@ -108,7 +108,7 @@ export default createHandler({
     const { id: itemId } = req.query;
 
     // The item must be of one of the organisation's own curriculums
-    await requireOwnRecord(prisma, 'curriculum_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
+    await requireOwnRecord(req.db, 'curriculum_checklist_items', itemId, 'Checklist item');
 
     // This will cascade delete all progress records
     await prisma.curriculum_checklist_items.delete({

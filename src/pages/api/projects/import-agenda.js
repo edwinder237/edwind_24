@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { id, listOf, optional, STAYS, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
@@ -70,13 +69,13 @@ export default createHandler({
     const project = await requireProject(req, projectId, { select: { id: true, startDate: true, endDate: true } });
 
     try {
-      const { sessions, warnings, timezone, total } = await prisma.$transaction(async (tx) => {
+      const { sessions, warnings, timezone, total } = await req.db.$transaction(async (tx) => {
         // One import into a project at a time, also when the button is clicked twice. The lock ends with this step, and
         // when the host freezes this code halfway, the database ends the step itself.
-        const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(MOST_TIME_PER_QUESTION)}, true), set_config('idle_in_transaction_session_timeout', ${String(MOST_TIME.timeout)}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
+        const [{ free }] = await tx.$raw.$queryRaw`SELECT set_config('statement_timeout', ${String(MOST_TIME_PER_QUESTION)}, true), set_config('idle_in_transaction_session_timeout', ${String(MOST_TIME.timeout)}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
         if (!free) throw new ConflictError('An import into this project is already running. Wait a moment, then look at the agenda.');
 
-        const plan = await readTrainingPlan(tx, trainingPlanId, req.orgContext.subOrganizationIds, project.id);
+        const plan = await readTrainingPlan(tx, trainingPlanId, project.id);
         if (!plan) throw new NotFoundError('Training plan not found');
 
         let settings = await tx.project_settings.findUnique({ where: { projectId: project.id } });
