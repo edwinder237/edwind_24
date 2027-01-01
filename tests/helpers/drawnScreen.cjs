@@ -18,7 +18,7 @@ document.head = element();
 const wait = setTimeout;
 const location = new URL('http://made-up.test/');
 Object.assign(globalThis, {
-  window: globalThis, document, location, addEventListener: nothing, removeEventListener: nothing, dispatchEvent: nothing, HTMLIFrameElement: class {}, IS_REACT_ACT_ENVIRONMENT: true,
+  window: globalThis, document, location, history: { pushState: nothing }, addEventListener: nothing, removeEventListener: nothing, dispatchEvent: nothing, HTMLIFrameElement: class {}, IS_REACT_ACT_ENVIRONMENT: true,
   // The data cache keeps an answer for five minutes: a finished test doesn't wait for that
   setTimeout: (then, ms, ...rest) => { const timer = wait(then, ms, ...rest); return ms >= 60000 ? timer.unref() : timer; },
   Request: class extends Request { constructor(address, init) { super(new URL(address, location), init); } }
@@ -32,7 +32,7 @@ const { act } = React;
 // The settings of next.config.js that a card reads
 require('next/config').setConfig({ publicRuntimeConfig: {} });
 
-const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Moving', 'Stepper', 'Step', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'List', 'ListItemButton', 'Menu']);
+const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Moving', 'Stepper', 'Step', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'TableCell', 'List', 'ListItemButton', 'Menu']);
 /** Far more than a screen needs to come to rest */
 const TOO_MANY = 10000;
 

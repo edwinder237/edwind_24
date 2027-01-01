@@ -147,13 +147,15 @@ const CurriculumEditPage = () => {
   const [typedDays, setTypedDays] = useState(null);
   const [fewerDays, setFewerDays] = useState(null);
   const [trainingPlan, setTrainingPlan] = useState([]);
+  const [savedPlan, setSavedPlan] = useState(trainingPlan); // the plan as the server has it
+  const hasUnsavedChanges = trainingPlan !== savedPlan;
   const [openModuleSelectors, setOpenModuleSelectors] = useState({});
   const [openSupportActivitySelectors, setOpenSupportActivitySelectors] = useState({});
   const [existingTrainingPlanId, setExistingTrainingPlanId] = useState(null);
   const [savingTrainingPlan, setSavingTrainingPlan] = useState(false);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [showUnsavedDialog, setShowUnsavedDialog] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState(null);
+  const [isLeaving, setIsLeaving] = useState(false);
   
   // Training plan operations hook
   const {
@@ -164,7 +166,7 @@ const CurriculumEditPage = () => {
     removeModule,
     updateModuleFromSelection,
     updateSupportActivityFromSelection
-  } = useTrainingPlan(trainingPlan, setTrainingPlan, setHasUnsavedChanges);
+  } = useTrainingPlan(trainingPlan, setTrainingPlan);
   
   // Bulk selection state
   const [selectedRows, setSelectedRows] = useState(new Set());
@@ -460,12 +462,13 @@ const CurriculumEditPage = () => {
   };
 
   const handleDiscardChanges = () => {
-    setHasUnsavedChanges(false);
-    setShowUnsavedDialog(false);
-    if (pendingNavigation) {
-      pendingNavigation();
-      setPendingNavigation(null);
-    }
+    setSavedPlan(trainingPlan);
+    setIsLeaving(true);
+  };
+
+  const handleSaveAndContinue = async () => {
+    if (await saveTrainingPlan()) setIsLeaving(true);
+    else handleCancelNavigation();
   };
 
   const handleCancelNavigation = () => {
@@ -473,11 +476,59 @@ const CurriculumEditPage = () => {
     setPendingNavigation(null);
   };
 
+  const openPlan = (plan) => {
+    setTrainingPlan(plan);
+    setSavedPlan(plan);
+  };
+
+  const canSavePlan = !savingTrainingPlan && trainingPlan.some(day => day.modules.length > 0);
+
+  /** Says whether the plan was saved. The command itself shows the message */
+  const saveTrainingPlan = async () => {
+    setSavingTrainingPlan(true);
+    try {
+      const trainingPlanData = {
+        curriculumId: parseInt(id),
+        title: `Training Plan for ${curriculum?.title || 'Curriculum'}`,
+        description: `${trainingDays}-day training plan`,
+        totalDays: trainingDays,
+        days: trainingPlan.map((day, index) => ({
+          dayTitle: day.dayTitle || `Day ${index + 1}`,
+          dayDescription: day.dayDescription,
+          date: day.date,
+          modules: day.modules.map(module => ({
+            moduleId: module.moduleId,
+            courseId: module.courseId,
+            supportActivityId: module.supportActivityId || module.activityId,
+            title: module.title,
+            duration: module.duration,
+            activities: module.activities,
+            learningObjectives: module.learningObjectives,
+            notes: module.notes
+          }))
+        }))
+      };
+
+      if (existingTrainingPlanId) {
+        await dispatch(updateTrainingPlan({ ...trainingPlanData, id: existingTrainingPlanId }));
+      } else {
+        const created = await dispatch(createTrainingPlan(trainingPlanData));
+        setExistingTrainingPlanId(created.id);
+      }
+      setSavedPlan(trainingPlan); // what is changed while it is being saved stays unsaved
+      return true;
+    } catch (error) {
+      console.error('Error saving training plan:', error);
+      return false;
+    } finally {
+      setSavingTrainingPlan(false);
+    }
+  };
+
   const changeTrainingDays = (days) => {
     setTypedDays(null);
     setTrainingDays(days);
     setTrainingPlan(withDays(trainingPlan, days));
-    setHasUnsavedChanges(true);
   };
 
   // A number that would take filled days away waits until the field is left: "1" can be the beginning of "12"
@@ -567,7 +618,7 @@ const CurriculumEditPage = () => {
     fetchCurriculum();
     fetchCourses();
     fetchCurriculumAssessments();
-    setTrainingPlan(withDays([], trainingDays));
+    openPlan(withDays([], trainingDays));
     // Fetch existing training plan if exists
     if (id) {
       fetchExistingTrainingPlan();
@@ -576,6 +627,7 @@ const CurriculumEditPage = () => {
 
   // Warn user about unsaved changes when leaving
   useEffect(() => {
+    const here = { state: window.history.state, address: window.location.href };
     const handleBeforeUnload = (e) => {
       if (hasUnsavedChanges) {
         e.preventDefault();
@@ -587,6 +639,8 @@ const CurriculumEditPage = () => {
     const handleRouteChange = (url) => {
       if (hasUnsavedChanges) {
         router.events.emit('routeChangeError');
+        // The browser's own back and forward have changed the address already, although the page stays
+        if (window.location.href !== here.address) window.history.pushState(here.state, '', here.address);
         setPendingNavigation(() => () => router.push(url));
         setShowUnsavedDialog(true);
         throw 'Route change aborted - showing confirmation dialog';
@@ -604,6 +658,14 @@ const CurriculumEditPage = () => {
       router.events.off('routeChangeStart', handleRouteChange);
     };
   }, [hasUnsavedChanges, router]);
+
+  // After the listener above has heard that nothing is unsaved any more: it would ask again
+  useEffect(() => {
+    if (!isLeaving) return;
+    setIsLeaving(false);
+    handleCancelNavigation();
+    pendingNavigation();
+  }, [isLeaving]);
   
   const fetchExistingTrainingPlan = async () => {
     try {
@@ -632,7 +694,7 @@ const CurriculumEditPage = () => {
               courseName: module.course?.title
             }))
           }));
-          setTrainingPlan(convertedPlan);
+          openPlan(convertedPlan);
           setTrainingDays(existingPlan.totalDays || convertedPlan.length);
         }
       }
@@ -749,10 +811,6 @@ const CurriculumEditPage = () => {
                 </Stack>
               </Box>
             </Stack>
-            
-            <Button variant="contained" color="primary">
-              Save Changes
-            </Button>
           </Stack>
         </MainCard>
 
@@ -1246,51 +1304,8 @@ const CurriculumEditPage = () => {
                         variant={hasUnsavedChanges ? "contained" : "outlined"}
                         color={hasUnsavedChanges ? "warning" : "primary"}
                         data-save-button="true"
-                        onClick={async () => {
-                          setSavingTrainingPlan(true);
-                          try {
-                            const trainingPlanData = {
-                              curriculumId: parseInt(id),
-                              title: `Training Plan for ${curriculum?.title || 'Curriculum'}`,
-                              description: `${trainingDays}-day training plan`,
-                              totalDays: trainingDays,
-                              days: trainingPlan.map((day, index) => ({
-                                dayTitle: day.dayTitle || `Day ${index + 1}`,
-                                dayDescription: day.dayDescription,
-                                date: day.date,
-                                modules: day.modules.map(module => ({
-                                  moduleId: module.moduleId,
-                                  courseId: module.courseId,
-                                  supportActivityId: module.supportActivityId || module.activityId,
-                                  title: module.title,
-                                  duration: module.duration,
-                                  activities: module.activities,
-                                  learningObjectives: module.learningObjectives,
-                                  notes: module.notes
-                                }))
-                              }))
-                            };
-                            
-                            if (existingTrainingPlanId) {
-                              // Update existing plan
-                              trainingPlanData.id = existingTrainingPlanId;
-                              await dispatch(updateTrainingPlan(trainingPlanData));
-                              setHasUnsavedChanges(false); // Reset unsaved changes flag
-                            } else {
-                              // Create new plan
-                              const result = await dispatch(createTrainingPlan(trainingPlanData));
-                              if (result && result.id) {
-                                setExistingTrainingPlanId(result.id);
-                                setHasUnsavedChanges(false); // Reset unsaved changes flag
-                              }
-                            }
-                          } catch (error) {
-                            console.error('Error saving training plan:', error);
-                          } finally {
-                            setSavingTrainingPlan(false);
-                          }
-                        }}
-                        disabled={savingTrainingPlan || !trainingPlan.some(day => day.modules.length > 0)}
+                        onClick={saveTrainingPlan}
+                        disabled={!canSavePlan}
                         sx={{
                           textTransform: 'none',
                           fontWeight: 600
@@ -2416,11 +2431,8 @@ const CurriculumEditPage = () => {
               Discard
             </Button>
             <Button 
-              onClick={async () => {
-                setShowUnsavedDialog(false);
-                // Trigger save
-                document.querySelector('[data-save-button]')?.click();
-              }} 
+              onClick={handleSaveAndContinue}
+              disabled={!canSavePlan}
               variant="contained"
               color="warning"
               sx={{ textTransform: 'none' }}
