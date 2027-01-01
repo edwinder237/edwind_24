@@ -3,21 +3,31 @@ import {
   scopedFindFirst,
   scopedUpdate
 } from '../../../lib/prisma/scopedQueries.js';
+import { LONG, STAYS, id as numberOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { textToSave } from '../../../lib/api/partialUpdate.js';
+
+const TOPIC = { id: numberOf('The topic\'s number') };
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: TOPIC },
+    PUT: {
+      query: TOPIC,
+      body: {
+        title: text('The title'),
+        description: optional(text('The description', { max: LONG })),
+        color: optional(text('The colour')),
+        icon: optional(text('The icon')),
+        isActive: optional(yesNo('Active'), { empty: STAYS }),
+      },
+    },
+    DELETE: { query: TOPIC },
+  },
   GET: async (req, res) => {
     const { orgContext, query } = req;
-    const { id } = query;
-
-    if (!id || isNaN(parseInt(id))) {
-      return res.status(400).json({ error: 'Valid topic ID is required' });
-    }
-
-    const topicId = parseInt(id);
+    const { id: topicId } = query;
 
     // Find topic with organization scoping
     const topic = await scopedFindUnique(orgContext, 'topics', {
@@ -68,18 +78,10 @@ export default createHandler({
   },
   PUT: async (req, res) => {
     const { orgContext, query } = req;
-    const { id } = query;
-
-    if (!id || isNaN(parseInt(id))) {
-      return res.status(400).json({ error: 'Valid topic ID is required' });
-    }
-
-    const topicId = parseInt(id);
+    const { id: topicId } = query;
     const { title, description, color, icon, isActive } = req.body;
 
-    if (!title || !title.trim()) {
-      throw new ValidationError('Topic title is required');
-    }
+    if (!title.trim()) throw new ValidationError('The title is missing');
 
     // Verify topic exists and belongs to user's organization
     const existingTopic = await scopedFindUnique(orgContext, 'topics', {
@@ -98,29 +100,26 @@ export default createHandler({
       throw new NotFoundError('Topic not found');
     }
 
-    // Check if another topic with the same title exists in the same organization
+    // Check if another topic of the same sub-organization has this title (in AND: next to it, the scope would take its place)
     const duplicateTopic = await scopedFindFirst(orgContext, 'topics', {
-      where: {
-        title: title.trim(),
-        sub_organizationId: existingTopic.sub_organizationId,
-        isActive: true,
-        NOT: {
-          id: topicId
-        }
-      }
+      where: { AND: [{ title: title.trim(), sub_organizationId: existingTopic.sub_organizationId, NOT: { id: topicId } }] }
     });
 
     if (duplicateTopic) {
-      return res.status(409).json({ error: 'Topic with this title already exists in your organization' });
+      return res.status(409).json({
+        error: duplicateTopic.isActive
+          ? 'Topic with this title already exists in your organization'
+          : 'A deleted topic has this title. Use another one, or add a topic with this title to get it back.'
+      });
     }
 
     // Update topic using scoped update
     const updatedTopic = await scopedUpdate(orgContext, 'topics', { id: topicId }, {
       title: title.trim(),
-      description: textToSave(description?.trim()),
-      color: textToSave(color),
-      icon: textToSave(icon),
-      isActive: isActive !== undefined ? isActive : existingTopic.isActive,
+      description: description && (description.trim() || null),
+      color,
+      icon,
+      isActive,
       updatedBy: orgContext.userId
     });
 
@@ -154,13 +153,7 @@ export default createHandler({
   },
   DELETE: async (req, res) => {
     const { orgContext, query } = req;
-    const { id } = query;
-
-    if (!id || isNaN(parseInt(id))) {
-      return res.status(400).json({ error: 'Valid topic ID is required' });
-    }
-
-    const topicId = parseInt(id);
+    const { id: topicId } = query;
 
     // Verify topic exists and belongs to user's organization
     const existingTopic = await scopedFindUnique(orgContext, 'topics', {
