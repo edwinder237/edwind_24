@@ -44,6 +44,30 @@ test('a person is found by an address with "_", and nobody else with it', async 
   assert.deepEqual(body.results.participants.map((person) => person.id), ['p1']);
 });
 
+test('in each field that the search looks in, for a word and for two', async () => {
+  const FIELDS = { projects: ['title', 'summary'], courses: ['title', 'summary', 'code'], curriculums: ['title', 'description'], participants: ['firstName', 'lastName', 'email'] };
+  const found = async (q, kind) => (await callRoute(search, 'GET', { query: { q }, orgContext })).body.results[kind].map(({ id }) => id);
+  for (const [kind, fields] of Object.entries(FIELDS)) {
+    for (const field of fields) {
+      const owner = kind === 'participants' ? { sub_organization: 1 } : { sub_organizationId: 1 };
+      store.tables[kind] = ['O_K', 'OxK'].map((value, i) => ({ id: i + 1, title: 'Title', firstName: 'First', lastName: 'Last', email: `${i}@example.test`, isActive: true, ...owner, [field]: value }));
+      assert.deepEqual(await found('o_k', kind), [1], `${kind} ${field}`);
+    }
+  }
+  store.tables.participants = [['O_K', 'Le%e'], ['OxK', 'Le%e'], ['O_K', 'Lexe']].map(([firstName, lastName], i) => ({ id: i + 1, firstName, lastName, sub_organization: 1 }));
+  assert.deepEqual(await found('le%e o_k', 'participants'), [1]);
+});
+
+test('the people with a role', async () => {
+  store.tables.system_roles = [{ id: 1, slug: 'project_manager', name: 'A' }, { id: 2, slug: 'projectxmanager', name: 'B' }];
+  store.tables.user = [1, 2].map((n) => ({ id: `u${n}`, workos_user_id: `w${n}`, name: 'N', email: `x${n}@example.test`, sub_organizationId: 1, isActive: true }));
+  store.tables.organization_memberships = [['u1', 'team_admin'], ['u2', 'teamxadmin']].map(([userId, workos_role], i) => ({ id: `m${i}`, userId, organizationId: 'org', workos_role, status: 'active' }));
+  store.tables.user_role_assignments = [1, 2].map((n) => ({ id: `a${n}`, userId: `u${n}`, organizationId: 'org', roleId: n, isActive: true }));
+  const found = async (query) => (await callRoute(people, 'GET', { query, orgContext: { ...orgContext, isAdmin: true } })).body.users.map(({ id }) => id);
+  for (const field of ['role', 'appRole']) assert.deepEqual(await found({ [field]: '%' }), [], `${field}: "%" is no role`);
+  assert.deepEqual([await found({ role: 'Team_Admin' }), await found({ appRole: 'PROJECT_manager' })], [['u1'], ['u1']]);
+});
+
 test('the people of an organization, by name and by address', async () => {
   store.tables.user = TITLES.map((name, i) => ({ id: `u${i}`, workos_user_id: `w${i}`, name, email: `x${i}@example.test`, sub_organizationId: 1, isActive: true }));
   Object.assign(store.tables.user[0], { email: 'ann_lee@example.test' });

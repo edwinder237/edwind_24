@@ -3,7 +3,7 @@ import { STAYS, id, number, optional, text, yesNo } from '../../../../lib/api/ac
 import prisma from '../../../../lib/prisma';
 import { findMembershipForOrganization, listMemberships } from '../../../../lib/auth/workosMemberships';
 import { isDeleted } from '../../../../lib/organization/organizationState.js';
-import { holds } from '../../../../lib/prisma/typedText.js';
+import { equalTo, holds } from '../../../../lib/prisma/typedText.js';
 import { isOffByPlatform } from '../../../../lib/users/signInRecord.js';
 import { signInService } from '../../../../lib/auth/signInService.js';
 
@@ -62,12 +62,12 @@ export default createHandler({
     }
     // By the role that is stored here. The sign-in service's can be newer, and is shown for who has none stored: they count as members
     if (role) {
-      const has = { organization_memberships: { some: { organizationId, workos_role: { equals: role, mode: 'insensitive' } } } };
+      const has = { organization_memberships: { some: { organizationId, workos_role: equalTo(role) } } };
       const hasNone = { organization_memberships: { none: { organizationId } } };
       conditions.push(role.toLowerCase() === 'member' ? { OR: [has, hasNone] } : has);
     }
     if (appRole) {
-      conditions.push({ role_assignments: { some: { organizationId, isActive: true, role: { slug: { equals: appRole, mode: 'insensitive' } } } } });
+      conditions.push({ role_assignments: { some: { organizationId, isActive: true, role: { slug: equalTo(appRole) } } } });
     }
     const where = { AND: conditions };
 

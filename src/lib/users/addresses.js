@@ -2,6 +2,7 @@
  * Email addresses of people. New ones are stored in small letters; older ones can have capitals, and
  * the database takes "Sam@…" and "sam@…" for two addresses.
  */
+import { equalTo } from '../prisma/typedText.js';
 
 /** An address as new ones are stored. Only A to Z: a letter that merely looks like one never becomes it. */
 export const toAddress = (email) => email.trim().replace(/[A-Z]/g, (letter) => letter.toLowerCase());
@@ -12,8 +13,8 @@ export const isSameAddress = (one, other) => toAddress(one) === toAddress(other)
 /** The address to store for a known person: other capitals are no change, a new one gets small letters */
 export const addressToKeep = (stored, given) => (isSameAddress(stored, given) ? stored : toAddress(given));
 
-/** A filter for an address in any capitals. The database reads "_" and "%" in it as wildcards. */
-export const inAnyCapitals = (email) => ({ equals: email.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' });
+/** A filter for an address in any capitals */
+export const inAnyCapitals = equalTo;
 
 /**
  * The person with this address: the one who has it exactly, or else the only one who has it in other
