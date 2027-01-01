@@ -38,7 +38,7 @@ export default createHandler({
     // Groups of this project with their members (enrolled in this project) and curriculums
     const groupInclude = {
       participants: {
-        where: { participant: { projectId } },
+        where: { participant: { projectId, status: { not: 'removed' } } },
         include: { participant: true }
       },
       group_curriculums: {

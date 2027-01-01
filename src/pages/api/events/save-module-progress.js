@@ -5,6 +5,7 @@ import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.j
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { attendeesStillIn, membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
@@ -227,7 +228,7 @@ async function syncCourseProgressForEvent(eventId, courseId, completionTime) {
   const enrolleeIds = new Set();
 
   // Direct attendees
-  event.event_attendees?.forEach(attendee => {
+  attendeesStillIn(event.event_attendees).forEach(attendee => {
     if (attendee.enrolleeId) {
       enrolleeIds.add(attendee.enrolleeId);
     }
@@ -235,7 +236,7 @@ async function syncCourseProgressForEvent(eventId, courseId, completionTime) {
 
   // Group participants
   event.event_groups?.forEach(eventGroup => {
-    eventGroup.groups?.participants?.forEach(groupParticipant => {
+    membersStillIn(eventGroup.groups?.participants ?? []).forEach(groupParticipant => {
       if (groupParticipant.participant?.id) {
         enrolleeIds.add(groupParticipant.participant.id);
       }

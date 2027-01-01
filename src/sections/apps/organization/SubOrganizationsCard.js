@@ -460,8 +460,7 @@ const SubOrganizationsCard = () => {
              selectedSubOrg._count.users > 0 ||
              selectedSubOrg._count.courses > 0) && (
               <Alert severity="warning" sx={{ mt: 2 }}>
-                This sub-organization has associated data and cannot be deleted until
-                the data is moved or removed.
+                There is still something in this sub-organization, so it can&apos;t be deleted.
               </Alert>
             )
           )}

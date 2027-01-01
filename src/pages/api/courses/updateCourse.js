@@ -1,8 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
-import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
-import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { recordChange } from '../../../lib/learning/courseChange.js';
 import { LONG, STAYS, day, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 
@@ -123,18 +122,7 @@ export default createHandler({
       },
     });
 
-    // Calculate field changes and log audit entry
-    const fieldChanges = calculateFieldChanges(existingCourse, course, TRACKED_FIELDS.course);
-    await createAuditLog(prisma, {
-      courseId,
-      entityType: 'course',
-      entityId: courseId,
-      actionType: 'update',
-      fieldChanges,
-      metadata: { title: course.title },
-      changedBy: req.orgContext.userId,
-      changedByName: await signedInName(req),
-    });
+    await recordChange(req, 'course', courseId, existingCourse, course);
 
     res.status(200).json({
       success: true,

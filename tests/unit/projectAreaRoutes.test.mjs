@@ -360,12 +360,12 @@ test('an update is saved whole or not at all', async () => {
 
 test('moving a participant: off the one event, onto the other', async () => {
   reset();
-  const { body } = await call(A, 'move-participant-between-events', 'POST', {}, { projectId: '10', participantId: '501', fromEventId: '101', toEventId: '102' });
-  assert.deepEqual(store.tables.event_attendees.filter((row) => row.enrolleeId === 501).map((row) => row.eventsId), [102]);
-  assert.deepEqual([body.data.participantId, body.data.fromEventId, body.data.toEventId, body.message], [501, 101, 102, 'Participant moved from "Event" to "Second event"']);
+  const { body } = await call(A, 'move-participant-between-events', 'POST', {}, { projectId: '10', participantId: '503', fromEventId: '101', toEventId: '102' });
+  assert.deepEqual(store.tables.event_attendees.filter((row) => row.enrolleeId === 503).map((row) => row.eventsId), [102]);
+  assert.deepEqual([body.data.participantId, body.data.fromEventId, body.data.toEventId, body.message], [503, 101, 102, 'Participant moved from "Event" to "Second event"']);
   // Again onto the same event: no second attendance
-  await call(A, 'move-participant-between-events', 'POST', {}, { projectId: 10, participantId: 501, toEventId: 102 });
-  assert.equal(store.tables.event_attendees.filter((row) => row.enrolleeId === 501).length, 1);
+  await call(A, 'move-participant-between-events', 'POST', {}, { projectId: 10, participantId: 503, toEventId: 102 });
+  assert.equal(store.tables.event_attendees.filter((row) => row.enrolleeId === 503).length, 1);
 });
 
 test('the other organization still works with its own', async () => {

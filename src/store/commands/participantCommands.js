@@ -4,6 +4,7 @@ import { projectApi } from '../api/projectApi';
 import eventBus from '../events/EventBus';
 import { DomainEvents, createParticipantEvent } from '../events/domainEvents';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 
 /**
  * Semantic Commands for Participant Management
@@ -68,18 +69,7 @@ export const addParticipant = createAsyncThunk(
       console.error('[Command] Failed to add participant:', error);
       
       // Handle specific error cases with proper error message extraction
-      let errorMessage = 'Failed to add participant';
-      
-      // Check if error comes from our API (success: false)
-      if (error.message) {
-        errorMessage = error.message;
-      } else if (error.data?.message) {
-        errorMessage = error.data.message;
-      } else if (error.data?.error) {
-        errorMessage = error.data.error;
-      } else if (typeof error === 'string') {
-        errorMessage = error;
-      }
+      const errorMessage = refusalText(error, 'Failed to add participant');
 
       // Handle specific error types
       if (errorMessage.includes('already enrolled') || errorMessage.includes('already exists')) {
@@ -143,7 +133,7 @@ export const addMultipleParticipants = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to add multiple participants:', error);
       
-      const errorMessage = error.data?.message || 'Failed to add participants';
+      const errorMessage = refusalText(error, 'Failed to add participants');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,
@@ -238,12 +228,7 @@ export const updateParticipant = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to update participant:', error);
 
-      let errorMessage = 'Failed to update participant';
-      if (error.data?.message) {
-        errorMessage = error.data.message;
-      } else if (error.message?.includes('email')) {
-        errorMessage = 'Email already exists. Please use a different email address.';
-      }
+      const errorMessage = refusalText(error, 'Failed to update participant');
 
       // Publish failure event
       const isRoleUpdate = 'role' in updates;
@@ -301,7 +286,7 @@ export const removeParticipant = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to remove participant:', error);
       
-      const errorMessage = error.data?.message || 'Failed to remove participant';
+      const errorMessage = refusalText(error, 'Failed to remove participant');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,
@@ -352,7 +337,7 @@ export const removeMultipleParticipants = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to remove multiple participants:', error);
       
-      const errorMessage = error.data?.message || 'Failed to remove participants';
+      const errorMessage = refusalText(error, 'Failed to remove participants');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,
@@ -451,7 +436,7 @@ export const bulkAssignRole = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to bulk assign role:', error);
 
-      const errorMessage = error.data?.message || error.data?.error || 'Failed to assign role to participants';
+      const errorMessage = refusalText(error, 'Failed to assign role to participants');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,
@@ -501,7 +486,7 @@ export const assignParticipantToGroup = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to assign participant to group:', error);
       
-      const errorMessage = error.data?.message || 'Failed to assign participant to group';
+      const errorMessage = refusalText(error, 'Failed to assign participant to group');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,
@@ -571,7 +556,7 @@ export const bulkAssignGroup = createAsyncThunk(
     } catch (error) {
       console.error('[Command] Failed to bulk assign group:', error);
 
-      const errorMessage = error.data?.message || error.data?.error || 'Failed to assign participants to group';
+      const errorMessage = refusalText(error, 'Failed to assign participants to group');
       dispatch(openSnackbar({
         open: true,
         message: errorMessage,

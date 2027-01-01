@@ -2,6 +2,7 @@ import prisma from "../../../../lib/prisma";
 import { createHandler } from '../../../../lib/api/createHandler';
 import { requireEvent } from '../../../../lib/api/orgGuards.js';
 import { ownContent, ownOrNull, ownsRecord, readSubOrganizationIds, withOwn } from '../../../../lib/prisma/tenancy.js';
+import { attendeesStillIn } from '../../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
@@ -48,6 +49,7 @@ export default createHandler({
             enrollee: {
               select: {
                 id: true,
+                status: true,
                 group:{
                   where: { group: ownGroup },
                   include: {
@@ -113,7 +115,7 @@ export default createHandler({
     const answer = {
       ...withOwn(event, ['course'], subOrganizationIds),
       project: withOwn(event.project, ['training_recipient'], subOrganizationIds),
-      event_attendees: event.event_attendees.map((attendee) => {
+      event_attendees: attendeesStillIn(event.event_attendees).map((attendee) => {
         if (!attendee.enrollee?.participant) return attendee;
         const { sub_organization: personOwner, ...person } = attendee.enrollee.participant;
         const role = ownsRecord(personOwner, subOrganizationIds) ? ownOrNull(person.role, subOrganizationIds) : null;

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 
@@ -530,7 +531,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
       }));
       
     } catch (error) {
-      const errorMessage = error.response?.data?.error || 'Failed to save role assignments';
+      const errorMessage = refusalText(error, 'Failed to save role assignments');
       setError(errorMessage);
       dispatch(openSnackbar({
         open: true,

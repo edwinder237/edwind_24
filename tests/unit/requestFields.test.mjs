@@ -125,14 +125,10 @@ const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s num
 const NUMBERS = [
   ['projects/add-curriculum', 'POST', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }, 'project_curriculums'],
   ['projects/remove-curriculum', 'DELETE', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }],
-  ['projects/addEventGroup', 'POST', { body: { eventId: 14, groupId: 13 } }, { eventId: N.event, groupId: N.group }, 'event_groups'],
-  ['projects/removeEventGroup', 'POST', { body: { eventId: 14, groupId: 13 } }, { eventId: N.event, groupId: N.group }],
-  ['projects/removeEventParticipant', 'POST', { body: { eventId: 14, participantId: 15 } }, { eventId: N.event }],
   ['projects/remove-group', 'POST', { body: { groupId: 13 } }, { groupId: N.group }],
   ['projects/remove-participant-from-group', 'POST', { body: { groupId: 13, participantId: 15 } }, { groupId: N.group, participantId: N.participant }],
   ['projects/update-group', 'POST', { body: { groupId: 13, projectId: 10, updates: { groupName: 'New' } } }, { groupId: N.group, projectId: N.project }],
   ['projects/fetchParticipants', 'POST', { body: { projectId: 10 } }, { projectId: N.project }],
-  ['projects/markParticipantNotNeeded', 'POST', { body: { courseId: 12, enrolleeId: 15, projectId: 10 } }, { courseId: N.course, enrolleeId: N.participant, projectId: N.project }],
   ['projects/updateProject', 'PUT', { body: { id: 10, title: 'New' } }, { id: N.project }],
   ['projects/checklist-progress', 'GET', { query: { projectId: 10 } }, { projectId: N.project }],
   ['projects/checklist-progress', 'POST', { body: { projectId: 10, checklistItemId: 16, completed: true } }, { projectId: N.project, checklistItemId: N.item }],
@@ -209,27 +205,6 @@ test('somebody else\'s record gets the same answer as one that doesn\'t exist', 
       assert.deepEqual(answers[0], answers[1], `${method} ${name} ${field}`);
       assert.equal(answers[0][0], name.startsWith('rooms') && field === 'trainingRecipientId' ? 403 : 404, `${method} ${name} ${field}`);
     }
-  }
-});
-
-test('somebody out of an event: by their number in the project or by who they are, and only in the own organization', async () => {
-  const at = (eventId, participantId) => ask('projects/removeEventParticipant', { body: { eventId, participantId } });
-  const who = (id) => `5b3a4c1e-0000-4000-8000-0000000000${id}`;
-  for (const participantId of [15, '15', who(10)]) {
-    twoProjects();
-    assert.equal((await at(14, participantId)).status, 200, String(participantId));
-    assert.deepEqual(store.tables.event_attendees, [], String(participantId));
-  }
-  for (const [eventId, participantId, says] of [[94, 95, 'Event not found'], [94, who(90), 'Event not found'], [14, 95, null], [14, who(90), 'Participant not enrolled in this project'], [14, 'nobody', 'Participant not enrolled in this project'], [99, 15, 'Event not found']]) {
-    twoProjects();
-    store.tables.event_attendees.push({ id: 701, eventsId: 94, enrolleeId: 95 });
-    const answer = await at(eventId, participantId);
-    assert.equal(answer.status, 404, `${eventId} ${participantId}`);
-    if (says) assert.equal(answer.says, says, `${eventId} ${participantId}`);
-    assert.equal(store.tables.event_attendees.length, 2, `${eventId} ${participantId}`);
-  }
-  for (const participantId of [...NO_NUMBER.filter((value) => value !== 'made-up'), { not: 'x' }, [15]]) {
-    assert.deepEqual(await at(14, participantId), { status: 400, says: `${N.participant} is missing, or isn't a number` }, JSON.stringify(participantId));
   }
 });
 

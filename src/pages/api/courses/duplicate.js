@@ -1,13 +1,15 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
+import { id } from '../../../lib/api/accepts.js';
 import { copyOfActivity, copyOfChecklistItem, copyOfCourse, copyOfModule } from '../../../lib/learning/copies.js';
-import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
+import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { id: id('The course\'s number') } } },
   POST: async (req, res) => {
-    const courseId = readId(req.body?.id, 'course');
+    const { id: courseId } = req.body;
 
     // The course must be the organisation's own (the copy stays in its sub-organisation)
     await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);

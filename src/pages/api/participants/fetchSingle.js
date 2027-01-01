@@ -241,7 +241,8 @@ export default createHandler({
               participants: {
                 some: {
                   participant: {
-                    participantId: participantId
+                    participantId: participantId,
+                    status: { not: 'removed' } // who left is in no group of the project any more
                   }
                 }
               }
@@ -305,7 +306,7 @@ export default createHandler({
         endDate: pp.project.endDate,
         // In which its days and hours are shown
         timezone: pp.project.project_settings?.timezone ?? null,
-        groups: pp.group.map(g => ({
+        groups: pp.status === 'removed' ? [] : pp.group.map(g => ({
           id: g.group.id,
           name: g.group.groupName,
           color: g.group.chipColor

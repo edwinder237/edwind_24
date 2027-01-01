@@ -44,6 +44,7 @@ This project runs GOMAD with only the parts it needs today. This section wins ov
 
 This project uses: **pull requests**, merged by the main session (decision: `docs/decisions/2026-12-28-code-goes-in-by-pull-request.md`).
 
+- **Nothing merges into `main` without the owner's yes to that release** (the owner, 2027-01-01). Reviewed work is collected on `claude/modest-brown-yqaulw` and goes live as one release (decision: `docs/decisions/2027-01-01-changes-go-live-in-one-release.md`).
 - **A merge into `main` is a production deploy.** The host builds production from every merge and builds nothing for pull requests, so today nothing checks a change before it is live.
 - **Until the check in M0 exists,** the main session runs the frozen install (`pnpm install --frozen-lockfile`), the full build (`npm run build`) and `bash scripts/lint-api-routes.sh` on the branch before it merges anything.
 
