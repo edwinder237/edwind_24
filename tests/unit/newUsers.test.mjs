@@ -920,7 +920,8 @@ test('signing in leads to an organization that is on: the picked one, the one on
     ['all are off', { picked: OWN, record: 1001, member: [OWN, FOREIGN], off: ['own-org', 'foreign-org'] }, NOBODY],
     ['the only one is off, and not a membership any more', { record: 1001, off: ['own-org'] }, NOBODY],
     ['all are off, a platform admin', { record: 1001, member: [OWN], off: ['own-org'], id: ADMIN }, 'own-org'],
-    ['the only one is deleted', { member: [OWN], deleted: ['own-org'] }, NOBODY],
+    ['the only one is deleted', { member: [OWN], deleted: ['own-org'], rows: [['own-org', 'active']] }, NOBODY],
+    ['the only one is deleted, and they were never here', { member: [OWN], deleted: ['own-org'] }, null],
     ['the only one is deleted, and on the record', { record: 1001, member: [OWN], deleted: ['own-org'] }, NOBODY],
     ['the picked one is deleted', { picked: OWN, member: [OWN, FOREIGN], deleted: ['own-org'] }, 'foreign-org'],
     ['one is deleted, the other off', { member: [OWN, FOREIGN], deleted: ['own-org'], off: ['foreign-org'] }, NOBODY],
@@ -951,9 +952,6 @@ test('signing in leads to an organization that is on: the picked one, the one on
       Object.assign(users()[0], { workos_user_id: id, email: known.email, sub_organizationId: record, info: { onboardingComplete: true } });
       for (const one of off) store.tables.organizations.find((row) => row.id === one).status = 'inactive';
       for (const one of deleted) store.tables.organizations.find((row) => row.id === one).deletedAt = new Date();
-      // As the shared client does: a deleted one is found only when the question names deletedAt
-      const { findMany } = store.db.organizations;
-      store.db.organizations.findMany = (args) => findMany({ ...args, where: { deletedAt: null, ...args.where } });
       const memberships = [...member.map((one) => [one, 'active']), ...(isListed ? over.map((one) => [one, 'inactive']) : []), ...other]
         .map(([one, status]) => ({ object: 'organization_membership', id: `m-${one}`, user_id: id, organization_id: one, status, role: { slug: 'admin' } }));
       pickedAtSignIn = picked;
