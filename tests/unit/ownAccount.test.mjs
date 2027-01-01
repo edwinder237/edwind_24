@@ -68,7 +68,8 @@ for (const [method, route] of ROUTES) {
   test(`${route}: an account that is gone ends the session`, async () => {
     accountAnswer = () => Response.json({ code: 'entity_not_found', message: SERVICE_WORDS }, { status: 404 });
     const before = structuredClone(store.tables);
-    assert.deepEqual(await call(method, route), { status: 401, body: { error: 'Your account no longer exists. Please sign in again.', code: 'UNAUTHORIZED', statusCode: 401 }, endsSession: true });
+    const says = 'Your account no longer exists. Please sign in again.';
+    assert.deepEqual(await call(method, route), { status: 401, body: { error: says, message: says, code: 'UNAUTHORIZED', statusCode: 401 }, endsSession: true });
     assert.deepEqual(store.tables, before);
   });
 

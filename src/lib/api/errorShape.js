@@ -4,11 +4,14 @@
  *   {
  *     error:    'Course not found',   // always: why not, in words a person may read
  *     code:     'NOT_FOUND',          // always: the kind of refusal, for code to act on
- *     message:  '...',                // only where there is more to say than `error` does
+ *     message:  'Course not found',   // the sentence a screen shows: more than `error` says, or the same
  *     details:  ...,                  // only where the route gives them
  *   }
  *
- * A screen shows `message || error`, and decides by `code` or by the status, never by the words.
+ * A screen shows `message || error`, and decides by `code` or by the status, never by the words. Many screens
+ * read `message` alone and show a general "Failed to ..." without one. So a refusal (400 to 499) whose `error` is
+ * a sentence for a person has it in `message` too. A failure (500 and higher) doesn't: there the general text is
+ * the right one.
  *
  * A route says no by throwing one of the classes of lib/errors, or with
  * res.status(4xx).json({ error }). createHandler fills in what is missing, so that the
@@ -32,6 +35,10 @@ const CODES = {
 
 const codeOf = (status) => CODES[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_REFUSED');
 
+// More than one word, and none that only the code knows: not 'Forbidden', not 'courseId is required'
+const TECHNICAL = /\b[a-z]+[A-Z_]\w*|\b(?:array|parameter|JSON\w*|context)\b|^(?:Resource not found|Resource conflict|Validation failed|Method not allowed)$/;
+const isForPeople = (text) => typeof text === 'string' && /^[^a-z\s].* /.test(text) && !TECHNICAL.test(text);
+
 const isPlainObject = (value) => {
   if (value === null || typeof value !== 'object') return false;
   const prototype = Object.getPrototypeOf(value);
@@ -48,6 +55,7 @@ export function inOneShape(status, body) {
 
   const shaped = { ...body };
   if (shaped.error === undefined && typeof shaped.message === 'string') shaped.error = shaped.message;
+  if (shaped.message === undefined && status < 500 && isForPeople(shaped.error)) shaped.message = shaped.error;
   if (shaped.code === undefined) shaped.code = codeOf(status);
   return shaped;
 }

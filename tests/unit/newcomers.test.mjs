@@ -38,8 +38,8 @@ const { createSessionToken } = await import('../../src/lib/auth/sessionToken.js'
 const { SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity.js');
 const { encrypt } = await import('../../src/lib/crypto/index.js');
 
-const REFUSAL = { error: 'No organization membership found', code: 'ORGANIZATION_ACCESS_DENIED', statusCode: 403 };
-const HAS_LEFT = { error: 'Your account has been deactivated', code: 'ACCOUNT_INACTIVE', statusCode: 401 }; // signed out, with the notice for it
+const REFUSAL = { error: 'No organization membership found', message: 'No organization membership found', code: 'ORGANIZATION_ACCESS_DENIED', statusCode: 403 };
+const HAS_LEFT = { error: 'Your account has been deactivated', message: 'Your account has been deactivated', code: 'ACCOUNT_INACTIVE', statusCode: 401 }; // signed out, with the notice for it
 const PAGES = new URL('../../src/pages/api/', import.meta.url);
 
 let number = 0;
