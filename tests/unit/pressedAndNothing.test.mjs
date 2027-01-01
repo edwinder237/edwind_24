@@ -35,3 +35,16 @@ test('the system page shows no state that nobody has read, and nothing to press 
   assert.deepEqual(off.map(({ disabled, children }) => [disabled, children]), [[true, 'Clear (Not available yet)'], [true, 'Send (Not available yet)']]);
   assert.ok(buttons().every(({ onClick, disabled }) => onClick || disabled));
 });
+
+test('"Reset" gives back what is saved', async (t) => {
+  const organization = { id: 1, title: 'Made up', description: 'Saved', logo_url: 'https://made-up.test/logo.png', info: { website: 'https://saved.test' }, sub_organizations: [{ id: 2, title: 'Training' }] };
+  globalThis.fetch = async () => Response.json({ organization });
+  await drawInApp(t, 'sections/apps/organization/OrganizationFormTab.js');
+  await act(() => new Promise((done) => { setTimeout(done, 30); }));
+  const website = () => shown('TextField').find(({ name }) => name === 'website');
+  await act(async () => website().onChange({ target: { name: 'website', value: 'https://typed.test' }, persist() {} }));
+  await press('Remove Logo');
+  assert.deepEqual([website().value, shown('Button').some(({ children }) => children === 'Remove Logo')], ['https://typed.test', false]);
+  await press('Reset');
+  assert.deepEqual([website().value, shown('Button').some(({ children }) => children === 'Remove Logo')], ['https://saved.test', true]);
+});
