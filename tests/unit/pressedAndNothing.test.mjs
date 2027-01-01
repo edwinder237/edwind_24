@@ -48,3 +48,16 @@ test('"Reset" gives back what is saved', async (t) => {
   await press('Reset');
   assert.deepEqual([website().value, shown('Button').some(({ children }) => children === 'Remove Logo')], ['https://saved.test', true]);
 });
+
+test('what isn\'t built yet is off and says so: the materials of a course, the Kirkpatrick export, the details of a subscription', async (t) => {
+  const offs = () => buttons().filter(({ disabled }) => disabled).map(({ children, 'aria-label': label }) => label ?? wordsIn(children));
+  globalThis.fetch = async () => Response.json({ subscriptions: [{ id: 'made-up', organizationId: 'made-up', organization: { id: 1, title: 'Made up' }, plan: { name: 'Essential' }, status: 'active' }], pagination: { total: 1 }, stats: {} });
+  await drawInApp(t, 'sections/apps/courses/components/content/CourseSyllabus.js', {}, { course: { id: 1, title: 'Made up', modules: [] }, modules: [], objectives: [] });
+  assert.ok(offs().includes('Download Materials (Not available yet)'), offs().join());
+  await signIn();
+  await drawInApp(t, 'pages/project-manager/reports/kirkpatrick.js');
+  assert.ok(offs().join().includes('Export (Not available yet),Refresh'), offs().join());
+  await drawInApp(t, 'pages/internal/subscriptions.js');
+  await act(() => new Promise((done) => { setTimeout(done, 30); }));
+  assert.ok(offs().includes('View Details'), offs().join());
+});

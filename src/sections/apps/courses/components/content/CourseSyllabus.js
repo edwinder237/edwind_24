@@ -723,8 +723,9 @@ const CourseSyllabus = ({ course, modules }) => {
                 variant="outlined"
                 startIcon={<DownloadOutlined />}
                 color="primary"
+                disabled
               >
-                Download Materials
+                Download Materials (Not available yet)
               </Button>
             </Stack>
           </Stack>
