@@ -61,6 +61,8 @@ export async function createAuditLog(prisma, params) {
   }
 }
 
+const isEmpty = (value) => value === undefined || value === null || value === '';
+
 /**
  * Calculate field changes between two objects
  *
@@ -76,9 +78,8 @@ export function calculateFieldChanges(oldData, newData, fieldsToTrack) {
     const oldValue = oldData?.[field];
     const newValue = newData?.[field];
 
-    // Skip if both are undefined/null
-    if (oldValue === undefined && newValue === undefined) continue;
-    if (oldValue === null && newValue === null) continue;
+    // Nothing is nothing, however it was saved: a screen sends an empty text for a field without one
+    if (isEmpty(oldValue) && isEmpty(newValue)) continue;
 
     // Check if values are different
     const oldStr = JSON.stringify(oldValue);
@@ -121,6 +122,7 @@ export const TRACKED_FIELDS = {
     'moduleStatus',
     'moduleOrder',
     'backgroundImg',
+    'published',
   ],
   activity: [
     'title',

@@ -1,13 +1,11 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { NotFoundError } from '../../../lib/errors/index.js';
-import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { LONG, STAYS, id, number, optional, text } from '../../../lib/api/accepts.js';
 import { subOrgIdsOf, requireActivity } from '../../../lib/learning/ownLearning';
 import { readContentUrl } from '../../../lib/learning/activityLinks';
-import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
-import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { recordChange } from '../../../lib/learning/courseChange.js';
 
 export default createHandler({
   scope: 'org',
@@ -48,7 +46,7 @@ export default createHandler({
     if (!existingActivity) throw new NotFoundError('Activity not found');
 
     // Check if the course's current version is locked
-    if (existingActivity.module?.course?.currentVersionId) {
+    if (existingActivity.module.course.currentVersionId) {
       const locked = await isVersionLocked(prisma, existingActivity.module.course.currentVersionId);
       if (locked) {
         return res.status(403).json({
@@ -67,50 +65,15 @@ export default createHandler({
       data: { ...sent, contentUrl: readContentUrl(contentUrl, existingActivity.contentUrl) },
     });
 
-    // Calculate field changes for audit log
-    const fieldChanges = calculateFieldChanges(existingActivity, updatedActivity, TRACKED_FIELDS.activity);
-
-    // Bump course version (patch bump for activity changes)
-    let newVersion = null;
-    let previousVersion = null;
-    const module = await prisma.modules.findUnique({
-      where: { id: existingActivity.moduleId },
-      select: { courseId: true },
-    });
-    if (module) {
-      const course = await prisma.courses.findUnique({
-        where: { id: module.courseId },
-        select: { version: true },
-      });
-      previousVersion = course?.version;
-      newVersion = bumpVersion(previousVersion, 'patch');
-      await prisma.courses.update({
-        where: { id: module.courseId },
-        data: { version: newVersion },
-      });
-
-      // Log the audit entry
-      await createAuditLog(prisma, {
-        courseId: module.courseId,
-        entityType: 'activity',
-        entityId: activityId,
-        actionType: 'update',
-        fieldChanges,
-        previousVersion,
-        newVersion,
-        versionBumpType: 'patch',
-        metadata: { title: updatedActivity.title },
-        changedBy: req.orgContext.userId,
-        changedByName: await signedInName(req),
-      });
-    }
+    const { courseId } = existingActivity.module;
+    const courseVersion = await recordChange(req, 'activity', courseId, existingActivity, updatedActivity);
 
     res.status(200).json({
       success: true,
       message: 'Activity updated successfully',
       activity: updatedActivity,
-      courseId: module?.courseId || null,
-      courseVersion: newVersion,
+      courseId,
+      courseVersion,
     });
   }
 });

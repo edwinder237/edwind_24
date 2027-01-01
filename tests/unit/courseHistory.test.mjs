@@ -20,7 +20,7 @@ function reset() {
   store = createSchemaDb({
     user: [{ id: 'u-a', workos_user_id: 'user_a', firstName: 'Signed', lastName: 'In', name: 'Signed In', email: 'a@example.test' }],
     courses: [{ id: 5, title: 'Course', version: '1.0', authorName: 'The Author', sub_organizationId: 1 }],
-    modules: [{ id: 51, title: 'Module', courseId: 5, moduleOrder: 1 }],
+    modules: [{ id: 51, title: 'Module', courseId: 5, moduleOrder: 1, customDuration: 45 }],
     activities: [{ id: 511, title: 'Activity', moduleId: 51 }],
     projects: [{ id: 10, title: 'Project', sub_organizationId: 1 }],
     events: [{ id: 101, title: 'Event', projectId: 10, courseId: 5 }]
@@ -36,6 +36,7 @@ const WRITERS = [
   ['courses/db-create-module', 'POST', { module: { title: 'New', courseId: 5 } }],
   ['courses/db-update-module', 'POST', { moduleId: 51, editedModule: { title: 'Renamed', summary: 'Changed' } }],
   ['courses/db-delete-module', 'POST', { moduleId: 51 }],
+  ['courses/clear-duration-override', 'POST', { moduleId: 51 }],
   ['courses/updateCourse', 'POST', { id: 5, title: 'Renamed' }],
   ['calendar/db-create-event', 'POST', { projectId: 10, newEvent: { title: 'New', courseId: 5, start: '2027-01-06T14:00:00.000Z', end: '2027-01-06T15:00:00.000Z' } }],
   ['events/duplicate', 'POST', { eventId: 101, start: '2027-01-06', end: '2027-01-06' }],
@@ -49,7 +50,7 @@ const load = async (path) => (await import(new URL(`../../src/pages/api/${path}.
 test('every route that writes to the history is in the list', () => {
   const writers = readdirSync(ROUTES, { recursive: true })
     .map((name) => name.replaceAll('\\', '/'))
-    .filter((name) => name.endsWith('.js') && /\bcreateAuditLog\(|course_audit_logs\.create/.test(withoutComments(readFileSync(ROUTES + name, 'utf8'))))
+    .filter((name) => name.endsWith('.js') && /\b(createAuditLog|recordChange)\(|course_audit_logs\.create/.test(withoutComments(readFileSync(ROUTES + name, 'utf8'))))
     .map((name) => name.replace(/\.js$/, ''));
   assert.deepEqual(writers.sort(), WRITERS.map(([path]) => path).sort());
 });
