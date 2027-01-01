@@ -30,6 +30,7 @@ import { useSelector } from 'store';
 import { selectCourseCompletionData, selectCourseParticipantRoleDistribution } from 'store/selectors';
 import { useAddEventParticipantMutation, useMarkParticipantNotNeededMutation } from 'store/api/projectApi';
 import useProjectId from 'hooks/useProjectId';
+import { NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { Undo, Block, MoreVert } from '@mui/icons-material';
 
 // ==============================|| COURSE CATEGORY ICONS ||============================== //
@@ -85,9 +86,9 @@ const extractParticipantData = (p) => {
     firstName: getStringValue(participant, 'firstName', 'first_name'),
     lastName: getStringValue(participant, 'lastName', 'last_name'),
     role,
-    attendanceRate: p.attendanceRate || 0,
+    attendanceRate: p.attendanceRate ?? null,
     eventsAttended: p.eventsAttended || 0,
-    totalEvents: p.totalEvents || 0,
+    eventsMarked: p.eventsMarked || 0,
     isCompleted: p.isCompleted || false,
     sessions: p.sessions || []
   };
@@ -114,7 +115,7 @@ const formatSessionDateTime = (dateString) => {
  * Participant Card Component - Compact view showing participant with sessions inline
  */
 const ParticipantCard = ({ participantData, isEven, isLast }) => {
-  const { firstName, lastName, role, attendanceRate, eventsAttended, totalEvents, isCompleted, sessions } = participantData;
+  const { firstName, lastName, role, attendanceRate, eventsAttended, eventsMarked, isCompleted, sessions } = participantData;
   const fullName = `${firstName || 'Unknown'} ${lastName || 'User'}`;
 
   return (
@@ -153,7 +154,7 @@ const ParticipantCard = ({ participantData, isEven, isLast }) => {
           mr: 1
         }}
       >
-        {eventsAttended}/{totalEvents} ({attendanceRate}%)
+        {attendanceRate === null ? NO_ATTENDANCE_YET : `${eventsAttended}/${eventsMarked} (${attendanceRate}%)`}
       </Typography>
 
       {/* Sessions inline - compact text format */}

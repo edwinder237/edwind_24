@@ -42,6 +42,7 @@ import useProjectId from 'hooks/useProjectId';
 import DailyNotes from './DailyNotes';
 import LearningObjectives from './LearningObjectives';
 import { derivedSelectors } from 'store/selectors';
+import { attendanceOf, NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import {
   TAB_ASKS_AFTER, useGetNeedsAnalysisQuery, useGetProjectAgendaQuery, useGetProjectParticipantsQuery, useUpdateNeedsAnalysisMutation
 } from 'store/api/projectApi';
@@ -263,11 +264,8 @@ const ModernOverviewTab = () => {
 
   const attendanceRate = useMemo(() => {
     if (filteredAttendance.length === 0) return null;
-    const presentCount = filteredAttendance.filter(a => a.status === 'present').length;
-    const lateCount = filteredAttendance.filter(a => a.status === 'late').length;
-    const attendedCount = presentCount + lateCount;
-    const rate = Math.round((attendedCount / filteredAttendance.length) * 100);
-    return rate;
+    const count = (status) => filteredAttendance.filter(a => a.status === status).length;
+    return attendanceOf({ present: count('present'), late: count('late'), absent: count('absent') }).rate;
   }, [filteredAttendance]);
 
   const handleCopyAttendanceReport = () => {
@@ -635,11 +633,12 @@ const ModernOverviewTab = () => {
                   <Typography variant="h6" fontWeight="bold">
                     {isToday ? "Today's Attendance Report" : 'Attendance Report'}
                   </Typography>
-                  {attendanceRate !== null && (
+                  {filteredAttendance.length > 0 && (
                     <Chip
-                      label={`${attendanceRate}% Attendance`}
+                      label={attendanceRate === null ? NO_ATTENDANCE_YET : `${attendanceRate}% Attendance`}
                       size="small"
-                      color={attendanceRate >= 80 ? 'success' : attendanceRate >= 50 ? 'warning' : 'error'}
+                      variant={attendanceRate === null ? 'outlined' : 'filled'}
+                      color={attendanceRate === null ? 'default' : attendanceRate >= 80 ? 'success' : attendanceRate >= 50 ? 'warning' : 'error'}
                       sx={{ fontWeight: 600 }}
                     />
                   )}

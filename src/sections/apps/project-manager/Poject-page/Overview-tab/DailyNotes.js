@@ -77,6 +77,7 @@ import {
 } from 'store/commands/dailyNotesCommands';
 import { TAB_ASKS_AFTER, useDeleteDailyTrainingNotesMutation, useGetDailyTrainingNotesQuery } from 'store/api/projectApi';
 import { useDateUtils } from 'hooks/useDateUtils';
+import { attendanceOf, NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import axios from 'utils/axios';
 import dynamic from 'next/dynamic';
 
@@ -785,13 +786,11 @@ const DailyNotes = ({ project }) => {
       let present = 0;
       let late = 0;
       let absent = 0;
-      let total = 0;
       const absentNames = [];
 
       dayEvents.forEach(event => {
         if (event.event_attendees?.length > 0) {
           event.event_attendees.forEach(attendee => {
-            total++;
             const status = attendee.attendance_status || 'scheduled';
             if (status === 'present') {
               present++;
@@ -812,12 +811,13 @@ const DailyNotes = ({ project }) => {
         }
       });
 
-      // Build attendance data object (only if we have attendees)
-      const attendanceData = total > 0 ? {
+      // Build attendance data object (only if somebody is marked)
+      const { marked } = attendanceOf({ present, late, absent });
+      const attendanceData = marked > 0 ? {
         present,
         late,
         absent,
-        total,
+        total: marked,
         absentNames
       } : null;
 
@@ -875,7 +875,7 @@ const DailyNotes = ({ project }) => {
 
   // Calculate real attendance data from events for the current note
   const currentNoteAttendance = useMemo(() => {
-    if (!currentNote || !events) return { present: 0, total: 0 };
+    if (!currentNote || !events) return attendanceOf();
 
     const noteDate = currentNote.date;
     const dayStart = new Date(noteDate);
@@ -892,29 +892,24 @@ const DailyNotes = ({ project }) => {
     // Calculate attendance from events
     let present = 0;
     let late = 0;
-    let total = 0;
+    let absent = 0;
 
     dayEvents.forEach(event => {
       if (event.event_attendees?.length > 0) {
         event.event_attendees.forEach(attendee => {
-          total++;
           const status = attendee.attendance_status || 'scheduled';
           if (status === 'present') {
             present++;
           } else if (status === 'late') {
             late++;
+          } else if (status === 'absent') {
+            absent++;
           }
         });
       }
     });
 
-    // Count present + late as "attended"
-    return {
-      attended: present + late,
-      total,
-      present,
-      late
-    };
+    return attendanceOf({ present, late, absent });
   }, [currentNote, events]);
 
   // Check if current note is today
@@ -1115,7 +1110,7 @@ const DailyNotes = ({ project }) => {
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                           by {currentNote.author} • {currentNote.authorRole} •
                           <Groups sx={{ fontSize: 14, ml: 0.5 }} />
-                          Attendance: {currentNoteAttendance.attended}/{currentNoteAttendance.total}
+                          Attendance: {currentNoteAttendance.marked > 0 ? `${currentNoteAttendance.came}/${currentNoteAttendance.marked}` : NO_ATTENDANCE_YET}
                         </Typography>
                       </Stack>
                       <Typography variant="h6" fontWeight="bold" gutterBottom>

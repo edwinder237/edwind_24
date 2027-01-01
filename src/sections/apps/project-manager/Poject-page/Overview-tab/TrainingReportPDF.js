@@ -1,5 +1,6 @@
 import React from 'react';
 import { Document, Page, View, Text, Image, StyleSheet, Svg, Rect, Circle, Line, G, Path } from '@react-pdf/renderer';
+import { attendanceOf } from 'utils/attendanceRate';
 
 // ==============================|| i18n LABELS ||============================== //
 
@@ -22,6 +23,7 @@ const labels = {
     totalDays: 'Total Days',
     totalSessions: 'Total Sessions',
     overallAttendance: 'Overall Attendance',
+    noAttendanceYet: 'No data yet',
     present: 'Present',
     late: 'Late',
     absent: 'Absent',
@@ -78,6 +80,7 @@ const labels = {
     totalDays: 'Jours totaux',
     totalSessions: 'Sessions totales',
     overallAttendance: 'Présence globale',
+    noAttendanceYet: 'Pas encore de données',
     present: 'Présent',
     late: 'En retard',
     absent: 'Absent',
@@ -134,6 +137,7 @@ const labels = {
     totalDays: 'Días totales',
     totalSessions: 'Sesiones totales',
     overallAttendance: 'Asistencia general',
+    noAttendanceYet: 'Aún sin datos',
     present: 'Presente',
     late: 'Tarde',
     absent: 'Ausente',
@@ -190,6 +194,7 @@ const labels = {
     totalDays: 'Dias totais',
     totalSessions: 'Sessões totais',
     overallAttendance: 'Presença geral',
+    noAttendanceYet: 'Ainda sem dados',
     present: 'Presente',
     late: 'Atrasado',
     absent: 'Ausente',
@@ -246,6 +251,7 @@ const labels = {
     totalDays: 'Gesamttage',
     totalSessions: 'Gesamtsitzungen',
     overallAttendance: 'Gesamtanwesenheit',
+    noAttendanceYet: 'Noch keine Daten',
     present: 'Anwesend',
     late: 'Verspätet',
     absent: 'Abwesend',
@@ -397,13 +403,19 @@ const BarChart = ({ data, width = 460, height = 140 }) => {
       <Line x1={startX} y1={chartH} x2={width} y2={chartH} style={{ stroke: COLORS.border, strokeWidth: 0.5 }} />
       {/* Bars */}
       {data.map((item, i) => {
-        const pct = item.total > 0 ? ((item.present + item.late) / item.total) * 100 : 0;
+        const pct = item.rate;
         const barH = (pct / maxVal) * chartH;
         const x = startX + i * ((width - startX) / data.length) + ((width - startX) / data.length - barWidth) / 2;
         const color = pct >= 80 ? COLORS.success : pct >= 50 ? COLORS.warning : COLORS.error;
         return (
           <G key={i}>
-            <Rect x={x} y={chartH - barH} width={barWidth} height={barH} style={{ fill: color, rx: 2 }} />
+            {pct > 0 && <Rect x={x} y={chartH - barH} width={barWidth} height={barH} style={{ fill: color, rx: 2 }} />}
+            {/* No bar: either nobody came, or nobody is marked yet */}
+            {!pct && (
+              <Text x={x + barWidth / 2 - (pct === null ? 2 : 4)} y={chartH - 4} style={{ fontSize: 8, fill: pct === null ? COLORS.textSecondary : color }}>
+                {pct === null ? '–' : '0%'}
+              </Text>
+            )}
             <Text x={x + barWidth / 2 - 6} y={height - 2} style={{ fontSize: 6, fill: COLORS.textSecondary }}>
               {item.label || ''}
             </Text>
@@ -501,16 +513,10 @@ const ExecutiveSummaryPage = ({ data, l, language }) => {
   const { attendance, participantCount, totalSessions, dailyNotes } = data;
   const totalDays = dailyNotes.length || attendance.byDate.length;
   const totals = attendance.totals;
-  const attended = totals.present + totals.late;
-  const overallRate = totals.scheduled > 0 ? Math.round((attended / totals.scheduled) * 100) : 0;
+  const { marked, rate: overallRate } = attendanceOf(totals);
 
-  // Bar chart data
-  const barData = attendance.byDate.map(d => ({
-    present: d.present,
-    late: d.late,
-    total: d.total,
-    label: formatShortDate(d.date, language)
-  }));
+  // Bar chart data; a day on which nobody is marked has no rate
+  const barData = attendance.byDate.map(d => ({ rate: attendanceOf(d).rate, label: formatShortDate(d.date, language) }));
 
   // Pie chart slices
   const pieSlices = [
@@ -538,7 +544,11 @@ const ExecutiveSummaryPage = ({ data, l, language }) => {
           <Text style={s.metricLabel}>{l.participants}</Text>
         </View>
         <View style={s.metricBox}>
-          <Text style={[s.metricValue, { color: overallRate >= 80 ? COLORS.success : overallRate >= 50 ? COLORS.warning : COLORS.error }]}>{overallRate}%</Text>
+          {overallRate === null ? (
+            <Text style={[s.metricValue, { fontSize: 9, fontFamily: 'Helvetica', textAlign: 'center', color: COLORS.textSecondary }]}>{l.noAttendanceYet}</Text>
+          ) : (
+            <Text style={[s.metricValue, { color: overallRate >= 80 ? COLORS.success : overallRate >= 50 ? COLORS.warning : COLORS.error }]}>{overallRate}%</Text>
+          )}
           <Text style={s.metricLabel}>{l.overallAttendance}</Text>
         </View>
       </View>
@@ -554,12 +564,15 @@ const ExecutiveSummaryPage = ({ data, l, language }) => {
             <View style={s.legendItem}><View style={[s.legendColor, { backgroundColor: COLORS.success }]} /><Text style={s.legendText}>≥80%</Text></View>
             <View style={s.legendItem}><View style={[s.legendColor, { backgroundColor: COLORS.warning }]} /><Text style={s.legendText}>50-79%</Text></View>
             <View style={s.legendItem}><View style={[s.legendColor, { backgroundColor: COLORS.error }]} /><Text style={s.legendText}>&lt;50%</Text></View>
+            {barData.some(d => d.rate === null) && (
+              <View style={s.legendItem}><Text style={s.legendText}>– {l.noAttendanceYet}</Text></View>
+            )}
           </View>
         </>
       )}
 
       {/* Attendance breakdown pie chart */}
-      {totals.scheduled > 0 && (
+      {marked > 0 && (
         <>
           <Text style={[s.subSectionTitle, { marginTop: 16 }]}>{l.attendanceBreakdown}</Text>
           <PieChart slices={pieSlices} size={120} />
@@ -744,7 +757,7 @@ const DailyBreakdownPages = ({ data, l, language }) => {
       {sortedDates.map((date, idx) => {
         const note = notesByDate[date];
         const att = attendanceMap[date];
-        const attRate = att && att.total > 0 ? Math.round(((att.present + att.late) / att.total) * 100) : null;
+        const { came, marked, rate: attRate } = attendanceOf(att);
         const sessionNotes = data.sessionNotesByDate?.[date];
 
         return (
@@ -755,7 +768,7 @@ const DailyBreakdownPages = ({ data, l, language }) => {
                 {note?.author && <Text style={s.dayMeta}>{note.author}</Text>}
                 {attRate !== null && (
                   <Text style={[s.dayMeta, { marginLeft: 12, color: attRate >= 80 ? COLORS.success : COLORS.warning }]}>
-                    {l.overallAttendance}: {attRate}% ({att.present + att.late}/{att.total})
+                    {l.overallAttendance}: {attRate}% ({came}/{marked})
                   </Text>
                 )}
               </View>
