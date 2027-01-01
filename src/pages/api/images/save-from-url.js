@@ -1,6 +1,7 @@
 import { putImageToR2 } from '../../../lib/r2-client-cloudflare';
+import { text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { readFolder, readPlacePhotoRequest, fetchPlacePhoto, imageKey } from '../../../lib/images/safeImages';
+import { readPlacePhotoRequest, fetchPlacePhoto, imageKey } from '../../../lib/images/safeImages';
 
 /**
  * POST /api/images/save-from-url
@@ -10,12 +11,12 @@ import { readFolder, readPlacePhotoRequest, fetchPlacePhoto, imageKey } from '..
  */
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { imageUrl: text('The place photo') } } },
   POST: async (req, res) => {
-    const folder = readFolder(req.body?.prefix ?? 'places', ['places']);
-    const photo = readPlacePhotoRequest(req.body?.imageUrl);
+    const photo = readPlacePhotoRequest(req.body.imageUrl);
 
     const { bytes, contentType } = await fetchPlacePhoto(photo, { apiKey: process.env.GOOGLE_MAPS_API_KEY });
-    const result = await putImageToR2(imageKey(folder, req.orgContext.organizationId, contentType), bytes, contentType);
+    const result = await putImageToR2(imageKey('places', req.orgContext.organizationId, contentType), bytes, contentType);
 
     return res.status(200).json({
       success: true,
