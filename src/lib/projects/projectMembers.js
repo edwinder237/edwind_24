@@ -284,6 +284,14 @@ export async function takeOutOfProject(db, enrolmentIds) {
  */
 export const attendeesStillIn = attendees => attendees.filter(({ enrollee }) => enrollee.status !== 'removed');
 
+/**
+ * The same for the people of a group: its size, its progress and what is planned for it. Before, people taken out
+ * several at once stayed in their groups.
+ *
+ * @param {Array<{ participant: { status: string } }>} members - Read with the status of their enrolment
+ */
+export const membersStillIn = members => members.filter(({ participant }) => participant.status !== 'removed');
+
 /** Everybody in these groups, whatever their project: nobody that a group brought along is left behind. */
 export async function membersOfGroups(db, groupIds) {
   if (groupIds.length === 0) return [];
@@ -351,7 +359,7 @@ export async function addParticipantToGroup({ db, orgContext, groupId, participa
     include: {
       participants: {
         // Members enrolled in this project only
-        where: { participant: { projectId: group.projectId } },
+        where: { participant: { projectId: group.projectId, status: { not: 'removed' } } },
         include: {
           participant: {
             include: {

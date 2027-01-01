@@ -216,12 +216,12 @@ export async function verifyGroups(db, projectId, groupIds) {
 
 /**
  * Which members of a group to add to an event: only enrolments in the
- * event's own project. A group can hold an enrolment of another project
- * (added through an older route); such a person is not brought in.
+ * event's own project. A group can hold an enrolment of another project, or
+ * of somebody who left (both through older routes); they are not brought in.
  * @param {number} groupId
  * @param {number} projectId - The event's project
  * @returns {Object} Prisma where for group_participants
  */
 export function groupMembersToAddWhere(groupId, projectId) {
-  return { groupId, participant: { projectId } };
+  return { groupId, participant: { projectId, status: { not: 'removed' } } };
 }

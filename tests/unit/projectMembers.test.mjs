@@ -392,7 +392,7 @@ test('the group and enrolment routes use the shared module', () => {
   assert.match(group, /await createGroupWithMembers\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
   assert.ok(!/prisma\.groups\.create\(|group_participants\.createMany\(|group_curriculums\.createMany\(/.test(group), 'the group, its members and its curriculums are written by the shared module');
   assert.ok(!/parseInt\(/.test(group));
-  assert.match(group, /where: \{ participant: \{ projectId \} \},/);
+  assert.match(group, /where: \{ participant: \{ projectId, status: \{ not: 'removed' \} \} \},/);
   const enrol = readFileSync(`${root}src/pages/api/projects/db-create-multiple-participants.js`, 'utf8');
   assert.match(enrol, /await listProjectEnrolments\(\{ db: prisma, projectId \}\);/);
   assert.ok(!/prisma\.project_participants\./.test(enrol), 'the list is read by the shared module');

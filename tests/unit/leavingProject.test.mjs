@@ -155,6 +155,9 @@ const PAGES = {
 };
 for (const id of [1, 4, 6]) PAGES[`events/[eventId]/index of session ${id}`] = ['GET', { query: { eventId: String(id) } }];
 
+// Before, people taken out several at once stayed in their groups: such a membership counts for nothing
+const stillInGroups = () => store.tables.group_participants.push({ id: 91, groupId: RED, participantId: ANN }, { id: 92, groupId: BLUE, participantId: ANN });
+
 for (const [name, [method, sent]] of Object.entries(PAGES)) {
   test(`${name}: as if the person had never been in the project`, async () => {
     const ask = async () => {
@@ -164,8 +167,12 @@ for (const [name, [method, sent]] of Object.entries(PAGES)) {
     const before = await ask();
     await LEAVING['one person']();
     const after = await ask();
+    stillInGroups();
+    const withOldMemberships = await ask();
     store = world([BEN, CAS]);
-    assert.deepEqual(after, await ask());
+    const without = await ask();
+    assert.deepEqual(after, without);
+    assert.deepEqual(withOldMemberships, without, 'still in the groups');
     assert.notDeepEqual(after, before, 'the page did show the person, so the check can fail');
   });
 }
@@ -173,11 +180,14 @@ for (const [name, [method, sent]] of Object.entries(PAGES)) {
 test("the person's own page goes on showing what is recorded, and says that they left", async () => {
   const page = async () => {
     const { projects, events } = await done('participants/fetchSingle', 'GET', { query: { participantId: `p-${ANN}` } });
+    assert.deepEqual(projects[0].groups.map(({ id }) => id), projects[0].enrollmentStatus === 'removed' ? [] : [RED, BLUE]);
     return [projects.map(({ enrollmentStatus }) => enrollmentStatus), Object.fromEntries(events.map(({ id, attendanceStatus }) => [id, attendanceStatus]))];
   };
   assert.deepEqual(await page(), [['active'], { ...RECORDED, 4: 'scheduled', 5: 'scheduled' }]);
   await LEAVING['one person']();
   assert.deepEqual(await page(), [['removed'], RECORDED]);
+  stillInGroups();
+  assert.deepEqual(await page(), [['removed'], RECORDED], "not the group's sessions");
 });
 
 // What is saved for everybody on a session is saved for who is still in the project
@@ -185,6 +195,7 @@ for (const [path, body] of [['events/sync-course-progress', { eventId: 1 }], ['e
   test(`${path}: nothing is saved for who left`, async () => {
     store.tables.event_module_progress.push({ id: 1, eventId: 1, moduleId: 41, completed: true });
     await LEAVING['one person']();
+    stillInGroups();
     await post(path, body);
     assert.deepEqual(store.tables.courses_enrollee_progress.map(({ enrolleeId }) => enrolleeId).sort(), [BEN, CAS]);
   });
@@ -196,17 +207,36 @@ test('the answer after a move between sessions leaves the person out', async () 
   assert.deepEqual(data.updatedEvents.map(({ type, event }) => [type, event.event_attendees.map(({ enrolleeId }) => enrolleeId)]), [['from', [CAS]], ['to', [BEN]]]);
 });
 
-// Before, people taken out several at once stayed in their groups: those groups can still be put on a session
 test('a group does not plan somebody who left and is still in it', async () => {
   const { readGroups } = await import('../../src/lib/projects/agendaImport.js');
-  store.tables.project_participants.find(({ id }) => id === ANN).status = 'removed';
+  await LEAVING['one person']();
+  stillInGroups();
   const groups = await readGroups(store.db, 10);
   assert.deepEqual(groups.map(({ id, people }) => [id, people.map(({ enrolleeId }) => enrolleeId)]), [[RED, [BEN, CAS]], [BLUE, []]]);
-  await callRoute(await load('projects/addEventGroup'), 'POST', { orgContext, body: { eventId: 6, groupId: RED } });
-  assert.deepEqual(store.tables.event_attendees.filter(({ eventsId, attendance_status }) => eventsId === 6 && attendance_status === 'scheduled').map(({ enrolleeId }) => enrolleeId).sort(), [BEN, CAS]);
-  store.tables.event_attendees = store.tables.event_attendees.filter(({ enrolleeId }) => enrolleeId !== ANN);
-  await callRoute(await load('projects/addEventGroup'), 'POST', { orgContext, body: { eventId: 5, groupId: RED } });
-  assert.deepEqual(store.tables.event_attendees.filter(({ eventsId }) => eventsId === 5).map(({ enrolleeId }) => enrolleeId).sort(), [BEN, CAS]);
+
+  const placed = (session) => store.tables.event_attendees.filter(({ eventsId, attendance_status }) => eventsId === session && attendance_status === 'scheduled').map(({ enrolleeId }) => enrolleeId).sort();
+  for (const add of [
+    async () => callRoute(await load('projects/addEventGroup'), 'POST', { orgContext, body: { eventId: 5, groupId: RED } }),
+    async () => callRoute(await load('projects/addEventParticipantsAndGroups'), 'POST', { orgContext, body: { eventId: 5, groups: [RED] } }),
+    async () => callRoute(await load('calendar/db-update-event'), 'POST', { orgContext, body: { eventId: 5, event: { selectedGroups: [RED] } } })
+  ]) {
+    store.tables.event_groups = [];
+    store.tables.event_attendees = [];
+    await add();
+    assert.deepEqual(placed(5), [BEN, CAS], String(add));
+  }
+});
+
+test('the answers after a change of the groups show who is still in the project', async () => {
+  const members = ({ id, participants }) => [id, participants.map(({ participantId }) => participantId)];
+  await LEAVING['one person']();
+  stillInGroups();
+  const { body: added } = await call('projects/add-group', 'POST', { body: { projectId: 10, newGroup: { groupName: 'New' } } });
+  assert.deepEqual(added.newGroupsArray.map(members), [[RED, [BEN, CAS]], [BLUE, []], [added.group.id, []]]);
+  const named = await post('projects/update-group', { projectId: 10, groupId: RED, updates: { groupName: 'Other' } });
+  assert.deepEqual([members(named.updatedGroup), ...named.allProjectGroups.map(members)], [[RED, [BEN, CAS]], [RED, [BEN, CAS]], [BLUE, []], [added.group.id, []]]);
+  assert.deepEqual(members((await post('projects/remove-participant-from-group', { groupId: RED, participantId: CAS })).group), [RED, [BEN]]);
+  assert.deepEqual(members((await post('projects/add-participant-to-group', { groupId: RED, participantId: CAS })).group), [RED, [BEN, CAS]]);
 });
 
 // ---------- coming back ----------
@@ -236,23 +266,21 @@ for (const [road, back] of Object.entries(BACK)) {
 
 // ---------- and the next page that is written ----------
 
-test('every place that reads who was on a session says what it does with who left', () => {
+test('every place that reads who was on a session, or is in a group, says what it does with who left', () => {
   const root = new URL('../../src/', import.meta.url).pathname;
-  const SAYS = /attendeesStillIn|stillEnrolled|eventAttendeesWhere|eventAttendees\b|groupMembersToAddWhere|activeEnrolleeIds|status: \{ not: 'removed' \}|pp\.status = 'active'|status: 'active'/;
+  const SAYS = /attendeesStillIn|membersStillIn|stillEnrolled|eventAttendeesWhere|eventAttendees\b|groupMembersToAddWhere|activeEnrolleeIds|status: \{ not: 'removed' \}|pp\.status = 'active'|status: 'active'/;
   const silent = readdirSync(root, { recursive: true }).filter((file) => /^(pages\/api|lib)\/.*\.js$/.test(file)).filter((file) => {
     const text = readFileSync(root + file, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
-    return /\bevent_attendees\b/.test(text) && !SAYS.test(text);
+    return /\b(event_attendees|group_participants)\b/.test(text) && !SAYS.test(text);
   }).sort();
   assert.deepEqual(silent, [
-    'lib/projects/agendaImport.js', // only adds
+    'lib/prisma/devProxy.js', // names the tables
     'lib/projects/trainerScheduleHtml.js', // writes the list that trainer-schedule.js gives it
     'lib/training/trainingRecords.js', // the record: shows them
-    'pages/api/groups/calculate-progress.js', // these three: the members of a group, and who left is in none
-    'pages/api/groups/fetch-group-curriculums.js',
-    'pages/api/participants/fetchSingle.js', // the person's own page: shows them, as having left
     'pages/api/participants/learning-activities.js', // one person, who has to be in the project
-    'pages/api/projects/fetchGroupsDetails.js',
-    'pages/api/projects/markParticipantNotNeeded.js', // these three: one person on one session
+    'pages/api/projects/db-create-project_participant.js', // one person, who is being added
+    'pages/api/projects/markParticipantNotNeeded.js', // one person, here and in the last two
+    'pages/api/projects/remove-group.js', // everybody in the group, and the group
     'pages/api/projects/removeEventParticipant.js',
     'pages/api/projects/updateAttendanceStatus.js'
   ]);
