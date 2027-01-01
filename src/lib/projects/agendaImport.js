@@ -124,12 +124,12 @@ function atItsMoment(session, clock) {
  * @param {object[]} project.groups - From readGroups, only those to import for
  * @param {{start: Date, end: Date}[]|null} project.agenda - The sessions to plan around. With null, not even around its own
  * @param {number[]} roleIds - With roles in it, a course that asks for some of them is only for the people who have one
- * @returns {{ sessions: { start: Date, end: Date, timezone: string, enrolleeIds: number[] }[], warnings: string[] }}
+ * @returns {{ sessions: { start: Date, end: Date, timezone: string, enrolleeIds: number[] }[], warnings: string[], timezone: string }}
  */
 export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
   const hours = readWorkingHours(settings);
   const clock = projectClock(settings.timezone);
-  const firstDay = clock.at(settings.startDate);
+  const firstDay = new Date(clock.chosenDay(settings.startDate));
   const places = createPlaces(hours, firstDay);
   const busy = (agenda ?? []).map(({ start, end }) => ({ start: clock.at(start), end: clock.at(end) }));
   busy.forEach(places.take);
@@ -189,7 +189,7 @@ export function planImport(plan, { settings, groups, agenda }, roleIds = []) {
       add({ start: lunchStart, end: lunchEnd, lunchOfDay: planDay.dayNumber, enrolleeIds: [] });
     }
   }
-  return { sessions: sessions.map((session) => atItsMoment(session, clock)), warnings };
+  return { sessions: sessions.map((session) => atItsMoment(session, clock)), warnings, timezone: clock.timeZone };
 }
 
 /** A planned session as the agenda keeps it. */
