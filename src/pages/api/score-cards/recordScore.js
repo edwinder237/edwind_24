@@ -1,9 +1,7 @@
-import prisma from '../../../lib/prisma';
 import { LONG, day, id, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
-import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError, ValidationError, madeMeanwhile } from '../../../lib/errors/index.js';
 
 /** Marks the attempt that counts by the assessment's strategy. "average" counts the latest one, like "latest". */
@@ -88,7 +86,7 @@ export default createHandler({
     // An instructor, when one is named, must be the caller's organization's too
     let instructor = null;
     if (instructorId) {
-      instructor = await scopedFindFirst(req.orgContext, 'instructors', {
+      instructor = await req.db.instructors.findFirst({
         where: { id: instructorId },
         select: { id: true }
       });
@@ -99,7 +97,7 @@ export default createHandler({
     }
 
     // Get previous attempts
-    const previousAttempts = await prisma.participant_assessment_scores.findMany({
+    const previousAttempts = await req.db.participant_assessment_scores.findMany({
       where: {
         courseAssessmentId: assessment.id,
         participantId: participant.id
@@ -125,7 +123,7 @@ export default createHandler({
     const passed = scorePercentage >= assessment.passingScore;
 
     // The score and the mark of the one that counts are saved together
-    const score = await prisma.$transaction(async (tx) => {
+    const score = await req.db.$transaction(async (tx) => {
       const recorded = await tx.participant_assessment_scores.create({
         data: {
           courseAssessmentId: assessment.id,
@@ -149,7 +147,7 @@ export default createHandler({
     }).catch(madeMeanwhile('A score for this person was saved at the same moment. Look at it before you record another one'));
 
     // Fetch the created score with relations
-    const createdScore = await prisma.participant_assessment_scores.findUnique({
+    const createdScore = await req.db.participant_assessment_scores.findUnique({
       where: { id: score.id },
       include: {
         courseAssessment: {
@@ -185,7 +183,7 @@ export default createHandler({
     });
 
     // Get all attempts for context
-    const allAttempts = await prisma.participant_assessment_scores.findMany({
+    const allAttempts = await req.db.participant_assessment_scores.findMany({
       where: {
         courseAssessmentId: assessment.id,
         participantId: participant.id

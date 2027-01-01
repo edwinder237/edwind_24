@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
@@ -48,7 +47,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
     });
 
     // Get all attempts for this participant
-    const attempts = await prisma.participant_assessment_scores.findMany({
+    const attempts = await req.db.participant_assessment_scores.findMany({
       where: {
         courseAssessmentId: assessment.id,
         participantId: participant.id

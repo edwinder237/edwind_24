@@ -252,6 +252,10 @@ test('a score that can\'t be saved says why', async () => {
 });
 
 test('two scores at the same moment: one is saved, and the other answer says so in plain words', async () => {
+  // As in the real one: a score with the same number of attempt waits until the other one is saved
+  const inOrder = store.db.$transaction;
+  let last = Promise.resolve();
+  store.db.$transaction = (work) => (last = last.catch(() => {}).then(() => inOrder(work)));
   const answers = await Promise.all([SCORE, { ...SCORE, scoreEarned: 3 }].map((sent) => send('recordScore', sent)));
   assert.deepEqual(answers.map(({ status }) => status).sort(), [201, 409]);
   const { body } = answers.find(({ status }) => status === 409);
@@ -281,5 +285,5 @@ test('a score and the mark of the one that counts are saved together, or not at 
   shared = store;
   const steps = stepsOfTransactions(store.db);
   await send('recordScore', SCORE);
-  assert.deepEqual(steps.map((asked) => asked.map(([what]) => what.replace('participant_assessment_scores.', ''))), [['create', 'findMany', 'updateMany', 'update']]);
+  assert.deepEqual(steps.map((asked) => asked.map(([what]) => what.replace('participant_assessment_scores.', ''))), [['course_assessments.count', 'project_participants.count', 'create', 'findMany', 'updateMany', 'update']]);
 });

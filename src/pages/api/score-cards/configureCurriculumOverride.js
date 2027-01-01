@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { id, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
@@ -37,7 +36,7 @@ export default createHandler({
     });
 
     // Check if override already exists
-    const existingOverride = await prisma.curriculum_assessment_config.findUnique({
+    const existingOverride = await req.db.curriculum_assessment_config.findUnique({
       where: {
         unique_curriculum_assessment: {
           curriculumId: curriculum.id,
@@ -50,7 +49,7 @@ export default createHandler({
 
     if (existingOverride) {
       // Update existing override
-      override = await prisma.curriculum_assessment_config.update({
+      override = await req.db.curriculum_assessment_config.update({
         where: {
           unique_curriculum_assessment: {
             curriculumId: curriculum.id,
@@ -82,7 +81,7 @@ export default createHandler({
       });
     } else {
       // Create new override
-      override = await prisma.curriculum_assessment_config.create({
+      override = await req.db.curriculum_assessment_config.create({
         data: {
           curriculumId: curriculum.id,
           courseAssessmentId: assessment.id,

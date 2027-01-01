@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireAssessment, requireProject } from '../../../lib/api/orgGuards.js';
 import { requireCurriculum, readId } from '../../../lib/learning/ownLearning.js';
@@ -44,7 +43,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
 
     // Check for project override (highest precedence)
     if (project) {
-      const projectOverride = await prisma.project_assessment_config.findUnique({
+      const projectOverride = await req.db.project_assessment_config.findUnique({
         where: {
           unique_project_assessment: {
             projectId: project.id,
@@ -81,7 +80,7 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
 
     // Check for curriculum override (if no project override)
     if (curriculum) {
-      const curriculumOverride = await prisma.curriculum_assessment_config.findUnique({
+      const curriculumOverride = await req.db.curriculum_assessment_config.findUnique({
         where: {
           unique_curriculum_assessment: {
             curriculumId: curriculum.id,

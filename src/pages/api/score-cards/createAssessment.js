@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { id, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
@@ -25,7 +24,7 @@ export default createHandler({
     // The course must be one of the caller's organization
     const course = await requireCourse(req.db, courseId);
 
-    const assessment = await prisma.course_assessments.create({
+    const assessment = await req.db.course_assessments.create({
       data: {
         ...values,
         courseId: course.id,

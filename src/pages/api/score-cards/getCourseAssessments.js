@@ -1,8 +1,7 @@
-import prisma from '../../../lib/prisma';
 import { id, optional, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
-import { requireCourse, subOrgIdsOf } from '../../../lib/learning/ownLearning.js';
+import { requireCourse } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({
   scope: 'org',
@@ -11,11 +10,7 @@ export default createHandler({
     const { courseId, includeInactive } = req.query;
 
     // The course must be one of the caller's organization
-    const subOrganizationIds = subOrgIdsOf(req.orgContext);
     const course = await requireCourse(req.db, courseId);
-
-    // Scores are counted only for enrolments in the caller's own projects
-    const ownScores = { participant: { project: { sub_organizationId: { in: subOrganizationIds } } } };
 
     // Build where clause
     const whereClause = {
@@ -28,7 +23,7 @@ export default createHandler({
     }
 
     // Fetch assessments
-    const assessments = await prisma.course_assessments.findMany({
+    const assessments = await req.db.course_assessments.findMany({
       where: whereClause,
       include: {
         course: {
@@ -39,7 +34,6 @@ export default createHandler({
           }
         },
         participant_scores: {
-          where: ownScores,
           select: {
             passed: true,
             isCurrent: true
@@ -47,9 +41,9 @@ export default createHandler({
         },
         _count: {
           select: {
-            participant_scores: { where: ownScores },
-            curriculum_overrides: { where: { curriculum: { sub_organizationId: { in: subOrganizationIds } } } },
-            project_overrides: { where: { project: { sub_organizationId: { in: subOrganizationIds } } } }
+            participant_scores: true,
+            curriculum_overrides: true,
+            project_overrides: true
           }
         }
       },
