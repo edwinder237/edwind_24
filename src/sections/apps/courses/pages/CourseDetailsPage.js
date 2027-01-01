@@ -54,7 +54,7 @@ import AnalyticActivityType from "components/cards/statistics/AnalyticActivityTy
 import TextEditor from "../components/content/TextEditor";
 import CourseSyllabus from "../components/content/CourseSyllabus";
 import CourseContent from "../components/content/CourseContent";
-import CourseSettings from "../components/settings/CourseSettings";
+import loadWhenOpened from "components/loadWhenOpened";
 import ChecklistItemForm from "components/ChecklistItemForm";
 import UnifiedRoleAssignmentManager from "components/UnifiedRoleAssignmentManager";
 import { AuditHistoryPanel } from "../components/AuditHistory";
@@ -122,6 +122,10 @@ const status = [
 ];
 
 // Tab Panel Component - MOVED OUTSIDE to prevent recreation on re-renders
+// Loads when its tab is first opened: the settings bring the date pickers
+const CourseSettings = loadWhenOpened(() => import("../components/settings/CourseSettings"));
+const SETTINGS_TAB = 7;
+
 function TabPanel({ children, value, index, ...other }) {
   return (
     <div
@@ -169,6 +173,9 @@ const CourseEditPage = ({ courseId }) => {
   const [selectedModuleId, setSelectedModuleId] = useState(false);
   const [JSON, setJSON] = useState();
   const [currentTab, setCurrentTab] = useState(0);
+  // Settings loads when its tab is first opened, and then stays, with what was typed in it
+  const settingsOpened = useRef(false);
+  if (currentTab === SETTINGS_TAB) settingsOpened.current = true;
   const [isSaving, setIsSaving] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
@@ -725,7 +732,7 @@ const CourseEditPage = ({ courseId }) => {
   };
 
   const renderSettings = () => (
-    <CourseSettings course={course} courseId={courseId} />
+    settingsOpened.current ? <CourseSettings course={course} courseId={courseId} /> : null
   );
 
   if (loading) return <Loader />;
@@ -1027,7 +1034,7 @@ const CourseEditPage = ({ courseId }) => {
             <AuditHistoryPanel course={course} isOpen={currentTab === 6} />
           </TabPanel>
 
-          <TabPanel value={currentTab} index={7}>
+          <TabPanel value={currentTab} index={SETTINGS_TAB}>
             {renderSettings()}
           </TabPanel>
         </Box>

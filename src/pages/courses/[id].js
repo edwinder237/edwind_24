@@ -1,7 +1,7 @@
 import React from "react";
 import { useEffect } from 'react';
 import { useRouter } from "next/router";
-import { CourseDetailsPage as CourseDetailsComponent } from "sections/apps/courses";
+import CourseDetailsComponent from "sections/apps/courses/pages/CourseDetailsPage";
 
 // project imports
 import Layout from "layout";
