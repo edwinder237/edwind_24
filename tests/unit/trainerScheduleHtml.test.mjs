@@ -143,7 +143,7 @@ test('the day focus is text with a length cap, and other types are ignored', () 
 
   for (const focus of [{ '2026-01-05': { html: HOSTILE } }, { '2026-01-05': [HOSTILE] }, 'not an object', null]) {
     const html = schedule({ dailyFocusData: focus });
-    assert.ok(html.includes('Available on training day'));
+    assert.ok(!html.includes('Focus of the day'), 'a day without one says nothing about it');
     assert.equal((html.match(/<script/gi) || []).length, 0);
   }
 });

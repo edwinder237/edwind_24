@@ -24,7 +24,6 @@ const TRANSLATIONS = {
     noParticipants: 'No participants',
     schedule: 'Schedule',
     focusOfTheDay: 'Focus of the day',
-    availableOnTrainingDay: 'Available on training day',
     individualParticipants: 'Individual',
     // Day names
     monday: 'MONDAY',
@@ -44,7 +43,6 @@ const TRANSLATIONS = {
     noParticipants: 'Aucun participant',
     schedule: 'Horaire',
     focusOfTheDay: 'Focus du jour',
-    availableOnTrainingDay: 'Disponible le jour de la formation',
     individualParticipants: 'Individuel',
     // Day names
     monday: 'LUNDI',
@@ -478,9 +476,9 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
                                                       return `<p style="margin: 0 0 3px 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;"><span style="color: #666; font-size: 13px;">${timeRange}</span> ${escapeHtml(title)}${withLabel}</p>`;
                                                     }).join('')}
                                                 </td>
-                                                ${showFocusOfDay ? `<td width="25%" style="font-weight: 400; text-align: center; background-color: #ffffff; padding: 10px; vertical-align: top;" valign="top">
+                                                ${showFocusOfDay ? `<td width="25%" style="font-weight: 400; text-align: center; background-color: #ffffff; padding: 10px; vertical-align: top;" valign="top">${focus ? `
                                                     <p style="margin: 0 0 5px 0; font-size: 14px; font-weight: bold; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${t.focusOfTheDay}</p>
-                                                    <p style="margin: 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${escapeHtmlWithBreaks(focus) || t.availableOnTrainingDay}</p>
+                                                    <p style="margin: 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${escapeHtmlWithBreaks(focus)}</p>` : ''}
                                                 </td>` : ''}
                                             </tr>
                                         </tbody>

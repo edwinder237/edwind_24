@@ -306,6 +306,12 @@ test('a letter the font lacks (emoji, Chinese) becomes a neutral sign: no gap, n
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
 });
 
+test('only a day that has a focus says something about one', () => {
+  const about = (focusOfDays) => contents(trainerScheduleDocument({ ...SCHEDULE, dailyFocusData: focusOfDays, covers })).text.filter((text) => /focus|découvrir|disponible/i.test(text));
+  assert.deepEqual(about(SCHEDULE.dailyFocusData), ['Focus du jour', 'Découvrir les outils']);
+  assert.deepEqual(about({}), []);
+});
+
 test('the logo is placed only when it is given as PNG or JPEG data; an address is never placed', () => {
   const placed = (logoData, showLogo = true) => contents(trainerScheduleDocument({ ...SCHEDULE, logoData, showLogo, covers })).images;
   assert.deepEqual(placed(PNG), [PNG]);
