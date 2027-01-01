@@ -1,6 +1,7 @@
 import { Component, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import TextField from '@mui/material/TextField';
+import { useTheme } from '@mui/material/styles';
 import { DatePicker as MuiDatePicker } from '@mui/x-date-pickers/DatePicker';
 import { TimePicker as MuiTimePicker } from '@mui/x-date-pickers/TimePicker';
 import { MobileDateTimePicker as MuiMobileDateTimePicker } from '@mui/x-date-pickers/MobileDateTimePicker';
@@ -45,6 +46,7 @@ PickerGuard.propTypes = { fallback: PropTypes.node, children: PropTypes.node };
 /** The browser's own box, for a picker of `kind` given `props` (the picker's props) */
 export function NativeDateBox({ kind, props }) {
   const adapter = usePickerAdapter();
+  const theme = useTheme();
   const { value = null, onChange, onError, label, disabled, readOnly, minDate, maxDate, shouldDisableDate, disablePast,
     disableFuture, name, slotProps = {}, sx, className } = props;
   const field = typeof slotProps.textField === 'function' ? slotProps.textField({}) : (slotProps.textField ?? {});
@@ -80,7 +82,8 @@ export function NativeDateBox({ kind, props }) {
       disabled={disabled ?? fieldRest.disabled}
       error={error ?? Boolean(reason)}
       helperText={helperText}
-      sx={sx ?? fieldRest.sx}
+      // The browser draws its own calendar and clock buttons: light ones on the dark theme
+      sx={[{ '& input': { colorScheme: theme.palette.mode } }, ...[].concat(sx ?? fieldRest.sx ?? [])]}
       className={className ?? fieldRest.className}
       slotProps={{
         ...fieldSlots,
