@@ -15,6 +15,7 @@
 export const SETTINGS = {
   // The app itself
   DATABASE_URL: { use: 'The database', needed: 'always', secret: true },
+  DIRECT_URL: { use: "The database's direct address, only for migrations in the production build (scripts/vercel-build.sh). Without it, migrations are skipped", needed: 'optional', secret: true },
   NEXT_PUBLIC_APP_URL: { use: "The app's own address, in links, emails and the return from a payment. Default: this computer", needed: 'always', browser: true },
   ENCRYPTION_SECRET: { use: 'Encrypts the cookie with the chosen organization. A change makes the app forget the choice', needed: 'optional', secret: true },
   PLATFORM_ADMIN_USER_IDS: { use: 'The accounts allowed into the owner console', needed: 'part' },

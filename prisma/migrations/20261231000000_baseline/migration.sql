@@ -1,4 +1,4 @@
--- not-additive: allowed by the owner, plan item M8.2. Repository only: this baseline replaces the three old
+-- not-additive: allowed by the owner for 20261231000000_baseline, plan item M8.2. Repository only: this baseline replaces the three old
 -- migration folders in the repository; nothing in the database is deleted or changed. Their SQL stays in git:
 -- git show 18cc2cd:prisma/migrations/0_baseline/migration.sql, and 313e24a for the other two.
 -- CreateTable

@@ -65,6 +65,13 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
         run: bash scripts/check-migrations.sh replay
 
+      - name: Migrations build step
+        env:
+          ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          command -v psql > /dev/null || (sudo apt-get update -q && sudo apt-get install -yq postgresql-client)
+          bash tests/migrations/build-step.sh
+
       - name: Migrations only add
         run: |
           if [ "$(git rev-list --parents -n 1 HEAD | wc -w)" -le 2 ]; then git fetch --no-tags --depth=50 origin main; fi

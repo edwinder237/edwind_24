@@ -19,7 +19,25 @@ const local = readdirSync('prisma/migrations', { withFileTypes: true })
   .filter((d) => d.isDirectory() && existsSync(`prisma/migrations/${d.name}/migration.sql`))
   .map((d) => d.name).sort();
 
-const db = new PrismaClient({ datasourceUrl: process.env.DIRECT_URL });
+// On any error it prints only an error code (e.g. {"error":"P1001"}), never Prisma's message,
+// which can name the database's host, port, database or role.
+// Prisma often leaves the code empty for connection errors, so the kind of failure is matched here
+// and only its standard code is printed.
+const KINDS = [
+  [/authentication failed|password authentication|credentials .* are not valid/i, 'P1000'],
+  [/can't reach database server|could not translate host|getaddrinfo|ENOTFOUND|ECONNREFUSED/i, 'P1001'],
+  [/database .* does not exist/i, 'P1003'],
+  [/timed out|timeout/i, 'P1008'],
+  [/permission denied|access denied/i, 'P1010'],
+];
+const code = (e) => {
+  if (e?.errorCode) return e.errorCode;
+  if (/^P\d{4}$/.test(e?.code || '')) return e.code;
+  const message = String(e?.message || '');
+  return (message.match(/\bP\d{4}\b/) || [])[0] || (KINDS.find(([re]) => re.test(message)) || [, 'unknown'])[1];
+};
+
+const db = new PrismaClient({ datasourceUrl: process.env.DIRECT_URL, log: [] });
 try {
   const [{ exists }] = await db.$queryRawUnsafe(
     "SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS exists");
@@ -45,7 +63,10 @@ try {
     FROM pg_stat_user_tables WHERE schemaname = 'public' AND relname <> '_prisma_migrations'`);
   // "pending": this release's migrations that the history does not record as finished.
   const pending = local.filter((n) => !finishedNames.includes(n));
-  console.log(JSON.stringify({ history, pending, ...t }));
+  console.log(JSON.stringify({ historyTable: Boolean(exists), history, pending, ...t }));
+} catch (e) {
+  console.log(JSON.stringify({ error: code(e) }));
+  process.exitCode = 2;
 } finally {
-  await db.$disconnect();
+  await db.$disconnect().catch(() => {});
 }
