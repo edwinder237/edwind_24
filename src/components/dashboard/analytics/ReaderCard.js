@@ -90,8 +90,8 @@ function ReaderCard() {
                           '& .MuiAvatar-root': { width: 32, height: 32, fontSize: '0.875rem', bgcolor: 'secondary.400' }
                         }}
                         max={4}
-                        componentsProps={{
-                          additionalAvatar: {
+                        slotProps={{
+                          surplus: {
                             onMouseEnter: () => {
                               setShow(true);
                             },
