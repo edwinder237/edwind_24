@@ -14,7 +14,7 @@
  * as one that does not exist.
  */
 
-import { LONG, id, optional, text } from '../api/accepts.js';
+import { LONG, id, optional, text, trimmed } from '../api/accepts.js';
 import { NotFoundError, ValidationError } from '../errors/index.js';
 import { ownOrNull, withOwn } from '../prisma/tenancy.js';
 import { toId } from '../calendar/eventLinks.js';
@@ -275,6 +275,15 @@ export const TOOL_ACCESS_ACCEPTS = {
   toolUrl: optional(text('The link', { max: LONG })),
   toolDescription: optional(text('The description', { max: LONG })),
   organizationToolId: optional(id('The organization tool\'s number'))
+};
+
+/** A row of a file with logins. Each field goes by the name of its column, so that it can be found in the file */
+export const UPLOADED_LOGIN = {
+  email: optional(text('The email')),
+  externalId: optional(text('The externalId')),
+  toolId: id('The toolId'),
+  username: trimmed(text('The username', { max: TOOL_ACCESS_LIMITS.username })),
+  accessCode: trimmed(text('The accessCode', { max: TOOL_ACCESS_LIMITS.accessCode }))
 };
 
 /**

@@ -8,6 +8,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import { register, syncBuiltinESMExports } from 'node:module';
+import { inspect } from 'node:util';
 import { makeRes } from '../helpers/stubDb.mjs';
 import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
 import { SHIFT, twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
@@ -101,26 +102,30 @@ for (const path of Object.keys(EMAILS).filter((name) => name !== 'email/send-mod
   });
 }
 
-test('the import of credentials: an access code is in neither the answer nor the log', async () => {
+test('the import of credentials: when the database fails nothing is saved, and the log has no access code', async (t) => {
   reset();
   const counted = { calls: 0 };
-  const credentials = [{ email: 'own-person@example.test', tool: 'New tool', username: 'someone', accessCode: 'made-up-code' }];
+  const credentials = [{ email: 'own-person@example.test', toolId: 1861, username: 'someone', accessCode: 'made-up-code' }];
   store.db = failingAt(store.db, 0, null, counted);
   const good = await call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials });
   assert.equal(good.body.data?.summary.created, 1, good.text);
-  let named = 0;
+  let failed = 0;
+  const { logFailure } = await import('../../src/lib/errors/errorLog.js');
+  const logged = t.mock.method(console, 'error', () => {});
   for (let at = 1; at <= counted.calls; at += 1) {
     reset();
     store.db = failingAt(store.db, at, new Error('accessCode: "made-up-code"'));
-    const answer = await call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials }).catch(() => ({ text: '', logged: '' }));
-    if (answer.text.includes('This credential could not be saved.')) {
-      named += 1;
-      assert.doesNotMatch(answer.logged, /made-up-code/);
-    }
-    assert.doesNotMatch(answer.text, /made-up-code/);
+      await assert.rejects(call('participants/bulk-upload-credentials', 'POST', { projectId: 1301, credentials }), (error) => {
+      logFailure('A route failed', error, { method: 'POST', url: '/' });
+      return true;
+    }, `question ${at}`);
+    assert.ok(!store.tables.toolAccesses.some(({ accessCode }) => accessCode === 'made-up-code'));
+    failed += 1;
   }
-  assert.ok(named >= 1);
-});
+  assert.ok(failed >= 4);
+  const written = inspect(logged.mock.calls.map((one) => one.arguments), { depth: 9 });
+  assert.match(written, /A route failed/);
+  assert.doesNotMatch(written, /made-up-code/);});
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const SURVEYS = {

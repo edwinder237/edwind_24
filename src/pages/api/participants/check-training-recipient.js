@@ -1,29 +1,14 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { text, trimmed } from '../../../lib/api/accepts.js';
 import { withOwnLinks } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { email: trimmed(text('The email address')) } } },
   GET: async (req, res) => {
-    const { email } = req.query;
-    const { orgContext } = req;
-
-    if (!email) {
-      return res.status(400).json({ message: 'Email is required' });
-    }
-
-    if (!orgContext || !orgContext.subOrganizationIds?.length) {
-      return res.status(403).json({ message: 'Organization context required' });
-    }
-
-    // Check if participant with this email exists WITHIN the user's accessible sub-organizations
-    const participant = await prisma.participants.findFirst({
-      where: {
-        email: email.toLowerCase().trim(),
-        sub_organization: {
-          in: orgContext.subOrganizationIds
-        }
-      },
+    // One of the organization's own people with this address
+    const participant = await req.db.participants.findFirst({
+      where: { email: req.query.email.toLowerCase() },
       include: {
         training_recipient: {
           select: {
@@ -37,7 +22,7 @@ export default createHandler({
 
     return res.status(200).json({
       success: true,
-      participant: participant && withOwnLinks(participant, orgContext.subOrganizationIds)
+      participant: participant && withOwnLinks(participant, req.orgContext.subOrganizationIds)
     });
   }
 });

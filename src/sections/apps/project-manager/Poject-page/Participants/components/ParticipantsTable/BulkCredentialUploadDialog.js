@@ -27,6 +27,7 @@ import {
 import { CloseOutlined, UploadOutlined, FileTextOutlined, DownOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
 import axios from 'utils/axios';
+import { uploadLoginsInParts } from 'store/commands/uploadLoginsInParts';
 import * as XLSX from 'xlsx';
 
 const requiredCredentialFields = ['email', 'toolId', 'username', 'accessCode'];
@@ -47,6 +48,7 @@ const BulkCredentialUploadDialog = ({
   const [importResult, setImportResult] = useState(null);
   const [importErrors, setImportErrors] = useState([]);
   const [importSkipped, setImportSkipped] = useState([]);
+  const [stopped, setStopped] = useState(null);
   const [showResults, setShowResults] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef(null);
@@ -76,6 +78,7 @@ const BulkCredentialUploadDialog = ({
     setImportResult(null);
     setImportErrors([]);
     setImportSkipped([]);
+    setStopped(null);
     setShowResults(false);
     setIsSubmitting(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -303,43 +306,38 @@ const BulkCredentialUploadDialog = ({
 
     setIsSubmitting(true);
     try {
-      const response = await axios.post('/api/participants/bulk-upload-credentials', {
-        projectId,
-        credentials: csvData.map(row => ({
-          email: row.email?.trim() || '',
-          externalId: row.externalId?.trim() || '',
-          toolId: row.toolId ? parseInt(row.toolId, 10) : null,
-          username: row.username?.trim() || '',
-          accessCode: row.accessCode?.trim() || '',
-        }))
-      });
-
-      const data = response.data?.data || response.data;
+      const rows = csvData.map(row => ({
+        email: row.email?.trim() || '',
+        externalId: row.externalId?.trim() || '',
+        toolId: row.toolId ? parseInt(row.toolId, 10) : null,
+        username: row.username?.trim() || '',
+        accessCode: row.accessCode?.trim() || '',
+      }));
+      const data = await uploadLoginsInParts(rows, async (credentials) => (
+        (await axios.post('/api/participants/bulk-upload-credentials', { projectId, credentials })).data.data
+      ));
       setImportResult(data.summary);
-      setImportErrors(data.errors || []);
-      setImportSkipped(data.skipped || []);
+      setImportErrors(data.errors);
+      setImportSkipped(data.skipped);
+      setStopped(data.stopped);
       setShowResults(true);
 
       // Refresh participant data to show new credentials
       if (onComplete) onComplete();
 
       // Auto-close after 2s if no errors
-      if ((!data.errors || data.errors.length === 0) && (!data.skipped || data.skipped.length === 0)) {
+      if (!data.stopped && data.errors.length === 0 && data.skipped.length === 0) {
         setTimeout(() => {
           handleCloseDialog();
         }, 2000);
       }
-    } catch (error) {
-      console.error('Credential upload failed:', error);
-      setImportErrors([{
-        email: 'System Error',
-        error: error.message || 'Upload failed unexpectedly'
-      }]);
-      setShowResults(true);
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  /** A row as the person finds it in the file. The server says only its place in the list */
+  const rowName = ({ row }) => `Row ${csvData[row - 1]?._rowIndex ?? row}: ${csvData[row - 1]?.email || ''}`;
 
   return (
     <Dialog
@@ -505,9 +503,15 @@ const BulkCredentialUploadDialog = ({
                   Upload Results:
                 </Typography>
 
+                {stopped && (
+                  <Alert severity="error" sx={{ mb: 2 }}>
+                    {stopped}
+                  </Alert>
+                )}
+
                 {importResult && (
                   <Alert
-                    severity={importErrors.length > 0 ? 'warning' : 'success'}
+                    severity={importErrors.length > 0 || stopped ? 'warning' : 'success'}
                     sx={{ mb: 2 }}
                   >
                     <Typography variant="body2">
@@ -532,7 +536,7 @@ const BulkCredentialUploadDialog = ({
                           <Box key={index}>
                             <ListItem>
                               <ListItemText
-                                primary={`${item.email} - ${item.tool} (${item.username})`}
+                                primary={`${rowName(item)} - ${item.tool} (${csvData[item.row - 1]?.username || ''})`}
                                 secondary={item.reason}
                               />
                             </ListItem>
@@ -557,7 +561,7 @@ const BulkCredentialUploadDialog = ({
                           <Box key={index}>
                             <ListItem>
                               <ListItemText
-                                primary={error.email}
+                                primary={rowName(error)}
                                 secondary={error.error}
                               />
                             </ListItem>

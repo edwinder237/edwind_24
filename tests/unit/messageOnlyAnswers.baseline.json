@@ -7,7 +7,6 @@
   "src/pages/api/email/send-module-link.js": 5,
   "src/pages/api/email/send-survey-batch.js": 4,
   "src/pages/api/participant-roles/ensure-default.js": 1,
-  "src/pages/api/participants/check-training-recipient.js": 2,
   "src/pages/api/participants/checklist-items.js": 12,
   "src/pages/api/participants/fetchSingle.js": 2,
   "src/pages/api/projects/checklist-participant-progress.js": 3,

@@ -128,7 +128,7 @@ test('a participant from another organisation stays in the list without tool log
 test('the three routes look records up through the organisation and answer without error details', async () => {
   const read = (p) => readFile(new URL(`../../src/pages/api/participants/${p}`, import.meta.url), 'utf8');
   const event = await read('fetch-event-participants-with-tools.js');
-  assert.match(event, /const event = await requireEvent\(prisma, subOrganizationIds, eventId\);/);
+  assert.match(event, /const event = await requireEvent\(req\.db, subOrganizationIds, req\.body\.eventId\);/);
   assert.match(event, /where: eventAttendeesWhere\(event\.id, event\.projectId\)/);
   assert.match(event, /shapeEventParticipants\(eventAttendees, subOrganizationIds\)/);
 
