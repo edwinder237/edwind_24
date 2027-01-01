@@ -16,7 +16,7 @@ First filled by the main session at the GOMAD install (2026-12-28), from the hos
 | AI | Google Gemini | Google | | As found at install | Key is set; use not checked |
 | Maps | Google Maps | Google | | As found at install | Key is set; use not checked |
 | Calendar sync | Google Calendar and Microsoft calendar | Google, Microsoft | | As found at install | Keys are set; use not checked |
-| Scheduled jobs | `signup-limits`: clears old sign-up attempt counts, three times a day (00:17, 08:17, 16:17 UTC) | Vercel Schedules (Beta), defined in `vercel.json` | Same as the functions | Keeps the sign-up limits working (#187) | Live since 2026-12-31; first run not yet checked |
+| Scheduled jobs | `signup-limits`: clears old sign-up attempt counts, three times a day (00:17, 08:17, 16:17 UTC) | Vercel Schedules (Beta), defined in `vercel.json` | Same as the functions | Keeps the sign-up limits working (#187) | Live since 2026-12-31. Runs checked on 2027-01-01: the first three (12-31 16:17, 01-01 00:17 and 08:17 UTC) all succeeded |
 
 ## To look at
 
