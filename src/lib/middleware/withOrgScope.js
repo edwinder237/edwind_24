@@ -134,7 +134,8 @@ export function withOrgScope(handler, options = {}) {
         select: { id: true, isActive: true, sub_organizationId: true, info: true }
       });
 
-      const ended = dbUser && whyEnded(req.auth, dbUser);
+      // A public route looks at no organization below, so the times of theirs are asked here
+      const ended = dbUser && whyEnded(req.auth, dbUser, allowPublic ? await organizationsOf(prisma, dbUser.id) : []);
       const hasEndedAtService = ended === 'time' && await endThere(req.auth);
 
       if (allowPublic && (!dbUser || ended)) {

@@ -19,7 +19,7 @@
  * writer holds the person first, or writes only if nothing changed since it read. tests/unit/signIns.test.mjs has the list.
  */
 
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { SESSION_MAX_AGE_SECONDS } from './sessionToken.js';
 
 const isRecord = (info) => Boolean(info) && typeof info === 'object' && !Array.isArray(info);
@@ -61,12 +61,14 @@ export function whyEnded(session, person, organizations = []) {
 /**
  * How long a sign-in goes on if nobody uses the app, for the page that warns before its end.
  * @param {Object} session - `req.auth`, after the check: that puts the `times` in it
- * @returns {{endsIn: number, isLongest: boolean}} In seconds. isLongest: use doesn't make it longer
+ * @returns {{endsIn: number, isLongest: boolean, signIn: string}} endsIn in seconds. isLongest: use doesn't make it longer.
+ *   signIn: the same for each answer about one sign-in, and another for any other. It names nobody and opens nothing
  */
-export function timeLeft({ issuedAt, lastUsedAt, times }) {
+export function timeLeft({ userId, sessionId, issuedAt, lastUsedAt, times }) {
   const unusedAt = lastUsedAt === null ? Infinity : lastUsedAt + times.unused;
   const wholeAt = issuedAt + times.whole;
-  return { endsIn: Math.max(0, Math.ceil(Math.min(unusedAt, wholeAt) - Date.now() / 1000)), isLongest: wholeAt <= unusedAt };
+  const signIn = createHash('sha256').update(JSON.stringify([userId, sessionId])).digest('base64url').slice(0, 16);
+  return { endsIn: Math.max(0, Math.ceil(Math.min(unusedAt, wholeAt) - Date.now() / 1000)), isLongest: wholeAt <= unusedAt, signIn };
 }
 
 /** What an organization can choose, and what it has */

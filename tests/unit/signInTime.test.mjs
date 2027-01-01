@@ -8,7 +8,7 @@ const { createSignInTime, ASKED_AGAIN, ENDS_KEY, noteFailure, WARNED } = await i
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const SAM = { id: 'sam', organizationId: 'one', sub_organizationId: 1 };
-const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
 
 /** The server as the page sees it: `endsAt` by the real clock, and who is signed in */
 let server;
@@ -23,15 +23,21 @@ test.beforeEach((t) => {
 test.afterEach(() => { delete globalThis.window; });
 
 const answer = (status, body) => ({ status, ok: status < 300, json: async () => body });
-const ask = async (url, { method = 'GET' } = {}) => {
+const ask = async (...question) => {
+  const said = await answerTo(...question);
+  await (server.late?.[question[0]] ?? server.late);
+  return said;
+};
+const answerTo = async (url, { method = 'GET' } = {}) => {
   asked.push(`${method} ${url}`);
+  await server.slow;
   if (server.status === 'none') throw new Error('no network');
   if (server.status || server.busy === url) return answer(server.status ?? 503, { error: 'x' });
   const endsAt = () => Math.min(server.usedAt + server.unused, server.longestAt);
   if (!server.person || Date.now() >= endsAt()) { server.person = null; return answer(401, { error: 'x' }); }
   if (url === '/api/user') return answer(200, server.person);
   if (method === 'POST') server.usedAt = Date.now();
-  return answer(200, { endsIn: Math.ceil((endsAt() - Date.now()) / 1000), isLongest: endsAt() === server.longestAt });
+  return answer(200, { endsIn: Math.ceil((endsAt() - Date.now()) / 1000), isLongest: endsAt() === server.longestAt, signIn: `of ${server.person.id}` });
 };
 
 /** A tab of one browser. What one writes into the storage, the others hear */
@@ -189,6 +195,114 @@ test('somebody who was switched off gets what they get everywhere: the page load
   assert.equal(one.loads, 1);
 });
 
+// ---- Somebody else signs in, in another tab ----
+
+const ALEX = { id: 'alex', organizationId: 'two', sub_organizationId: 9 };
+/** Sam's tab in each phase, with the clock at that moment */
+const PHASES = {
+  on: async () => {},
+  warning: async (t) => { await pass(t, 29 * MINUTE); },
+  asking: async (t) => { server.slow = new Promise((done) => { server.go = done; }); await sleep(t, 31 * MINUTE); },
+  unreachable: async (t) => { server.status = 503; await sleep(t, 31 * MINUTE); server.status = null; },
+  over: async (t) => { await sleep(t, 31 * MINUTE); }
+};
+const WAYS = {
+  'their tab opens': async () => { tab(ALEX); },
+  'their tab is used': async (t, one) => { one.fire('storage', { key: ENDS_KEY, newValue: JSON.stringify({ endsAt: Date.now() + 30 * MINUTE, isLongest: false, signIn: 'of alex' }) }); },
+  'an old word about Sam comes late': async (t, one) => { one.fire('storage', { key: ENDS_KEY, newValue: JSON.stringify({ endsAt: Date.now() + 30 * MINUTE, isLongest: false, signIn: 'of sam' }) }); },
+  'this tab is used': async (t, one) => { one.time.use().catch(() => {}); },
+  'this tab is looked at': async (t, one) => { one.fire('focus'); },
+  'nothing more, it asks by itself': async (t) => { await pass(t, 31 * MINUTE); }
+};
+
+test('a page never goes on for somebody else, whatever it was showing and however it hears of them', async (t) => {
+  for (const [phase, goThere] of Object.entries(PHASES)) {
+    for (const [way, hears] of Object.entries(WAYS)) {
+      // Looking at an open page asks nothing here (the tab watch does), and a page that is over waits for a sign
+      if ((/looked|old word/.test(way) && ['on', 'warning'].includes(phase)) || (way.includes('by itself') && phase === 'over')) continue;
+      tabs = [];
+      Object.assign(server, { status: null, slow: null, usedAt: Date.now(), person: SAM });
+      const one = tab();
+      await settle();
+      await goThere(t);
+      assert.equal(one.phase(), phase);
+      const seen = [];
+      one.time.subscribe(() => seen.push(one.phase()));
+      Object.assign(server, { usedAt: Date.now(), unused: 60 * MINUTE, person: ALEX });
+      await hears(t, one);
+      server.go?.();
+      server.slow = null;
+      await settle();
+      server.unused = 30 * MINUTE;
+      const where = `${phase}: ${way}`;
+      assert.ok(one.loads > 0, `${where}: it loads again`);
+      assert.ok(one.time.isHeld(), `${where}: covered until then`);
+      if (!['on', 'warning'].includes(phase)) assert.ok(!seen.includes('on'), `${where}: not for a moment`);
+      for (const each of tabs) each.time.stop();
+    }
+  }
+});
+
+test('while nobody can say who is signed in, the page stays covered, and covered tabs don\'t wake each other', async (t) => {
+  for (const unsaid of ['busy', 'half an answer']) {
+    tabs = [];
+    Object.assign(server, { status: null, busy: null, usedAt: Date.now(), person: SAM });
+    const [two, one] = [tab(), tab()];
+    await settle();
+    await sleep(t, 31 * MINUTE);
+    Object.assign(server, { usedAt: Date.now(), person: unsaid === 'busy' ? SAM : { ...SAM, dbUnavailable: true }, busy: unsaid === 'busy' ? '/api/user' : null });
+    one.fire('focus');
+    await settle();
+    asked.length = 0;
+    await pass(t, 6 * ASKED_AGAIN);
+    assert.deepEqual([one.phase(), two.phase(), one.loads], ['over', 'over', 0], unsaid);
+    assert.ok(asked.length <= 2 * 2 * 7, `${unsaid}: ${asked.length} questions in a minute, from both`);
+    Object.assign(server, { busy: null, person: SAM });
+    await pass(t, ASKED_AGAIN);
+    assert.deepEqual([one.phase(), two.phase()], ['on', 'on'], `${unsaid}: one is back, and the other hears of it`);
+    for (const each of tabs) each.time.stop();
+  }
+});
+
+test('they sign in again while an older "over" is still on its way: the page goes on', async (t) => {
+  const one = tab();
+  await settle();
+  let go;
+  ended();
+  server.late = new Promise((done) => { go = done; });
+  await sleep(t, 31 * MINUTE);
+  Object.assign(server, { usedAt: Date.now(), person: SAM });
+  one.fire('storage', { key: ENDS_KEY, newValue: JSON.stringify({ endsAt: Date.now() + 30 * MINUTE, isLongest: false, signIn: 'of sam' }) });
+  server.late = null;
+  go();
+  await settle();
+  await settle();
+  assert.equal(one.phase(), 'on');
+});
+
+test('back with only seconds left, which pass while it asks: the server is asked again', async (t) => {
+  const one = tab();
+  await settle();
+  await sleep(t, 31 * MINUTE);
+  let go;
+  Object.assign(server, { usedAt: Date.now() - 30 * MINUTE + 2 * SECOND, person: SAM, late: { '/api/user': new Promise((done) => { go = done; }) } });
+  one.fire('focus');
+  await settle();
+  await sleep(t, 5 * SECOND);
+  go();
+  await settle();
+  assert.equal(one.phase(), 'over');
+});
+
+test('the tabs of one sign-in take each other\'s times without asking', async () => {
+  const [one, two] = [tab(), tab()];
+  await settle();
+  asked.length = 0;
+  await two.time.use();
+  await settle();
+  assert.deepEqual([one.phase(), two.phase(), asked], ['on', 'on', ['POST /api/auth/in-use']]);
+});
+
 // ---- What the page itself was asking when it was over ----
 
 const save = async (url = '/api/user/profile', init = { method: 'PUT' }) => { const sent = await window.fetch(url, init).catch((error) => error); await settle(); return sent; };
@@ -283,6 +397,7 @@ test('without a storage, and with a first answer that failed, it still works', a
   assert.equal(one.phase(), 'on');
   server.status = null;
   await one.time.use();
+  await settle();
   await pass(t, 28 * MINUTE);
   assert.equal(one.phase(), 'warning');
 });

@@ -8,8 +8,9 @@
 //   unreachable  it didn't answer. That says nothing about the sign-in, so it is asked again
 //   over         the server says that it ended. What was typed stays on the page, until they have signed in again
 //
-// In the last three the page is covered, and what it says with it. So `lost` tells them afterwards that a change failed
-// meanwhile: 'refused', or 'unknown' when the server may have saved it all the same.
+// In the last three the page is covered, and only the server's word that its person is signed in uncovers it (`confirm`).
+// What the page says meanwhile is covered too, so `lost` tells them afterwards that a change failed: 'refused', or
+// 'unknown' when the server may have saved it all the same.
 import { csrfHeader } from './csrfHeader.js';
 
 /** In milliseconds */
@@ -54,8 +55,10 @@ const hearFetch = () => {
  */
 export function createSignInTime({ isShown, ask = (url, init) => window.fetch(url, init), loadAgain = () => window.location.reload() }) {
   let state = NONE;
+  let signIn = null; // whose times these are: the sign-in this page was opened with, or was confirmed for since
   let timer = null;
   let question = null;
+  let isAsking = false;
   let lost = null;
   const listeners = new Set();
 
@@ -63,6 +66,7 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
     state = { ...state, ...change };
     for (const listener of listeners) listener();
   };
+  const isCovered = () => COVERED.includes(state.phase);
   const waitFor = (ms, then) => {
     clearTimeout(timer);
     timer = setTimeout(then, Math.min(ms, LONGEST_TIMER));
@@ -70,10 +74,10 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
 
   /** What counts at this moment. Also called after a sleep, when a timer comes late */
   const look = () => {
-    if (state.endsAt === null || state.phase === 'over' || state.phase === 'unreachable' || state.phase === 'asking') return;
+    if (state.endsAt === null || isCovered()) return;
     const left = state.endsAt - Date.now();
     if (left <= 0) {
-      find();
+      confirm();
       return;
     }
     const phase = left <= WARNED ? 'warning' : 'on';
@@ -81,76 +85,96 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
     waitFor(phase === 'warning' ? left : left - WARNED, look);
   };
 
-  const learn = (endsAt, isLongest) => {
-    state = { endsAt, isLongest, phase: 'on', lost: (COVERED.includes(state.phase) && lost) || state.lost };
+  /** To the other tabs, by one that isn't covered: covered ones would only wake each other */
+  const tell = (said) => {
+    try {
+      window.localStorage.setItem(ENDS_KEY, JSON.stringify(said));
+    } catch {
+      // Storage refused: every tab asks for itself when its time is over
+    }
+  };
+
+  const learn = (said) => {
+    signIn = said.signIn;
+    state = { endsAt: said.endsAt, isLongest: said.isLongest, phase: 'on', lost: (isCovered() && lost) || state.lost };
     lost = null;
     look();
     set({});
   };
 
-  /** One answer of the server: its status, or null for none. A good one is told to the other tabs */
+  /** What the server says: its status, or null for none, and with a good one the times */
   const hear = async (method) => {
     let answer;
     try {
       answer = await ask(ADDRESS, { method, credentials: 'same-origin', cache: 'no-store', headers: csrfHeader(method) });
     } catch {
-      return null;
+      return { status: null };
     }
-    const said = answer.ok ? await answer.json().catch(() => null) : null;
-    if (answer.ok && !Number.isFinite(said?.endsIn)) return null;
-    if (said) {
-      const endsAt = Date.now() + said.endsIn * 1000;
-      try {
-        window.localStorage.setItem(ENDS_KEY, JSON.stringify({ endsAt, isLongest: said.isLongest }));
-      } catch {
-        // Storage refused: every tab asks for itself when its time is over
-      }
-      if (state.phase !== 'none') learn(endsAt, said.isLongest);
-    }
-    return answer.status;
+    if (!answer.ok) return { status: answer.status };
+    const body = await answer.json().catch(() => null);
+    if (!Number.isFinite(body?.endsIn)) return { status: null };
+    return { status: 200, said: { endsAt: Date.now() + body.endsIn * 1000, isLongest: body.isLongest, signIn: body.signIn } };
   };
 
-  /** The time is over, by this clock. Only the server says whether the sign-in is */
-  const find = () => {
-    question ??= (async () => {
-      if (state.phase !== 'unreachable') set({ phase: 'asking' });
-      const status = await hear('GET');
-      if (state.phase === 'none') return; // stopped meanwhile
-      if (status === 401) set({ phase: 'over' });
-      else if (status === 403) loadAgain(); // switched off: as everywhere
-      else if (status !== 200) {
-        set({ phase: 'unreachable' });
-        waitFor(ASKED_AGAIN, find);
-      }
-    })().finally(() => { question = null; });
-    return question;
+  /** Times of the sign-in that this page is for count as they are. Those of another one, or for a covered page, only after asking who it is */
+  const take = (said, isOwn = true) => {
+    const isOurs = !isCovered() && said.signIn === signIn;
+    if (isOwn && (isOurs || state.phase === 'none')) tell(said);
+    if (state.phase === 'none') return;
+    if (isOurs) learn(said);
+    else confirm();
   };
+  const end = () => { if (state.phase !== 'none') set({ phase: 'over' }); };
 
-  /** Over, and perhaps they signed in again, in another window: the page goes on only for the same person in the same place */
-  const findBack = () => {
+  /**
+   * The only way out of a covered page: the server says that somebody is signed in, and that it is the person in the place
+   * that the page shows. For anybody else the page loads again. Without an answer it stays covered and asks again
+   */
+  const confirm = () => {
     question ??= (async () => {
-      const answer = await ask('/api/user', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
+      if (!isCovered()) set({ phase: 'asking' });
+      // The times first: should somebody else sign in between the two, the second one says so
+      const { status, said } = await hear('GET');
+      const answer = said && await ask('/api/user', { credentials: 'same-origin', cache: 'no-store' }).catch(() => null);
       const person = answer?.ok ? await answer.json().catch(() => null) : null;
+      if (state.phase === 'none') return; // stopped meanwhile
       const isTheirs = person && isShown(person);
-      if (isTheirs === false || answer?.status === 403) loadAgain();
-      else if (isTheirs ? await hear('GET') !== 200 : answer?.status !== 401) waitFor(ASKED_AGAIN, lookAgain);
-    })().finally(() => { question = null; });
+      if (isTheirs) {
+        learn(said);
+        tell(said);
+      }
+      else if (isTheirs === false || [status, answer?.status].includes(403)) loadAgain(); // or switched off: as everywhere
+      else if ([status, answer?.status].includes(401)) end();
+      else {
+        if (state.phase !== 'over') set({ phase: 'unreachable' });
+        waitFor(ASKED_AGAIN, confirm);
+      }
+    })().finally(() => {
+      question = null;
+      look(); // the last seconds can be gone by now
+    });
     return question;
+  };
+
+  /** Without covering the page, as long as the server doesn't say that the sign-in is over */
+  const askQuietly = async (isFirst = false) => {
+    if (isAsking) return;
+    isAsking = true;
+    const { status, said } = await hear('GET');
+    isAsking = false;
+    if (isFirst && signIn === null) signIn = said?.signIn ?? null; // the person was asked for a moment ago
+    if (said) take(said);
+    else if (status === 401) end();
   };
 
   const onFailure = ({ isChange, status }) => {
     if (state.phase === 'none') return;
-    const isCovered = COVERED.includes(state.phase);
-    if (isChange && (isCovered || status === 401)) lost = status === null || status >= 500 ? lost ?? 'unknown' : 'refused';
+    if (isChange && (isCovered() || status === 401)) lost = status === null || status >= 500 ? lost ?? 'unknown' : 'refused';
     // Refused, before this clock or the next use found out: on another device, or by new times
-    if (status === 401 && !isCovered) question ??= hear('GET').then((now) => { if (now === 401) set({ phase: 'over' }); }).finally(() => { question = null; });
+    if (status === 401 && !isCovered()) askQuietly();
   };
 
-  const lookAgain = () => {
-    if (state.phase === 'over') return findBack();
-    if (state.phase === 'unreachable') return find();
-    return look();
-  };
+  const lookAgain = () => (isCovered() ? confirm() : look());
 
   return {
     now: () => state,
@@ -159,34 +183,33 @@ export function createSignInTime({ isShown, ask = (url, init) => window.fetch(ur
       return () => listeners.delete(listener);
     },
     /** Somebody is shown: asks how long they have. No answer: asked again at their first use */
-    start: () => { if (state.phase === 'none') { set({ phase: 'on' }); hear('GET'); } },
+    start: () => { if (state.phase === 'none') { set({ phase: 'on' }); askQuietly(true); } },
     stop: () => {
       clearTimeout(timer);
+      signIn = null;
+      lost = null;
       set(NONE);
     },
-    /** After a change of the times */
-    refresh: () => hear('GET'),
+    /** After a change of the times. Where nobody is shown, it only tells the other tabs */
+    refresh: () => askQuietly(),
     /** The app is in use. Resolves only when the server has noted it. It can have ended earlier than it was said: on every device, or by new times */
     use: async () => {
-      const status = await hear('POST');
-      if (status === 401) set({ phase: 'over' });
+      const { status, said } = await hear('POST');
+      if (said) take(said);
+      else if (status === 401) end();
       if (status !== 200) throw new Error('not noted');
     },
     /** Whether the page waits for its person to sign in again, or for the server to say so */
-    isHeld: () => COVERED.includes(state.phase) || (state.endsAt !== null && Date.now() >= state.endsAt),
+    isHeld: () => isCovered() || (state.endsAt !== null && Date.now() >= state.endsAt),
     /** They have read that a change failed */
     read: () => set({ lost: null }),
     listen: () => {
       hearFetch();
       window.addEventListener(FAILED, ({ detail }) => onFailure(detail));
-      window.addEventListener('storage', ({ key, newValue }) => {
-        if (key !== ENDS_KEY || !newValue || state.phase === 'none') return;
-        if (state.phase === 'over') {
-          findBack();
-          return;
-        }
-        const { endsAt, isLongest } = JSON.parse(newValue);
-        learn(endsAt, isLongest);
+      window.addEventListener('storage', async ({ key, newValue }) => {
+        if (key !== ENDS_KEY || !newValue) return;
+        await question; // an answer on its way can be from before this
+        take(JSON.parse(newValue), false);
       });
       window.addEventListener('focus', lookAgain);
       window.document.addEventListener('visibilitychange', () => { if (window.document.visibilityState === 'visible') lookAgain(); });

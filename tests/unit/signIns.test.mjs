@@ -489,6 +489,26 @@ test('what says that a sign-in is in use counts for that sign-in only, and can\'
   for (const other of others) assert.equal(usedAt(other, good), now - 3600, 'it was last used when it began');
 });
 
+test('the strict times count on a public route too: it sees a visitor then, and a visitor costs no question', async (t) => {
+  for (const where of [HERE, THERE]) {
+    strict(where);
+    const { pass, ask, jar, sessionId } = browser(t, 'sam');
+    pass(29 * MINUTE);
+    assert.equal((await ask(routes.public)).body.who, WORKOS.sam);
+    pass(MINUTE);
+    asked.length = 0;
+    const { statusCode, body } = await ask(routes.public);
+    assert.deepEqual([statusCode, body.who, jar, asked], [200, null, {}, [`revoke ${sessionId}`]], where);
+    store.tables.organizations.find(({ id }) => id === where).info = {};
+  }
+  const { organizations, user } = store.db;
+  const unread = async () => { throw new Error('asked'); };
+  Object.assign(store.db, { organizations: { ...organizations, findMany: unread }, user: { ...user, findUnique: unread } });
+  const visitor = await call(routes.public, '');
+  Object.assign(store.db, { organizations, user });
+  assert.deepEqual([visitor.status, visitor.body], [200, { who: null }]);
+});
+
 test('a late answer, after signing out, does not bring the sign-in back', async (t) => {
   const { ask, asks, uses, jar } = browser(t, 'sam');
   await uses();
@@ -552,16 +572,24 @@ test('every place that changes a person is known, and none brings back a mark th
 });
 
 test('the page hears how long the sign-in goes on, and asking is no use', async (t) => {
-  const { pass, ask } = browser(t, 'sam');
+  const { pass, ask, sessionId } = browser(t, 'sam');
   const left = async (method) => (await ask(inUse, { method })).body;
+  const { signIn: mine } = await left('GET');
+  const times = (endsIn, isLongest = false) => ({ endsIn, isLongest, signIn: mine });
   pass(HOUR);
-  assert.deepEqual(await left('GET'), { endsIn: 7 * 3600, isLongest: false });
-  assert.deepEqual(await left('GET'), { endsIn: 7 * 3600, isLongest: false });
-  assert.deepEqual(await left('POST'), { endsIn: 8 * 3600, isLongest: false });
+  assert.deepEqual(await left('GET'), times(7 * 3600));
+  assert.deepEqual(await left('GET'), times(7 * 3600));
+  assert.deepEqual(await left('POST'), times(8 * 3600));
   strict(HERE);
-  assert.deepEqual(await left('GET'), { endsIn: 30 * 60, isLongest: false }, 'the strict times count at once');
+  assert.deepEqual(await left('GET'), times(30 * 60), 'the strict times count at once');
   for (let minutes = 0; minutes < 640; minutes += 20) { pass(20 * MINUTE); await left('POST'); }
-  assert.deepEqual(await left('POST'), { endsIn: 20 * 60, isLongest: true }, 'the longest time comes first');
+  assert.deepEqual(await left('POST'), times(20 * 60, true), 'the longest time comes first');
+  // The same for one sign-in, and never for two: not for another person, nor for the next sign-in of the same one
+  assert.match(mine, /^[\w-]{16}$/);
+  assert.ok(!mine.includes(sessionId));
+  const others = ['sam', 'ada'].map((name) => browser(t, name));
+  const marks = await Promise.all(others.map(async (one) => (await one.ask(inUse)).body.signIn));
+  assert.equal(new Set([mine, ...marks]).size, 3);
 });
 
 test('an admin chooses the times for their organization; nobody else does, and the rest of its info stays', async () => {
