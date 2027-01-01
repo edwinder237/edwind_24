@@ -11,9 +11,17 @@ export function usesSharedClient(source) {
   return !/\bscope:\s*['"]public['"]/.test(code) && /\bcreateHandler\b/.test(code) && (SHARED_CLIENT.test(code) || /\.\$raw\b/.test(code));
 }
 
-/** @param {URL} root @returns {Promise<string[]>} */
-export async function findRoutesOnSharedClient(root) {
+/** Whether a route's file calls createHandler, and not only brings it in or mentions it. @param {string} source */
+export const hasHandler = (source) => /\bcreateHandler\(/.test(withoutComments(source));
+
+async function findRoutes(root, isOne) {
   const files = (await readdir(new URL('src/pages/api/', root), { recursive: true })).filter((file) => file.endsWith('.js')).sort();
-  const found = await Promise.all(files.map(async (file) => (usesSharedClient(await readFile(new URL(`src/pages/api/${file}`, root), 'utf8')) ? [`src/pages/api/${file}`] : [])));
+  const found = await Promise.all(files.map(async (file) => (isOne(await readFile(new URL(`src/pages/api/${file}`, root), 'utf8')) ? [`src/pages/api/${file}`] : [])));
   return found.flat();
 }
+
+/** @param {URL} root @returns {Promise<string[]>} */
+export const findRoutesOnSharedClient = (root) => findRoutes(root, usesSharedClient);
+
+/** @param {URL} root @returns {Promise<string[]>} */
+export const findRoutesWithoutHandler = (root) => findRoutes(root, (source) => !hasHandler(source));
