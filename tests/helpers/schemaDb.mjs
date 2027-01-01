@@ -5,8 +5,8 @@
 //
 // It understands what the routes use: where (fields, relations, some/every/none, AND/OR/NOT,
 // compound keys), select and include with their own where, _count, sums, orderBy on fields and on those of a linked record, take,
-// single-record or many-record writes of scalar fields, and new records made together with
-// their parent (a list relation's create). Anything else throws, so a test
+// single-record or many-record writes of scalar fields, and new records made together (create inside
+// a create). Anything else throws, so a test
 // never passes because a filter was silently ignored.
 import { Prisma } from '@prisma/client';
 
@@ -178,7 +178,9 @@ export function createSchemaDb(tables = {}) {
         const kept = ordered(other, linked.filter((r) => matches(other, r, options.where)), options.orderBy);
         out[key] = kept.slice(0, options.take ?? kept.length).map((r) => shaped(other, r, options));
       } else {
-        out[key] = linked ? shaped(other, linked, options) : null;
+        // As the real client: a link that may be empty is empty when it doesn't fit, and a needed one can't be asked that
+        if (options.where && field.isRequired) throw new Error(`Unknown argument \`where\` on ${model}.${key}, a link that is always there`);
+        out[key] = linked && matches(other, linked, options.where) ? shaped(other, linked, options) : null;
       }
     }
     return out;
@@ -197,8 +199,9 @@ export function createSchemaDb(tables = {}) {
     return row;
   }
 
-  // New records made together with their parent: a list relation's { create: one or many }
-  const isNestedCreate = (field, value) => field.kind === 'object' && field.isList && isObject(value) && Object.keys(value).join() === 'create';
+  // New records made together with this one, { create: one or many }: those that point at it
+  const isCreate = (value) => isObject(value) && Object.keys(value).join() === 'create';
+  const isNestedCreate = (field, value) => field.kind === 'object' && !field.relationFromFields?.length && isCreate(value);
 
   function insertNested(model, row, data) {
     for (const [key, value] of Object.entries(data)) {
@@ -217,9 +220,10 @@ export function createSchemaDb(tables = {}) {
       const field = fieldOf(model, key);
       if (isNestedCreate(field, value)) continue; // insertNested, once the parent exists
       if (field.kind === 'object') {
-        // the two single links routes make: connect by id, and disconnect
+        // the single links routes make: connect by id, disconnect, and a new record that this one points at
         const [name] = field.relationFromFields || [];
-        if (name && isObject(value) && isObject(value.connect)) row[name] = value.connect[field.relationToFields[0]];
+        if (name && isCreate(value)) row[name] = insert(clientName(field.type), value.create)[field.relationToFields[0]];
+        else if (name && isObject(value) && isObject(value.connect)) row[name] = value.connect[field.relationToFields[0]];
         else if (name && value?.disconnect === true) row[name] = null;
         else throw new Error(`unsupported write through the relation ${model}.${key}`);
       } else if (isObject(value) && field.type !== 'Json') {
@@ -254,6 +258,11 @@ export function createSchemaDb(tables = {}) {
   function pointsAtOne(model, where) {
     const empty = MODELS.get(model).fields.find((f) => (f.isId || f.isUnique) && where?.[f.name] === null);
     if (empty) throw Object.assign(new Error(`Argument \`${empty.name}\` must not be null`), { name: 'PrismaClientValidationError' });
+    // A lookup without an id is refused
+    const { fields, uniqueIndexes, primaryKey } = MODELS.get(model);
+    const pairs = [...uniqueIndexes, ...(primaryKey ? [primaryKey] : [])].map(({ name, fields: together }) => name ?? together.join('_'));
+    const isSaid = Object.entries(where ?? {}).some(([name, value]) => value !== undefined && (pairs.includes(name) || fields.some((f) => f.name === name && (f.isId || f.isUnique))));
+    if (!isSaid) throw Object.assign(new Error(`Argument \`where\` of ${model} needs at least one of its unique fields`), { name: 'PrismaClientValidationError' });
     return where;
   }
 

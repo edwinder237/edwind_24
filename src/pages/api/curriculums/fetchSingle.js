@@ -16,17 +16,18 @@
  * }
  */
 
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { curriculumId: id('The curriculum\'s number') } } },
   POST: async (req, res) => {
     const { orgContext } = req;
-    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
+    const { curriculumId } = req.body;
 
     // The curriculum must be the caller's organization's
     const own = { sub_organizationId: { in: readSubOrganizationIds(orgContext) } };

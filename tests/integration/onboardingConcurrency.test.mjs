@@ -25,6 +25,11 @@ if (url) {
   claimLib = await import('../../src/lib/onboarding/onboardingClaim.js');
 }
 
+const PLAN = 'essential';
+test.before(async () => {
+  if (prisma) await prisma.subscription_plans.upsert({ where: { planId: PLAN }, create: { planId: PLAN, name: 'Essential', features: [], resourceLimits: {} }, update: {} });
+});
+
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A fake sign-in provider with small delays, so requests interleave. */
@@ -68,7 +73,7 @@ async function newPerson(label) {
 
 const run = (person, workos, now = Date.now()) => flow.completeOnboarding({
   db: prisma, workos, user: person, workosUserId: person.workos_user_id,
-  input: { organizationName: `Org ${person.id}` }, now,
+  input: { organizationName: `Org ${person.id}`, planId: PLAN }, now,
 });
 const orgsOf = (person) => prisma.organizations.findMany({ where: { createdBy: person.id } });
 
@@ -109,7 +114,7 @@ test('five onboarding requests at the same moment create one organisation', { sk
   const provider = fakeProvider();
   const db = racingDatabase(5);
   const results = await Promise.allSettled(Array.from({ length: 5 }, () => flow.completeOnboarding({
-    db, workos: provider, user: person, workosUserId: person.workos_user_id, input: { organizationName: 'Race' },
+    db, workos: provider, user: person, workosUserId: person.workos_user_id, input: { organizationName: 'Race', planId: PLAN },
   })));
   const won = results.filter((r) => r.status === 'fulfilled');
   assert.equal(won.length, 1, results.map((r) => r.reason?.message).join(' | '));

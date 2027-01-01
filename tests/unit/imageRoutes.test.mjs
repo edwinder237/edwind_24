@@ -1,6 +1,6 @@
 // Run with: node --test tests/unit/imageRoutes.test.mjs
 // Image saving: only place photos from Google's photo service, only real
-// pictures by content, folders from a fixed list, names made by the server.
+// pictures by content, each route in its own folder, names made by the server.
 // Calls both route handlers with a fake network (no real request is made).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ process.env.R2_TOKEN = 'test-token';
 globalThis.prisma = { usage_logs: model([]) };
 
 const images = await import('../../src/lib/images/safeImages.js');
-const { readFolder, sniffImageType, imageKey, IMAGE_KEY_PATTERN, readUploadedImage, readPlacePhotoRequest, fetchPlacePhoto, MAX_REDIRECTS } = images;
+const { sniffImageType, imageKey, IMAGE_KEY_PATTERN, readUploadedImage, readPlacePhotoRequest, fetchPlacePhoto, MAX_REDIRECTS } = images;
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
@@ -35,11 +35,8 @@ test('real pictures are recognised by content; HTML and SVG never pass', () => {
   assert.equal(sniffImageType(Buffer.from([0xff, 0xd8])), null);
 });
 
-test('folders come from a fixed list; names are made by the server with the organisation in them', () => {
-  assert.equal(readFolder('places', ['places']), 'places');
-  for (const bad of ['../places', 'places/x', 'images', 'training-recipients', '', null, ['places']]) {
-    assert.throws(() => readFolder(bad, ['places']), /Invalid image folder/, String(bad));
-  }
+test('names are made by the server, in one of two folders and with the organisation in them', () => {
+  for (const bad of ['../places', 'places/x', 'images', '', null]) assert.throws(() => imageKey(bad, 'org-1', 'image/png'), /Cannot name the image/, String(bad));
   const key = imageKey('places', 'org-1234', 'image/png');
   assert.match(key, /^places\/org-1234\/[a-z0-9]+\.png$/);
   assert.match(key, IMAGE_KEY_PATTERN);
@@ -158,8 +155,8 @@ test('save-from-url: a place photo is stored under a server-made name; anything 
     for (const body of [
       { imageUrl: 'http://other.example/photo.png' },
       { imageUrl: 'https://other.example/x.png' },
-      { imageUrl: `/api/maps/photo?photoReference=${REF}`, prefix: 'images' },
-      { imageUrl: `/api/maps/photo?photoReference=${REF}`, prefix: 'training-recipients' },
+      { imageUrl: null },
+      { imageUrl: [`/api/maps/photo?photoReference=${REF}`] },
       { imageUrls: ['https://other.example/a.png'] },
     ]) {
       const refused = await callRoute(saveFromUrl, 'POST', { orgContext: ORG, body });
@@ -167,6 +164,10 @@ test('save-from-url: a place photo is stored under a server-made name; anything 
       assert.ok(!JSON.stringify(refused.body).includes('other.example'));
     }
     assert.equal(net.calls.length, before, 'no request was made for a refused call');
+
+    // The folder is the route's own, whatever the request says
+    const other = await callRoute(saveFromUrl, 'POST', { orgContext: ORG, body: { imageUrl: `/api/maps/photo?photoReference=${REF}`, prefix: 'training-recipients' } });
+    assert.match(other.body.data.r2Key, /^places\/org-a1\//);
   } finally {
     net.restore();
   }
@@ -183,13 +184,19 @@ test('upload: only real pictures, in its own folder, under a server-made name', 
     for (const body of [
       { image: `data:image/png;base64,${HTML.toString('base64')}` },
       { image: `data:image/svg+xml;base64,${SVG.toString('base64')}` },
-      { image: `data:image/png;base64,${PNG.toString('base64')}`, prefix: 'places' },
-      { image: `data:image/png;base64,${PNG.toString('base64')}`, prefix: '../x' },
+      { image: [PNG.toString('base64')] },
       {},
     ]) {
       assert.equal((await callRoute(upload, 'POST', { orgContext: ORG, body })).statusCode, 400, JSON.stringify(body).slice(0, 60));
     }
+    // A picture over the limit is refused with the limit, not with a number of characters
+    const tooLarge = await callRoute(upload, 'POST', { orgContext: ORG, body: { image: 'A'.repeat(4_499_000) } });
+    assert.deepEqual([tooLarge.statusCode, tooLarge.body.error], [400, 'Image too large: at most 3 MB']);
     assert.equal(net.calls.length, 1, 'nothing stored for a refused call');
+
+    // The folder is the route's own, whatever the request says
+    const other = await callRoute(upload, 'POST', { orgContext: ORG, body: { image: PNG.toString('base64'), prefix: '../x' } });
+    assert.match(other.body.data.r2Key, /^training-recipients\/org-a1\//);
   } finally {
     net.restore();
   }
@@ -225,7 +232,7 @@ test('a place photo follows at most MAX_REDIRECTS redirects', async () => {
 test('maps/photo: the same reading rules as saving a place photo', async () => {
   const net = withNetwork((url) => (url.hostname === 'maps.googleapis.com' ? { redirect: 'https://lh3.googleusercontent.com/p/abc' } : { body: PNG, headers: { 'content-type': 'text/html' } }));
   try {
-    for (const query of [{}, { photoReference: 'short' }, { photoReference: `${REF}&key=x` }, { photoReference: [REF, REF] }]) {
+    for (const query of [{}, { photoReference: 'short' }, { photoReference: `${REF}&key=x` }, { photoReference: [REF, REF] }, { photoReference: REF, maxWidth: 'wide' }]) {
       assert.equal((await callRoute(photoRoute, 'GET', { query })).statusCode, 400, JSON.stringify(query).slice(0, 40));
     }
     assert.equal(net.calls.length, 0, 'no request for a refused reference');
@@ -236,6 +243,11 @@ test('maps/photo: the same reading rules as saving a place photo', async () => {
     assert.equal(ok.headers['X-Content-Type-Options'], 'nosniff');
     assert.equal(new URL(net.calls[0].url).searchParams.get('maxwidth'), '1600', 'width held to 1600');
     assert.ok(net.calls.every((c) => c.init.redirect === 'manual'));
+    for (const [maxWidth, asked] of [['1200', '1200'], ['', '800'], [undefined, '800'], ['-5', '1']]) {
+      const before = net.calls.length;
+      assert.equal((await callRoute(photoRoute, 'GET', { query: { photoReference: REF, maxWidth } })).statusCode, 200);
+      assert.equal(new URL(net.calls[before].url).searchParams.get('maxwidth'), asked, String(maxWidth));
+    }
   } finally {
     net.restore();
   }

@@ -94,7 +94,7 @@ test('the reason of a refusal reaches the screen', async (t) => {
 // The app's axios rejects with the answer itself, so nothing is ever found in error.response. These still look there:
 // most are used by no screen. The list only gets shorter
 const STILL = [
-  'src/components/RoleAssignmentManager.js', 'src/sections/apps/courses/components/AuditHistory/AuditHistoryPanel.js',
+  'src/components/RoleAssignmentManager.js',
   'src/sections/apps/profiles/user/TabPassword.js',
   'src/sections/apps/project-manager/Poject-page/Participants/components/ParticipantsTable/SingleParticipantForm.js',
   'src/store/commands/dailyNotesCommands.js', 'src/store/entities/eventsSlice.js', 'src/store/entities/groupsSlice.js', 'src/store/entities/participantsSlice.js',

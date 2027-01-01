@@ -74,13 +74,10 @@ const allColumns = [
 ];
 
 const ProjectsList = () => {
-  // Optimized selector - only get what the project list page needs
-  const { projects, isAdding, error, loading: reduxLoading } = useSelector((state) => ({
-    projects: state.projects.projects,
-    isAdding: state.projects.isAdding,
-    error: state.projects.error,
-    loading: state.projects.loading
-  }));
+  // Each for itself: an object made here would be another one in every draw, and count as a change
+  const projects = useSelector((state) => state.projects.projects);
+  const error = useSelector((state) => state.projects.error);
+  const reduxLoading = useSelector((state) => state.projects.loading);
   const dispatch = useDispatch();
   const [localError, setLocalError] = useState(null);
   // Track if initial load has completed (to avoid showing empty state before data loads)
@@ -200,11 +197,6 @@ const ProjectsList = () => {
   // Reset the trigger after AddProject handles it
   const resetCloseConfirmationTrigger = () => {
     setTriggerCloseConfirmation(false);
-  };
-
-  // Callback for AddProject to report form changes
-  const handleFormStateChange = (hasChanges) => {
-    setFormHasChanges(hasChanges);
   };
 
   // Filter helpers
@@ -1086,7 +1078,7 @@ const ProjectsList = () => {
         <AddProject
           project={project}
           onCancel={handleAdd}
-          getStateChange={handleFormStateChange}
+          getStateChange={setFormHasChanges}
           triggerCloseConfirmation={triggerCloseConfirmation}
           onCloseConfirmationHandled={resetCloseConfirmationTrigger}
         />

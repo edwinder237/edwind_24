@@ -7,6 +7,7 @@
 
 import { createSlice, createEntityAdapter, createAsyncThunk, createSelector } from '@reduxjs/toolkit';
 import axios from 'utils/axios';
+import { tiedById } from './tiedById';
 
 // ==============================|| ENTITY ADAPTER ||============================== //
 
@@ -26,7 +27,7 @@ const participantsAdapter = createEntityAdapter({
 
     const aFirstName = a.participant?.firstName || '';
     const bFirstName = b.participant?.firstName || '';
-    return aFirstName.localeCompare(bFirstName);
+    return aFirstName.localeCompare(bFirstName) || tiedById(a, b);
   }
 });
 
