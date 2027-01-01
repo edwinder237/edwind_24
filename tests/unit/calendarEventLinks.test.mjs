@@ -14,7 +14,6 @@ import {
   readGroupIds,
   verifyGroups,
   groupMembersToAddWhere,
-  groupMembersToRemoveWhere,
 } from '../../src/lib/calendar/eventLinks.js';
 import { buildFullSyncWhere } from '../../src/lib/calendar/syncScope.js';
 
@@ -191,7 +190,7 @@ test('the create route takes no groups, instructors or participants', async () =
   assert.doesNotMatch(route, /selectedGroups|instructor|participant|enrollee|event_groups|event_attendees/i);
 });
 
-// ---------- group members: added by project, removed in full ----------
+// ---------- group members: added by project ----------
 
 // Group 41 belongs to project 10 but also holds an enrolment of project 20
 // (as an older route could add); enrolments: 501 in project 10, 502 in project 20.
@@ -214,14 +213,10 @@ test("adding a group brings in only enrolments of the event's own project", () =
   assert.deepEqual(members(groupMembersToAddWhere(41, 20)), [502]);
 });
 
-test('removing a group takes off everyone it brought, whatever their project', () => {
-  assert.deepEqual(members(groupMembersToRemoveWhere(41)), [501, 502]);
-});
-
 test('the update route uses these filters, a strict event id, and never changes the project', async () => {
   const route = await readFile(new URL('../../src/pages/api/calendar/db-update-event.js', import.meta.url), 'utf8');
   assert.match(route, /where: groupMembersToAddWhere\(groupId, existingEvent\.projectId\)/);
-  assert.match(route, /where: groupMembersToRemoveWhere\(removedGroupId\)/);
+  assert.match(route, /where: attendeesToRemoveWhere\(parsedEventId, groupsToRemove, newGroupIds\)/);
   assert.doesNotMatch(route, /where: \{ groupId(: groupId)? \}/, 'no unfiltered member query left');
   assert.match(route, /const parsedEventId = toId\(eventId\);/);
   assert.doesNotMatch(route, /parseInt\(/);

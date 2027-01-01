@@ -227,12 +227,14 @@ export function groupMembersToAddWhere(groupId, projectId) {
 }
 
 /**
- * Which members of a group to take off an event when the group is removed:
- * all of them, whatever their project, so nobody the group brought in is
- * left behind on the event.
- * @param {number} groupId
- * @returns {Object} Prisma where for group_participants
+ * Whom to take off an event together with some of its groups: every member, whatever their project, so nobody
+ * a group brought in is left behind. Who is in a group that stays on the event as well stays too, with the
+ * attendance recorded for them.
+ * @param {number} eventsId
+ * @param {number[]} leaving - The groups that go
+ * @param {number[]} staying - The event's other groups
+ * @returns {Object} Prisma where for event_attendees
  */
-export function groupMembersToRemoveWhere(groupId) {
-  return { groupId };
+export function attendeesToRemoveWhere(eventsId, leaving, staying) {
+  return { eventsId, enrollee: { group: { some: { groupId: { in: leaving } }, none: { groupId: { in: staying } } } } };
 }
