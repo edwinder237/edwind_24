@@ -102,8 +102,15 @@ test('a failed answer is not a sign-out', async (t) => {
     // What AuthGuard draws from that: the "try again" screen, and no way to the sign-in while there is no answer
     const guard = readFileSync(new URL('../../src/components/AuthGuard.js', import.meta.url), 'utf8');
     assert.match(guard, /if \(!isLoading && !isAuthenticated && !unanswered && !redirecting\)/, 'the sign-in only when somebody said nobody');
-    assert.match(guard, /if \(\(dbUnavailable && isAuthenticated\) \|\| \(unanswered && !isAuthenticated\)\) \{\s+return \(/, 'the try-again screen');
-    assert.match(guard, /const handleRetry = async \(\) => \{\s+setRetrying\(true\);\s+await refetchUser\(\);/, 'asked again only from its button');
+    assert.match(guard, /if \(\(dbUnavailable && isAuthenticated\) \|\| \(unanswered && !isAuthenticated\)\) \{\s+return <TryAgainScreen \/>;/, 'the try-again screen');
+    const screen = readFileSync(new URL('../../src/components/TryAgainScreen.js', import.meta.url), 'utf8');
+    assert.match(screen, /const handleRetry = async \(\) => \{\s+setRetrying\(true\);\s+await refetchUser\(\);/, 'asked again only from its button');
+    assert.equal((screen.match(/refetchUser\(\)/g) || []).length, 1, 'and from nowhere else');
+    // The pages outside the guard show the same screen, neither turning for ever nor sending to the front page
+    for (const page of ['pages/subscription-inactive.js', 'pages/onboarding.js']) {
+      assert.match(readFileSync(new URL(`../../src/${page}`, import.meta.url), 'utf8'), /unanswered\) return <TryAgainScreen \/>;/, page);
+    }
+    assert.match(readFileSync(new URL('../../src/pages/onboarding.js', import.meta.url), 'utf8'), /if \(!userLoading && !isAuthenticated && !unanswered\) \{\s+router\.push\('\/'\);/);
 
     await ask({ status: 200, data: person });
     assert.equal(state().isAuthenticated, true, 'its button asks again, and an answer signs in');
@@ -131,5 +138,19 @@ test('a failed answer is not a sign-out', async (t) => {
     await unanswered();
     store.dispatch(setUser(person));
     assert.equal(state().unanswered, false, 'a person set is an answer');
+  });
+
+  await t.test('an answer that is not a person (a page of the host, no id) is no answer, not a person', async () => {
+    await ask({ status: 200, data: person });
+    for (const page of ['<html>Made-up sign-in page</html>', { name: 'No id' }, null]) {
+      await ask({ status: 200, data: page });
+      assert.equal(state().user.id, 'person-1', `${JSON.stringify(page)}: the person stays`);
+      assert.equal(state().unanswered, true);
+    }
+    store.dispatch(clearUser());
+    await ask({ status: 200, data: '<html>Made-up sign-in page</html>' });
+    assert.equal(state().isAuthenticated, false, 'nobody yet: not signed in by a page');
+    assert.equal(state().user, null);
+    assert.equal(state().unanswered, true, 'but "try again"');
   });
 });

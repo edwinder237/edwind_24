@@ -141,9 +141,9 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.deepEqual(await after({ status: 'no connection' }), { questions: 1, loads: 0 }, 'no connection: keeps what it shows');
     assert.deepEqual(await after({ status: 200, person: person() }, null), { questions: 1, loads: 0 }, 'storage cleared (the signed-out page) also asks');
     assert.deepEqual(await after({ status: 200, person: person() }, 'theme-config'), { questions: 0, loads: 0 }, 'any other key asks nothing');
-    assert.deepEqual(await after({ status: 200, person: { name: 'No id' } }), { questions: 1, loads: 1 }, 'an answer that names nobody: nobody signed in, loads again');
+    assert.deepEqual(await after({ status: 200, person: { name: 'No id' } }), { questions: 1, loads: 0 }, 'an answer that is not a person: no answer, keeps what it shows');
     assert.deepEqual(await after({ status: 200, person: person({ dbUnavailable: true, organizationId: undefined, sub_organizationId: undefined }) }), { questions: 1, loads: 0 }, 'an answer without its database: no answer, keeps what it shows');
-    assert.deepEqual(waits, [2000, 5000, 2000], 'each time no answer came, asked again after a moment; an answer in between starts the count again');
+    assert.deepEqual(waits, [2000, 5000, 2000, 5000], 'each time no answer came, asked again after a moment; an answer in between starts the count again');
 
     // Marks that arrive while asking: one more question once the answer is back, not one per mark
     slow = Promise.withResolvers();
@@ -169,7 +169,8 @@ test('what a tab holds goes when the person or the organisation changes', async 
   await t.test('another tab with no answer asks again a few times; a tab coming into view asks, not too often', async () => {
     const listeners = new Map();
     const document = { visibilityState: 'visible', addEventListener: (type, listener) => listeners.set(type, listener), removeEventListener: (type) => listeners.delete(type) };
-    globalThis.window = { addEventListener: () => {}, removeEventListener: () => {}, document };
+    const used = new Map();
+    globalThis.window = { addEventListener: (type, listener) => used.set(type, listener), removeEventListener: (type) => used.delete(type), document };
     let answers = [];
     let questions = 0;
     let loads = 0;
@@ -227,7 +228,7 @@ test('what a tab holds goes when the person or the organisation changes', async 
     ]) {
       const text = source(file);
       assert.match(text, /import \{ tellOtherTabs \} from 'store\/sessionWatch';/, file);
-      const marked = text.indexOf('tellOtherTabs();');
+      const marked = text.indexOf('tellOtherTabs(');
       assert.ok(marked > 0 && text.indexOf(then, marked) > marked, `${file}: the mark comes before the page loads again`);
     }
     // The finished checkout counts for its own organisation only
@@ -246,6 +247,73 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.notEqual(marks[0][1], marks[1][1], 'each mark differs, so the other tabs hear each one');
     globalThis.window = { localStorage: { setItem: () => { throw new Error('Made-up full storage'); } } };
     assert.doesNotThrow(() => watch.tellOtherTabs(), 'storage refused: the switch goes on');
+    delete globalThis.window;
+  });
+
+  await t.test('after no answer, a tab asks again when it is looked at or used, one question at a time, with a pause', async () => {
+    const used = new Map();
+    globalThis.window = { addEventListener: (type, listener) => used.set(type, listener), removeEventListener: (type) => used.delete(type), document: { addEventListener() {}, removeEventListener() {} } };
+    let answers = [];
+    let questions = 0;
+    let loads = 0;
+    const ask = async () => {
+      questions += 1;
+      const next = answers.shift() ?? 200;
+      if (next === 'no connection') throw new TypeError('Failed to fetch');
+      if (next === 'page') return new Response('<html>Made-up sign-in page</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+      return Response.json(next.id ? next : person(), { status: 200 });
+    };
+    const tab = watch.listenToOtherTabs(() => whoAndWhere(person()), { ask, loadAgain: () => { loads += 1; }, wait: () => {} });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const use = async (type = 'pointerdown') => { used.get(type)(); await rest(); };
+
+    answers = ['page'];
+    await tab.check(); await rest();
+    assert.equal(loads, 0, 'a page of the host in place of a person: no answer, nothing loads');
+    questions = 0;
+    await use();
+    assert.equal(questions, 0, 'not at once: a pause between questions');
+    t.mock.timers.tick(watch.ASKING.whenUsedAtMostEvery);
+    answers = [person({ id: 'person-2' })];
+    await use('keydown');
+    await use('focus');
+    assert.equal(questions, 1, 'used: asks once');
+    assert.equal(loads, 1, 'somebody else signed in since: loads again');
+
+    // Once answered, using the tab asks nothing
+    answers = [person()];
+    t.mock.timers.tick(watch.ASKING.whenUsedAtMostEvery);
+    await tab.check(); await rest();
+    questions = 0;
+    t.mock.timers.tick(watch.ASKING.whenUsedAtMostEvery);
+    await use(); await use('focus');
+    assert.equal(questions, 0, 'an answered tab asks nothing when used');
+    t.mock.timers.reset();
+    tab.stop();
+    assert.equal(used.size, 0, 'stopping takes the listeners away');
+    delete globalThis.window;
+  });
+
+  await t.test('the first sign-in after a sign-out in this browser tells the other tabs', async () => {
+    const stored = new Map();
+    const marks = [];
+    globalThis.window = { localStorage: {
+      setItem: (key, value) => { stored.set(key, value); if (key === watch.CHANGED_KEY) marks.push(value); },
+      getItem: (key) => stored.get(key) ?? null,
+      removeItem: (key) => { stored.delete(key); }
+    } };
+    watch.tellOtherTabs({ signedOut: true });
+    assert.equal(marks.length, 1, 'the sign-out leaves its mark');
+    assert.equal(stored.get(watch.SIGNED_OUT_KEY), '1');
+    const sessionWatch = watch.createSessionWatch({ loadAgain: () => {} });
+    const run = sessionWatch.middleware({ dispatch: () => {} })(() => {});
+    run(fetchUser.fulfilled(person({ id: 'person-2' }), 'signed in'));
+    assert.equal(marks.length, 2, 'the next sign-in leaves one too');
+    assert.equal(stored.has(watch.SIGNED_OUT_KEY), false, 'once');
+    run(fetchUser.fulfilled(person({ id: 'person-2', name: 'refreshed' }), 'refreshed'));
+    const other = watch.createSessionWatch({ loadAgain: () => {} }).middleware({ dispatch: () => {} })(() => {});
+    other(fetchUser.fulfilled(person(), 'another page load'));
+    assert.equal(marks.length, 2, 'a normal page load leaves no mark');
     delete globalThis.window;
   });
 });

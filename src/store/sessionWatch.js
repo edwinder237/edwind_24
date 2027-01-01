@@ -15,6 +15,8 @@ import { projectApi } from './api/projectApi';
 import { notificationApi } from './api/notificationApi';
 
 export const CHANGED_KEY = 'edwind:session-changed';
+// Left by the signed-out page: the next sign-in in this browser tells the other tabs, as a sign-out does
+export const SIGNED_OUT_KEY = 'edwind:signed-out';
 
 // Who and where, as far as what is cached depends on it. Nothing else of the person counts.
 export const whoAndWhere = (person) =>
@@ -55,6 +57,8 @@ export function createSessionWatch({ loadAgain = loadThisTabAgain } = {}) {
     if (now === shown) return result;
     const before = shown;
     shown = now;
+    // The first person in this tab after a sign-out in this browser: the other tabs check who they show
+    if (before === null && now !== null) tellOtherTabsOfSignIn();
     // Signing in where nobody was, or a first organisation: nothing cached belongs to anybody else
     if (!inAnOrganisation(before)) return result;
     emptyTheCaches(api.dispatch);
@@ -65,22 +69,37 @@ export function createSessionWatch({ loadAgain = loadThisTabAgain } = {}) {
 }
 
 // Called by a tab that has just switched organisation or signed out, before it loads again
-export function tellOtherTabs() {
+export function tellOtherTabs({ signedOut = false } = {}) {
   try {
     window.localStorage.setItem(CHANGED_KEY, `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    if (signedOut) window.localStorage.setItem(SIGNED_OUT_KEY, '1');
   } catch (e) {
     // Storage refused (private mode, full): the other tabs find out at their next answer, as before
   }
 }
 
-/** When a tab that has become visible asks again at most, and how long it waits to ask again after no answer */
-export const ASKING = { visibleAtMostEvery: 30000, againAfterNoAnswer: [2000, 5000, 15000] };
+function tellOtherTabsOfSignIn() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage?.getItem(SIGNED_OUT_KEY)) return;
+    window.localStorage.removeItem(SIGNED_OUT_KEY);
+    tellOtherTabs();
+  } catch (e) {
+    // Storage refused: the other tabs find out when they are next looked at or used
+  }
+}
+
+/**
+ * When a tab that has become visible asks again at most, how long it waits to ask again after no answer, and
+ * how often at most, while its last question had no answer, it asks again when it is looked at or used
+ */
+export const ASKING = { visibleAtMostEvery: 30000, againAfterNoAnswer: [2000, 5000, 15000], whenUsedAtMostEvery: 10000 };
 
 export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch(url, init), loadAgain = loadThisTabAgain, wait = (ms, then) => setTimeout(then, ms) } = {}) {
   let asking = null;
   let markedWhileAsking = false;
   let lastAsked = 0;
   let noAnswers = 0;
+  let lastWasNoAnswer = false;
   const check = () => {
     // A mark that arrives while asking is answered by one more question once this one is back
     if (asking) {
@@ -103,16 +122,16 @@ export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch
       }
       if (!answer.ok) return 'no answer';
       const person = await answer.json().catch(() => null);
-      if (isHalfAnswer(person)) return 'no answer';
-      // An answer that names nobody is nobody signed in
-      const now = whoAndWhere(person);
-      if (now !== shown) {
+      // Only a person is an answer: a page of the host in place of one, or one without its database, is not
+      if (!person || typeof person !== 'object' || !person.id || isHalfAnswer(person)) return 'no answer';
+      if (whoAndWhere(person) !== shown) {
         loadAgain();
-        return now ? 'changed' : 'signed out';
+        return 'changed';
       }
       return 'unchanged';
     })().then((outcome) => {
-      // No answer: asked again after a moment, a few times, then at the next mark or visit
+      lastWasNoAnswer = outcome === 'no answer';
+      // No answer: asked again after a moment, a few times, then at the next mark, visit or use
       if (outcome === 'no answer' && noAnswers < ASKING.againAfterNoAnswer.length) {
         wait(ASKING.againAfterNoAnswer[noAnswers++], check);
       } else if (outcome !== 'no answer') {
@@ -137,13 +156,21 @@ export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch
   const onVisible = () => {
     if (window.document?.visibilityState === 'visible' && Date.now() - lastAsked >= ASKING.visibleAtMostEvery) check();
   };
+  // While the last question had no answer (a shared computer: somebody may have signed in since), the tab
+  // asks again when it is looked at or used, one question at a time, with a pause between
+  const onUsed = () => {
+    if (lastWasNoAnswer && Date.now() - lastAsked >= ASKING.whenUsedAtMostEvery) check();
+  };
+  const USED = ['focus', 'pointerdown', 'keydown'];
   window.addEventListener('storage', onStorage);
   window.document?.addEventListener?.('visibilitychange', onVisible);
+  USED.forEach((type) => window.addEventListener(type, onUsed, true));
   return {
     check,
     stop: () => {
       window.removeEventListener('storage', onStorage);
       window.document?.removeEventListener?.('visibilitychange', onVisible);
+      USED.forEach((type) => window.removeEventListener(type, onUsed, true));
     }
   };
 }

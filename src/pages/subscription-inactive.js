@@ -22,12 +22,13 @@ import { StopOutlined } from '@ant-design/icons';
 // project import
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
+import TryAgainScreen from 'components/TryAgainScreen';
 import { lockedPage } from 'utils/billingGates';
 import { tellOtherTabs } from 'store/sessionWatch';
 import { SUPPORT_EMAIL } from 'lib/constants';
 
 const SubscriptionInactivePage = () => {
-  const { user } = useUser();
+  const { user, unanswered } = useUser();
   const router = useRouter();
 
   const [otherOrganizations, setOtherOrganizations] = useState([]);
@@ -85,6 +86,9 @@ const SubscriptionInactivePage = () => {
     setSwitchError('We could not switch to that organization. Please try again.');
     setSwitching(false);
   };
+
+  // No answer about who is signed in: say so and offer to try again, instead of turning for ever
+  if (!user && unanswered) return <TryAgainScreen />;
 
   // Show loading while user data loads
   if (!user) {
