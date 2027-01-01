@@ -145,6 +145,26 @@ test('the assessments of a course: the inactive ones when they are asked, and co
   await refused('getCourseAssessments', { includeInactive: 'x' }, 400, { courseId: 'The course\'s number is missing', includeInactive: 'Whether the inactive ones are asked too isn\'t a yes or a no' });
 });
 
+/** Scores of one assessment: [person, attempt, per cent, passed, counts now, day] */
+const scoresOf = (courseAssessmentId, rows) => rows.map(([participantId, attemptNumber, scorePercentage, passed, isCurrent, day = 1]) => ({
+  id: courseAssessmentId * 100 + participantId * 10 + attemptNumber, courseAssessmentId, participantId, attemptNumber, scorePercentage, passed, isCurrent, scoreEarned: 1, scoreMaximum: 2, assessmentDate: new Date(Date.UTC(2027, 0, day)), createdBy: 'x'
+}));
+
+test('the counts of an assessment: each person by the score that counts now, every attempt, and nothing of another one', async () => {
+  store.tables.participant_assessment_scores = [
+    // One passed, one failed, one has no result, and two did better or worse before
+    ...scoresOf(71, [[501, 1, 90, true, false], [501, 2, 40, false, true], [502, 1, 20, false, false], [502, 2, 80, true, true], [503, 1, 50, null, true]]),
+    ...scoresOf(73, [[501, 1, 90, true, true]])
+  ];
+  const { body: { assessments } } = await send('getCourseAssessments', { courseId: '5' });
+  const counts = (id) => { const one = assessments.find((each) => each.id === id); return [one.statistics, one._count.participant_scores]; };
+  assert.deepEqual(counts(71), [{ totalParticipants: 3, passedCount: 1, failedCount: 1, passRate: '33.3', totalAttempts: 5, averageAttempts: '1.7' }, 5]);
+  assert.deepEqual(counts(73), [{ totalParticipants: 1, passedCount: 1, failedCount: 0, passRate: '100.0', totalAttempts: 1, averageAttempts: '1.0' }, 1]);
+  store.tables.participant_assessment_scores = [];
+  const { body: none } = await send('getCourseAssessments', { courseId: '5' });
+  assert.deepEqual([none.assessments[0].statistics, none.assessments[0]._count.participant_scores], [{ totalParticipants: 0, passedCount: 0, failedCount: 0, passRate: 0, totalAttempts: 0, averageAttempts: 0 }, 0]);
+});
+
 // ---------- switched on and off ----------
 
 test('an assessment is switched off and on again for a curriculum and for a project', async () => {
@@ -177,6 +197,17 @@ test('the assessments of a curriculum, with its own switch', async () => {
 });
 
 // ---------- scores ----------
+
+test('the results of a project: the newest score that counts now, and the earlier attempts only as their number', async () => {
+  const shown = async (rows) => {
+    store.tables.participant_assessment_scores = scoresOf(71, rows);
+    const [{ completed, averageScore, passingRate, participantScores: [person] }] = (await send('getProjectAssessments', { projectId: '10' })).body.projectAssessments;
+    return [completed, averageScore, passingRate, person.score, person.status, person.attempts, person.completionDate];
+  };
+  assert.deepEqual(await shown([[501, 1, 90, true, false, 1], [501, 2, 40, false, true, 2]]), [1, 40, 0, 40, 'Failed', 2, '2027-01-02']);
+  assert.deepEqual(await shown([[501, 1, 40, false, true, 1], [501, 2, 90, true, true, 2]]), [2, 65, 50, 90, 'Passed', 2, '2027-01-02'], 'from before only one of them counted');
+  assert.deepEqual(await shown([[501, 1, 90, true, false, 1]]), [0, 0, 0, null, 'In Progress', 1, null]);
+});
 
 test('the results of a project: each assessment once, and only the people who are in it', async () => {
   await send('recordScore', { courseAssessmentId: 71, participantId: 501, scoreEarned: 10, scoreMaximum: 20 });

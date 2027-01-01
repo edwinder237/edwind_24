@@ -66,17 +66,7 @@ export default createHandler({
                         event_attendees: {
                           select: {
                             enrolleeId: true,
-                            attendance_status: true,
-                            enrollee: {
-                              select: {
-                                id: true,
-                                participant: {
-                                  select: {
-                                    id: true
-                                  }
-                                }
-                              }
-                            }
+                            attendance_status: true
                           }
                         }
                       }

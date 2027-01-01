@@ -58,7 +58,8 @@ export default createHandler({
       overrideMap[override.courseAssessmentId] = override.isActive;
     });
 
-    // Get all active participants for this project
+    // Get all active participants for this project, each with their scores, the newest first: the current ones, and the
+    // earlier attempts, which are only counted
     const projectParticipants = await req.db.project_participants.findMany({
       where: {
         projectId: parsedProjectId,
@@ -72,6 +73,10 @@ export default createHandler({
             lastName: true,
             email: true
           }
+        },
+        assessment_scores: {
+          select: { participantId: true, courseAssessmentId: true, attemptNumber: true, isCurrent: true, scorePercentage: true, passed: true, assessmentDate: true },
+          orderBy: { assessmentDate: 'desc' }
         }
       }
     });
@@ -117,44 +122,8 @@ export default createHandler({
       });
     }
 
-    // Get all current assessment scores for participants in this project
-    const participantIds = projectParticipants.map(p => p.id);
-
-    const assessmentScores = await req.db.participant_assessment_scores.findMany({
-      where: {
-        participantId: { in: participantIds },
-        isCurrent: true
-      },
-      include: {
-        participant: {
-          include: {
-            participant: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true
-              }
-            }
-          }
-        }
-      },
-      orderBy: {
-        assessmentDate: 'desc'
-      }
-    });
-
-    // Get all attempts (not just current) for attempt counting
-    const allAttempts = await req.db.participant_assessment_scores.findMany({
-      where: {
-        participantId: { in: participantIds }
-      },
-      select: {
-        participantId: true,
-        courseAssessmentId: true,
-        attemptNumber: true
-      }
-    });
+    const allAttempts = projectParticipants.flatMap(({ assessment_scores: scores }) => scores);
+    const assessmentScores = allAttempts.filter(({ isCurrent }) => isCurrent);
 
     // Create attempt count map
     const attemptCountMap = {};
