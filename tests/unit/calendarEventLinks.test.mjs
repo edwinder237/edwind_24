@@ -77,7 +77,6 @@ test('the create and update event routes check links before saving', async () =>
 
 // ---------- the full sync follows the project list's role rule ----------
 
-const STATUSES = ['scheduled'];
 const projects = {
   10: { sub_organizationId: 1, CreatedBy: 'u-alice', projectStatus: 'scheduled' },
   11: { sub_organizationId: 1, CreatedBy: 'u-bob', projectStatus: 'scheduled' },
@@ -90,12 +89,12 @@ const pick = (where) =>
       if (where.projectId !== undefined && where.projectId !== e.projectId) return false;
       if (!where.project.sub_organizationId.in.includes(p.sub_organizationId)) return false;
       if (where.project.CreatedBy !== undefined && where.project.CreatedBy !== p.CreatedBy) return false;
-      return where.project.projectStatus.in.includes(p.projectStatus);
+      return !where.project.projectStatus.notIn.includes(p.projectStatus);
     })
     .map((e) => e.id);
 
 test('a member limited to own projects syncs only the projects they created', () => {
-  const base = { subOrganizationIds: [1], futureOnly: false, syncableStatuses: STATUSES };
+  const base = { subOrganizationIds: [1], futureOnly: false };
   assert.deepEqual(pick(buildFullSyncWhere({ ...base, viewAllProjects: false, createdBy: 'u-alice' })), [1]);
   assert.deepEqual(pick(buildFullSyncWhere({ ...base, viewAllProjects: false, createdBy: 'u-bob' })), [2]);
   assert.deepEqual(pick(buildFullSyncWhere({ ...base, viewAllProjects: false, createdBy: 'u-alice', projectId: 11 })), []);
@@ -103,7 +102,7 @@ test('a member limited to own projects syncs only the projects they created', ()
 });
 
 test('without a known role or user, the sync is limited or refused (fails closed)', () => {
-  const base = { subOrganizationIds: [1], syncableStatuses: STATUSES };
+  const base = { subOrganizationIds: [1] };
   for (const viewAllProjects of [undefined, 'true', 1, null]) {
     assert.throws(() => buildFullSyncWhere({ ...base, viewAllProjects }), /own projects/);
     assert.equal(buildFullSyncWhere({ ...base, viewAllProjects, createdBy: 'u-alice' }).project.CreatedBy, 'u-alice');
@@ -216,10 +215,10 @@ test("adding a group brings in only enrolments of the event's own project", () =
 test('the update route uses these filters, a strict event id, and never changes the project', async () => {
   const route = await readFile(new URL('../../src/pages/api/calendar/db-update-event.js', import.meta.url), 'utf8');
   assert.match(route, /where: groupMembersToAddWhere\(groupId, existingEvent\.projectId\)/);
-  assert.match(route, /takeOffWithoutGroup\(tx, \{ eventIds: \[parsedEventId\], enrolleeIds: await membersOfGroups\(tx, groupsToRemove\) \}\)/);
+  assert.match(route, /takeOffWithoutGroup\(tx, \{ eventIds: \[eventId\], enrolleeIds: await membersOfGroups\(tx, groupsToRemove\) \}\)/);
   assert.doesNotMatch(route, /event_attendees\.delete/, 'nobody goes off a session by another rule');
   assert.doesNotMatch(route, /where: \{ groupId(: groupId)? \}/, 'no unfiltered member query left');
-  assert.match(route, /const parsedEventId = toId\(eventId\);/);
+  assert.match(route, /eventId: id\('The event\\'s number'\)/);
   assert.doesNotMatch(route, /parseInt\(/);
 
   // The client sends event.projectId: updateData must never carry it

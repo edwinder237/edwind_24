@@ -8,19 +8,28 @@ import {
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEmailsNow } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
+import { listOf, optional, recordOf, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
-import { loadBatchEmailContext, selectedToolAccesses } from '../../../lib/projects/emailRecipients';
+import { loadBatchEmailContext, selectedToolAccesses, WHO_GETS_IT } from '../../../lib/projects/emailRecipients';
 
 const RATE_LIMIT_DELAY = 600;
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        ...WHO_GETS_IT,
+        credentials: listOf('The list of tools', recordOf('a tool', { tool: text('its name'), toolType: optional(text('its kind')) })),
+      },
+    },
+  },
   POST: async (req, res) => {
     const { credentials } = req.body;
 
-    if (!credentials || !Array.isArray(credentials) || credentials.length === 0) {
-      return res.status(400).json({ message: 'Credentials array is required' });
+    if (credentials.length === 0) {
+      return res.status(400).json({ message: 'No tool was chosen' });
     }
 
     // The request names the people; who they are and which credentials they hold is read from the database

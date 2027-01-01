@@ -191,8 +191,8 @@ export default createHandler({ scope: 'public', POST: async (req, res) => { ... 
 - **Organization scoping is ON by default** — public routes must explicitly use `scope: 'public'`
 - Use `req.db` instead of importing `prisma` directly for org-scoped models
 - Use `req.db.$raw` ONLY when cross-org access is needed (will be flagged in CI/review)
-- Use `req.db.$transaction` for transactions (these use raw Prisma internally)
-- For child models without `sub_organizationId` (events, groups), verify the parent project's org first
+- Use `req.db.$transaction(async (db) => …)`: `db` has the same filter
+- Child models (events, groups) are in `req.db` too, through their parent
 - The lint script `scripts/lint-api-routes.sh` enforces this in CI
 
 #### Project Architecture

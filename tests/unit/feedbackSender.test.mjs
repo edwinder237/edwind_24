@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { makeRes } from '../helpers/stubDb.mjs';
+import { callRoute } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
@@ -23,9 +23,7 @@ let visitor = 0;
 async function send(body, userId = 'user_SAM') {
   mails = [];
   store = createSchemaDb({ user: [{ id: 'sam', workos_user_id: 'user_SAM', email: 'sam@one.test', username: 'sam', firstName: 'Sam', lastName: 'Rivers' }, { id: 'kim', workos_user_id: 'user_KIM', email: 'kim@one.test', username: 'kim', firstName: 'Kim', lastName: 'Lake' }] });
-  const res = makeRes();
-  await route.POST({ method: 'POST', url: '/', query: {}, headers: { 'x-forwarded-for': `made-up-${visitor++}` }, cookies: { workos_user_id: userId }, body }, res);
-  return res.statusCode;
+  return (await callRoute(route, 'POST', { headers: { 'x-forwarded-for': `made-up-${visitor++}` }, cookies: { workos_user_id: userId }, body })).statusCode;
 }
 
 test('the name and the address are those of who is signed in, whatever the request says', async () => {

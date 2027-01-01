@@ -44,6 +44,7 @@ import { openSnackbar } from 'store/reducers/snackbar';
 import MainCard from 'components/MainCard';
 import Layout from 'layout';
 import DataTable, { DataTableSkeleton } from 'components/DataTable';
+import { changeCourses } from 'utils/curriculumCourses';
 
 // ==============================|| CELL RENDERERS ||============================== //
 
@@ -395,26 +396,13 @@ const CurriculumsPage = () => {
       const result = await response.json();
 
       if (result.success) {
-        if (formData.selectedCourses.length > 0) {
-          await Promise.all(
-            formData.selectedCourses.map(courseId =>
-              fetch('/api/curriculums/add-course', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  curriculumId: result.curriculum.id,
-                  courseId
-                })
-              })
-            )
-          );
-        }
+        const { notDone } = await changeCourses(result.curriculum.id, { add: formData.selectedCourses }, courses);
 
         dispatch(openSnackbar({
           open: true,
-          message: 'Curriculum created successfully',
+          message: ['Curriculum created successfully', notDone].filter(Boolean).join('. '),
           variant: 'alert',
-          alert: { color: 'success' }
+          alert: { color: notDone ? 'warning' : 'success' }
         }));
 
         setCreateDialogOpen(false);
@@ -470,37 +458,13 @@ const CurriculumsPage = () => {
         const coursesToRemove = currentCourseIds.filter(id => !newCourseIds.includes(id));
         const coursesToAdd = newCourseIds.filter(id => !currentCourseIds.includes(id));
 
-        await Promise.all(
-          coursesToRemove.map(courseId =>
-            fetch('/api/curriculums/remove-course', {
-              method: 'DELETE',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                curriculumId: selectedCurriculum.id,
-                courseId
-              })
-            })
-          )
-        );
-
-        await Promise.all(
-          coursesToAdd.map(courseId =>
-            fetch('/api/curriculums/add-course', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                curriculumId: selectedCurriculum.id,
-                courseId
-              })
-            })
-          )
-        );
+        const { notDone } = await changeCourses(selectedCurriculum.id, { add: coursesToAdd, remove: coursesToRemove }, courses);
 
         dispatch(openSnackbar({
           open: true,
-          message: 'Curriculum updated successfully',
+          message: ['Curriculum updated successfully', notDone].filter(Boolean).join('. '),
           variant: 'alert',
-          alert: { color: 'success' }
+          alert: { color: notDone ? 'warning' : 'success' }
         }));
 
         setEditDialogOpen(false);

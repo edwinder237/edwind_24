@@ -19,20 +19,27 @@
 
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, key, listOf, orNone } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import {
-  readNumericId,
-  readParticipantIds,
+  MAX_PARTICIPANTS_PER_REQUEST,
   requireParticipantRole,
 } from '../../../lib/participants/toolAccessScope';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        participantIds: listOf('The list of participants', key('a participant'), { max: MAX_PARTICIPANTS_PER_REQUEST, filled: true }),
+        roleId: orNone(id('The role\'s number'))
+      }
+    }
+  },
   POST: async (req, res) => {
     const { orgContext } = req;
-    // Plain ids, without repeats, a limited number at a time
-    const participantIds = readParticipantIds(req.body?.participantIds);
-    const roleId = req.body?.roleId === null ? null : readNumericId(req.body?.roleId, 'role');
+    const { roleId } = req.body;
+    const participantIds = [...new Set(req.body.participantIds)];
 
     // All or nothing: every participant must be the organisation's own
     // Note: participants table uses 'sub_organization' instead of 'sub_organizationId'
