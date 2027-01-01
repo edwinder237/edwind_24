@@ -1050,7 +1050,7 @@ const CourseEditPage = ({ courseId }) => {
                   iconPosition="start"
                   sx={{ 
                     minHeight: 64,
-                    '& .MuiTab-iconWrapper': { mb: 0, mr: 1 }
+                    '& .MuiTab-icon': { mb: 0, mr: 1 }
                   }}
                 />
               ))}

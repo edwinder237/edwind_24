@@ -45,12 +45,12 @@ export default function Alert(theme) {
           padding: '10px 16px',
           border: '1px solid',
           ...primaryDashed,
-          '&.MuiAlert-borderPrimary': getColorStyle({ color: 'primary', theme }),
-          '&.MuiAlert-borderSecondary': getColorStyle({ color: 'secondary', theme }),
-          '&.MuiAlert-borderError': getColorStyle({ color: 'error', theme }),
-          '&.MuiAlert-borderSuccess': getColorStyle({ color: 'success', theme }),
-          '&.MuiAlert-borderInfo': getColorStyle({ color: 'info', theme }),
-          '&.MuiAlert-borderWarning': getColorStyle({ color: 'warning', theme })
+          '&.MuiAlert-colorPrimary': getColorStyle({ color: 'primary', theme }),
+          '&.MuiAlert-colorSecondary': getColorStyle({ color: 'secondary', theme }),
+          '&.MuiAlert-colorError': getColorStyle({ color: 'error', theme }),
+          '&.MuiAlert-colorSuccess': getColorStyle({ color: 'success', theme }),
+          '&.MuiAlert-colorInfo': getColorStyle({ color: 'info', theme }),
+          '&.MuiAlert-colorWarning': getColorStyle({ color: 'warning', theme })
         },
         action: {
           '& .MuiButton-root': {

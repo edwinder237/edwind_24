@@ -69,22 +69,22 @@ export default function Chip(theme) {
         },
         light: {
           ...defaultLightChip,
-          '&.MuiChip-lightPrimary': getColorStyle({ color: 'primary', theme }),
-          '&.MuiChip-lightSecondary': getColorStyle({ color: 'secondary', theme }),
-          '&.MuiChip-lightError': getColorStyle({ color: 'error', theme }),
-          '&.MuiChip-lightInfo': getColorStyle({ color: 'info', theme }),
-          '&.MuiChip-lightSuccess': getColorStyle({ color: 'success', theme }),
-          '&.MuiChip-lightWarning': getColorStyle({ color: 'warning', theme })
+          '&.MuiChip-colorPrimary': getColorStyle({ color: 'primary', theme }),
+          '&.MuiChip-colorSecondary': getColorStyle({ color: 'secondary', theme }),
+          '&.MuiChip-colorError': getColorStyle({ color: 'error', theme }),
+          '&.MuiChip-colorInfo': getColorStyle({ color: 'info', theme }),
+          '&.MuiChip-colorSuccess': getColorStyle({ color: 'success', theme }),
+          '&.MuiChip-colorWarning': getColorStyle({ color: 'warning', theme })
         },
         combined: {
           border: '1px solid',
           ...defaultLightChip,
-          '&.MuiChip-combinedPrimary': getColorStyle({ color: 'primary', theme }),
-          '&.MuiChip-combinedSecondary': getColorStyle({ color: 'secondary', theme }),
-          '&.MuiChip-combinedError': getColorStyle({ color: 'error', theme }),
-          '&.MuiChip-combinedInfo': getColorStyle({ color: 'info', theme }),
-          '&.MuiChip-combinedSuccess': getColorStyle({ color: 'success', theme }),
-          '&.MuiChip-combinedWarning': getColorStyle({ color: 'warning', theme })
+          '&.MuiChip-colorPrimary': getColorStyle({ color: 'primary', theme }),
+          '&.MuiChip-colorSecondary': getColorStyle({ color: 'secondary', theme }),
+          '&.MuiChip-colorError': getColorStyle({ color: 'error', theme }),
+          '&.MuiChip-colorInfo': getColorStyle({ color: 'info', theme }),
+          '&.MuiChip-colorSuccess': getColorStyle({ color: 'success', theme }),
+          '&.MuiChip-colorWarning': getColorStyle({ color: 'warning', theme })
         }
       }
     }
