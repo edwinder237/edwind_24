@@ -471,7 +471,6 @@ function ParticipantRolesPage() {
         onClose={handleClose}
         maxWidth="sm"
         fullWidth
-        disableEscapeKeyDown={submitting}
         sx={{
           '& .MuiDialog-paper': {
             maxWidth: '500px',
