@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
-import { Grid, Typography, Paper, Box, Stack, MenuItem, Select, TextField } from '@mui/material';
+import { Grid, Typography, Paper, Box, Stack, MenuItem, Select } from '@mui/material';
 import { DashboardOutlined, ProjectOutlined, TeamOutlined, CalendarOutlined } from '@ant-design/icons';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
@@ -60,7 +60,6 @@ const ProjectManagerDashboard = () => {
                   onChange={(newValue) => {
                     setStartDate(newValue);
                   }}
-                  renderInput={(params) => <TextField {...params} />}
                 />
                 <DatePicker
                   label="End Date"
@@ -68,7 +67,6 @@ const ProjectManagerDashboard = () => {
                   onChange={(newValue) => {
                     setEndDate(newValue);
                   }}
-                  renderInput={(params) => <TextField {...params} />}
                 />
               </Stack>
             </Paper>

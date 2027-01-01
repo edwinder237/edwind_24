@@ -433,14 +433,6 @@ const ProjectDetailsDialog = ({
                     label="Start Date"
                     value={formData.startDate}
                     onChange={(date) => handleInputChange('startDate', date)}
-                    renderInput={(params) => (
-                      <TextField 
-                        {...params} 
-                        fullWidth 
-                        error={!!errors.startDate}
-                        helperText={errors.startDate}
-                      />
-                    )}
                   />
                 </LocalizationProvider>
               ) : (
@@ -464,14 +456,6 @@ const ProjectDetailsDialog = ({
                     label="End Date"
                     value={formData.endDate}
                     onChange={(date) => handleInputChange('endDate', date)}
-                    renderInput={(params) => (
-                      <TextField 
-                        {...params} 
-                        fullWidth 
-                        error={!!errors.endDate}
-                        helperText={errors.endDate}
-                      />
-                    )}
                   />
                 </LocalizationProvider>
               ) : (

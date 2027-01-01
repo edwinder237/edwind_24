@@ -377,9 +377,6 @@ const TabPayment = () => {
                             onChange={(newValue) => {
                               setExpiry(newValue);
                             }}
-                            renderInput={(params) => <TextField id="payment-card-expiry" fullWidth {...params} helperText={null} />}
-                            inputFormat="MM/yyyy"
-                            mask="__/____"
                           />
                         </LocalizationProvider>
                       </Stack>

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 // material-ui
-import { Grid, InputLabel, Stack, TextField } from "@mui/material";
+import { Grid, InputLabel, Stack } from "@mui/material";
 import { AdapterDateFns } from "@mui/x-date-pickers/AdapterDateFns";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
@@ -62,9 +62,6 @@ const Date_Picker = ({handleStartDateChange, handleEndDateChange, startDate, end
                   <DatePicker
                     value={date1}
                     onChange={(newValue) => setDate1(newValue)}
-                    renderInput={(params) => (
-                      <TextField fullWidth {...params} />
-                    )}
                   />
                 </Stack>
               </Grid>
@@ -75,11 +72,6 @@ const Date_Picker = ({handleStartDateChange, handleEndDateChange, startDate, end
                     value={date2}
                     onChange={(newValue) => setDate2(newValue)}
                     minDate={date1}
-                    renderInput={(params) => (
-                      <TextField fullWidth {...params} />
-                    )}
-                    inputFormat="mm-dd-yyyy"
-                    mask="__-__-____"
                   />
                 </Stack>
               </Grid>

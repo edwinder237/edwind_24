@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 
 // material-ui
-import { FormControl, TextField } from '@mui/material';
+import { FormControl } from '@mui/material';
 import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 
@@ -27,7 +27,6 @@ export function DateColumnFilter({ column: { filterValue, Header, setFilter } })
             }
             setFilter(formatDateFn || undefined);
           }}
-          renderInput={(params) => <TextField name={Header} {...params} placeholder={`Select ${Header}`} />}
         />
       </LocalizationProvider>
     </FormControl>

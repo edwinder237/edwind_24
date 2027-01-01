@@ -842,7 +842,6 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                   <DatePicker
                     value={values.goLiveDate}
                     onChange={(date) => setFieldValue('goLiveDate', date)}
-                    renderInput={(params) => <TextField {...params} fullWidth />}
                   />
                 </Stack>
               </Grid>
@@ -853,7 +852,6 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                   <DatePicker
                     value={values.deadline}
                     onChange={(date) => setFieldValue('deadline', date)}
-                    renderInput={(params) => <TextField {...params} fullWidth />}
                   />
                 </Stack>
               </Grid>
