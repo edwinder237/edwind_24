@@ -347,7 +347,7 @@ The boundary with M5: this service answers "who is calling, for which organisati
 
 Also live on 2026-12-31, ahead of their items: one person switched off in one organisation, with a way back (pull request 239); the last admin who is on stays an admin (269); inviting somebody holds nothing while the sign-in service is asked (272). For M4.12 (issue 59): screens use the signed-in organisation (pull request 186), and new records go into the selected sub-organisation (pull request 288, merged 2026-12-31).
 
-Collected, not live: deleting a sub-organisation says everything that is still in it, and nobody is placed in an organisation where they have no membership (pull request 376, two parts).
+Collected, not live: deleting a sub-organisation says everything that is still in it, and two small checks when the place where somebody works changes (pull request 376, two parts).
 
 **M4 is done when** sign-in, roles, permissions and billing are answered by one module, any route can declare a permission, and the owner has logged in after the last merge.
 

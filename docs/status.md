@@ -71,7 +71,7 @@ Kept by pm. Last updated 2027-01-01, after pull request 383 was collected.
 
 Reviewed, tested with the full build, and on the collecting branch. **None of this is live.** It goes live in one release, when the owner says yes to it.
 
-- 376, two parts: deleting a sub-organisation says everything that is still in it; nobody is placed where they have no membership.
+- 376, two parts: deleting a sub-organisation says everything that is still in it; two small checks when the place where somebody works changes.
 - 377: a course, its instructors and its roles say what they accept, and its history names every field (M5.1).
 - 378 and 381: recorded attendance stays when groups change and when somebody leaves a project (`docs/decisions/2027-01-01-recorded-attendance-stays.md`).
 - 379: migrations, with a baseline, two checks on every pull request, and a build step that applies them (M0.4, M8.2).
