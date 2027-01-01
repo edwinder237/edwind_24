@@ -7,6 +7,7 @@ import { getUserPermissions } from '../../lib/auth/permissionService';
 import { isPlatformOwnerRole } from '../../lib/auth/assignableRoles';
 import { isPlatformAdmin } from '../../lib/auth/platformAdmins.js';
 import { buildClearSessionCookies, getSessionPermissions } from '../../lib/auth/sessionIdentity.js';
+import { readOwnAccount } from '../../lib/auth/ownAccount.js';
 import { listActiveMemberships } from '../../lib/auth/workosMemberships.js';
 import { publicUserInfo } from '../../lib/onboarding/onboardingClaim.js';
 import { logFailure } from '../../lib/errors/errorLog.js';
@@ -24,11 +25,7 @@ export default createHandler({
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    const workosUser = await workos.userManagement.getUser(userId);
-
-    if (!workosUser) {
-      return res.status(401).json({ error: 'User not found' });
-    }
+    const workosUser = await readOwnAccount(workos, userId, { req, res });
 
     // True when it couldn't be found out who the person is with us, where, or what they have there. The app then offers to
     // try again: it takes this neither for somebody without an organization, nor for somebody who went to another one, who
