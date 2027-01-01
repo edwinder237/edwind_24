@@ -11,6 +11,8 @@ BASE=${ADMIN_URL%/*}                       # postgresql://user:pass@host:port
 HOSTPORT=${BASE##*@}                       # host:port
 BASELINE=prisma/migrations/20261231000000_baseline/migration.sql
 EXTRA=prisma/migrations/20991231000000_ci_test_extra
+FAILING=prisma/migrations/20991231000001_ci_test_failing_update
+VALUE=20270101000000_made_up_table_value   # a value in a table, shaped like a migration's name
 ROLE=ci_build_step_role; ROLEPW=ci-right-pass-42
 FAILS=0
 
@@ -41,7 +43,7 @@ build() { # build <log> <direct_url or empty>
 fp() { grep -oE '"countsFingerprint":"[0-9a-f]+"' "$1" | sed -n "$2p"; }
 
 cp prisma/schema.prisma /tmp/schema.prisma.bak
-restore() { cp /tmp/schema.prisma.bak prisma/schema.prisma; rm -rf "$EXTRA"; }
+restore() { cp /tmp/schema.prisma.bak prisma/schema.prisma; rm -rf "$EXTRA" "$FAILING"; }
 trap restore EXIT
 add_extra() {
   mkdir -p "$EXTRA"
@@ -107,18 +109,33 @@ build $L/11 "$BASE/ci_d"; c=$?
 check "stops, current version stays" "[ $c -eq 1 ] && grep -q 'recorded as unfinished' $L/11"
 restore
 
-echo "[build-step] 12. no log line names the database's host, port, database, role or password"
-DBNAMES="ci_b|ci_d|ci_s|ci_n|ci_c|ci_e|ci_secret_db"
+echo "[build-step] 12. a failing migration whose error quotes a value from a table"
+# The value looks like a migration's name; Prisma's error repeats it. Only real folder names may be printed.
+make_db ci_u; make_db ci_v
+for db in ci_u ci_v; do
+  psql "$BASE/$db" -qc "$(row 20261231000000_baseline 'now()')" -c "UPDATE organizations SET title = '$VALUE';"
+done
+mkdir -p "$FAILING"
+printf "SET lock_timeout = '5s';\nUPDATE \"organizations\" SET \"title\" = (\"title\"::int)::text;\n" > "$FAILING/migration.sql"
+build $L/12 "$BASE/ci_u"; c=$?
+check "stops, names the failing folder, not the value" "[ $c -eq 1 ] && grep -q 'P3018' $L/12 && grep -q '20991231000001_ci_test_failing_update' $L/12 && ! grep -q 'made_up_table_value' $L/12"
+# Control: Prisma's own output does quote the value
+DATABASE_URL="$BASE/ci_v" pnpm exec prisma migrate deploy > $L/control-value.raw 2>&1 || true
+check "control: unfiltered Prisma output quotes the value" "grep -q 'made_up_table_value' $L/control-value.raw"
+restore
+
+echo "[build-step] 13. no log line names the database's host, port, database, role or password, or quotes a table's value"
+DBNAMES="ci_b|ci_d|ci_s|ci_n|ci_c|ci_e|ci_u|ci_v|ci_secret_db"
 HOST=${HOSTPORT%:*}; PORT=${HOSTPORT##*:}
-LEAK="$HOST|\b$PORT\b|unreachable-db|6543|$ROLE|$ROLEPW|wrong-pass|$DBNAMES|Datasource|postgresql://"
-LOGS=$(find "$L" -type f ! -name '*.code' | sort)
+LEAK="$HOST|\b$PORT\b|unreachable-db|6543|$ROLE|$ROLEPW|wrong-pass|$DBNAMES|Datasource|postgresql://|made_up_table_value"
+LOGS=$(find "$L" -type f ! -name '*.code' ! -name '*.raw' | sort)
 echo "  scanning $(echo "$LOGS" | wc -l) build logs"
 if grep -nE "$LEAK" $LOGS; then fail "a build log names the database (lines above)"; else pass "none found in any build log"; fi
 # Control: the same search does catch Prisma's own output when it is not filtered
 DATABASE_URL="postgresql://$ROLE:wrong-pass-99@$HOSTPORT/ci_b" pnpm exec prisma migrate status > $L/control.raw 2>&1 || true
 check "control: the search catches unfiltered Prisma output" "grep -qE \"$LEAK\" $L/control.raw"
 
-for db in ci_b ci_d ci_s ci_n ci_c ci_e; do psqlq -c "DROP DATABASE IF EXISTS $db;" > /dev/null; done
+for db in ci_b ci_d ci_s ci_n ci_c ci_e ci_u ci_v; do psqlq -c "DROP DATABASE IF EXISTS $db;" > /dev/null; done
 psqlq -c "DROP ROLE IF EXISTS $ROLE;"
 rm -rf "$L"
 if [ "$FAILS" -gt 0 ]; then echo "[build-step] $FAILS failed"; exit 1; fi

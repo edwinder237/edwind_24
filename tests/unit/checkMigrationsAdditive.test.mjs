@@ -18,6 +18,9 @@ test('additions an existing table can take while the live code runs', () => {
     "ALTER TABLE \"courses\" ADD COLUMN \"kind\" TEXT NOT NULL DEFAULT 'plain';",
     'ALTER TABLE "courses" ADD COLUMN "status" "Status" NOT NULL DEFAULT \'ACTIVE\'::"Status";',
     'ALTER TABLE "courses" ADD COLUMN "tags" TEXT[] DEFAULT ARRAY[]::TEXT[];',
+    "ALTER TABLE \"courses\" ADD COLUMN \"data\" JSONB NOT NULL DEFAULT '{}'::jsonb;",
+    'ALTER TABLE "courses" ADD COLUMN "score" DOUBLE PRECISION DEFAULT -1.5 NOT NULL;',
+    "ALTER TABLE \"courses\" ADD COLUMN \"at\" TIMESTAMP(3) DEFAULT '2027-01-01 00:00:00'::timestamp without time zone;",
     'CREATE INDEX "courses_title_idx" ON "courses"("title");',
     'CREATE INDEX CONCURRENTLY "courses_title_idx" ON "courses"("title");',
     "SET lock_timeout = '5s';\nALTER TABLE \"courses\" ADD COLUMN \"note\" TEXT;",
@@ -46,7 +49,20 @@ test('a default that is not a plain value is refused', () => {
     'ALTER TABLE "courses" ADD COLUMN "seenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;',
     'ALTER TABLE "courses" ADD COLUMN "ref" TEXT NOT NULL DEFAULT gen_random_uuid();',
     'ALTER TABLE "courses" ADD COLUMN "n" INTEGER DEFAULT (1 + 1);',
+    // A plain value at the start is not enough: the whole default must be one value
+    "ALTER TABLE \"courses\" ADD COLUMN \"code\" TEXT DEFAULT 'a' || now();",
+    "ALTER TABLE \"courses\" ADD COLUMN \"code\" TEXT NOT NULL DEFAULT 'a'::text || now()::text;",
+    'ALTER TABLE "courses" ADD COLUMN "n" INTEGER NOT NULL DEFAULT 1 + floor(random() * 10)::int;',
   ]) assert.match(reason(sql), /DEFAULT computed by a function or expression/, sql);
+});
+
+test('a SERIAL column on an existing table is refused, one case each', () => {
+  for (const type of ['SERIAL', 'BIGSERIAL', 'SMALLSERIAL', 'serial4', 'serial8', 'serial2']) {
+    const sql = `ALTER TABLE "courses" ADD COLUMN "seq" ${type};`;
+    assert.match(reason(sql), /column fills every existing row from a sequence/, sql);
+  }
+  // A new table may still have one
+  assert.ok(passes('CREATE TABLE "y" ("id" SERIAL NOT NULL, CONSTRAINT "y_pkey" PRIMARY KEY ("id"));'));
 });
 
 test('changes that are not additions are refused', () => {

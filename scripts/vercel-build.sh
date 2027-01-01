@@ -19,7 +19,8 @@
 #      stays live. A release with nothing pending never stops here.
 #   4. Prints counts again, and whether the structure matches prisma/schema.prisma.
 # The log never shows Prisma's own output, which can name the database's host, port, database or
-# role: only "[migrate]" lines, P-codes and migration names.
+# role, or quote a value from a table: only "[migrate]" lines, Prisma's P-codes and the names of
+# folders that exist in prisma/migrations.
 # Migrations must only ADD, so the live version keeps working while they run (the pull-request
 # check enforces that). Prisma holds a database lock while it migrates; a second build waits.
 #
@@ -35,15 +36,22 @@ if [ "${VERCEL_ENV:-}" != "production" ] || [ -z "${DIRECT_URL:-}" ]; then
   exec pnpm build
 fi
 
+# The migration folders in this release (from the repository). Only these names are ever printed:
+# a value in Prisma's output that merely looks like a migration name (quoted from a table by a
+# failing statement, say) is never echoed.
+LOCAL_MIGRATIONS=$(find prisma/migrations -mindepth 2 -maxdepth 2 -name migration.sql | awk -F/ '{print $3}' | sort)
+# Prisma's error codes are P1xxx to P6xxx, numbered from 000: nothing else of that shape is printed.
+PCODE='\bP[1-6]0[0-9]{2}\b'
+
 # Runs a command with its output kept out of the log; prints only P-codes and migration names.
 CODES=""
 quiet() {
   local label=$1; shift
-  local out code=0 names
+  local out code=0 names n
   out=$(mktemp)
   "$@" > "$out" 2>&1 || code=$?
-  CODES=$(grep -oE '\bP[0-9]{4}\b' "$out" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
-  names=$(grep -oE '\b[0-9]{14}_[a-z0-9_]+\b' "$out" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
+  CODES=$(grep -oE "$PCODE" "$out" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
+  names=$(for n in $LOCAL_MIGRATIONS; do if grep -qF "$n" "$out"; then echo "$n"; fi; done | tr '\n' ' ' | sed 's/ $//' || true)
   rm -f "$out"
   if [ "$code" -eq 0 ]; then echo "[migrate] $label: ok${names:+ ($names)}"
   else echo "[migrate] $label: failed (exit $code)${CODES:+ $CODES}${names:+ ($names)}"; fi
@@ -56,14 +64,14 @@ structure() {
   local out code=0 codes
   out=$(mktemp)
   prisma migrate diff --from-url "$DIRECT_URL" --to-schema-datamodel prisma/schema.prisma --exit-code > "$out" 2>&1 || code=$?
-  codes=$(grep -oE '\bP[0-9]{4}\b' "$out" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
+  codes=$(grep -oE "$PCODE" "$out" | sort -u | tr '\n' ' ' | sed 's/ $//' || true)
   rm -f "$out"
   case "$code" in 0) echo same ;; 2) echo differs ;; *) echo "failed${codes:+ $codes}" ;; esac
 }
 counts() { node scripts/migration-counts.mjs 2>/dev/null || true; }
 finish() { [ "${VERCEL_BUILD_MIGRATE_ONLY:-}" = 1 ] && exit 0; pnpm build; exit $?; }
 # Migrations in this release other than the baseline (read from the repository, no database needed).
-local_others=$(find prisma/migrations -mindepth 2 -maxdepth 2 -name migration.sql | awk -F/ '{print $3}' | grep -v "^$BASELINE\$" | grep -c . || true)
+local_others=$(echo "$LOCAL_MIGRATIONS" | grep -v "^$BASELINE\$" | grep -c . || true)
 
 if ! quiet "prisma generate" pnpm exec prisma generate; then
   echo "[migrate] skipped: could not prepare the database client; nothing written."

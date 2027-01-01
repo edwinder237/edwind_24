@@ -4,16 +4,17 @@
 // Allowed without a word:
 //   CREATE TABLE
 //   CREATE INDEX (also CONCURRENTLY), and CREATE UNIQUE INDEX on a table created in the same file
-//   ALTER TABLE ... ADD [COLUMN] on an existing table, when the column may be empty or its DEFAULT
-//     is a plain value (a number, a quoted text, TRUE/FALSE, NULL, an empty ARRAY[], with a cast)
-//     and it carries no constraint of its own
+//   ALTER TABLE ... ADD [COLUMN] on an existing table, when the column may be empty or its whole
+//     DEFAULT is one plain value (a number, a quoted text, TRUE/FALSE, NULL, an empty ARRAY[], with
+//     a cast) and it carries no constraint of its own
 //   ALTER TABLE ... ADD CONSTRAINT ... FOREIGN KEY, on a table created in the same file
 //   CREATE TYPE ... AS ENUM, ALTER TYPE ... ADD VALUE
 //   SET lock_timeout / SET statement_timeout
 // Refused on an existing table: a column with PRIMARY KEY, UNIQUE, REFERENCES, CHECK or GENERATED
-// in it (each checks or rewrites the table's rows), a DEFAULT computed by a function or an
-// expression such as now() (it can rewrite the whole table), NOT NULL without a DEFAULT, and any
-// ADD CONSTRAINT / PRIMARY KEY / UNIQUE / CHECK.
+// in it (each checks or rewrites the table's rows), a SERIAL, BIGSERIAL or SMALLSERIAL column (it
+// fills every row from a sequence, rewriting the table), a DEFAULT computed by a function or an
+// expression such as now() or 'a' || now() (it can rewrite the whole table), NOT NULL without a
+// DEFAULT, and any ADD CONSTRAINT / PRIMARY KEY / UNIQUE / CHECK.
 // Also fails: CREATE INDEX CONCURRENTLY sharing its file with anything else (Prisma runs a file
 // as one transaction, and a concurrent index cannot run inside one).
 // Warns, without failing: a change to an existing table with no "SET lock_timeout" first, and
@@ -43,10 +44,14 @@ import { readFileSync } from 'node:fs';
 const MARKER = /^--\s*not-additive:\s*allowed by\s+\S.*$/gim;
 const name = (s) => (s || '').replace(/"/g, '').toLowerCase();
 
-// A plain DEFAULT: a literal, optionally cast. Anything else (a function, an expression) is refused.
+// A plain DEFAULT: the WHOLE default is one literal, optionally cast. Anything else (a function, an
+// expression, a literal with more after it such as 'a' || now()) is refused.
 const LITERAL = String.raw`(?:NULL|TRUE|FALSE|-?\d+(?:\.\d+)?|'(?:[^']|'')*'|ARRAY\[\])`;
 const CAST = String.raw`(?:\s*::\s*(?:"[^"]+"|[\w ]+?)(?:\[\])?)?`;
-const PLAIN_DEFAULT = new RegExp(String.raw`\bDEFAULT\s+${LITERAL}${CAST}(?=\s|$)`, 'i');
+const PLAIN_DEFAULT = new RegExp(String.raw`^${LITERAL}${CAST}$`, 'i');
+// The default's expression: from DEFAULT to the next column constraint, or to the end of the clause.
+const DEFAULT_EXPR = /\bDEFAULT\s+(.+?)\s*(?=\b(?:NOT\s+NULL|NULL|CONSTRAINT|CHECK|UNIQUE|PRIMARY\s+KEY|REFERENCES|GENERATED|COLLATE)\b|$)/i;
+const SERIAL = /\b(?:SMALL|BIG)?SERIAL[248]?\b/i;
 
 // The "allowed by" line for this migration: it must name the migration's own folder.
 export function allowedBy(sql, folder) {
@@ -57,7 +62,12 @@ export function allowedBy(sql, folder) {
 function checkAddColumn(clause, st, problems) {
   const inColumn = clause.match(/\b(PRIMARY KEY|UNIQUE|REFERENCES|CHECK|GENERATED)\b/i);
   if (inColumn) problems.push([`a ${inColumn[1].toUpperCase()} inside an added column checks or rewrites the table's rows`, st]);
-  if (/\bDEFAULT\b/i.test(clause) && !PLAIN_DEFAULT.test(clause)) problems.push(['a DEFAULT computed by a function or expression can rewrite the whole table', st]);
+  const serial = clause.match(SERIAL);
+  if (serial) problems.push([`a ${serial[0].toUpperCase()} column fills every existing row from a sequence, rewriting the table`, st]);
+  if (/\bDEFAULT\b/i.test(clause)) {
+    const expr = clause.match(DEFAULT_EXPR);
+    if (!expr || !PLAIN_DEFAULT.test(expr[1])) problems.push(['a DEFAULT computed by a function or expression can rewrite the whole table', st]);
+  }
   if (/\bNOT NULL\b/i.test(clause) && !/\bDEFAULT\b/i.test(clause)) problems.push(['a NOT NULL column without a DEFAULT fails on existing rows', st]);
 }
 
