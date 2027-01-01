@@ -19,14 +19,16 @@ const initialState = {
 export const SIGNED_OUT = [401, 403];
 
 // Async thunk to fetch user data from WorkOS. A failed answer is not a sign-out: only a 401 or a 403 says
-// that nobody is signed in. A server error or no connection is "no answer" (`unanswered`), and is asked
-// again only when somebody asks for it.
+// that nobody is signed in. A server error or no connection is asked twice more by the app's axios (after 2
+// and 4 seconds), as every read; if that fails too it is "no answer" (`unanswered`), asked again only when
+// somebody asks for it.
 export const fetchUser = createAsyncThunk(
   'user/fetchUser',
   async (_, { rejectWithValue }) => {
     let response;
     try {
-      response = await axios.get('/api/user', { validateStatus: () => true });
+      // A 5xx is still refused, so the app's axios asks again as before; 401 and 403 arrive with their status
+      response = await axios.get('/api/user', { validateStatus: (status) => status < 500 });
     } catch (error) {
       return rejectWithValue({ error: 'Failed to fetch user', unanswered: true });
     }
@@ -95,6 +97,7 @@ const userSlice = createSlice({
   reducers: {
     // Action to clear user state (for logout)
     clearUser(state) {
+      state.unanswered = false;
       state.user = null;
       state.isAuthenticated = false;
       state.error = null;
@@ -103,6 +106,7 @@ const userSlice = createSlice({
     },
     // Action to update user state manually
     setUser(state, action) {
+      state.unanswered = false;
       state.user = action.payload;
       state.isAuthenticated = !!action.payload;
       state.initialized = true;
@@ -144,6 +148,7 @@ const userSlice = createSlice({
         state.isLoading = true;
       })
       .addCase(logoutUser.fulfilled, (state) => {
+        state.unanswered = false;
         state.isLoading = false;
         state.user = null;
         state.isAuthenticated = false;
@@ -151,6 +156,7 @@ const userSlice = createSlice({
         state.initialized = true;
       })
       .addCase(logoutUser.rejected, (state, action) => {
+        state.unanswered = false;
         state.isLoading = false;
         state.error = action.payload?.error || 'Logout failed';
         // Still clear user even if logout fails
@@ -164,6 +170,7 @@ const userSlice = createSlice({
         state.error = null;
       })
       .addCase(refreshUser.fulfilled, (state, action) => {
+        state.unanswered = false;
         state.isLoading = false;
         state.user = action.payload;
         state.isAuthenticated = true;
