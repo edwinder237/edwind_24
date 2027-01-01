@@ -1,9 +1,8 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { LONG, id, text } from '../../../lib/api/accepts.js';
 import { requireCourse } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord } from '../../../lib/learning/ownRecords';
-import { placeAtTheEnd } from '../../../lib/learning/places.js';
+import { closeTheGap, placeAtTheEnd } from '../../../lib/learning/places.js';
 
 // GET - Fetch course objectives
 async function getCourseObjectives(req, res) {
@@ -12,7 +11,7 @@ async function getCourseObjectives(req, res) {
   // The course must be the organisation's own
   await requireCourse(req.db, courseId);
 
-  const objectives = await prisma.course_objectives.findMany({
+  const objectives = await req.db.course_objectives.findMany({
     where: { courseId },
     orderBy: { objectiveOrder: 'asc' }
   });
@@ -31,7 +30,7 @@ async function createCourseObjective(req, res) {
   await requireCourse(req.db, courseId);
 
   // At the end of the course's objectives
-  const newObjective = await prisma.$transaction(async (tx) => tx.course_objectives.create({
+  const newObjective = await req.db.$transaction(async (tx) => tx.course_objectives.create({
     data: {
       courseId,
       objective: objective.trim(),
@@ -52,9 +51,9 @@ async function updateCourseObjective(req, res) {
   const { id: objectiveId, objective } = req.body;
 
   // The objective must be of one of the organisation's own courses
-  const existingObjective = await requireOwnRecord(req.db, 'course_objectives', objectiveId, 'Course objective');
+  await requireOwnRecord(req.db, 'course_objectives', objectiveId, 'Course objective');
 
-  const updatedObjective = await prisma.course_objectives.update({
+  const updatedObjective = await req.db.course_objectives.update({
     where: { id: objectiveId },
     data: {
       objective: objective.trim(),
@@ -76,23 +75,11 @@ async function deleteCourseObjective(req, res) {
   // The objective must be of one of the organisation's own courses
   const existingObjective = await requireOwnRecord(req.db, 'course_objectives', objectiveId, 'Course objective');
 
-  await prisma.course_objectives.delete({
-    where: { id: objectiveId }
+  // The others close the gap
+  await req.db.$transaction(async (tx) => {
+    await tx.course_objectives.delete({ where: { id: objectiveId } });
+    await closeTheGap(tx.course_objectives, 'objectiveOrder', { courseId: existingObjective.courseId });
   });
-
-  // Reorder remaining objectives
-  const remainingObjectives = await prisma.course_objectives.findMany({
-    where: { courseId: existingObjective.courseId },
-    orderBy: { objectiveOrder: 'asc' }
-  });
-
-  // Update order numbers
-  for (let i = 0; i < remainingObjectives.length; i++) {
-    await prisma.course_objectives.update({
-      where: { id: remainingObjectives[i].id },
-      data: { objectiveOrder: i + 1 }
-    });
-  }
 
   return res.status(200).json({
     success: true,

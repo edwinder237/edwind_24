@@ -1,9 +1,8 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { LONG, id, text } from '../../../lib/api/accepts.js';
 import { requireModule } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord } from '../../../lib/learning/ownRecords';
-import { placeAtTheEnd } from '../../../lib/learning/places.js';
+import { closeTheGap, placeAtTheEnd } from '../../../lib/learning/places.js';
 
 // GET - Fetch module objectives
 async function getModuleObjectives(req, res) {
@@ -12,7 +11,7 @@ async function getModuleObjectives(req, res) {
   // The module must be the organisation's own
   await requireModule(req.db, moduleId);
 
-  const objectives = await prisma.module_objectives.findMany({
+  const objectives = await req.db.module_objectives.findMany({
     where: { moduleId },
     orderBy: { objectiveOrder: 'asc' }
   });
@@ -31,7 +30,7 @@ async function createModuleObjective(req, res) {
   await requireModule(req.db, moduleId);
 
   // At the end of the module's objectives
-  const newObjective = await prisma.$transaction(async (tx) => tx.module_objectives.create({
+  const newObjective = await req.db.$transaction(async (tx) => tx.module_objectives.create({
     data: {
       moduleId,
       objective: objective.trim(),
@@ -52,9 +51,9 @@ async function updateModuleObjective(req, res) {
   const { id: objectiveId, objective } = req.body;
 
   // The objective must be of one of the organisation's own modules
-  const existingObjective = await requireOwnRecord(req.db, 'module_objectives', objectiveId, 'Module objective');
+  await requireOwnRecord(req.db, 'module_objectives', objectiveId, 'Module objective');
 
-  const updatedObjective = await prisma.module_objectives.update({
+  const updatedObjective = await req.db.module_objectives.update({
     where: { id: objectiveId },
     data: {
       objective: objective.trim(),
@@ -76,23 +75,11 @@ async function deleteModuleObjective(req, res) {
   // The objective must be of one of the organisation's own modules
   const existingObjective = await requireOwnRecord(req.db, 'module_objectives', objectiveId, 'Module objective');
 
-  await prisma.module_objectives.delete({
-    where: { id: objectiveId }
+  // The others close the gap
+  await req.db.$transaction(async (tx) => {
+    await tx.module_objectives.delete({ where: { id: objectiveId } });
+    await closeTheGap(tx.module_objectives, 'objectiveOrder', { moduleId: existingObjective.moduleId });
   });
-
-  // Reorder remaining objectives
-  const remainingObjectives = await prisma.module_objectives.findMany({
-    where: { moduleId: existingObjective.moduleId },
-    orderBy: { objectiveOrder: 'asc' }
-  });
-
-  // Update order numbers
-  for (let i = 0; i < remainingObjectives.length; i++) {
-    await prisma.module_objectives.update({
-      where: { id: remainingObjectives[i].id },
-      data: { objectiveOrder: i + 1 }
-    });
-  }
 
   return res.status(200).json({
     success: true,

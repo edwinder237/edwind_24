@@ -9,9 +9,8 @@
 
 import { LONG, STAYS, id, listOf, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { withAddress } from '../../../lib/instructors/address.js';
-import { NotFoundError } from '../../../lib/errors/index.js';
+import { requireOwnRecord } from '../../../lib/learning/ownRecords.js';
 
 export default createHandler({
   scope: 'org',
@@ -37,13 +36,7 @@ export default createHandler({
     const { id, firstName, lastName, email, phone, bio, expertise, instructorType, status, profileImage, hourlyRate } = req.body;
 
     // Verify instructor ownership
-    const existingInstructor = await scopedFindUnique(orgContext, 'instructors', {
-      where: { id }
-    });
-
-    if (!existingInstructor) {
-      throw new NotFoundError('Instructor not found');
-    }
+    await requireOwnRecord(req.db, 'instructors', id, 'Instructor');
 
     // What isn't sent is undefined, and stays as it is
     const updateData = {
@@ -61,7 +54,7 @@ export default createHandler({
       updatedAt: new Date()
     };
 
-    const instructor = await withAddress(() => scopedUpdate(orgContext, 'instructors', {
+    const instructor = await withAddress(() => req.db.instructors.update({
       where: { id },
       data: updateData,
       select: {

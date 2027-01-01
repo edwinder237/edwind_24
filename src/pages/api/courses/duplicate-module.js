@@ -1,9 +1,7 @@
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { id } from '../../../lib/api/accepts.js';
 import { copyOfActivity, copyOfModule } from '../../../lib/learning/copies.js';
-import { requireModule } from '../../../lib/learning/ownLearning';
 import { placeAtTheEnd } from '../../../lib/learning/places.js';
 
 export default createHandler({
@@ -12,11 +10,8 @@ export default createHandler({
   POST: async (req, res) => {
     const { moduleId } = req.body;
 
-    // The module must be in one of the organisation's own courses (the copy stays in that course)
-    await requireModule(req.db, moduleId);
-
-    // First, fetch the original module with its activities
-    const originalModule = await prisma.modules.findUnique({
+    // A module of one of the organisation's own courses, with its activities (the copy stays in that course)
+    const originalModule = await req.db.modules.findUnique({
       where: { id: moduleId },
       include: {
         activities: {
@@ -30,16 +25,18 @@ export default createHandler({
     const { courseId } = originalModule;
 
     // The copy with its activities, at the end of the course, in one go: if one can't be made, nothing changes
-    const module = await prisma.$transaction(async (tx) => tx.modules.create({
-      data: {
-        ...copyOfModule(originalModule),
-        title: `${originalModule.title} (Copy)`,
-        courseId,
-        moduleOrder: await placeAtTheEnd(tx.modules, 'moduleOrder', { courseId }),
-        activities: { create: originalModule.activities.map(copyOfActivity) }
-      },
-      include: { activities: { orderBy: { ActivityOrder: 'asc' } } }
-    }));
+    const module = await req.db.$transaction(async (tx) => {
+      const copy = await tx.modules.create({
+        data: {
+          ...copyOfModule(originalModule),
+          title: `${originalModule.title} (Copy)`,
+          courseId,
+          moduleOrder: await placeAtTheEnd(tx.modules, 'moduleOrder', { courseId })
+        }
+      });
+      await tx.activities.createMany({ data: originalModule.activities.map((activity) => ({ ...copyOfActivity(activity), moduleId: copy.id })) });
+      return { ...copy, activities: await tx.activities.findMany({ where: { moduleId: copy.id }, orderBy: { ActivityOrder: 'asc' } }) };
+    });
 
     res.status(200).json({ success: true, message: 'Module duplicated successfully', module });
   }

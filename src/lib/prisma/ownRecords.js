@@ -6,6 +6,7 @@
  * - Lists and links that may be empty, at any depth: another organization's are left out.
  * - A link that is always there can't be left out by itself, so a record counts only when that link is the caller's.
  *   Except visitors: a participant or an instructor of another organization who is in one's own project stays in it.
+ *   (A course has no visitors: its instructors are the caller's.)
  *   What may be shown of them is decided by lib/projects/projectAnswer.js.
  */
 import { Prisma } from '@prisma/client';
@@ -85,7 +86,7 @@ function withOwnLinks(model, args, ids, isVisited, leftOut) {
       }
       if (fieldOf(model, name).kind !== 'object') continue;
       const link = linkOf(model, name);
-      const visits = !link.isList && VISITORS[name] === link.other;
+      const visits = !link.isList && VISITORS[name] === link.other && OWNED_THROUGH[model] !== 'course';
       const [inner, innerNeeds] = withOwnLinks(link.other, wanted === true ? {} : wanted, ids, visits, leftOut);
       const more = [...(visits ? [] : conditions(link)), ...innerNeeds];
       if (link.isList || !link.isRequired) {

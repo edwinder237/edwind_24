@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireCourse } from '../../../lib/learning/ownLearning';
@@ -13,7 +12,7 @@ export default createHandler({
     await requireCourse(req.db, courseId);
 
     // Fetch modules with activities for the given course
-    const modules = await prisma.modules.findMany({
+    const modules = await req.db.modules.findMany({
       where: { courseId },
       orderBy: { moduleOrder: 'asc' },
       include: {

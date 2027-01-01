@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, listOf, recordOf } from '../../../lib/api/accepts.js';
 import { ValidationError } from '../../../lib/errors/index.js';
@@ -25,9 +24,9 @@ export default createHandler({
     await requireModuleActivities(req.db, moduleId, activityIds);
 
     // Update each activity's order in the database, together
-    await prisma.$transaction(
+    await req.db.$transaction(
       activityIds.map((activityId, index) =>
-        prisma.activities.update({
+        req.db.activities.update({
           where: { id: activityId },
           data: { ActivityOrder: index }
         })
@@ -35,7 +34,7 @@ export default createHandler({
     );
 
     // Fetch the updated activities to return
-    const updatedActivities = await prisma.activities.findMany({
+    const updatedActivities = await req.db.activities.findMany({
       where: { moduleId },
       orderBy: { ActivityOrder: 'asc' }
     });

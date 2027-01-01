@@ -71,7 +71,7 @@ test('ids and id lists are read strictly', () => {
 test('each is found only in its own organisation', async () => {
   const GUARDS = [
     ['requireCourse', 100, 300, 'Course'], ['requireModule', 110, 310, 'Module'], ['requireCurriculum', 502, 503, 'Curriculum'],
-    ['requireActivity', 120, 320, 'Activity'], ['requireProject', 10, 30, 'Project'], ['requireTrainingPlan', 1, 3, 'Training plan']
+    ['requireProject', 10, 30, 'Project'], ['requireTrainingPlan', 1, 3, 'Training plan']
   ];
   for (const [guard, mine, theirs, label] of GUARDS) {
     const notFound = { statusCode: 404, message: `${label} not found` };

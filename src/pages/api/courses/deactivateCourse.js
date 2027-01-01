@@ -1,6 +1,4 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
-import { NotFoundError } from '../../../lib/errors/index.js';
 import { id } from '../../../lib/api/accepts.js';
 import { requireCourse } from '../../../lib/learning/ownLearning';
 
@@ -13,15 +11,8 @@ export default createHandler({
     // The course must be the organisation's own
     await requireCourse(req.db, courseId);
 
-    // Check if course exists
-    const existingCourse = await prisma.courses.findUnique({
-      where: { id: courseId }
-    });
-
-    if (!existingCourse) throw new NotFoundError('Course not found');
-
     // Update course to inactive
-    const updatedCourse = await prisma.courses.update({
+    const updatedCourse = await req.db.courses.update({
       where: { id: courseId },
       data: {
         isActive: false,

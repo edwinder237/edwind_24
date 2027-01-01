@@ -1,10 +1,8 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
-import { isVersionLocked } from '../../../lib/utils/versionProtection';
-import { createAuditLog } from '../../../lib/utils/auditLog';
-import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { VERSION_OF_COURSE, lockedVersion } from '../../../lib/utils/versionProtection';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { LONG, id, number, optional, text } from '../../../lib/api/accepts.js';
-import { requireModule } from '../../../lib/learning/ownLearning';
+import { recordNew } from '../../../lib/learning/courseChange.js';
 import { placeAtTheEnd } from '../../../lib/learning/places.js';
 import { readContentUrl } from '../../../lib/learning/activityLinks';
 
@@ -32,33 +30,15 @@ export default createHandler({
     const link = readContentUrl(contentUrl, undefined);
 
     // The activity goes into a module of one of the organisation's own courses
-    await requireModule(req.db, moduleId);
+    const module = await req.db.modules.findUnique({ where: { id: moduleId }, select: { courseId: true, course: { select: VERSION_OF_COURSE } } });
+    if (!module) throw new NotFoundError('Module not found');
 
-    // Check if the course's current version is locked before creating
-    const moduleWithCourse = await prisma.modules.findUnique({
-      where: { id: moduleId },
-      include: {
-        course: {
-          select: { currentVersionId: true, version: true }
-        }
-      }
-    });
-
-    if (moduleWithCourse?.course?.currentVersionId) {
-      const locked = await isVersionLocked(prisma, moduleWithCourse.course.currentVersionId);
-      if (locked) {
-        return res.status(403).json({
-          success: false,
-          error: 'Version locked',
-          message: `This course version (${moduleWithCourse.course.version}) has participants who have started. Create a new draft version to make changes.`,
-          requiresNewVersion: true,
-          courseId: moduleWithCourse.courseId
-        });
-      }
-    }
+    const { courseId, course } = module;
+    const locked = await lockedVersion(req.db, courseId, course);
+    if (locked) return res.status(403).json(locked);
 
     // The activity, at the end of its module
-    const activity = await prisma.$transaction(async (tx) => tx.activities.create({
+    const activity = await req.db.$transaction(async (tx) => tx.activities.create({
       data: {
         title,
         summary,
@@ -76,37 +56,14 @@ export default createHandler({
       },
     }));
 
-    // Get course info (don't bump version on creation - only bump when content changes)
-    const module = await prisma.modules.findUnique({
-      where: { id: moduleId },
-      select: { courseId: true },
-    });
-    let currentVersion = null;
-    if (module) {
-      const course = await prisma.courses.findUnique({
-        where: { id: module.courseId },
-        select: { version: true },
-      });
-      currentVersion = course?.version;
-
-      // Log the audit entry (no version bump for creation)
-      await createAuditLog(prisma, {
-        courseId: module.courseId,
-        entityType: 'activity',
-        entityId: activity.id,
-        actionType: 'create',
-        metadata: { title: activity.title },
-        changedBy: req.orgContext.userId,
-        changedByName: await signedInName(req),
-      });
-    }
+    await recordNew(req, 'activity', courseId, activity);
 
     res.status(201).json({
       success: true,
       message: 'Activity created successfully',
       activity,
-      courseId: module?.courseId || null,
-      courseVersion: currentVersion,
+      courseId,
+      courseVersion: course.version,
     });
   }
 });

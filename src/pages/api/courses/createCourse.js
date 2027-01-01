@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { subOrganizationForNew } from '../../../lib/prisma/tenancy.js';
 import { ValidationError } from '../../../lib/errors/index.js';
@@ -77,7 +76,7 @@ export default createHandler({
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
     // Create the course
-    const course = await prisma.courses.create({
+    const course = await req.db.courses.create({
       data: {
         title,
         translatedTitle,
@@ -104,12 +103,7 @@ export default createHandler({
         authorName: authorName || await signedInName(req),
         sub_organizationId,
         version: '1.0.0'
-      }
-    });
-
-    // Fetch the created course with additional info
-    const fullCourse = await prisma.courses.findUnique({
-      where: { id: course.id },
+      },
       include: {
         modules: true,
         course_tags: true
@@ -119,7 +113,7 @@ export default createHandler({
     res.status(201).json({
       success: true,
       message: 'Course created successfully',
-      course: fullCourse,
+      course,
       courseId: course.id
     });
   }

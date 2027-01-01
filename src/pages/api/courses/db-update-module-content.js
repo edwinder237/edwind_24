@@ -1,5 +1,4 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
 import { anyRecord, id } from '../../../lib/api/accepts.js';
 import { requireModule } from '../../../lib/learning/ownLearning';
 
@@ -19,7 +18,7 @@ export default createHandler({
     // The module must be in one of the organisation's own courses
     await requireModule(req.db, moduleId);
 
-    await prisma.modules.update({
+    await req.db.modules.update({
       where: {
         id: moduleId,
       },

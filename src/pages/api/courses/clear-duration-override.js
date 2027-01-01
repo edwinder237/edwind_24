@@ -1,7 +1,6 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
-import { requireModule } from '../../../lib/learning/ownLearning';
+import { requireOwnRecord } from '../../../lib/learning/ownRecords';
 import { recordChange } from '../../../lib/learning/courseChange.js';
 
 export default createHandler({
@@ -11,11 +10,10 @@ export default createHandler({
     const { moduleId } = req.body;
 
     // The module must be in one of the organisation's own courses
-    await requireModule(req.db, moduleId);
-    const existingModule = await prisma.modules.findUnique({ where: { id: moduleId } });
+    const existingModule = await requireOwnRecord(req.db, 'modules', moduleId, 'Module');
 
     // Clear the duration override by setting it to null
-    const updatedModule = await prisma.modules.update({
+    const updatedModule = await req.db.modules.update({
       where: {
         id: moduleId
       },

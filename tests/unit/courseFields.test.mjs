@@ -152,7 +152,7 @@ const REFUSED = [
   ['manage-module-role-assignments', 'PUT', { id: 71, isRequired: 'perhaps' }, {}, { isRequired: 'Required isn\'t a yes or a no' }],
   ['bulk-role-assignments', 'POST', {}, {}, { operations: 'The list of operations is missing' }],
   ['bulk-role-assignments', 'POST', { operations: [OPERATION, { ...OPERATION, type: 'READ' }] }, {}, { operations: 'The list of operations can\'t be read: an operation can\'t be read: its type isn\'t one of: CREATE, UPDATE, DELETE' }],
-  ['bulk-role-assignments', 'POST', { operations: Array(501).fill(OPERATION) }, {}, { operations: 'The list of operations has more than 500 in it' }]
+  ['bulk-role-assignments', 'POST', { operations: Array(2001).fill(OPERATION) }, {}, { operations: 'The list of operations has more than 2000 in it' }]
 ];
 
 test('a wrong request is refused with a sentence per field, and nothing is written', async () => {

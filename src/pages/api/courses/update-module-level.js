@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, oneOf } from '../../../lib/api/accepts.js';
 import { requireModule } from '../../../lib/learning/ownLearning';
@@ -20,7 +19,7 @@ export default createHandler({
     await requireModule(req.db, moduleId);
 
     // Update the module level
-    const updatedModule = await prisma.modules.update({
+    const updatedModule = await req.db.modules.update({
       where: { id: moduleId },
       data: {
         level: level,

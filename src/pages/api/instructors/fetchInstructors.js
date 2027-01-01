@@ -24,13 +24,11 @@
 
 import { optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 
 export default createHandler({
   scope: 'org',
   accepts: { GET: { query: { instructorType: optional(text('The type of instructor')), status: optional(text('The status')) } } },
   GET: async (req, res) => {
-    const { orgContext } = req;
     const { instructorType, status } = req.query;
 
     // Build where clause with optional filters
@@ -44,8 +42,7 @@ export default createHandler({
       whereClause.status = status;
     }
 
-    // scopedFindMany automatically filters by orgContext.subOrganizationIds
-    const instructors = await scopedFindMany(orgContext, 'instructors', {
+    const instructors = await req.db.instructors.findMany({
       where: whereClause,
       select: {
         id: true,

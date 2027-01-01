@@ -1,9 +1,7 @@
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { id } from '../../../lib/api/accepts.js';
 import { copyOfActivity, copyOfChecklistItem, copyOfCourse, copyOfModule } from '../../../lib/learning/copies.js';
-import { requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -11,11 +9,8 @@ export default createHandler({
   POST: async (req, res) => {
     const { id: courseId } = req.body;
 
-    // The course must be the organisation's own (the copy stays in its sub-organisation)
-    await requireCourse(req.db, courseId);
-
-    // Fetch the original course with all related data
-    const originalCourse = await prisma.courses.findUnique({
+    // The organisation's own course, with all its parts (the copy stays in its sub-organisation)
+    const originalCourse = await req.db.courses.findUnique({
       where: { id: courseId },
       include: {
         modules: {
@@ -32,7 +27,7 @@ export default createHandler({
 
     // The whole copy is made in one transaction: if any step fails, nothing
     // of it is left. A large course takes longer than the default limit.
-    const duplicatedCourse = await prisma.$transaction(async (tx) => {
+    const duplicatedCourse = await req.db.$transaction(async (tx) => {
       // Create the duplicated course
       const duplicatedCourse = await tx.courses.create({
         data: {
@@ -42,25 +37,18 @@ export default createHandler({
         }
       });
 
-      // Original module id -> its copy's id, for the checklist items below
-      const copiedModuleIds = new Map();
-      const activityRows = [];
-
-      // Duplicate modules and their activities
-      if (originalCourse.modules.length > 0) {
-        for (const module of originalCourse.modules) {
-          // Its duration is counted from its activities, whatever somebody once set by hand
-          const duplicatedModule = await tx.modules.create({
-            data: { ...copyOfModule(module), customDuration: null, duration: null, courseId: duplicatedCourse.id }
-          });
-          copiedModuleIds.set(module.id, duplicatedModule.id);
-
-          // Activities of this module, created together below
-          activityRows.push(...module.activities.map((activity) => ({ ...copyOfActivity(activity), moduleId: duplicatedModule.id })));
-        }
-      }
+      // Its modules. Their duration is counted from their activities, whatever somebody once set by hand
+      const { modules } = originalCourse;
+      const copies = await tx.modules.createManyAndReturn({
+        data: modules.map((module) => ({ ...copyOfModule(module), customDuration: null, duration: null, courseId: duplicatedCourse.id })),
+        select: { id: true }
+      });
+      // Original module id -> its copy's id: they are numbered in the order they were given
+      const numbers = copies.map(({ id }) => id).sort((a, b) => a - b);
+      const copiedModuleIds = new Map(modules.map(({ id }, index) => [id, numbers[index]]));
 
       // All the copied modules' activities in one statement
+      const activityRows = modules.flatMap(({ id, activities }) => activities.map((activity) => ({ ...copyOfActivity(activity), moduleId: copiedModuleIds.get(id) })));
       if (activityRows.length > 0) {
         await tx.activities.createMany({ data: activityRows });
       }
@@ -82,7 +70,7 @@ export default createHandler({
     }, { maxWait: 10000, timeout: 30000 });
 
     // Fetch the complete duplicated course for response
-    const completeDuplicatedCourse = await prisma.courses.findUnique({
+    const completeDuplicatedCourse = await req.db.courses.findUnique({
       where: { id: duplicatedCourse.id },
       include: {
         modules: {

@@ -259,18 +259,6 @@ export const TRAINING_PLAN_RESULT_INCLUDE = {
 // ---------- activities ----------
 
 /**
- * The caller's own activity (through its module's course), or "not found".
- * @param {Object} db
- * @param {number} activityId
- * @returns {Promise<{ id: number, moduleId: number }>}
- */
-export async function requireActivity(db, activityId) {
-  const activity = await db.activities.findFirst({ where: { id: activityId }, select: { id: true, moduleId: true } });
-  if (!activity) throw new NotFoundError('Activity not found');
-  return activity;
-}
-
-/**
  * Every activity in the list is one of the given module's, or "not found" for
  * the whole list.
  * @param {Object} db

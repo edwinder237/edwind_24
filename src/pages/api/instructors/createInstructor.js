@@ -21,7 +21,6 @@
 
 import { LONG, STAYS, listOf, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { withAddress } from '../../../lib/instructors/address.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
@@ -64,20 +63,21 @@ export default createHandler({
     if (!limitCheck.allowed) return res.status(limitCheck.status).json(limitCheck.body);
 
     // Create instructor with automatic org scoping
-    const instructor = await withAddress(() => scopedCreate(orgContext, 'instructors', {
-      firstName,
-      lastName,
-      email,
-      phone,
-      bio,
-      expertise,
-      instructorType,
-      status,
-      profileImage,
-      hourlyRate: hourlyRate || null,
-      createdBy: orgContext.userId,
-      updatedBy: orgContext.userId
-    }, {
+    const instructor = await withAddress(() => req.db.instructors.create({
+      data: {
+        firstName,
+        lastName,
+        email,
+        phone,
+        bio,
+        expertise,
+        instructorType,
+        status,
+        profileImage,
+        hourlyRate: hourlyRate || null,
+        createdBy: orgContext.userId,
+        updatedBy: orgContext.userId
+      },
       select: {
         id: true,
         firstName: true,
