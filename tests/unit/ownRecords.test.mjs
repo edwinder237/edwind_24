@@ -12,7 +12,7 @@ let store;
 useAsSharedClient(() => store);
 const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
 const { hasOwner, ownQuery } = await import('../../src/lib/prisma/ownRecords.js');
-const { OTHER_OWNERS, OWNED_THROUGH } = await import('../../src/lib/prisma/tenancy.js');
+const { OTHER_OWNERS, OWNED_THROUGH, TENANCY_FIELDS } = await import('../../src/lib/prisma/tenancy.js');
 
 let db;
 let warned;
@@ -157,6 +157,57 @@ test('"make or change" by the parent goes to the database as one step, by anythi
   await db.groups.upsert({ where: { id: 1901 }, create: { projectId: 1301, groupName: 'x' }, update: {} });
   assert.deepEqual(asked, [{ projectId: 1301 }, { id: 1901, AND: [{ project: { sub_organizationId: { in: OWN_CONTEXT.subOrganizationIds } } }] }]);
   await assert.rejects(async () => db.project_settings.upsert({ where: { projectId: 1301 + SHIFT }, create: { projectId: 1301 + SHIFT }, update: {} }), notFound);
+});
+
+test('"make or change" goes without the filter only where the question itself names the parent', async () => {
+  const own = rows('group_curriculums').find(({ id }) => !isForeign(id));
+  const foreign = rows('group_curriculums').find(({ id }) => isForeign(id));
+  const { groupId, curriculumId } = own;
+  const create = { groupId, curriculumId };
+  const before = everything();
+  for (const aside of [{ NOT: { groupId } }, { AND: { groupId } }, { OR: { groupId } }, { AND: [{ groupId }] }, { OR: [{ groupId }, { id: foreign.id }] }, { group: { groupId } }]) {
+    const asked = [];
+    const { upsert } = store.db.group_curriculums;
+    store.db.group_curriculums.upsert = async (args) => { asked.push(args.where); };
+    await db.group_curriculums.upsert({ where: { id: foreign.id, ...aside }, create, update: { isActive: false } });
+    store.db.group_curriculums.upsert = upsert;
+    assert.deepEqual(asked[0].AND.at(-1), ownQuery('group_curriculums', 'findMany', {}, OWN_CONTEXT.subOrganizationIds).args.where.AND[0], JSON.stringify(aside));
+  }
+  // The row of another organization, with its number: not found, so a new one would be made, which is there already
+  await assert.rejects(async () => db.group_curriculums.upsert({ where: { id: foreign.id, NOT: { groupId } }, create, update: { isActive: false } }), { code: 'P2002' });
+  assert.equal(everything(), before);
+  // With two parents, both have to be named
+  const asked = [];
+  store.db.participant_assessment_scores.upsert = async (args) => { asked.push('AND' in args.where); };
+  const { participantId, courseAssessmentId } = rows('participant_assessment_scores').find(({ id }) => !isForeign(id));
+  for (const where of [{ id: 1, participantId }, { id: 1, courseAssessmentId }, { id: 1, participantId, courseAssessmentId }]) await db.participant_assessment_scores.upsert({ where, create: { participantId, courseAssessmentId }, update: {} });
+  assert.deepEqual(asked, [true, true, false]);
+  // By the key of both, as the routes ask
+  await db.group_curriculums.upsert({ where: { groupId_curriculumId: create }, create, update: { isActive: false } });
+  assert.equal(rows('group_curriculums').find(({ id }) => id === own.id).isActive, false);
+});
+
+test('whose a record is can\'t be said to be somebody else\'s, in every model with that field', async () => {
+  const models = Object.entries(TENANCY_FIELDS).filter(([model]) => hasOwner(model));
+  assert.ok(models.some(([model]) => model === 'email_logs') && models.some(([model]) => model === 'participants'));
+  for (const [model, field] of models) {
+    const own = rows(model).find(({ id }) => !isForeign(id)) ?? { id: 1 };
+    const before = everything();
+    for (const value of [1001 + SHIFT, 999, null, { set: 1001 }]) {
+      const data = { [field]: value };
+      const isRefused = (error) => [400, 403].includes(error.statusCode);
+      const what = `${model}.${field} ${JSON.stringify(value)}`;
+      if (value !== null) { // a new one without it goes into the selected sub-organization
+        await assert.rejects(async () => db[model].create({ data }), isRefused, `${what} create`);
+        await assert.rejects(async () => db[model].createMany({ data: [{}, data] }), isRefused, `${what} createMany`);
+        await assert.rejects(async () => db[model].upsert({ where: { id: own.id }, create: data, update: {} }), isRefused, `${what} upsert, a new one`);
+      }
+      await assert.rejects(async () => db[model].upsert({ where: { id: own.id }, create: {}, update: data }), isRefused, `${what} upsert, a change`);
+      await assert.rejects(async () => db[model].update({ where: { id: own.id }, data }), isRefused, `${what} update`);
+      await assert.rejects(async () => db[model].updateMany({ where: {}, data }), isRefused, `${what} updateMany`);
+    }
+    assert.equal(everything(), before, model);
+  }
 });
 
 test('in a transaction: the same filter, and every check is part of it', async () => {

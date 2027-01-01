@@ -14,6 +14,10 @@ import { OTHER_OWNERS, OWNED_ALSO_THROUGH, OWNED_THROUGH, isScopedModel, tenancy
 
 const clientName = (name) => name[0].toLowerCase() + name.slice(1);
 const MODELS = new Map(Prisma.dmmf.datamodel.models.map(({ name, fields }) => [clientName(name), new Map(fields.map((field) => [field.name, field]))]));
+/** What a model calls the keys it has of several fields: groupId_curriculumId */
+const KEYS = new Map(Prisma.dmmf.datamodel.models.map(({ name, uniqueIndexes, primaryKey }) => [
+  clientName(name), [...uniqueIndexes, ...(primaryKey ? [primaryKey] : [])].map(({ name: own, fields }) => own ?? fields.join('_'))
+]));
 
 const VISITORS = Object.freeze({ participant: 'participants', instructor: 'instructors' });
 const isPlain = (value) => value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype;
@@ -39,15 +43,23 @@ function linkOf(model, name) {
   return { ...field, other, back: back?.name, isParent: leadsAway && OWNED_THROUGH[model] === name, hangsUnder: !leadsAway && OWNED_THROUGH[other] === back.name };
 }
 
-/** The field with its parent's id (events: projectId), or null for a model with an owner of its own */
-export const parentKeyOf = (model) => (Object.hasOwn(OWNED_THROUGH, model) ? fieldOf(model, OWNED_THROUGH[model]).relationFromFields[0] : null);
+const parentsOf = (model) => [OWNED_THROUGH[model], OWNED_ALSO_THROUGH[model]].filter(Boolean);
+
+/**
+ * True when `where` names the same parents as the data of the new record, so that only a record under them can be found.
+ * Only what it says outright counts, by itself or in a key of several fields. What stands in AND, OR or NOT doesn't
+ */
+export function isUnderParentsOf(model, where, data) {
+  const keys = parentsOf(model).map((parent) => fieldOf(model, parent).relationFromFields[0]);
+  const said = [where, ...KEYS.get(model).map((name) => where[name])].filter(isPlain);
+  return keys.length > 0 && keys.every((key) => (data[key] ?? null) !== null && said.some((one) => one[key] === data[key]));
+}
 
 /** The filter for a model's own records */
 export function ownWhere(model, ids) {
   if (!hasOwner(model)) throw new Error(`req.db can't tell whose a record of "${model}" is: ${OTHER_OWNERS[model] ?? 'there is no such model'}. Check it, then use req.db.$raw.${model}.`);
   if (isScopedModel(model)) return { [tenancyFieldOf(model)]: { in: ids } };
-  const through = [OWNED_THROUGH[model], OWNED_ALSO_THROUGH[model]].filter(Boolean);
-  return Object.fromEntries(through.map((name) => [name, ownWhere(linkOf(model, name).other, ids)]));
+  return Object.fromEntries(parentsOf(model).map((name) => [name, ownWhere(linkOf(model, name).other, ids)]));
 }
 
 /** A `where` with more conditions. What it says itself stays where it is: the client looks for deletedAt there */
@@ -152,6 +164,10 @@ export function linksIn(model, data) {
       if (how === 'disconnect' && value.disconnect === true) continue;
       if (how !== 'connect' || !isPlain(value.connect) || Object.keys(value.connect).join() !== key || value.connect[key] === undefined) refuse(name);
       point(linkOf(model, name), name, value.connect[key]);
+    } else if (isScopedModel(model) && name === tenancyFieldOf(model)) {
+      // Whose the record is. Some models have this field without a link in the schema
+      if (value === null || typeof value === 'object') refuse(name);
+      links.push(['sub_organizations', value]);
     } else {
       const link = [...MODELS.get(model).values()].find(({ relationFromFields }) => relationFromFields?.includes(name));
       if (link) point(linkOf(model, link.name), name, value);

@@ -10,13 +10,14 @@
  * - Another organization's record isn't found, can't be changed, and isn't in a list or a link of an own one
  *   (lib/prisma/ownRecords.js says exactly what).
  * - A new record, and a changed link, can only point to the caller's own records. Otherwise it is "not found".
+ * - A `where` is the route's own words: what it asks of links isn't filtered. So never build one from the request.
  * - Left to the route: what of a visitor may be shown (lib/projects/projectAnswer.js), and ids without a link in the schema.
  * - Refused: people, organizations and lists that everybody shares; a write that reaches another record than its own.
  * - `$raw`: the unfiltered client, in a transaction the transaction's. Only after a check of one's own.
  */
 import prisma from '../prisma.js';
 import { NotFoundError, InvalidSubOrganizationError, ValidationError } from '../errors/index.js';
-import { hasOwner, keepsDeleted, leftOutBy, linksIn, ownQuery, ownWhere, parentKeyOf } from '../prisma/ownRecords.js';
+import { hasOwner, isUnderParentsOf, keepsDeleted, leftOutBy, linksIn, ownQuery, ownWhere } from '../prisma/ownRecords.js';
 import { OTHER_OWNERS, TENANCY_FIELDS, readSubOrganizationIds, subOrganizationForNew } from '../prisma/tenancy.js';
 
 const ASKS = ['findMany', 'findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'count', 'aggregate', 'groupBy', 'delete', 'deleteMany'];
@@ -98,9 +99,7 @@ function ownModel(client, orgContext, model) {
       const create = placed(args.create);
       // Looked up by the same parent that the new one gets: that one is checked, so what is found is own. Without a
       // filter Prisma does it in one step, and two at the same moment can't collide
-      const parentKey = parentKeyOf(model);
-      const lookedUp = Object.assign({}, args.where, ...Object.values(args.where).filter((key) => key !== null && typeof key === 'object'));
-      const isOwn = parentKey !== null && (create[parentKey] ?? null) !== null && lookedUp[parentKey] === create[parentKey];
+      const isOwn = isUnderParentsOf(model, args.where, create);
       return afterCheck([create, args.update], () => {
         const { args: own, links } = ownQuery(model, isOwn ? 'create' : 'update', args, ids);
         countLeftOut(links, ids);
