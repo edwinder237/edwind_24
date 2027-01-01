@@ -59,6 +59,11 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.equal(cached(), 1, 'nor does the whole answer after it');
     assert.equal(loads, 0, 'and nothing loads again');
 
+    // No answer at all is not a sign-out either: nothing is emptied
+    store.dispatch(fetchUser.rejected(null, 'no answer', undefined, { error: 'Failed to fetch user', status: 500, unanswered: true }));
+    assert.equal(cached(), 1, 'no answer empties nothing');
+    signIn(person());
+
     for (const [change, who] of [
       ['another sub-organisation', person({ sub_organizationId: 12 })],
       ['another organisation', person({ organizationId: 'org-2', sub_organizationId: 21 })],

@@ -10,7 +10,7 @@ import { Box, Button, CircularProgress, Typography } from '@mui/material';
 // ================================|| AUTH GUARD ||================================ //
 
 const AuthGuard = ({ children }) => {
-  const { user, isLoading, isAuthenticated, error, refetchUser } = useUser();
+  const { user, isLoading, isAuthenticated, error, unanswered, refetchUser } = useUser();
   const router = useRouter();
   const [redirecting, setRedirecting] = useState(false);
   const [sessionInitialized, setSessionInitialized] = useState(false);
@@ -135,8 +135,9 @@ const AuthGuard = ({ children }) => {
   }, [isAuthenticated, user, initializingSession, sessionInitialized]);
 
   useEffect(() => {
-    // Only redirect if loading is complete and user is not authenticated
-    if (!isLoading && !isAuthenticated && !redirecting) {
+    // Only redirect if loading is complete and user is not authenticated. No answer is not a sign-out:
+    // the page offers to try again instead (below)
+    if (!isLoading && !isAuthenticated && !unanswered && !redirecting) {
       setRedirecting(true);
 
       // If account or organization is inactive, logout and redirect to landing page with error
@@ -159,7 +160,7 @@ const AuthGuard = ({ children }) => {
       };
       redirectToSignIn();
     }
-  }, [isLoading, isAuthenticated, router, redirecting, error]);
+  }, [isLoading, isAuthenticated, unanswered, router, redirecting, error]);
 
   // Handle retry when database is unavailable
   const handleRetry = async () => {
@@ -168,8 +169,9 @@ const AuthGuard = ({ children }) => {
     setRetrying(false);
   };
 
-  // Database unavailable - show retry UI instead of redirecting to payment
-  if (dbUnavailable && isAuthenticated) {
+  // Database unavailable, or no answer yet about who is signed in: show retry UI instead of redirecting to
+  // payment or to the sign-in. It asks again only when "Try again" is pressed.
+  if ((dbUnavailable && isAuthenticated) || (unanswered && !isAuthenticated)) {
     return (
       <Box
         sx={{

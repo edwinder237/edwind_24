@@ -133,6 +133,26 @@ test('the organisation and its subscription', async (t) => {
     for (const [, question] of questions) question.unsubscribe();
   });
 
+  await t.test('a quiet answer without its database keeps the person, so the page and what is typed stay', async () => {
+    reset();
+    const questions = await open();
+    const before = person().user;
+    // The database briefly away: the route answers who, without where, and says so
+    server.person = { id: 'person-1', dbUnavailable: true, organizationName: undefined, subscription: null };
+    const seen = [];
+    const stop = store.subscribe(() => { seen.push(person()); });
+    await store.dispatch(api.changePlan.initiate({ planId: 'professional' })).unwrap(); await rest();
+    stop();
+    assert.ok(sent.includes('GET user'), 'asked');
+    assert.equal(person().user, before, 'the person as they were');
+    // AuthGuard shows its "try again" screen in place of the page only for a person with dbUnavailable
+    assert.ok(seen.every((state) => !state.user?.dbUnavailable && !state.isLoading), 'never a person without the database, never loading');
+    server.person = { id: 'person-1', organizationName: 'Back', subscription: { planId: 'professional' } };
+    await store.dispatch(api.syncSubscription.initiate()).unwrap(); await rest();
+    assert.equal(person().user.organizationName, 'Back', 'a whole answer later is taken');
+    for (const [, question] of questions) question.unsubscribe();
+  });
+
   await t.test('a refused change: the old value stays, its reason shows, and what shows is asked for again', async () => {
     reset();
     const questions = await open();

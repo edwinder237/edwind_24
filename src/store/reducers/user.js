@@ -10,20 +10,32 @@ const initialState = {
   isAuthenticated: false,
   error: null,
   initialized: false, // Track if we've attempted to fetch user at least once
+  unanswered: false, // The last question about the signed-in person got no answer: not a sign-out
   profileLoading: false, // Loading state for profile operations
   profileError: null // Error state for profile operations
 };
 
-// Async thunk to fetch user data from WorkOS
+/** Only these answers say that nobody is signed in; any other failure is no answer */
+export const SIGNED_OUT = [401, 403];
+
+// Async thunk to fetch user data from WorkOS. A failed answer is not a sign-out: only a 401 or a 403 says
+// that nobody is signed in. A server error or no connection is asked twice more by the app's axios (after 2
+// and 4 seconds), as every read; if that fails too it is "no answer" (`unanswered`), asked again only when
+// somebody asks for it.
 export const fetchUser = createAsyncThunk(
   'user/fetchUser',
   async (_, { rejectWithValue }) => {
+    let response;
     try {
-      const response = await axios.get('/api/user');
-      return response.data;
+      // A 5xx is still refused, so the app's axios asks again as before; 401 and 403 arrive with their status
+      response = await axios.get('/api/user', { validateStatus: (status) => status < 500 });
     } catch (error) {
-      return rejectWithValue(error.response?.data || { error: 'Failed to fetch user' });
+      return rejectWithValue({ error: 'Failed to fetch user', unanswered: true });
     }
+    if (response.status >= 200 && response.status < 300) return response.data;
+    const refusal = response.data && typeof response.data === 'object' ? response.data : {};
+    if (SIGNED_OUT.includes(response.status)) return rejectWithValue({ ...refusal, status: response.status });
+    return rejectWithValue({ error: 'Failed to fetch user', ...refusal, status: response.status, unanswered: true });
   }
 );
 
@@ -85,6 +97,7 @@ const userSlice = createSlice({
   reducers: {
     // Action to clear user state (for logout)
     clearUser(state) {
+      state.unanswered = false;
       state.user = null;
       state.isAuthenticated = false;
       state.error = null;
@@ -93,6 +106,7 @@ const userSlice = createSlice({
     },
     // Action to update user state manually
     setUser(state, action) {
+      state.unanswered = false;
       state.user = action.payload;
       state.isAuthenticated = !!action.payload;
       state.initialized = true;
@@ -112,9 +126,17 @@ const userSlice = createSlice({
         state.isAuthenticated = true;
         state.error = null;
         state.initialized = true;
+        state.unanswered = false;
       })
       .addCase(fetchUser.rejected, (state, action) => {
         state.isLoading = false;
+        state.initialized = true;
+        // No answer: whoever is shown stays signed in; with nobody yet, the page offers to try again
+        if (action.payload?.unanswered) {
+          state.unanswered = true;
+          return;
+        }
+        state.unanswered = false;
         state.user = null;
         state.isAuthenticated = false;
         // Store error code if available (e.g., ACCOUNT_INACTIVE), otherwise store error message
@@ -126,6 +148,7 @@ const userSlice = createSlice({
         state.isLoading = true;
       })
       .addCase(logoutUser.fulfilled, (state) => {
+        state.unanswered = false;
         state.isLoading = false;
         state.user = null;
         state.isAuthenticated = false;
@@ -133,6 +156,7 @@ const userSlice = createSlice({
         state.initialized = true;
       })
       .addCase(logoutUser.rejected, (state, action) => {
+        state.unanswered = false;
         state.isLoading = false;
         state.error = action.payload?.error || 'Logout failed';
         // Still clear user even if logout fails
@@ -146,6 +170,7 @@ const userSlice = createSlice({
         state.error = null;
       })
       .addCase(refreshUser.fulfilled, (state, action) => {
+        state.unanswered = false;
         state.isLoading = false;
         state.user = action.payload;
         state.isAuthenticated = true;

@@ -10,7 +10,7 @@ import { fetchUser, fetchUserProfile, updateUserProfile } from 'store/reducers/u
  */
 const useUser = () => {
   const dispatch = useDispatch();
-  const { user, isLoading, isAuthenticated, error, initialized, profileLoading, profileError } = useSelector((state) => state.user);
+  const { user, isLoading, isAuthenticated, error, initialized, unanswered, profileLoading, profileError } = useSelector((state) => state.user);
   const hasFetched = useRef(false);
 
   useEffect(() => {
@@ -41,6 +41,7 @@ const useUser = () => {
     isLoading,       // true while fetching user data or during initial load
     isAuthenticated, // true if user is authenticated
     error,           // Error message if fetch failed
+    unanswered,      // true when the last question about the person got no answer (not a sign-out)
     profileLoading,  // true while profile operations are in progress
     profileError,    // Error message if profile operation failed
     refetchUser,     // Function to force refetch user data
