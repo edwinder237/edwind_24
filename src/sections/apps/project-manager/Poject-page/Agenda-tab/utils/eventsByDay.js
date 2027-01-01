@@ -1,11 +1,13 @@
+import { readDay } from '../../../../../../utils/days.js';
+
 /**
  * The agenda's days: one entry per calendar day of the project, with its events.
  * Days without events count too, so a day keeps the same number everywhere it is used.
  */
 export const groupEventsByDay = (project, events) => {
   // First, determine the project's date range
-  const projectStartDate = project?.startDate ? new Date(project.startDate) : null;
-  const projectEndDate = project?.endDate ? new Date(project.endDate) : null;
+  const projectStartDate = project?.startDate ? readDay(project.startDate) : null;
+  const projectEndDate = project?.endDate ? readDay(project.endDate) : null;
   const projectDuration = project?.duration || 5; // Default to 5 days if no duration specified
 
   // Calculate all days in the project range
@@ -13,8 +15,8 @@ export const groupEventsByDay = (project, events) => {
 
   // Check multiple possible locations for project dates
   const settings = project?.project_settings;
-  const settingsStartDate = settings?.startDate ? new Date(settings.startDate) : null;
-  const settingsEndDate = settings?.endDate ? new Date(settings.endDate) : null;
+  const settingsStartDate = settings?.startDate ? readDay(settings.startDate) : null;
+  const settingsEndDate = settings?.endDate ? readDay(settings.endDate) : null;
 
   // Enhanced date validation - check for valid dates (not Unix epoch 0 and not 1969/1970)
   const isValidDate = (date) => {

@@ -48,6 +48,7 @@ import MainCard from "components/MainCard";
 import IconButton from "components/@extended/IconButton";
 import Loader from "components/Loader";
 import { PROJECT_STATUS, PROJECT_STATUS_CONFIG } from "constants/index";
+import { readDay } from "utils/days";
 
 // ===================|| CONSTANTS ||=================== //
 const { publicRuntimeConfig } = getConfig();
@@ -499,7 +500,7 @@ const ProjectCard = ({ Project, projectId }) => {
     const formatSafeDate = (dateValue, formatString) => {
       if (!dateValue) return "";
       try {
-        const date = new Date(dateValue);
+        const date = readDay(dateValue);
         if (isNaN(date.getTime())) return "";
         return format(date, formatString);
       } catch (error) {

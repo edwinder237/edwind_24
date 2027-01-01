@@ -76,6 +76,7 @@ import {
   useUpdateParticipantMutation
 } from 'store/api/projectApi';
 import { refusalText } from 'utils/refusalText';
+import { readDay } from 'utils/days';
 
 const emptyParticipantForm = { firstName: '', lastName: '', email: '', roleId: '' };
 
@@ -724,10 +725,10 @@ const TrainingRecipients = () => {
                                 Status: <Chip label={project.status || 'Active'} size="small" color="primary" variant="outlined" />
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
-                                Start: {project.startDate ? new Date(project.startDate).toLocaleDateString() : 'N/A'}
+                                Start: {project.startDate ? readDay(project.startDate).toLocaleDateString() : 'N/A'}
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
-                                End: {project.endDate ? new Date(project.endDate).toLocaleDateString() : 'N/A'}
+                                End: {project.endDate ? readDay(project.endDate).toLocaleDateString() : 'N/A'}
                               </Typography>
                             </Stack>
                           </Box>

@@ -25,6 +25,7 @@ import { derivedSelectors } from 'store/selectors';
 import { selectProjectSettings, selectProjectInfo, selectProjectInstructors } from 'store/reducers/project/settings';
 import { NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { countProjectDays } from 'utils/projectDays';
+import { readDay } from 'utils/days';
 
 // ==============================|| PROJECT DASHBOARD ||============================== //
 
@@ -139,7 +140,7 @@ const ProjectDashboard = ({ project, styles }) => {
   // Helper function to format dates
   const formatDate = (dateStr) => {
     return dateStr 
-      ? new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      ? readDay(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
       : null;
   };
 
@@ -200,8 +201,8 @@ const ProjectDashboard = ({ project, styles }) => {
   const calculateTimeElapsed = (startDate, endDate) => {
     if (!startDate || !endDate) return 45;
     const now = new Date();
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = readDay(startDate);
+    const end = readDay(endDate);
     return Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
   };
 
@@ -318,7 +319,7 @@ const ProjectDashboard = ({ project, styles }) => {
   const projectDuration = countProjectDays(projectStartDate, projectEndDate);
     
   const daysLeft = projectEndDate 
-    ? Math.ceil((new Date(projectEndDate) - today) / millisecondsPerDay)
+    ? Math.ceil((readDay(projectEndDate) - today) / millisecondsPerDay)
     : 0;
 
   // Get calculated progress metrics

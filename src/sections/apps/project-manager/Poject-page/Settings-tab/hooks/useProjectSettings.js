@@ -160,7 +160,7 @@ export const useProjectSettings = (projectId) => {
     }
 
     try {
-      const settingsData = prepareSettingsForSubmission(localSettings);
+      const settingsData = prepareSettingsForSubmission(localSettings, normalizedSettings);
 
       // Use semantic command for schedule updates
       const result = await dispatch(settingsCommands.updateSchedule({
@@ -187,7 +187,7 @@ export const useProjectSettings = (projectId) => {
       }));
       return false;
     }
-  }, [projectId, localSettings, dispatch]);
+  }, [projectId, localSettings, normalizedSettings, dispatch]);
 
   // ==============================|| PROJECT INFO UPDATES ||============================== //
 

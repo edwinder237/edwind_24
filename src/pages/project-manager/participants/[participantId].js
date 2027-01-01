@@ -48,6 +48,7 @@ import {
   ToolOutlined
 } from '@ant-design/icons';
 import axios from 'utils/axios';
+import { readDay } from 'utils/days';
 
 // project imports
 import Layout from 'layout';
@@ -143,7 +144,7 @@ const ParticipantDetail = () => {
 
   const formatDate = (date) => {
     if (!date) return 'N/A';
-    return new Date(date).toLocaleDateString('en-US', {
+    return readDay(date).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric'

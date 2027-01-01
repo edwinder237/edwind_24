@@ -29,6 +29,7 @@ import { recordAssessmentScore } from 'store/commands/assessmentCommands';
 import { participantUpdated } from 'store/entities/participantsSlice';
 import AttendanceHistory from './AttendanceHistory';
 import AttendanceSummary from './AttendanceSummary';
+import { dayKeyOf, readDay } from 'utils/days';
 import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
 
@@ -86,7 +87,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   const [scoreForm, setScoreForm] = useState({
     scoreEarned: '',
     feedback: '',
-    assessmentDate: new Date().toISOString().split('T')[0]
+    assessmentDate: dayKeyOf(new Date())
   });
 
   // Participant status state
@@ -135,7 +136,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         status: current
           ? (current.passed ? 'Passed' : 'Failed')
           : (group.statistics.totalAttempts > 0 ? 'Pending' : 'Not Started'),
-        date: current ? new Date(current.assessmentDate).toISOString().split('T')[0] : null,
+        date: current ? dayKeyOf(readDay(current.assessmentDate)) : null,
         attempts: group.statistics.totalAttempts || 0,
         // Additional data for score recording
         assessment: assessment,
@@ -278,7 +279,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     setScoreForm({
       scoreEarned: '',
       feedback: '',
-      assessmentDate: new Date().toISOString().split('T')[0]
+      assessmentDate: dayKeyOf(new Date())
     });
     setScoreDialogOpen(true);
   };
@@ -290,7 +291,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     setScoreForm({
       scoreEarned: '',
       feedback: '',
-      assessmentDate: new Date().toISOString().split('T')[0]
+      assessmentDate: dayKeyOf(new Date())
     });
   };
 
@@ -572,7 +573,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       .filter(event => event.start) // Only events with dates
       .sort((a, b) => new Date(b.start) - new Date(a.start)) // Most recent first
       .map(event => ({
-        date: new Date(event.start).toISOString().split('T')[0],
+        date: dayKeyOf(event.start),
         status: event.attendanceStatus || 'scheduled',
         checkIn: event.checkInTime || null,
         checkOut: event.checkOutTime || null,

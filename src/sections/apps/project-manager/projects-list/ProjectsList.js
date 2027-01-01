@@ -44,6 +44,7 @@ import AddProject from "./AddProject";
 import DateRangeFilterButton from "components/DateRangeFilter";
 
 import { GlobalFilter } from "utils/react-table";
+import { readDay } from "utils/days";
 import usePagination from "hooks/usePagination";
 import { PROJECT_STATUS_CONFIG } from "constants/index";
 
@@ -374,8 +375,8 @@ const ProjectsList = () => {
         
         // If project has dates, check if they fall within the filter range
         if (projectStartDate || projectEndDate) {
-          const projectStart = projectStartDate ? new Date(projectStartDate) : null;
-          const projectEnd = projectEndDate ? new Date(projectEndDate) : null;
+          const projectStart = projectStartDate ? readDay(projectStartDate) : null;
+          const projectEnd = projectEndDate ? readDay(projectEndDate) : null;
           
           // For projects with dates, check if they fall within the filter range
           // We check if ANY part of the project overlaps with the filter range
@@ -418,8 +419,8 @@ const ProjectsList = () => {
           if (!aStartDate) return 1;
           if (!bStartDate) return -1;
 
-          const dateA = new Date(aStartDate);
-          const dateB = new Date(bStartDate);
+          const dateA = readDay(aStartDate);
+          const dateB = readDay(bStartDate);
 
           if (isNaN(dateA.getTime()) && isNaN(dateB.getTime())) return 0;
           if (isNaN(dateA.getTime())) return 1;
@@ -436,8 +437,8 @@ const ProjectsList = () => {
           if (!aEndDate) return 1;
           if (!bEndDate) return -1;
 
-          const endDateA = new Date(aEndDate);
-          const endDateB = new Date(bEndDate);
+          const endDateA = readDay(aEndDate);
+          const endDateB = readDay(bEndDate);
 
           if (isNaN(endDateA.getTime()) && isNaN(endDateB.getTime())) return 0;
           if (isNaN(endDateA.getTime())) return 1;

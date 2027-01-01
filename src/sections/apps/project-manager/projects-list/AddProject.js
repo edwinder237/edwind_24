@@ -64,6 +64,7 @@ import GoogleMaps from "./google-map-autocomplete/GoogleMap";
 import CurriculumPicker from "./CurriculumPicker";
 import TimezoneSelect from "components/TimezoneSelect";
 import { getTimezoneLabel } from "utils/timezone";
+import { dayToSave, readDay } from "utils/days";
 
 // assets
 import {
@@ -266,8 +267,8 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
     return JSON.stringify(project.tags);
   });
   const [projectDescription, setProjectDescription] = useState(project?.summary || project?.description || "Description");
-  const [projectStartDate, setProjectStartDate] = useState(project?.startDate ? new Date(project.startDate) : today);
-  const [projectEndDate, setProjectEndDate] = useState(project?.endDate ? new Date(project.endDate) : today);
+  const [projectStartDate, setProjectStartDate] = useState(project?.startDate ? readDay(project.startDate) : today);
+  const [projectEndDate, setProjectEndDate] = useState(project?.endDate ? readDay(project.endDate) : today);
   const [projectLocation, setProjectLocation] = useState(project?.location || "location");
   const [selectedTrainingRecipient, setSelectedTrainingRecipient] = useState(null);
   const [selectedInstructor, setSelectedInstructor] = useState(null);
@@ -505,8 +506,8 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
           deliveryMethod: values.deliveryMethod,
           projectCategory: "automotive",
           projectStatus: "started",
-          startDate: projectStartDate,
-          endDate: projectEndDate,
+          startDate: dayToSave(projectStartDate),
+          endDate: dayToSave(projectEndDate),
           color: "",
           language: values.language,
           location: projectLocation,
@@ -529,8 +530,8 @@ const AddProject = ({ project, onCancel, getStateChange, triggerCloseConfirmatio
             type: values.type,
             deliveryMethod: values.deliveryMethod,
             tags: projectTopics,
-            startDate: projectStartDate,
-            endDate: projectEndDate,
+            startDate: dayToSave(projectStartDate, project.startDate),
+            endDate: dayToSave(projectEndDate, project.endDate),
             language: values.language,
             location: projectLocation,
             ...(recipientChanged && { trainingRecipientId }),

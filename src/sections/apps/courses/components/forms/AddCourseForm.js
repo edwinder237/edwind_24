@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 import { useDispatch } from 'react-redux';
 import { createCourse, updateCourse } from 'store/api/courseApi';
 import { COURSE_STATUS } from 'constants/index';
+import { dayToSave, readDay } from 'utils/days';
 
 // material-ui
 import { useTheme } from '@mui/material/styles';
@@ -94,7 +95,12 @@ const getInitialValues = (course) => {
   };
 
   if (course) {
-    return { ...newCourse, ...course };
+    return {
+      ...newCourse,
+      ...course,
+      goLiveDate: course.goLiveDate ? readDay(course.goLiveDate) : null,
+      deadline: course.deadline ? readDay(course.deadline) : null
+    };
   }
 
   return newCourse;
@@ -168,8 +174,12 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
     onSubmit: async (values, { setSubmitting }) => {
       // This should only be called on the final step
       try {
+        const days = {
+          goLiveDate: dayToSave(values.goLiveDate, course?.goLiveDate),
+          deadline: dayToSave(values.deadline, course?.deadline)
+        };
         if (course) {
-          await dispatch(updateCourse({ ...values, id: course.id }));
+          await dispatch(updateCourse({ ...values, ...days, id: course.id }));
           
           dispatch(
             openSnackbar({
@@ -187,7 +197,7 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
           onCancel();
         } else {
           // Create new course using Redux action
-          const result = await dispatch(createCourse(values));
+          const result = await dispatch(createCourse({ ...values, ...days }));
           
           if (result.success) {
             // Redirect to the course edit page
