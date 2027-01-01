@@ -32,6 +32,7 @@ import AttendanceSummary from './AttendanceSummary';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
+import { answerOf, refusalText } from 'utils/refusalText';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
 
 // The panel's colours besides the theme's page and card backgrounds.
@@ -262,7 +263,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       console.error('Error toggling completion:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Error updating completion status',
+        message: refusalText(error, 'The checklist item could not be saved'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -674,42 +675,39 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           note: note
         })
       });
+      await answerOf(response);
 
-      if (response.ok) {
-        // Update RTK Query cache directly AND invalidate to force refetch
-        // This ensures both immediate update and fresh data on next load
-        dispatch(
-          projectApi.util.updateQueryData('getProjectParticipants', parseInt(projectId), (draft) => {
-            const participantToUpdate = draft.find(p => p.id === participant.projectParticipantId);
-            if (participantToUpdate) {
-              participantToUpdate.note = note;
-            }
-          })
-        );
+      // Update RTK Query cache directly AND invalidate to force refetch
+      // This ensures both immediate update and fresh data on next load
+      dispatch(
+        projectApi.util.updateQueryData('getProjectParticipants', parseInt(projectId), (draft) => {
+          const participantToUpdate = draft.find(p => p.id === participant.projectParticipantId);
+          if (participantToUpdate) {
+            participantToUpdate.note = note;
+          }
+        })
+      );
 
-        // Also update the normalized entities store directly
-        dispatch(participantUpdated({
-          id: participant.projectParticipantId,
-          changes: { note: note }
-        }));
+      // Also update the normalized entities store directly
+      dispatch(participantUpdated({
+        id: participant.projectParticipantId,
+        changes: { note: note }
+      }));
 
-        // Force cache invalidation to ensure fresh data includes note on next fetch
-        dispatch(refreshAnswers({ type: 'ProjectParticipants', id: parseInt(projectId) }));
+      // Force cache invalidation to ensure fresh data includes note on next fetch
+      dispatch(refreshAnswers({ type: 'ProjectParticipants', id: parseInt(projectId) }));
 
-        dispatch(openSnackbar({
-          open: true,
-          message: 'Note saved successfully',
-          variant: 'alert',
-          alert: { color: 'success' }
-        }));
-      } else {
-        throw new Error('Failed to save note');
-      }
+      dispatch(openSnackbar({
+        open: true,
+        message: 'Note saved successfully',
+        variant: 'alert',
+        alert: { color: 'success' }
+      }));
     } catch (error) {
       console.error('Error saving note:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to save note',
+        message: refusalText(error, 'The note could not be saved'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -745,9 +743,11 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
         })
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => null);
 
       if (response.ok) {
+        setCurrentStatus(newStatus);
+
         // If terminated, cascade: remove from groups, events, and the project
         if (newStatus === 'terminated') {
           try {
@@ -769,7 +769,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             console.error('Failed to cascade termination:', cascadeError);
             dispatch(openSnackbar({
               open: true,
-              message: 'Status updated but failed to remove from project. Please remove manually.',
+              message: `Status updated, but not removed from the project. ${refusalText(cascadeError, 'Please remove them by hand.')}`,
               variant: 'alert',
               alert: { color: 'warning' }
             }));
@@ -777,8 +777,6 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
             return;
           }
         }
-
-        setCurrentStatus(newStatus);
 
         // Update RTK Query cache to reflect the new status
         dispatch(
@@ -809,13 +807,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           alert: { color: 'success' }
         }));
       } else {
-        throw new Error(result.message || 'Failed to update status');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error updating participant status:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update participant status',
+        message: refusalText(error, 'Failed to update participant status'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

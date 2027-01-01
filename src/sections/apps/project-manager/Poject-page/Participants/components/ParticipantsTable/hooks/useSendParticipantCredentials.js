@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useSelector, useDispatch } from 'store';
 import useProjectId from 'hooks/useProjectId';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 import eventBus from 'store/events/EventBus';
 import { emailSendOutcome } from 'utils/emailSendOutcome';
 
@@ -41,11 +42,7 @@ export const useSendParticipantCredentials = () => {
         }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Failed to send emails');
-      }
+      const result = await answerOf(response);
 
       const { summary } = result;
       // A warning when nobody was sent anything, saying how many were skipped
@@ -89,7 +86,7 @@ export const useSendParticipantCredentials = () => {
 
       dispatch(openSnackbar({
         open: true,
-        message: `❌ Failed to send emails: ${error.message}`,
+        message: refusalText(error, 'The emails could not be sent. Please try again.'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false

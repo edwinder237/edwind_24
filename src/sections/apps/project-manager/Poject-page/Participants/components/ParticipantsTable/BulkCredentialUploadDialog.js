@@ -27,6 +27,7 @@ import {
 import { CloseOutlined, UploadOutlined, FileTextOutlined, DownOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 import * as XLSX from 'xlsx';
 
 const requiredCredentialFields = ['email', 'toolId', 'username', 'accessCode'];
@@ -333,7 +334,7 @@ const BulkCredentialUploadDialog = ({
       console.error('Credential upload failed:', error);
       setImportErrors([{
         email: 'System Error',
-        error: error.message || 'Upload failed unexpectedly'
+        error: refusalText(error, 'The credentials could not be uploaded')
       }]);
       setShowResults(true);
     } finally {
