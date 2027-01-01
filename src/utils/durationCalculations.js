@@ -32,22 +32,18 @@ export const getModuleDisplayDuration = (module) => {
 };
 
 /**
- * Calculate total duration of a course from its modules
+ * The minutes of a course, as its activities make them: for showing them
  * @param {Array} modules - Array of module objects
- * @returns {number} Total duration in minutes (defaults to 60 if no module durations)
+ * @returns {number} Total duration in minutes, 0 when no activity has any: then a screen shows no duration
  */
-export const calculateCourseDurationFromModules = (modules) => {
-  if (!modules || modules.length === 0) return 60;
-  
-  // Filter out any null/undefined modules before calculating
-  const validModules = modules.filter(module => module != null);
-  if (validModules.length === 0) return 60;
-  
-  const totalDuration = validModules.reduce((acc, module) => acc + getModuleDisplayDuration(module), 0);
-  
-  // If no modules have duration, default to 60 minutes
-  return totalDuration > 0 ? totalDuration : 60;
-};
+export const courseMinutes = (modules) => (modules ?? []).reduce((total, module) => total + getModuleDisplayDuration(module), 0);
+
+/**
+ * The minutes to plan for a course
+ * @param {Array} modules - Array of module objects
+ * @returns {number} Total duration in minutes, an hour when no activity has any
+ */
+export const calculateCourseDurationFromModules = (modules) => courseMinutes(modules) || 60;
 
 /**
  * Calculate total duration of a course from a course object with modules

@@ -203,25 +203,26 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
         try {
           const currentGroup = participant.currentGroup;
 
-          // If moving and participant is in another group, remove from current group first
+          // Moving is one change: when it's refused, the participant is still in the group they came from
           if (assignmentAction === 'move' && currentGroup?.id) {
-            await dispatch(groupCommands.removeParticipantFromGroup({
-              groupId: currentGroup.id,
+            await dispatch(groupCommands.moveParticipantBetweenGroups({
+              participantId: parseInt(participant.id),
+              fromGroupId: currentGroup.id,
+              toGroupId: Group.id,
+              projectId
+            })).unwrap();
+          } else {
+            // Add to new group using CQRS command
+            await dispatch(groupCommands.addParticipantToGroup({
+              groupId: Group.id,
               participantId: parseInt(participant.id),
               projectId
             })).unwrap();
           }
 
-          // Add to new group using CQRS command
-          await dispatch(groupCommands.addParticipantToGroup({
-            groupId: Group.id,
-            participantId: parseInt(participant.id),
-            projectId
-          })).unwrap();
-
           successCount++;
         } catch (error) {
-          errors.push(`${participant.participant?.firstName} ${participant.participant?.lastName}: ${error.error || error.message || 'Failed to assign'}`);
+          errors.push({ participant, reason: error.error || 'Failed to assign' });
         }
       }
 
@@ -236,14 +237,14 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
           action: assignmentAction
         });
 
-        // Clear selections after successful assignment
-        setSelectedParticipants([]);
+        // Who was not assigned stays chosen
+        setSelectedParticipants(errors.map(({ participant }) => participant));
       }
 
       if (errors.length > 0) {
         dispatch(openSnackbar({
           open: true,
-          message: `Failed to assign ${errors.length} participant${errors.length > 1 ? 's' : ''}`,
+          message: `Not ${assignmentAction === 'move' ? 'moved' : 'added'}: ${errors.map(({ participant }) => `${participant.participant?.firstName} ${participant.participant?.lastName}`).join(', ')}. ${[...new Set(errors.map(({ reason }) => reason))].join(' ')}`,
           variant: 'alert',
           alert: { color: 'error' }
         }));
@@ -277,9 +278,11 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
         <Grid
           container
           spacing={2.5}
-          justifyContent="center"
-          sx={{ pl: { xs: 0, sm: 2, md: 2, lg: 2, xl: 2 }, minHeight: '200px' }}
-        >
+          sx={{
+            justifyContent: "center",
+            pl: { xs: 0, sm: 2, md: 2, lg: 2, xl: 2 },
+            minHeight: '200px'
+          }}>
           <Grid
             item
             xs={12}
@@ -353,13 +356,17 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
           onClose={handleAddParticipantDialogClose} 
           maxWidth="sm" 
           fullWidth
-          PaperProps={{
+          slotProps={{
+            paper: {
             sx: { height: '70vh', maxHeight: '600px' }
+            }
           }}
         >
           <MainCard
             title={
-              <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <UserAddOutlined />
                 <Typography variant="h6">
                   Add Participant to {Group?.groupName}
@@ -371,13 +378,19 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
           >
             <Box sx={{ p: 3, flex: 1, overflow: 'auto' }}>
               {availableParticipants.length === 0 ? (
-                <Typography color="text.secondary" textAlign="center">
+                <Typography
+                  sx={{
+                    color: "text.secondary",
+                    textAlign: "center"
+                  }}>
                   All project participants are already assigned to this group
                 </Typography>
               ) : (
                 <Stack spacing={2}>
                   {/* Search Field and Filter Toggle */}
-                  <Stack direction="row" spacing={2} alignItems="center">
+                  <Stack direction="row" spacing={2} sx={{
+                    alignItems: "center"
+                  }}>
                     <TextField
                       fullWidth
                       size="small"
@@ -388,7 +401,12 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
                   </Stack>
 
                   {/* Toggle to show/hide participants already in a group */}
-                  <Stack direction="row" alignItems="center" justifyContent="space-between">
+                  <Stack
+                    direction="row"
+                    sx={{
+                      alignItems: "center",
+                      justifyContent: "space-between"
+                    }}>
                     <FormControlLabel
                       control={
                         <Switch
@@ -398,7 +416,9 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
                         />
                       }
                       label={
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           Show participants already in a group
                         </Typography>
                       }
@@ -414,8 +434,20 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
                       border: 1,
                       borderColor: 'primary.main'
                     }}>
-                      <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={1}>
-                        <Typography variant="body2" color="primary.main" fontWeight={500}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          flexWrap: "wrap",
+                          gap: 1
+                        }}>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            color: "primary.main",
+                            fontWeight: 500
+                          }}>
                           {selectedParticipants.length} participant{selectedParticipants.length > 1 ? 's' : ''} selected
                         </Typography>
                         <Button
@@ -472,7 +504,12 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
 
                       if (filteredParticipants.length === 0) {
                         return (
-                          <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>
+                          <Typography
+                            sx={{
+                              color: "text.secondary",
+                              textAlign: "center",
+                              py: 3
+                            }}>
                             {searchTerm.trim() ? `No participants found matching "${searchTerm}"` : 'No available participants'}
                           </Typography>
                         );
@@ -505,15 +542,25 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
                               }
                             }}
                           >
-                            <Stack direction="row" spacing={1.5} alignItems="center">
+                            <Stack direction="row" spacing={1.5} sx={{
+                              alignItems: "center"
+                            }}>
                               <Checkbox
                                 checked={isSelected}
                                 size="small"
                                 sx={{ p: 0 }}
                               />
                               <Box sx={{ flex: 1, minWidth: 0 }}>
-                                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                                  <Typography variant="body2" fontWeight={500}>
+                                <Stack
+                                  direction="row"
+                                  spacing={1}
+                                  sx={{
+                                    alignItems: "center",
+                                    flexWrap: "wrap"
+                                  }}>
+                                  <Typography variant="body2" sx={{
+                                    fontWeight: 500
+                                  }}>
                                     {option.participant?.firstName} {option.participant?.lastName}
                                   </Typography>
                                   <Chip
@@ -586,7 +633,9 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
             </Box>
             
             <Box sx={{ p: 3, pt: 2, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-              <Stack direction="row" spacing={2} justifyContent="flex-end">
+              <Stack direction="row" spacing={2} sx={{
+                justifyContent: "flex-end"
+              }}>
                 <Button color="error" onClick={handleAddParticipantDialogClose}>
                   Cancel
                 </Button>

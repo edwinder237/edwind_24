@@ -15,6 +15,7 @@
  * The database is passed in, so the unit tests run without one.
  */
 
+import { soonWritten } from '../email/afterSending.js';
 import { EMAIL_USAGE_TOTALS, emailsFromUsageTotals, monthStart } from './emailCount.js';
 
 /** Estimated cost of one email, in USD. */
@@ -61,8 +62,9 @@ export async function startEmailUsage({ db, action, organizationId, userId = nul
 }
 
 /**
- * Corrects the row to what was really sent. Never throws: a failed correction
- * leaves the earlier, higher number in place, and the send has already happened.
+ * Corrects the row to what was really sent. Never throws, and is waited for a few
+ * seconds at most: a correction that fails, or that the database never answers, leaves
+ * the earlier, higher number in place, and the send has already happened.
  *
  * @param {Object} params
  * @param {Object} params.db
@@ -73,21 +75,27 @@ export async function startEmailUsage({ db, action, organizationId, userId = nul
  */
 export async function finishEmailUsage({ db, id, emailsSent, errorCode = null }) {
   const sent = wholeNumber(emailsSent);
-  try {
-    await db.usage_logs.update({
-      where: { id },
-      data: {
-        inputSize: sent,
-        success: sent > 0,
-        errorCode: sent > 0 ? errorCode : errorCode || 'SEND_FAILED',
-        estimatedCostUsd: sent * COST_PER_EMAIL_USD
-      }
-    });
-    return true;
-  } catch (error) {
-    console.error('[EmailUsage] Could not correct the usage row:', error?.code || error?.name || 'error');
+  const correct = async () => {
+    try {
+      await db.usage_logs.update({
+        where: { id },
+        data: {
+          inputSize: sent,
+          success: sent > 0,
+          errorCode: sent > 0 ? errorCode : errorCode || 'SEND_FAILED',
+          estimatedCostUsd: sent * COST_PER_EMAIL_USD
+        }
+      });
+      return true;
+    } catch (error) {
+      console.error('[EmailUsage] Could not correct the usage row:', error?.code || error?.name || 'error');
+      return false;
+    }
+  };
+  return soonWritten(correct(), () => {
+    console.error('[EmailUsage] The database didn\'t answer in time: the usage row may keep the number that was reserved');
     return false;
-  }
+  });
 }
 
 /** The answer when the row cannot be written or checked: nothing is sent. */

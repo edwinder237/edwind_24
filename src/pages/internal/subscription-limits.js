@@ -120,7 +120,9 @@ const UsageCell = ({ used, limit }) => {
     <Box sx={{ minWidth: 70 }}>
       <Typography variant="body2" sx={{ fontWeight: 500, color: isOver ? 'error.main' : 'text.primary' }}>
         {used}{' '}
-        <Typography component="span" variant="caption" color="text.secondary">
+        <Typography component="span" variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           / {isUnlimited ? '\u221E' : limit}
         </Typography>
       </Typography>
@@ -151,7 +153,13 @@ const PlanLimitCard = ({ plan, editedLimits, editedFeatures, onLimitChange, onTo
     <Card variant="outlined" sx={{ height: '100%' }}>
       <CardContent>
         {/* Plan header */}
-        <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          sx={{
+            alignItems: "center",
+            mb: 3
+          }}>
           <Box
             sx={{
               p: 1,
@@ -170,7 +178,9 @@ const PlanLimitCard = ({ plan, editedLimits, editedFeatures, onLimitChange, onTo
           </Box>
           <Box sx={{ flex: 1 }}>
             <Typography variant="h5">{plan.name}</Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               {plan.description}
             </Typography>
           </Box>
@@ -185,9 +195,13 @@ const PlanLimitCard = ({ plan, editedLimits, editedFeatures, onLimitChange, onTo
             const info = LIMIT_LABELS[key];
 
             return (
-              <Stack key={key} direction="row" alignItems="center" spacing={1}>
+              <Stack key={key} direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Stack direction="row" alignItems="center" spacing={0.5}>
+                  <Stack direction="row" spacing={0.5} sx={{
+                    alignItems: "center"
+                  }}>
                     <Typography variant="body2" noWrap>
                       {info.label}
                     </Typography>
@@ -207,13 +221,22 @@ const PlanLimitCard = ({ plan, editedLimits, editedFeatures, onLimitChange, onTo
                       onLimitChange(plan.planId, key, val);
                     }
                   }}
-                  inputProps={{ min: 0, style: { textAlign: 'right' } }}
                   sx={{ width: 100 }}
                   placeholder={isUnlimited ? 'Unlimited' : '0'}
+                  slotProps={{
+                    htmlInput: { min: 0, style: { textAlign: 'right' } }
+                  }}
                 />
                 <Tooltip title={isUnlimited ? 'Set to limited' : 'Set to unlimited'} arrow>
-                  <Stack direction="row" alignItems="center" spacing={0.5}>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+                  <Stack direction="row" spacing={0.5} sx={{
+                    alignItems: "center"
+                  }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.65rem'
+                      }}>
                       {isUnlimited ? 'Unl.' : 'Ltd.'}
                     </Typography>
                     <Switch
@@ -239,9 +262,13 @@ const PlanLimitCard = ({ plan, editedLimits, editedFeatures, onLimitChange, onTo
             const info = FEATURE_LABELS[key];
 
             return (
-              <Stack key={key} direction="row" alignItems="center" spacing={1}>
+              <Stack key={key} direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Stack direction="row" alignItems="center" spacing={0.5}>
+                  <Stack direction="row" spacing={0.5} sx={{
+                    alignItems: "center"
+                  }}>
                     <Typography variant="body2" noWrap sx={{ fontSize: '0.8rem' }}>
                       {info.label}
                     </Typography>
@@ -284,7 +311,14 @@ const PlanLimitCard = ({ plan, editedLimits, editedFeatures, onLimitChange, onTo
         </Stack>
 
         {plan.updatedAt && (
-          <Typography variant="caption" color="text.disabled" sx={{ display: 'block', mt: 1.5, textAlign: 'center' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.disabled",
+              display: 'block',
+              mt: 1.5,
+              textAlign: 'center'
+            }}>
             Last updated: {new Date(plan.updatedAt).toLocaleDateString()}
           </Typography>
         )}
@@ -492,7 +526,9 @@ const InternalSubscriptionLimitsPage = () => {
               <Typography variant="h4" gutterBottom>
                 Owner Access Required
               </Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 This page is only accessible to platform owners.
               </Typography>
             </Box>
@@ -506,10 +542,18 @@ const InternalSubscriptionLimitsPage = () => {
     <Page title="Subscription Limits">
       <Container maxWidth="xl" sx={{ py: 3 }}>
         {/* Header */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
           <Box>
             <Typography variant="h4">Subscription Limits</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Set resource limits for each subscription plan. Use -1 or the toggle for unlimited.
             </Typography>
           </Box>
@@ -558,7 +602,9 @@ const InternalSubscriptionLimitsPage = () => {
           <MainCard
             title="Organization Usage"
             secondary={
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Current resource usage vs plan limits for each organization
               </Typography>
             }
@@ -582,7 +628,9 @@ const InternalSubscriptionLimitsPage = () => {
                   {organizations.length === 0 ? (
                     <TableRow>
                       <TableCell colSpan={USAGE_COLUMNS.length + 3} align="center" sx={{ py: 4 }}>
-                        <Typography color="text.secondary">No organizations found</Typography>
+                        <Typography sx={{
+                          color: "text.secondary"
+                        }}>No organizations found</Typography>
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -613,7 +661,9 @@ const InternalSubscriptionLimitsPage = () => {
                                 variant="filled"
                               />
                             ) : (
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 No plan
                               </Typography>
                             )}

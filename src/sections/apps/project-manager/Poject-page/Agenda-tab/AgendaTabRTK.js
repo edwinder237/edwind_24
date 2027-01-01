@@ -349,7 +349,9 @@ const AgendaTabRTK = React.memo(() => {
 
   // Header content with better performance
   const headerContent = useMemo(() => (
-    <Stack direction="row" spacing={2} alignItems="center">
+    <Stack direction="row" spacing={2} sx={{
+      alignItems: "center"
+    }}>
       {/* Add Courses Button - Show when curriculum has no courses */}
       {hasCurriculumWithNoCourses && firstCurriculumId && (
         <Tooltip title="Your curriculum has no courses. Add courses to enable full scheduling features.">
@@ -394,7 +396,9 @@ const AgendaTabRTK = React.memo(() => {
       </Tooltip>
 
       {/* Import/Export Buttons - Pro Features */}
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{
+        alignItems: "center"
+      }}>
         <FeatureBadge tier="pro" />
         <Button
           variant="outlined"
@@ -440,8 +444,8 @@ const AgendaTabRTK = React.memo(() => {
           {/* Project Timezone Display - positioned below buttons */}
           {savedTimezone && !isZoneMissing && (
             <Typography
-              color="text.secondary"
               sx={{
+                color: "text.secondary",
                 position: 'absolute',
                 right: 0,
                 top: '100%',
@@ -464,7 +468,12 @@ const AgendaTabRTK = React.memo(() => {
       <Typography variant="h6" color="error" gutterBottom>
         Failed to load schedule
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 2
+        }}>
         {error?.message || 'Unable to load events'}
       </Typography>
       <Button variant="contained" onClick={forceRefresh}>
@@ -611,10 +620,12 @@ const AgendaTabRTK = React.memo(() => {
         onClose={closeViewSchedule}
         maxWidth="lg"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             height: '90vh',
             borderRadius: 2
+          }
           }
         }}
       >

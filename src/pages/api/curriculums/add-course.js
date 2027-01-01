@@ -7,40 +7,32 @@
  * FIXED: Previously accepted any curriculumId/courseId without validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { id } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { curriculumId: id('The curriculum\'s number'), courseId: id('The course\'s number') } } },
   POST: async (req, res) => {
-    const { orgContext } = req;
-
-    const curriculumId = requireId(req.body.curriculumId, 'The curriculum\'s number');
-    const courseId = requireId(req.body.courseId, 'The course\'s number');
+    const { curriculumId, courseId } = req.body;
 
     // Verify curriculum ownership
-    const curriculum = await scopedFindUnique(orgContext, 'curriculums', {
-      where: { id: curriculumId }
-    });
+    const curriculum = await req.db.curriculums.findUnique({ where: { id: curriculumId }, select: { id: true } });
 
     if (!curriculum) {
       throw new NotFoundError('Curriculum not found');
     }
 
     // Verify course belongs to same organization
-    const course = await scopedFindUnique(orgContext, 'courses', {
-      where: { id: courseId }
-    });
+    const course = await req.db.courses.findUnique({ where: { id: courseId }, select: { id: true } });
 
     if (!course) {
       throw new NotFoundError('Course not found');
     }
 
     // Check if relationship already exists
-    const existingRelation = await prisma.curriculum_courses.findFirst({
+    const existingRelation = await req.db.curriculum_courses.findFirst({
       where: {
         curriculumId,
         courseId
@@ -52,7 +44,7 @@ export default createHandler({
     }
 
     // Create the relationship
-    const curriculumCourse = await prisma.curriculum_courses.create({
+    const curriculumCourse = await req.db.curriculum_courses.create({
       data: {
         curriculumId,
         courseId

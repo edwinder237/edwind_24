@@ -7,12 +7,14 @@
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { text } from '../../../../../lib/api/accepts.js';
 import prisma from '../../../../../lib/prisma';
 import { writeSubscription } from '../../../../../lib/billing/writeSubscription.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
 
 export default createHandler({
   scope: 'platform',
+  accepts: { PUT: { query: { id: text('The organization\'s number') } } },
   PUT: async (req, res) => {
     const { userId } = req.platformAdmin;
     const { id: orgId } = req.query;

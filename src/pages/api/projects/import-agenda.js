@@ -1,9 +1,8 @@
-import prisma from '../../../lib/prisma';
+import { id, listOf, optional, STAYS, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { readTimeZone, requireList } from '../../../lib/api/requestFields.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
+import { readTimeZone } from '../../../lib/api/requestFields.js';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { requireImportHours } from '../../../lib/projects/importSchedule.js';
@@ -20,11 +19,26 @@ const FINISHED = 'finished';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { jobId: text('The number of the import') } },
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        trainingPlanId: id('The training plan\'s number'),
+        selectedGroups: optional(listOf('The list of groups', id('a group\'s number')), { empty: [] }),
+        includeAllParticipants: optional(yesNo('Whether everybody takes part')),
+        assignByRole: optional(yesNo('Whether the roles count')),
+        selectedRoles: optional(listOf('The list of roles', id('a role\'s number')), { empty: [] }),
+        // Without an answer it does
+        preserveExistingEvents: optional(yesNo('Whether the import goes around the sessions that are there'), { empty: STAYS }),
+        timezone: optional(text('The time zone')),
+      },
+    },
+  },
 
   // Only such an older window asks this. It closes when its import is finished, and stops waiting for any other.
   GET: async (req, res) => {
     const { jobId } = req.query;
-    if (!jobId) throw new ValidationError('Job ID is required');
     if (jobId === FINISHED) return res.status(200).json({ jobId, status: 'completed' });
     return res.status(200).json({
       jobId,
@@ -51,22 +65,17 @@ export default createHandler({
     } = req.body;
     const askedZone = readTimeZone(req.body.timezone, 'The time zone');
 
-    if (!projectId || !trainingPlanId) throw new ValidationError('Project ID and Training Plan ID are required');
-    requireList(selectedGroups, 'The list of groups');
-    requireList(selectedRoles, 'The list of roles');
-
     // The project and the training plan must both belong to the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true, startDate: true, endDate: true } });
-    const planId = toRecordId(trainingPlanId);
 
     try {
-      const { sessions, warnings, timezone, total } = await prisma.$transaction(async (tx) => {
+      const { sessions, warnings, timezone, total } = await req.db.$transaction(async (tx) => {
         // One import into a project at a time, also when the button is clicked twice. The lock ends with this step, and
         // when the host freezes this code halfway, the database ends the step itself.
-        const [{ free }] = await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(MOST_TIME_PER_QUESTION)}, true), set_config('idle_in_transaction_session_timeout', ${String(MOST_TIME.timeout)}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
+        const [{ free }] = await tx.$raw.$queryRaw`SELECT set_config('statement_timeout', ${String(MOST_TIME_PER_QUESTION)}, true), set_config('idle_in_transaction_session_timeout', ${String(MOST_TIME.timeout)}, true), pg_try_advisory_xact_lock(hashtextextended(${`import-agenda ${project.id}`}, 0)) AS free`;
         if (!free) throw new ConflictError('An import into this project is already running. Wait a moment, then look at the agenda.');
 
-        const plan = planId === null ? null : await readTrainingPlan(tx, planId, req.orgContext.subOrganizationIds, project.id);
+        const plan = await readTrainingPlan(tx, trainingPlanId, project.id);
         if (!plan) throw new NotFoundError('Training plan not found');
 
         let settings = await tx.project_settings.findUnique({ where: { projectId: project.id } });

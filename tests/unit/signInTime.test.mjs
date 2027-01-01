@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { createSignInTime, ASKED_AGAIN, ENDS_KEY, noteFailure, WARNED } = await import('../../src/utils/signInTime.js');
+const { createSignInTime, ASKED_AGAIN, ASKED_AT_LEAST, ENDS_KEY, noteFailure, WARNED } = await import('../../src/utils/signInTime.js');
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -138,11 +138,71 @@ test('a busy server, or none, is never "over": it is asked again until it says',
     await pass(t, 5 * ASKED_AGAIN);
     assert.equal(phase(), 'unreachable');
     server.status = null;
-    await pass(t, ASKED_AGAIN);
+    await pass(t, 3 * ASKED_AGAIN);
     assert.equal(phase(), 'over', `${status}: then it says so`);
     assert.equal(loads, 0);
     time.stop();
   }
+});
+
+/** A tab whose time is over, and a server that is down since. The seconds after that at which it asked */
+const withServerDown = async (t) => {
+  const one = tab();
+  await settle();
+  server.status = 503;
+  asked.length = 0;
+  await sleep(t, 31 * MINUTE);
+  const since = Date.now();
+  const times = [];
+  const wait = async (ms) => { for (let gone = 0; gone < ms; gone += SECOND) { const before = asked.length; await pass(t, SECOND); for (let n = before; n < asked.length; n += 1) times.push((Date.now() - since) / SECOND); } };
+  assert.equal(asked.length, 1);
+  return { one, times, wait };
+};
+
+test('a server that stays down for 8 hours: a forgotten tab asks ever more seldom, and is told within five minutes', async (t) => {
+  const { one, times, wait } = await withServerDown(t);
+  await wait(8 * 60 * MINUTE);
+  assert.deepEqual(times.slice(0, 7), [10, 30, 70, 150, 310, 610, 910]);
+  assert.ok(times.length <= 100, `${times.length} questions, and not one every ten seconds`);
+  assert.deepEqual([one.phase(), one.time.isHeld(), one.loads], ['unreachable', true, 0], 'covered all the time');
+  server.status = null;
+  await wait(ASKED_AT_LEAST);
+  assert.equal(one.phase(), 'over');
+  const answered = asked.length;
+  await wait(60 * MINUTE);
+  assert.equal(asked.length, answered, 'and then it asks no more');
+});
+
+test('somebody at the page while the server is down: asked at once, and soon again. Not more often than before, whatever they do', async (t) => {
+  for (const sign of ['pointermove', 'keydown', 'focus', 'visibilitychange']) {
+    tabs = [];
+    Object.assign(server, { status: null, usedAt: Date.now(), person: SAM });
+    const { one, times, wait } = await withServerDown(t);
+    await wait(2 * 60 * MINUTE);
+    const before = asked.length;
+    one.fire(sign);
+    await settle();
+    assert.equal(asked.length, before + 1, `${sign}: at once`);
+    times.length = 0;
+    const since = Date.now();
+    await wait(30 * SECOND);
+    assert.equal(times.length, 2, `${sign}: after 10 and 20 seconds again`);
+    assert.ok(Date.now() - since <= 30 * SECOND);
+    one.time.stop();
+  }
+  tabs = [];
+  Object.assign(server, { status: null, usedAt: Date.now(), person: SAM });
+  const { one, wait } = await withServerDown(t);
+  for (let second = 0; second < 300; second += 1) { one.fire('pointermove'); one.fire('keydown'); await wait(SECOND); }
+  assert.ok(asked.length <= 31, `${asked.length} in five minutes of moving the mouse`);
+  Object.assign(server, { status: null, usedAt: Date.now(), person: SAM });
+  await wait(ASKED_AGAIN);
+  one.fire('pointermove');
+  await settle();
+  assert.equal(one.phase(), 'on', 'back as soon as the server is');
+  const answered = asked.length;
+  for (let second = 0; second < 60; second += 1) { one.fire('pointermove'); await wait(SECOND); }
+  assert.equal(asked.length, answered, 'using a page that isn\'t covered asks nothing here');
 });
 
 test('in the warning a busy server doesn\'t end it either, and "Stay signed in" says that it failed', async (t) => {

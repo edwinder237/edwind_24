@@ -64,6 +64,9 @@ import {
 } from '@ant-design/icons';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { calculateCourseDurationFromModules, getModuleDisplayDuration } from 'utils/durationCalculations';
+import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import { 
   useCourseObjectives, 
   addCourseObjective, 
@@ -91,6 +94,7 @@ const CourseSyllabus = ({ course, modules }) => {
   // Assessment methods management states - Connected to database API
   const [assessmentMethods, setAssessmentMethods] = useState([]);
   const [loadingAssessments, setLoadingAssessments] = useState(false);
+  const [assessmentsFailed, setAssessmentsFailed] = useState(false);
   const [assessmentDialogOpen, setAssessmentDialogOpen] = useState(false);
   const [currentAssessment, setCurrentAssessment] = useState(null);
   const [assessmentForm, setAssessmentForm] = useState({
@@ -123,6 +127,7 @@ const CourseSyllabus = ({ course, modules }) => {
   const [roleAssignments, setRoleAssignments] = useState([]);
   const [availableRoles, setAvailableRoles] = useState([]);
   const [loadingRoles, setLoadingRoles] = useState(false);
+  const [rolesFailed, setRolesFailed] = useState(false);
   const [showAddRoleField, setShowAddRoleField] = useState(false);
   const [selectedRoleId, setSelectedRoleId] = useState('');
   const [deleteRoleConfirm, setDeleteRoleConfirm] = useState({ open: false, assignmentId: null, anchorEl: null });
@@ -132,6 +137,7 @@ const CourseSyllabus = ({ course, modules }) => {
   const [availableCurriculums, setAvailableCurriculums] = useState([]);
   const [courseCurriculums, setCourseCurriculums] = useState([]);
   const [loadingCurriculums, setLoadingCurriculums] = useState(false);
+  const [curriculumsFailed, setCurriculumsFailed] = useState(false);
   const [savingCurriculums, setSavingCurriculums] = useState(false);
   
   const courseModules = modules || [];
@@ -148,34 +154,16 @@ const CourseSyllabus = ({ course, modules }) => {
     if (!course?.id) return;
     
     setLoadingRoles(true);
+    setRolesFailed(false);
     try {
-      const response = await fetch(`/api/courses/manage-role-assignments?courseId=${course.id}`);
-      const data = await response.json();
-      
-      if (response.ok) {
-        setRoleAssignments(data.assignments || []);
-      } else {
-        console.error('Error fetching role assignments:', data.error);
-      }
+      const data = await answerOf(await fetch(`/api/courses/manage-role-assignments?courseId=${course.id}`));
+      setRoleAssignments(data.assignments || []);
+      setAvailableRoles(data.availableRoles || []);
     } catch (error) {
       console.error('Error fetching role assignments:', error);
+      setRolesFailed(true);
     } finally {
       setLoadingRoles(false);
-    }
-  }, [course?.id]);
-
-  const fetchAvailableRoles = useCallback(async () => {
-    if (!course?.id) return;
-
-    try {
-      const response = await fetch(`/api/courses/manage-role-assignments?courseId=${course.id}`);
-      const data = await response.json();
-
-      if (response.ok) {
-        setAvailableRoles(data.availableRoles || []);
-      }
-    } catch (error) {
-      console.error('Error fetching available roles:', error);
     }
   }, [course?.id]);
 
@@ -183,21 +171,13 @@ const CourseSyllabus = ({ course, modules }) => {
     if (!course?.id) return;
 
     setLoadingAssessments(true);
+    setAssessmentsFailed(false);
     try {
-      const response = await fetch(`/api/score-cards/getCourseAssessments?courseId=${course.id}&includeInactive=true`);
-
-      if (!response.ok) {
-        console.error('Error fetching assessments: HTTP', response.status);
-        setAssessmentMethods([]);
-        setLoadingAssessments(false);
-        return;
-      }
-
-      const data = await response.json();
+      const data = await answerOf(await fetch(`/api/score-cards/getCourseAssessments?courseId=${course.id}&includeInactive=true`));
       setAssessmentMethods(data.assessments || []);
     } catch (error) {
       console.error('Error fetching assessments:', error);
-      setAssessmentMethods([]);
+      setAssessmentsFailed(true);
     } finally {
       setLoadingAssessments(false);
     }
@@ -211,14 +191,6 @@ const CourseSyllabus = ({ course, modules }) => {
     }
   }, [course?.id, dispatch, fetchRoleAssignments, fetchAssessments]);
 
-  // Cache available roles to avoid repeated fetching
-  useEffect(() => {
-    if (availableRoles.length === 0 && course?.id) {
-      fetchAvailableRoles();
-    }
-  }, [course?.id, availableRoles.length, fetchAvailableRoles]);
-
-
   // Calculate totals using dynamic calculation
   const totalDuration = calculateCourseDurationFromModules(courseModules);
   const totalActivities = courseModules.reduce((acc, module) => 
@@ -227,11 +199,18 @@ const CourseSyllabus = ({ course, modules }) => {
 
 
   // Learning objectives management functions
+  // While one is on its way, a second Enter does nothing. After a refusal the field stays, with what was typed
+  const [isSavingObjective, setIsSavingObjective] = useState(false);
+  const saveObjective = async (save, close) => {
+    if (isSavingObjective) return;
+    setIsSavingObjective(true);
+    if (await dispatch(save)) close();
+    setIsSavingObjective(false);
+  };
+
   const handleAddObjective = () => {
     if (newObjective.trim() && course?.id) {
-      dispatch(addCourseObjective(course.id, newObjective.trim()));
-      setNewObjective('');
-      setShowAddField(false);
+      saveObjective(addCourseObjective(course.id, newObjective.trim()), handleCancelAdd);
     }
   };
 
@@ -273,11 +252,11 @@ const CourseSyllabus = ({ course, modules }) => {
     if (editText.trim() && editingObjective !== null) {
       const objectiveToUpdate = courseObjectives[editingObjective];
       if (objectiveToUpdate?.id) {
-        dispatch(updateCourseObjective(objectiveToUpdate.id, editText.trim()));
+        saveObjective(updateCourseObjective(objectiveToUpdate.id, editText.trim()), handleCancelEdit);
+        return;
       }
     }
-    setEditingObjective(null);
-    setEditText('');
+    handleCancelEdit();
   };
 
   const handleCancelEdit = () => {
@@ -313,7 +292,7 @@ const CourseSyllabus = ({ course, modules }) => {
         title: assessment.title || '',
         description: assessment.description || '',
         maxScore: assessment.maxScore || 100,
-        passingScore: assessment.passingScore || 70,
+        passingScore: assessment.passingScore ?? 70, // 0 is one too: everybody passes
         allowRetakes: assessment.allowRetakes !== undefined ? assessment.allowRetakes : true,
         maxAttempts: assessment.maxAttempts || '',
         scoreStrategy: assessment.scoreStrategy || 'latest',
@@ -423,7 +402,7 @@ const CourseSyllabus = ({ course, modules }) => {
         setDeleteAssessmentConfirm({ open: false, assessment: null, anchorEl: null });
         fetchAssessments(); // Refresh list
       } else {
-        alert(data.message || 'Failed to delete assessment. It may have participant scores.');
+        alert(data.message || 'Failed to delete assessment. Please try again.');
       }
     } catch (error) {
       console.error('Error deleting assessment:', error);
@@ -446,14 +425,11 @@ const CourseSyllabus = ({ course, modules }) => {
         })
       });
 
-      if (response.ok) {
-        fetchAssessments(); // Refresh list
-      } else {
-        alert('Failed to update assessment status');
-      }
+      await answerOf(response);
+      fetchAssessments(); // Refresh list
     } catch (error) {
       console.error('Error updating assessment status:', error);
-      alert('Failed to update assessment status. Please try again.');
+      alert(refusalText(error, 'Failed to update assessment status. Please try again.'));
     }
   };
 
@@ -513,6 +489,15 @@ const CourseSyllabus = ({ course, modules }) => {
   };
 
   // Role assignments management functions
+  const sayRoleNotSaved = useCallback((error, generalText) => {
+    dispatch(openSnackbar({
+      open: true,
+      message: refusalText(error, generalText),
+      variant: 'alert',
+      alert: { color: 'error' }
+    }));
+  }, [dispatch]);
+
   const handleAddRole = useCallback(async () => {
     if (!selectedRoleId || !course?.id) return;
     
@@ -551,26 +536,18 @@ const CourseSyllabus = ({ course, modules }) => {
         })
       });
       
-      if (response.ok) {
-        // Refresh to get the real ID from server
-        await fetchRoleAssignments();
-      } else {
-        // Rollback optimistic update on error
-        setRoleAssignments(prev => prev.filter(assignment => assignment.id !== optimisticAssignment.id));
-        setSelectedRoleId(roleIdToAdd);
-        setShowAddRoleField(true);
-        
-        const data = await response.json();
-        console.error('Error adding role:', data.error);
-      }
+      await answerOf(response);
+      // Refresh to get the real ID from server
+      await fetchRoleAssignments();
     } catch (error) {
       // Rollback optimistic update on error
       setRoleAssignments(prev => prev.filter(assignment => assignment.id !== optimisticAssignment.id));
       setSelectedRoleId(roleIdToAdd);
       setShowAddRoleField(true);
       console.error('Error adding role:', error);
+      sayRoleNotSaved(error, 'The role could not be added');
     }
-  }, [selectedRoleId, course?.id, availableRoles, fetchRoleAssignments]);
+  }, [selectedRoleId, course?.id, availableRoles, fetchRoleAssignments, sayRoleNotSaved]);
 
   const handleDeleteRole = useCallback(async () => {
     const { assignmentId } = deleteRoleConfirm;
@@ -586,23 +563,16 @@ const CourseSyllabus = ({ course, modules }) => {
         method: 'DELETE'
       });
       
-      if (!response.ok) {
-        // Rollback optimistic update on error
-        if (assignmentToDelete) {
-          setRoleAssignments(prev => [...prev, assignmentToDelete]);
-        }
-        
-        const data = await response.json();
-        console.error('Error deleting role:', data.error);
-      }
+      await answerOf(response);
     } catch (error) {
       // Rollback optimistic update on error
       if (assignmentToDelete) {
         setRoleAssignments(prev => [...prev, assignmentToDelete]);
       }
       console.error('Error deleting role:', error);
+      sayRoleNotSaved(error, 'The role could not be taken away');
     }
-  }, [deleteRoleConfirm, roleAssignments]);
+  }, [deleteRoleConfirm, roleAssignments, sayRoleNotSaved]);
 
   const handleDeleteRoleClick = (event, assignmentId) => {
     setDeleteRoleConfirm({
@@ -644,19 +614,15 @@ const CourseSyllabus = ({ course, modules }) => {
     
     setCurriculumDialogOpen(true);
     setLoadingCurriculums(true);
-    
+    setCurriculumsFailed(false);
+
     try {
-      const response = await fetch(`/api/courses/curriculum-assignments?courseId=${course.id}`);
-      const data = await response.json();
-      
-      if (response.ok) {
-        setAvailableCurriculums(data.availableCurriculums || []);
-        setCourseCurriculums(data.courseCurriculums || []);
-      } else {
-        console.error('Error fetching curriculums:', data.error);
-      }
+      const data = await answerOf(await fetch(`/api/courses/curriculum-assignments?courseId=${course.id}`));
+      setAvailableCurriculums(data.availableCurriculums || []);
+      setCourseCurriculums(data.courseCurriculums || []);
     } catch (error) {
       console.error('Error fetching curriculums:', error);
+      setCurriculumsFailed(true);
     } finally {
       setLoadingCurriculums(false);
     }
@@ -699,17 +665,12 @@ const CourseSyllabus = ({ course, modules }) => {
         })
       });
       
-      if (response.ok) {
-        alert('Curriculum assignments updated successfully!');
-        handleCloseCurriculumDialog();
-      } else {
-        const data = await response.json();
-        console.error('Error saving curriculum assignments:', data.error);
-        alert('Failed to update curriculum assignments. Please try again.');
-      }
+      await answerOf(response);
+      alert('Curriculum assignments updated successfully!');
+      handleCloseCurriculumDialog();
     } catch (error) {
       console.error('Error saving curriculum assignments:', error);
-      alert('Failed to update curriculum assignments. Please try again.');
+      alert(refusalText(error, 'Failed to update curriculum assignments. Please try again.'));
     } finally {
       setSavingCurriculums(false);
     }
@@ -720,12 +681,21 @@ const CourseSyllabus = ({ course, modules }) => {
       {/* Actions Section */}
       <Card sx={{ mb: 3 }}>
         <CardContent sx={{ p: 3 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Box>
-              <Typography variant="h6" fontWeight={600} gutterBottom>
+              <Typography variant="h6" gutterBottom sx={{
+                fontWeight: 600
+              }}>
                 Course Actions
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Export and share course materials
               </Typography>
             </Box>
@@ -762,8 +732,9 @@ const CourseSyllabus = ({ course, modules }) => {
                 variant="outlined"
                 startIcon={<DownloadOutlined />}
                 color="primary"
+                disabled
               >
-                Download Materials
+                Download Materials (Not available yet)
               </Button>
             </Stack>
           </Stack>
@@ -776,10 +747,20 @@ const CourseSyllabus = ({ course, modules }) => {
           {/* Course Description */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
-                <Stack direction="row" alignItems="center" spacing={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  mb: 2
+                }}>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <FileTextOutlined style={{ color: theme.palette.primary.main, fontSize: 24 }} />
-                  <Typography variant="h5" fontWeight={600}>
+                  <Typography variant="h5" sx={{
+                    fontWeight: 600
+                  }}>
                     Course Description
                   </Typography>
                 </Stack>
@@ -817,7 +798,9 @@ const CourseSyllabus = ({ course, modules }) => {
                       }
                     }}
                   />
-                  <Stack direction="row" spacing={2} justifyContent="flex-end">
+                  <Stack direction="row" spacing={2} sx={{
+                    justifyContent: "flex-end"
+                  }}>
                     <Button
                       variant="outlined"
                       onClick={handleCancelDescription}
@@ -836,7 +819,12 @@ const CourseSyllabus = ({ course, modules }) => {
                   </Stack>
                 </Box>
               ) : (
-                <Typography variant="body1" lineHeight={1.8} color="text.secondary">
+                <Typography
+                  variant="body1"
+                  sx={{
+                    lineHeight: 1.8,
+                    color: "text.secondary"
+                  }}>
                   {courseDescription}
                 </Typography>
               )}
@@ -846,10 +834,20 @@ const CourseSyllabus = ({ course, modules }) => {
           {/* Learning Objectives */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
-                <Stack direction="row" alignItems="center" spacing={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  mb: 2
+                }}>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <TrophyOutlined style={{ color: theme.palette.warning.main, fontSize: 24 }} />
-                  <Typography variant="h5" fontWeight={600}>
+                  <Typography variant="h5" sx={{
+                    fontWeight: 600
+                  }}>
                     Learning Objectives
                   </Typography>
                 </Stack>
@@ -927,7 +925,9 @@ const CourseSyllabus = ({ course, modules }) => {
 
               {/* Add new objective */}
               {showAddField && (
-                <Stack direction="row" spacing={2} alignItems="center">
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <TextField
                     fullWidth
                     placeholder="Add new learning objective..."
@@ -963,9 +963,17 @@ const CourseSyllabus = ({ course, modules }) => {
           {/* Course Modules */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>
-              <Stack direction="row" alignItems="center" spacing={2} mb={3}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  alignItems: "center",
+                  mb: 3
+                }}>
                 <BookOutlined style={{ color: theme.palette.info.main, fontSize: 24 }} />
-                <Typography variant="h5" fontWeight={600}>
+                <Typography variant="h5" sx={{
+                  fontWeight: 600
+                }}>
                   Course Outline
                 </Typography>
               </Stack>
@@ -974,33 +982,55 @@ const CourseSyllabus = ({ course, modules }) => {
                 courseModules.map((module, index) => (
                   <Accordion key={module.id || index} sx={{ mb: 1, '&:before': { display: 'none' } }}>
                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                      <Stack direction="row" alignItems="center" spacing={2} sx={{ width: '100%' }}>
+                      <Stack
+                        direction="row"
+                        spacing={2}
+                        sx={{
+                          alignItems: "center",
+                          width: '100%'
+                        }}>
                         <Chip 
                           label={`Module ${index + 1}`} 
                           size="small" 
                           color="primary" 
                           variant="outlined"
                         />
-                        <Typography variant="h6" fontWeight={600} sx={{ flexGrow: 1 }}>
+                        <Typography
+                          variant="h6"
+                          sx={{
+                            fontWeight: 600,
+                            flexGrow: 1
+                          }}>
                           {module.title}
                         </Typography>
-                        <Chip 
-                          label={`${getModuleDisplayDuration(module)} min`}
-                          size="small"
-                          variant="outlined"
-                        />
+                        {getModuleDisplayDuration(module) > 0 && (
+                          <Chip
+                            label={`${getModuleDisplayDuration(module)} min`}
+                            size="small"
+                            variant="outlined"
+                          />
+                        )}
                       </Stack>
                     </AccordionSummary>
                     <AccordionDetails>
-                      <Typography variant="body2" color="text.secondary" paragraph>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                        marginBottom: "16px"
+                      }}>
                         {module.summary || 'Module content and learning objectives will be detailed here.'}
                       </Typography>
                       {module.activities && module.activities.length > 0 && (
                         <Box>
-                          <Typography variant="subtitle2" fontWeight={600} gutterBottom>
+                          <Typography variant="subtitle2" gutterBottom sx={{
+                            fontWeight: 600
+                          }}>
                             Activities ({module.activities.length}):
                           </Typography>
-                          <Stack direction="row" spacing={1} flexWrap="wrap">
+                          <Stack direction="row" spacing={1} sx={{
+                            flexWrap: "wrap"
+                          }}>
                             {module.activities.map((activity, actIndex) => (
                               <Chip
                                 key={actIndex}
@@ -1019,10 +1049,14 @@ const CourseSyllabus = ({ course, modules }) => {
               ) : (
                 <Paper sx={{ p: 3, textAlign: 'center', bgcolor: 'grey.50' }}>
                   <BookOutlined style={{ fontSize: 48, color: theme.palette.grey[400], marginBottom: 16 }} />
-                  <Typography variant="h6" color="text.secondary" gutterBottom>
+                  <Typography variant="h6" gutterBottom sx={{
+                    color: "text.secondary"
+                  }}>
                     No Modules Available
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     Course modules will appear here once they are created.
                   </Typography>
                 </Paper>
@@ -1036,10 +1070,20 @@ const CourseSyllabus = ({ course, modules }) => {
           {/* Prerequisites */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
-                <Stack direction="row" alignItems="center" spacing={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  mb: 2
+                }}>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <QuestionCircleOutlined style={{ color: theme.palette.warning.main, fontSize: 24 }} />
-                  <Typography variant="h6" fontWeight={600}>
+                  <Typography variant="h6" sx={{
+                    fontWeight: 600
+                  }}>
                     Prerequisites
                   </Typography>
                 </Stack>
@@ -1058,7 +1102,13 @@ const CourseSyllabus = ({ course, modules }) => {
               <Stack spacing={1}>
                 {prerequisites.map((req, index) => (
                   <Box key={index} sx={{ position: 'relative', '&:hover .prerequisite-actions': { opacity: 1 } }}>
-                    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 0.5 }}>
+                    <Stack
+                      direction="row"
+                      sx={{
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        py: 0.5
+                      }}>
                       {editingPrerequisite === index ? (
                         <TextField
                           fullWidth
@@ -1124,7 +1174,13 @@ const CourseSyllabus = ({ course, modules }) => {
 
               {/* Add new prerequisite */}
               {showAddPrerequisiteField && (
-                <Stack direction="row" spacing={2} alignItems="center" sx={{ mt: 2 }}>
+                <Stack
+                  direction="row"
+                  spacing={2}
+                  sx={{
+                    alignItems: "center",
+                    mt: 2
+                  }}>
                   <TextField
                     fullWidth
                     placeholder="Add new prerequisite..."
@@ -1160,10 +1216,20 @@ const CourseSyllabus = ({ course, modules }) => {
           {/* Assessment */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
-                <Stack direction="row" alignItems="center" spacing={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  mb: 2
+                }}>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <TrophyOutlined style={{ color: theme.palette.error.main, fontSize: 24 }} />
-                  <Typography variant="h6" fontWeight={600}>
+                  <Typography variant="h6" sx={{
+                    fontWeight: 600
+                  }}>
                     Assessment Methods
                   </Typography>
                 </Stack>
@@ -1181,17 +1247,29 @@ const CourseSyllabus = ({ course, modules }) => {
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                   <CircularProgress />
                 </Box>
+              ) : assessmentsFailed ? (
+                <NotLoaded what="The assessments" onRetry={fetchAssessments} />
               ) : (
                 <Stack spacing={2}>
                   {assessmentMethods.map((method, index) => (
                     <Box key={method.id || index}>
                       <Box sx={{ position: 'relative', '&:hover .assessment-actions': { opacity: 1 } }}>
-                        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" mb={1}>
+                        <Stack
+                          direction="row"
+                          sx={{
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            mb: 1
+                          }}>
                           <Box sx={{ flexGrow: 1 }}>
-                            <Typography variant="subtitle2" fontWeight={600} gutterBottom>
+                            <Typography variant="subtitle2" gutterBottom sx={{
+                              fontWeight: 600
+                            }}>
                               {method.title}
                             </Typography>
-                            <Typography variant="body2" color="text.secondary" gutterBottom>
+                            <Typography variant="body2" gutterBottom sx={{
+                              color: "text.secondary"
+                            }}>
                               {method.description}
                             </Typography>
                             <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
@@ -1262,10 +1340,14 @@ const CourseSyllabus = ({ course, modules }) => {
                   {assessmentMethods.length === 0 && !loadingAssessments && (
                     <Box sx={{ textAlign: 'center', py: 4 }}>
                       <TrophyOutlined style={{ fontSize: 48, color: theme.palette.grey[400], marginBottom: 16 }} />
-                      <Typography variant="h6" color="text.secondary" gutterBottom>
+                      <Typography variant="h6" gutterBottom sx={{
+                        color: "text.secondary"
+                      }}>
                         No Assessments Configured
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         Add assessment methods to evaluate participant performance.
                       </Typography>
                     </Box>
@@ -1278,10 +1360,20 @@ const CourseSyllabus = ({ course, modules }) => {
           {/* Roles Required Training */}
           <Card sx={{ mb: 3 }}>
             <CardContent sx={{ p: 3 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
-                <Stack direction="row" alignItems="center" spacing={2}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  mb: 2
+                }}>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <UserOutlined style={{ color: theme.palette.info.main, fontSize: 24 }} />
-                  <Typography variant="h6" fontWeight={600}>
+                  <Typography variant="h6" sx={{
+                    fontWeight: 600
+                  }}>
                     Roles Required Training
                   </Typography>
                 </Stack>
@@ -1291,7 +1383,7 @@ const CourseSyllabus = ({ course, modules }) => {
                     size="small"
                     onClick={handleShowAddRoleField}
                     startIcon={<PlusOutlined />}
-                    disabled={loadingRoles}
+                    disabled={loadingRoles || rolesFailed}
                   >
                     Add
                   </Button>
@@ -1302,20 +1394,34 @@ const CourseSyllabus = ({ course, modules }) => {
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
                   <CircularProgress size={24} />
                 </Box>
+              ) : rolesFailed ? (
+                <NotLoaded what="The roles" onRetry={fetchRoleAssignments} />
               ) : (
                 <Stack spacing={1}>
                   {roleAssignments.map((assignment) => (
                     <Box key={assignment.id} sx={{ position: 'relative', '&:hover .role-actions': { opacity: 1 } }}>
-                      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1 }}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          py: 1
+                        }}>
                         <Box sx={{ flexGrow: 1 }}>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{
+                            fontWeight: 600
+                          }}>
                             {assignment.role.title}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {assignment.role.description || 'No description available'}
                           </Typography>
                         </Box>
-                        <Stack direction="row" alignItems="center" spacing={1}>
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
                           {assignment.isRequired && (
                             <Chip 
                               label="Required" 
@@ -1354,11 +1460,15 @@ const CourseSyllabus = ({ course, modules }) => {
                           {filteredAvailableRoles.map((role) => (
                               <MenuItem key={role.id} value={role.id}>
                                 <Stack>
-                                  <Typography variant="body2" fontWeight={600}>
+                                  <Typography variant="body2" sx={{
+                                    fontWeight: 600
+                                  }}>
                                     {role.title}
                                   </Typography>
                                   {role.description && (
-                                    <Typography variant="caption" color="text.secondary">
+                                    <Typography variant="caption" sx={{
+                                      color: "text.secondary"
+                                    }}>
                                       {role.description}
                                     </Typography>
                                   )}
@@ -1367,7 +1477,9 @@ const CourseSyllabus = ({ course, modules }) => {
                             ))}
                         </TextField>
                         
-                        <Stack direction="row" spacing={1} justifyContent="flex-end">
+                        <Stack direction="row" spacing={1} sx={{
+                          justifyContent: "flex-end"
+                        }}>
                           <Button
                             size="small"
                             onClick={handleAddRole}
@@ -1391,7 +1503,13 @@ const CourseSyllabus = ({ course, modules }) => {
                   )}
 
                   {roleAssignments.length === 0 && !showAddRoleField && !loadingRoles && (
-                    <Typography variant="body2" color="text.secondary" textAlign="center" sx={{ py: 2 }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        textAlign: "center",
+                        py: 2
+                      }}>
                       No roles assigned to this course yet.
                     </Typography>
                   )}
@@ -1418,13 +1536,22 @@ const CourseSyllabus = ({ course, modules }) => {
         }}
       >
         <Box sx={{ p: 2, maxWidth: 300 }}>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          <Typography variant="subtitle1" gutterBottom sx={{
+            fontWeight: 600
+          }}>
             Delete Learning Objective
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you sure you want to delete this learning objective? This action cannot be undone.
           </Typography>
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{
+            justifyContent: "flex-end"
+          }}>
             <Button
               size="small"
               onClick={handleDeleteCancel}
@@ -1460,13 +1587,22 @@ const CourseSyllabus = ({ course, modules }) => {
         }}
       >
         <Box sx={{ p: 2, maxWidth: 300 }}>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          <Typography variant="subtitle1" gutterBottom sx={{
+            fontWeight: 600
+          }}>
             Delete Assessment Method
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you sure you want to delete this assessment method? This action cannot be undone.
           </Typography>
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{
+            justifyContent: "flex-end"
+          }}>
             <Button
               size="small"
               onClick={handleDeleteAssessmentCancel}
@@ -1502,13 +1638,22 @@ const CourseSyllabus = ({ course, modules }) => {
         }}
       >
         <Box sx={{ p: 2, maxWidth: 300 }}>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          <Typography variant="subtitle1" gutterBottom sx={{
+            fontWeight: 600
+          }}>
             Delete Prerequisite
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you sure you want to delete this prerequisite? This action cannot be undone.
           </Typography>
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{
+            justifyContent: "flex-end"
+          }}>
             <Button
               size="small"
               onClick={handleDeletePrerequisiteCancel}
@@ -1544,13 +1689,22 @@ const CourseSyllabus = ({ course, modules }) => {
         }}
       >
         <Box sx={{ p: 2, maxWidth: 300 }}>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          <Typography variant="subtitle1" gutterBottom sx={{
+            fontWeight: 600
+          }}>
             Remove Role Assignment
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you sure you want to remove this role from the course? This action cannot be undone.
           </Typography>
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{
+            justifyContent: "flex-end"
+          }}>
             <Button
               size="small"
               onClick={handleDeleteRoleCancel}
@@ -1579,15 +1733,24 @@ const CourseSyllabus = ({ course, modules }) => {
         fullWidth
       >
         <DialogTitle>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <AppstoreOutlined style={{ color: theme.palette.primary.main, fontSize: 24 }} />
-            <Typography variant="h6" fontWeight={600}>
+            <Typography variant="h6" sx={{
+              fontWeight: 600
+            }}>
               Manage Course Curriculums
             </Typography>
           </Stack>
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 3
+            }}>
             Select which curriculums this course should be included in. Changes will be saved when you click "Save Changes".
           </Typography>
           
@@ -1595,13 +1758,17 @@ const CourseSyllabus = ({ course, modules }) => {
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
               <CircularProgress />
             </Box>
+          ) : curriculumsFailed ? (
+            <NotLoaded what="The curriculums" onRetry={handleOpenCurriculumDialog} />
           ) : (
             <Stack spacing={2}>
               {availableCurriculums.map((curriculum) => {
                 const isAssigned = courseCurriculums.some(c => c.curriculumId === curriculum.id);
                 return (
                   <Card key={curriculum.id} variant="outlined" sx={{ p: 2 }}>
-                    <Stack direction="row" alignItems="center" spacing={2}>
+                    <Stack direction="row" spacing={2} sx={{
+                      alignItems: "center"
+                    }}>
                       <FormControlLabel
                         control={
                           <Checkbox
@@ -1614,10 +1781,14 @@ const CourseSyllabus = ({ course, modules }) => {
                         sx={{ margin: 0 }}
                       />
                       <Box sx={{ flexGrow: 1 }}>
-                        <Typography variant="subtitle1" fontWeight={600}>
+                        <Typography variant="subtitle1" sx={{
+                          fontWeight: 600
+                        }}>
                           {curriculum.title}
                         </Typography>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {curriculum.description || 'No description available'}
                         </Typography>
                         <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
@@ -1644,10 +1815,14 @@ const CourseSyllabus = ({ course, modules }) => {
               {availableCurriculums.length === 0 && !loadingCurriculums && (
                 <Box sx={{ textAlign: 'center', py: 4 }}>
                   <AppstoreOutlined style={{ fontSize: 48, color: theme.palette.grey[400], marginBottom: 16 }} />
-                  <Typography variant="h6" color="text.secondary" gutterBottom>
+                  <Typography variant="h6" gutterBottom sx={{
+                    color: "text.secondary"
+                  }}>
                     No Curriculums Available
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     There are no curriculums available to assign this course to.
                   </Typography>
                 </Box>
@@ -1666,7 +1841,8 @@ const CourseSyllabus = ({ course, modules }) => {
           <Button 
             onClick={handleSaveCurriculumAssignments} 
             variant="contained"
-            disabled={savingCurriculums || loadingCurriculums}
+            // Saved as a whole: a list that wasn't read would take the course out of all its curriculums
+            disabled={savingCurriculums || loadingCurriculums || curriculumsFailed}
             startIcon={savingCurriculums ? <CircularProgress size={16} color="inherit" /> : <SaveOutlined />}
           >
             {savingCurriculums ? 'Saving...' : 'Save Changes'}
@@ -1682,9 +1858,13 @@ const CourseSyllabus = ({ course, modules }) => {
         fullWidth
       >
         <DialogTitle>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <TrophyOutlined style={{ color: theme.palette.error.main, fontSize: 24 }} />
-            <Typography variant="h6" fontWeight={600}>
+            <Typography variant="h6" sx={{
+              fontWeight: 600
+            }}>
               {currentAssessment ? 'Edit Assessment' : 'Add Assessment'}
             </Typography>
           </Stack>
@@ -1717,8 +1897,10 @@ const CourseSyllabus = ({ course, modules }) => {
                 type="number"
                 value={assessmentForm.maxScore}
                 onChange={(e) => setAssessmentForm({ ...assessmentForm, maxScore: e.target.value })}
-                inputProps={{ min: 1, step: 1 }}
                 required
+                slotProps={{
+                  htmlInput: { min: 1, step: 1 }
+                }}
               />
               <TextField
                 fullWidth
@@ -1726,8 +1908,10 @@ const CourseSyllabus = ({ course, modules }) => {
                 type="number"
                 value={assessmentForm.passingScore}
                 onChange={(e) => setAssessmentForm({ ...assessmentForm, passingScore: e.target.value })}
-                inputProps={{ min: 0, max: 100, step: 0.1 }}
                 required
+                slotProps={{
+                  htmlInput: { min: 0, max: 100, step: 0.1 }
+                }}
               />
             </Stack>
 
@@ -1751,8 +1935,10 @@ const CourseSyllabus = ({ course, modules }) => {
                   placeholder="Leave empty for unlimited"
                   value={assessmentForm.maxAttempts}
                   onChange={(e) => setAssessmentForm({ ...assessmentForm, maxAttempts: e.target.value })}
-                  inputProps={{ min: 1, step: 1 }}
                   helperText="Leave blank for unlimited retakes"
+                  slotProps={{
+                    htmlInput: { min: 1, step: 1 }
+                  }}
                 />
                 <FormControl fullWidth>
                   <InputLabel>Score Strategy</InputLabel>
@@ -1777,8 +1963,10 @@ const CourseSyllabus = ({ course, modules }) => {
               placeholder="Optional - determines display order"
               value={assessmentForm.assessmentOrder}
               onChange={(e) => setAssessmentForm({ ...assessmentForm, assessmentOrder: e.target.value })}
-              inputProps={{ min: 1, step: 1 }}
               helperText="Leave blank to add at the end"
+              slotProps={{
+                htmlInput: { min: 1, step: 1 }
+              }}
             />
           </Stack>
         </DialogContent>

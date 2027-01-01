@@ -36,11 +36,11 @@ export const signupStep = (step) => async (req, res) => {
 };
 
 /** The email address in a request, or an empty text */
-export const addressIn = (req) => (typeof req.body?.email === 'string' ? req.body.email.trim() : '');
+export const addressIn = (req) => req.body.email?.trim() ?? '';
 
 /** Six digits, however they were typed or pasted; null for anything else */
 function toCode(given) {
-  const code = typeof given === 'string' ? given.replace(/[\s-]/g, '') : '';
+  const code = given?.replace(/[\s-]/g, '') ?? '';
   return /^[0-9]{6}$/.test(code) ? code : null;
 }
 
@@ -55,7 +55,7 @@ function toCode(given) {
  *   `refused`: the code is right
  */
 export async function checkCode(req, { email, pass, use } = { email: addressIn(req), pass: readSignupPass(req, addressIn(req)) }) {
-  const code = toCode(req.body?.code);
+  const code = toCode(req.body.code);
   if (!code) return { refused: 'wrong' };
   if (!pass?.seal) return { refused: 'old' };
   const counted = await countOnce(prisma, 'try', { email, req, use, emailId: pass.emailId });

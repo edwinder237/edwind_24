@@ -41,8 +41,12 @@ const SignInTimesCard = () => {
 
   return (
     <MainCard title="Automatic Sign-out">
-      <Stack spacing={2} alignItems="flex-start">
-        <Typography color="text.secondary">
+      <Stack spacing={2} sx={{
+        alignItems: "flex-start"
+      }}>
+        <Typography sx={{
+          color: "text.secondary"
+        }}>
           People who leave their computer are signed out after a while. Two minutes before, a window asks whether they are still there.
         </Typography>
         {!data && !isError && <CircularProgress size={24} />}
@@ -58,7 +62,9 @@ const SignInTimesCard = () => {
                   label={
                     <>
                       <Typography variant="subtitle1">{NAMES[name]}</Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {`After ${inWords(unused)} without activity, and ${inWords(whole)} after signing in at the latest`}
                       </Typography>
                     </>
@@ -66,7 +72,9 @@ const SignInTimesCard = () => {
                 />
               ))}
             </RadioGroup>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               This counts at once for everybody in your organization. Somebody who also belongs to another organization gets the stricter of the two.
             </Typography>
             {error && <Alert severity="error">{error}</Alert>}

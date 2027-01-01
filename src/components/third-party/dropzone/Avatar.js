@@ -116,7 +116,9 @@ const AvatarUpload = ({ error, file, setFieldValue, sx }) => {
               })
             }}
           >
-            <Stack spacing={0.5} alignItems="center">
+            <Stack spacing={0.5} sx={{
+              alignItems: "center"
+            }}>
               <CameraOutlined style={{ color: theme.palette.secondary.main, fontSize: '2rem' }} />
               <Typography color="secondary">{file ? 'Update' : 'Upload'}</Typography>
             </Stack>

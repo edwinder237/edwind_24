@@ -125,10 +125,11 @@ const Breadcrumbs = ({
         <Grid
           container
           direction={rightAlign ? 'row' : 'column'}
-          justifyContent={rightAlign ? 'space-between' : 'flex-start'}
-          alignItems={rightAlign ? 'center' : 'flex-start'}
           spacing={1}
-        >
+          sx={{
+            justifyContent: rightAlign ? 'space-between' : 'flex-start',
+            alignItems: rightAlign ? 'center' : 'flex-start'
+          }}>
           <Grid item>
             <MuiBreadcrumbs aria-label="breadcrumb" maxItems={maxItems || 8} separator={separatorIcon}>
               <NextLink href="/projects" passHref>
@@ -177,10 +178,11 @@ const Breadcrumbs = ({
           <Grid
             container
             direction={rightAlign ? 'row' : 'column'}
-            justifyContent={rightAlign ? 'space-between' : 'flex-start'}
-            alignItems={rightAlign ? 'center' : 'flex-start'}
             spacing={1}
-          >
+            sx={{
+              justifyContent: rightAlign ? 'space-between' : 'flex-start',
+              alignItems: rightAlign ? 'center' : 'flex-start'
+            }}>
             {title && !titleBottom && (
               <Grid item>
                 <Typography variant="h2">{item.title}</Typography>

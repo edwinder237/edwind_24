@@ -508,8 +508,10 @@ const EditableNotesCell = ({ value, row, onSave }) => {
           autoFocus
           fullWidth
           sx={{ minWidth: 150 }}
-          inputProps={{ maxLength: 200 }}
           helperText={`${editValue.length}/200`}
+          slotProps={{
+            htmlInput: { maxLength: 200 }
+          }}
         />
       </ClickAwayListener>
     );
@@ -519,19 +521,20 @@ const EditableNotesCell = ({ value, row, onSave }) => {
     <Tooltip title="Double-click to edit">
       <Typography
         variant="body2"
-        color="text.secondary"
+        onDoubleClick={handleDoubleClick}
         sx={{
+          color: "text.secondary",
           maxWidth: 200,
           cursor: 'pointer',
+
           '&:hover': {
             bgcolor: 'action.hover',
             borderRadius: 1,
           },
+
           p: 0.5,
-          minHeight: 24,
-        }}
-        onDoubleClick={handleDoubleClick}
-      >
+          minHeight: 24
+        }}>
         {value || 'Click to add note...'}
       </Typography>
     </Tooltip>
@@ -700,7 +703,9 @@ function RoomsTab() {
           <Tooltip title={value}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <RoomLayoutIcon type={value} size={40} />
-              <Typography variant="caption" color="text.secondary">{value}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{value}</Typography>
             </Box>
           </Tooltip>
         )
@@ -918,7 +923,9 @@ function RoomsTab() {
   return (
     <>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{
+          color: "text.secondary"
+        }}>
           Manage your training rooms and locations. Add, edit, and organize the physical or virtual spaces where your training sessions take place.
         </Typography>
       </Box>
@@ -926,7 +933,13 @@ function RoomsTab() {
 
       {/* Filter Section */}
       <MainCard sx={{ mb: 3 }}>
-        <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            alignItems: "center",
+            mb: 2
+          }}>
           <Typography variant="h6">Filters</Typography>
           {activeFilterCount > 0 && (
             <Chip
@@ -956,7 +969,9 @@ function RoomsTab() {
               type="number"
               value={filters.minCapacity}
               onChange={(e) => handleFilterChange('minCapacity', e.target.value)}
-              inputProps={{ min: 0 }}
+              slotProps={{
+                htmlInput: { min: 0 }
+              }}
             />
           </Grid>
           <Grid item xs={6} sm={3} md={1.5}>
@@ -967,7 +982,9 @@ function RoomsTab() {
               type="number"
               value={filters.maxCapacity}
               onChange={(e) => handleFilterChange('maxCapacity', e.target.value)}
-              inputProps={{ min: 0 }}
+              slotProps={{
+                htmlInput: { min: 0 }
+              }}
             />
           </Grid>
           <Grid item xs={12} sm={6} md={2}>
@@ -1084,7 +1101,9 @@ function RoomsTab() {
                 type="number"
                 value={editFormData.capacity}
                 onChange={(e) => handleEditFormChange('capacity', e.target.value)}
-                inputProps={{ min: 0 }}
+                slotProps={{
+                  htmlInput: { min: 0 }
+                }}
               />
             </Grid>
             <Grid item xs={12} sm={4}>
@@ -1141,8 +1160,10 @@ function RoomsTab() {
                 onChange={(e) => handleEditFormChange('notes', e.target.value.slice(0, 200))}
                 multiline
                 rows={2}
-                inputProps={{ maxLength: 200 }}
                 helperText={`${editFormData.notes.length}/200`}
+                slotProps={{
+                  htmlInput: { maxLength: 200 }
+                }}
               />
             </Grid>
           </Grid>

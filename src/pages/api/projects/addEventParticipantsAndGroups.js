@@ -1,6 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, idOf, listOf, optional } from '../../../lib/api/accepts.js';
-import prisma from '../../../lib/prisma';
 import { MAX_LINKS_PER_REQUEST, addParticipantsAndGroupsToEvent } from '../../../lib/projects/projectMembers';
 
 /**
@@ -23,7 +22,7 @@ export default createHandler({
     const { eventId, participants, groups } = req.body;
 
     const outcome = await addParticipantsAndGroupsToEvent({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       eventId,
       participants,

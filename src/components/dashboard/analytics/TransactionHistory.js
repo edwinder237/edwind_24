@@ -48,7 +48,12 @@ function TransactionHistory() {
   const theme = useTheme();
   return (
     <>
-      <Grid container alignItems="center" justifyContent="space-between">
+      <Grid
+        container
+        sx={{
+          alignItems: "center",
+          justifyContent: "space-between"
+        }}>
         <Grid item>
           <Typography variant="h5">Transaction History</Typography>
         </Grid>
@@ -79,7 +84,9 @@ function TransactionHistory() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Payment from #002434</Typography>} secondary="Today, 2:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   + $1,430
                 </Typography>
@@ -102,7 +109,9 @@ function TransactionHistory() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Payment from #002434</Typography>} secondary="Today 6:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   - $1430
                 </Typography>
@@ -125,7 +134,9 @@ function TransactionHistory() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Pending from #002435</Typography>} secondary="Today 2:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   - $2430
                 </Typography>
@@ -139,7 +150,12 @@ function TransactionHistory() {
       </MainCard>
       <MainCard sx={{ mt: 2 }}>
         <Stack spacing={3}>
-          <Grid container justifyContent="space-between" alignItems="center">
+          <Grid
+            container
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Grid item>
               <Stack>
                 <Typography variant="h5" noWrap>

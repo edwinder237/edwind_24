@@ -17,3 +17,16 @@ export async function placeAtTheEnd(table, place, list) {
   }
   return last + 1;
 }
+
+/**
+ * After a record was taken out of a list: the others keep their order and are numbered from 1 again.
+ * @param {Object} table - In the transaction that takes it out
+ * @param {string} place - The field with the number
+ * @param {Object} list - The records of the same list
+ */
+export async function closeTheGap(table, place, list) {
+  const rest = await table.findMany({ where: list, orderBy: [{ [place]: 'asc' }, { id: 'asc' }], select: { id: true, [place]: true } });
+  for (const [index, one] of rest.entries()) {
+    if (one[place] !== index + 1) await table.update({ where: { id: one.id }, data: { [place]: index + 1 } });
+  }
+}

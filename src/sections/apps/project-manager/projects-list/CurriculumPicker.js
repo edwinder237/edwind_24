@@ -14,6 +14,7 @@ import {
 
 // project imports
 import axios from 'utils/axios';
+import NotLoaded from 'components/NotLoaded';
 
 // ==============================|| AUTOCOMPLETE - CURRICULUM ||============================== //
 
@@ -26,53 +27,56 @@ export default function CurriculumPicker({
 }) {
   const [curriculums, setCurriculums] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selectedCurriculum, setSelectedCurriculum] = useState(initialValue);
 
   // Fetch curriculums on component mount
-  useEffect(() => {
-    const fetchCurriculumsData = async () => {
-      setLoading(true);
-      try {
-        // Fetch all curriculums first
-        const response = await axios.get('/api/curriculums/fetchCurriculums');
-        let curriculumsList = response.data;
+  const fetchCurriculumsData = async () => {
+    setLoading(true);
+    setFailed(false);
+    try {
+      // Fetch all curriculums first
+      const response = await axios.get('/api/curriculums/fetchCurriculums');
+      let curriculumsList = response.data;
 
-        // Check if there's already a default curriculum
-        const hasDefault = curriculumsList.some(c => c.isDefault);
+      // Check if there's already a default curriculum
+      const hasDefault = curriculumsList.some(c => c.isDefault);
 
-        // Only create a default if none exists
-        if (!hasDefault) {
-          await axios.post('/api/curriculums/ensureDefault');
-          // Re-fetch to get the updated list with the new default
-          const updatedResponse = await axios.get('/api/curriculums/fetchCurriculums');
-          curriculumsList = updatedResponse.data;
-        }
-
-        // Add group labels: default → "Suggested", next 3 → "Recent", rest → "All Curriculums"
-        let recentCount = 0;
-        const grouped = curriculumsList.map(c => {
-          if (c.isDefault) return { ...c, group: 'Suggested' };
-          if (recentCount < 3) { recentCount++; return { ...c, group: 'Recent' }; }
-          return { ...c, group: 'All Curriculums' };
-        });
-
-        setCurriculums(grouped);
-
-        // Auto-select the default curriculum if no initial value was provided
-        if (!initialValue && curriculumsList.length > 0) {
-          const defaultCurriculum = curriculumsList.find(c => c.isDefault);
-          if (defaultCurriculum) {
-            setSelectedCurriculum(defaultCurriculum);
-            handleCurriculumChange(defaultCurriculum);
-          }
-        }
-      } catch (error) {
-        console.error('Error fetching curriculums:', error);
-      } finally {
-        setLoading(false);
+      // Only create a default if none exists
+      if (!hasDefault) {
+        await axios.post('/api/curriculums/ensureDefault');
+        // Re-fetch to get the updated list with the new default
+        const updatedResponse = await axios.get('/api/curriculums/fetchCurriculums');
+        curriculumsList = updatedResponse.data;
       }
-    };
 
+      // Add group labels: default → "Suggested", next 3 → "Recent", rest → "All Curriculums"
+      let recentCount = 0;
+      const grouped = curriculumsList.map(c => {
+        if (c.isDefault) return { ...c, group: 'Suggested' };
+        if (recentCount < 3) { recentCount++; return { ...c, group: 'Recent' }; }
+        return { ...c, group: 'All Curriculums' };
+      });
+
+      setCurriculums(grouped);
+
+      // Auto-select the default curriculum if no initial value was provided
+      if (!initialValue && curriculumsList.length > 0) {
+        const defaultCurriculum = curriculumsList.find(c => c.isDefault);
+        if (defaultCurriculum) {
+          setSelectedCurriculum(defaultCurriculum);
+          handleCurriculumChange(defaultCurriculum);
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching curriculums:', error);
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchCurriculumsData();
   }, []);
 
@@ -99,6 +103,8 @@ export default function CurriculumPicker({
       </Stack>
     );
   }
+
+  if (failed) return <NotLoaded what="The curriculums" onRetry={fetchCurriculumsData} />;
 
   return (
     <Autocomplete
@@ -127,7 +133,7 @@ export default function CurriculumPicker({
         );
         return filtered;
       }}
-      ListboxProps={{
+      slotProps={{ listbox: {
         sx: {
           maxHeight: 250,
           overflow: 'auto',
@@ -146,7 +152,7 @@ export default function CurriculumPicker({
             }
           }
         }
-      }}
+      } }}
       renderOption={(props, option) => {
         const { key, ...otherProps } = props;
         return (
@@ -195,7 +201,9 @@ export default function CurriculumPicker({
                 </Box>
               </Box>
               {option.description && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {option.description}
                 </Typography>
               )}
@@ -209,8 +217,10 @@ export default function CurriculumPicker({
           placeholder="Select a curriculum"
           error={error}
           helperText={helperText}
-          InputProps={{
+          slotProps={{
+            input: {
             ...params.InputProps,
+            }
           }}
         />
       )}

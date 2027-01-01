@@ -40,9 +40,11 @@ const Search = ({ onClick }) => {
           <>
             <Typography
               variant="body2"
-              color="text.secondary"
-              sx={{ flex: 1, textAlign: 'left' }}
-            >
+              sx={{
+                color: "text.secondary",
+                flex: 1,
+                textAlign: 'left'
+              }}>
               Search...
             </Typography>
             <Box

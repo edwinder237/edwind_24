@@ -41,8 +41,8 @@ export default createHandler({
 
     // Every course and topic must be the organisation's own, before anything is saved
     const ownIds = subOrgIdsOf(orgContext);
-    const courseIds = await readOwnCourseIds(prisma, ownIds, selectedCourses);
-    const topicIds = selectedTopicIds ? await readOwnTopicIds(prisma, ownIds, selectedTopicIds) : [];
+    const courseIds = await readOwnCourseIds(req.db, selectedCourses);
+    const topicIds = selectedTopicIds ? await readOwnTopicIds(req.db, selectedTopicIds) : [];
 
     // Check curriculum limit
     const limitCheck = await enforceResourceLimit(orgContext.organizationId, RESOURCES.CURRICULUMS);

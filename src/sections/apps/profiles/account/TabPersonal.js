@@ -53,7 +53,12 @@ const TabPersonal = () => {
         <MainCard title="Personal Information">
           <Grid container spacing={3}>
             <Grid item xs={12}>
-              <Stack spacing={2.5} alignItems="center" sx={{ m: 3 }}>
+              <Stack
+                spacing={2.5}
+                sx={{
+                  alignItems: "center",
+                  m: 3
+                }}>
                 <FormLabel
                   htmlFor="change-avtar"
                   sx={{
@@ -79,7 +84,9 @@ const TabPersonal = () => {
                       justifyContent: 'center'
                     }}
                   >
-                    <Stack spacing={0.5} alignItems="center">
+                    <Stack spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <CameraOutlined style={{ color: theme.palette.secondary.lighter, fontSize: '1.5rem' }} />
                       <Typography sx={{ color: 'secondary.lighter' }} variant="caption">
                         Upload
@@ -154,7 +161,12 @@ const TabPersonal = () => {
           <Grid item xs={12}>
             <MainCard title="Social Network">
               <Stack spacing={1}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Button
                     disableRipple
                     size="small"
@@ -165,7 +177,12 @@ const TabPersonal = () => {
                   </Button>
                   <Button color="error">Connect</Button>
                 </Stack>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Button
                     disableRipple
                     size="small"
@@ -178,7 +195,12 @@ const TabPersonal = () => {
                     Anshan Handgun
                   </Typography>
                 </Stack>
-                <Stack direction="row" justifyContent="space-between" alignItems="center">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}>
                   <Button
                     disableRipple
                     size="small"
@@ -198,7 +220,13 @@ const TabPersonal = () => {
                 <Grid item xs={12} sm={6}>
                   <Stack spacing={1.25}>
                     <InputLabel htmlFor="personal-phone">Phone Number</InputLabel>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+                    <Stack
+                      direction="row"
+                      spacing={2}
+                      sx={{
+                        justifyContent: "space-between",
+                        alignItems: "center"
+                      }}>
                       <Select defaultValue="1-876">
                         {PHONE_CODE_CHOICES.map((choice) => (
                           <MenuItem key={choice.value} value={choice.value}>
@@ -239,7 +267,13 @@ const TabPersonal = () => {
         </Grid>
       </Grid>
       <Grid item xs={12}>
-        <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            justifyContent: "flex-end",
+            alignItems: "center"
+          }}>
           <Button variant="outlined" color="secondary">
             Cancel
           </Button>

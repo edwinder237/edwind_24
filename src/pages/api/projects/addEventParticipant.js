@@ -7,7 +7,6 @@
  * organization, and the participant must be enrolled in the event's project.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { id, oneOf, optional } from '../../../lib/api/accepts.js';
@@ -29,7 +28,7 @@ export default createHandler({
     const { eventId, participantId, attendance_status, attendanceType } = req.body;
 
     const outcome = await addParticipantToEvent({
-      db: prisma,
+      db: req.db,
       orgContext: req.orgContext,
       eventId,
       participantId,

@@ -17,9 +17,13 @@ const AnalyticEcommerce = ({ color = 'primary', title, count, percentage, isLoss
       <Typography variant="h6" color="textSecondary">
         {title}
       </Typography>
-      <Grid container alignItems="center">
+      <Grid container sx={{
+        alignItems: "center"
+      }}>
         <Grid item>
-          <Typography variant="h4" color="inherit">
+          <Typography variant="h4" sx={{
+            color: "inherit"
+          }}>
             {count}
           </Typography>
         </Grid>

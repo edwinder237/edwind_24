@@ -109,7 +109,12 @@ const DashboardAnalytics = () => {
 
         {/* row 2 */}
         <Grid item xs={12} md={7} lg={8}>
-          <Grid container alignItems="center" justifyContent="space-between">
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
             <Grid item>
               <Typography variant="h5">Income Overview</Typography>
             </Grid>
@@ -118,10 +123,17 @@ const DashboardAnalytics = () => {
             <Grid item>
               <Grid container>
                 <Grid item xs={12} sm={6}>
-                  <Stack sx={{ ml: 2, mt: 3 }} alignItems={{ xs: 'center', sm: 'flex-start' }}>
-                    <Stack direction="row" alignItems="center">
+                  <Stack
+                    sx={{
+                      alignItems: { xs: 'center', sm: 'flex-start' },
+                      ml: 2,
+                      mt: 3
+                    }}>
+                    <Stack direction="row" sx={{
+                      alignItems: "center"
+                    }}>
                       <CaretDownOutlined style={{ color: theme.palette.error.main, paddingRight: '4px' }} />
-                      <Typography color={theme.palette.error.main}>$1,12,900 (45.67%)</Typography>
+                      <Typography sx={{ color: theme.palette.error.main }}>$1,12,900 (45.67%)</Typography>
                     </Stack>
                     <Typography color="textSecondary" sx={{ display: 'block' }}>
                       Compare to : 01 Dec 2021-08 Jan 2022
@@ -132,10 +144,12 @@ const DashboardAnalytics = () => {
                   <Stack
                     direction="row"
                     spacing={1}
-                    alignItems="center"
-                    justifyContent={{ xs: 'center', sm: 'flex-end' }}
-                    sx={{ mt: 3, mr: 2 }}
-                  >
+                    sx={{
+                      alignItems: "center",
+                      justifyContent: { xs: 'center', sm: 'flex-end' },
+                      mt: 3,
+                      mr: 2
+                    }}>
                     <ToggleButtonGroup exclusive onChange={handleChange} size="small" value={slot}>
                       <ToggleButton disabled={slot === 'week'} value="week" sx={{ px: 2, py: 0.5 }}>
                         Week
@@ -173,7 +187,12 @@ const DashboardAnalytics = () => {
 
         {/* row 3 */}
         <Grid item xs={12} md={7} lg={8}>
-          <Grid container alignItems="center" justifyContent="space-between">
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
             <Grid item>
               <Typography variant="h5">Recent Orders</Typography>
             </Grid>
@@ -184,7 +203,12 @@ const DashboardAnalytics = () => {
           </MainCard>
         </Grid>
         <Grid item xs={12} md={5} lg={4}>
-          <Grid container alignItems="center" justifyContent="space-between">
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
             <Grid item>
               <Typography variant="h5">Analytics Report</Typography>
             </Grid>
@@ -211,7 +235,12 @@ const DashboardAnalytics = () => {
 
         {/* row 4 */}
         <Grid item xs={12} md={7} lg={8}>
-          <Grid container alignItems="center" justifyContent="space-between">
+          <Grid
+            container
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between"
+            }}>
             <Grid item>
               <Typography variant="h5">Sales Report</Typography>
             </Grid>

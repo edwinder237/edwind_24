@@ -122,9 +122,17 @@ const Communications = () => {
               {row.original.recipientName}
             </Typography>
           )}
-          <Stack direction="row" alignItems="center" spacing={0.5}>
+          <Stack direction="row" spacing={0.5} sx={{
+            alignItems: "center"
+          }}>
             <MailOutlined style={{ fontSize: '12px', color: '#999' }} />
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ maxWidth: 200 }}>
+            <Typography
+              variant="caption"
+              noWrap
+              sx={{
+                color: "text.secondary",
+                maxWidth: 200
+              }}>
               {row.original.recipientEmail}
             </Typography>
           </Stack>
@@ -198,12 +206,22 @@ const Communications = () => {
       {/* Monthly email usage */}
       {emailUsage && (
         <MainCard sx={{ mb: 3, p: 2 }}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2} flexWrap="wrap" useFlexGap>
+          <Stack
+            direction="row"
+            spacing={2}
+            useFlexGap
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between",
+              flexWrap: "wrap"
+            }}>
             <Box sx={{ minWidth: 200 }}>
               <Typography variant="subtitle2" gutterBottom>
                 Monthly Email Usage
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {emailUsage.limit === -1
                   ? `${emailUsage.used.toLocaleString()} emails sent this month (Unlimited)`
                   : `${emailUsage.used.toLocaleString()} of ${emailUsage.limit.toLocaleString()} emails used this month`}
@@ -211,8 +229,15 @@ const Communications = () => {
             </Box>
             {emailUsage.limit !== -1 && (
               <Box sx={{ minWidth: 200, flexGrow: 1, maxWidth: 360 }}>
-                <Stack direction="row" justifyContent="flex-end" sx={{ mb: 0.5 }}>
-                  <Typography variant="caption" color="text.secondary">
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "flex-end",
+                    mb: 0.5
+                  }}>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     {emailUsage.available.toLocaleString()} remaining
                   </Typography>
                 </Stack>
@@ -238,7 +263,12 @@ const Communications = () => {
       {/* Loading state */}
       {loading && hasAnyEmails === null && (
         <MainCard>
-          <Stack alignItems="center" justifyContent="center" sx={{ py: 10 }}>
+          <Stack
+            sx={{
+              alignItems: "center",
+              justifyContent: "center",
+              py: 10
+            }}>
             <CircularProgress />
             <Typography variant="body2" sx={{ mt: 2 }}>Loading email log...</Typography>
           </Stack>
@@ -248,7 +278,13 @@ const Communications = () => {
       {/* Empty state — no emails have ever been sent */}
       {!loading && hasAnyEmails === false && (
         <MainCard>
-          <Stack alignItems="center" justifyContent="center" sx={{ py: 8, px: 3 }}>
+          <Stack
+            sx={{
+              alignItems: "center",
+              justifyContent: "center",
+              py: 8,
+              px: 3
+            }}>
             <Box
               sx={{
                 width: 80,
@@ -266,7 +302,13 @@ const Communications = () => {
             <Typography variant="h5" gutterBottom>
               No emails sent yet
             </Typography>
-            <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 420, textAlign: 'center' }}>
+            <Typography
+              variant="body1"
+              sx={{
+                color: "text.secondary",
+                maxWidth: 420,
+                textAlign: 'center'
+              }}>
               When your organization sends emails — credentials, calendar invites, surveys, or module links — they will appear here.
             </Typography>
           </Stack>
@@ -277,7 +319,16 @@ const Communications = () => {
       {(hasAnyEmails || emailTypeFilter || statusFilter || deliveryFilter || searchFilter) && (
         <MainCard content={false}>
           {/* Filter bar */}
-          <Stack direction="row" spacing={2} sx={{ p: 2, borderBottom: '1px solid', borderColor: 'divider' }} flexWrap="wrap" useFlexGap>
+          <Stack
+            direction="row"
+            spacing={2}
+            useFlexGap
+            sx={{
+              flexWrap: "wrap",
+              p: 2,
+              borderBottom: '1px solid',
+              borderColor: 'divider'
+            }}>
             <TextField
               select
               size="small"
@@ -331,12 +382,24 @@ const Communications = () => {
           </Stack>
 
           {loading ? (
-            <Stack alignItems="center" justifyContent="center" sx={{ py: 6 }}>
+            <Stack
+              sx={{
+                alignItems: "center",
+                justifyContent: "center",
+                py: 6
+              }}>
               <CircularProgress size={28} />
             </Stack>
           ) : emails.length === 0 ? (
-            <Stack alignItems="center" justifyContent="center" sx={{ py: 6 }}>
-              <Typography variant="body1" color="text.secondary">
+            <Stack
+              sx={{
+                alignItems: "center",
+                justifyContent: "center",
+                py: 6
+              }}>
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 No emails match your filters
               </Typography>
             </Stack>
@@ -363,8 +426,18 @@ const Communications = () => {
 
           {/* Server-side pagination controls */}
           {!loading && pagination.totalPages > 1 && (
-            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ p: 2, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="body2" color="text.secondary">
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center",
+                p: 2,
+                borderTop: '1px solid',
+                borderColor: 'divider'
+              }}>
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 Showing {((pagination.page - 1) * pagination.pageSize) + 1}–{Math.min(pagination.page * pagination.pageSize, pagination.total)} of {pagination.total} emails
               </Typography>
               <Stack direction="row" spacing={1}>

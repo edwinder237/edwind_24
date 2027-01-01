@@ -69,7 +69,9 @@ const ModuleLevelDialog = ({ open, onClose, onSave, currentLevel, moduleTitle })
       onClose={handleCancel}
       maxWidth="xs"
       fullWidth
-      PaperProps={dialogPaperProps}
+      slotProps={{
+        paper: dialogPaperProps
+      }}
     >
       <MainCard
         title="Set Module Level"
@@ -123,7 +125,9 @@ const ModuleLevelDialog = ({ open, onClose, onSave, currentLevel, moduleTitle })
                       <Box sx={{ color: getLevelColor(level), display: 'flex', alignItems: 'center' }}>
                         {getLevelIcon(level)}
                       </Box>
-                      <Typography variant="body1" fontWeight={500}>
+                      <Typography variant="body1" sx={{
+                        fontWeight: 500
+                      }}>
                         {level}
                       </Typography>
                       <Chip

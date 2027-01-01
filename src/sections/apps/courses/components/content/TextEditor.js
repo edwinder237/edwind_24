@@ -121,14 +121,15 @@ const TextEditor = forwardRef(({ selectedModuleId, courseId }, ref) => {
 
   if (isLoading) {
     return (
-      <Box 
-        display="flex" 
-        justifyContent="center" 
-        alignItems="center" 
-        minHeight={200}
-        flexDirection="column"
-        gap={2}
-      >
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          minHeight: 200,
+          flexDirection: "column",
+          gap: 2
+        }}>
         <CircularProgress />
         <Typography variant="body2" color="textSecondary">
           Loading editor...

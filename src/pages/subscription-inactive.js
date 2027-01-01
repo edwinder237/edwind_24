@@ -134,7 +134,12 @@ const SubscriptionInactivePage = () => {
               {title}
             </Typography>
 
-            <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+            <Typography
+              variant="body1"
+              sx={{
+                color: "text.secondary",
+                mb: 3
+              }}>
               {message}
             </Typography>
 
@@ -153,7 +158,9 @@ const SubscriptionInactivePage = () => {
             {otherOrganizations.length > 0 && (
               <Box sx={{ mb: 3, textAlign: 'left' }}>
                 <Divider sx={{ mb: 2 }} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   Or switch to another organization:
                 </Typography>
                 <List sx={{ maxHeight: 240, overflowY: 'auto' }}>
@@ -176,7 +183,9 @@ const SubscriptionInactivePage = () => {
               </Box>
             )}
 
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Need help? Contact support:
             </Typography>
 

@@ -168,7 +168,9 @@ const Notification = () => {
                   content={false}
                   sx={{ bgcolor: 'background.paper' }}
                   secondary={
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       {unreadCount > 0 && (
                         <Button size="small" onClick={handleMarkAllRead}>
                           Mark All Read
@@ -195,7 +197,12 @@ const Notification = () => {
                     {notifications.length === 0 ? (
                       <Box sx={{ p: 3, textAlign: 'center' }}>
                         <CheckCircleOutlined style={{ fontSize: 32, color: theme.palette.success.main }} />
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            color: "text.secondary",
+                            mt: 1
+                          }}>
                           No notifications
                         </Typography>
                       </Box>
@@ -220,14 +227,17 @@ const Notification = () => {
                               primary={
                                 <Typography
                                   variant="body2"
-                                  color="text.primary"
-                                  sx={{ fontWeight: n.isRead ? 400 : 600 }}
-                                >
+                                  sx={{
+                                    color: "text.primary",
+                                    fontWeight: n.isRead ? 400 : 600
+                                  }}>
                                   {n.message}
                                 </Typography>
                               }
                               secondary={
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {timeAgo(n.createdAt)}
                                 </Typography>
                               }

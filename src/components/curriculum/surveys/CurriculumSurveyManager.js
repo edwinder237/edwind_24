@@ -16,6 +16,7 @@ import { Add as AddIcon, Poll as PollIcon } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import {
   useGetCurriculumSurveysQuery,
   useDeleteCurriculumSurveyMutation
@@ -33,12 +34,14 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
 
   // Fetch surveys
   const {
-    data: surveys = [],
+    data,
     isLoading,
+    isError,
     refetch
   } = useGetCurriculumSurveysQuery(curriculumId, {
     skip: !curriculumId
   });
+  const surveys = data ?? [];
 
   const [deleteSurvey] = useDeleteCurriculumSurveyMutation();
 
@@ -118,13 +121,21 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
     <Card>
       <CardContent>
         {/* Header */}
-        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center",
+            mb: 3
+          }}>
           <Box>
             <Typography variant="h6" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <PollIcon color="primary" />
               Surveys
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Create and manage surveys for {curriculumTitle || 'this curriculum'}
             </Typography>
           </Box>
@@ -144,6 +155,8 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
           <Tabs
             value={selectedTab}
             onChange={(e, v) => setSelectedTab(v)}
+            variant="scrollable"
+            allowScrollButtonsMobile
             sx={{ mb: 3 }}
           >
             {tabOptions.map((tab) => (
@@ -156,7 +169,9 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
         )}
 
         {/* Survey List or Empty State */}
-        {currentSurveys.length === 0 ? (
+        {isError && !data ? (
+          <NotLoaded what="The surveys" onRetry={refetch} />
+        ) : currentSurveys.length === 0 ? (
           <SurveyEmptyState
             onAdd={handleAdd}
             surveyType={tabOptions[selectedTab].key}

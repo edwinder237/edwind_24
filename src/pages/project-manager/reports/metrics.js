@@ -19,7 +19,9 @@ const Metrics = () => {
             <Typography variant="h4" gutterBottom>
               Metrics
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>
               Placeholder dashboard for detailed project metrics and analytics.
             </Typography>
           </Paper>

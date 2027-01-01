@@ -42,8 +42,10 @@ const TabSettings = () => {
                       edge="end"
                       onChange={handleToggle('sctp')}
                       checked={checked.indexOf('sctp') !== -1}
-                      inputProps={{
+                      slotProps={{
+                        input: {
                         'aria-labelledby': 'switch-list-label-sctp'
+                        }
                       }}
                     />
                   </ListItem>
@@ -98,8 +100,10 @@ const TabSettings = () => {
                   edge="end"
                   onChange={handleToggle('email-2')}
                   checked={checked.indexOf('email-2') !== -1}
-                  inputProps={{
+                  slotProps={{
+                    input: {
                     'aria-labelledby': 'switch-list-label-email-2'
+                    }
                   }}
                 />
               </ListItem>
@@ -112,8 +116,10 @@ const TabSettings = () => {
                   edge="end"
                   onChange={handleToggle('email-3')}
                   checked={checked.indexOf('email-3') !== -1}
-                  inputProps={{
+                  slotProps={{
+                    input: {
                     'aria-labelledby': 'switch-list-label-email-3'
+                    }
                   }}
                 />
               </ListItem>
@@ -128,8 +134,10 @@ const TabSettings = () => {
                   onChange={handleToggle('order-1')}
                   checked={checked.indexOf('order-1') !== -1}
                   disabled
-                  inputProps={{
+                  slotProps={{
+                    input: {
                     'aria-labelledby': 'switch-list-label-order-1'
+                    }
                   }}
                 />
               </ListItem>
@@ -140,8 +148,10 @@ const TabSettings = () => {
                   disabled
                   onChange={handleToggle('order-2')}
                   checked={checked.indexOf('order-2') !== -1}
-                  inputProps={{
+                  slotProps={{
+                    input: {
                     'aria-labelledby': 'switch-list-label-order-2'
+                    }
                   }}
                 />
               </ListItem>
@@ -151,8 +161,10 @@ const TabSettings = () => {
                   edge="end"
                   onChange={handleToggle('order-3')}
                   checked={checked.indexOf('order-3') !== -1}
-                  inputProps={{
+                  slotProps={{
+                    input: {
                     'aria-labelledby': 'switch-list-label-order-3'
+                    }
                   }}
                 />
               </ListItem>
@@ -161,7 +173,13 @@ const TabSettings = () => {
         </MainCard>
       </Grid>
       <Grid item xs={12}>
-        <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            justifyContent: "flex-end",
+            alignItems: "center"
+          }}>
           <Button variant="outlined" color="secondary">
             Cancel
           </Button>

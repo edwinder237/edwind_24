@@ -92,10 +92,12 @@ const MainCard = forwardRef(
         {!darkTitle && title && (
           <CardHeader
             sx={stickyHeader ? { ...stickyHeaderSX, bgcolor: theme.palette.background.paper } : headerSX}
-            titleTypographyProps={{ variant: 'subtitle1' }}
             title={title}
             action={secondary}
             subheader={subheader}
+            slotProps={{
+              title: { variant: 'subtitle1' }
+            }}
           />
         )}
         {darkTitle && title && <CardHeader sx={stickyHeader ? { ...stickyHeaderSX, bgcolor: theme.palette.background.paper } : headerSX} title={<Typography variant="h4">{title}</Typography>} action={secondary} />}

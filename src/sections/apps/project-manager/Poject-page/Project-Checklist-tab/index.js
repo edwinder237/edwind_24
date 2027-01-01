@@ -18,6 +18,9 @@ import ParticipantChecklistDialog from './ParticipantChecklistDialog';
 import { TAB_ASKS_AFTER, useGetProjectChecklistQuery } from 'store/api/projectApi';
 import { checklistCommands } from 'store/commands';
 import ToDoList from 'sections/widget/data/ToDoList';
+import NotLoaded from 'components/NotLoaded';
+
+const NO_ITEMS = [];
 
 // ==============================|| PROJECT CHECKLIST ||============================== //
 
@@ -30,13 +33,15 @@ const ProjectChecklist = ({
 
   // RTK Query - Fetch checklist data
   const {
-    data: checklistItems = [],
+    data,
     isLoading: checklistLoading,
+    isError: checklistFailed,
     refetch: onRefreshChecklist
   } = useGetProjectChecklistQuery(projectId, {
     skip: !projectId,
     refetchOnMountOrArgChange: TAB_ASKS_AFTER
   });
+  const checklistItems = data ?? NO_ITEMS;
 
   // Local UI state
   const [participantDialogOpen, setParticipantDialogOpen] = useState(false);
@@ -181,6 +186,8 @@ const ProjectChecklist = ({
     );
   }
 
+  if (checklistFailed && !data) return <NotLoaded what="The checklist" onRetry={onRefreshChecklist} />;
+
   return (
     <Box>
       {/* Header with Search */}
@@ -198,14 +205,16 @@ const ProjectChecklist = ({
           placeholder="Search checklist items..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          InputProps={{
+          sx={{ maxWidth: 400 }}
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <SearchOutlined style={{ color: theme.palette.text.secondary }} />
               </InputAdornment>
             ),
+            }
           }}
-          sx={{ maxWidth: 400 }}
         />
       </Box>
 
@@ -214,7 +223,9 @@ const ProjectChecklist = ({
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <CheckSquareOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
           <Typography variant="h6" gutterBottom>No Checklist Items</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             This project has no associated checklist items. Add courses to the project curriculum to see relevant checklist items.
           </Typography>
         </Paper>
@@ -222,7 +233,9 @@ const ProjectChecklist = ({
         <Paper sx={{ p: 4, textAlign: 'center' }}>
           <SearchOutlined style={{ fontSize: 48, marginBottom: 16, color: '#ccc' }} />
           <Typography variant="h6" gutterBottom>No Results Found</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             No checklist items match your search "{searchQuery}". Try adjusting your search terms.
           </Typography>
         </Paper>

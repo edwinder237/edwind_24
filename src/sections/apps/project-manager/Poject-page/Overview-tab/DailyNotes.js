@@ -81,6 +81,8 @@ import { attendanceOf, NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { dayKeyOf, readDay } from 'utils/days';
 import { projectZone } from 'utils/projectZone';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import dynamic from 'next/dynamic';
 
 const ReportDownloadButton = dynamic(
@@ -213,7 +215,7 @@ const DailyNotes = ({ project }) => {
   const { timeZone } = projectZone(savedTimeZone || project?.project_settings?.timezone);
 
   // Fetch daily notes from database via RTK Query
-  const { data: dailyNotesData, isLoading: isLoadingNotes } = useGetDailyTrainingNotesQuery(
+  const { currentData: dailyNotesData, isError: notesFailed, refetch: askNotes } = useGetDailyTrainingNotesQuery(
     { projectId: project?.id },
     { skip: !project?.id, refetchOnMountOrArgChange: TAB_ASKS_AFTER }
   );
@@ -333,7 +335,7 @@ const DailyNotes = ({ project }) => {
       console.error('Failed to fetch report data:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to generate report data',
+        message: refusalText(error, 'Failed to generate report data'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -346,6 +348,7 @@ const DailyNotes = ({ project }) => {
   // Parking Lot state
   const [parkingLotItems, setParkingLotItems] = useState([]);
   const [parkingLotLoading, setParkingLotLoading] = useState(false);
+  const [parkingLotFailed, setParkingLotFailed] = useState(false);
   const [newParkingLotItem, setNewParkingLotItem] = useState({ type: 'issue', title: '' });
   const [isAddingParkingLotItem, setIsAddingParkingLotItem] = useState(false);
   const [savingParkingLotItem, setSavingParkingLotItem] = useState(false);
@@ -361,10 +364,12 @@ const DailyNotes = ({ project }) => {
     if (!project?.id) return;
     try {
       setParkingLotLoading(true);
+      setParkingLotFailed(false);
       const response = await axios.get(`/api/projects/parking-lot?projectId=${project.id}`);
       setParkingLotItems(response.data || []);
     } catch (error) {
       console.error('Error fetching parking lot items:', error);
+      setParkingLotFailed(true);
     } finally {
       setParkingLotLoading(false);
     }
@@ -383,7 +388,8 @@ const DailyNotes = ({ project }) => {
         }]
       });
 
-      setParkingLotItems(response.data.items || []);
+      setParkingLotItems(response.data.items || []); // all of the project's, not only the new one
+      setParkingLotFailed(false);
       setNewParkingLotItem({ type: 'issue', title: '' });
       setIsAddingParkingLotItem(false);
 
@@ -397,7 +403,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error adding parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to add item',
+        message: refusalText(error, 'Failed to add item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -421,7 +427,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error updating parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -443,7 +449,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error deleting parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete item',
+        message: refusalText(error, 'Failed to delete item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -583,7 +589,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error deleting daily note:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete the daily note',
+        message: refusalText(error, 'Failed to delete the daily note'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -909,16 +915,31 @@ const DailyNotes = ({ project }) => {
 
   return (
     <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={3}>
-        <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack
+        direction="row"
+        useFlexGap
+        sx={{
+          flexWrap: { xs: 'wrap', sm: 'nowrap' },
+          rowGap: 2,
+          alignItems: "center",
+          justifyContent: "space-between",
+          mb: 3
+        }}>
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Note sx={{ color: 'primary.main' }} />
-          <Typography variant="h6" fontWeight="bold">Daily Training Notes</Typography>
-          <Chip 
-            label={`${notes.length} entries`} 
-            size="small" 
-            variant="outlined"
-            sx={{ ml: 1 }}
-          />
+          <Typography variant="h6" sx={{
+            fontWeight: "bold"
+          }}>Daily Training Notes</Typography>
+          {dailyNotesData && (
+            <Chip
+              label={`${notes.length} entries`}
+              size="small"
+              variant="outlined"
+              sx={{ ml: 1 }}
+            />
+          )}
         </Stack>
         <Stack direction="row" spacing={1}>
           <Tooltip title="Download complete training report as PDF">
@@ -944,7 +965,7 @@ const DailyNotes = ({ project }) => {
               variant="outlined"
               size="small"
               onClick={() => copyNoteToClipboard(currentNote)}
-              disabled={!currentNote || isCopying}
+              disabled={!currentNote || !dailyNotesData || isCopying}
               sx={{
                 '&:hover': {
                   bgcolor: 'action.hover',
@@ -958,11 +979,22 @@ const DailyNotes = ({ project }) => {
         </Stack>
       </Stack>
 
+      {/* Each save sends the whole day: without the saved notes, the first new word would take the place of them all */}
+      {!dailyNotesData && (notesFailed
+        ? <NotLoaded what="The daily notes" onRetry={askNotes} />
+        : <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress size={32} /></Box>)}
+
       {/* Carousel Navigation */}
-      {notes.length > 0 && (
+      {dailyNotesData && notes.length > 0 && (
         <Box sx={{ position: 'relative' }}>
           {/* Navigation Controls */}
-          <Stack direction="row" alignItems="center" justifyContent="space-between" mb={2}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: "center",
+              justifyContent: "space-between",
+              mb: 2
+            }}>
             {/* Left arrow goes to older notes (higher index since sorted newest first) */}
             <IconButton
               onClick={goToNextNote}
@@ -986,7 +1018,9 @@ const DailyNotes = ({ project }) => {
               <ChevronLeft />
             </IconButton>
             
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Tooltip title="Go to today's note">
                 <Button
                   size="small"
@@ -1007,7 +1041,12 @@ const DailyNotes = ({ project }) => {
                 </Button>
               </Tooltip>
               <Tooltip title="Use ← → arrow keys to navigate" placement="top">
-                <Typography variant="body2" color="text.secondary" sx={{ cursor: 'help' }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    cursor: 'help'
+                  }}>
                   {currentNoteIndex + 1} of {notes.length}
                 </Typography>
               </Tooltip>
@@ -1075,22 +1114,48 @@ const DailyNotes = ({ project }) => {
                 }}
               >
                 <CardContent>
-                  <Stack direction="row" alignItems="flex-start" justifyContent="space-between" mb={2}>
-                    <Box flex={1}>
-                      <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+                  <Stack
+                    direction="row"
+                    sx={{
+                      alignItems: "flex-start",
+                      justifyContent: "space-between",
+                      mb: 2
+                    }}>
+                    <Box sx={{
+                      flex: 1,
+                      minWidth: { xs: 0, sm: 'auto' }
+                    }}>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        useFlexGap
+                        sx={{
+                          flexWrap: { xs: 'wrap', sm: 'nowrap' },
+                          alignItems: "center",
+                          mb: 1
+                        }}>
                         <Chip 
                           label={formatDate(currentNote.date)}
                           size="small" 
                           color="primary"
                           icon={<CalendarToday />}
                         />
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            color: "text.secondary",
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.5
+                          }}>
                           by {currentNote.author} • {currentNote.authorRole} •
                           <Groups sx={{ fontSize: 14, ml: 0.5 }} />
                           Attendance: {currentNoteAttendance.marked > 0 ? `${currentNoteAttendance.came}/${currentNoteAttendance.marked}` : NO_ATTENDANCE_YET}
                         </Typography>
                       </Stack>
-                      <Typography variant="h6" fontWeight="bold" gutterBottom>
+                      <Typography variant="h6" gutterBottom sx={{
+                        fontWeight: "bold"
+                      }}>
                         {currentNote.title}
                       </Typography>
                     </Box>
@@ -1100,8 +1165,19 @@ const DailyNotes = ({ project }) => {
                   </Stack>
 
                   {/* Key Highlights */}
-                  <Box mb={2}>
-                    <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 0.5, justifyContent: 'space-between' }}>
+                  <Box sx={{
+                    mb: 2
+                  }}>
+                    <Typography
+                      variant="subtitle2"
+                      gutterBottom
+                      sx={{
+                        fontWeight: "bold",
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.5,
+                        justifyContent: 'space-between'
+                      }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <CheckCircle sx={{ fontSize: 18, color: 'success.main' }} />
                         Key Highlights
@@ -1121,7 +1197,9 @@ const DailyNotes = ({ project }) => {
                         <Box key={index}>
                           {editingHighlight === index ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <Typography variant="body2" color="text.secondary">•</Typography>
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>•</Typography>
                               <TextField
                                 size="small"
                                 fullWidth
@@ -1165,7 +1243,12 @@ const DailyNotes = ({ project }) => {
                             </Box>
                           ) : (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, '&:hover .action-btns': { opacity: 1 } }}>
-                              <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+                              <Typography
+                                variant="body2"
+                                sx={{
+                                  color: "text.secondary",
+                                  flex: 1
+                                }}>
                                 • {highlight}
                               </Typography>
                               <Box className="action-btns" sx={{ display: 'flex', gap: 0.5, opacity: 0, transition: 'opacity 0.2s' }}>
@@ -1205,7 +1288,9 @@ const DailyNotes = ({ project }) => {
                       ))}
                       {editingHighlight === 'new' && (
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Typography variant="body2" color="text.secondary">•</Typography>
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>•</Typography>
                           <TextField
                             size="small"
                             fullWidth
@@ -1253,8 +1338,19 @@ const DailyNotes = ({ project }) => {
                   </Box>
 
                   {/* Challenges */}
-                  <Box mb={2}>
-                    <Typography variant="subtitle2" fontWeight="bold" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 0.5, justifyContent: 'space-between' }}>
+                  <Box sx={{
+                    mb: 2
+                  }}>
+                    <Typography
+                      variant="subtitle2"
+                      gutterBottom
+                      sx={{
+                        fontWeight: "bold",
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.5,
+                        justifyContent: 'space-between'
+                      }}>
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                         <ErrorOutline sx={{ fontSize: 18, color: 'warning.main' }} />
                         Challenges
@@ -1274,7 +1370,9 @@ const DailyNotes = ({ project }) => {
                         <Box key={index}>
                           {editingChallenge === index ? (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                              <Typography variant="body2" color="text.secondary">•</Typography>
+                              <Typography variant="body2" sx={{
+                                color: "text.secondary"
+                              }}>•</Typography>
                               <TextField
                                 size="small"
                                 fullWidth
@@ -1318,7 +1416,12 @@ const DailyNotes = ({ project }) => {
                             </Box>
                           ) : (
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, '&:hover .action-btns': { opacity: 1 } }}>
-                              <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+                              <Typography
+                                variant="body2"
+                                sx={{
+                                  color: "text.secondary",
+                                  flex: 1
+                                }}>
                                 • {challenge}
                               </Typography>
                               <Box className="action-btns" sx={{ display: 'flex', gap: 0.5, opacity: 0, transition: 'opacity 0.2s' }}>
@@ -1358,7 +1461,9 @@ const DailyNotes = ({ project }) => {
                       ))}
                       {editingChallenge === 'new' && (
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                          <Typography variant="body2" color="text.secondary">•</Typography>
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>•</Typography>
                           <TextField
                             size="small"
                             fullWidth
@@ -1407,11 +1512,17 @@ const DailyNotes = ({ project }) => {
 
                   {/* Session Notes */}
                   <Box>
-                      <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1}>
+                      <Stack
+                        direction="row"
+                        sx={{
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          mb: 1
+                        }}>
                         <Typography
                           variant="subtitle2"
-                          fontWeight="bold"
                           sx={{
+                            fontWeight: "bold",
                             display: 'flex',
                             alignItems: 'center',
                             gap: 0.5,
@@ -1421,7 +1532,9 @@ const DailyNotes = ({ project }) => {
                           <Description sx={{ fontSize: 20, color: 'info.main' }} />
                           Session Notes
                         </Typography>
-                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                        <Stack direction="row" spacing={0.5} sx={{
+                          alignItems: "center"
+                        }}>
                           <Tooltip title="AI Settings">
                             <IconButton
                               size="small"
@@ -1439,11 +1552,22 @@ const DailyNotes = ({ project }) => {
                             transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                             slotProps={{ paper: { sx: { p: 2.5, minWidth: 260, maxWidth: 300 } } }}
                           >
-                            <Typography variant="subtitle2" fontWeight="bold" sx={{ mb: 1.5 }}>AI Settings</Typography>
+                            <Typography
+                              variant="subtitle2"
+                              sx={{
+                                fontWeight: "bold",
+                                mb: 1.5
+                              }}>AI Settings</Typography>
 
                             {/* Tone */}
                             <FormControl component="fieldset" sx={{ mb: 2, width: '100%' }}>
-                              <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, fontWeight: 600 }}>Tone</Typography>
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  color: "text.secondary",
+                                  mb: 0.5,
+                                  fontWeight: 600
+                                }}>Tone</Typography>
                               <RadioGroup
                                 value={aiSettings.tone}
                                 onChange={(e) => updateAiSettings({ tone: e.target.value })}
@@ -1585,9 +1709,10 @@ const DailyNotes = ({ project }) => {
                           }) : (
                             <Typography
                               variant="body2"
-                              color="text.secondary"
-                              sx={{ fontStyle: 'italic' }}
-                            >
+                              sx={{
+                                color: "text.secondary",
+                                fontStyle: 'italic'
+                              }}>
                               No session notes recorded for this day.
                             </Typography>
                           )}
@@ -1599,8 +1724,8 @@ const DailyNotes = ({ project }) => {
                   <Box sx={{ mt: 3 }}>
                     <Typography
                       variant="subtitle2"
-                      fontWeight="bold"
                       sx={{
+                        fontWeight: "bold",
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -1712,12 +1837,16 @@ const DailyNotes = ({ project }) => {
                         )}
 
                         {/* List of parking lot items */}
-                        {openParkingLotItems.length === 0 && !isAddingParkingLotItem ? (
+                        {parkingLotFailed ? (
+                          <NotLoaded what="The parking lot" onRetry={fetchParkingLotItems} />
+                        ) : openParkingLotItems.length === 0 && !isAddingParkingLotItem ? (
                           <Typography
                             variant="body2"
-                            color="text.secondary"
-                            sx={{ fontStyle: 'italic', py: 1 }}
-                          >
+                            sx={{
+                              color: "text.secondary",
+                              fontStyle: 'italic',
+                              py: 1
+                            }}>
                             No open items in parking lot.
                           </Typography>
                         ) : (
@@ -1731,6 +1860,7 @@ const DailyNotes = ({ project }) => {
                                 key={item.id}
                                 sx={{
                                   display: 'flex',
+                                  flexWrap: { xs: 'wrap', sm: 'nowrap' },
                                   alignItems: 'center',
                                   gap: 1,
                                   py: 0.5,
@@ -1812,13 +1942,14 @@ const DailyNotes = ({ project }) => {
         </Box>
       )}
 
-
       {/* Menu */}
       <Menu
         anchorEl={anchorEl}
         open={Boolean(anchorEl)}
         onClose={handleMenuClose}
-        TransitionProps={{ onExited: handleMenuClosed }}
+        slotProps={{
+          transition: { onExited: handleMenuClosed }
+        }}
       >
         <MenuItem onClick={() => { copyNoteToClipboard(selectedNote); handleMenuClose(); }}>
           <ContentCopy fontSize="small" sx={{ mr: 1 }} />
@@ -1841,7 +1972,9 @@ const DailyNotes = ({ project }) => {
           Delete Daily Note?
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             This will delete the Key Highlights and Challenges of this day. The notes of its sessions are kept. This action cannot be undone.
           </Typography>
         </DialogContent>
@@ -1865,11 +1998,19 @@ const DailyNotes = ({ project }) => {
           Regenerate Summary?
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             This will replace the existing Key Highlights and Challenges with new AI-generated content. This action cannot be undone.
           </Typography>
           {smartPulseInfo && smartPulseInfo.limit !== -1 && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: 'block',
+                mt: 1.5
+              }}>
               SmartPulse usage: {smartPulseInfo.used}/{smartPulseInfo.limit} today ({smartPulseInfo.remaining} remaining)
             </Typography>
           )}
@@ -1899,7 +2040,12 @@ const DailyNotes = ({ project }) => {
           Download Training Report
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Generate a complete executive training report aggregating all daily notes, attendance, and parking lot data.
           </Typography>
           <FormControl fullWidth size="small">

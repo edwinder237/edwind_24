@@ -363,7 +363,12 @@ const AddEventFrom = ({ event, range, onCancel }) => {
           </DialogContent>
           <Divider />
           <DialogActions sx={{ p: 2.5 }}>
-            <Grid container justifyContent="space-between" alignItems="center">
+            <Grid
+              container
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
               <Grid item>
                 {!isCreating && (
                   <Tooltip title="Delete Event" placement="top">
@@ -374,7 +379,9 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                 )}
               </Grid>
               <Grid item>
-                <Stack direction="row" spacing={2} alignItems="center">
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <Button color="error" onClick={onCancel}>
                     Cancel
                   </Button>

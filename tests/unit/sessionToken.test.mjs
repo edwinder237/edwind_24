@@ -6,7 +6,6 @@ import {
   SESSION_MAX_AGE_SECONDS,
   createSessionToken,
   verifySessionToken,
-  resolveSessionSecret,
   normalizePermissions
 } from '../../src/lib/auth/sessionToken.js';
 
@@ -179,17 +178,6 @@ test('a session cannot be issued without a valid user id', () => {
   for (const userId of [undefined, null, '', 'has space', 'semi;colon', 'x'.repeat(200), 7]) {
     assert.throws(() => createSessionToken({ userId }, at(NOW)), /valid user id/);
   }
-});
-
-test('the dedicated secret is used when it is long enough, the fallback otherwise', () => {
-  assert.deepEqual(resolveSessionSecret(ENV), { secret: DEDICATED, source: 'WORKOS_COOKIE_PASSWORD' });
-  assert.deepEqual(resolveSessionSecret({ WORKOS_COOKIE_PASSWORD: 'too-short', WORKOS_API_KEY: FALLBACK }), {
-    secret: FALLBACK,
-    source: 'WORKOS_API_KEY'
-  });
-  assert.deepEqual(resolveSessionSecret({ WORKOS_API_KEY: FALLBACK }), { secret: FALLBACK, source: 'WORKOS_API_KEY' });
-  assert.equal(resolveSessionSecret({}), null);
-  assert.equal(resolveSessionSecret({ WORKOS_COOKIE_PASSWORD: 'short', WORKOS_API_KEY: 'short' }), null);
 });
 
 test('a token made under one secret does not verify under another', () => {

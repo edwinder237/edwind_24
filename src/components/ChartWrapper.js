@@ -5,12 +5,13 @@ import { Box, CircularProgress } from '@mui/material';
 const Chart = dynamic(() => import('react-apexcharts'), {
   ssr: false,
   loading: () => (
-    <Box 
-      display="flex" 
-      justifyContent="center" 
-      alignItems="center" 
-      height={350}
-    >
+    <Box
+      sx={{
+        display: "flex",
+        justifyContent: "center",
+        alignItems: "center",
+        height: 350
+      }}>
       <CircularProgress />
     </Box>
   )

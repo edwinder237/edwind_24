@@ -43,9 +43,7 @@ const OrganizationFormTab = ({ inputRef }) => {
   const isLoading = useWaitingSinceOpen(organizationAnswer);
   const [updateOrganization] = useUpdateOrganizationMutation();
   const [uploadLogo] = useUploadLogoMutation();
-  // "Remove Logo" only takes it off this form, as before: undefined shows the saved one
-  const [logoRemoved, setLogoRemoved] = useState(false);
-  const logoUrl = logoRemoved ? null : organization?.logo_url ?? null;
+  const logoUrl = organization?.logo_url ?? null;
 
   const handleLogoUpload = async (file) => {
     if (!file) return;
@@ -98,7 +96,6 @@ const OrganizationFormTab = ({ inputRef }) => {
         contentType: file.type,
         organizationId: organization?.id
       }).unwrap();
-      setLogoRemoved(false);
 
       dispatch(
         openSnackbar({
@@ -131,9 +128,13 @@ const OrganizationFormTab = ({ inputRef }) => {
     return (
       <MainCard content={false} title="Organization Settings" sx={{ '& .MuiInputLabel-root': { fontSize: '0.875rem' } }}>
         <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400, p: 3 }}>
-          <Stack spacing={2} alignItems="center">
+          <Stack spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <CircularProgress />
-            <Typography color="text.secondary">Loading organization settings...</Typography>
+            <Typography sx={{
+              color: "text.secondary"
+            }}>Loading organization settings...</Typography>
           </Stack>
         </Box>
       </MainCard>
@@ -213,15 +214,19 @@ const OrganizationFormTab = ({ inputRef }) => {
           }
         }}
       >
-        {({ errors, handleBlur, handleChange, handleSubmit, isSubmitting, setFieldValue, touched, values }) => (
+        {({ errors, handleBlur, handleChange, handleSubmit, isSubmitting, resetForm, setFieldValue, touched, values }) => (
           <form noValidate onSubmit={handleSubmit}>
             {/* Logo Section */}
             <CardHeader title="Organization Logo" />
             <Divider />
             <Box sx={{ p: 2.5 }}>
-              <Grid container spacing={3} alignItems="center">
+              <Grid container spacing={3} sx={{
+                alignItems: "center"
+              }}>
                 <Grid item xs={12} sm={4}>
-                  <Stack spacing={2.5} alignItems="center">
+                  <Stack spacing={2.5} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box
                       sx={{
                         width: 100,
@@ -315,16 +320,8 @@ const OrganizationFormTab = ({ inputRef }) => {
                       Recommended: 200x200px, PNG or JPEG format, max 2MB
                     </Typography>
                     {logoUrl && (
-                      <Button
-                        variant="text"
-                        color="error"
-                        size="small"
-                        onClick={() => {
-                          setLogoRemoved(true);
-                          // You may want to add logic to remove logo from database
-                        }}
-                      >
-                        Remove Logo
+                      <Button variant="text" color="error" size="small" disabled>
+                        Remove Logo (Not available yet)
                       </Button>
                     )}
                   </Stack>
@@ -493,8 +490,15 @@ const OrganizationFormTab = ({ inputRef }) => {
                 </Grid>
               </Grid>
 
-              <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2} sx={{ mt: 2.5 }}>
-                <Button variant="outlined" color="secondary">
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  justifyContent: "flex-end",
+                  alignItems: "center",
+                  mt: 2.5
+                }}>
+                <Button variant="outlined" color="secondary" disabled={isSubmitting} onClick={() => resetForm()}>
                   Reset
                 </Button>
                 <Button disabled={isSubmitting || Object.keys(errors).length !== 0} type="submit" variant="contained">

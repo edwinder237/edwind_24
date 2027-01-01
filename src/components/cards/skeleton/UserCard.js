@@ -20,7 +20,11 @@ const UserCard = () => {
       <CardContent sx={{ p: 2 }}>
         <Grid container spacing={2}>
           <Grid item xs={12}>
-            <Stack flexDirection="row" alignItems="center">
+            <Stack
+              sx={{
+                flexDirection: "row",
+                alignItems: "center"
+              }}>
               <Avatar>
                 <ContactsOutlined style={{ visibility: 'inherit' }} />
               </Avatar>
@@ -33,13 +37,20 @@ const UserCard = () => {
           <Grid item xs={12}>
             <Skeleton animation={false} height={20} width={45} />
             <Skeleton animation={false} height={20} />
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Skeleton animation={false} height={20} width={90} />
               <Skeleton animation={false} height={20} width={38} />
             </Stack>
           </Grid>
           <Grid item xs={12}>
-            <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Stack
+              direction="row"
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
               <Grid container spacing={1}>
                 <Grid item>
                   <Skeleton animation={false} height={20} width={40} />

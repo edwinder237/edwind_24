@@ -1,97 +1,45 @@
 /**
- * Prisma Soft Delete Middleware
+ * Deleted records stay in the database, marked with `deletedAt`. The shared client (lib/prisma.js) sees to it, for
+ * every model that has this field:
  *
- * Intercepts delete operations on soft-delete-enabled models and converts
- * them to updates that set `deletedAt` + `isActive = false`. Also auto-filters
- * soft-deleted records from queries unless explicitly overridden.
+ * - `delete` and `deleteMany` mark the record, and switch it off where it has `isActive`.
+ * - A question for records leaves the marked ones out, unless its `where` says something about `deletedAt` itself:
+ *   `{ deletedAt: { not: null } }` finds the deleted ones, `{ deletedAt: {} }` all of them.
+ * - Not for links: the events of a project that is asked for with its events contain deleted ones, and `update`,
+ *   `updateMany` and `upsert` reach them too. Say `deletedAt: null` there.
  *
- * Models with soft delete: User, organizations, projects, participants,
- * courses, events, training_recipients, instructors.
- *
- * To query including deleted records, pass `where: { deletedAt: { not: null } }`
- * or `where: { deletedAt: undefined }` (explicitly omit the filter).
+ * It is an extension of the client: Prisma 6.14.0 took out the older way, `$use`.
  */
+import { Prisma } from '@prisma/client';
 
-// Models that support soft delete (must have deletedAt + deletedBy columns)
-const SOFT_DELETE_MODELS = new Set([
-  'User',
-  'organizations',
-  'projects',
-  'participants',
-  'courses',
-  'events',
-  'training_recipients',
-  'instructors',
-]);
+const FIELDS = new Map(Prisma.dmmf.datamodel.models.map(({ name, fields }) => [name, new Set(fields.map((field) => field.name))]));
+const clientName = (name) => name[0].toLowerCase() + name.slice(1);
 
-// Subset of soft-delete models that also have an `isActive` column
-const MODELS_WITH_IS_ACTIVE = new Set([
-  'User',
-  'courses',
-]);
+/** The models whose deleted records stay, as the schema calls them */
+export const MARKED_MODELS = Object.freeze([...FIELDS.keys()].filter((name) => FIELDS.get(name).has('deletedAt')));
 
-/**
- * Middleware that converts delete → soft delete for enabled models.
- *
- * - `delete`      → `update` setting deletedAt, isActive = false
- * - `deleteMany`  → `updateMany` setting deletedAt, isActive = false
- * - `findFirst`, `findMany`, `findUnique`, `count` → injects `deletedAt: null` filter
- *
- * The caller can opt out of the auto-filter by explicitly including `deletedAt`
- * in the `where` clause (e.g. `{ deletedAt: { not: null } }` to find deleted records).
- */
-export function softDeleteMiddleware(params, next) {
-  const model = params.model;
+/** The ways to ask that change nothing */
+export const READS = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy']);
 
-  if (!SOFT_DELETE_MODELS.has(model)) {
-    return next(params);
-  }
+const marked = (model) => ({ deletedAt: new Date(), ...(FIELDS.get(model).has('isActive') && { isActive: false }) });
 
-  // --- Convert deletes to soft deletes ---
-  if (params.action === 'delete') {
-    params.action = 'update';
-    const data = { deletedAt: new Date() };
-    if (MODELS_WITH_IS_ACTIVE.has(model)) data.isActive = false;
-    params.args.data = data;
-    return next(params);
-  }
+/** `this` is the model as it was asked for, in a transaction the transaction's */
+const markInstead = (model) => ({
+  delete(args) {
+    return Prisma.getExtensionContext(this).update({ ...args, data: marked(model) });
+  },
+  deleteMany(args) {
+    return Prisma.getExtensionContext(this).updateMany({ ...args, data: marked(model) });
+  },
+});
 
-  if (params.action === 'deleteMany') {
-    params.action = 'updateMany';
-    if (!params.args) params.args = {};
-    const data = { deletedAt: new Date() };
-    if (MODELS_WITH_IS_ACTIVE.has(model)) data.isActive = false;
-    params.args.data = data;
-    return next(params);
-  }
-
-  // --- Auto-filter deleted records from reads ---
-
-  // findUnique/findUniqueOrThrow only accept unique fields in `where`,
-  // so we convert them to findFirst which supports arbitrary filters.
-  if (params.action === 'findUnique' || params.action === 'findUniqueOrThrow') {
-    if (!params.args) params.args = {};
-    if (!params.args.where) params.args.where = {};
-
-    if (params.args.where.deletedAt === undefined) {
-      const originalAction = params.action;
-      params.action = originalAction === 'findUnique' ? 'findFirst' : 'findFirstOrThrow';
-      params.args.where.deletedAt = null;
-    }
-    return next(params);
-  }
-
-  const readActions = ['findFirst', 'findMany', 'findFirstOrThrow', 'count', 'aggregate', 'groupBy'];
-
-  if (readActions.includes(params.action)) {
-    if (!params.args) params.args = {};
-    if (!params.args.where) params.args.where = {};
-
-    // Only inject if the caller hasn't explicitly referenced deletedAt
-    if (params.args.where.deletedAt === undefined) {
-      params.args.where.deletedAt = null;
-    }
-  }
-
-  return next(params);
-}
+export const keepDeletedRecords = Prisma.defineExtension({
+  name: 'keepDeletedRecords',
+  model: Object.fromEntries(MARKED_MODELS.map((model) => [clientName(model), markInstead(model)])),
+  query: Object.fromEntries(MARKED_MODELS.map((model) => [clientName(model), {
+    $allOperations({ operation, args, query }) {
+      if (!READS.has(operation) || args?.where?.deletedAt !== undefined) return query(args);
+      return query({ ...args, where: { ...args?.where, deletedAt: null } });
+    },
+  }])),
+});

@@ -34,7 +34,13 @@ const AttendanceStats = ({ attendanceStats }) => {
   ];
 
   return (
-    <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 0.5 }}>
+    <Stack
+      direction="row"
+      spacing={2}
+      sx={{
+        alignItems: "center",
+        mb: 0.5
+      }}>
       {statItems.map(({ key, label, color, count }) => 
         count > 0 && (
           <Box key={key} sx={{ display: 'flex', alignItems: 'center', gap: 0.3 }}>

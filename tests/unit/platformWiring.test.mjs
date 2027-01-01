@@ -167,7 +167,3 @@ test('console pages and the menu show the console by the flag, not by a role', (
   assert.doesNotMatch(groupAccess, /item\.permission === 'owner' && userRole/);
   assert.match(read('src/layout/MainLayout/Drawer/DrawerContent/Navigation/NavGroup.js'), /const hidden = isGroupHidden\(\{ item, user, userPermissions, isAdminRole \}\);/);
 });
-
-test('the route lint knows the platform scope', () => {
-  assert.match(read('scripts/lint-api-routes.sh'), /'\\\(public\\\|platform\\\)'/);
-});

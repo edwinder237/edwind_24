@@ -13,12 +13,22 @@ import {
   sendFeedback
 } from '../../../lib/email';
 import { oneLine } from '../../../lib/email/safeHtml.js';
+import { optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'public',
+  accepts: {
+    POST: {
+      body: {
+        type: text('The type', { max: 50 }),
+        message: text('The message', { max: 2000 }),
+        organizationName: optional(text('The name of the organization')),
+      },
+    },
+  },
   POST: async (req, res) => {
     // Check email service configuration
     if (!isEmailServiceConfigured()) {
@@ -37,23 +47,10 @@ export default createHandler({
       return; // Response already sent by checkRateLimit
     }
 
-    const { type, message, organizationName } = req.body ?? {};
-
-    // Validate required fields
-    if (!type || !message || typeof type !== 'string' || typeof message !== 'string') {
-      return res.status(400).json({ error: 'Type and message are required' });
-    }
-
-    if (type.length > 50) {
-      return res.status(400).json({ error: 'Type must be at most 50 characters' });
-    }
+    const { type, message, organizationName } = req.body;
 
     if (message.trim().length < 10) {
       return res.status(400).json({ error: 'Message must be at least 10 characters' });
-    }
-
-    if (message.length > 2000) {
-      return res.status(400).json({ error: 'Message must be less than 2000 characters' });
     }
 
     // Who writes comes from their own record

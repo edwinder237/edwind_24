@@ -94,10 +94,17 @@ class GroupsErrorBoundary extends React.Component {
           )}
           
           <Box sx={{ mt: 3 }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               If this problem persists, try refreshing the page or contact support.
             </Typography>
-            <Typography variant="caption" display="block" sx={{ mt: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                display: "block",
+                mt: 1
+              }}>
               Error ID: {Date.now().toString(36)}
             </Typography>
           </Box>

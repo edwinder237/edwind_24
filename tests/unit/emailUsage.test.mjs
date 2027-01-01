@@ -99,6 +99,23 @@ test('a failed correction does not throw and leaves the higher number', async ()
   assert.equal(counted(db.rows), 40);
 });
 
+test('a database that never answers a correction: waited for a few seconds only, said once, and the higher number stays', async (t) => {
+  const said = [];
+  t.mock.method(console, 'error', (line) => { if (line.startsWith('[')) said.push(line); }); // and not what Node says of itself
+  const db = fakeDb();
+  const usage = await startEmailUsage({ db, ...request, emails: 40 });
+  db.usage_logs.update = () => new Promise(() => {});
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let answer;
+  const finished = finishEmailUsage({ db, id: usage.id, emailsSent: 3 }).then((value) => { answer = value; });
+  t.mock.timers.tick(2999);
+  await new Promise(setImmediate);
+  assert.equal(answer, undefined);
+  t.mock.timers.tick(1);
+  await finished;
+  assert.deepEqual([answer, counted(db.rows), said], [false, 40, ['[EmailUsage] The database didn\'t answer in time: the usage row may keep the number that was reserved']]);
+});
+
 test('the email log is written and waited for', async () => {
   const db = fakeDb();
   const records = [

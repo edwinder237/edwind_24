@@ -1,24 +1,16 @@
-import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf, readId } from '../../../lib/learning/ownLearning';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
-    const { projectId } = req.body || {};
-
-    if (!projectId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Project ID is required'
-      });
-    }
+    const { projectId } = req.body;
 
     // Get all curriculums for this project: the organisation's own project only
-    const ownIds = subOrgIdsOf(req.orgContext);
-    const parsedProjectId = readId(projectId, 'project');
-    const project = ownIds.length === 0 ? null : await prisma.projects.findFirst({
-      where: { id: parsedProjectId, sub_organizationId: { in: ownIds } },
+    const project = await req.db.projects.findUnique({
+      where: { id: projectId },
       select: {
         project_curriculums: {
           select: {
@@ -33,12 +25,7 @@ export default createHandler({
       }
     });
 
-    if (!project) {
-      return res.status(404).json({
-        success: false,
-        message: 'Project not found'
-      });
-    }
+    if (!project) throw new NotFoundError('Project not found');
 
     // Get all support activities for all curriculums in this project
     const curriculumIds = project.project_curriculums.map(pc => pc.curriculum.id);
@@ -50,13 +37,11 @@ export default createHandler({
       });
     }
 
-    const supportActivities = await prisma.supportActivities.findMany({
+    const supportActivities = await req.db.supportActivities.findMany({
       where: {
         curriculumId: {
           in: curriculumIds
         },
-        // Only support activities of the organisation's own curriculums
-        curriculum: { sub_organizationId: { in: ownIds } },
         isActive: true
       },
       include: {

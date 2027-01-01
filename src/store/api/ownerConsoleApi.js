@@ -45,12 +45,13 @@ export const ownerConsoleApi = projectApi.enhanceEndpoints({ addTagTypes: [ORGAN
     }),
     setOrganizationStatus: builder.mutation({
       query: ({ id, ...body }) => ({ url: `internal/organizations/${id}/status`, method: 'PUT', body }),
-      invalidatesTags: (_, __, { id }) => organizationChanged(id)
+      // The list shows each one's status
+      invalidatesTags: (_, __, { id }) => [...organizationChanged(id), ORGANIZATIONS]
     }),
     deleteOrganization: builder.mutation({
       query: ({ id, confirmTitle }) => ({ url: `internal/organizations/${id}`, method: 'DELETE', body: { confirmTitle } }),
-      // A deletion that stopped has switched it off: asked again either way
-      invalidatesTags: (_, __, { id }) => organizationChanged(id)
+      // A deletion that stopped has switched it off: asked again either way, with the list
+      invalidatesTags: (_, __, { id }) => [...organizationChanged(id), ORGANIZATIONS]
     }),
     updateMember: builder.mutation({
       query: ({ id, memberId, ...body }) => ({ url: `internal/organizations/${id}/users/${memberId}`, method: 'PUT', body }),

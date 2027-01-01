@@ -48,8 +48,12 @@ const TabPassword = () => {
   return (
     <MainCard title="Change Password">
       <Box sx={{ textAlign: 'center', py: 4 }}>
-        <Stack spacing={2} alignItems="center">
-          <Typography variant="body1" color="text.secondary">
+        <Stack spacing={2} sx={{
+          alignItems: "center"
+        }}>
+          <Typography variant="body1" sx={{
+            color: "text.secondary"
+          }}>
             You will be redirected to reset your password securely.
           </Typography>
           <Button
@@ -66,8 +70,7 @@ const TabPassword = () => {
           {error && (
             <Typography
               variant="body2"
-              color={error.includes('sent') || error.includes('check') ? 'success.main' : 'error.main'}
-              sx={{ mt: 2 }}
+              sx={{ color: error.includes('sent') || error.includes('check') ? 'success.main' : 'error.main', mt: 2 }}
             >
               {error}
             </Typography>

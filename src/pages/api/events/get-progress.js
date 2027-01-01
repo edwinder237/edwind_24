@@ -1,31 +1,19 @@
-import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { eventId: id('The session\'s number') } } },
   GET: async (req, res) => {
     const { eventId } = req.query;
 
-    // Validate required fields
-    if (!eventId) {
-      return res.status(400).json({
-        error: 'Missing required fields',
-        details: 'eventId is required as query parameter'
-      });
-    }
-
     // The event must belong to a project of the caller's organization
     const event = await requireEvent(req, eventId, { select: { id: true } });
-    const ownCourse = { sub_organizationId: { in: readSubOrganizationIds(req.orgContext) } };
 
     // Get module progress for this event
-    const moduleProgress = await prisma.event_module_progress.findMany({
-      where: {
-        eventId: event.id,
-        module: { course: ownCourse }
-      },
+    const moduleProgress = await req.db.event_module_progress.findMany({
+      where: { eventId: event.id },
       include: {
         module: {
           select: {
@@ -37,11 +25,8 @@ export default createHandler({
     });
 
     // Get activity progress for this event
-    const activityProgress = await prisma.event_activity_progress.findMany({
-      where: {
-        eventId: event.id,
-        activity: { module: { course: ownCourse } }
-      },
+    const activityProgress = await req.db.event_activity_progress.findMany({
+      where: { eventId: event.id },
       include: {
         activity: {
           select: {

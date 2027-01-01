@@ -29,6 +29,7 @@ import {
   Tooltip,
   CircularProgress,
   useMediaQuery,
+  MenuList,
 } from '@mui/material';
 import {
   AccessTime,
@@ -58,6 +59,7 @@ import { useDispatch, useSelector } from 'store';
 import { deleteEvent, updateEvent, duplicateEvent, addGroupToEvent } from 'store/commands/eventCommands';
 import { refreshSessions } from 'store/api/projectApi';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 import EventDetailsSection from './EventDetailsSection';
 import EmailAccessDialog from 'components/EmailAccessDialog';
 import { emailSendOutcome } from 'utils/emailSendOutcome';
@@ -109,6 +111,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
     _setEndTimeRaw
   } = useTimeRangeInput({ minDurationMinutes: 60 });
   const [isEditingTime, setIsEditingTime] = useState(false);
+  const [isSavingTime, setIsSavingTime] = useState(false);
   const [allDay, setAllDay] = useState(false);
   const [menuAnchorEl, setMenuAnchorEl] = useState(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -277,11 +280,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             })
           });
 
-          const result = await response.json();
-
-          if (!response.ok || !result.success) {
-            throw new Error(result.message || 'Failed to load participant data');
-          }
+          const result = await answerOf(response);
 
           // Set participants for the dialog and open it
           setEmailAccessParticipants(result.participants || []);
@@ -291,7 +290,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           dispatch(
             openSnackbar({
               open: true,
-              message: error.message || 'Failed to load participant data',
+              message: refusalText(error, 'Failed to load participant data'),
               variant: 'alert',
               alert: { color: 'error' },
               close: false,
@@ -351,11 +350,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             })
           });
 
-          const result = await response.json();
-
-          if (!response.ok || !result.success) {
-            throw new Error(result.message || 'Failed to send invite');
-          }
+          const result = await answerOf(response);
 
           const instructorName = `${leadInstructor.firstName || ''} ${leadInstructor.lastName || ''}`.trim() || leadInstructor.email;
           dispatch(
@@ -373,7 +368,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           dispatch(
             openSnackbar({
               open: true,
-              message: error.message || 'Failed to send instructor invite',
+              message: refusalText(error, 'Failed to send instructor invite'),
               variant: 'alert',
               alert: { color: 'error' },
               close: false,
@@ -410,11 +405,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
             body: JSON.stringify({ eventId: event.id })
           });
 
-          const result = await response.json();
-
-          if (!response.ok || !result.success) {
-            throw new Error(result.message || 'Failed to load participant data');
-          }
+          const result = await answerOf(response);
 
           // Set participants for the dialog and open it
           setSendInviteParticipants(result.participants || []);
@@ -424,7 +415,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
           dispatch(
             openSnackbar({
               open: true,
-              message: error.message || 'Failed to load participants',
+              message: refusalText(error, 'Failed to load participants'),
               variant: 'alert',
               alert: { color: 'error' },
               close: false,
@@ -456,11 +447,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         }),
       });
 
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || 'Failed to send emails');
-      }
+      const result = await answerOf(response);
 
       const { summary } = result;
       // A warning when nobody was sent anything, saying how many were skipped
@@ -488,7 +475,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       console.error('Failed to send email:', error);
       dispatch(openSnackbar({
         open: true,
-        message: `Failed to send emails: ${error.message}`,
+        message: refusalText(error, 'The emails could not be sent. Please try again.'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false,
@@ -513,11 +500,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         })
       });
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Failed to send calendar invites');
-      }
+      const result = await answerOf(response);
 
       const { summary } = result;
       let message = `Calendar invites sent to ${summary?.emailsSent || 0} participant(s)`;
@@ -529,7 +512,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         open: true,
         message,
         variant: 'alert',
-        alert: { color: summary?.emailsFailed > 0 ? 'warning' : 'success' },
+        alert: { color: summary?.emailsFailed > 0 || !summary?.emailsSent ? 'warning' : 'success' },
         close: false,
         anchorOrigin: { vertical: 'bottom', horizontal: 'right' }
       }));
@@ -538,7 +521,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       console.error('Failed to send calendar invites:', error);
       dispatch(openSnackbar({
         open: true,
-        message: `Failed to send invites: ${error.message}`,
+        message: refusalText(error, 'The invites could not be sent. Please try again.'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false,
@@ -629,9 +612,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         body: JSON.stringify({ eventId: event.id, participantId })
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to assign participant to event');
-      }
+      await answerOf(response);
 
       // Refresh project agenda data to ensure consistency with database
       if (project?.id) {
@@ -655,7 +636,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to assign participant to event',
+          message: refusalText(error, 'Failed to assign participant to event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false,
@@ -740,11 +721,12 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
   };
 
   React.useEffect(() => {
-    if (event) {
+    // Not while somebody is changing them
+    if (event && !isEditingTime) {
       _setStartTimeRaw(clock.timeOf(event.start));
       _setEndTimeRaw(clock.timeOf(event.end));
     }
-  }, [event, clock, _setStartTimeRaw, _setEndTimeRaw]);
+  }, [event, clock, isEditingTime, _setStartTimeRaw, _setEndTimeRaw]);
 
 
   // Group dropdown handlers
@@ -757,6 +739,13 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
   const handleGroupDropdownClose = () => {
     setGroupDropdownOpen(false);
     setGroupDropdownAnchorEl(null);
+  };
+
+  // The chip that opened the chooser is another one after a choice: the focus then goes to what stands in its place
+  const groupPlace = useRef(null);
+  const handleGroupDropdownExited = (chooser) => {
+    const at = document.activeElement;
+    if (at === document.body || chooser.contains(at)) groupPlace.current?.querySelector('[role="button"], [role="combobox"]')?.focus();
   };
 
   const handleGroupChange = async (newGroupId) => {
@@ -777,40 +766,39 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         })
       });
 
-      if (response.ok) {
-        
-        // Update the local event state immediately for instant UI feedback
-        const selectedGroup = groups.find(g => g.id === parseInt(newGroupId));
-        if (onEventUpdate && selectedGroup) {
-          const updatedEventData = {
-            event_groups: [{
-              groups: selectedGroup
-            }]
-          };
-          onEventUpdate(event.id, updatedEventData);
-        }
-        
-        // Refresh project agenda data to ensure consistency with database
-        if (project?.id) {
-          await dispatch(refreshSessions(project.id));
-        }
-        
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Group assignment updated successfully',
-            variant: 'alert',
-            alert: { color: 'success' },
-            close: false
-          })
-        );
+      await answerOf(response);
+
+      // Update the local event state immediately for instant UI feedback
+      const selectedGroup = groups.find(g => g.id === parseInt(newGroupId));
+      if (onEventUpdate && selectedGroup) {
+        const updatedEventData = {
+          event_groups: [{
+            groups: selectedGroup
+          }]
+        };
+        onEventUpdate(event.id, updatedEventData);
       }
+
+      // Refresh project agenda data to ensure consistency with database
+      if (project?.id) {
+        await dispatch(refreshSessions(project.id));
+      }
+
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: 'Group assignment updated successfully',
+          variant: 'alert',
+          alert: { color: 'success' },
+          close: false
+        })
+      );
     } catch (error) {
       console.error('Error updating group assignment:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update group assignment',
+          message: refusalText(error, 'Failed to update group assignment'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false
@@ -841,36 +829,36 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
         })
       });
 
-      if (response.ok) {
-        // Update the local event state immediately for instant UI feedback
-        if (onEventUpdate) {
-          const updatedEventData = {
-            event_groups: [] // Remove all groups
-          };
-          onEventUpdate(event.id, updatedEventData);
-        }
-        
-        // Refresh project agenda data to ensure consistency with database
-        if (project?.id) {
-          await dispatch(refreshSessions(project.id));
-        }
-        
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Group removed from event successfully',
-            variant: 'alert',
-            alert: { color: 'success' },
-            close: false
-          })
-        );
+      await answerOf(response);
+
+      // Update the local event state immediately for instant UI feedback
+      if (onEventUpdate) {
+        const updatedEventData = {
+          event_groups: [] // Remove all groups
+        };
+        onEventUpdate(event.id, updatedEventData);
       }
+
+      // Refresh project agenda data to ensure consistency with database
+      if (project?.id) {
+        await dispatch(refreshSessions(project.id));
+      }
+
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: 'Group removed from event successfully',
+          variant: 'alert',
+          alert: { color: 'success' },
+          close: false
+        })
+      );
     } catch (error) {
       console.error('Error removing group from event:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to remove group from event',
+          message: refusalText(error, 'Failed to remove group from event'),
           variant: 'alert',
           alert: { color: 'error' },
           close: false
@@ -892,1275 +880,1398 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
   };
 
   const formatTime = (date, onClock = clock) => onClock.print(date, { hour: 'numeric', minute: '2-digit', hour12: true });
+  const zoneName = (timeZone) => getTimezoneOffset(timeZone, event.start);
 
   return (
     <>
-    <Card
-      id={`event-card-${event.id}`}
-      ref={drag}
-      onClick={() => onSelect(event.id)}
-      sx={{
-        p: 2,
-        flex: 1,
-        mb: isCompact ? 0 : 3,
-        cursor: isDragging ? 'grabbing' : 'grab',
-        transition: 'all 0.3s ease',
-        border: isConflicting 
-          ? `2px solid ${theme.palette.error.main}` 
-          : `1px solid ${isSelected ? theme.palette.primary.main : theme.palette.divider}`,
-        borderLeftWidth: 4,
-        borderLeftColor: isConflicting ? theme.palette.error.main : getEventTypeColor(event),
-        boxShadow: isConflicting 
-          ? `0 0 8px ${alpha(theme.palette.error.main, 0.3)}`
-          : isSelected ? theme.shadows[3] : theme.shadows[0],
-        bgcolor: isConflicting
-          ? alpha(theme.palette.error.main, 0.1)
-          : isSelected ? alpha(theme.palette.primary.main, 0.1) : 'background.paper',
-        opacity: isDragging ? 0.5 : 1,
-        transform: isDragging ? 'rotate(5deg)' : 'none',
-        position: 'relative',
-        ...(isConflicting && {
-          animation: 'pulse 2s infinite',
-          '@keyframes pulse': {
-            '0%': { transform: 'scale(1)' },
-            '50%': { transform: 'scale(1.02)' },
-            '100%': { transform: 'scale(1)' }
-          }
-        }),
-        '&:hover': {
-          boxShadow: isConflicting
-            ? `0 0 12px ${alpha(theme.palette.error.main, 0.4)}`
-            : theme.shadows[2],
-          transform: isDragging ? 'rotate(5deg)' : 'translateY(-2px)',
+      <Card
+        id={`event-card-${event.id}`}
+        ref={drag}
+        onClick={() => onSelect(event.id)}
+        sx={{
+          p: 2,
+          flex: 1,
+          mb: isCompact ? 0 : 3,
+          cursor: isDragging ? 'grabbing' : 'grab',
+          transition: 'all 0.3s ease',
+          border: isConflicting 
+            ? `2px solid ${theme.palette.error.main}` 
+            : `1px solid ${isSelected ? theme.palette.primary.main : theme.palette.divider}`,
+          borderLeftWidth: 4,
+          borderLeftColor: isConflicting ? theme.palette.error.main : getEventTypeColor(event),
+          boxShadow: isConflicting 
+            ? `0 0 8px ${alpha(theme.palette.error.main, 0.3)}`
+            : isSelected ? theme.shadows[3] : theme.shadows[0],
           bgcolor: isConflicting
-            ? alpha(theme.palette.error.main, 0.15)
-            : isSelected ? alpha(theme.palette.primary.main, 0.15) : alpha(theme.palette.action.hover, 0.08)
-        }
-      }}
-    >
-      <CardContent >
-        <Stack direction="row" justifyContent="space-between" alignItems="start" mb={1}>
-          <Box flex={1}>
-            <Stack direction="row" spacing={1} alignItems="center" mb={1}>
-              <Box
+            ? alpha(theme.palette.error.main, 0.1)
+            : isSelected ? alpha(theme.palette.primary.main, 0.1) : 'background.paper',
+          opacity: isDragging ? 0.5 : 1,
+          transform: isDragging ? 'rotate(5deg)' : 'none',
+          position: 'relative',
+          ...(isConflicting && {
+            animation: 'pulse 2s infinite',
+            '@keyframes pulse': {
+              '0%': { transform: 'scale(1)' },
+              '50%': { transform: 'scale(1.02)' },
+              '100%': { transform: 'scale(1)' }
+            }
+          }),
+          '&:hover': {
+            boxShadow: isConflicting
+              ? `0 0 12px ${alpha(theme.palette.error.main, 0.4)}`
+              : theme.shadows[2],
+            transform: isDragging ? 'rotate(5deg)' : 'translateY(-2px)',
+            bgcolor: isConflicting
+              ? alpha(theme.palette.error.main, 0.15)
+              : isSelected ? alpha(theme.palette.primary.main, 0.15) : alpha(theme.palette.action.hover, 0.08)
+          }
+        }}
+      >
+        <CardContent >
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "start",
+              mb: 1
+            }}>
+            <Box sx={{
+              flex: 1
+            }}>
+              <Stack
+                direction="row"
+                spacing={1}
                 sx={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  bgcolor: isConflicting ? theme.palette.error.main : getEventTypeColor(event),
-                  flexShrink: 0
-                }}
-              />
-              {isConflicting && (
-                <Tooltip title="Scheduling Conflict!" arrow>
-                  <Box sx={{ 
-                    fontSize: '1rem',
-                    color: theme.palette.error.main,
-                    display: 'flex',
-                    alignItems: 'center',
-                    animation: 'blink 1.5s infinite',
-                    '@keyframes blink': {
-                      '0%, 100%': { opacity: 1 },
-                      '50%': { opacity: 0.3 }
-                    }
-                  }}>
-                    ⚠️
-                  </Box>
-                </Tooltip>
-              )}
-              <Box>
-                <Typography variant="subtitle1" fontWeight={600} sx={{ lineHeight: 1 }}>
-                  {event.title}
-                  {!matchDownSM && (
-                    <span style={{ 
-                      fontSize: '0.65rem', 
-                      fontWeight: 'normal', 
-                      color: theme.palette.text.secondary,
-                      marginLeft: '6px'
+                  alignItems: "center",
+                  mb: 1
+                }}>
+                <Box
+                  sx={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    bgcolor: isConflicting ? theme.palette.error.main : getEventTypeColor(event),
+                    flexShrink: 0
+                  }}
+                />
+                {isConflicting && (
+                  <Tooltip title="Scheduling Conflict!" arrow>
+                    <Box sx={{ 
+                      fontSize: '1rem',
+                      color: theme.palette.error.main,
+                      display: 'flex',
+                      alignItems: 'center',
+                      animation: 'blink 1.5s infinite',
+                      '@keyframes blink': {
+                        '0%, 100%': { opacity: 1 },
+                        '50%': { opacity: 0.3 }
+                      }
                     }}>
-                      (ID: {event.id})
-                    </span>
+                      ⚠️
+                    </Box>
+                  </Tooltip>
+                )}
+                <Box>
+                  <Typography
+                    variant="subtitle1"
+                    sx={{
+                      fontWeight: 600,
+                      lineHeight: 1
+                    }}>
+                    {event.title}
+                    {!matchDownSM && (
+                      <span style={{ 
+                        fontSize: '0.65rem', 
+                        fontWeight: 'normal', 
+                        color: theme.palette.text.secondary,
+                        marginLeft: '6px'
+                      }}>
+                        (ID: {event.id})
+                      </span>
+                    )}
+                  </Typography>
+                  
+                  {/* Course title or missing course warning */}
+                  {event.eventType === 'course' && (
+                    <>
+                      {event.course?.title ? (
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            color: "text.secondary",
+                            fontStyle: 'italic',
+                            fontSize: '0.75rem',
+                            mt: 0.25,
+                            display: 'block'
+                          }}>
+                          {event.course.title}
+                        </Typography>
+                      ) : (
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            color: "error.main",
+                            fontWeight: 600,
+                            fontSize: '0.75rem',
+                            mt: 0.25,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.5
+                          }}>
+                          ⚠️ No Course Linked
+                        </Typography>
+                      )}
+                    </>
                   )}
-                </Typography>
-                
-                {/* Course title or missing course warning */}
-                {event.eventType === 'course' && (
+                </Box>
+              </Stack>
+
+              <Stack spacing={0.5}>
+                {event.deliveryMode === 'remote' ? (
+                  event.meetingLink && (
+                    <Stack direction="row" spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
+                      <Videocam sx={{ fontSize: 16, color: theme.palette.info.main }} />
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          maxWidth: 200,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap'
+                        }}>
+                        {event.meetingLink}
+                      </Typography>
+                    </Stack>
+                  )
+                ) : (
                   <>
-                    {event.course?.title ? (
-                      <Typography 
-                        variant="caption" 
-                        color="text.secondary" 
-                        sx={{ 
-                          fontStyle: 'italic',
-                          fontSize: '0.75rem',
-                          mt: 0.25,
-                          display: 'block'
-                        }}
-                      >
-                        {event.course.title}
-                      </Typography>
-                    ) : (
-                      <Typography 
-                        variant="caption" 
-                        color="error.main" 
-                        sx={{ 
-                          fontWeight: 600,
-                          fontSize: '0.75rem',
-                          mt: 0.25,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 0.5
-                        }}
-                      >
-                        ⚠️ No Course Linked
-                      </Typography>
+                    {event.location && (
+                      <Stack direction="row" spacing={0.5} sx={{
+                        alignItems: "center"
+                      }}>
+                        <LocationOn sx={{ fontSize: 16, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
+                          {event.location}
+                        </Typography>
+                      </Stack>
+                    )}
+
+                    {event.room && (
+                      <Stack direction="row" spacing={0.5} sx={{
+                        alignItems: "center"
+                      }}>
+                        <MeetingRoom sx={{ fontSize: 16, color: 'text.secondary' }} />
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
+                          {event.room.name}
+                          {event.room.location && (
+                            <Typography
+                              component="span"
+                              variant="caption"
+                              sx={{
+                                color: "text.disabled",
+                                ml: 0.5
+                              }}>
+                              ({event.room.location})
+                            </Typography>
+                          )}
+                        </Typography>
+                      </Stack>
                     )}
                   </>
                 )}
-              </Box>
-            </Stack>
 
-            <Stack spacing={0.5}>
-              {event.deliveryMode === 'remote' ? (
-                event.meetingLink && (
-                  <Stack direction="row" spacing={0.5} alignItems="center">
-                    <Videocam sx={{ fontSize: 16, color: theme.palette.info.main }} />
+                {event.instructor && (
+                  <Stack direction="row" spacing={0.5} sx={{
+                    alignItems: "center"
+                  }}>
+                    <Person sx={{ fontSize: 16, color: 'text.secondary' }} />
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
+                      {event.instructor.name}
+                    </Typography>
+                  </Stack>
+                )}
+
+                {totalParticipantCount > 0 && !matchDownSM && (
+                  <Stack direction="row" spacing={0.5} sx={{
+                    alignItems: "center"
+                  }}>
+                    <Group sx={{ fontSize: 16, color: 'text.secondary' }} />
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
+                      {totalParticipantCount} participant{totalParticipantCount !== 1 ? 's' : ''}
+                    </Typography>
+                  </Stack>
+                )}
+
+                {/* Group chips or quick assignment dropdown - only for course events */}
+                {event.eventType === 'course' && (() => {
+                  // Check if event has any actual groups assigned
+                  const hasActualGroups = event.event_groups && 
+                    event.event_groups.length > 0 && 
+                    event.event_groups.some(eg => eg.groups);
+                  
+                  
+                  const hasIndividualParticipants = event.event_participants && 
+                    event.event_participants.length > 0;
+
+                  if (hasActualGroups || hasIndividualParticipants) {
+                    return (
+                      <Stack
+                        ref={groupPlace}
+                        direction="row"
+                        spacing={0.5}
+                        useFlexGap
+                        sx={{
+                          alignItems: "center",
+                          flexWrap: "wrap"
+                        }}>
+                        {/* Group chips */}
+                        {hasActualGroups && event.event_groups.map((eventGroup, index) => 
+                          eventGroup.groups ? (
+                            <Chip
+                              key={`group-${eventGroup.groups.id}-${index}`}
+                              label={eventGroup.groups.groupName}
+                              size="small"
+                              onClick={handleGroupClick}
+                              sx={{
+                                backgroundColor: alpha(eventGroup.groups.chipColor || theme.palette.primary.main, 0.1),
+                                color: eventGroup.groups.chipColor || theme.palette.primary.main,
+                                border: `1px solid ${alpha(eventGroup.groups.chipColor || theme.palette.primary.main, 0.3)}`,
+                                fontWeight: 500,
+                                fontSize: '0.75rem',
+                                height: 22,
+                                cursor: 'pointer',
+                                '& .MuiChip-label': {
+                                  px: 1
+                                },
+                                '&:hover': {
+                                  backgroundColor: alpha(eventGroup.groups.chipColor || theme.palette.primary.main, 0.2),
+                                  boxShadow: 1
+                                }
+                              }}
+                            />
+                          ) : null
+                        )}
+
+                        {/* Individual participant chips */}
+                        {hasIndividualParticipants && event.event_participants.map((eventParticipant, index) => 
+                          eventParticipant.participant ? (
+                            <Chip
+                              key={`participant-${eventParticipant.participant_id}-${index}`}
+                              label={`${eventParticipant.participant.firstName} ${eventParticipant.participant.lastName}`}
+                              size="small"
+                              icon={<Person sx={{ fontSize: '14px !important' }} />}
+                              onClick={handleGroupClick}
+                              sx={{
+                                backgroundColor: alpha(theme.palette.secondary.main, 0.1),
+                                color: theme.palette.secondary.main,
+                                border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}`,
+                                fontWeight: 500,
+                                fontSize: '0.75rem',
+                                height: 22,
+                                cursor: 'pointer',
+                                '& .MuiChip-label': {
+                                  px: 1
+                                },
+                                '& .MuiChip-icon': {
+                                  fontSize: 14,
+                                  color: 'inherit'
+                                },
+                                '&:hover': {
+                                  backgroundColor: alpha(theme.palette.secondary.main, 0.2),
+                                  boxShadow: 1
+                                }
+                              }}
+                            />
+                          ) : null
+                        )}
+                      </Stack>
+                    );
+                  } else {
+                    return (
+                      <Box ref={groupPlace} sx={{ 
+                        mt: 0.5
+                      }}>
+                        {/* Add Groups Dropdown */}
+                        {(() => {
+                          const hasGroups = groups.length > 0;
+
+                          if (isLoadingGroups || groupsLoading) {
+                            return (
+                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                <CircularProgress size={12} />
+                                <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+                                  Loading...
+                                </Typography>
+                              </Box>
+                            );
+                          }
+
+                          if (!hasGroups) {
+                            return (
+                              <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+                                No groups available
+                              </Typography>
+                            );
+                          }
+
+                          return (
+                            <FormControl size="small" sx={{ minWidth: 100 }}>
+                              <Select
+                                displayEmpty
+                                value=""
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    const [type, id] = e.target.value.split('-');
+                                    if (type === 'group') {
+                                      handleQuickGroupAssign(id, e);
+                                    }
+                                  }
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                                variant="outlined"
+                                sx={{
+                                  fontSize: '0.7rem',
+                                  bgcolor: 'transparent',
+                                  border: `1px dashed ${alpha(theme.palette.divider, 0.6)}`,
+                                  borderRadius: 1,
+                                  '& .MuiOutlinedInput-notchedOutline': {
+                                    border: 'none'
+                                  },
+                                  '& .MuiSelect-select': {
+                                    py: 0.25,
+                                    px: 0.75,
+                                    fontSize: '0.7rem',
+                                    fontWeight: 400,
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 0.5,
+                                    color: 'text.secondary'
+                                  },
+                                  '&:hover': {
+                                    border: `1px dashed ${alpha(theme.palette.primary.main, 0.5)}`,
+                                    '& .MuiSelect-select': {
+                                      color: 'primary.main'
+                                    }
+                                  }
+                                }}
+                                renderValue={() => (
+                                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <Add sx={{ fontSize: 12, color: 'inherit', opacity: 0.7 }} />
+                                    <Typography sx={{ fontSize: '0.7rem', color: 'inherit' }}>
+                                      Add Group
+                                    </Typography>
+                                  </Box>
+                                )}
+                              >
+                                {/* Groups Section */}
+                                {hasGroups && groups.map((group) => (
+                                  <MenuItem key={`group-${group.id}`} value={`group-${group.id}`}>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
+                                      <Group sx={{ fontSize: 14, color: theme.palette.primary.main }} />
+                                      <Box
+                                        sx={{
+                                          width: 8,
+                                          height: 8,
+                                          borderRadius: '50%',
+                                          bgcolor: group.chipColor || theme.palette.primary.main
+                                        }}
+                                      />
+                                      <Box sx={{ flex: 1 }}>
+                                        <Typography sx={{ fontSize: '0.8rem', fontWeight: 500 }}>
+                                          {group.groupName}
+                                        </Typography>
+                                        <Typography sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>
+                                          Group • {group.participants?.length || 0} members
+                                        </Typography>
+                                      </Box>
+                                    </Box>
+                                  </MenuItem>
+                                ))}
+                              </Select>
+                            </FormControl>
+                          );
+                        })()}
+                      </Box>
+                    );
+                  }
+                })()}
+              </Stack>
+            </Box>
+
+            <Stack
+              spacing={0.5}
+              sx={{
+                alignItems: "flex-end",
+                mr: matchDownSM ? 1.5 : 3,
+                flexShrink: 0
+              }}>
+              <Chip
+                label={event.eventType || 'Event'}
+                size="small"
+                sx={{
+                  backgroundColor: alpha(getEventTypeColor(event), 0.1),
+                  color: getEventTypeColor(event),
+                  fontWeight: 500
+                }}
+              />
+              <Chip
+                icon={event.deliveryMode === 'remote'
+                  ? <Videocam sx={{ fontSize: 13 }} />
+                  : <MeetingRoom sx={{ fontSize: 13 }} />
+                }
+                label={event.deliveryMode === 'remote' ? 'Remote' : 'In Person'}
+                size="small"
+                sx={{
+                  height: 20,
+                  fontSize: '0.65rem',
+                  fontWeight: 500,
+                  color: event.deliveryMode === 'remote'
+                    ? theme.palette.info.main
+                    : theme.palette.success.main,
+                  backgroundColor: event.deliveryMode === 'remote'
+                    ? alpha(theme.palette.info.main, 0.1)
+                    : alpha(theme.palette.success.main, 0.1),
+                  '& .MuiChip-icon': {
+                    color: 'inherit',
+                    ml: 0.5,
+                    mr: -0.5
+                  }
+                }}
+              />
+              <Stack
+                direction="row"
+                spacing={0.5}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsEditingTime(true);
+                }}
+                sx={{
+                  alignItems: "center",
+                  cursor: 'pointer',
+                  px: 1,
+                  py: 0.5,
+                  borderRadius: 1,
+                  border: `1px solid ${alpha(getEventTypeColor(event), 0.3)}`,
+                  backgroundColor: alpha(getEventTypeColor(event), 0.05),
+                  transition: 'all 0.2s ease',
+
+                  '&:hover': {
+                    backgroundColor: alpha(getEventTypeColor(event), 0.12),
+                    transform: 'scale(1.02)'
+                  }
+                }}>
+                <AccessTime sx={{ fontSize: 14, color: getEventTypeColor(event), mr: 0.5 }} />
+                <Typography
+                  variant="body2"
+                  sx={{
+                    fontSize: matchDownSM ? '0.7rem' : '0.75rem',
+                    color: 'text.secondary',
+                    fontWeight: 500,
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  {formatTime(event.start)} - {formatTime(event.end)}
+                </Typography>
+                {/* Show timezone conversion if different from project - show what time it is for participants in event timezone */}
+                {event.timezone && project?.project_settings?.timezone && ![project.project_settings.timezone, clock.timeZone].includes(event.timezone) && (
+                  <Tooltip
+                    title={`Event is in ${zoneName(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${zoneName(clock.timeZone)} is ${formatTime(event.start, agendaClock(event.timezone))} ${zoneName(event.timezone)}`}
+                    arrow
+                  >
                     <Typography
-                      variant="body2"
-                      color="text.secondary"
                       sx={{
-                        maxWidth: 200,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
+                        fontSize: '0.6rem',
+                        color: 'text.disabled',
+                        ml: 0.5,
                         whiteSpace: 'nowrap'
                       }}
                     >
-                      {event.meetingLink}
+                      ({formatTime(event.start, agendaClock(event.timezone))} {zoneName(event.timezone)})
                     </Typography>
-                  </Stack>
-                )
-              ) : (
-                <>
-                  {event.location && (
-                    <Stack direction="row" spacing={0.5} alignItems="center">
-                      <LocationOn sx={{ fontSize: 16, color: 'text.secondary' }} />
-                      <Typography variant="body2" color="text.secondary">
-                        {event.location}
-                      </Typography>
-                    </Stack>
-                  )}
-
-                  {event.room && (
-                    <Stack direction="row" spacing={0.5} alignItems="center">
-                      <MeetingRoom sx={{ fontSize: 16, color: 'text.secondary' }} />
-                      <Typography variant="body2" color="text.secondary">
-                        {event.room.name}
-                        {event.room.location && (
-                          <Typography component="span" variant="caption" color="text.disabled" sx={{ ml: 0.5 }}>
-                            ({event.room.location})
-                          </Typography>
-                        )}
-                      </Typography>
-                    </Stack>
-                  )}
-                </>
-              )}
-
-              {event.instructor && (
-                <Stack direction="row" spacing={0.5} alignItems="center">
-                  <Person sx={{ fontSize: 16, color: 'text.secondary' }} />
-                  <Typography variant="body2" color="text.secondary">
-                    {event.instructor.name}
-                  </Typography>
-                </Stack>
-              )}
-
-              {totalParticipantCount > 0 && !matchDownSM && (
-                <Stack direction="row" spacing={0.5} alignItems="center">
-                  <Group sx={{ fontSize: 16, color: 'text.secondary' }} />
-                  <Typography variant="body2" color="text.secondary">
-                    {totalParticipantCount} participant{totalParticipantCount !== 1 ? 's' : ''}
-                  </Typography>
-                </Stack>
-              )}
-
-              {/* Group chips or quick assignment dropdown - only for course events */}
-              {event.eventType === 'course' && (() => {
-                // Check if event has any actual groups assigned
-                const hasActualGroups = event.event_groups && 
-                  event.event_groups.length > 0 && 
-                  event.event_groups.some(eg => eg.groups);
-                
-                
-                const hasIndividualParticipants = event.event_participants && 
-                  event.event_participants.length > 0;
-
-                if (hasActualGroups || hasIndividualParticipants) {
-                  return (
-                    <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap>
-                      {/* Group chips */}
-                      {hasActualGroups && event.event_groups.map((eventGroup, index) => 
-                        eventGroup.groups ? (
-                          <Chip
-                            key={`group-${eventGroup.groups.id}-${index}`}
-                            label={eventGroup.groups.groupName}
-                            size="small"
-                            onClick={handleGroupClick}
-                            sx={{
-                              backgroundColor: alpha(eventGroup.groups.chipColor || theme.palette.primary.main, 0.1),
-                              color: eventGroup.groups.chipColor || theme.palette.primary.main,
-                              border: `1px solid ${alpha(eventGroup.groups.chipColor || theme.palette.primary.main, 0.3)}`,
-                              fontWeight: 500,
-                              fontSize: '0.75rem',
-                              height: 22,
-                              cursor: 'pointer',
-                              '& .MuiChip-label': {
-                                px: 1
-                              },
-                              '&:hover': {
-                                backgroundColor: alpha(eventGroup.groups.chipColor || theme.palette.primary.main, 0.2),
-                                boxShadow: 1
-                              }
-                            }}
-                          />
-                        ) : null
-                      )}
-                      
-                      {/* Individual participant chips */}
-                      {hasIndividualParticipants && event.event_participants.map((eventParticipant, index) => 
-                        eventParticipant.participant ? (
-                          <Chip
-                            key={`participant-${eventParticipant.participant_id}-${index}`}
-                            label={`${eventParticipant.participant.firstName} ${eventParticipant.participant.lastName}`}
-                            size="small"
-                            icon={<Person sx={{ fontSize: '14px !important' }} />}
-                            onClick={handleGroupClick}
-                            sx={{
-                              backgroundColor: alpha(theme.palette.secondary.main, 0.1),
-                              color: theme.palette.secondary.main,
-                              border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}`,
-                              fontWeight: 500,
-                              fontSize: '0.75rem',
-                              height: 22,
-                              cursor: 'pointer',
-                              '& .MuiChip-label': {
-                                px: 1
-                              },
-                              '& .MuiChip-icon': {
-                                fontSize: 14,
-                                color: 'inherit'
-                              },
-                              '&:hover': {
-                                backgroundColor: alpha(theme.palette.secondary.main, 0.2),
-                                boxShadow: 1
-                              }
-                            }}
-                          />
-                        ) : null
-                      )}
-                    </Stack>
-                  );
-                } else {
-                  return (
-                    <Box sx={{ 
-                      mt: 0.5
-                    }}>
-                      {/* Add Groups Dropdown */}
-                      {(() => {
-                        const hasGroups = groups.length > 0;
-
-                        if (isLoadingGroups || groupsLoading) {
-                          return (
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                              <CircularProgress size={12} />
-                              <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
-                                Loading...
-                              </Typography>
-                            </Box>
-                          );
-                        }
-
-                        if (!hasGroups) {
-                          return (
-                            <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
-                              No groups available
-                            </Typography>
-                          );
-                        }
-
-                        return (
-                          <FormControl size="small" sx={{ minWidth: 100 }}>
-                            <Select
-                              displayEmpty
-                              value=""
-                              onChange={(e) => {
-                                if (e.target.value) {
-                                  const [type, id] = e.target.value.split('-');
-                                  if (type === 'group') {
-                                    handleQuickGroupAssign(id, e);
-                                  }
-                                }
-                              }}
-                              onClick={(e) => e.stopPropagation()}
-                              variant="outlined"
-                              sx={{
-                                fontSize: '0.7rem',
-                                bgcolor: 'transparent',
-                                border: `1px dashed ${alpha(theme.palette.divider, 0.6)}`,
-                                borderRadius: 1,
-                                '& .MuiOutlinedInput-notchedOutline': {
-                                  border: 'none'
-                                },
-                                '& .MuiSelect-select': {
-                                  py: 0.25,
-                                  px: 0.75,
-                                  fontSize: '0.7rem',
-                                  fontWeight: 400,
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 0.5,
-                                  color: 'text.secondary'
-                                },
-                                '&:hover': {
-                                  border: `1px dashed ${alpha(theme.palette.primary.main, 0.5)}`,
-                                  '& .MuiSelect-select': {
-                                    color: 'primary.main'
-                                  }
-                                }
-                              }}
-                              renderValue={() => (
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                  <Add sx={{ fontSize: 12, color: 'inherit', opacity: 0.7 }} />
-                                  <Typography sx={{ fontSize: '0.7rem', color: 'inherit' }}>
-                                    Add Group
-                                  </Typography>
-                                </Box>
-                              )}
-                            >
-                              {/* Groups Section */}
-                              {hasGroups && groups.map((group) => (
-                                <MenuItem key={`group-${group.id}`} value={`group-${group.id}`}>
-                                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, width: '100%' }}>
-                                    <Group sx={{ fontSize: 14, color: theme.palette.primary.main }} />
-                                    <Box
-                                      sx={{
-                                        width: 8,
-                                        height: 8,
-                                        borderRadius: '50%',
-                                        bgcolor: group.chipColor || theme.palette.primary.main
-                                      }}
-                                    />
-                                    <Box sx={{ flex: 1 }}>
-                                      <Typography sx={{ fontSize: '0.8rem', fontWeight: 500 }}>
-                                        {group.groupName}
-                                      </Typography>
-                                      <Typography sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>
-                                        Group • {group.participants?.length || 0} members
-                                      </Typography>
-                                    </Box>
-                                  </Box>
-                                </MenuItem>
-                              ))}
-                            </Select>
-                          </FormControl>
-                        );
-                      })()}
-                    </Box>
-                  );
-                }
-              })()}
+                  </Tooltip>
+                )}
+              </Stack>
             </Stack>
-          </Box>
 
-          <Stack spacing={0.5} alignItems="flex-end" sx={{ mr: matchDownSM ? 1.5 : 3, flexShrink: 0 }}>
-            <Chip
-              label={event.eventType || 'Event'}
-              size="small"
-              sx={{
-                backgroundColor: alpha(getEventTypeColor(event), 0.1),
-                color: getEventTypeColor(event),
-                fontWeight: 500
-              }}
-            />
-            <Chip
-              icon={event.deliveryMode === 'remote'
-                ? <Videocam sx={{ fontSize: 13 }} />
-                : <MeetingRoom sx={{ fontSize: 13 }} />
-              }
-              label={event.deliveryMode === 'remote' ? 'Remote' : 'In Person'}
-              size="small"
-              sx={{
-                height: 20,
-                fontSize: '0.65rem',
-                fontWeight: 500,
-                color: event.deliveryMode === 'remote'
-                  ? theme.palette.info.main
-                  : theme.palette.success.main,
-                backgroundColor: event.deliveryMode === 'remote'
-                  ? alpha(theme.palette.info.main, 0.1)
-                  : alpha(theme.palette.success.main, 0.1),
-                '& .MuiChip-icon': {
-                  color: 'inherit',
-                  ml: 0.5,
-                  mr: -0.5
-                }
-              }}
-            />
-            <Stack
-              direction="row"
-              spacing={0.5}
-              alignItems="center"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsEditingTime(true);
-              }}
-              sx={{
-                cursor: 'pointer',
-                px: 1,
-                py: 0.5,
-                borderRadius: 1,
-                border: `1px solid ${alpha(getEventTypeColor(event), 0.3)}`,
-                backgroundColor: alpha(getEventTypeColor(event), 0.05),
-                transition: 'all 0.2s ease',
-                '&:hover': {
-                  backgroundColor: alpha(getEventTypeColor(event), 0.12),
-                  transform: 'scale(1.02)'
-                }
-              }}
-            >
-              <AccessTime sx={{ fontSize: 14, color: getEventTypeColor(event), mr: 0.5 }} />
-              <Typography
-                variant="body2"
+            {/* Menu button in absolute position outside content flow */}
+            <Box sx={{ position: 'absolute', top: 8, right: 8 }}>
+              <IconButton
+                size="small"
+                onClick={handleMenuOpen}
                 sx={{
-                  fontSize: matchDownSM ? '0.7rem' : '0.75rem',
+                  width: 20,
+                  height: 20,
                   color: 'text.secondary',
-                  fontWeight: 500,
-                  whiteSpace: 'nowrap'
+                  '&:hover': {
+                    color: 'text.primary',
+                    bgcolor: alpha(theme.palette.action.hover, 0.5)
+                  }
                 }}
               >
-                {formatTime(event.start)} - {formatTime(event.end)}
-              </Typography>
-              {/* Show timezone conversion if different from project - show what time it is for participants in event timezone */}
-              {event.timezone && project?.project_settings?.timezone && ![project.project_settings.timezone, clock.timeZone].includes(event.timezone) && (
-                <Tooltip
-                  title={`Event is in ${getTimezoneOffset(event.timezone)}. For participants in that timezone, the project time of ${formatTime(event.start)} ${getTimezoneOffset(clock.timeZone)} is ${formatTime(event.start, agendaClock(event.timezone))} ${getTimezoneOffset(event.timezone)}`}
-                  arrow
-                >
-                  <Typography
-                    sx={{
-                      fontSize: '0.6rem',
-                      color: 'text.disabled',
-                      ml: 0.5,
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    ({formatTime(event.start, agendaClock(event.timezone))} {getTimezoneOffset(event.timezone)})
-                  </Typography>
-                </Tooltip>
-              )}
-            </Stack>
+                <MoreVert sx={{ fontSize: 16 }} />
+              </IconButton>
+            </Box>
           </Stack>
 
-          {/* Menu button in absolute position outside content flow */}
-          <Box sx={{ position: 'absolute', top: 8, right: 8 }}>
-            <IconButton
-              size="small"
-              onClick={handleMenuOpen}
+          {/* Menu */}
+          <Menu
+            anchorEl={menuAnchorEl}
+            open={menuOpen}
+            onClose={handleMenuClose}
+            anchorOrigin={{
+              vertical: 'bottom',
+              horizontal: 'right',
+            }}
+            transformOrigin={{
+              vertical: 'top',
+              horizontal: 'right',
+            }}
+            PaperProps={{
+              sx: {
+                boxShadow: theme.shadows[3],
+                minWidth: 160,
+              }
+            }}
+          >
+            {matchDownSM && (
+              <MenuItem onClick={(e) => handleMenuAction('manage', e)}>
+                <ListItemIcon>
+                  <Info fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Manage Event</ListItemText>
+              </MenuItem>
+            )}
+            <MenuItem onClick={(e) => handleMenuAction('edit', e)}>
+              <ListItemIcon>
+                <Edit fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Edit Event</ListItemText>
+            </MenuItem>
+            <MenuItem onClick={(e) => handleMenuAction('time', e)}>
+              <ListItemIcon>
+                <Schedule fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Edit Time</ListItemText>
+            </MenuItem>
+            <MenuItem onClick={(e) => handleMenuAction('duplicate', e)}>
+              <ListItemIcon>
+                <ContentCopy fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Duplicate</ListItemText>
+            </MenuItem>
+            <MenuItem 
+              onClick={(e) => handleMenuAction('moveToPreviousDay', e)}
+              disabled={!hasPreviousDay}
               sx={{
-                width: 20,
-                height: 20,
-                color: 'text.secondary',
-                '&:hover': {
-                  color: 'text.primary',
-                  bgcolor: alpha(theme.palette.action.hover, 0.5)
-                }
+                color: !hasPreviousDay ? 'text.disabled' : 'inherit'
               }}
             >
-              <MoreVert sx={{ fontSize: 16 }} />
-            </IconButton>
-          </Box>
-        </Stack>
-
-        {/* Menu */}
-        <Menu
-          anchorEl={menuAnchorEl}
-          open={menuOpen}
-          onClose={handleMenuClose}
-          anchorOrigin={{
-            vertical: 'bottom',
-            horizontal: 'right',
-          }}
-          transformOrigin={{
-            vertical: 'top',
-            horizontal: 'right',
-          }}
-          PaperProps={{
-            sx: {
-              boxShadow: theme.shadows[3],
-              minWidth: 160,
-            }
-          }}
-        >
-          {matchDownSM && (
-            <MenuItem onClick={(e) => handleMenuAction('manage', e)}>
               <ListItemIcon>
-                <Info fontSize="small" />
+                <ArrowBack 
+                  fontSize="small" 
+                  sx={{ color: !hasPreviousDay ? 'text.disabled' : 'inherit' }}
+                />
               </ListItemIcon>
-              <ListItemText>Manage Event</ListItemText>
+              <ListItemText>Move to Previous Day</ListItemText>
             </MenuItem>
-          )}
-          <MenuItem onClick={(e) => handleMenuAction('edit', e)}>
-            <ListItemIcon>
-              <Edit fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Edit Event</ListItemText>
-          </MenuItem>
-          <MenuItem onClick={(e) => handleMenuAction('time', e)}>
-            <ListItemIcon>
-              <Schedule fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Edit Time</ListItemText>
-          </MenuItem>
-          <MenuItem onClick={(e) => handleMenuAction('duplicate', e)}>
-            <ListItemIcon>
-              <ContentCopy fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Duplicate</ListItemText>
-          </MenuItem>
-          <MenuItem 
-            onClick={(e) => handleMenuAction('moveToPreviousDay', e)}
-            disabled={!hasPreviousDay}
-            sx={{
-              color: !hasPreviousDay ? 'text.disabled' : 'inherit'
-            }}
-          >
-            <ListItemIcon>
-              <ArrowBack 
-                fontSize="small" 
-                sx={{ color: !hasPreviousDay ? 'text.disabled' : 'inherit' }}
-              />
-            </ListItemIcon>
-            <ListItemText>Move to Previous Day</ListItemText>
-          </MenuItem>
-          <MenuItem onClick={(e) => handleMenuAction('moveToNextDay', e)}>
-            <ListItemIcon>
-              <ArrowForward fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Move to Next Day</ListItemText>
-          </MenuItem>
-          <MenuItem onClick={(e) => handleMenuAction('color', e)}>
-            <ListItemIcon>
-              <Palette fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Change Color</ListItemText>
-          </MenuItem>
-          <MenuItem
-            onClick={handleShareMenuOpen}
-            sx={{
-              display: 'flex',
-              justifyContent: 'space-between'
-            }}
-          >
-            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+            <MenuItem onClick={(e) => handleMenuAction('moveToNextDay', e)}>
               <ListItemIcon>
-                <Share fontSize="small" />
+                <ArrowForward fontSize="small" />
               </ListItemIcon>
-              <ListItemText>Share</ListItemText>
-            </Box>
-            <ChevronRight fontSize="small" sx={{ color: 'text.secondary' }} />
-          </MenuItem>
-          <Divider />
-          <MenuItem
-            onClick={(e) => handleMenuAction('delete', e)}
-            sx={{ color: 'error.main' }}
+              <ListItemText>Move to Next Day</ListItemText>
+            </MenuItem>
+            <MenuItem onClick={(e) => handleMenuAction('color', e)}>
+              <ListItemIcon>
+                <Palette fontSize="small" />
+              </ListItemIcon>
+              <ListItemText>Change Color</ListItemText>
+            </MenuItem>
+            <MenuItem
+              onClick={handleShareMenuOpen}
+              sx={{
+                display: 'flex',
+                justifyContent: 'space-between'
+              }}
+            >
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <ListItemIcon>
+                  <Share fontSize="small" />
+                </ListItemIcon>
+                <ListItemText>Share</ListItemText>
+              </Box>
+              <ChevronRight fontSize="small" sx={{ color: 'text.secondary' }} />
+            </MenuItem>
+            <Divider />
+            <MenuItem
+              onClick={(e) => handleMenuAction('delete', e)}
+              sx={{ color: 'error.main' }}
+            >
+              <ListItemIcon>
+                <Delete fontSize="small" sx={{ color: 'error.main' }} />
+              </ListItemIcon>
+              <ListItemText>Delete</ListItemText>
+            </MenuItem>
+          </Menu>
+
+          {/* Share Submenu */}
+          <Menu
+            anchorEl={shareMenuAnchorEl}
+            open={shareMenuOpen}
+            onClose={handleShareMenuClose}
+            anchorOrigin={{
+              vertical: 'top',
+              horizontal: 'right',
+            }}
+            transformOrigin={{
+              vertical: 'top',
+              horizontal: 'left',
+            }}
+            PaperProps={{
+              sx: {
+                boxShadow: theme.shadows[3],
+                minWidth: 200,
+                ml: 0.5
+              }
+            }}
           >
-            <ListItemIcon>
-              <Delete fontSize="small" sx={{ color: 'error.main' }} />
-            </ListItemIcon>
-            <ListItemText>Delete</ListItemText>
-          </MenuItem>
-        </Menu>
+            <MenuItem
+              onClick={(e) => handleShareAction('sendAccessToParticipants', e)}
+              disabled={loadingEmailAccess}
+            >
+              <ListItemIcon>
+                {loadingEmailAccess ? <CircularProgress size={20} /> : <Email fontSize="small" />}
+              </ListItemIcon>
+              <ListItemText
+                primary="Email Access"
+                secondary={event.event_attendees?.length > 0
+                  ? `${event.event_attendees.length} participant(s)`
+                  : 'No participants'}
+                  slotProps={{
+                    secondary: {
+                  variant: 'caption',
+                  sx: { fontSize: '0.7rem', opacity: 0.8 }
+                    }
+                }}
+              />
+            </MenuItem>
+            <MenuItem onClick={(e) => handleShareAction('sendInviteToInstructor', e)}>
+              <ListItemIcon>
+                <PersonAdd fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Send Invite to Instructor"
+                secondary={(() => {
+                  // Check event-specific instructor first
+                  let leadInstructor = event.event_instructors?.[0]?.instructor || event.instructor;
+                  let isProjectInstructor = false;
 
-        {/* Share Submenu */}
-        <Menu
-          anchorEl={shareMenuAnchorEl}
-          open={shareMenuOpen}
-          onClose={handleShareMenuClose}
-          anchorOrigin={{
-            vertical: 'top',
-            horizontal: 'right',
-          }}
-          transformOrigin={{
-            vertical: 'top',
-            horizontal: 'left',
-          }}
-          PaperProps={{
-            sx: {
-              boxShadow: theme.shadows[3],
-              minWidth: 200,
-              ml: 0.5
-            }
-          }}
-        >
-          <MenuItem
-            onClick={(e) => handleShareAction('sendAccessToParticipants', e)}
-            disabled={loadingEmailAccess}
+                  // Fall back to project lead instructor
+                  if (!leadInstructor && project?.project_instructors?.length > 0) {
+                    const projectLeadInstructor = project.project_instructors.find(
+                      pi => pi.instructorType === 'lead' || pi.instructorType === 'primary'
+                    ) || project.project_instructors[0];
+                    leadInstructor = projectLeadInstructor?.instructor;
+                    isProjectInstructor = true;
+                  }
+
+                  if (leadInstructor) {
+                    const name = `${leadInstructor.firstName || ''} ${leadInstructor.lastName || ''}`.trim() || knownEmail(leadInstructor.email) || 'Lead Instructor';
+                    return isProjectInstructor ? `${name} (Project Lead)` : name;
+                  }
+                  return 'No instructor assigned';
+                })()}
+                  slotProps={{
+                    secondary: {
+                  variant: 'caption',
+                  sx: { fontSize: '0.7rem', opacity: 0.8 }
+                    }
+                }}
+              />
+            </MenuItem>
+            <MenuItem onClick={(e) => handleShareAction('sendInviteToParticipants', e)}>
+              <ListItemIcon>
+                <Email fontSize="small" />
+              </ListItemIcon>
+              <ListItemText
+                primary="Send Invite to Participants"
+                secondary={event.event_attendees?.length > 0
+                  ? `${event.event_attendees.length} participant(s)`
+                  : 'No participants'}
+                  slotProps={{
+                    secondary: {
+                  variant: 'caption',
+                  sx: { fontSize: '0.7rem', opacity: 0.8 }
+                    }
+                }}
+              />
+            </MenuItem>
+          </Menu>
+
+          {/* Color Picker Popover */}
+          <Popover
+            open={colorPickerOpen}
+            anchorEl={colorPickerAnchorEl}
+            onClose={handleColorPickerClose}
+            anchorOrigin={{
+              vertical: 'bottom',
+              horizontal: 'right',
+            }}
+            transformOrigin={{
+              vertical: 'top',
+              horizontal: 'right',
+            }}
+              slotProps={{
+                paper: {
+              sx: {
+                p: 2,
+                borderRadius: 2,
+                boxShadow: theme.shadows[3],
+                minWidth: 200,
+              }
+                }
+            }}
           >
-            <ListItemIcon>
-              {loadingEmailAccess ? <CircularProgress size={20} /> : <Email fontSize="small" />}
-            </ListItemIcon>
-            <ListItemText
-              primary="Email Access"
-              secondary={event.event_attendees?.length > 0
-                ? `${event.event_attendees.length} participant(s)`
-                : 'No participants'}
-              secondaryTypographyProps={{
-                variant: 'caption',
-                sx: { fontSize: '0.7rem', opacity: 0.8 }
-              }}
-            />
-          </MenuItem>
-          <MenuItem onClick={(e) => handleShareAction('sendInviteToInstructor', e)}>
-            <ListItemIcon>
-              <PersonAdd fontSize="small" />
-            </ListItemIcon>
-            <ListItemText
-              primary="Send Invite to Instructor"
-              secondary={(() => {
-                // Check event-specific instructor first
-                let leadInstructor = event.event_instructors?.[0]?.instructor || event.instructor;
-                let isProjectInstructor = false;
+            <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>
+              Choose Event Color
+            </Typography>
+            <Grid container spacing={1}>
+              {colorOptions.map((color) => (
+                <Grid item xs={4} key={color.name}>
+                  <Box
+                    onClick={() => handleColorChange(color.value)}
+                    sx={{
+                      width: 40,
+                      height: 40,
+                      borderRadius: 1,
+                      bgcolor: color.value,
+                      cursor: 'pointer',
+                      border: event.color === color.value ? `3px solid ${theme.palette.text.primary}` : '2px solid transparent',
+                      transition: 'all 0.2s ease',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      '&:hover': {
+                        transform: 'scale(1.1)',
+                        boxShadow: theme.shadows[2]
+                      }
+                    }}
+                  >
+                    {event.color === color.value && (
+                      <Typography 
+                        sx={{ 
+                          color: color.textColor || 'white', 
+                          fontSize: 16, 
+                          fontWeight: 'bold',
+                          textShadow: color.textColor === '#000000' ? '1px 1px 2px rgba(255,255,255,0.5)' : '1px 1px 2px rgba(0,0,0,0.5)'
+                        }}
+                      >
+                        ✓
+                      </Typography>
+                    )}
+                  </Box>
+                </Grid>
+              ))}
+            </Grid>
+          </Popover>
 
-                // Fall back to project lead instructor
-                if (!leadInstructor && project?.project_instructors?.length > 0) {
-                  const projectLeadInstructor = project.project_instructors.find(
-                    pi => pi.instructorType === 'lead' || pi.instructorType === 'primary'
-                  ) || project.project_instructors[0];
-                  leadInstructor = projectLeadInstructor?.instructor;
-                  isProjectInstructor = true;
-                }
 
-                if (leadInstructor) {
-                  const name = `${leadInstructor.firstName || ''} ${leadInstructor.lastName || ''}`.trim() || knownEmail(leadInstructor.email) || 'Lead Instructor';
-                  return isProjectInstructor ? `${name} (Project Lead)` : name;
-                }
-                return 'No instructor assigned';
-              })()}
-              secondaryTypographyProps={{
-                variant: 'caption',
-                sx: { fontSize: '0.7rem', opacity: 0.8 }
-              }}
-            />
-          </MenuItem>
-          <MenuItem onClick={(e) => handleShareAction('sendInviteToParticipants', e)}>
-            <ListItemIcon>
-              <Email fontSize="small" />
-            </ListItemIcon>
-            <ListItemText
-              primary="Send Invite to Participants"
-              secondary={event.event_attendees?.length > 0
-                ? `${event.event_attendees.length} participant(s)`
-                : 'No participants'}
-              secondaryTypographyProps={{
-                variant: 'caption',
-                sx: { fontSize: '0.7rem', opacity: 0.8 }
-              }}
-            />
-          </MenuItem>
-        </Menu>
-
-        {/* Color Picker Popover */}
-        <Popover
-          open={colorPickerOpen}
-          anchorEl={colorPickerAnchorEl}
-          onClose={handleColorPickerClose}
-          anchorOrigin={{
-            vertical: 'bottom',
-            horizontal: 'right',
-          }}
-          transformOrigin={{
-            vertical: 'top',
-            horizontal: 'right',
-          }}
-          PaperProps={{
-            sx: {
-              p: 2,
-              borderRadius: 2,
-              boxShadow: theme.shadows[3],
-              minWidth: 200,
-            }
-          }}
-        >
-          <Typography variant="subtitle2" sx={{ mb: 1.5, fontWeight: 600 }}>
-            Choose Event Color
-          </Typography>
-          <Grid container spacing={1}>
-            {colorOptions.map((color) => (
-              <Grid item xs={4} key={color.name}>
-                <Box
-                  onClick={() => handleColorChange(color.value)}
+          {/* Time Edit Section */}
+          <Collapse in={isEditingTime} timeout={300}>
+            <Divider sx={{ my: 1, opacity: 0.6 }} />
+            <Box sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1,
+              p: 1,
+              flexWrap: { xs: 'wrap', sm: 'nowrap' }
+            }}>
+              {/* Time inputs */}
+              <Stack direction="row" spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
+                <TextField
+                  type="time"
+                  size="small"
+                  value={startTime}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  disabled={allDay}
                   sx={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 1,
-                    bgcolor: color.value,
-                    cursor: 'pointer',
-                    border: event.color === color.value ? `3px solid ${theme.palette.text.primary}` : '2px solid transparent',
-                    transition: 'all 0.2s ease',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    '&:hover': {
-                      transform: 'scale(1.1)',
-                      boxShadow: theme.shadows[2]
+                    width: 95,
+                    '& .MuiOutlinedInput-root': {
+                      fontSize: '0.75rem',
+                      height: 28,
+                      '& input': {
+                        px: 0.5
+                      }
                     }
                   }}
+                />
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    px: 0.25
+                  }}>-</Typography>
+                <TextField
+                  type="time"
+                  size="small"
+                  value={endTime}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  disabled={allDay}
+                  error={endTimeError}
+                  helperText={endTimeHelperText}
+                  sx={{
+                    width: 95,
+                    '& .MuiOutlinedInput-root': {
+                      fontSize: '0.75rem',
+                      height: 28,
+                      '& input': {
+                        px: 0.5
+                      }
+                    },
+                    '& .MuiFormHelperText-root': {
+                      fontSize: '0.65rem',
+                      mx: 0,
+                      mt: 0.25
+                    }
+                  }}
+                />
+              </Stack>
+
+              {/* Action Buttons */}
+              <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0, ml: 'auto' }}>
+                <Button
+                  variant="text"
+                  size="small"
+                  onClick={() => {
+                    setIsEditingTime(false);
+                    resetTimes(clock.timeOf(event.start), clock.timeOf(event.end));
+                    setAllDay(false);
+                  }}
+                  sx={{ minWidth: 'auto', px: 1, fontSize: '0.75rem' }}
                 >
-                  {event.color === color.value && (
-                    <Typography 
-                      sx={{ 
-                        color: color.textColor || 'white', 
-                        fontSize: 16, 
-                        fontWeight: 'bold',
-                        textShadow: color.textColor === '#000000' ? '1px 1px 2px rgba(255,255,255,0.5)' : '1px 1px 2px rgba(0,0,0,0.5)'
-                      }}
-                    >
-                      ✓
-                    </Typography>
-                  )}
-                </Box>
-              </Grid>
-            ))}
-          </Grid>
-        </Popover>
-
-
-        {/* Time Edit Section */}
-        <Collapse in={isEditingTime} timeout={300}>
-          <Divider sx={{ my: 1, opacity: 0.6 }} />
-          <Box sx={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 1,
-            p: 1,
-            flexWrap: 'nowrap'
-          }}>
-            {/* Time inputs */}
-            <Stack direction="row" alignItems="center" spacing={0.5}>
-              <TextField
-                type="time"
-                size="small"
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
-                disabled={allDay}
-                sx={{
-                  width: 95,
-                  '& .MuiOutlinedInput-root': {
-                    fontSize: '0.75rem',
-                    height: 28,
-                    '& input': {
-                      px: 0.5
+                  Cancel
+                </Button>
+                <Button
+                  variant="contained"
+                  size="small"
+                  disabled={!canSaveTime || isSavingTime}
+                  onClick={async () => {
+                    if (startTime && endTime) {
+                      const day = clock.dayOf(event.start);
+                      setIsSavingTime(true);
+                      const saved = await onTimeEdit({
+                        ...event,
+                        start: clock.momentOf(day, startTime).toISOString(),
+                        end: clock.momentOf(day, endTime).toISOString()
+                      });
+                      setIsSavingTime(false);
+                      // Not saved: the times that were typed stay, and can be saved again
+                      if (!saved) return;
                     }
-                  }
-                }}
-              />
-              <Typography variant="body2" color="text.secondary" sx={{ px: 0.25 }}>-</Typography>
-              <TextField
-                type="time"
-                size="small"
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                disabled={allDay}
-                error={endTimeError}
-                helperText={endTimeHelperText}
-                sx={{
-                  width: 95,
-                  '& .MuiOutlinedInput-root': {
-                    fontSize: '0.75rem',
-                    height: 28,
-                    '& input': {
-                      px: 0.5
-                    }
-                  },
-                  '& .MuiFormHelperText-root': {
-                    fontSize: '0.65rem',
-                    mx: 0,
-                    mt: 0.25
-                  }
-                }}
-              />
-            </Stack>
-
-            {/* Action Buttons */}
-            <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
-              <Button
-                variant="text"
-                size="small"
-                onClick={() => {
-                  setIsEditingTime(false);
-                  resetTimes(clock.timeOf(event.start), clock.timeOf(event.end));
-                  setAllDay(false);
-                }}
-                sx={{ minWidth: 'auto', px: 1, fontSize: '0.75rem' }}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="contained"
-                size="small"
-                disabled={!canSaveTime}
-                onClick={() => {
-                  if (startTime && endTime) {
-                    const day = clock.dayOf(event.start);
-                    onTimeEdit({
-                      ...event,
-                      start: clock.momentOf(day, startTime).toISOString(),
-                      end: clock.momentOf(day, endTime).toISOString()
-                    });
-                  }
-                  setIsEditingTime(false);
-                }}
-                sx={{ minWidth: 'auto', px: 1.5, fontSize: '0.75rem' }}
-              >
-                Save
-              </Button>
-            </Stack>
-          </Box>
-        </Collapse>
+                    setIsEditingTime(false);
+                  }}
+                  sx={{ minWidth: 'auto', px: 1.5, fontSize: '0.75rem' }}
+                >
+                  Save
+                </Button>
+              </Stack>
+            </Box>
+          </Collapse>
 
 
       </CardContent>
     </Card>
 
-    {/* Delete Confirmation Dialog */}
-    <Dialog
-      open={deleteDialogOpen}
-      onClose={handleDeleteCancel}
-      aria-labelledby="delete-dialog-title"
-      aria-describedby="delete-dialog-description"
-      PaperProps={{
-        sx: {
-          backgroundColor: theme.palette.background.paper,
-          backgroundImage: 'none',
-          borderRadius: 0,
-          minWidth: 400
-        }
-      }}
-    >
-      <DialogTitle 
-        id="delete-dialog-title"
-        sx={{
-          color: theme.palette.text.primary,
-          borderBottom: `1px solid ${theme.palette.divider}`,
-          pb: 2
+      {/* Delete Confirmation Dialog */}
+      <Dialog
+        open={deleteDialogOpen}
+        onClose={handleDeleteCancel}
+        aria-labelledby="delete-dialog-title"
+        aria-describedby="delete-dialog-description"
+          slotProps={{
+            paper: {
+          sx: {
+            backgroundColor: theme.palette.background.paper,
+            backgroundImage: 'none',
+            borderRadius: 0,
+            minWidth: 400
+          }
+            }
         }}
       >
-        Delete Event
-      </DialogTitle>
-      <DialogContent sx={{ pb: 3, px: 3 }}>
-        <DialogContentText 
-          id="delete-dialog-description"
+        <DialogTitle 
+          id="delete-dialog-title"
           sx={{
-            color: theme.palette.text.secondary,
-            mt: 3
+            color: theme.palette.text.primary,
+            borderBottom: `1px solid ${theme.palette.divider}`,
+            pb: 2
           }}
         >
-          Are you sure you want to delete "{event.title}"? This action cannot be undone.
-        </DialogContentText>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button 
-          onClick={handleDeleteCancel}
-          variant="outlined"
-          sx={{
-            color: theme.palette.primary.main,
-            borderColor: theme.palette.divider,
-            '&:hover': {
-              borderColor: theme.palette.primary.main,
-              backgroundColor: alpha(theme.palette.primary.main, 0.08)
-            }
-          }}
-        >
-          Cancel
-        </Button>
-        <Button 
-          onClick={handleDeleteConfirm}
-          variant="contained"
-          color="error"
-          autoFocus
-          sx={{
-            boxShadow: 'none',
-            '&:hover': {
-              boxShadow: 'none'
-            }
-          }}
-        >
-          Delete
-        </Button>
-      </DialogActions>
-    </Dialog>
+          Delete Event
+        </DialogTitle>
+        <DialogContent sx={{ pb: 3, px: 3 }}>
+          <DialogContentText 
+            id="delete-dialog-description"
+            sx={{
+              color: theme.palette.text.secondary,
+              mt: 3
+            }}
+          >
+            Are you sure you want to delete "{event.title}"? This action cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button 
+            onClick={handleDeleteCancel}
+            variant="outlined"
+            sx={{
+              color: theme.palette.primary.main,
+              borderColor: theme.palette.divider,
+              '&:hover': {
+                borderColor: theme.palette.primary.main,
+                backgroundColor: alpha(theme.palette.primary.main, 0.08)
+              }
+            }}
+          >
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleDeleteConfirm}
+            variant="contained"
+            color="error"
+            autoFocus
+            sx={{
+              boxShadow: 'none',
+              '&:hover': {
+                boxShadow: 'none'
+              }
+            }}
+          >
+            Delete
+          </Button>
+        </DialogActions>
+      </Dialog>
 
-    {/* Edit Event Dialog - Now managed at parent level (AgendaTimeline) */}
+      {/* Edit Event Dialog - Now managed at parent level (AgendaTimeline) */}
 
-    {/* Group Selection Popover */}
-    <Popover
-      open={groupDropdownOpen}
-      anchorEl={groupDropdownAnchorEl}
-      onClose={handleGroupDropdownClose}
-      anchorOrigin={{
-        vertical: 'bottom',
-        horizontal: 'center',
-      }}
-      transformOrigin={{
-        vertical: 'top',
-        horizontal: 'center',
-      }}
-      slotProps={{
-        backdrop: {
+      {/* Group Selection Popover */}
+      <Popover
+        open={groupDropdownOpen}
+        anchorEl={groupDropdownAnchorEl}
+        onClose={handleGroupDropdownClose}
+        anchorOrigin={{
+          vertical: 'bottom',
+          horizontal: 'center',
+        }}
+        transformOrigin={{
+          vertical: 'top',
+          horizontal: 'center',
+        }}
+        slotProps={{
+          transition: { onExited: handleGroupDropdownExited },
+          backdrop: {
+            sx: {
+              backgroundColor: isLoadingGroups || groupsLoading ? 'rgba(0, 0, 0, 0.3)' : 'transparent',
+              pointerEvents: isLoadingGroups || groupsLoading ? 'all' : 'none'
+            }
+            },
+
+            paper: {
           sx: {
-            backgroundColor: isLoadingGroups || groupsLoading ? 'rgba(0, 0, 0, 0.3)' : 'transparent',
-            pointerEvents: isLoadingGroups || groupsLoading ? 'all' : 'none'
+            mt: 1,
+            minWidth: 200,
+            maxWidth: 300,
+            borderRadius: 2,
+            boxShadow: theme.shadows[8]
           }
-        }
-      }}
-      PaperProps={{
-        sx: {
-          mt: 1,
-          minWidth: 200,
-          maxWidth: 300,
-          borderRadius: 2,
-          boxShadow: theme.shadows[8]
-        }
-      }}
-    >
-      <Box sx={{ p: 1 }}>
-        <Typography variant="subtitle2" sx={{ px: 2, py: 1, fontWeight: 600 }}>
-          Change Group Assignment
-        </Typography>
-        <Divider />
-        <Box sx={{ mt: 1 }}>
-          {(() => {
-            // Show loading state
-            if (isLoadingGroups || groupsLoading) {
-              return (
-                <Box sx={{ 
-                  display: 'flex', 
-                  justifyContent: 'center', 
-                  alignItems: 'center',
-                  py: 3,
-                  px: 2
-                }}>
-                  <CircularProgress size={24} />
-                  <Typography variant="body2" sx={{ ml: 2 }} color="text.secondary">
-                    Loading groups...
-                  </Typography>
-                </Box>
-              );
             }
-            
-            // Show no groups available
-            if (!groups || groups.length === 0) {
-              return (
-                <MenuItem disabled>
-                  <Typography variant="body2" color="text.secondary">
-                    No groups available
-                  </Typography>
-                </MenuItem>
-              );
-            }
-            
-            // Show groups list
-            const menuItems = [
-              // Add remove group option at the top if event has groups
-              ...(event.event_groups && event.event_groups.length > 0 ? [{
-                id: 'remove',
-                isRemove: true
-              }] : []),
-              // Add all available groups
-              ...groups.map(group => ({ ...group, isRemove: false }))
-            ];
-
-            return menuItems.map((item, index) => {
-              if (item.isRemove) {
+          }}>
+        <Box sx={{ p: 1 }}>
+          <Typography variant="subtitle2" sx={{ px: 2, py: 1, fontWeight: 600 }}>
+            Change Group Assignment
+          </Typography>
+          <Divider />
+          {/* A MenuList, as MUI 9 requires for MenuItems; no padding of its own, so it looks as before */}
+          <MenuList disablePadding sx={{ mt: 1 }}>
+            {(() => {
+              // Show loading state
+              if (isLoadingGroups || groupsLoading) {
                 return (
-                  <React.Fragment key="remove-group-fragment">
+                  <Box sx={{ 
+                    display: 'flex', 
+                    justifyContent: 'center', 
+                    alignItems: 'center',
+                    py: 3,
+                    px: 2
+                  }}>
+                    <CircularProgress size={24} />
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: "text.secondary",
+                        ml: 2
+                      }}>
+                      Loading groups...
+                    </Typography>
+                  </Box>
+                );
+              }
+              
+              // Show no groups available
+              if (!groups || groups.length === 0) {
+                return (
+                  <MenuItem disabled>
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
+                      No groups available
+                    </Typography>
+                  </MenuItem>
+                );
+              }
+              
+              // The focus starts on the event's own group, else on the first one: never on the removal above them
+              const startsAt = (groups.find(({ id }) => event.event_groups?.some((own) => own.groups?.id === id)) ?? groups[0]).id;
+
+              // Show groups list
+              const menuItems = [
+                // Add remove group option at the top if event has groups
+                ...(event.event_groups && event.event_groups.length > 0 ? [{
+                  id: 'remove',
+                  isRemove: true
+                }] : []),
+                // Add all available groups
+                ...groups.map(group => ({ ...group, isRemove: false }))
+              ];
+
+              return menuItems.map((item, index) => {
+                if (item.isRemove) {
+                  // Two items, not a Fragment: the MenuList sees each of them
+                  return [
+                      <MenuItem
+                        key="remove-group"
+                        onClick={handleRemoveGroup}
+                        sx={{
+                          borderRadius: 1,
+                          mx: 0.5,
+                          my: 0.25,
+                          color: 'error.main',
+                          '&:hover': {
+                            backgroundColor: alpha(theme.palette.error.main, 0.1)
+                          }
+                        }}
+                      >
+                        <Stack
+                          direction="row"
+                          spacing={2}
+                          sx={{
+                            alignItems: "center",
+                            width: '100%'
+                          }}>
+                          <Remove sx={{ fontSize: 16, color: 'error.main' }} />
+                          <Typography
+                            variant="body2"
+                            sx={{
+                              fontWeight: 500,
+                              color: "error.main"
+                            }}>
+                            Remove Group
+                          </Typography>
+                        </Stack>
+                      </MenuItem>,
+                      <Divider key="remove-group-divider" sx={{ my: 0.5 }} />
+                  ];
+                } else {
+                  return (
                     <MenuItem
-                      onClick={handleRemoveGroup}
+                      key={item.id}
+                      autoFocus={item.id === startsAt}
+                      onClick={() => handleGroupChange(item.id)}
                       sx={{
                         borderRadius: 1,
                         mx: 0.5,
                         my: 0.25,
-                        color: 'error.main',
                         '&:hover': {
-                          backgroundColor: alpha(theme.palette.error.main, 0.1)
+                          backgroundColor: alpha(theme.palette.primary.main, 0.1)
                         }
                       }}
                     >
-                      <Stack direction="row" alignItems="center" spacing={2} sx={{ width: '100%' }}>
-                        <Remove sx={{ fontSize: 16, color: 'error.main' }} />
-                        <Typography variant="body2" fontWeight={500} color="error.main">
-                          Remove Group
-                        </Typography>
+                      <Stack
+                        direction="row"
+                        spacing={2}
+                        sx={{
+                          alignItems: "center",
+                          width: '100%'
+                        }}>
+                        <Box
+                          sx={{
+                            width: 12,
+                            height: 12,
+                            borderRadius: '50%',
+                            backgroundColor: item.chipColor || theme.palette.primary.main
+                          }}
+                        />
+                        <Box sx={{ flex: 1 }}>
+                          <Typography variant="body2" sx={{
+                            fontWeight: 500
+                          }}>
+                            {item.groupName || `Group ${item.id}`}
+                          </Typography>
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
+                            {item.participants?.length || 0} participants
+                          </Typography>
+                        </Box>
                       </Stack>
                     </MenuItem>
-                    <Divider sx={{ my: 0.5 }} />
-                  </React.Fragment>
-                );
-              } else {
-                return (
-                  <MenuItem
-                    key={item.id}
-                    onClick={() => handleGroupChange(item.id)}
-                    sx={{
-                      borderRadius: 1,
-                      mx: 0.5,
-                      my: 0.25,
-                      '&:hover': {
-                        backgroundColor: alpha(theme.palette.primary.main, 0.1)
-                      }
-                    }}
-                  >
-                    <Stack direction="row" alignItems="center" spacing={2} sx={{ width: '100%' }}>
-                      <Box
-                        sx={{
-                          width: 12,
-                          height: 12,
-                          borderRadius: '50%',
-                          backgroundColor: item.chipColor || theme.palette.primary.main
-                        }}
-                      />
-                      <Box sx={{ flex: 1 }}>
-                        <Typography variant="body2" fontWeight={500}>
-                          {item.groupName || `Group ${item.id}`}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {item.participants?.length || 0} participants
-                        </Typography>
-                      </Box>
-                    </Stack>
-                  </MenuItem>
-                );
-              }
-            });
-          })()}
+                  );
+                }
+              });
+            })()}
+          </MenuList>
         </Box>
-      </Box>
-    </Popover>
+      </Popover>
 
-    {/* Manage Event Dialog - Mobile Only */}
-    <Dialog
-      open={manageEventDialogOpen}
-      onClose={() => {
-        setManageEventDialogOpen(false);
-        setEventDetailsLoading(false);
-      }}
-      fullScreen={matchDownSM}
-      maxWidth="md"
-      fullWidth
-      PaperProps={{
-        sx: {
-          ...(matchDownSM && {
-            margin: 0,
-            maxHeight: '100%',
-            borderRadius: 0
-          }),
-          overflow: 'hidden'
-        }
-      }}
-    >
-      <DialogTitle
-        sx={{
-          bgcolor: getEventTypeColor(event),
-          color: 'white',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1,
-          position: 'relative',
-          zIndex: 1
+      {/* Manage Event Dialog - Mobile Only */}
+      <Dialog
+        open={manageEventDialogOpen}
+        onClose={() => {
+          setManageEventDialogOpen(false);
+          setEventDetailsLoading(false);
+        }}
+        fullScreen={matchDownSM}
+        maxWidth="md"
+        fullWidth
+          slotProps={{
+            paper: {
+          sx: {
+            ...(matchDownSM && {
+              margin: 0,
+              maxHeight: '100%',
+              borderRadius: 0
+            }),
+            overflow: 'hidden'
+          }
+            }
         }}
       >
-        <Info />
-        Event Details
-        {eventDetailsLoading && (
-          <Box sx={{ ml: 'auto' }}>
-            <CircularProgress 
-              size={20} 
-              sx={{ 
-                color: 'white',
-                opacity: 0.8
-              }} 
-            />
-          </Box>
-        )}
-      </DialogTitle>
-      
-      <DialogContent sx={{ p: 0, height: matchDownSM ? '100%' : 'auto', position: 'relative' }}>
-        {eventDetailsLoading ? (
-          // Loading State
-          <Box sx={{ 
-            height: matchDownSM ? 'calc(100vh - 140px)' : '400px',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 2,
-            bgcolor: 'background.default'
-          }}>
-            <CircularProgress 
-              size={60} 
-              sx={{ 
-                color: getEventTypeColor(event),
-                mb: 2
-              }} 
-            />
-            <Typography variant="h6" color="text.secondary" sx={{ fontWeight: 500 }}>
-              Loading Event Details...
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', px: 3 }}>
-              Fetching participants, modules, and session information
-            </Typography>
-            
-            {/* Skeleton placeholders for better UX */}
-            <Stack spacing={2} sx={{ width: '100%', px: 3, mt: 3 }}>
-              <Box sx={{ 
-                height: 60, 
-                bgcolor: alpha(getEventTypeColor(event), 0.1), 
-                borderRadius: 1,
-                animation: 'pulse 1.5s ease-in-out infinite',
-                '@keyframes pulse': {
-                  '0%': { opacity: 1 },
-                  '50%': { opacity: 0.5 },
-                  '100%': { opacity: 1 }
-                }
-              }} />
-              <Box sx={{ 
-                height: 40, 
-                bgcolor: alpha(getEventTypeColor(event), 0.08), 
-                borderRadius: 1,
-                animation: 'pulse 1.5s ease-in-out infinite 0.2s'
-              }} />
-              <Box sx={{ 
-                height: 80, 
-                bgcolor: alpha(getEventTypeColor(event), 0.06), 
-                borderRadius: 1,
-                animation: 'pulse 1.5s ease-in-out infinite 0.4s'
-              }} />
-            </Stack>
-          </Box>
-        ) : (
-          // Actual Content
-          <Box sx={{ 
-            height: matchDownSM ? 'calc(100vh - 140px)' : 'auto',
-            overflow: 'auto',
-            '&::-webkit-scrollbar': {
-              width: '6px',
-            },
-            '&::-webkit-scrollbar-track': {
-              background: 'rgba(0, 0, 0, 0.05)',
-            },
-            '&::-webkit-scrollbar-thumb': {
-              background: alpha(getEventTypeColor(event), 0.3),
-              borderRadius: '3px',
-              '&:hover': {
-                background: alpha(getEventTypeColor(event), 0.5),
-              },
-            },
-          }}>
-            <EventDetailsSection
-              selectedDate={new Date(event.start)}
-              selectedEventId={event.id}
-              project={project}
-              availableRoles={[]}
-            />
-          </Box>
-        )}
-      </DialogContent>
-      
-      <DialogActions sx={{
-        p: 2,
-        px: 3,
-        pb: matchDownSM ? 'calc(16px + env(safe-area-inset-bottom, 0px))' : 2,
-        bgcolor: 'background.paper',
-        borderTop: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
-        position: matchDownSM ? 'sticky' : 'relative',
-        bottom: 0,
-        zIndex: 10,
-        gap: 1.5,
-        flexDirection: matchDownSM ? 'row' : 'row',
-        '& > button': {
-          minHeight: 48,
-          fontSize: '1rem'
-        }
-      }}>
-        <Button
-          onClick={() => {
-            setManageEventDialogOpen(false);
-            setEventDetailsLoading(false);
-          }}
-          variant="outlined"
-          fullWidth={matchDownSM}
-          disabled={eventDetailsLoading}
-          sx={{
-            borderColor: alpha(getEventTypeColor(event), 0.3),
-            color: getEventTypeColor(event),
-            '&:hover': {
-              borderColor: getEventTypeColor(event),
-              bgcolor: alpha(getEventTypeColor(event), 0.05)
-            }
-          }}
-        >
-          Close
-        </Button>
-        <Button
-          onClick={() => {
-            setManageEventDialogOpen(false);
-            setEventDetailsLoading(false);
-            if (onEditEvent) {
-              onEditEvent(event);
-            }
-          }}
-          variant="contained"
-          fullWidth={matchDownSM}
-          disabled={eventDetailsLoading}
+        <DialogTitle
           sx={{
             bgcolor: getEventTypeColor(event),
-            '&:hover': {
-              bgcolor: getEventTypeColor(event),
-              filter: 'brightness(0.9)'
-            },
-            '&:disabled': {
-              bgcolor: alpha(getEventTypeColor(event), 0.3)
-            }
+            color: 'white',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1,
+            position: 'relative',
+            zIndex: 1
           }}
         >
-          Edit Event
-        </Button>
-      </DialogActions>
-    </Dialog>
+          <Info />
+          Event Details
+          {eventDetailsLoading && (
+            <Box sx={{ ml: 'auto' }}>
+              <CircularProgress 
+                size={20} 
+                sx={{ 
+                  color: 'white',
+                  opacity: 0.8
+                }} 
+              />
+            </Box>
+          )}
+        </DialogTitle>
+        
+        <DialogContent sx={{ p: 0, height: matchDownSM ? '100%' : 'auto', position: 'relative' }}>
+          {eventDetailsLoading ? (
+            // Loading State
+            <Box sx={{ 
+              height: matchDownSM ? 'calc(100vh - 140px)' : '400px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 2,
+              bgcolor: 'background.default'
+            }}>
+              <CircularProgress 
+                size={60} 
+                sx={{ 
+                  color: getEventTypeColor(event),
+                  mb: 2
+                }} 
+              />
+              <Typography
+                variant="h6"
+                sx={{
+                  color: "text.secondary",
+                  fontWeight: 500
+                }}>
+                Loading Event Details...
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  textAlign: 'center',
+                  px: 3
+                }}>
+                Fetching participants, modules, and session information
+              </Typography>
+              
+              {/* Skeleton placeholders for better UX */}
+              <Stack spacing={2} sx={{ width: '100%', px: 3, mt: 3 }}>
+                <Box sx={{ 
+                  height: 60, 
+                  bgcolor: alpha(getEventTypeColor(event), 0.1), 
+                  borderRadius: 1,
+                  animation: 'pulse 1.5s ease-in-out infinite',
+                  '@keyframes pulse': {
+                    '0%': { opacity: 1 },
+                    '50%': { opacity: 0.5 },
+                    '100%': { opacity: 1 }
+                  }
+                }} />
+                <Box sx={{ 
+                  height: 40, 
+                  bgcolor: alpha(getEventTypeColor(event), 0.08), 
+                  borderRadius: 1,
+                  animation: 'pulse 1.5s ease-in-out infinite 0.2s'
+                }} />
+                <Box sx={{ 
+                  height: 80, 
+                  bgcolor: alpha(getEventTypeColor(event), 0.06), 
+                  borderRadius: 1,
+                  animation: 'pulse 1.5s ease-in-out infinite 0.4s'
+                }} />
+              </Stack>
+            </Box>
+          ) : (
+            // Actual Content
+            <Box sx={{ 
+              height: matchDownSM ? 'calc(100vh - 140px)' : 'auto',
+              overflow: 'auto',
+              '&::-webkit-scrollbar': {
+                width: '6px',
+              },
+              '&::-webkit-scrollbar-track': {
+                background: 'rgba(0, 0, 0, 0.05)',
+              },
+              '&::-webkit-scrollbar-thumb': {
+                background: alpha(getEventTypeColor(event), 0.3),
+                borderRadius: '3px',
+                '&:hover': {
+                  background: alpha(getEventTypeColor(event), 0.5),
+                },
+              },
+            }}>
+              <EventDetailsSection
+                selectedDate={new Date(event.start)}
+                selectedEventId={event.id}
+                project={project}
+                availableRoles={[]}
+              />
+            </Box>
+          )}
+        </DialogContent>
+        
+        <DialogActions sx={{
+          p: 2,
+          px: 3,
+          pb: matchDownSM ? 'calc(16px + env(safe-area-inset-bottom, 0px))' : 2,
+          bgcolor: 'background.paper',
+          borderTop: `1px solid ${alpha(theme.palette.divider, 0.1)}`,
+          position: matchDownSM ? 'sticky' : 'relative',
+          bottom: 0,
+          zIndex: 10,
+          gap: 1.5,
+          flexDirection: matchDownSM ? 'row' : 'row',
+          '& > button': {
+            minHeight: 48,
+            fontSize: '1rem'
+          }
+        }}>
+          <Button
+            onClick={() => {
+              setManageEventDialogOpen(false);
+              setEventDetailsLoading(false);
+            }}
+            variant="outlined"
+            fullWidth={matchDownSM}
+            disabled={eventDetailsLoading}
+            sx={{
+              borderColor: alpha(getEventTypeColor(event), 0.3),
+              color: getEventTypeColor(event),
+              '&:hover': {
+                borderColor: getEventTypeColor(event),
+                bgcolor: alpha(getEventTypeColor(event), 0.05)
+              }
+            }}
+          >
+            Close
+          </Button>
+          <Button
+            onClick={() => {
+              setManageEventDialogOpen(false);
+              setEventDetailsLoading(false);
+              if (onEditEvent) {
+                onEditEvent(event);
+              }
+            }}
+            variant="contained"
+            fullWidth={matchDownSM}
+            disabled={eventDetailsLoading}
+            sx={{
+              bgcolor: getEventTypeColor(event),
+              '&:hover': {
+                bgcolor: getEventTypeColor(event),
+                filter: 'brightness(0.9)'
+              },
+              '&:disabled': {
+                bgcolor: alpha(getEventTypeColor(event), 0.3)
+              }
+            }}
+          >
+            Edit Event
+          </Button>
+        </DialogActions>
+      </Dialog>
 
-    {/* Email Access Dialog for sending tool credentials */}
-    <EmailAccessDialog
-      open={emailAccessDialogOpen}
-      onClose={() => {
-        setEmailAccessDialogOpen(false);
-        setEmailAccessParticipants([]);
-      }}
-      selectedParticipants={emailAccessParticipants}
-      onSend={handleSendEmailCredentials}
-    />
+      {/* Email Access Dialog for sending tool credentials */}
+      <EmailAccessDialog
+        open={emailAccessDialogOpen}
+        onClose={() => {
+          setEmailAccessDialogOpen(false);
+          setEmailAccessParticipants([]);
+        }}
+        selectedParticipants={emailAccessParticipants}
+        onSend={handleSendEmailCredentials}
+      />
 
-    {/* Send Invite Dialog for sending calendar invites to selected participants */}
-    <SendInviteDialog
-      open={sendInviteDialogOpen}
-      onClose={() => {
-        setSendInviteDialogOpen(false);
-        setSendInviteParticipants([]);
-      }}
-      participants={sendInviteParticipants}
-      eventTitle={event?.title || 'Event'}
-      onSend={handleSendCalendarInvites}
-    />
+      {/* Send Invite Dialog for sending calendar invites to selected participants */}
+      <SendInviteDialog
+        open={sendInviteDialogOpen}
+        onClose={() => {
+          setSendInviteDialogOpen(false);
+          setSendInviteParticipants([]);
+        }}
+        participants={sendInviteParticipants}
+        eventTitle={event?.title || 'Event'}
+        onSend={handleSendCalendarInvites}
+      />
     </>
   );
 };

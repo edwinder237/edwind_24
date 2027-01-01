@@ -1,9 +1,16 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { id, optional, text } from '../../../../../lib/api/accepts.js';
 import prisma from '../../../../../lib/prisma';
 import { holdPerson, isOneOf } from '../../../../../lib/organization/organizationPeople.js';
 
+const query = { id: text('The person\'s number') };
+
 export default createHandler({
   scope: 'admin',
+  accepts: {
+    GET: { query },
+    PUT: { query, body: { roleId: optional(id('The role\'s number')) } } // none: the person has no role any more
+  },
 
   GET: async (req, res) => {
     const { organizationId } = req.orgContext;
@@ -14,12 +21,8 @@ export default createHandler({
       select: { id: true, sub_organizationId: true, email: true }
     });
 
-    if (!targetUser) {
+    if (!targetUser || !await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const assignment = await prisma.user_role_assignments.findUnique({
@@ -57,12 +60,8 @@ export default createHandler({
       select: { id: true, sub_organizationId: true, email: true }
     });
 
-    if (!targetUser) {
+    if (!targetUser || !await isOneOf(prisma, targetUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, targetUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const { roleId } = req.body;
@@ -81,7 +80,7 @@ export default createHandler({
     }
 
     const role = await prisma.system_roles.findUnique({
-      where: { id: parseInt(roleId, 10) }
+      where: { id: roleId }
     });
 
     if (!role) {

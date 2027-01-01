@@ -1,233 +1,94 @@
-/**
- * ============================================
- * POST /api/participants/bulk-upload-credentials
- * ============================================
- *
- * Bulk creates tool access credentials for existing project participants.
- * Matches participants by email (primary) or externalId (fallback).
- * Skips duplicates where tool+username already exists for a participant.
- */
-
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { logFailure } from '../../../lib/errors/errorLog.js';
+import { anyRecord, id, listOf, readFields } from '../../../lib/api/accepts.js';
+import { LOGINS_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
+import { UPLOADED_LOGIN } from '../../../lib/participants/toolAccessScope.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
+const sameLogin = ({ participantId, tool, username }) => JSON.stringify([participantId, tool, username]);
+
+/**
+ * POST /api/participants/bulk-upload-credentials: the tool logins of a file, for the people in a project.
+ *
+ * A row names a person by their email address, or else by their external ID, and a tool by its number. A row that is
+ * wrong is said by its place in the list, and what is wrong by the name of the column: never what it holds, which can be
+ * an access code. A login that is there already is skipped. All the others are saved in one step, so either all of them
+ * are there or none.
+ */
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        // Each row is read by itself below: what is wrong with one is said of that one, and the others are saved
+        credentials: listOf('The list of logins', anyRecord('a row'), { max: LOGINS_PER_REQUEST, filled: true })
+      }
+    }
+  },
   POST: async (req, res) => {
-  const { orgContext } = req;
     const { projectId, credentials } = req.body;
 
-    if (!credentials || !Array.isArray(credentials) || credentials.length === 0) {
-      throw new ValidationError('Credentials array is required');
-    }
+    const project = await req.db.projects.findFirst({ where: { id: projectId }, select: { sub_organizationId: true } });
+    if (!project) throw new NotFoundError('Project not found');
 
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
+    const [tools, people] = await Promise.all([
+      req.db.organization_tools.findMany({ where: { sub_organizationId: project.sub_organizationId, isActive: true } }),
+      req.db.participants.findMany({
+        where: { projects: { some: { projectId, status: 'active' } } },
+        select: { id: true, email: true, externalId: true, toolAccesses: { where: { isActive: true }, select: { participantId: true, tool: true, username: true } } }
+      })
+    ]);
+    const toolOf = new Map(tools.map((tool) => [tool.id, tool]));
+    const byEmail = new Map(people.map((person) => [person.email.toLowerCase().trim(), person.id]));
+    const byExternalId = new Map(people.filter(({ externalId }) => externalId?.trim()).map((person) => [person.externalId.trim(), person.id]));
+    const known = new Set(people.flatMap(({ toolAccesses }) => toolAccesses).map(sameLogin));
 
-    // Verify project ownership via org scope
-    const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) },
-      select: {
-        id: true,
-        sub_organizationId: true
-      }
-    });
-
-    if (!project) {
-      throw new NotFoundError('Project not found');
-    }
-
-    // Collect unique toolIds from credentials and fetch matching org tools
-    const toolIds = [...new Set(credentials.map(c => c.toolId).filter(Boolean))];
-    const orgToolMap = new Map();
-    if (toolIds.length > 0) {
-      const orgTools = await prisma.organization_tools.findMany({
-        where: {
-          id: { in: toolIds },
-          sub_organizationId: project.sub_organizationId,
-          isActive: true
-        }
-      });
-      orgTools.forEach(t => orgToolMap.set(t.id, t));
-    }
-
-    // Get all active project participants with emails and externalIds for matching
-    const projectParticipants = await prisma.project_participants.findMany({
-      where: { projectId: parseInt(projectId), status: 'active' },
-      include: {
-        participant: {
-          select: { id: true, email: true, externalId: true, firstName: true, lastName: true }
-        }
-      }
-    });
-
-    // Build lookup maps: email -> participantId, externalId -> participantId
-    const emailToParticipant = new Map();
-    const externalIdToParticipant = new Map();
-    projectParticipants.forEach(pp => {
-      const email = pp.participant?.email?.toLowerCase().trim();
-      if (email) emailToParticipant.set(email, pp.participant.id);
-
-      const extId = pp.participant?.externalId?.trim();
-      if (extId) externalIdToParticipant.set(extId, pp.participant.id);
-    });
-
-    // Process credentials in batches
-    const created = [];
+    const logins = [];
     const skipped = [];
     const errors = [];
-    const batchSize = 10;
-
-    for (let i = 0; i < credentials.length; i += batchSize) {
-      const batch = credentials.slice(i, i + batchSize);
-
-      try {
-        const batchResult = await prisma.$transaction(async (tx) => {
-          const batchCreated = [];
-          const batchSkipped = [];
-          const batchErrors = [];
-
-          for (const cred of batch) {
-            try {
-              // Match participant by email (primary) or externalId (fallback)
-              const email = cred.email?.toLowerCase().trim();
-              const extId = cred.externalId?.trim();
-              let participantId = email ? emailToParticipant.get(email) : null;
-
-              if (!participantId && extId) {
-                participantId = externalIdToParticipant.get(extId);
-              }
-
-              if (!participantId) {
-                batchErrors.push({
-                  email: cred.email || cred.externalId || 'unknown',
-                  error: 'No matching participant found in this project'
-                });
-                continue;
-              }
-
-              // Resolve tool from toolId or fall back to direct tool name
-              let toolName = cred.tool || null;
-              let toolType = cred.toolType || null;
-              let toolUrl = cred.toolUrl || null;
-              let toolDescription = cred.toolDescription || null;
-              let organizationToolId = null;
-
-              if (cred.toolId) {
-                const orgTool = orgToolMap.get(cred.toolId);
-                if (!orgTool) {
-                  batchErrors.push({
-                    email: cred.email || cred.externalId || 'unknown',
-                    error: `Tool template with ID ${cred.toolId} not found`
-                  });
-                  continue;
-                }
-                toolName = orgTool.name;
-                toolType = orgTool.toolType;
-                toolUrl = orgTool.toolUrl;
-                toolDescription = orgTool.toolDescription;
-                organizationToolId = orgTool.id;
-              }
-
-              if (!toolName || !cred.username || !cred.accessCode) {
-                batchErrors.push({
-                  email: cred.email || cred.externalId || 'unknown',
-                  error: 'Missing required fields (toolId, username, accessCode)'
-                });
-                continue;
-              }
-
-              // Check for existing duplicate (same tool + username for this participant)
-              const existing = await tx.toolAccesses.findFirst({
-                where: {
-                  participantId,
-                  tool: toolName,
-                  username: cred.username,
-                  isActive: true
-                }
-              });
-
-              if (existing) {
-                batchSkipped.push({
-                  email: cred.email || '',
-                  tool: toolName,
-                  username: cred.username,
-                  reason: 'Tool access already exists for this participant'
-                });
-                continue;
-              }
-
-              // Create new tool access
-              await tx.toolAccesses.create({
-                data: {
-                  tool: toolName,
-                  toolType: toolType || toolName.toLowerCase(),
-                  toolUrl: toolUrl || null,
-                  toolDescription: toolDescription || null,
-                  username: cred.username,
-                  accessCode: cred.accessCode,
-                  participantId,
-                  organizationToolId,
-                  isActive: true,
-                  createdBy: 'csv-credential-upload',
-                  updatedBy: 'csv-credential-upload'
-                }
-              });
-
-              batchCreated.push({
-                email: cred.email || '',
-                tool: toolName,
-                username: cred.username,
-                participantId
-              });
-
-            } catch (err) {
-              // The code only: a database error can repeat the values, here an access code
-              console.error('Error saving a credential:', err.code || err.name);
-              batchErrors.push({
-                email: cred.email || cred.externalId || 'unknown',
-                error: 'This credential could not be saved. Check the row and try again.'
-              });
-            }
-          }
-
-          return { batchCreated, batchSkipped, batchErrors };
-        }, {
-          timeout: 30000
-        });
-
-        created.push(...batchResult.batchCreated);
-        skipped.push(...batchResult.batchSkipped);
-        errors.push(...batchResult.batchErrors);
-
-      } catch (batchError) {
-        logFailure('Error processing credential batch:', batchError, req);
-        batch.forEach(cred => {
-          errors.push({
-            email: cred.email || cred.externalId || 'unknown',
-            error: 'This group of credentials could not be saved. Try again.'
-          });
-        });
+    for (const [index, sent] of credentials.entries()) {
+      const row = index + 1;
+      const { values, says } = readFields(UPLOADED_LOGIN, sent);
+      if (says) {
+        errors.push({ row, error: `${says}.` });
+        continue;
       }
+      const participantId = byEmail.get(values.email?.toLowerCase().trim()) ?? byExternalId.get(values.externalId?.trim());
+      const tool = toolOf.get(values.toolId);
+      if (!participantId || !tool) {
+        errors.push({ row, error: participantId ? 'There is no tool with this toolId.' : 'Nobody in this project has this email or externalId.' });
+        continue;
+      }
+      const login = {
+        tool: tool.name,
+        toolType: tool.toolType || tool.name.toLowerCase(),
+        toolUrl: tool.toolUrl || null,
+        toolDescription: tool.toolDescription || null,
+        username: values.username,
+        accessCode: values.accessCode,
+        participantId,
+        organizationToolId: tool.id,
+        isActive: true,
+        createdBy: 'csv-credential-upload',
+        updatedBy: 'csv-credential-upload'
+      };
+      if (known.has(sameLogin(login))) {
+        skipped.push({ row, tool: tool.name, reason: 'Tool access already exists for this participant' });
+        continue;
+      }
+      known.add(sameLogin(login));
+      logins.push(login);
     }
+
+    if (logins.length > 0) await req.db.toolAccesses.createMany({ data: logins });
 
     return res.status(200).json({
       success: true,
-      message: `Successfully processed ${created.length} credentials`,
+      message: `Successfully processed ${logins.length} credentials`,
       data: {
-        created,
         skipped,
         errors,
-        summary: {
-          total: credentials.length,
-          created: created.length,
-          skipped: skipped.length,
-          failed: errors.length
-        }
+        summary: { total: credentials.length, created: logins.length, skipped: skipped.length, failed: errors.length }
       }
     });
   }

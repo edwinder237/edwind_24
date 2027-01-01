@@ -39,7 +39,9 @@ const AuditLogFilters = ({ filters, onFilterChange, onClearFilters }) => {
 
   return (
     <Box sx={{ mb: 3 }}>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{
+        alignItems: "flex-start"
+      }}>
         {/* Entity Type Filter */}
         <FormControl size="small" sx={{ minWidth: 140 }}>
           <InputLabel>Entity Type</InputLabel>
@@ -79,8 +81,10 @@ const AuditLogFilters = ({ filters, onFilterChange, onClearFilters }) => {
           label="From Date"
           value={filters.startDate || ''}
           onChange={(e) => handleChange('startDate', e.target.value)}
-          InputLabelProps={{ shrink: true }}
           sx={{ minWidth: 140 }}
+          slotProps={{
+            inputLabel: { shrink: true }
+          }}
         />
 
         <TextField
@@ -89,8 +93,10 @@ const AuditLogFilters = ({ filters, onFilterChange, onClearFilters }) => {
           label="To Date"
           value={filters.endDate || ''}
           onChange={(e) => handleChange('endDate', e.target.value)}
-          InputLabelProps={{ shrink: true }}
           sx={{ minWidth: 140 }}
+          slotProps={{
+            inputLabel: { shrink: true }
+          }}
         />
 
         {/* Clear Filters Button */}

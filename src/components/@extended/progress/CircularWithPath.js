@@ -29,7 +29,9 @@ export default function CircularWithPath({ value, size, variant, thickness, show
             justifyContent: 'center'
           }}
         >
-          <Typography variant="caption" component="div" color="text.secondary">
+          <Typography variant="caption" component="div" sx={{
+            color: "text.secondary"
+          }}>
             {value ? `${Math.round(value)}%` : '0%'}
           </Typography>
         </Box>

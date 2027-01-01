@@ -73,13 +73,17 @@ const DataTableSkeleton = ({ rows = 10, columns = 6 }) => {
         {/* Header skeleton */}
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'stretch', sm: 'center' }}
           spacing={2}
-          sx={{ p: 2, pb: 0 }}
-        >
+          sx={{
+            justifyContent: "space-between",
+            alignItems: { xs: 'stretch', sm: 'center' },
+            p: 2,
+            pb: 0
+          }}>
           <Skeleton variant="rounded" width={300} height={40} />
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Skeleton variant="circular" width={32} height={32} />
             <Skeleton variant="rounded" width={140} height={36} />
           </Stack>
@@ -109,7 +113,9 @@ const DataTableSkeleton = ({ rows = 10, columns = 6 }) => {
                   {[...Array(columns)].map((_, colIndex) => (
                     <TableCell key={colIndex}>
                       {colIndex === 0 ? (
-                        <Stack direction="row" spacing={1.5} alignItems="center">
+                        <Stack direction="row" spacing={1.5} sx={{
+                          alignItems: "center"
+                        }}>
                           <Skeleton variant="rounded" width={40} height={40} />
                           <Stack spacing={0.5}>
                             <Skeleton variant="text" width={120} height={20} />
@@ -135,8 +141,15 @@ const DataTableSkeleton = ({ rows = 10, columns = 6 }) => {
 
         {/* Pagination skeleton */}
         <Box sx={{ p: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Stack direction="row" spacing={1} alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               <Skeleton variant="text" width={80} height={20} />
               <Skeleton variant="rounded" width={60} height={32} />
               <Skeleton variant="text" width={40} height={20} />
@@ -254,11 +267,13 @@ function ReactTableCore({
       <Stack spacing={2}>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'stretch', sm: 'center' }}
           spacing={2}
-          sx={{ p: 2, pb: 0 }}
-        >
+          sx={{
+            justifyContent: "space-between",
+            alignItems: { xs: 'stretch', sm: 'center' },
+            p: 2,
+            pb: 0
+          }}>
           <GlobalFilter
             preGlobalFilteredRows={preGlobalFilteredRows}
             globalFilter={globalFilter}
@@ -266,7 +281,9 @@ function ReactTableCore({
             size="small"
             sx={{ minWidth: { xs: '100%', sm: 300 } }}
           />
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <CSVExport
               data={csvRowsOf(
                 columns,

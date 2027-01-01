@@ -561,8 +561,8 @@ test('the last sign-in of somebody who also belongs to another organization is n
 
 test('an organization changes only its own people, and only with yes or no', async () => {
   await people({ sam: { [THERE]: 'member' } }, { sam: { sub_organizationId: 1001 + SHIFT } });
-  assert.deepEqual([(await change('sam', { isActive: false })).status, (await call(onePerson, 'ada', { method: 'DELETE', query: { id: 'sam' } })).status, (await call(onePerson, 'ada', { query: { id: 'sam' } })).status], [403, 403, 403]);
-  assert.equal((await call(appRole, 'ada', { method: 'PUT', query: { id: 'sam' }, body: { roleId: 1 } })).status, 403);
+  assert.deepEqual([(await change('sam', { isActive: false })).status, (await call(onePerson, 'ada', { method: 'DELETE', query: { id: 'sam' } })).status, (await call(onePerson, 'ada', { query: { id: 'sam' } })).status], [404, 404, 404]);
+  assert.equal((await call(appRole, 'ada', { method: 'PUT', query: { id: 'sam' }, body: { roleId: 1 } })).status, 404);
   assert.deepEqual((await listed()).map(({ id }) => id), ['ada']);
   assert.deepEqual([(await change('sam', { isActive: 'false' }, 'eve')).status, row('sam').isActive, changes], [400, true, []]);
 });

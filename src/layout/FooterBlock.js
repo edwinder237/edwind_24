@@ -12,11 +12,14 @@ import { motion } from 'framer-motion';
 import useConfig from 'hooks/useConfig';
 import AnimateButton from 'components/@extended/AnimateButton';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
-import LegalModal from 'components/LegalModal';
+import { dialogWhenOpened } from 'components/loadWhenOpened';
 import Logo from 'components/logo';
+import publicPagePart from 'utils/publicPagePart';
 
 // assets
 import { SendOutlined } from '@ant-design/icons';
+
+const LegalModal = dialogWhenOpened(() => import('components/LegalModal'));
 
 // link - custom style
 const FooterLink = styled(Link)(({ theme }) => ({
@@ -72,7 +75,13 @@ const FooterBlock = ({ isFull }) => {
           }}
         >
           <Container>
-            <Grid container alignItems="center" justifyContent="space-between" spacing={2}>
+            <Grid
+              container
+              spacing={2}
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between"
+              }}>
               <Grid item xs={12} md={6} sx={{ position: 'relative', zIndex: 1 }}>
                 <Grid container spacing={2} sx={{ [theme.breakpoints.down('md')]: { pr: 0, textAlign: 'center' } }}>
                   <Grid item xs={12}>
@@ -114,7 +123,7 @@ const FooterBlock = ({ isFull }) => {
                           variant="contained"
                           endIcon={<SendOutlined />}
                           component={Link}
-                          href="#contact"
+                          {...publicPagePart('contact')}
                         >
                           Contact Us
                         </Button>
@@ -158,17 +167,13 @@ const FooterBlock = ({ isFull }) => {
               <Grid container spacing={{ xs: 5, md: 2 }}>
                 <Grid item xs={6} sm={4}>
                   <Stack spacing={{ xs: 3, md: 5 }}>
-                    <Typography variant="h5" color={textColor} sx={{ fontWeight: 500 }}>
+                    <Typography variant="h5" sx={{ color: textColor, fontWeight: 500 }}>
                       Company
                     </Typography>
                     <Stack spacing={{ xs: 1.5, md: 2.5 }}>
                       <FooterLink
-                        href="#contact"
+                        {...publicPagePart('contact')}
                         underline="none"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-                        }}
                       >
                         Contact Us
                       </FooterLink>
@@ -177,7 +182,7 @@ const FooterBlock = ({ isFull }) => {
                 </Grid>
                 <Grid item xs={6} sm={4}>
                   <Stack spacing={{ xs: 3, md: 5 }}>
-                    <Typography variant="h5" color={textColor} sx={{ fontWeight: 500 }}>
+                    <Typography variant="h5" sx={{ color: textColor, fontWeight: 500 }}>
                       Legal
                     </Typography>
                     <Stack spacing={{ xs: 1.5, md: 2.5 }}>

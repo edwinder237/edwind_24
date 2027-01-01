@@ -42,10 +42,10 @@ const CallToActionPage = () => {
       <Container>
         <Grid
           container
-          alignItems="stretch"
-          justifyContent="center"
           spacing={4}
           sx={{
+            alignItems: "stretch",
+            justifyContent: "center",
             position: 'relative',
             zIndex: 1,
             pt: { md: 12, xs: 7.5 },

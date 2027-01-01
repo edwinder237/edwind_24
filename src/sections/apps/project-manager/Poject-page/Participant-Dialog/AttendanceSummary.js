@@ -12,13 +12,20 @@ import MainCard from 'components/MainCard';
 const AttendanceSummaryCard = ({ count, label, icon: IconComponent, color }) => {
   return (
     <MainCard>
-      <Grid container justifyContent="space-between" alignItems="center">
+      <Grid
+        container
+        sx={{
+          justifyContent: "space-between",
+          alignItems: "center"
+        }}>
         <Grid item>
           <Stack spacing={1}>
             <Typography variant="h3" sx={{ fontWeight: 600 }}>
               {count}
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{
+              color: "text.secondary"
+            }}>
               {label}
             </Typography>
           </Stack>

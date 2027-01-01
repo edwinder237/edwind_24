@@ -14,7 +14,7 @@ import * as microsoftService from './microsoftCalendarService.js';
 import { buildFullSyncWhere } from './syncScope.js';
 import { hasAuthError, recordSyncFailure, getValidAccessToken as getValidAccessTokenWith } from './tokenRefresh.js';
 import { EVENT_NAMES, withOwnNames } from '../projects/projectAnswer.js';
-import { PROJECT_STATUS } from '../../constants/index.js';
+import { CLOSED_PROJECT_STATUS } from '../../constants/index.js';
 import { logFailure } from '../errors/errorLog.js';
 
 /**
@@ -38,7 +38,6 @@ export async function syncEventToCalendars(eventId, action, userId, { subOrganiz
     if (integrations.length === 0) return;
 
     // Fetch event data (not needed for delete if we have pre-captured mappings)
-    const SYNCABLE_STATUSES = [PROJECT_STATUS.PLANNING, PROJECT_STATUS.SCHEDULED, PROJECT_STATUS.IN_PROGRESS];
     let event = null;
     if (action !== 'delete') {
       event = withOwnNames(await prisma.events.findFirst({
@@ -54,8 +53,8 @@ export async function syncEventToCalendars(eventId, action, userId, { subOrganiz
         return;
       }
 
-      // Skip sync for projects not in an active status
-      if (event.project && !SYNCABLE_STATUSES.includes(event.project.projectStatus)) {
+      // Only projects that are going on
+      if (event.project && CLOSED_PROJECT_STATUS.includes(event.project.projectStatus)) {
         return;
       }
     }
@@ -256,15 +255,8 @@ function getValidAccessToken(integration) {
  */
 export async function syncAllProjectEvents(userId, projectId, { futureOnly = true, subOrganizationIds, viewAllProjects = false } = {}) {
   // Only events of projects the caller may see (throws without an organisation)
-  const SYNCABLE_STATUSES = [PROJECT_STATUS.PLANNING, PROJECT_STATUS.SCHEDULED, PROJECT_STATUS.IN_PROGRESS];
-  const whereClause = buildFullSyncWhere({
-    subOrganizationIds,
-    viewAllProjects,
-    createdBy: userId,
-    projectId,
-    futureOnly,
-    syncableStatuses: SYNCABLE_STATUSES,
-  });
+  const scope = { subOrganizationIds, viewAllProjects, createdBy: userId, projectId, futureOnly };
+  const whereClause = buildFullSyncWhere(scope);
 
   const integrations = await prisma.calendar_integrations.findMany({
     where: { userId, isActive: true },
@@ -274,7 +266,7 @@ export async function syncAllProjectEvents(userId, projectId, { futureOnly = tru
     return { synced: 0, errors: 0 };
   }
 
-  // Events to sync: the caller's organisation, active project statuses
+  // Events to sync: the caller's organisation, projects that are going on
   const found = await prisma.events.findMany({
     where: whereClause,
     include: {
@@ -339,10 +331,14 @@ export async function syncAllProjectEvents(userId, projectId, { futureOnly = tru
     });
   }
 
+  // Nothing to send: is it because the projects are closed?
+  const inClosedProjects = events.length === 0 ? await prisma.events.count({ where: buildFullSyncWhere({ ...scope, closed: true }) }) : 0;
+
   return {
     synced,
     errors,
     total: events.length,
+    ...(inClosedProjects > 0 && { inClosedProjects }),
     ...(skippedIntegrations.length > 0 && {
       skipped: skippedIntegrations.length,
       skippedProviders: skippedIntegrations.map(i => i.provider),

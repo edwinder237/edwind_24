@@ -93,6 +93,15 @@ function AppTable({
 
   const filterTypes = useMemo(() => renderFilterTypes, []);
   const defaultSortBy = initialSortBy || { id: columns[0]?.accessor || "id", desc: false };
+  // The state to start from, and to return to when the rows change. It stays the same object, its lists too: a new
+  // list in every draw would count as a change, which returns to the start again, and so on without end
+  const [initialState] = useState(() => ({
+    pageIndex: 0,
+    pageSize: initialPageSize,
+    hiddenColumns: initialHiddenColumns,
+    filters: [],
+    sortBy: [defaultSortBy],
+  }));
 
   const {
     getTableProps,
@@ -116,12 +125,7 @@ function AppTable({
       columns,
       data,
       filterTypes,
-      initialState: {
-        pageIndex: 0,
-        pageSize: initialPageSize,
-        hiddenColumns: initialHiddenColumns,
-        sortBy: [defaultSortBy],
-      },
+      initialState,
       ...tableProps,
     },
     useGlobalFilter,
@@ -132,14 +136,11 @@ function AppTable({
     useRowSelect
   );
 
-  // Handle responsive column hiding
+  // Handle responsive column hiding. By name: a list would be another one in every draw, and the table would never rest
+  const hiddenColumns = (matchDownSM ? [...initialHiddenColumns, ...responsiveHiddenColumns] : initialHiddenColumns).join();
   useEffect(() => {
-    if (matchDownSM && responsiveHiddenColumns.length > 0) {
-      setHiddenColumns([...initialHiddenColumns, ...responsiveHiddenColumns]);
-    } else {
-      setHiddenColumns(initialHiddenColumns);
-    }
-  }, [matchDownSM, initialHiddenColumns, responsiveHiddenColumns]);
+    setHiddenColumns(hiddenColumns ? hiddenColumns.split(",") : []);
+  }, [hiddenColumns, setHiddenColumns]);
 
   // Handle row click
   const handleRowClick = useCallback((row) => {
@@ -196,13 +197,24 @@ function AppTable({
           border: '1px solid',
           borderColor: 'primary.light',
         }}>
-          <Stack direction="row" spacing={2} alignItems="center">
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             <PlusOutlined style={{ fontSize: 24, color: theme.palette.primary.main }} />
-            <Box flex={1}>
-              <Typography variant="subtitle1" fontWeight={600} color="primary.main">
+            <Box sx={{
+              flex: 1
+            }}>
+              <Typography
+                variant="subtitle1"
+                sx={{
+                  fontWeight: 600,
+                  color: "primary.main"
+                }}>
                 {addButtonText}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {addButtonDescription}
               </Typography>
             </Box>
@@ -229,12 +241,20 @@ function AppTable({
         <Stack
           direction={matchDownSM ? "column" : "row"}
           spacing={2}
-          justifyContent="space-between"
-          alignItems={matchDownSM ? "stretch" : "center"}
-          sx={{ p: 3, pb: 0 }}
-        >
+          sx={{
+            justifyContent: "space-between",
+            alignItems: matchDownSM ? "stretch" : "center",
+            p: 3,
+            pb: 0
+          }}>
           {/* Left side - Search */}
-          <Stack direction="row" spacing={2} alignItems="center" flex={1}>
+          <Stack
+            direction="row"
+            spacing={2}
+            sx={{
+              alignItems: "center",
+              flex: 1
+            }}>
             {showGlobalFilter && (
               <GlobalFilter
                 preGlobalFilteredRows={preGlobalFilteredRows}
@@ -248,13 +268,16 @@ function AppTable({
           {/* Right side - Actions */}
           <Stack
             direction="row"
-            alignItems="center"
             spacing={2}
-            flexWrap="wrap"
-            justifyContent={matchDownSM ? "center" : "flex-end"}
-          >
+            sx={{
+              alignItems: "center",
+              flexWrap: "wrap",
+              justifyContent: matchDownSM ? "center" : "flex-end"
+            }}>
             {/* Dropdowns group */}
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               {showSorting && (
                 <SortingSelect
                   sortBy={defaultSortBy.id}
@@ -346,7 +369,9 @@ function AppTable({
             )}
 
             {/* Action buttons group */}
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}>
               {/* Add button */}
               {showAddButton && handleAdd && (
                 <Button
@@ -397,10 +422,17 @@ function AppTable({
             }}
           >
             <PlusOutlined style={{ fontSize: 48, color: theme.palette.primary.light, marginBottom: 16 }} />
-            <Typography variant="h5" gutterBottom color="text.primary">
+            <Typography variant="h5" gutterBottom sx={{
+              color: "text.primary"
+            }}>
               {emptyMessage}
             </Typography>
-            <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+            <Typography
+              variant="body1"
+              sx={{
+                color: "text.secondary",
+                mb: 4
+              }}>
               Get started by creating your first item
             </Typography>
             <Button

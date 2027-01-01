@@ -84,16 +84,25 @@ const StatCard = ({ title, value, icon, color = 'primary', subtitle }) => {
       }}
     >
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Box>
             <Typography variant="h3" sx={{ mb: 0.5 }}>
               {value}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               {title}
             </Typography>
             {subtitle && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {subtitle}
               </Typography>
             )}
@@ -202,13 +211,20 @@ const billingLabel = ({ status, atStripe, organizations }) => {
 const CountChips = ({ rows, labelOf, needsLook }) => {
   if (!rows?.length) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         {rows ? '—' : 'Not available'}
       </Typography>
     );
   }
   return (
-    <Stack direction="row" flexWrap="wrap" gap={0.5}>
+    <Stack
+      direction="row"
+      sx={{
+        flexWrap: "wrap",
+        gap: 0.5
+      }}>
       {rows.map((row) => (
         <Chip key={labelOf(row)} size="small" label={labelOf(row)} color={needsLook(row) ? 'warning' : 'default'} variant="outlined" />
       ))}
@@ -414,7 +430,9 @@ const InternalOrganizationsPage = () => {
               <Typography variant="h4" gutterBottom>
                 Owner Access Required
               </Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 This page is only accessible to platform owners.
               </Typography>
             </Box>
@@ -485,12 +503,14 @@ const InternalOrganizationsPage = () => {
                 placeholder="Search organizations..."
                 value={search}
                 onChange={handleSearchChange}
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <SearchOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
@@ -572,7 +592,9 @@ const InternalOrganizationsPage = () => {
                 ) : organizations.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={12} align="center" sx={{ py: 4 }}>
-                      <Typography color="text.secondary">
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>
                         No organizations found
                       </Typography>
                     </TableCell>
@@ -592,7 +614,9 @@ const InternalOrganizationsPage = () => {
                         }}
                       >
                         <TableCell>
-                          <Stack direction="row" alignItems="center" spacing={2}>
+                          <Stack direction="row" spacing={2} sx={{
+                            alignItems: "center"
+                          }}>
                             {org.logoUrl ? (
                               <Box
                                 component="img"
@@ -633,7 +657,9 @@ const InternalOrganizationsPage = () => {
                               >
                                 {org.title}
                               </Typography>
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {org.id?.slice(0, 8)}...
                               </Typography>
                             </Box>
@@ -646,7 +672,9 @@ const InternalOrganizationsPage = () => {
                               planName={org.subscription.planName}
                             />
                           ) : (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               No subscription
                             </Typography>
                           )}
@@ -690,12 +718,16 @@ const InternalOrganizationsPage = () => {
                           />
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>
                             {new Date(org.createdAt).toLocaleDateString()}
                           </Typography>
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                          }}>
                             {org.lastActiveAt
                               ? new Date(org.lastActiveAt).toLocaleDateString()
                               : '—'}
@@ -715,7 +747,9 @@ const InternalOrganizationsPage = () => {
                           </Tooltip>
                         </TableCell>
                         <TableCell align="center">
-                          <Stack direction="row" spacing={0.5} justifyContent="center">
+                          <Stack direction="row" spacing={0.5} sx={{
+                            justifyContent: "center"
+                          }}>
                             <Tooltip title="View Details">
                               <IconButton
                                 size="small"
@@ -757,7 +791,13 @@ const InternalOrganizationsPage = () => {
               </TableBody>
             </Table>
           </TableContainer>
-          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: "block",
+              mt: 1
+            }}>
             People who were invited and haven&apos;t signed in yet are not counted
           </Typography>
 
@@ -765,7 +805,13 @@ const InternalOrganizationsPage = () => {
             <Box sx={{ mt: 2 }}>
               <Typography variant="subtitle2" sx={{ mb: 1 }}>Billing in all organizations</Typography>
               <BillingCounts billing={billing} />
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  display: "block",
+                  mt: 1
+                }}>
                 Deactivated organizations are not counted
               </Typography>
             </Box>

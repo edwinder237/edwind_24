@@ -1,6 +1,6 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireGroup } from '../../../lib/api/orgGuards.js';
+import { id } from '../../../lib/api/accepts.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 import { getProgressCache, getCacheDuration } from '../../../utils/progressCache';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { membersStillIn } from '../../../lib/projects/projectMembers.js';
@@ -10,7 +10,7 @@ const progressCache = getProgressCache();
 const CACHE_DURATION = getCacheDuration();
 
 // Helper function to calculate individual participant progress
-async function calculateIndividualParticipantProgress(participantId, projectParticipantId, groupId, projectId) {
+async function calculateIndividualParticipantProgress(db, participantId, projectParticipantId, groupId, projectId) {
   try {
     // Ensure we have valid parameters
     if (!groupId || !participantId) {
@@ -18,7 +18,7 @@ async function calculateIndividualParticipantProgress(participantId, projectPart
     }
 
     // Get curriculums assigned to this group
-    const groupCurriculumData = await prisma.group_curriculums.findMany({
+    const groupCurriculumData = await db.group_curriculums.findMany({
       where: {
         groupId: groupId,
         isActive: true
@@ -93,14 +93,14 @@ async function calculateIndividualParticipantProgress(participantId, projectPart
 }
 
 // Helper function to calculate curriculum progress for a group, from the enrolments of the people in it
-async function calculateGroupCurriculumProgress(groupId, projectId, participantIds) {
+async function calculateGroupCurriculumProgress(db, groupId, projectId, participantIds) {
   try {
     if (participantIds.length === 0) {
       return 0; // No participants in group
     }
 
     // Get curriculums and their courses in one optimized query  
-    const groupCurriculumData = await prisma.group_curriculums.findMany({
+    const groupCurriculumData = await db.group_curriculums.findMany({
       where: {
         groupId: groupId,
         isActive: true
@@ -185,17 +185,13 @@ async function calculateGroupCurriculumProgress(groupId, projectId, participantI
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { groupId: id('The group\'s number'), projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
     const { groupId, projectId } = req.body;
 
-    if (!groupId || !projectId) {
-      return res.status(400).json({ error: 'Group ID and Project ID are required' });
-    }
-
-    // The group must be in that project, and the project must be the caller's organization's.
-    // This comes before the cache: a cached answer is given only to someone who may have it.
-    const group = await requireGroup(req, groupId, {
-      projectId,
+    // This comes before the cache: a cached answer is given only to someone who may have it
+    const group = await req.db.groups.findFirst({
+      where: { id: groupId, projectId },
       include: {
         participants: {
           include: {
@@ -215,6 +211,8 @@ export default createHandler({
       }
     });
 
+    if (!group) throw new NotFoundError('Group not found');
+
     // Check cache
     const cacheKey = `${group.id}-${group.projectId}`;
     const cached = progressCache.get(cacheKey);
@@ -225,7 +223,7 @@ export default createHandler({
 
     // Calculate group progress
     const members = membersStillIn(group.participants);
-    const groupProgress = await calculateGroupCurriculumProgress(group.id, group.projectId, members.map((member) => member.participantId));
+    const groupProgress = await calculateGroupCurriculumProgress(req.db, group.id, group.projectId, members.map((member) => member.participantId));
     
     // Calculate individual participant progress
     const participantsWithProgress = await Promise.all(
@@ -233,7 +231,7 @@ export default createHandler({
         try {
           const participantId = participantRelation.participant.participant.id; // UUID
           const projectParticipantId = participantRelation.participant.id; // Integer ID
-          const individualProgress = await calculateIndividualParticipantProgress(participantId, projectParticipantId, group.id, group.projectId);
+          const individualProgress = await calculateIndividualParticipantProgress(req.db, participantId, projectParticipantId, group.id, group.projectId);
           
           return {
             participantId: projectParticipantId,

@@ -38,15 +38,17 @@ const ActivityCard = ({ activity, index, getActivityColor, getActivityIcon }) =>
       <CardContent sx={{ pt: 0, pb: '16px !important' }}>
         <Typography
           variant="body2"
-          color="text.secondary"
           sx={{
+            color: "text.secondary",
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             display: '-webkit-box',
-            WebkitLineClamp: '2', // Limit to 2 lines
-            WebkitBoxOrient: 'vertical',
-          }}
-        >
+
+            // Limit to 2 lines
+            WebkitLineClamp: '2',
+
+            WebkitBoxOrient: 'vertical'
+          }}>
           {activity.description || activity.instructions || 'No description provided.'}
         </Typography>
       </CardContent>

@@ -79,7 +79,13 @@ const EmailCodeStep = ({
       <Typography variant="h5" gutterBottom>
         Confirm Your Email
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 3, overflowWrap: 'anywhere' }}>
+      <Typography
+        variant="body2"
+        sx={{
+          color: "text.secondary",
+          mb: 3,
+          overflowWrap: 'anywhere'
+        }}>
         {intro ?? (
           <>
             We sent an email to <strong>{email}</strong>. Type in the 6-digit code from it.
@@ -103,16 +109,18 @@ const EmailCodeStep = ({
         // Also takes a code that was pasted with spaces
         onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
         placeholder="123456"
-        inputProps={{ inputMode: 'numeric', autoComplete: 'one-time-code' }}
-        InputProps={{
+        sx={{ mb: 3 }}
+        slotProps={{
+          input: {
           startAdornment: (
             <InputAdornment position="start">
               <MailOutlined />
             </InputAdornment>
           )
-        }}
-        sx={{ mb: 3 }}
-      />
+          },
+
+          htmlInput: { inputMode: 'numeric', autoComplete: 'one-time-code' }
+        }} />
 
       <Button
         type="submit"

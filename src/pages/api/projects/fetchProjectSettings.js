@@ -22,28 +22,22 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { CURRICULUM_WITH_ITS_COURSES, withPlacesOnly } from '../../../lib/projects/projectFields.js';
 import { importablePlans } from '../../../lib/projects/agendaImport.js';
-import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
     const { projectId } = req.body;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
-
     try {
-    const ids = readSubOrganizationIds(req.orgContext);
-    const own = { sub_organizationId: { in: ids } };
 
     // The caller's organization's project, with its settings and basic related data
     const project = projectAnswer(await requireProject(req, projectId, {
@@ -98,7 +92,6 @@ export default createHandler({
         
         // Include project topics
         project_topics: {
-          where: { topic: own },
           include: {
             topic: {
               select: {
@@ -116,20 +109,7 @@ export default createHandler({
         
         // Include project curriculums
         project_curriculums: {
-          where: { curriculum: own },
-          include: {
-            curriculum: {
-              select: {
-                id: true,
-                cuid: true,
-                title: true,
-                description: true,
-                createdAt: true,
-                updatedAt: true,
-                sub_organizationId: true,
-              }
-            }
-          }
+          include: { curriculum: CURRICULUM_WITH_ITS_COURSES }
         },
         
         // Include basic counts
@@ -141,7 +121,7 @@ export default createHandler({
           }
         }
       }
-    }), ids);
+    }), readSubOrganizationIds(req.orgContext));
     
     // Fetch all available resources in parallel (no dependencies between them)
     const [
@@ -152,7 +132,7 @@ export default createHandler({
       availableCurriculums,
       availableInstructors
     ] = await Promise.all([
-      prisma.sub_organization_participant_role.findMany({
+      req.db.sub_organization_participant_role.findMany({
         where: {
           sub_organizationId: project.sub_organizationId,
           isActive: true
@@ -166,8 +146,8 @@ export default createHandler({
           title: 'asc'
         }
       }),
-      prisma.training_plans.findMany({
-        where: importablePlans(ids, project.id),
+      req.db.training_plans.findMany({
+        where: importablePlans(project.id),
         select: {
           id: true,
           title: true,
@@ -183,7 +163,7 @@ export default createHandler({
           title: 'asc'
         }
       }),
-      prisma.training_recipients.findMany({
+      req.db.training_recipients.findMany({
         where: {
           sub_organizationId: project.sub_organizationId
         },
@@ -202,7 +182,7 @@ export default createHandler({
           name: 'asc'
         }
       }),
-      prisma.topics.findMany({
+      req.db.topics.findMany({
         where: {
           sub_organizationId: project.sub_organizationId,
           isActive: true
@@ -219,7 +199,7 @@ export default createHandler({
           title: 'asc'
         }
       }),
-      prisma.curriculums.findMany({
+      req.db.curriculums.findMany({
         where: {
           sub_organizationId: project.sub_organizationId
         },
@@ -241,7 +221,7 @@ export default createHandler({
           title: 'asc'
         }
       }),
-      prisma.instructors.findMany({
+      req.db.instructors.findMany({
         where: {
           sub_organizationId: project.sub_organizationId,
           status: 'active'
@@ -272,6 +252,7 @@ export default createHandler({
           title: project.title,
           summary: project.summary,
           status: project.projectStatus,
+          projectStatus: project.projectStatus, // as the dashboard reads it
           startDate: project.startDate,
           endDate: project.endDate,
           trainingRecipientId: project.trainingRecipientId,
@@ -381,14 +362,7 @@ export default createHandler({
           curriculumId: pc.curriculumId,
           projectId: pc.projectId,
           assignedAt: pc.assignedAt,
-          curriculum: {
-            id: pc.curriculum.id,
-            cuid: pc.curriculum.cuid,
-            title: pc.curriculum.title,
-            description: pc.curriculum.description,
-            createdAt: pc.curriculum.createdAt,
-            updatedAt: pc.curriculum.updatedAt,
-          }
+          curriculum: withPlacesOnly(pc.curriculum)
         })) || [],
         
         // Summary

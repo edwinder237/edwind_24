@@ -132,7 +132,12 @@ const ParticipantChecklistDialog = ({
             <Typography variant="h4" component="div" sx={{ fontWeight: 600, color: theme.palette.text.primary }}>
               Participant Progress
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 0.5
+              }}>
               {checklistItem.title}
             </Typography>
           </Box>
@@ -254,13 +259,6 @@ const ParticipantChecklistDialog = ({
                 placeholder="Search participants by name or role..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
-                    </InputAdornment>
-                  ),
-                }}
                 sx={{
                   '& .MuiOutlinedInput-root': {
                     bgcolor: theme.palette.background.paper,
@@ -269,6 +267,15 @@ const ParticipantChecklistDialog = ({
                         borderColor: theme.palette.primary.main,
                       }
                     }
+                  }
+                }}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
+                      </InputAdornment>
+                    ),
                   }
                 }}
               />
@@ -347,7 +354,9 @@ const ParticipantChecklistDialog = ({
                     }
                     secondary={
                       <Box sx={{ mt: 0.5 }}>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {participant.role}
                           {!participant.isActive && (
                             <Chip 
@@ -417,10 +426,14 @@ const ParticipantChecklistDialog = ({
                   marginBottom: 16, 
                   color: theme.palette.text.disabled 
                 }} />
-                <Typography variant="h6" gutterBottom color="text.primary">
+                <Typography variant="h6" gutterBottom sx={{
+                  color: "text.primary"
+                }}>
                   No Participants
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   There are no participants enrolled in this project yet.
                 </Typography>
               </Box>

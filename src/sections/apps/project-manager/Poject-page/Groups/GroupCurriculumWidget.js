@@ -26,6 +26,7 @@ import {
   CheckCircleOutlined
 } from '@ant-design/icons';
 import { useDispatch } from 'store';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { refreshAnswers, TAB_ASKS_AFTER, useGetGroupCurriculumsQuery } from 'store/api/projectApi';
 import DeleteCard from 'components/cards/DeleteCard';
 
@@ -94,7 +95,7 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
         })
       });
 
-      const result = await response.json();
+      const result = await answerOf(response);
 
       if (result.success) {
         showNotification('Curriculum removed successfully', 'success');
@@ -106,7 +107,7 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
       }
     } catch (error) {
       console.error('Error removing curriculum:', error);
-      showNotification('Failed to remove curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to remove curriculum'), 'error');
     } finally {
       handleCloseConfirmDialog();
     }
@@ -148,10 +149,17 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
     return (
       <Box sx={{ p: 2, textAlign: 'center' }}>
         <InfoCircleOutlined style={{ fontSize: '32px', color: '#ccc', marginBottom: 8 }} />
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            mb: 1
+          }}>
           No curriculums assigned
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{
+          color: "text.secondary"
+        }}>
           Click "Add course" to assign curriculums to this group
         </Typography>
       </Box>
@@ -184,7 +192,9 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
                 <ListItemText
                   sx={{ overflow: 'hidden' }}
                   primary={
-                    <Stack direction="row" alignItems="flex-start" spacing={0.5}>
+                    <Stack direction="row" spacing={0.5} sx={{
+                      alignItems: "flex-start"
+                    }}>
                       <IconButton
                         size="small"
                         onClick={() => handleToggleCurriculumExpansion(curriculum.id)}
@@ -195,8 +205,8 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
                       <Box sx={{ minWidth: 0, flex: 1 }}>
                         <Typography
                           variant="subtitle2"
-                          fontWeight="bold"
                           sx={{
+                            fontWeight: "bold",
                             wordBreak: 'break-word',
                             overflowWrap: 'break-word',
                             hyphens: 'auto'
@@ -254,9 +264,18 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
                                 borderColor: 'divider'
                               }}
                             >
-                              <Stack direction="row" justifyContent="space-between" alignItems="center">
-                                <Stack direction="row" alignItems="center" spacing={1}>
-                                  <Typography variant="body2" fontWeight="medium">
+                              <Stack
+                                direction="row"
+                                sx={{
+                                  justifyContent: "space-between",
+                                  alignItems: "center"
+                                }}>
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
+                                  <Typography variant="body2" sx={{
+                                    fontWeight: "medium"
+                                  }}>
                                     {course.title}
                                   </Typography>
                                   {course.isCompleted && (
@@ -268,7 +287,9 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
                                     />
                                   )}
                                 </Stack>
-                                <Stack direction="row" alignItems="center" spacing={0.5}>
+                                <Stack direction="row" spacing={0.5} sx={{
+                                  alignItems: "center"
+                                }}>
                                   <Chip 
                                     size="small" 
                                     label={`${course.eventCount || 0} events`}
@@ -286,7 +307,9 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
                                 </Stack>
                               </Stack>
                               {course.summary && (
-                                <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                   {course.summary}
                                 </Typography>
                               )}
@@ -294,13 +317,21 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
                           ))}
                         </Stack>
                       ) : (
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           No courses in this curriculum
                         </Typography>
                       )}
                       
                       {assignment.assignedAt && (
-                        <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                        <Typography
+                          variant="caption"
+                          sx={{
+                            color: "text.secondary",
+                            mt: 1,
+                            display: 'block'
+                          }}>
                           Assigned: {new Date(assignment.assignedAt).toLocaleDateString()}
                         </Typography>
                       )}

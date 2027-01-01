@@ -231,18 +231,32 @@ const GanttChart = ({
             bgcolor: 'grey.50',
             zIndex: 11
           }}>
-            <Typography variant="subtitle1" fontWeight="bold" color="text.primary" sx={{ mb: 0.5 }}>
+            <Typography
+              variant="subtitle1"
+              sx={{
+                fontWeight: "bold",
+                color: "text.primary",
+                mb: 0.5
+              }}>
               Projects
             </Typography>
             {/* Status Legend */}
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: 'wrap' }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{
+                alignItems: "center",
+                flexWrap: 'wrap'
+              }}>
               {[
                 { label: 'Upcoming', color: '#ff9800' },
                 { label: 'In Progress', color: '#2196f3' },
                 { label: 'Completed', color: '#4caf50' },
                 { label: 'Cancelled', color: '#f44336' }
               ].map((status) => (
-                <Stack key={status.label} direction="row" spacing={0.5} alignItems="center">
+                <Stack key={status.label} direction="row" spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Box
                     sx={{
                       width: 6,
@@ -272,7 +286,9 @@ const GanttChart = ({
                   textAlign: 'center'
                 }}
               >
-                <Typography variant="body2" fontWeight="bold">
+                <Typography variant="body2" sx={{
+                  fontWeight: "bold"
+                }}>
                   {header.label}
                 </Typography>
                 <Typography variant="caption" color="textSecondary">
@@ -320,7 +336,9 @@ const GanttChart = ({
               }}>
                 <Stack spacing={0.5} sx={{ width: '100%' }}>
                   {/* Project Name with Status Dot */}
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box
                       sx={{
                         width: 8,
@@ -350,10 +368,18 @@ const GanttChart = ({
 
                   {/* Date & Location Row */}
                   <Box sx={{ pl: 2, display: 'flex', alignItems: 'center', gap: 0.75, fontSize: '0.7rem', color: 'text.secondary' }}>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem', whiteSpace: 'nowrap' }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.7rem',
+                        whiteSpace: 'nowrap'
+                      }}>
                       {format(parseISO(project.startDate), 'MMM dd')} - {format(parseISO(project.endDate), 'MMM dd, yyyy')}
                     </Typography>
-                    <Typography variant="caption" color="text.disabled">•</Typography>
+                    <Typography variant="caption" sx={{
+                      color: "text.disabled"
+                    }}>•</Typography>
                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: '0.7rem' }}>
                       {(() => {
                         // Parse location if it's JSON, otherwise use as string
@@ -410,7 +436,12 @@ const GanttChart = ({
                   {(instructor || instructor2) && (
                     <Box sx={{ pl: 2, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.7rem' }}>
                       <UserOutlined style={{ fontSize: 11, color: '#8c8c8c' }} />
-                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontSize: '0.7rem'
+                        }}>
                         {instructor?.name}{instructor && instructor2 && ', '}{instructor2?.name}
                       </Typography>
                     </Box>
@@ -419,7 +450,12 @@ const GanttChart = ({
                   {project.recipient && (
                     <Box sx={{ pl: 2, display: 'flex', alignItems: 'center', gap: 0.5, fontSize: '0.7rem' }}>
                       <TeamOutlined style={{ fontSize: 11, color: '#1976d2' }} />
-                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          fontSize: '0.7rem'
+                        }}>
                         {project.recipient}
                       </Typography>
                     </Box>
@@ -591,30 +627,51 @@ const GanttChart = ({
 
                         const tooltipContent = segment.projection ? (
                           <Box sx={{ p: 0.5 }}>
-                            <Typography variant="body2" fontWeight="bold">
+                            <Typography variant="body2" sx={{
+                              fontWeight: "bold"
+                            }}>
                               {segment.projection.label}
                             </Typography>
-                            <Typography variant="caption" display="block">
+                            <Typography variant="caption" sx={{
+                              display: "block"
+                            }}>
                               {segment.typeInfo?.label}
                             </Typography>
-                            <Typography variant="caption" display="block">
+                            <Typography variant="caption" sx={{
+                              display: "block"
+                            }}>
                               {format(parseISO(segment.projection.date), 'MMM dd, yyyy')}
                               {segment.projection.endDate && ` - ${format(parseISO(segment.projection.endDate), 'MMM dd, yyyy')}`}
                             </Typography>
                             {segment.projection.notes && (
-                              <Typography variant="caption" display="block" sx={{ mt: 0.5, fontStyle: 'italic' }}>
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  display: "block",
+                                  mt: 0.5,
+                                  fontStyle: 'italic'
+                                }}>
                                 {segment.projection.notes}
                               </Typography>
                             )}
                             {segment.isOverdue && (
-                              <Typography variant="caption" display="block" sx={{ mt: 0.5, color: '#ff6b6b', fontWeight: 600 }}>
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  display: "block",
+                                  mt: 0.5,
+                                  color: '#ff6b6b',
+                                  fontWeight: 600
+                                }}>
                                 OVERDUE
                               </Typography>
                             )}
                           </Box>
                         ) : (
                           <Box sx={{ p: 1 }}>
-                            <Typography variant="body2" fontWeight="bold">{project.name}</Typography>
+                            <Typography variant="body2" sx={{
+                              fontWeight: "bold"
+                            }}>{project.name}</Typography>
                             <Typography variant="caption">
                               {format(projectStart, 'MMM dd, yyyy')} - {format(projectEnd, 'MMM dd, yyyy')}
                             </Typography>

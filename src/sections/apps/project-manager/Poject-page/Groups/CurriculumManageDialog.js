@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
+import { answerOf, refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import { refreshAnswers } from 'store/api/projectApi';
 import {
   Dialog,
@@ -44,6 +46,8 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
   const dispatch = useDispatch();
   const [availableCurriculums, setAvailableCurriculums] = useState([]);
   const [assignedCurriculums, setAssignedCurriculums] = useState([]);
+  const [availableFailed, setAvailableFailed] = useState(false);
+  const [assignedFailed, setAssignedFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [notification, setNotification] = useState({ open: false, message: '', severity: 'success' });
@@ -67,17 +71,12 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
     
     try {
       setLoading(true);
-      const response = await fetch(`/api/groups/fetch-available-curriculums?groupId=${group.id}`);
-      const data = await response.json();
-      
-      if (data.success) {
-        setAvailableCurriculums(data.availableCurriculums || []);
-      } else {
-        showNotification('Failed to fetch available curriculums', 'error');
-      }
+      setAvailableFailed(false);
+      const data = await answerOf(await fetch(`/api/groups/fetch-available-curriculums?groupId=${group.id}`));
+      setAvailableCurriculums(data.availableCurriculums || []);
     } catch (error) {
       console.error('Error fetching available curriculums:', error);
-      showNotification('Failed to fetch available curriculums', 'error');
+      setAvailableFailed(true);
     } finally {
       setLoading(false);
     }
@@ -87,18 +86,13 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
   const fetchAssignedCurriculums = async () => {
     if (!group?.id) return;
     
+    setAssignedFailed(false);
     try {
-      const response = await fetch(`/api/groups/fetch-group-curriculums?groupId=${group.id}`);
-      const data = await response.json();
-      
-      if (data.success) {
-        setAssignedCurriculums(data.curriculums || []);
-      } else {
-        showNotification('Failed to fetch assigned curriculums', 'error');
-      }
+      const data = await answerOf(await fetch(`/api/groups/fetch-group-curriculums?groupId=${group.id}`));
+      setAssignedCurriculums(data.curriculums || []);
     } catch (error) {
       console.error('Error fetching assigned curriculums:', error);
-      showNotification('Failed to fetch assigned curriculums', 'error');
+      setAssignedFailed(true);
     }
   };
 
@@ -114,7 +108,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         })
       });
       
-      const result = await response.json();
+      const result = await answerOf(response);
       
       if (result.success) {
         showNotification('Curriculum assigned successfully', 'success');
@@ -130,7 +124,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
       }
     } catch (error) {
       console.error('Error assigning curriculum:', error);
-      showNotification('Failed to assign curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to assign curriculum'), 'error');
     }
   };
 
@@ -146,7 +140,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         })
       });
       
-      const result = await response.json();
+      const result = await answerOf(response);
       
       if (result.success) {
         showNotification('Curriculum removed successfully', 'success');
@@ -162,7 +156,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
       }
     } catch (error) {
       console.error('Error removing curriculum:', error);
-      showNotification('Failed to remove curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to remove curriculum'), 'error');
     }
   };
 
@@ -201,23 +195,36 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         onClose={onClose}
         maxWidth="lg"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             height: '80vh',
+          }
           }
         }}
       >
         <DialogTitle>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Avatar sx={{ bgcolor: 'primary.main' }}>
                 <TeamOutlined />
               </Avatar>
               <Box>
-                <Typography variant="h5" fontWeight="bold">
+                <Typography variant="h5" sx={{
+                  fontWeight: "bold"
+                }}>
                   Manage Group Curriculums
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {group?.groupName} - Assign curriculums to this group
                 </Typography>
               </Box>
@@ -237,14 +244,16 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
             placeholder="Search curriculums..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            InputProps={{
+            sx={{ mb: 3 }}
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <SearchOutlined />
                 </InputAdornment>
               ),
+              }
             }}
-            sx={{ mb: 3 }}
           />
 
           {/* Content */}
@@ -264,12 +273,21 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                         <Skeleton key={item} variant="rectangular" height={120} />
                       ))}
                     </Stack>
+                  ) : availableFailed ? (
+                    <NotLoaded what="The available curriculums" onRetry={fetchAvailableCurriculums} />
                   ) : filteredAvailableCurriculums.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 4 }}>
-                      <Typography color="text.secondary">
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>
                         {searchTerm ? 'No curriculums match your search' : 'No curriculums available to assign'}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          mt: 1
+                        }}>
                         Add curriculums to the project first to assign them to groups
                       </Typography>
                     </Box>
@@ -278,13 +296,25 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                       {filteredAvailableCurriculums.map((curriculum) => (
                         <Card key={curriculum.id} sx={{ border: '1px solid #e0e0e0' }}>
                           <CardContent>
-                            <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                            <Stack
+                              direction="row"
+                              sx={{
+                                justifyContent: "space-between",
+                                alignItems: "flex-start"
+                              }}>
                               <Box sx={{ flex: 1 }}>
-                                <Typography variant="subtitle1" fontWeight="bold">
+                                <Typography variant="subtitle1" sx={{
+                                  fontWeight: "bold"
+                                }}>
                                   {curriculum.title}
                                 </Typography>
                                 {curriculum.description && (
-                                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                  <Typography
+                                    variant="body2"
+                                    sx={{
+                                      color: "text.secondary",
+                                      mt: 0.5
+                                    }}>
                                     {curriculum.description}
                                   </Typography>
                                 )}
@@ -324,9 +354,13 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                 </Typography>
                 
                 <Box sx={{ flex: 1, overflow: 'auto' }}>
-                  {assignedCurriculums.length === 0 ? (
+                  {assignedFailed ? (
+                    <NotLoaded what="The group's curriculums" onRetry={fetchAssignedCurriculums} />
+                  ) : assignedCurriculums.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 4 }}>
-                      <Typography color="text.secondary">
+                      <Typography sx={{
+                        color: "text.secondary"
+                      }}>
                         No curriculums assigned to this group yet
                       </Typography>
                     </Box>
@@ -341,13 +375,25 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                             sx={{ border: '1px solid #4caf50' }}
                           >
                             <CardContent>
-                              <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+                              <Stack
+                                direction="row"
+                                sx={{
+                                  justifyContent: "space-between",
+                                  alignItems: "flex-start"
+                                }}>
                                 <Box sx={{ flex: 1 }}>
-                                  <Typography variant="subtitle1" fontWeight="bold">
+                                  <Typography variant="subtitle1" sx={{
+                                    fontWeight: "bold"
+                                  }}>
                                     {curriculum.title}
                                   </Typography>
                                   {curriculum.description && (
-                                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                                    <Typography
+                                      variant="body2"
+                                      sx={{
+                                        color: "text.secondary",
+                                        mt: 0.5
+                                      }}>
                                       {curriculum.description}
                                     </Typography>
                                   )}
@@ -365,7 +411,13 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
                                     />
                                   </Stack>
                                   {assignment.assignedAt && (
-                                    <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                                    <Typography
+                                      variant="caption"
+                                      sx={{
+                                        color: "text.secondary",
+                                        mt: 0.5,
+                                        display: 'block'
+                                      }}>
                                       Assigned: {new Date(assignment.assignedAt).toLocaleDateString()}
                                     </Typography>
                                   )}

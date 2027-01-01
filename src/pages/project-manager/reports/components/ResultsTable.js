@@ -138,7 +138,9 @@ const ResultsTableCell = ({ value, column, result, groupBy }) => {
     const hasScore = value !== null && value !== undefined;
     return (
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-        <Typography variant="body2" fontWeight="bold">
+        <Typography variant="body2" sx={{
+          fontWeight: "bold"
+        }}>
           {hasScore ? `${value}%` : 'N/A'}
         </Typography>
         {hasScore && (
@@ -159,7 +161,9 @@ const ResultsTableCell = ({ value, column, result, groupBy }) => {
   // Special handling for assessment attempts column
   if (column.key === 'assessmentAttempts') {
     return (
-      <Typography variant="body2" fontWeight="medium">
+      <Typography variant="body2" sx={{
+        fontWeight: "medium"
+      }}>
         {value || '—'}
       </Typography>
     );
@@ -168,7 +172,9 @@ const ResultsTableCell = ({ value, column, result, groupBy }) => {
   // Special handling for assessment date column
   if (column.key === 'assessmentDate') {
     return (
-      <Typography variant="body2" fontWeight="medium">
+      <Typography variant="body2" sx={{
+        fontWeight: "medium"
+      }}>
         {value || '—'}
       </Typography>
     );
@@ -188,11 +194,10 @@ const ResultsTableCell = ({ value, column, result, groupBy }) => {
   
   // Regular text display
   return (
-    <Typography 
-      variant="body2" 
-      fontWeight={isGroupedColumn ? 'bold' : 'medium'}
-      color={isGroupedColumn ? 'primary.main' : 'text.primary'}
-      sx={{
+    <Typography
+      variant="body2"
+      sx={{ color: isGroupedColumn ? 'primary.main' : 'text.primary',
+        fontWeight: isGroupedColumn ? 'bold' : 'medium',
         fontSize: isGroupedColumn ? '0.95rem' : '0.875rem'
       }}
     >
@@ -205,61 +210,105 @@ const FooterCell = ({ column, summaryStats }) => {
   switch (column.key) {
     case 'participantName':
       return (
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Typography variant="body2" fontWeight="bold" color="primary.main">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontWeight: "bold",
+              color: "primary.main"
+            }}>
             {summaryStats.uniqueParticipants}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Participants
           </Typography>
         </Stack>
       );
     case 'participantCompany':
       return (
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Typography variant="body2" fontWeight="bold" color="primary.main">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontWeight: "bold",
+              color: "primary.main"
+            }}>
             {summaryStats.uniqueCompanies}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Companies
           </Typography>
         </Stack>
       );
     case 'courseName':
       return (
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Typography variant="body2" fontWeight="bold" color="primary.main">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontWeight: "bold",
+              color: "primary.main"
+            }}>
             {summaryStats.uniqueCourses}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Courses
           </Typography>
         </Stack>
       );
     case 'duration':
       return (
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Typography variant="body2" fontWeight="bold" color="primary.main">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontWeight: "bold",
+              color: "primary.main"
+            }}>
             {Math.floor(summaryStats.totalDuration / 60)}h {summaryStats.totalDuration % 60}m
           </Typography>
         </Stack>
       );
     case 'score':
       return (
-        <Stack direction="row" alignItems="center" spacing={1}>
-          <Typography variant="body2" fontWeight="bold" color="primary.main">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
+          <Typography
+            variant="body2"
+            sx={{
+              fontWeight: "bold",
+              color: "primary.main"
+            }}>
             {summaryStats.averageScore === null ? 'N/A' : `${summaryStats.averageScore}%`}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             Avg
           </Typography>
         </Stack>
       );
     default:
       return (
-        <Typography variant="body2" color="text.disabled">
-          —
-        </Typography>
+        <Typography variant="body2" sx={{
+          color: "text.disabled"
+        }}>—
+                  </Typography>
       );
   }
 };

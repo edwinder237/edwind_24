@@ -1,46 +1,49 @@
-import prisma from "../../../lib/prisma";
+import { LONG, STAYS, id as idKind, number, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import {
-  subOrgIdsOf,
-  readId,
   requireTrainingPlan,
-  readPlanDays,
   verifyPlanReferences,
-  planDaysCreate,
   TRAINING_PLAN_RESULT_INCLUDE,
 } from '../../../lib/learning/ownLearning';
-import { neededToSave } from '../../../lib/api/partialUpdate.js';
+import { PLAN_DAYS, savePlanDays } from '../../../lib/learning/planDays.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    PUT: {
+      body: {
+        id: idKind('The training plan\'s number'),
+        title: optional(text('The title'), { empty: STAYS }),
+        description: optional(text('The description', { max: LONG })),
+        totalDays: optional(number('The number of days', { whole: true }), { empty: STAYS }),
+        status: optional(text('The status'), { empty: STAYS }),
+        days: optional(PLAN_DAYS),
+      },
+    },
+  },
   PUT: async (req, res) => {
-    const { title, description, totalDays, status } = req.body || {};
-    const subOrganizationIds = subOrgIdsOf(req.orgContext);
+    const { id, title, description, totalDays, status, days } = req.body; // without days: they stay
 
     // Check first: the plan and everything the days point to must be the organisation's own
-    const id = readId(req.body?.id, 'training plan');
-    const days = req.body?.days === undefined ? null : readPlanDays(req.body.days); // not sent: they stay
-    await requireTrainingPlan(prisma, subOrganizationIds, id);
-    if (days) await verifyPlanReferences(prisma, subOrganizationIds, days);
+    await requireTrainingPlan(req.db, id);
+    if (days) await verifyPlanReferences(req.db, days);
 
     // Then replace the days and update the plan in one transaction
-    const trainingPlan = await prisma.$transaction(async (tx) => {
+    const trainingPlan = await req.db.$transaction(async (db) => {
       if (days) {
-        await tx.training_plan_days.deleteMany({
-          where: { trainingPlanId: id }
-        });
+        await db.training_plan_days.deleteMany({ where: { trainingPlanId: id } });
+        await savePlanDays(db, id, days);
       }
 
-      return tx.training_plans.update({
+      return db.training_plans.update({
         where: { id },
         data: {
           title,
           description,
-          totalDays: neededToSave(totalDays),
-          status: neededToSave(status),
+          totalDays,
+          status,
           updatedBy: req.orgContext.userId,
-          updatedAt: new Date(),
-          ...(days && { days: { create: planDaysCreate(days) } })
+          updatedAt: new Date()
         },
         include: TRAINING_PLAN_RESULT_INCLUDE
       });
