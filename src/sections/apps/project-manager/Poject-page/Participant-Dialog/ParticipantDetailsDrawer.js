@@ -32,7 +32,7 @@ import AttendanceSummary from './AttendanceSummary';
 import MoveToEvent from './MoveToEvent';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
-import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
+import { PARTICIPANT_STATUS, PARTICIPANT_STATUS_CONFIG } from 'constants/index';
 import { answerOf, refusalText } from 'utils/refusalText';
 import NotLoaded from 'components/NotLoaded';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
@@ -707,7 +707,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     if (!participant?.id) return;
 
     // Confirm before termination — this removes from groups, events, and the project
-    if (newStatus === 'terminated') {
+    if (newStatus === PARTICIPANT_STATUS.TERMINATED) {
       const confirmed = window.confirm(
         'Terminating this participant will remove them from all groups and events in this project. Continue?'
       );
@@ -718,6 +718,22 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     setStatusMenuAnchor(null);
 
     try {
+      if (newStatus === PARTICIPANT_STATUS.TERMINATED) {
+        await dispatch(projectApi.endpoints.terminateParticipant.initiate({
+          personId: participant.id,
+          participantId: participant.projectParticipantId,
+          projectId: parseInt(projectId)
+        })).unwrap();
+        dispatch(openSnackbar({
+          open: true,
+          message: 'Participant terminated and removed from project',
+          variant: 'alert',
+          alert: { color: 'success' }
+        }));
+        onClose();
+        return;
+      }
+
       const response = await fetch('/api/participants/updateParticipant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -733,36 +749,6 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
 
       if (response.ok) {
         setCurrentStatus(newStatus);
-
-        // If terminated, cascade: remove from groups, events, and the project
-        if (newStatus === 'terminated') {
-          try {
-            await dispatch(projectApi.endpoints.removeParticipant.initiate({
-              participantId: participant.projectParticipantId,
-              projectId: parseInt(projectId)
-            })).unwrap();
-
-            dispatch(openSnackbar({
-              open: true,
-              message: 'Participant terminated and removed from project',
-              variant: 'alert',
-              alert: { color: 'success' }
-            }));
-
-            onClose();
-            return;
-          } catch (cascadeError) {
-            console.error('Failed to cascade termination:', cascadeError);
-            dispatch(openSnackbar({
-              open: true,
-              message: `Status updated, but not removed from the project. ${refusalText(cascadeError, 'Please remove them by hand.')}`,
-              variant: 'alert',
-              alert: { color: 'warning' }
-            }));
-            setStatusUpdating(false);
-            return;
-          }
-        }
 
         // Update RTK Query cache to reflect the new status
         dispatch(

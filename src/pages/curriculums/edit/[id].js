@@ -2239,19 +2239,8 @@ const CurriculumEditPage = () => {
                 }}>
                   <CardContent>
                     <Stack direction="row" justifyContent="center" spacing={2}>
-                      <Button
-                        variant="outlined"
-                        onClick={() => {
-                          // TODO: Export to CSV/Excel
-                          dispatch(openSnackbar({
-                            open: true,
-                            message: 'Training plan exported successfully',
-                            variant: 'alert',
-                            alert: { color: 'success' }
-                          }));
-                        }}
-                      >
-                        Export to Excel
+                      <Button variant="outlined" disabled>
+                        Export to Excel (Not available yet)
                       </Button>
                       <Button
                         variant="outlined"
@@ -2280,6 +2269,10 @@ const CurriculumEditPage = () => {
                 curriculumTitle={curriculum.title}
                 courses={curriculum.curriculum_courses?.map(cc => cc.course) || []}
               />
+            </TabPanel>
+
+            <TabPanel value={activeTab} index={6}>
+              <Typography>The assessments are with each course, in the Courses tab.</Typography>
             </TabPanel>
           </Box>
         </MainCard>

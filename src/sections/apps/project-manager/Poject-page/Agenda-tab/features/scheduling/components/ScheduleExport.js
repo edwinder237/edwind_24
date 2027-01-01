@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { buildPrintDocument, buildPreviewDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
 import { knownEmail } from '../../../../../../../../utils/placeholderEmail';
 import { invitesSentNotice, scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
@@ -54,6 +54,8 @@ import useUser from 'hooks/useUser';
 import useProjectId from 'hooks/useProjectId';
 import TimezoneSelect from 'components/TimezoneSelect';
 
+const focusNotRead = (what) => `The focus of the days couldn't be loaded, so ${what}. Please try again.`;
+
 const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "Project Schedule" }) => {
   // Get current user for pre-filling email
   const { user } = useUser();
@@ -69,8 +71,6 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
   const clock = useAgendaClock();
   const projectTimezone = useSelector(state => state.projectSettings?.settings?.timezone);
   const [viewMode, setViewMode] = useState('preview');
-  const [dailyFocusData, setDailyFocusData] = useState({});
-  const focusCache = useRef(new Map());
   
   // Calendar invite states
   const [showGroupSelection, setShowGroupSelection] = useState(false);
@@ -137,14 +137,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
   // PDF download state
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [isWindowBlocked, setIsWindowBlocked] = useState(false);
 
-
-  // Fetch daily focus data
-  useEffect(() => {
-    if (projectId && projectEvents.length > 0) {
-      fetchAllDailyFocus();
-    }
-  }, [projectId, projectEvents]);
 
   // Load preview on initial mount when in preview mode
   useEffect(() => {
@@ -153,26 +147,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     }
   }, [viewMode, projectId, projectEvents.length]);
 
-  const fetchAllDailyFocus = async () => {
-    if (!projectId) return;
-
+  /** Day → its focus, asked for each time it goes into something. Null when it couldn't be read: nothing is made or sent then */
+  const readFocusOfDays = async () => {
     try {
-      const response = await fetch(`/api/projects/daily-focus?projectId=${projectId}`);
-      if (response.ok) {
-        const data = await response.json();
-        const focusData = {};
-        if (Array.isArray(data)) {
-          data.forEach(entry => {
-            const dateKey = dayKeyOf(readDay(entry.date));
-            if (entry.focus) {
-              focusData[dateKey] = entry.focus;
-            }
-          });
-        }
-        setDailyFocusData(focusData);
-      }
+      const days = await answerOf(await fetch(`/api/projects/daily-focus?projectId=${projectId}`));
+      return Object.fromEntries(days.filter(({ focus }) => focus).map(({ date, focus }) => [dayKeyOf(readDay(date)), focus]));
     } catch (error) {
-      console.error('Error fetching daily focus:', error);
+      console.error('Error fetching the focus of the days:', error);
+      return null;
     }
   };
 
@@ -199,10 +181,6 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
   // Calendar invite functions
   const handleOpenGroupSelection = () => {
     setSelectedGroups([]);
@@ -227,11 +205,9 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     );
   };
 
-  // Preview functions
+  // Makes the schedule as it is set up, shows it, and gives back its page. Nothing when it couldn't be made
   const handleOpenPreview = async (customShowLogo, customShowFocus, customTimezone, customLanguage, customShowTimezone) => {
-    if (!projectId) {
-      return;
-    }
+    if (!projectId) return null;
 
     // Use passed values or current state
     const logoVisible = customShowLogo !== undefined ? customShowLogo : showLogo;
@@ -242,6 +218,13 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
     setLoadingPreview(true);
     try {
+      const dailyFocusData = focusVisible ? await readFocusOfDays() : {};
+      if (!dailyFocusData) {
+        setPreviewHtml('');
+        setPreviewProblem(focusNotRead('the schedule was not made'));
+        return null;
+      }
+
       const response = await fetch('/api/projects/trainer-schedule', {
         method: 'POST',
         headers: {
@@ -265,55 +248,26 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       const result = await answerOf(response);
       setPreviewHtml(result.html);
       setPreviewProblem('');
+      return result.html;
     } catch (error) {
       console.error('Error generating preview:', error);
+      setPreviewHtml(''); // the one before isn't what was asked for now
       setPreviewProblem(refusalText(error, 'The schedule could not be made. Please try again.'));
+      return null;
     } finally {
       setLoadingPreview(false);
     }
   };
 
-  // PDF download function - uses browser print dialog
+  // "Download PDF" and "Print": the whole schedule in a window of its own, with the browser's print dialog
   const handleDownloadPdf = async () => {
-    let htmlContent = previewHtml;
-
-    // Generate preview first if not available
-    if (!htmlContent) {
-      setDownloadingPdf(true);
-      try {
-        const response = await fetch('/api/projects/trainer-schedule', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            action: 'preview',
-            projectId,
-            projectTitle,
-            events: projectEvents,
-            dailyFocusData,
-            includeEventSummaries: true,
-            showLogo,
-            showFocusOfDay,
-            showTimezone,
-            timezone: selectedTimezone,
-            language: selectedLanguage
-          }),
-        });
-
-        const result = await answerOf(response);
-        htmlContent = result.html;
-        setPreviewHtml(result.html);
-        setPreviewProblem('');
-      } catch (error) {
-        console.error('Error generating preview:', error);
-        setPreviewProblem(refusalText(error, 'The schedule could not be made. Please try again.'));
-        setDownloadingPdf(false);
-        return;
-      }
-    }
-
     setDownloadingPdf(true);
+    setIsWindowBlocked(false);
+    const htmlContent = previewHtml || await handleOpenPreview();
+    if (!htmlContent) {
+      setDownloadingPdf(false);
+      return;
+    }
 
     // Open HTML in a new window with fixed width to match email template
     const printWindow = window.open('', '_blank', 'width=950,height=800');
@@ -371,27 +325,26 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       // The page may show text, images and styles in the print window, and run nothing
       const htmlWithPrintStyles = buildPrintDocument(htmlContent, printStyles);
 
+      // Once: when its pictures and fonts are there, or after four seconds without them (they come from other hosts)
+      let isAsked = false;
+      const askToPrint = () => {
+        if (isAsked) return;
+        isAsked = true;
+        if (!printWindow.closed) printWindow.print();
+        setDownloadingPdf(false);
+      };
+
       printWindow.document.write(htmlWithPrintStyles);
+      // Before close(): a page that waits for nothing has loaded by the time that is done
+      printWindow.onload = () => { setTimeout(askToPrint, 800); };
+      setTimeout(askToPrint, 4000);
       printWindow.document.close();
 
       // Set document title for the PDF filename
       const sanitizedTitle = projectTitle.replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-');
       printWindow.document.title = `${sanitizedTitle}-Schedule`;
-
-      // Wait for images to load then trigger print
-      printWindow.onload = () => {
-        setTimeout(() => {
-          printWindow.print();
-          setDownloadingPdf(false);
-        }, 800);
-      };
-
-      // Fallback in case onload doesn't fire
-      setTimeout(() => {
-        setDownloadingPdf(false);
-      }, 4000);
     } else {
-      console.error('Could not open print window. Please allow popups.');
+      setIsWindowBlocked(true);
       setDownloadingPdf(false);
     }
   };
@@ -531,6 +484,12 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     const bccEmailList = parseEmails(bccEmails);
 
     try {
+      const dailyFocusData = showFocusOfDay ? await readFocusOfDays() : {};
+      if (!dailyFocusData) {
+        setTrainerEmailResult({ type: 'error', message: focusNotRead('the schedule was not sent') });
+        return;
+      }
+
       const response = await fetch('/api/projects/trainer-schedule', {
         method: 'POST',
         headers: {
@@ -606,6 +565,12 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     setInviteResult(null);
 
     try {
+      const dailyFocusData = await readFocusOfDays(); // always in an invitation
+      if (!dailyFocusData) {
+        setInviteResult({ type: 'error', message: focusNotRead('no invitation was sent') });
+        return;
+      }
+
       // Filter events based on the onlyAssignedEvents option
       // Check both eg.groupId and eg.groups?.id to handle different data structures
       const eventsToSend = onlyAssignedEvents && selectedGroups.length > 0
@@ -897,7 +862,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                     checked={showLogo}
                     onChange={(e) => {
                       setShowLogo(e.target.checked);
-                      if (previewHtml) {
+                      if (previewHtml || previewProblem) {
                         handleOpenPreview(e.target.checked, showFocusOfDay, selectedTimezone, selectedLanguage, showTimezone);
                       }
                     }}
@@ -912,7 +877,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                     checked={showFocusOfDay}
                     onChange={(e) => {
                       setShowFocusOfDay(e.target.checked);
-                      if (previewHtml) {
+                      if (previewHtml || previewProblem) {
                         handleOpenPreview(showLogo, e.target.checked, selectedTimezone, selectedLanguage, showTimezone);
                       }
                     }}
@@ -927,7 +892,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                     checked={showTimezone}
                     onChange={(e) => {
                       setShowTimezone(e.target.checked);
-                      if (previewHtml) {
+                      if (previewHtml || previewProblem) {
                         handleOpenPreview(showLogo, showFocusOfDay, selectedTimezone, selectedLanguage, e.target.checked);
                       }
                     }}
@@ -942,7 +907,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   value={selectedTimezone}
                   onChange={(newValue) => {
                     setSelectedTimezone(newValue);
-                    if (previewHtml) {
+                    if (previewHtml || previewProblem) {
                       handleOpenPreview(showLogo, showFocusOfDay, newValue, selectedLanguage, showTimezone);
                     }
                   }}
@@ -959,7 +924,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   label="Language"
                   onChange={(e) => {
                     setSelectedLanguage(e.target.value);
-                    if (previewHtml) {
+                    if (previewHtml || previewProblem) {
                       handleOpenPreview(showLogo, showFocusOfDay, selectedTimezone, e.target.value, showTimezone);
                     }
                   }}
@@ -996,7 +961,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   size="small"
                   startIcon={downloadingPdf ? <CircularProgress size={16} /> : <PictureAsPdf />}
                   onClick={handleDownloadPdf}
-                  disabled={downloadingPdf}
+                  disabled={downloadingPdf || loadingPreview}
                 >
                   {downloadingPdf ? 'Generating...' : 'Download PDF'}
                 </Button>
@@ -1004,8 +969,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   variant="outlined"
                   size="small"
                   startIcon={<Print />}
-                  onClick={handlePrint}
-                  disabled={!previewHtml}
+                  onClick={handleDownloadPdf}
+                  disabled={!previewHtml || loadingPreview || downloadingPdf}
                 >
                   Print
                 </Button>
@@ -1141,6 +1106,16 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                 </Box>
               </Collapse>
             </Box>
+
+            {isWindowBlocked && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                action={<Button color="inherit" size="small" onClick={handleDownloadPdf}>Try again</Button>}
+              >
+                Your browser blocked the window with the schedule. Allow pop-up windows for this page, then try again.
+              </Alert>
+            )}
 
             {/* Preview Content */}
             {previewProblem && !loadingPreview && (

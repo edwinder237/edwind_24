@@ -14,7 +14,8 @@ import {
   Paper
 } from '@mui/material';
 import { Close, Shield, Lock, Security, Verified } from '@mui/icons-material';
-import { ADMIN_EMAIL, SECURITY_EMAIL } from '../lib/email/resendClient';
+// Not from lib/email/resendClient.js: that would bring the e-mail service's code into the browser
+import { DEFAULT_SENDER as ADMIN_EMAIL, DEFAULT_SECURITY_SENDER as SECURITY_EMAIL } from '../lib/constants';
 
 const LegalModal = ({ open, onClose, type }) => {
   const getContent = () => {

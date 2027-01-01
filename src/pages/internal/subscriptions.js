@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useRouter } from 'next/router';
 
 // material-ui
 import {
@@ -154,7 +153,6 @@ const NO_STATS = { byPlan: {}, byStatus: {}, total: 0 };
 
 const InternalSubscriptionsPage = () => {
   const theme = useTheme();
-  const router = useRouter();
   const { user, isLoading: userLoading, isAuthenticated } = useUser();
 
   // State
@@ -444,13 +442,12 @@ const InternalSubscriptionsPage = () => {
                         </Typography>
                       </TableCell>
                       <TableCell align="center">
-                        <Tooltip title="View Details">
-                          <IconButton
-                            size="small"
-                            onClick={() => router.push(`/internal/subscriptions/${sub.id}`)}
-                          >
-                            <EyeOutlined />
-                          </IconButton>
+                        <Tooltip title="View Details: not available yet">
+                          <span>
+                            <IconButton size="small" aria-label="View Details" disabled>
+                              <EyeOutlined />
+                            </IconButton>
+                          </span>
                         </Tooltip>
                       </TableCell>
                     </TableRow>
