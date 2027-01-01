@@ -224,9 +224,8 @@ test('no other code takes people off sessions than the rule, and what is meant f
   const root = new URL('../../src/', import.meta.url).pathname;
   const deleting = readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.js') && /event_attendees\.delete/.test(readFileSync(root + file, 'utf8'))).sort();
   assert.deepEqual(deleting, [
-    'lib/projects/projectMembers.js', // the rule, for a group and for a project
+    'lib/projects/projectMembers.js', // the rule, for a group, for a project and for a move to another session
     'pages/api/projects/markParticipantNotNeeded.js', // "not needed" taken back
-    'pages/api/projects/move-participant-between-events.js', // one person, one session
-    'pages/api/projects/removeEventParticipant.js'
+    'pages/api/projects/removeEventParticipant.js' // one person, one session
   ]);
 });

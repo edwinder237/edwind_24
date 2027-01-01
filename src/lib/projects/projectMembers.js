@@ -175,10 +175,11 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
   const groupsToAdd = groupIds.filter(id => ownGroupIds.has(id));
 
   // Everything is written in one step: all of it, or none of it. Rows that already exist are left as they are.
+  const by = { createdBy: orgContext.userId, updatedby: orgContext.userId };
   await db.$transaction(async tx => {
     if (peopleToAdd.length > 0) {
       results.addedParticipants = await tx.event_attendees.createManyAndReturn({
-        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual' })),
+        data: peopleToAdd.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'individual', ...by })),
         skipDuplicates: true
       });
     }
@@ -200,7 +201,7 @@ export async function addParticipantsAndGroupsToEvent({ db, orgContext, eventId,
       const memberIds = [...new Set(members.map(member => member.participantId))];
       if (memberIds.length > 0) {
         await tx.event_attendees.createMany({
-          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group' })),
+          data: memberIds.map(enrolleeId => ({ eventsId: event.id, enrolleeId, attendance_status: 'scheduled', attendanceType: 'group', ...by })),
           skipDuplicates: true
         });
       }
@@ -226,6 +227,9 @@ const ONLY_PLANNED = { ...NOT_RECORDED, attendanceType: 'group' };
  *
  * What is recorded is asked in the delete itself and not before it. So when the attendance is marked at the same
  * moment, the database lets one of the two wait: a mark that is saved is never deleted.
+ *
+ * When two people change two groups of one person in the same instant, neither sees the other's change, and the person
+ * can stay on a session too many. Here, a lock on the person's enrolment (SELECT … FOR UPDATE) would cure that.
  *
  * @param {Object} tx
  * @param {{ eventIds: number[], enrolleeIds: number[] }} params - The sessions and the people that the change was about
@@ -253,6 +257,19 @@ export async function takeOffWithoutGroup(tx, { eventIds, enrolleeIds }) {
     if (count > 0) left.push(eventsId);
   }
   return left;
+}
+
+/**
+ * Takes one person off one session because they go to another: not where something is recorded of them.
+ *
+ * @param {Object} tx
+ * @param {{ eventId: number, enrolleeId: number }} params
+ * @returns {Promise<{ count: number, stays: boolean }>} Whether they went off, or stay with what is recorded
+ */
+export async function takeOffUnlessRecorded(tx, { eventId, enrolleeId }) {
+  const place = { eventsId: eventId, enrolleeId };
+  const { count } = await tx.event_attendees.deleteMany({ where: { ...place, ...NOT_RECORDED } });
+  return { count, stays: count === 0 && await tx.event_attendees.count({ where: place }) > 0 };
 }
 
 /**

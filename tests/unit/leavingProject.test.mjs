@@ -203,7 +203,7 @@ for (const [path, body] of [['events/sync-course-progress', { eventId: 1 }], ['e
 
 test('the answer after a move between sessions leaves the person out', async () => {
   await LEAVING['one person']();
-  const { data } = await post('projects/move-participant-between-events', { participantId: BEN, fromEventId: 1, toEventId: 3, projectId: 10 });
+  const { data } = await post('projects/move-participant-between-events', { participantId: BEN, fromEventId: 4, toEventId: 3, projectId: 10 });
   assert.deepEqual(data.updatedEvents.map(({ type, event }) => [type, event.event_attendees.map(({ enrolleeId }) => enrolleeId)]), [['from', [CAS]], ['to', [BEN]]]);
 });
 
@@ -279,9 +279,8 @@ test('every place that reads who was on a session, or is in a group, says what i
     'lib/training/trainingRecords.js', // the record: shows them
     'pages/api/participants/learning-activities.js', // one person, who has to be in the project
     'pages/api/projects/db-create-project_participant.js', // one person, who is being added
-    'pages/api/projects/markParticipantNotNeeded.js', // one person, here and in the last two
     'pages/api/projects/remove-group.js', // everybody in the group, and the group
-    'pages/api/projects/removeEventParticipant.js',
+    'pages/api/projects/removeEventParticipant.js', // one person, here and in the last
     'pages/api/projects/updateAttendanceStatus.js'
   ]);
 });

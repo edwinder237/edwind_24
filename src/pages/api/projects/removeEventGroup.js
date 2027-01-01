@@ -10,7 +10,7 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
+import { id } from '../../../lib/api/accepts.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -18,12 +18,12 @@ import { membersOfGroups, takeOffWithoutGroup } from '../../../lib/projects/proj
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { eventId: id('The event\'s number'), groupId: id('The group\'s number') } } },
   POST: async (req, res) => {
     const { orgContext } = req;
 
     try {
-    const eventId = requireId(req.body.eventId, 'The event\'s number');
-    const groupId = requireId(req.body.groupId, 'The group\'s number');
+    const { eventId, groupId } = req.body;
 
     // Get event and verify it belongs to a project in user's org
     const event = await prisma.events.findUnique({
