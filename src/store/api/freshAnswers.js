@@ -1,9 +1,10 @@
 /**
  * Never show an answer from before a change.
  *
- * The library drops a refresh while the same question is still waiting for its answer. Two changes
- * quickly after each other would leave the page with the answer from between them. So a question that
- * was already on its way when a change was saved is asked once more, and only the last answer counts.
+ * Redux Toolkit 1.9 dropped a refresh while the same question was still waiting for its answer, so this wrapper
+ * asked such a question once more. Redux Toolkit 2 does it itself: a question that was on its way when a change
+ * named it is asked again once its answer is in (invalidationBehavior 'immediately', in projectApi.js). The
+ * wrapper now only counts saved changes, for the screens that tell it of one.
  */
 let saved = 0; // How many changes have been saved so far
 
@@ -19,11 +20,5 @@ export const withFreshAnswers = (ask) => async (args, api, options) => {
     }
   }
 
-  let answer;
-  let before;
-  do {
-    before = saved;
-    answer = await ask(args, api, options);
-  } while (saved !== before);
-  return answer;
+  return ask(args, api, options);
 };

@@ -60,6 +60,8 @@ export const TAB_ASKS_AFTER = 60;
  */
 export const projectApi = createApi({
   reducerPath: 'projectApi',
+  // A change asks again what it names at once, as with Redux Toolkit 1.9 (2.0 waits for running questions)
+  invalidationBehavior: 'immediately',
   baseQuery: withFreshAnswers(likeTheAppsAxios(fetchBaseQuery({ 
     baseUrl: '/api/',
     // Two minutes, as the app's axios waits
@@ -69,7 +71,10 @@ export const projectApi = createApi({
       headers.set('content-type', 'application/json');
       return headers;
     },
-  }))),
+  }), {
+    // How many screens still show this answer, as the cache's middleware counts them
+    subscribers: (api) => api.dispatch(projectApi.util.getMiddlewareState())?.getSubscriptionCount(api.queryCacheKey) ?? 0
+  })),
   
   // Define entity types for cache invalidation
   tagTypes: [
