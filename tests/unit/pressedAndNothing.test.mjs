@@ -64,10 +64,10 @@ test('"Reset" gives back what is saved', async (t) => {
   await act(() => new Promise((done) => { setTimeout(done, 30); }));
   const website = () => shown('TextField').find(({ name }) => name === 'website');
   await act(async () => website().onChange({ target: { name: 'website', value: 'https://typed.test' }, persist() {} }));
-  await press('Remove Logo');
-  assert.deepEqual([website().value, shown('Button').some(({ children }) => children === 'Remove Logo')], ['https://typed.test', false]);
+  assert.equal(website().value, 'https://typed.test');
   await press('Reset');
-  assert.deepEqual([website().value, shown('Button').some(({ children }) => children === 'Remove Logo')], ['https://saved.test', true]);
+  assert.equal(website().value, 'https://saved.test');
+  assert.equal(shown('Button').find(({ children }) => children === 'Remove Logo (Not available yet)').disabled, true);
 });
 
 test('what isn\'t built yet is off and says so: the materials of a course, the Kirkpatrick export, the details of a subscription', async (t) => {
