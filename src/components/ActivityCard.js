@@ -33,7 +33,7 @@ const ActivityCard = ({ activity, index, getActivityColor, getActivityIcon }) =>
           </Box>
         }
         title={<Typography variant="subtitle1">{activity.title || activity.name}</Typography>}
-        subheader={<Typography sx={{ color: getActivityColor(activity.type) }} variant="body2">{activity.type.replace('_', ' ').toUpperCase()}</Typography>}
+        subheader={<Typography variant="body2" color={getActivityColor(activity.type)}>{activity.type.replace('_', ' ').toUpperCase()}</Typography>}
       />
       <CardContent sx={{ pt: 0, pb: '16px !important' }}>
         <Typography
