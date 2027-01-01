@@ -81,6 +81,7 @@ import { attendanceOf, NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { dayKeyOf, readDay } from 'utils/days';
 import { projectZone } from 'utils/projectZone';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 import dynamic from 'next/dynamic';
 
 const ReportDownloadButton = dynamic(
@@ -333,7 +334,7 @@ const DailyNotes = ({ project }) => {
       console.error('Failed to fetch report data:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to generate report data',
+        message: refusalText(error, 'Failed to generate report data'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -397,7 +398,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error adding parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to add item',
+        message: refusalText(error, 'Failed to add item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -421,7 +422,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error updating parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -443,7 +444,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error deleting parking lot item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete item',
+        message: refusalText(error, 'Failed to delete item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -583,7 +584,7 @@ const DailyNotes = ({ project }) => {
       console.error('Error deleting daily note:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete the daily note',
+        message: refusalText(error, 'Failed to delete the daily note'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

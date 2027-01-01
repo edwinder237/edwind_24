@@ -41,6 +41,7 @@ import {
 import axios from 'utils/axios';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { refusalText } from 'utils/refusalText';
 
 const ParkingLot = () => {
   const dispatch = useDispatch();
@@ -88,7 +89,7 @@ const ParkingLot = () => {
       console.error('Error fetching parking lot items:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to load parking lot items',
+        message: refusalText(error, 'Failed to load parking lot items'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -176,7 +177,7 @@ const ParkingLot = () => {
       console.error('Error creating items:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to add items',
+        message: refusalText(error, 'Failed to add items'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -224,7 +225,7 @@ const ParkingLot = () => {
       console.error('Error updating item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -254,7 +255,7 @@ const ParkingLot = () => {
       console.error('Error marking complete:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update item',
+        message: refusalText(error, 'Failed to update item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -277,7 +278,7 @@ const ParkingLot = () => {
       console.error('Error deleting item:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to delete item',
+        message: refusalText(error, 'Failed to delete item'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -298,7 +299,7 @@ const ParkingLot = () => {
       console.error('Error updating status:', error);
       dispatch(openSnackbar({
         open: true,
-        message: 'Failed to update status',
+        message: refusalText(error, 'Failed to update status'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

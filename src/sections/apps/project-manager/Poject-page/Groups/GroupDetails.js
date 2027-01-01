@@ -203,25 +203,26 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
         try {
           const currentGroup = participant.currentGroup;
 
-          // If moving and participant is in another group, remove from current group first
+          // Moving is one change: when it's refused, the participant is still in the group they came from
           if (assignmentAction === 'move' && currentGroup?.id) {
-            await dispatch(groupCommands.removeParticipantFromGroup({
-              groupId: currentGroup.id,
+            await dispatch(groupCommands.moveParticipantBetweenGroups({
+              participantId: parseInt(participant.id),
+              fromGroupId: currentGroup.id,
+              toGroupId: Group.id,
+              projectId
+            })).unwrap();
+          } else {
+            // Add to new group using CQRS command
+            await dispatch(groupCommands.addParticipantToGroup({
+              groupId: Group.id,
               participantId: parseInt(participant.id),
               projectId
             })).unwrap();
           }
 
-          // Add to new group using CQRS command
-          await dispatch(groupCommands.addParticipantToGroup({
-            groupId: Group.id,
-            participantId: parseInt(participant.id),
-            projectId
-          })).unwrap();
-
           successCount++;
         } catch (error) {
-          errors.push(`${participant.participant?.firstName} ${participant.participant?.lastName}: ${error.error || error.message || 'Failed to assign'}`);
+          errors.push({ participant, reason: error.error || 'Failed to assign' });
         }
       }
 
@@ -236,14 +237,14 @@ const GroupDetails = ({ Group, onProgressLoad, projectId }) => {
           action: assignmentAction
         });
 
-        // Clear selections after successful assignment
-        setSelectedParticipants([]);
+        // Who was not assigned stays chosen
+        setSelectedParticipants(errors.map(({ participant }) => participant));
       }
 
       if (errors.length > 0) {
         dispatch(openSnackbar({
           open: true,
-          message: `Failed to assign ${errors.length} participant${errors.length > 1 ? 's' : ''}`,
+          message: `Not ${assignmentAction === 'move' ? 'moved' : 'added'}: ${errors.map(({ participant }) => `${participant.participant?.firstName} ${participant.participant?.lastName}`).join(', ')}. ${[...new Set(errors.map(({ reason }) => reason))].join(' ')}`,
           variant: 'alert',
           alert: { color: 'error' }
         }));

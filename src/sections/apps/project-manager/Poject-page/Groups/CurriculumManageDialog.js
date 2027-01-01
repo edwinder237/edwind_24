@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { refreshAnswers } from 'store/api/projectApi';
 import {
   Dialog,
@@ -114,7 +115,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         })
       });
       
-      const result = await response.json();
+      const result = await answerOf(response);
       
       if (result.success) {
         showNotification('Curriculum assigned successfully', 'success');
@@ -130,7 +131,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
       }
     } catch (error) {
       console.error('Error assigning curriculum:', error);
-      showNotification('Failed to assign curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to assign curriculum'), 'error');
     }
   };
 
@@ -146,7 +147,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
         })
       });
       
-      const result = await response.json();
+      const result = await answerOf(response);
       
       if (result.success) {
         showNotification('Curriculum removed successfully', 'success');
@@ -162,7 +163,7 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
       }
     } catch (error) {
       console.error('Error removing curriculum:', error);
-      showNotification('Failed to remove curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to remove curriculum'), 'error');
     }
   };
 
