@@ -351,6 +351,40 @@ test('an import: an address that is saved with capitals is the same person, and 
   }
 });
 
+test('one person, by hand: found in any capitals, and the window\'s check says the same as the saving', async () => {
+  const [add, check] = await Promise.all(['projects/db-create-project_participant', 'participants/check-training-recipient'].map(async (name) => (await import(`../../src/pages/api/${name}.js`)).default));
+  const at = (id, email, more) => ({ id, firstName: id, lastName: 'Person', email, sub_organization: 1, roleId: LEARNER, trainingRecipientId: 7, ...more });
+  const CASES = [
+    ['one', [at('one', 'Sam@Example.test')]],
+    ['two', [at('one', 'Sam@Example.test'), at('two', 'sam@example.test')]],
+    [null, [at('one', 'Sam@Example.test'), at('two', 'SAM@example.test')]],
+    [null, [at('one', 'Sam@Example.test', { sub_organization: 2 })]],
+    [null, [at('one', 'sam@example.test', { sub_organization: 2 })]],
+    [null, [at('one', '\u017Fam@example.test')]]
+  ];
+  for (const typed of ['sam@example.test', ' SAM@Example.Test ']) for (const [expected, people] of CASES) {
+    start();
+    // Each has a client of their own, so that the answer of the check tells who it found
+    store.tables.participants.push(...people.map((one, index) => ({ ...one, trainingRecipientId: 70 + index })));
+    store.tables.training_recipients.push(...people.map((_, index) => ({ id: 70 + index, name: `Client of ${people[index].id}`, sub_organizationId: 1 })));
+    const before = structuredClone(store.tables.participants);
+    const asked = await callRoute(check, 'POST', { body: { projectId: 10, email: typed }, orgContext });
+    assert.deepEqual([asked.statusCode, asked.body.participant?.training_recipient.name ?? null], [200, expected && `Client of ${expected}`], JSON.stringify(people));
+    assert.deepEqual(Object.keys(asked.body.participant ?? { trainingRecipientId: 0, training_recipient: 0 }), ['trainingRecipientId', 'training_recipient']);
+    const { statusCode, body } = await callRoute(add, 'POST', { body: { projectId: 10, newParticipant: { participant: { ...person('new', LEARNER), email: typed }, group: '' } }, orgContext });
+    assert.equal(statusCode, 200);
+    assert.equal(before.some(({ id }) => id === body.participant.id) ? body.participant.id : null, expected);
+    assert.equal(store.tables.participants.length, before.length + (expected ? 0 : 1));
+    if (expected) assert.deepEqual(store.tables.participants, before, 'they stay as they are');
+  }
+  // In the project already, with capitals: not a second time
+  start();
+  store.tables.participants.push(at('one', 'Sam@Example.test'));
+  enrol('one');
+  const again = await callRoute(add, 'POST', { body: { projectId: 10, newParticipant: { participant: { ...person('new', LEARNER), email: 'sam@example.test' }, group: '' } }, orgContext });
+  assert.deepEqual([again.statusCode, store.tables.participants.length, store.tables.project_participants.length], [409, 2, 1]);
+});
+
 test('an import: who is here with capitals takes no new place in the plan, and gets a tool login once', async () => {
   const file = [{ ...withLogins('sam')[0], email: 'sam@example.test' }];
   const { imported, errors } = await importPeople(file, () => {

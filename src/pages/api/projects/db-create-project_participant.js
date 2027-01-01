@@ -4,6 +4,7 @@ import { formOf, id, optional, text, trimmed } from '../../../lib/api/accepts.js
 import { ConflictError, NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
 import { RESOURCES } from "../../../lib/features/featureAccess";
+import { findPeopleByAddress } from '../../../lib/participants/byAddress.js';
 import { NEW_PERSON, takenText } from '../../../lib/participants/personFields.js';
 import { withOwnLinks } from "../../../lib/participants/toolAccessScope";
 import { countNewPlaces } from "../../../lib/participants/newPlaces.js";
@@ -40,10 +41,9 @@ export default createHandler({
     if (!project.trainingRecipientId) throw new ValidationError('Cannot create participant: project must be linked to a training recipient');
 
     // Known in the project's own sub-organization only
-    const known = await prisma.participants.findFirst({
-      where: { email, sub_organization: project.sub_organizationId },
-      select: { id: true, firstName: true, lastName: true, projects: { where: { projectId: project.id }, select: { status: true } } }
-    });
+    const known = (await findPeopleByAddress(req.db, project.sub_organizationId, [email], {
+      select: { id: true, email: true, firstName: true, lastName: true, projects: { where: { projectId: project.id }, select: { status: true } } }
+    })).get(email);
     if (known?.projects.some(({ status }) => status !== 'removed')) {
       throw new ConflictError(`${known.firstName} ${known.lastName} is already enrolled in this project.`);
     }

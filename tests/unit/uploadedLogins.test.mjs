@@ -12,13 +12,14 @@ import { LOGINS_PER_REQUEST } from '../../src/lib/participants/peoplePerRequest.
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
+let store;
+useAsSharedClient(() => store); // before the routes are loaded
+
 const load = async (name) => (await import(`../../src/pages/api/participants/${name}.js`)).default;
 const [upload, check, eventPeople] = [await load('bulk-upload-credentials'), await load('check-training-recipient'), await load('fetch-event-participants-with-tools')];
 const { uploadLoginsInParts } = await import('../../src/store/commands/uploadLoginsInParts.js');
 const { LOGIN_COLUMNS, LOGIN_INSTRUCTIONS, REQUIRED_LOGIN_COLUMNS } = await import('../../src/lib/participants/loginFile.js');
 
-let store;
-useAsSharedClient(() => store);
 let logged;
 test.beforeEach((t) => {
   logged = [];
@@ -149,7 +150,7 @@ test('the window sends a long file in parts, and a row keeps its place in the fi
 });
 
 test('who has this address, for the window that adds people', async () => {
-  const ask = async (email) => send(check, 'POST', { body: { email } });
+  const ask = async (email, projectId = 1301) => send(check, 'POST', { body: { projectId, email } });
   const { statusCode, body } = await ask(` ${EMAIL.toUpperCase()}`);
   assert.deepEqual([statusCode, body], [200, { success: true, participant: { trainingRecipientId: 1101, training_recipient: { name: 'Own recipient' } } }]);
   // A client of another organization isn't named
@@ -161,6 +162,8 @@ test('who has this address, for the window that adds people', async () => {
     const refused = await ask(email);
     assert.deepEqual([refused.statusCode, Object.keys(refused.body.details.fields)], [400, ['email']], inspect(email));
   }
+  for (const projectId of [null, 'x', [1301]]) assert.equal((await ask(EMAIL, projectId)).statusCode, 400, inspect(projectId));
+  for (const projectId of [7001301, 999]) assert.equal((await ask(EMAIL, projectId).catch((error) => error)).statusCode, 404);
 });
 
 test('the people of an event with their logins: the event by its number, and only an own one', async () => {

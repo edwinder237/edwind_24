@@ -8,10 +8,11 @@ import { isSameAddress } from '../users/addresses.js';
  * @param {Object} db - req.db, or in a transaction its own
  * @param {number} subOrganizationId - Found inside the signed-in organization
  * @param {string[]} addresses - In small letters
+ * @param {Object} [query] - The `select` or `include` for them; a `select` needs the email
  * @returns {Promise<Map<string, Object>>} The person for each address that somebody has
  */
-export async function findPeopleByAddress(db, subOrganizationId, addresses) {
-  const people = await db.participants.findMany({ where: { email: { in: addresses, mode: 'insensitive' }, sub_organization: subOrganizationId } });
+export async function findPeopleByAddress(db, subOrganizationId, addresses, query = {}) {
+  const people = await db.participants.findMany({ ...query, where: { email: { in: addresses, mode: 'insensitive' }, sub_organization: subOrganizationId } });
   return new Map(addresses.flatMap((address) => {
     const alike = people.filter(({ email }) => isSameAddress(email, address));
     const person = alike.find(({ email }) => email === address) ?? (alike.length === 1 ? alike[0] : null);
