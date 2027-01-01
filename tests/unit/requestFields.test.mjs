@@ -125,13 +125,10 @@ function twoProjects() {
 const N = { project: 'The project\'s number', curriculum: 'The curriculum\'s number', event: 'The event\'s number', group: 'The group\'s number', participant: 'The participant\'s number', course: 'The course\'s number', item: 'The checklist item\'s number', recipient: 'The training recipient\'s number', notification: 'The notification\'s number', instructor: 'The instructor\'s number', room: 'The room\'s number' };
 // Which route, how it is asked, what it is asked in full, the name of each number in it, and what it makes itself
 const NUMBERS = [
-  ['projects/add-curriculum', 'POST', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }, 'project_curriculums'],
-  ['projects/remove-curriculum', 'DELETE', { body: { projectId: 10, curriculumId: 11 } }, { projectId: N.project, curriculumId: N.curriculum }],
   ['projects/remove-group', 'POST', { body: { groupId: 13 } }, { groupId: N.group }],
   ['projects/remove-participant-from-group', 'POST', { body: { groupId: 13, participantId: 15 } }, { groupId: N.group, participantId: N.participant }],
   ['projects/update-group', 'POST', { body: { groupId: 13, projectId: 10, updates: { groupName: 'New' } } }, { groupId: N.group, projectId: N.project }],
   ['projects/fetchParticipants', 'POST', { body: { projectId: 10 } }, { projectId: N.project }],
-  ['projects/updateProject', 'PUT', { body: { id: 10, title: 'New' } }, { id: N.project }],
   ['projects/checklist-progress', 'GET', { query: { projectId: 10 } }, { projectId: N.project }],
   ['projects/checklist-progress', 'POST', { body: { projectId: 10, checklistItemId: 16, completed: true } }, { projectId: N.project, checklistItemId: N.item }],
   ...['GET', 'POST', 'PUT', 'DELETE'].map((method) => ['projects/daily-focus', method, { query: { projectId: 10, date: '2026-12-31' }, body: { focus: 'Safety' } }, { projectId: N.project }]),

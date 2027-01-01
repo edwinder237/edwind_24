@@ -28,6 +28,7 @@ import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { curriculumWithItsCourses } from '../../../lib/projects/projectFields.js';
 import { importablePlans } from '../../../lib/projects/agendaImport.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
@@ -117,19 +118,7 @@ export default createHandler({
         // Include project curriculums
         project_curriculums: {
           where: { curriculum: own },
-          include: {
-            curriculum: {
-              select: {
-                id: true,
-                cuid: true,
-                title: true,
-                description: true,
-                createdAt: true,
-                updatedAt: true,
-                sub_organizationId: true,
-              }
-            }
-          }
+          include: { curriculum: curriculumWithItsCourses(ids) }
         },
         
         // Include basic counts
@@ -388,6 +377,7 @@ export default createHandler({
             description: pc.curriculum.description,
             createdAt: pc.curriculum.createdAt,
             updatedAt: pc.curriculum.updatedAt,
+            curriculum_courses: pc.curriculum.curriculum_courses,
           }
         })) || [],
         

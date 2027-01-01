@@ -18,7 +18,7 @@ const { setInterval } = globalThis;
 globalThis.setInterval = (...timer) => setInterval(...timer).unref(); // no cache keeps this file running
 useAsSharedClient(() => createSchemaDb({ user: [] }));
 
-const { LONG, STAYS, anyRecord, day, formOf, foundIn, id, key, listOf, number, oneOf, optional, orNone, readFields, recordOf, text, trimmed, yesNo } = await import('../../src/lib/api/accepts.js');
+const { LONG, STAYS, anyRecord, day, formOf, foundIn, id, key, listOf, number, oneOf, optional, orNone, orStays, readFields, recordOf, text, trimmed, yesNo } = await import('../../src/lib/api/accepts.js');
 const { createHandler } = await import('../../src/lib/api/createHandler.js');
 
 const logged = [];
@@ -71,7 +71,14 @@ const KINDS = {
     { 'It can\'t be read': ['x', 3, true, [], [{ a: 1 }], { a: '\0' }, { a: '\\\0' }, { '\0': 1 }, { a: ['😀'.slice(0, 1)] }, { a: '😀'.slice(1) }], 'It is longer than 20 characters': [{ a: 'x'.repeat(13) }] }],
 };
 for (const [name, [kind, fits, refused]] of Object.entries(KINDS)) {
-  test('none of them, on purpose: null only', async () => {
+  test(`${name}: what it takes, as what, and what it refuses with which words`, async () => {
+    for (const [sent, is] of fits) assert.deepEqual(await read(kind, sent), { is }, JSON.stringify(sent).slice(0, 60));
+    for (const [says, values] of Object.entries(refused)) for (const value of values) assert.deepEqual(await read(kind, value), { says }, JSON.stringify(value).slice(0, 60));
+    for (const nothing of [undefined, null, '']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' }, String(nothing));
+  });
+}
+
+test('none of them, on purpose: null only', async () => {
   const kind = orNone(id('It'));
   assert.deepEqual([await read(kind, null), await read(kind, '3')], [{ is: null }, { is: 3 }]);
   for (const nothing of [undefined, '']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' });
@@ -83,12 +90,11 @@ test('the fields of one record, for a route that refuses each alone', () => {
   assert.deepEqual(readFields(fields, { id: 'x' }), { says: 'The number isn\'t a number. The name is missing' });
 });
 
-test(`${name}: what it takes, as what, and what it refuses with which words`, async () => {
-    for (const [sent, is] of fits) assert.deepEqual(await read(kind, sent), { is }, JSON.stringify(sent).slice(0, 60));
-    for (const [says, values] of Object.entries(refused)) for (const value of values) assert.deepEqual(await read(kind, value), { says }, JSON.stringify(value).slice(0, 60));
-    for (const nothing of [undefined, null, '']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' }, String(nothing));
-  });
-}
+test('what may be left out, but not emptied', async () => {
+  const kind = orStays(trimmed(text('It')));
+  assert.deepEqual([await read(kind, undefined), await read(kind, ' a ')], [{ is: undefined }, { is: 'a' }]);
+  for (const nothing of [null, '', ' ']) assert.deepEqual(await read(kind, nothing), { says: 'It is missing' }, JSON.stringify(nothing));
+});
 
 test('not sent, sent empty, and sent are three things', async () => {
   const fields = { note: optional(text('The note')), on: optional(yesNo('On'), { empty: false }), tags: optional(listOf('The tags', text('a tag')), { empty: [] }), state: optional(text('The state'), { empty: STAYS }), places: optional(number('The places')) };
