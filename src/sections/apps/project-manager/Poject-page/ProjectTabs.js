@@ -35,13 +35,13 @@ import TabSettings from "./Settings-tab";
 import AgendaTab from "./Agenda-tab";
 import getTabIcons from "utils/getTabIcons";
 import ParticipantsDrawer from "./Participants";
-import ParkingLot from "./ParkingLot";
 
 // The agenda is seen first. The other tabs are loaded when they are opened
 const OverviewTab = loadWhenOpened(() => import("./Overview-tab"));
 const ProjectChecklist = loadWhenOpened(() => import("./Project-Checklist-tab"));
 const ProjectAssessmentsTab = loadWhenOpened(() => import("./Assessments-tab"));
 const GroupTable = loadWhenOpened(() => import("./Groups"));
+const ParkingLot = loadWhenOpened(() => import("./ParkingLot"));
 
 // Tab Panel Component
 function TabPanel(props) {
