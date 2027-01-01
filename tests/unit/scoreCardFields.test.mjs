@@ -235,10 +235,20 @@ test('a score that can\'t be saved says why', async () => {
   await refused('recordScore', { ...SCORE, scoreEarned: 0, scoreMaximum: 0 }, 400, 'The maximum score of this assessment is 0');
   await refused('recordScore', { ...SCORE, scoreEarned: 20.5 }, 400, 'Score earned cannot exceed score maximum');
   await refused('recordScore', { ...SCORE, instructorId: 59 }, 404, 'Instructor not found');
+  await refused('recordScore', { ...SCORE, participantId: 502 }, 404, 'This person isn\'t in the project any more');
   await send('recordScore', { ...SCORE, courseAssessmentId: 73 });
   await refused('recordScore', { ...SCORE, courseAssessmentId: 73 }, 400, 'Retakes are not allowed for this assessment');
   for (let attempt = 1; attempt <= 3; attempt += 1) assert.equal((await send('recordScore', SCORE)).status, 201);
   await refused('recordScore', SCORE, 400, 'Maximum attempts (3) exceeded');
+});
+
+test('two scores at the same moment: one is saved, and the other answer says so in plain words', async () => {
+  const answers = await Promise.all([SCORE, { ...SCORE, scoreEarned: 3 }].map((sent) => send('recordScore', sent)));
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [201, 409]);
+  const { body } = answers.find(({ status }) => status === 409);
+  assert.equal(body.error, 'A score for this person was saved at the same moment. Look at it before you record another one');
+  assert.deepEqual(scores().map((score) => [score.attemptNumber, score.isCurrent]), [[1, true]]);
+  assert.equal((await send('recordScore', SCORE)).body.attemptNumber, 2, 'and another one afterwards is the next attempt');
 });
 
 test('a score and the mark of the one that counts are saved together, or not at all', async () => {
