@@ -726,10 +726,10 @@ const TrainingRecipients = () => {
                                 Status: <Chip label={PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(project.projectStatus))?.label} size="small" color="primary" variant="outlined" />
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
-                                Start: {readProjectDay(project.startDate, project.project_settings?.timezone)?.toLocaleDateString() ?? 'N/A'}
+                                Start: {readProjectDay(project.project_settings?.startDate || project.startDate, project.project_settings?.timezone)?.toLocaleDateString() ?? 'N/A'}
                               </Typography>
                               <Typography variant="caption" color="text.secondary">
-                                End: {readProjectDay(project.endDate, project.project_settings?.timezone)?.toLocaleDateString() ?? 'N/A'}
+                                End: {readProjectDay(project.project_settings?.endDate || project.endDate, project.project_settings?.timezone)?.toLocaleDateString() ?? 'N/A'}
                               </Typography>
                             </Stack>
                           </Box>

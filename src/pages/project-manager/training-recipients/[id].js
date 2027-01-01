@@ -69,9 +69,16 @@ import Page from 'components/Page';
 import CouldNotLoad from 'components/CouldNotLoad';
 import MainCard from 'components/MainCard';
 import GoogleMaps from 'sections/apps/project-manager/projects-list/google-map-autocomplete/GoogleMap';
+import { PROJECT_STATUS_CONFIG, projectStatusOf } from 'constants/index';
 import DeleteCard from 'components/cards/DeleteCard';
 import ActivityTimeline from 'components/ActivityTimeline';
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from 'lib/images/uploadLimit';
+
+/** The words and the colour of a project's status. A deleted one is still in the list, and isn't among those to choose */
+const statusOf = ({ status }) => {
+  const { label, color } = PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(status)) ?? { label: 'Deleted', color: 'default' };
+  return { label, color };
+};
 
 // ==============================|| TRAINING RECIPIENT DETAIL PAGE ||============================== //
 
@@ -980,11 +987,7 @@ const TrainingRecipientDetail = () => {
                           <Typography variant="h6" noWrap sx={{ flex: 1 }}>
                             {project.title}
                           </Typography>
-                          <Chip 
-                            label={project.status || 'active'} 
-                            size="small" 
-                            color={project.status === 'active' ? 'success' : 'default'}
-                          />
+                          <Chip size="small" {...statusOf(project)} />
                         </Stack>
                         
                         {project.description && (
