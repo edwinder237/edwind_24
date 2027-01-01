@@ -2,7 +2,6 @@
  "src/lib/ai/gemini.js": 20,
  "src/lib/api/accepts.js": 3,
  "src/lib/api/createHandler.js": 9,
- "src/lib/api/scopedDb.js": 1,
  "src/lib/auth/claimsBuilder.js": 8,
  "src/lib/auth/claimsCache.js": 2,
  "src/lib/auth/claimsManager.js": 6,
