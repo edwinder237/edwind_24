@@ -122,6 +122,7 @@ export function subOrganizationForNew(orgContext) {
 /**
  * Adds the sub-organization filter to a where clause.
  * Both hold: a sub-organization that the caller's clause chooses stays chosen, and can't lead out of the caller's own.
+ * null counts as chosen, and the client refuses it where the field is never empty. It doesn't mean "all of them".
  *
  * @param {string} model - Prisma model name
  * @param {number[]} subOrganizationIds - From readSubOrganizationIds

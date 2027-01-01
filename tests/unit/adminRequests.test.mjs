@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
-import { twoOrganizations, OWN_CONTEXT } from '../helpers/twoOrganizations.mjs';
+import { twoOrganizations, OWN_CONTEXT, SHIFT } from '../helpers/twoOrganizations.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 process.env.WORKOS_API_KEY = process.env.WORKOS_CLIENT_ID = 'made-up'; // not a real one, and nothing leaves this machine
@@ -141,6 +141,21 @@ test('the list of people by their role: over all pages, and the total says how m
   assert.deepEqual(await people({ appRole: 'Manager' }), [7]);
   assert.deepEqual(await people({ appRole: 'trainer', role: 'admin' }), [9]);
   assert.deepEqual(await people({ search: 'own-1', role: 'member' }), [10, 11, 12]);
+});
+
+test('the list of people of one sub-organization: one that isn\'t the organization\'s own chooses nothing', async () => {
+  const { tables } = store;
+  // Of this organization by their membership, and placed in another organization's sub-organization
+  const person = tables.user.find(({ id }) => id === PERSON);
+  const foreign = OWN_CONTEXT.subOrganizationIds[0] + SHIFT;
+  tables.user.push({ ...person, id: 'own-away', email: 'away@example.test', username: 'away', workos_user_id: null, sub_organizationId: foreign }, { ...person, id: 'own-second', email: 'second@example.test', username: 'second', workos_user_id: null, sub_organizationId: 1002 });
+  const membership = tables.organization_memberships.find(({ organizationId }) => organizationId === OWN_CONTEXT.organizationId);
+  for (const id of ['own-away', 'own-second']) tables.organization_memberships.push({ ...membership, id: `m-${id}`, workos_membership_id: `at-${id}`, userId: id });
+  const listed = async (query) => (await call('users/index', 'GET', { query }))[1].users.map(({ id }) => id).sort();
+  const all = await listed({});
+  assert.ok(['own-away', 'own-second', PERSON].every((id) => all.includes(id)));
+  assert.deepEqual(await listed({ subOrgId: '1002' }), ['own-second']);
+  assert.deepEqual(await listed({ subOrgId: String(foreign) }), all, 'so nobody learns who is placed there');
 });
 
 test('an invitation: a role that is sent empty isn\'t "member"', async () => {

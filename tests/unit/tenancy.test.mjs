@@ -119,6 +119,7 @@ test('the filter is always added, and the caller\'s own clause cannot widen it',
   assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: { in: [77, 78] } }), { sub_organizationId: { in: [77, 78] }, AND: [own] });
   assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: undefined }), { sub_organizationId: undefined, AND: [own] }, 'undefined is no condition to the client');
   assert.deepEqual(scopeWhere('participants', [3], { sub_organization: { not: 3 } }), { sub_organization: { not: 3 }, AND: [{ sub_organization: { in: [3] } }] });
+  assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: null }), { sub_organizationId: null, AND: [own] }, 'null is not "all of them"');
   // What the clause has in AND stays, as one condition or as a list
   assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: 4, AND: { id: 9 } }).AND, [{ id: 9 }, own]);
   assert.deepEqual(scopeWhere('projects', [3, 4], { sub_organizationId: 4, AND: [{ id: 9 }, { title: 'x' }] }).AND, [{ id: 9 }, { title: 'x' }, own]);
