@@ -110,12 +110,12 @@ test('project creation takes its owner and its organization from the session', (
   assert.match(source, /updatedby: creator\.id,/);
 
   // The sub-organization: one of the caller's, or refused.
-  assert.match(source, /if \(subOrganizationId === null \|\| !subOrganizationIds\.includes\(subOrganizationId\)\) \{\s*return res\.status\(403\)/);
+  assert.match(source, /if \(!orgContext\.subOrganizationIds\.includes\(subOrganizationId\)\) \{\s*return res\.status\(403\)/);
   assert.match(source, /sub_organizationId: subOrganizationId,/);
-  assert.equal((source.match(/newProject\.sub_organizationId/g) || []).length, 3, 'read only where it is checked');
+  assert.equal((source.match(/newProject\.sub_organizationId/g) || []).length, 1, 'read only where it is checked');
 
   // Created through the scoped helper, after every linked record was found in the caller's organization.
-  const create = source.indexOf("await scopedCreate(orgContext, 'projects', projectData)");
+  const create = source.indexOf("await scopedCreate(orgContext, 'projects', projectData, {");
   assert.ok(create > 0, 'the project is created through the scoped helper');
   assert.doesNotMatch(source, /prisma\.(projects|curriculums)\.(create|findUnique|findFirst)\(/, 'no project or curriculum is read or made past the scoped helpers');
   for (const model of ['training_recipients', 'curriculums', 'instructors']) {

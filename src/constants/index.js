@@ -27,6 +27,18 @@ export const PROJECT_STATUS_CONFIG = [
   { value: 'archived', label: 'Archived', color: 'default' }
 ];
 
+/** The projects that are going on: a client's page counts them as active */
+export const ACTIVE_PROJECT_STATUS = [PROJECT_STATUS.PLANNING, PROJECT_STATUS.SCHEDULED, PROJECT_STATUS.IN_PROGRESS];
+
+/** All others. A deleted project keeps its record, with "deleted" in this place */
+export const CLOSED_PROJECT_STATUS = [...Object.values(PROJECT_STATUS).filter((status) => !ACTIVE_PROJECT_STATUS.includes(status)), 'deleted'];
+
+/**
+ * What a saved status means. Older projects can have one that isn't in the lists above ("started", as the form
+ * for a new project saved it): they are in planning, as their card shows it, until somebody sets a status.
+ */
+export const projectStatusOf = (saved) => ([...ACTIVE_PROJECT_STATUS, ...CLOSED_PROJECT_STATUS].includes(saved) ? saved : PROJECT_STATUS.PLANNING);
+
 // Participant Status Options
 export const PARTICIPANT_STATUS = {
   NONE: null,
