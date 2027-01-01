@@ -19,7 +19,9 @@ const person = (id, more) => ({ id: `p-${id}`, firstName: 'P', lastName: `${id}`
 
 let store;
 useAsSharedClient(() => store);
+const { invalidateSubscriptionCache } = await import('../../src/lib/features/subscriptionService.js');
 test.beforeEach((t) => {
+  invalidateSubscriptionCache('org-a');
   t.mock.method(console, 'warn', () => {}); // the fields that the screens send along
   t.mock.method(console, 'error', () => {});
   store = createSchemaDb({
@@ -93,6 +95,15 @@ test('a new person with a group is in it and on its sessions, and the answer sho
   assert.deepEqual([store.tables.groups.length, sessionsOf(other.projectParticipant.id)], [2, []]);
 });
 
+test('an address and a group\'s name are looked up at home: the same ones elsewhere are others', async () => {
+  store.tables.groups.push({ id: 9, groupName: 'Blue', projectId: 11 });
+  const { projectParticipant } = await done('add', add({ email: 'pelsewhere@example.test' }, 'Blue'));
+  const [foreign, own] = store.tables.participants.filter(({ email }) => email === 'pelsewhere@example.test');
+  assert.deepEqual([foreign.id, foreign.firstName, own.sub_organization, projectParticipant.participantId], ['p-elsewhere', 'P', 1, own.id]);
+  const [inGroup] = groupsOf(projectParticipant.id);
+  assert.equal(store.tables.groups.find(({ id }) => id === inGroup).projectId, 10);
+});
+
 test('whoever comes back is enrolled again, and what was recorded stays', async () => {
   const { wasExisting, projectParticipant } = await done('add', add({ email: 'P503@example.test', notes: 'other' }, 'Red'));
   assert.deepEqual([wasExisting, projectParticipant.id, enrolments(`p-${GONE}`)], [true, GONE, [[GONE, 'active']]]);
@@ -143,6 +154,8 @@ test('a refusal of the database says which of the two is taken', async () => {
   assert.deepEqual(await refused('add', add({ email: 'p501@example.test' })), [409, 'This person is already enrolled in this project.']);
   store.db.project_participants.create = async () => { throw taken('somethingElse'); };
   await assert.rejects(send('add', add({ email: 'p501@example.test' })), /Unique constraint/);
+  store.db.project_participants.create = async () => { throw Object.assign(taken('email'), { code: 'P2003' }); };
+  await assert.rejects(send('add', add({ email: 'p501@example.test' })), { code: 'P2003' }, 'another fault is no answer');
 });
 
 // ---------- several people, and out again ----------
@@ -201,12 +214,8 @@ test('a changed address is saved as the other ways in save it, so that the perso
 
 test('who somebody is can\'t be emptied, and a changed text has its limit', async () => {
   const at = (updates) => refused('change', { participantId: `p-${ANN}`, updates });
-  for (const field of ['firstName', 'lastName', 'email']) {
-    await change({ [field]: '' });
-    await change({ [field]: null });
-    assert.equal(ann()[field], { firstName: 'P', lastName: `${ANN}`, email: `p${ANN}@example.test` }[field], field);
-  }
-  assert.deepEqual(await at({ firstName: '  ', email: ' ' }), [400, 'The first name is missing. The email address is missing']);
+  for (const nothing of ['', null, '  ']) assert.deepEqual(await at({ firstName: nothing, email: nothing, tag: 'NEW' }), [400, 'The first name is missing. The email address is missing']);
+  assert.deepEqual(await at({ lastName: '' }), [400, 'The last name is missing'], 'a line of the table sends only what was typed');
   for (const [field, max, what] of [['firstName', 100, 'The first name'], ['lastName', 100, 'The last name'], ['email', 255, 'The email address'], ['tag', 100, 'The tag'], ['notes', 5000, 'The note'], ['externalId', 100, 'The external ID'], ['participantType', 50, 'The type']]) {
     await change({ [field]: 'x'.repeat(max) });
     assert.deepEqual(await at({ [field]: 'x'.repeat(max + 1) }), [400, `${what} is longer than ${max} characters`]);
@@ -214,6 +223,9 @@ test('who somebody is can\'t be emptied, and a changed text has its limit', asyn
   ann().notes = 'n'.repeat(9000);
   await change({ notes: ann().notes, lastName: 'Renamed' });
   assert.deepEqual([ann().notes.length, ann().lastName], [9000, 'Renamed'], 'one saved before there were limits stays');
+  Object.assign(ann(), { firstName: ' P ', lastName: '' });
+  await change({ firstName: ' P ', lastName: '', tag: 'NEW' });
+  assert.deepEqual([ann().firstName, ann().lastName, ann().tag], [' P ', '', 'NEW'], 'so does a name');
   assert.deepEqual(await refused('change', { participantId: `p-${ANN}` }), [400, 'The change is missing']);
 });
 
@@ -278,6 +290,17 @@ test('a row that is wrong says why, and the others are imported', async () => {
   ].map((one) => ({ email: undefined, ...one })));
   assert.deepEqual(data.imported.map(({ email }) => email), ['ann@example.test', 'fay@example.test']);
   assert.deepEqual([data.summary.total, data.summary.successful, data.summary.failed], [6, 2, 4]);
+});
+
+test('a file: who is known gets the tag of the file, and the rest stays; who is wrong takes no place of the plan', async () => {
+  const before = structuredClone(store.tables.participants[0]);
+  await done('importing', { projectId: 10, participants: [row('P501', { lastName: 'Other', tag: 'SOUTH', notes: 'other' })] });
+  assert.deepEqual(store.tables.participants[0], { ...before, tag: 'SOUTH' });
+  store.tables.sub_organizations = [{ id: 1, organizationId: 'org-a' }];
+  store.tables.subscriptions = [{ id: 'sub-a', organizationId: 'org-a', planId: 'essential', status: 'active', customLimits: { maxParticipants: 4 } }];
+  invalidateSubscriptionCache('org-a');
+  const { data } = await done('importing', { projectId: 10, participants: [row('ann'), row('ben', { firstName: '' }), row('cas', { tag: 5 })] });
+  assert.deepEqual([data.summary.successful, data.summary.failed], [1, 2], 'three are in a project, and there is room for one more');
 });
 
 test('a file without a project, without people, or for the project of another organization', async () => {

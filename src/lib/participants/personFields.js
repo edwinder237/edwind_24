@@ -3,7 +3,7 @@
  * profilePrefs and credentials aren't: nothing reads them, and the forms only filled them in.
  */
 import { ValidationError } from '../errors/index.js';
-import { LONG, STAYS, foundIn, id, idOf, key, optional, recordOf, text, trimmed } from '../api/accepts.js';
+import { LONG, foundIn, id, idOf, key, optional, recordOf, text, trimmed } from '../api/accepts.js';
 
 /** The names of a person's texts in a sentence, and the most characters that one may be changed to */
 const TEXTS = {
@@ -52,9 +52,9 @@ export const IMPORTED_PERSON = {
   }))
 };
 
-/** What may be changed. The lengths are checked by refuseTooLong, which knows what was saved */
+/** What may be changed. changesOf compares it with what was saved */
 export const CHANGED_PERSON = {
-  ...Object.fromEntries(Object.keys(TEXTS).map((field) => [field, optional(WHO[field] ? trimmed(said(field, { max: LONG })) : said(field, { max: LONG }), { empty: WHO[field] ? STAYS : null })])),
+  ...Object.fromEntries(Object.keys(TEXTS).map((field) => [field, optional(said(field, { max: LONG }), { empty: field in WHO ? '' : null })])),
   role: optional(idOf('The role\'s number'))
 };
 
@@ -62,18 +62,27 @@ export const CHANGED_PERSON = {
 export const CHOSEN_PERSON = foundIn(key('a person'), (sent) => sent?.participant?.id ?? sent?.id ?? sent);
 
 /**
- * Refuses a text that is changed to a longer one than its limit. One that stays as it was is fine at any length: the
- * edit window sends all of them, and a person can have been saved before there were limits.
+ * The texts of a person that are different from what was saved. What stays as it was is fine as it is: the windows send
+ * all of it, and a person can have been saved before there were rules.
  *
- * @param {Object} changes
+ * @param {Object} sent
  * @param {Object} saved - The person as they are
- * @throws {ValidationError}
+ * @returns {Object}
+ * @throws {ValidationError} For who they are: when it is emptied. For every text: when it is longer than its limit
  */
-export function refuseTooLong(changes, saved) {
-  const fields = Object.fromEntries(Object.entries(TEXTS)
-    .filter(([field, [, max]]) => changes[field]?.length > max && changes[field] !== saved[field])
-    .map(([field, [what, max]]) => [field, `${what} is longer than ${max} characters`]));
+export function changesOf(sent, saved) {
+  const changes = {};
+  const fields = {};
+  for (const [field, value] of Object.entries(sent).filter(([name, one]) => one !== saved[name])) {
+    const [what, max] = TEXTS[field];
+    const words = field in WHO ? value.trim() : value;
+    if (words === '') fields[field] = `${what} is missing`;
+    else if (words?.length > max) fields[field] = `${what} is longer than ${max} characters`;
+    // People are looked up by their address in small letters, when they are added again or imported
+    else changes[field] = field === 'email' ? words.toLowerCase() : words;
+  }
   if (Object.keys(fields).length > 0) throw new ValidationError(Object.values(fields).join('. '), { fields });
+  return changes;
 }
 
 /** What is there already, when the database refuses somebody for it. Otherwise null */

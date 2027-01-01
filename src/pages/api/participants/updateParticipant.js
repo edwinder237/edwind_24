@@ -12,7 +12,7 @@ import { formOf, key } from '../../../lib/api/accepts.js';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import prisma from '../../../lib/prisma';
-import { CHANGED_PERSON, refuseTooLong, takenText } from '../../../lib/participants/personFields.js';
+import { CHANGED_PERSON, changesOf, takenText } from '../../../lib/participants/personFields.js';
 import { requireParticipantRole, withOwnLinks } from '../../../lib/participants/toolAccessScope';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -25,12 +25,9 @@ async function updateHandler(req, res) {
   // The participant must be the organisation's own, before anything else
   const saved = await scopedFindUnique(orgContext, 'participants', { where: { id: participantId } });
   if (!saved) throw new NotFoundError('Participant not found');
-  refuseTooLong(texts, saved);
+  const changes = { ...changesOf(texts, saved), updatedby: orgContext.userId, lastUpdated: new Date() };
 
   try {
-    const changes = { ...texts, updatedby: orgContext.userId, lastUpdated: new Date() };
-    // People are looked up by their address in small letters, when they are added again or imported
-    if (texts.email && texts.email !== saved.email) changes.email = texts.email.toLowerCase();
     if (role === null) changes.role = { disconnect: true };
     if (role) {
       // The role must be one of the participant's own sub-organisation, and
