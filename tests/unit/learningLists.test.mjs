@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { model, callRoute, transaction } from '../helpers/stubDb.mjs';
+import { callRoute } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
@@ -12,51 +13,26 @@ process.env.STRIPE_SECRET_KEY ||= 'sk_test_placeholder';
 
 const A = { subOrganizationIds: [1, 2], userId: 'user_a', organizationId: 'org-a', isAdmin: false, permissions: [] };
 
-function buildDb() {
-  const courseA = { id: 10, sub_organizationId: 1, title: 'Own', version: '1.0.0', modules: [] };
-  const courseA2 = { id: 11, sub_organizationId: 2, title: 'Own 2', version: '1.0.0', modules: [] };
-  const courseB = { id: 20, sub_organizationId: 3, title: 'Other', version: '1.0.0', modules: [] };
-  const curriculumA = { id: 50, sub_organizationId: 1, title: 'Own' };
-  const curriculumB = { id: 60, sub_organizationId: 3, title: 'Other' };
-  const db = {
-    courses: model([courseA, courseA2, courseB]),
-    topics: model([{ id: 7, sub_organizationId: 2 }, { id: 8, sub_organizationId: 3 }]),
-    curriculums: model([curriculumA, curriculumB]),
-    curriculum_courses: model([]),
-    curriculum_topics: model([]),
-    subscriptions: model([]),
-    projects: model([
-      { id: 30, sub_organizationId: 1, project_curriculums: [{ curriculum: curriculumA }, { curriculum: curriculumB }] },
-      { id: 40, sub_organizationId: 3, project_curriculums: [{ curriculum: curriculumB }] },
-    ]),
-    supportActivities: model([
-      { id: 1, curriculumId: 50, curriculum: curriculumA, title: 'Own', isActive: true },
-      { id: 2, curriculumId: 60, curriculum: curriculumB, title: 'Other', isActive: true },
-    ]),
-    course_audit_logs: model([
-      { id: 1, courseId: 10, entityType: 'module', actionType: 'create' },
-      { id: 2, courseId: 20, entityType: 'module', actionType: 'create' },
-    ]),
-  };
-  // The full curriculum read back after saving
-  const findCurriculum = db.curriculums.findUnique;
-  db.curriculums.findUnique = async (args) => {
-    const row = await findCurriculum(args);
-    if (!row) return row;
-    const links = db.curriculum_courses.rows.filter((l) => l.curriculumId === row.id);
-    const topics = db.curriculum_topics.rows.filter((l) => l.curriculumId === row.id);
-    return {
-      ...row,
-      curriculum_courses: links.map((l) => ({ course: db.courses.rows.find((c) => c.id === l.courseId) ?? { id: l.courseId, modules: [] } })),
-      curriculum_topics: topics.map((l) => ({ topic: { id: l.topicId } })),
-    };
-  };
-  db.$transaction = transaction(db);
-  return db;
-}
-
-let db = buildDb();
-globalThis.prisma = new Proxy({}, { get: (_, name) => db[name] });
+const buildStore = () => createSchemaDb({
+  organizations: [{ id: 'org-a', title: 'A' }, { id: 'org-b', title: 'B' }],
+  sub_organizations: [{ id: 1, title: 'A1', organizationId: 'org-a' }, { id: 2, title: 'A2', organizationId: 'org-a' }, { id: 3, title: 'B1', organizationId: 'org-b' }],
+  courses: [
+    { id: 10, sub_organizationId: 1, title: 'Own', version: '1.0.0' }, { id: 11, sub_organizationId: 2, title: 'Own 2', version: '1.0.0' },
+    { id: 20, sub_organizationId: 3, title: 'Other', version: '1.0.0' }
+  ],
+  topics: [{ id: 7, sub_organizationId: 2, title: 'T' }, { id: 8, sub_organizationId: 3, title: 'Other' }],
+  curriculums: [{ id: 50, sub_organizationId: 1, title: 'Own' }, { id: 60, sub_organizationId: 3, title: 'Other' }],
+  projects: [{ id: 30, sub_organizationId: 1, title: 'P' }, { id: 40, sub_organizationId: 3, title: 'Other' }],
+  project_curriculums: [{ id: 1, projectId: 30, curriculumId: 50 }, { id: 2, projectId: 30, curriculumId: 60 }, { id: 3, projectId: 40, curriculumId: 60 }],
+  curriculum_courses: [],
+  curriculum_topics: [],
+  subscription_plans: [{ id: 1, planId: 'essential', name: 'E' }],
+  subscriptions: [],
+  supportActivities: [{ id: 1, curriculumId: 50, title: 'Own', isActive: true }, { id: 2, curriculumId: 60, title: 'Other', isActive: true }],
+  course_audit_logs: [{ id: 1, courseId: 10, entityType: 'module', actionType: 'create' }, { id: 2, courseId: 20, entityType: 'module', actionType: 'create' }]
+});
+let store = buildStore();
+useAsSharedClient(() => store);
 
 const setIntervalBefore = globalThis.setInterval;
 globalThis.setInterval = (...args) => setIntervalBefore(...args).unref();
@@ -74,10 +50,10 @@ const routes = {
 globalThis.setInterval = setIntervalBefore;
 
 const call = (route, method, args) => callRoute(routes[route], method, { orgContext: A, ...args });
-const row = (table, id) => db[table].rows.find((r) => r.id === id);
+const row = (table, id) => store.tables[table].find((r) => r.id === id);
 
 test.beforeEach(() => {
-  db = buildDb();
+  store = buildStore();
 });
 
 test('createCurriculum: every course and topic must be own, checked before anything is saved', async () => {
@@ -88,39 +64,39 @@ test('createCurriculum: every course and topic must be own, checked before anyth
     assert.equal((await call('createCurriculum', 'POST', { body })).statusCode, 404, JSON.stringify(body));
   }
   assert.equal((await call('createCurriculum', 'POST', { body: { name: 'New', selectedCourses: ['10x'] } })).statusCode, 400);
-  assert.equal(db.curriculums.rows.length, 2, 'no curriculum created');
-  assert.equal(db.curriculum_courses.rows.length, 0, 'no link created');
+  assert.equal(store.tables.curriculums.length, 2, 'no curriculum created');
+  assert.equal(store.tables.curriculum_courses.length, 0, 'no link created');
 
   const own = await call('createCurriculum', 'POST', { body: { name: 'New', selectedCourses: ['10', 11, 10], selectedTopicIds: [7] } });
   assert.equal(own.statusCode, 201);
-  assert.deepEqual(db.curriculum_courses.rows.map((l) => l.courseId), [10, 11], 'repeats once');
-  assert.deepEqual(db.curriculum_topics.rows.map((l) => l.topicId), [7]);
+  assert.deepEqual(store.tables.curriculum_courses.map((l) => l.courseId), [10, 11], 'repeats once');
+  assert.deepEqual(store.tables.curriculum_topics.map((l) => l.topicId), [7]);
 });
 
 test('updateCurriculum: own curriculum; new courses and topics must be own; linked ones are kept', async () => {
   assert.equal((await call('updateCurriculum', 'PUT', { body: { id: 60, name: 'X', selectedCourses: [20] } })).statusCode, 404);
 
-  db.curriculum_courses.rows.push({ id: 1, curriculumId: 50, courseId: 10 });
+  store.tables.curriculum_courses.push({ id: 1, curriculumId: 50, courseId: 10 });
   assert.equal((await call('updateCurriculum', 'PUT', { body: { id: 50, name: 'X', selectedCourses: [10, 20] } })).statusCode, 404);
   assert.equal((await call('updateCurriculum', 'PUT', { body: { id: 50, name: 'X', selectedCourses: [10], selectedTopicIds: [8] } })).statusCode, 404);
-  assert.deepEqual(db.curriculum_courses.rows.map((l) => l.courseId), [10], 'links unchanged');
+  assert.deepEqual(store.tables.curriculum_courses.map((l) => l.courseId), [10], 'links unchanged');
   assert.equal(row('curriculums', 50).title, 'Own', 'nothing changed');
 
-  // A course linked before, no longer found (e.g. deleted since), is kept as it is
-  db.curriculum_courses.rows.push({ id: 2, curriculumId: 50, courseId: 99 });
-  const own = await call('updateCurriculum', 'PUT', { body: { id: '50', name: 'Renamed', selectedCourses: [99, 11], selectedTopicIds: [7] } });
+  // A course linked before is kept as it is, also another organisation's
+  store.tables.curriculum_courses.push({ id: 2, curriculumId: 50, courseId: 20 });
+  const own = await call('updateCurriculum', 'PUT', { body: { id: '50', name: 'Renamed', selectedCourses: [20, 11], selectedTopicIds: [7] } });
   assert.equal(own.statusCode, 200);
-  assert.deepEqual(db.curriculum_courses.rows.map((l) => l.courseId).sort(), [11, 99]);
+  assert.deepEqual(store.tables.curriculum_courses.map((l) => l.courseId).sort(), [11, 20]);
 });
 
 test('support activities: own curriculum only; author from the session', async () => {
   const created = await call('supportCreate', 'POST', { body: { title: 'New', curriculumId: 50, createdBy: 'someone-else' } });
   assert.equal(created.statusCode, 201);
   assert.equal(created.body.supportActivity.createdBy, 'user_a');
-  const count = db.supportActivities.rows.length;
+  const count = store.tables.supportActivities.length;
   assert.equal((await call('supportCreate', 'POST', { body: { title: 'New', curriculumId: 60 } })).statusCode, 404);
   assert.equal((await call('supportCreate', 'POST', { body: { title: 'New', curriculumId: '5O' } })).statusCode, 400);
-  assert.equal(db.supportActivities.rows.length, count, 'nothing created');
+  assert.equal(store.tables.supportActivities.length, count, 'nothing created');
 
   assert.equal((await call('supportUpdate', 'PUT', { body: { id: 2, title: 'X' } })).statusCode, 404);
   assert.equal(row('supportActivities', 2).title, 'Other', 'nothing changed');
@@ -163,25 +139,25 @@ test('course audit history: own course only; filters are plain values', async ()
 // ---------- review follow-ups ----------
 
 test('updateCurriculum: a failing step leaves the old links; nothing half-saved', async () => {
-  db.curriculum_courses.rows.push({ id: 1, curriculumId: 50, courseId: 10 });
-  db.curriculum_topics.rows.push({ id: 1, curriculumId: 50, topicId: 7 });
+  store.tables.curriculum_courses.push({ id: 1, curriculumId: 50, courseId: 10 });
+  store.tables.curriculum_topics.push({ id: 1, curriculumId: 50, topicId: 7 });
   // The course links are replaced, then the topic step fails
-  db.curriculum_topics.createMany = async () => { throw new Error('stopped'); };
+  store.db.curriculum_topics.createMany = async () => { throw new Error('stopped'); };
   await assert.rejects(call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Renamed', selectedCourses: [11, 10], selectedTopicIds: [7] } }), /stopped/);
-  assert.deepEqual(db.curriculum_courses.rows.map((l) => l.courseId), [10], 'old course links kept');
-  assert.deepEqual(db.curriculum_topics.rows.map((l) => l.topicId), [7], 'old topic links kept');
+  assert.deepEqual(store.tables.curriculum_courses.map((l) => l.courseId), [10], 'old course links kept');
+  assert.deepEqual(store.tables.curriculum_topics.map((l) => l.topicId), [7], 'old topic links kept');
   assert.equal(row('curriculums', 50).title, 'Own', 'name unchanged');
 });
 
 test('createCurriculum: a failing step leaves no curriculum and no links', async () => {
-  db.curriculum_topics.createMany = async () => { throw new Error('stopped'); };
+  store.db.curriculum_topics.createMany = async () => { throw new Error('stopped'); };
   await assert.rejects(call('createCurriculum', 'POST', { body: { name: 'New', selectedCourses: [10], selectedTopicIds: [7] } }), /stopped/);
-  assert.equal(db.curriculums.rows.length, 2, 'no curriculum created');
-  assert.equal(db.curriculum_courses.rows.length, 0, 'no link created');
+  assert.equal(store.tables.curriculums.length, 2, 'no curriculum created');
+  assert.equal(store.tables.curriculum_courses.length, 0, 'no link created');
 });
 
 test('updateCurriculum: a kept course of another organisation is answered by its id only', async () => {
-  db.curriculum_courses.rows.push({ id: 1, curriculumId: 50, courseId: 20 });
+  store.tables.curriculum_courses.push({ id: 1, curriculumId: 50, courseId: 20 });
   const res = await call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Own', selectedCourses: [20, 10] } });
   assert.equal(res.statusCode, 200);
   const byId = Object.fromEntries(res.body.curriculum.courses.map((c) => [c.id, c]));
@@ -194,9 +170,9 @@ test('updateCurriculum: a kept course of another organisation is answered by its
 test('createCurriculum and updateCurriculum: links saved in one statement per list, in the list\'s order', async () => {
   const calls = [];
   for (const table of ['curriculum_courses', 'curriculum_topics']) {
-    const createMany = db[table].createMany;
-    db[table].createMany = (args) => { calls.push([table, args.data.map((d) => d.courseId ?? d.topicId)]); return createMany(args); };
-    db[table].create = async () => { throw new Error('one by one'); };
+    const createMany = store.db[table].createMany;
+    store.db[table].createMany = (args) => { calls.push([table, args.data.map((d) => d.courseId ?? d.topicId)]); return createMany(args); };
+    store.db[table].create = async () => { throw new Error('one by one'); };
   }
   assert.equal((await call('createCurriculum', 'POST', { body: { name: 'New', selectedCourses: [11, 10], selectedTopicIds: [7] } })).statusCode, 201);
   assert.equal((await call('updateCurriculum', 'PUT', { body: { id: 50, name: 'Own', selectedCourses: [10, 11], selectedTopicIds: [7] } })).statusCode, 200);
@@ -208,17 +184,12 @@ test('createCurriculum and updateCurriculum: links saved in one statement per li
 
 test('createCurriculum: the plan\'s curriculum limit is enforced before anything is saved', async () => {
   // A subscription whose limit allows no more curriculums
-  db.subscriptions.rows.push({ id: 1, organizationId: 'org-limited', planId: 'essential', customLimits: { maxCurriculums: 0 }, plan: {} });
-  for (const table of ['sub_organizations', 'instructors', 'project_curriculums', 'training_recipients', 'project_participants', 'usage_logs']) {
-    db[table] ||= model([]);
-  }
-  db.sub_organization_participant_role ||= model([]);
-  db.usage_logs.aggregate = async () => ({ _count: { _all: 0 }, _sum: {} });
+  store.tables.subscriptions.push({ id: 1, organizationId: 'org-limited', planId: 'essential', customLimits: { maxCurriculums: 0 }, plan: {} });
   const res = await callRoute(routes.createCurriculum, 'POST', {
     orgContext: { ...A, organizationId: 'org-limited' },
     body: { name: 'New', selectedCourses: [10] },
   });
   assert.equal(res.statusCode, 403);
-  assert.equal(db.curriculums.rows.length, 2, 'no curriculum created');
-  assert.equal(db.curriculum_courses.rows.length, 0, 'no link created');
+  assert.equal(store.tables.curriculums.length, 2, 'no curriculum created');
+  assert.equal(store.tables.curriculum_courses.length, 0, 'no link created');
 });

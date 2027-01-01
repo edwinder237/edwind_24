@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
-import { createSchemaDb, fillRow, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, fillRow, stepsOfTransactions, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
@@ -119,11 +119,14 @@ test('a curriculum with nothing in it is copied too', async () => {
 });
 
 test('a copy that can\'t be finished leaves nothing behind', async () => {
-  for (const [route, body, model] of [[copyModule, { moduleId: 20 }, 'modules'], [copyCurriculum, { id: 50 }, 'curriculums']]) {
-    const before = counts();
-    await ask(route, body);
-    assert.deepEqual(store.writes.map((one) => `${one.model} ${one.op}`), [`${model} create`], 'one write with all that is in it');
-    assert.notDeepEqual(counts(), before);
-    store.writes.length = 0;
-  }
+  await ask(copyModule, { moduleId: 20 });
+  assert.deepEqual(store.writes.map((one) => `${one.model} ${one.op}`), ['modules create'], 'one write with all that is in it');
+
+  const steps = stepsOfTransactions(store.db);
+  await ask(copyCurriculum, { id: 50 });
+  assert.deepEqual(steps.map((all) => all.map(([what]) => what).filter((what) => /create/.test(what))), [['curriculums.create', 'curriculum_courses.createMany', 'supportActivities.createMany']], 'all in one transaction');
+  const before = counts();
+  store.db.supportActivities.createMany = async () => { throw new Error('stopped'); };
+  await assert.rejects(ask(copyCurriculum, { id: 50 }), /stopped/);
+  assert.deepEqual(counts(), before);
 });

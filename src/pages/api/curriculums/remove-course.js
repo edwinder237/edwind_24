@@ -7,30 +7,25 @@
  * FIXED: Previously accepted any curriculumId/courseId without validation.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
   accepts: { DELETE: { body: { curriculumId: id('The curriculum\'s number'), courseId: id('The course\'s number') } } },
   DELETE: async (req, res) => {
-    const { orgContext } = req;
     const { curriculumId, courseId } = req.body;
 
     // Verify curriculum ownership
-    const curriculum = await scopedFindUnique(orgContext, 'curriculums', {
-      where: { id: curriculumId }
-    });
+    const curriculum = await req.db.curriculums.findUnique({ where: { id: curriculumId }, select: { id: true } });
 
     if (!curriculum) {
       throw new NotFoundError('Curriculum not found');
     }
 
     // Check if relationship exists
-    const existingRelation = await prisma.curriculum_courses.findFirst({
+    const existingRelation = await req.db.curriculum_courses.findFirst({
       where: {
         curriculumId,
         courseId
@@ -42,7 +37,7 @@ export default createHandler({
     }
 
     // Remove the relationship
-    await prisma.curriculum_courses.delete({
+    await req.db.curriculum_courses.delete({
       where: {
         id: existingRelation.id
       }

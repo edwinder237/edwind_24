@@ -4,7 +4,8 @@
 // otherOrganization.test.mjs asks each one that takes a record's number for another organization's. That list may only
 // get shorter: a new route on the shared client fails, and so does a listed one that is on req.db now. Then take it off.
 // Those in sharedClient.stays.json stay there, each under its reason: what they ask about isn't in req.db, because it is
-// of the organization itself and not of a sub-organization. otherOrganization.test.mjs looks at every question they ask.
+// of the organization itself and not of a sub-organization, or because one question counts the links of every organization
+// (linkedFromElsewhere.test.mjs). otherOrganization.test.mjs looks at every question they ask.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

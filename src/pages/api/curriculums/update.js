@@ -9,7 +9,7 @@
 
 import { LONG, id, optional, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { requireCurriculum } from '../../../lib/learning/ownLearning';
 import { ValidationError } from '../../../lib/errors/index.js';
 
 export default createHandler({
@@ -18,22 +18,21 @@ export default createHandler({
     PUT: { body: { id: id('The curriculum\'s number'), title: text('The title'), description: optional(text('The description', { max: LONG })) } },
   },
   PUT: async (req, res) => {
-    const { orgContext } = req;
     const { id: curriculumId, title, description } = req.body;
 
     if (!title.trim()) {
       throw new ValidationError('The title is missing');
     }
 
-    // Update with org scoping - scopedUpdate verifies ownership first
-    const updatedCurriculum = await scopedUpdate(orgContext, 'curriculums',
-      { id: curriculumId },
-      {
+    await requireCurriculum(req.db, curriculumId);
+    const updatedCurriculum = await req.db.curriculums.update({
+      where: { id: curriculumId },
+      data: {
         title: title.trim(),
         description: description && (description.trim() || null),
         updatedAt: new Date()
       }
-    );
+    });
 
     res.status(200).json({
       success: true,

@@ -113,7 +113,7 @@ test('records to make together with a new one come apart from its data, and chan
   const sourceOf = (file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
   const NEW_PROJECT = 'pages/api/projects/db-create-project.js';
   const given = routes.filter((file) => file !== NEW_PROJECT).flatMap((file) => sourceOf(file).match(/\bmadeTogether\b[^()]*\(?/g) ?? []);
-  assert.deepEqual([...new Set(given)], ['madeTogether: contentOfCurriculum(']);
+  assert.deepEqual([...new Set(given)], []);
   // A new project: its settings, and links to a curriculum and an instructor that were looked up (projectFields.test.mjs)
   const project = sourceOf(NEW_PROJECT);
   assert.equal(project.match(/\bmadeTogether\b/g).length, 1);
