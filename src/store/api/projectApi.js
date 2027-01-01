@@ -90,7 +90,8 @@ export const projectApi = createApi({
     'DailyNotes',
     'CurriculumSurvey',
     'Curriculum',
-    'NeedsAnalysis'
+    'NeedsAnalysis',
+    'ParticipantRoles'
   ],
   
   endpoints: (builder) => ({
@@ -1205,8 +1206,10 @@ export const projectApi = createApi({
         url: `projects/available-roles?projectId=${projectId}`,
         method: 'GET',
       }),
+      // A role added, renamed or deleted on the configuration page names 'ParticipantRoles': this list follows it
       providesTags: (_, __, projectId) => [
-        { type: 'Project', id: projectId }
+        { type: 'Project', id: projectId },
+        'ParticipantRoles'
       ],
       transformResponse: (response) => {
         if (response.success && response.roles) {

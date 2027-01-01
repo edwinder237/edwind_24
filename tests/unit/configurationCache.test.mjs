@@ -33,6 +33,7 @@ const PROJECTS = [1301, 1302];
 const AGENDAS = PROJECTS.map(() => 'projects/fetchProjectAgenda');
 const SETTINGS = PROJECTS.map(() => 'projects/fetchProjectSettings');
 const PARTICIPANTS = PROJECTS.map(() => 'projects/fetchParticipantsDetails');
+const ROLE_CHOICES = PROJECTS.map(() => 'projects/available-roles');
 
 test('the configuration lists', async (t) => {
   t.mock.method(console, 'error', () => {});
@@ -53,7 +54,7 @@ test('the configuration lists', async (t) => {
       api.getRoomTrainingRecipients.initiate(),
       api.getOrganizationTools.initiate(),
       api.getTopics.initiate(),
-      ...PROJECTS.flatMap((id) => [project.getProjectAgenda.initiate(id), project.getProjectSettings.initiate(id), project.getProjectParticipants.initiate(id)])
+      ...PROJECTS.flatMap((id) => [project.getProjectAgenda.initiate(id), project.getProjectSettings.initiate(id), project.getProjectParticipants.initiate(id), project.getAvailableRoles.initiate(id)])
     ].map((one) => store.dispatch(one));
     await rest();
     sent = [];
@@ -63,7 +64,8 @@ test('the configuration lists', async (t) => {
   // What is read again: the lists (GET) and the project answers (asked with a POST)
   const askedAgain = () => sent.filter((call) => call.startsWith('GET ') || call.startsWith('POST projects/fetch')).map((call) => call.split(' ')[1].split('?')[0]).sort();
 
-  const ROLE = ['participant-roles', ...AGENDAS, ...PARTICIPANTS].sort();
+  // A project's role choices follow a role change too
+  const ROLE = ['participant-roles', ...AGENDAS, ...PARTICIPANTS, ...ROLE_CHOICES].sort();
   const ROOM = ['rooms', ...AGENDAS, ...SETTINGS].sort();
   const TOOL = ['organization-tools', ...PARTICIPANTS].sort();
   const TOPIC = ['topics', ...SETTINGS].sort();
