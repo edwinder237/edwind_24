@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 
 // material-ui
-import { styled, useTheme } from '@mui/material/styles';
+import { styled } from '@mui/material/styles';
 import MuiChip from '@mui/material/Chip';
 
 // project import
@@ -72,12 +72,10 @@ const BadgeStyle = styled(MuiChip, {
 // ==============================|| EXTENDED - FEATURE BADGE ||============================== //
 
 export default function FeatureBadge({ tier = 'pro', size = 'small', variant = 'filled', ...others }) {
-  const theme = useTheme();
   const config = TIER_CONFIG[tier] || TIER_CONFIG.pro;
 
   return (
     <BadgeStyle
-      theme={theme}
       tier={tier}
       size={size}
       variant={variant}

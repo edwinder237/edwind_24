@@ -3,7 +3,7 @@ import { forwardRef } from 'react';
 
 // material-ui
 import MuiLoadingButton from '@mui/material/Button'; // Button's own loading, without @mui/lab
-import { alpha, styled, useTheme } from '@mui/material/styles';
+import { alpha, styled } from '@mui/material/styles';
 
 // project imports
 import getColors from 'utils/getColors';
@@ -201,14 +201,12 @@ const LoadingButtonStyle = styled(MuiLoadingButton, { shouldForwardProp: (prop) 
 // ==============================|| EXTENDED - LOADING BUTTON ||============================== //
 
 const LoadingButton = forwardRef(({ variant = 'text', shape, children, color = 'primary', ...others }, ref) => {
-  const theme = useTheme();
 
   return (
     <LoadingButtonStyle
       ref={ref}
       variant={variant}
       shape={shape}
-      theme={theme}
       loadingPosition={others.loadingPosition}
       loading={others.loading}
       color={color}

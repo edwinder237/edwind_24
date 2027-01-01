@@ -21,7 +21,6 @@ const DrawerHeader = ({ open }) => {
 
   return (
     <DrawerHeaderStyled
-      theme={theme}
       open={open}
       sx={{
 
