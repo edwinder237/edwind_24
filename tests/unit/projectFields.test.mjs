@@ -165,9 +165,19 @@ test('the answer is the project as the list has it, without the people, the grou
   for (const field of ['participants', 'groups', 'events', 'project_curriculums', 'location']) assert.equal(field in answer, false, field);
 });
 
+test('a client of another organization isn\'t shown, so it comes back empty: no change', async () => {
+  project().trainingRecipientId = 79;
+  await done('change', { id: 10, trainingRecipientId: null });
+  assert.equal(project().trainingRecipientId, 79);
+  project().trainingRecipientId = 7;
+  await done('change', { id: 10, trainingRecipientId: null });
+  assert.deepEqual([project().trainingRecipientId, store.tables.project_participants[0].trainingRecipientId], [null, 7]);
+  await done('change', { id: 10, trainingRecipientId: 8 });
+  assert.equal(store.tables.project_participants[0].trainingRecipientId, 8, 'a new one is for the people too');
+});
+
 test('changing a project: what is refused, and with which words', async () => {
-  const { language, ...others } = { language: '', title: '  ', sharing: null, projectStatus: '' };
-  assert.deepEqual(await refused('change', { id: 10, language, ...others }), [400, 'The title is missing. The language is missing. Shared is missing. The status is missing']);
+  for (const title of ['  ', '', null]) assert.deepEqual(await refused('change', { id: 10, title, language: '', sharing: null, projectStatus: '' }), [400, 'The title is missing. The language is missing. Shared is missing. The status is missing']);
   for (const [sent, answer] of [
     [{ id: undefined, title: 'x' }, [400, 'The project\'s number is missing']],
     [{ id: 90, title: 'x' }, [404, 'Project not found']],
@@ -216,11 +226,14 @@ test('the first settings of a project: what is sent, and the usual for the rest'
 });
 
 test('the settings: what is refused, and a time zone that was saved before there was a check stays', async () => {
+  settingsOf(10).endOfDayTime = '16:00';
   for (const [sent, answer] of [
     [{ timezone: 'Nowhere/Town' }, [400, 'The time zone can\'t be read']],
     [{ timezone: '', startOfDayTime: null }, [400, 'The start of the day is missing. The time zone is missing']],
     [{ startDate: '2027-13-01' }, [400, 'The start date can\'t be read']],
     [{ endOfDayTime: '08:00' }, [400, 'The project\'s working day must end after it starts']],
+    [{ startOfDayTime: '16:30' }, [400, 'The project\'s working day must end after it starts']],
+    [{ workingDays: ['monday', 'someday'] }, [400, 'The working days can\'t be read: a day isn\'t one of: sunday, monday, tuesday, wednesday, thursday, friday, saturday']],
     [{ projectId: 90 }, [404, 'Project not found']],
     [{ projectId: '' }, [400, 'The project\'s number is missing']]
   ]) assert.deepEqual(await refused('settings', { projectId: 10, ...sent }), answer, JSON.stringify(sent));
@@ -232,7 +245,7 @@ test('the settings: what is refused, and a time zone that was saved before there
 test('a time zone goes to the settings and to the sessions, or to neither', async () => {
   const steps = stepsOfTransactions(store.db);
   await done('settings', { projectId: 10, timezone: 'Europe/Paris' });
-  assert.equal(steps.length, 1);
+  assert.deepEqual(steps.map((one) => one.map(([what]) => what)), [['project_settings.upsert', 'events.updateMany']]);
   const before = structuredClone([store.tables.project_settings, store.tables.events]);
   store.db.events.updateMany = async () => { throw new Error('the database stopped'); };
   await assert.rejects(send('settings', { projectId: 10, timezone: 'Asia/Tokyo' }), /the database stopped/);
@@ -276,7 +289,7 @@ test('a curriculum goes to the project and to all of its groups, and comes back 
   assert.deepEqual(projectCurriculums.map(({ curriculum }) => [curriculum.title, curriculum.curriculum_courses.length]), [['Model', 2]]);
 });
 
-test('a curriculum: what is refused, and it is in all of its places or in none', async () => {
+test('a curriculum: what is refused, and with which words', async () => {
   for (const [name, sent, answer] of [
     ['addCurriculum', { curriculumId: 40 }, [400, 'Curriculum is already added to this project']],
     ['addCurriculum', { curriculumId: 49 }, [404, 'Curriculum not found']],
@@ -286,6 +299,13 @@ test('a curriculum: what is refused, and it is in all of its places or in none',
     ['removeCurriculum', { projectId: 90, curriculumId: 40 }, [404, 'Project not found']],
     ['removeCurriculum', { projectId: null, curriculumId: 'x' }, [400, 'The project\'s number is missing. The curriculum\'s number isn\'t a number']]
   ]) assert.deepEqual(await refused(name, { projectId: 10, ...sent }), answer, `${name} ${JSON.stringify(sent)}`);
+});
+
+test('a curriculum is in all of its places, or in none', async () => {
+  const steps = stepsOfTransactions(store.db);
+  await done('addCurriculum', { projectId: 10, curriculumId: 41 });
+  await done('removeCurriculum', { projectId: 10, curriculumId: 41 });
+  assert.deepEqual(steps.map((one) => one.map(([what]) => what)), [['project_curriculums.create', 'groups.findMany', 'group_curriculums.createMany'], ['project_curriculums.deleteMany', 'group_curriculums.deleteMany']]);
   const before = structuredClone([store.tables.project_curriculums, store.tables.group_curriculums]);
   for (const [name, curriculumId] of [['addCurriculum', 41], ['removeCurriculum', 40]]) {
     for (const op of ['createMany', 'deleteMany']) store.db.group_curriculums[op] = async () => { throw new Error('the database stopped'); };
