@@ -28,10 +28,21 @@ import {
 } from '@mui/icons-material';
 import MainCard from 'components/MainCard';
 import { PopupTransition } from 'components/@extended/Transitions';
+import TimezoneSelect from 'components/TimezoneSelect';
+import { clockName, projectZone } from 'utils/projectZone';
 import { refusalText } from 'utils/refusalText';
+import { readWorkingHours } from 'lib/projects/importSchedule';
 
 const NOT_IMPORTED = 'The training plan could not be imported. Check the agenda, then try again.';
 const NO_ANSWER = 'We lost track of this import. Check the agenda before you import again.';
+
+const atTime = (minute) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`;
+
+/** "Sessions are planned from 9:00 to 17:00, Toronto time." The hours are read as the import reads them. */
+const planningHours = (settings, timeZone) => {
+  const { start, end } = readWorkingHours(settings);
+  return `Sessions are planned from ${atTime(start)} to ${atTime(end)}, ${clockName(timeZone)}.`;
+};
 
 /**
  * ImportOptionsDialog component for configuring training plan import options
@@ -39,6 +50,7 @@ const NO_ANSWER = 'We lost track of this import. Check the agenda before you imp
  * - Training plan selection from available plans
  * - Group selection (which groups to include)
  * - Project hours configuration (follow project hours or not)
+ * - In which hours and time zone it plans; a project without a time zone gets one first
  * - Role-based assignment options
  * - The import's result, or the reason why there is none
  * - Validation and error handling
@@ -48,6 +60,7 @@ const ImportOptionsDialog = ({
   onClose, 
   onImport, 
   projectId,
+  projectSettings,
   projectGroups = [], 
   availableRoles = [],
   availableTrainingPlans = [],
@@ -63,7 +76,12 @@ const ImportOptionsDialog = ({
   const [selectedRoles, setSelectedRoles] = useState([]);
   const [includeAllParticipants, setIncludeAllParticipants] = useState(false);
   const [preserveExistingEvents, setPreserveExistingEvents] = useState(true);
-  
+  // Chosen here, for a project without a time zone
+  const [chosenZone, setChosenZone] = useState('');
+
+  const savedZone = projectZone(projectSettings?.timezone);
+  const timeZone = (savedZone.isMissing && chosenZone) || savedZone.timeZone;
+
   const [importInProgress, setImportInProgress] = useState(false);
   // Why there is no import: shown in the dialog, which stays open
   const [failure, setFailure] = useState(null);
@@ -80,6 +98,7 @@ const ImportOptionsDialog = ({
       setSelectedRoles([]);
       setIncludeAllParticipants(false);
       setPreserveExistingEvents(true);
+      setChosenZone('');
       setImportInProgress(false);
       setFailure(null);
       setOutcome(null);
@@ -108,7 +127,9 @@ const ImportOptionsDialog = ({
       followProjectHours,
       assignByRole,
       selectedRoles: assignByRole ? selectedRoles : [],
-      preserveExistingEvents
+      preserveExistingEvents,
+      // Saved with the sessions, for a project without a time zone
+      ...(savedZone.isMissing && { timezone: timeZone })
     };
     
     setImportInProgress(true);
@@ -125,14 +146,15 @@ const ImportOptionsDialog = ({
       const data = await response.json();
 
       if (response.ok) {
-        onImport({ success: true, warnings: data.warnings });
+        onImport({ success: true, warnings: data.warnings, timezone: data.timezone });
         if (data.warningMessages?.length > 0) {
           setOutcome({ message: data.message, warnings: data.warningMessages });
         } else {
           onClose();
         }
       } else {
-        if (response.status >= 500) onImport({ success: false }); // shows the agenda as it is now
+        // Shows the agenda and the time zone as they are now. 409: somebody else is at work on this project
+        if (response.status >= 500 || response.status === 409) onImport({ success: false });
         // An import that stopped says so in a sentence of its own
         setFailure(data.status === 'failed' ? data.error : refusalText({ status: response.status, data }, NOT_IMPORTED));
       }
@@ -146,7 +168,7 @@ const ImportOptionsDialog = ({
     }
   };
 
-  const isValid = selectedTrainingPlan && (includeAllParticipants || selectedGroups.length > 0);
+  const isValid = projectSettings && selectedTrainingPlan && (includeAllParticipants || selectedGroups.length > 0);
 
   return (
     <Dialog 
@@ -460,6 +482,24 @@ const ImportOptionsDialog = ({
                   'Please select at least one group or enable "Include all participants"'
                 }
               </Alert>
+            </Grid>
+          )}
+
+          {/* When the sessions are planned */}
+          {projectSettings && (
+            <Grid item xs={12}>
+              <Divider sx={{ mb: 2 }} />
+              {savedZone.isMissing && (
+                <Box sx={{ mb: 1.5 }}>
+                  <TimezoneSelect
+                    value={timeZone}
+                    onChange={setChosenZone}
+                    label="Project Timezone"
+                    helperText="This project has no time zone yet. Yours is filled in. The import saves it in the project's settings."
+                  />
+                </Box>
+              )}
+              <Typography variant="body2">{planningHours(projectSettings, timeZone)}</Typography>
             </Grid>
           )}
 
