@@ -180,9 +180,7 @@ const AddParticipantOptionsDialog = ({
       setIsSubmitting(true);
       try {
         // Check if participant with this email exists with different training recipient
-        const response = await axios.get('/api/participants/check-training-recipient', {
-          params: { email: values.email }
-        });
+        const response = await axios.post('/api/participants/check-training-recipient', { email: values.email });
 
         const existingParticipant = response.data?.participant;
 

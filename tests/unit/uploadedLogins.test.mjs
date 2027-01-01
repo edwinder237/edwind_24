@@ -148,9 +148,12 @@ test('the window sends a long file in parts, and a row keeps its place in the fi
 });
 
 test('who has this address, for the window that adds people', async () => {
-  const ask = async (email) => send(check, 'GET', { query: { email } });
+  const ask = async (email) => send(check, 'POST', { body: { email } });
   const { statusCode, body } = await ask(` ${EMAIL.toUpperCase()}`);
-  assert.deepEqual([statusCode, body.participant.id, body.participant.training_recipient.name], [200, 'own-person', 'Own recipient']);
+  assert.deepEqual([statusCode, body], [200, { success: true, participant: { trainingRecipientId: 1101, training_recipient: { name: 'Own recipient' } } }]);
+  // A client of another organization isn't named
+  store.tables.participants.find(({ id }) => id === 'own-person').trainingRecipientId = store.tables.training_recipients.find(({ id }) => id > 7000000).id;
+  assert.deepEqual((await ask(EMAIL)).body.participant, { trainingRecipientId: null, training_recipient: null });
   const other = store.tables.participants.find(({ id }) => id === 'foreign-person');
   for (const email of [other.email, 'nobody@example.test']) assert.deepEqual((await ask(email)).body, { success: true, participant: null });
   for (const email of [undefined, '', '  ', [EMAIL], { contains: '@' }]) {
