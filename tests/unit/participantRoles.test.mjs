@@ -60,10 +60,10 @@ test('one person, with a role of the project: saved with it', async () => {
 });
 
 test('one person, with a role that the project can not use: refused with a sentence, and nothing is saved', async () => {
-  for (const roleId of [ELSEWHERE, SWITCHED_OFF, 999, 'x']) {
+  for (const [roleId, says] of [...[ELSEWHERE, SWITCHED_OFF, 999].map((id) => [id, "This role is not one of this project's roles. Choose another one."]), ['x', "The role's number isn't a number"]]) {
     const { statusCode, body } = await addOne(roleId);
     assert.equal(statusCode, 400, String(roleId));
-    assert.equal(body.error, "This role is not one of this project's roles. Choose another one.");
+    assert.equal(body.error, says);
     assert.equal(saved('new'), undefined);
     assert.deepEqual(store.tables.project_participants, []);
   }
@@ -183,15 +183,15 @@ test('one person: who is in no project yet takes a place, on record or not', asy
 });
 
 test('an import with an empty row is refused before anybody is saved', async () => {
-  for (const empty of [null, 0, 'text']) {
+  for (const [empty, says] of [[null, 'is missing'], [0, "can't be read"], ['text', "can't be read"]]) {
     const { statusCode, body } = await answerFor([person('ann'), empty], () => {}).catch((error) => ({ statusCode: error.statusCode, body: { error: error.message } }));
-    assert.deepEqual([statusCode, body.error, saved('ann')], [400, 'Row 2 of the list is empty. Nobody was imported.', undefined]);
+    assert.deepEqual([statusCode, body.error, saved('ann')], [400, `The list of people can't be read: a row ${says}`, undefined]);
   }
 });
 
 test('an import: more people than one request may hold are refused, and nobody is saved', async () => {
   const { statusCode, body } = await answerFor(people(PEOPLE_PER_REQUEST + 1), () => {}).catch((error) => ({ statusCode: error.statusCode, body: { error: error.message } }));
-  assert.deepEqual([statusCode, body.error], [400, 'At most 50 people can be imported at once. Split the list and import the parts one by one.']);
+  assert.deepEqual([statusCode, body.error], [400, 'The list of people has more than 50 in it']);
   assert.equal(store.tables.participants.length, 1);
   assert.equal((await answerFor(people(PEOPLE_PER_REQUEST), () => {})).statusCode, 200);
 });

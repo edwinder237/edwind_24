@@ -38,6 +38,9 @@ function reset() {
   const { create, upsert } = store.db.project_settings;
   store.db.project_settings.create = (args) => { written.push(args.data); return create(args); };
   store.db.project_settings.upsert = (args) => { written.push(args.create); return upsert(args); };
+  // Made together with their project
+  const createProject = store.db.projects.create;
+  store.db.projects.create = (args) => { if (args.data.project_settings) written.push(args.data.project_settings.create); return createProject(args); };
 }
 reset();
 useAsSharedClient(() => store);
