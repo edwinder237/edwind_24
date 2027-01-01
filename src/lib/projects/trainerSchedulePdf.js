@@ -146,7 +146,7 @@ export function trainerScheduleDocument({ projectTitle, projectGroups = [], even
       h(View, { style: [styles.scheduleCell, { width: showFocusOfDay ? '50%' : '75%' }] },
         h(Text, { style: styles.scheduleHeading },
           h(Text, { style: styles.scheduleLabel }, say(t.schedule)),
-          showTimezone ? h(Text, { style: styles.zone }, ` (${say(timezoneLabel(timezone))})`) : null),
+          showTimezone ? h(Text, { style: styles.zone }, ` (${say(timezoneLabel(timezone, events))})`) : null),
         ...day.events.map((event, index) => h(Text, { key: index, style: styles.event, wrap: false },
           h(Text, { style: styles.time }, event.timeRange),
           ` ${say(event.title)}`,
