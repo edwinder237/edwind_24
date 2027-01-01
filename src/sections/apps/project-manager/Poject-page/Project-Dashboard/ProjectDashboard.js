@@ -24,7 +24,9 @@ import { useGetProjectChecklistQuery, useGetProjectSettingsQuery } from 'store/a
 import { derivedSelectors } from 'store/selectors';
 import { selectProjectSettings, selectProjectInfo, selectProjectInstructors } from 'store/reducers/project/settings';
 import { NO_ATTENDANCE_YET } from 'utils/attendanceRate';
-import { countProjectDays } from 'utils/projectDays';
+import { countProjectDays, readProjectDay } from 'utils/projectDays';
+import { differenceInCalendarDays } from 'date-fns';
+import useAgendaClock from 'hooks/useAgendaClock';
 import { readDay } from 'utils/days';
 
 // ==============================|| PROJECT DASHBOARD ||============================== //
@@ -57,6 +59,7 @@ const ProjectDashboard = ({ project, styles }) => {
   const projectSettings = useSelector(selectProjectSettings);
   const projectInfo = useSelector(selectProjectInfo);
   const projectInstructors = useSelector(selectProjectInstructors);
+  const clock = useAgendaClock();
 
   // State for status menu (must be before early return)
   const [statusMenuAnchor, setStatusMenuAnchor] = React.useState(null);
@@ -139,9 +142,7 @@ const ProjectDashboard = ({ project, styles }) => {
 
   // Helper function to format dates
   const formatDate = (dateStr) => {
-    return dateStr 
-      ? readDay(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-      : null;
+    return readProjectDay(dateStr, clock.timeZone)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   };
 
   // Get the actual project dates - Use CQRS settings state first
@@ -201,8 +202,7 @@ const ProjectDashboard = ({ project, styles }) => {
   const calculateTimeElapsed = (startDate, endDate) => {
     if (!startDate || !endDate) return 45;
     const now = new Date();
-    const start = readDay(startDate);
-    const end = readDay(endDate);
+    const [start, end] = [startDate, endDate].map((date) => clock.momentOf(clock.chosenDay(date)));
     return Math.min(100, Math.max(0, ((now - start) / (end - start)) * 100));
   };
 
@@ -310,16 +310,15 @@ const ProjectDashboard = ({ project, styles }) => {
   };
 
   // Calculate project duration and days left
-  const today = new Date();
-  const millisecondsPerDay = 24 * 60 * 60 * 1000;
   const projectStartDate = getProjectStartDate();
   const projectEndDate = getProjectEndDate();
   
   const projectMetrics = getProjectMetrics();
-  const projectDuration = countProjectDays(projectStartDate, projectEndDate);
+  const projectDuration = countProjectDays(projectStartDate, projectEndDate, clock.timeZone);
     
-  const daysLeft = projectEndDate 
-    ? Math.ceil((readDay(projectEndDate) - today) / millisecondsPerDay)
+  // From today in the project to its last day
+  const daysLeft = projectEndDate
+    ? differenceInCalendarDays(readProjectDay(projectEndDate, clock.timeZone), readDay(clock.dayOf(new Date())))
     : 0;
 
   // Get calculated progress metrics

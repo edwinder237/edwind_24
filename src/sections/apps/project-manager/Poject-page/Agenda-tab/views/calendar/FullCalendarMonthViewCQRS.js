@@ -20,6 +20,8 @@ import dayGridPlugin from '@fullcalendar/daygrid';
 import interactionPlugin from '@fullcalendar/interaction';
 import { EditEventDialog, AddEventDialog } from '../../features/events/dialogs';
 import { droppedEventEnd } from '../../utils/timeHelpers';
+import calendarZonePlugin from '../../utils/calendarZone';
+import useAgendaClock from 'hooks/useAgendaClock';
 import { useDispatch, useSelector } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 // CQRS imports - RTK Query
@@ -36,6 +38,7 @@ import {
 const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
   const theme = useTheme();
   const dispatch = useDispatch();
+  const clock = useAgendaClock();
 
   // CQRS: Fetch agenda data using RTK Query (auto-updates entity stores)
   const { data: agendaData, isLoading: isLoadingAgenda } = useGetProjectAgendaQuery(
@@ -250,7 +253,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
               color: 'inherit'
             }}
           >
-            {event.start.toLocaleTimeString('en-US', { 
+            {clock.print(event.start, { 
               hour: 'numeric', 
               minute: '2-digit',
               hour12: true 
@@ -290,7 +293,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
   const CustomToolbar = () => {
     const calendarApi = getCalendarApi();
     const currentMonth = calendarApi ? calendarApi.getDate() : new Date();
-    const isToday = currentMonth.toDateString() === new Date().toDateString();
+    const isToday = clock.isSameDay(currentMonth, new Date());
 
     return (
       <Stack 
@@ -330,7 +333,7 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
         </Stack>
 
         <Typography variant="h5" fontWeight={600}>
-          {currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+          {clock.print(currentMonth, { month: 'long', year: 'numeric' })}
         </Typography>
 
         <Stack direction="row" spacing={1}>
@@ -485,13 +488,13 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
         >
           <FullCalendar
             ref={calendarRef}
-            plugins={[dayGridPlugin, interactionPlugin]}
+            plugins={[dayGridPlugin, interactionPlugin, calendarZonePlugin]}
+            timeZone={clock.timeZone}
             initialView="dayGridMonth"
             events={calendarEvents}
             height="auto"
             headerToolbar={false}
             dayHeaderContent={(arg) => {
-              const weekday = arg.date.toLocaleDateString('en-US', { weekday: 'short' });
               return (
                 <Box sx={{ 
                   display: 'flex', 
@@ -507,7 +510,8 @@ const FullCalendarMonthViewCQRS = ({ project, events, onEventSelect }) => {
                       letterSpacing: '0.05em'
                     }}
                   >
-                    {weekday}
+                    {/* These columns have no date: the calendar names their weekday */}
+                    {arg.text}
                   </Typography>
                 </Box>
               );

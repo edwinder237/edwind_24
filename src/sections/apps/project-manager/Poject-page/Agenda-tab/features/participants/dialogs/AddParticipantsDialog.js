@@ -23,6 +23,7 @@ import {
 import { Add, Person, Search } from '@mui/icons-material';
 import { TeamOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
+import useAgendaClock from 'hooks/useAgendaClock';
 
 /**
  * AddParticipantsDialog - Modal dialog for adding participants and groups to events
@@ -52,6 +53,7 @@ const AddParticipantsDialog = ({
   courseEvents = [],
   allGroups = [] // All project groups for participant group lookup
 }) => {
+  const clock = useAgendaClock();
   // State for session action (add to additional session or move)
   const [sessionAction, setSessionAction] = useState('add'); // 'add' or 'move'
   // State for hiding already scheduled participants
@@ -525,9 +527,8 @@ const AddParticipantsDialog = ({
                         {assignedEvents.length > 0 && (
                           <Stack direction="row" spacing={0.5} sx={{ mt: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
                             {assignedEvents.map(event => {
-                              const eventDate = event.start ? new Date(event.start) : null;
-                              const dateStr = eventDate ? eventDate.toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
-                              const timeStr = eventDate ? eventDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+                              const dateStr = event.start ? clock.print(event.start, { month: 'short', day: 'numeric' }, []) : '';
+                              const timeStr = event.start ? clock.print(event.start, { hour: 'numeric', minute: '2-digit' }, []) : '';
                               return (
                                 <Chip
                                   key={event.id}

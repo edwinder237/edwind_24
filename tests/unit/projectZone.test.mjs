@@ -1,7 +1,7 @@
 // Run with: node --test tests/unit/projectZone.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserTimeZone, clockName, projectZone } from '../../src/utils/projectZone.js';
+import { browserTimeZone, clockName, placeName, projectZone } from '../../src/utils/projectZone.js';
 
 test('a project with a time zone has that one, whoever looks', () => {
   for (const own of ['America/Toronto', 'America/Vancouver', 'Asia/Kolkata', 'UTC']) {
@@ -39,4 +39,6 @@ test('a clock has the name of its place', () => {
   assert.equal(clockName('America/New_York'), 'New York time');
   assert.equal(clockName('America/Argentina/Buenos_Aires'), 'Buenos Aires time');
   assert.equal(clockName('UTC'), 'UTC');
+  assert.equal(placeName('America/New_York'), 'New York');
+  assert.equal(placeName('Etc/UTC'), 'UTC');
 });

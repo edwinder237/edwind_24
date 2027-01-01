@@ -29,6 +29,7 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { useSelector } from 'store';
 import { selectCourseCompletionData, selectCourseParticipantRoleDistribution } from 'store/selectors';
 import { useAddEventParticipantMutation, useMarkParticipantNotNeededMutation } from 'store/api/projectApi';
+import useAgendaClock from 'hooks/useAgendaClock';
 import useProjectId from 'hooks/useProjectId';
 import { NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { Undo, Block, MoreVert } from '@mui/icons-material';
@@ -97,10 +98,9 @@ const extractParticipantData = (p) => {
 /**
  * Format date and time for display
  */
-const formatSessionDateTime = (dateString) => {
+const formatSessionDateTime = (dateString, clock) => {
   if (!dateString) return '';
-  const date = new Date(dateString);
-  return date.toLocaleDateString('en-US', {
+  return clock.print(dateString, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
@@ -115,6 +115,7 @@ const formatSessionDateTime = (dateString) => {
  * Participant Card Component - Compact view showing participant with sessions inline
  */
 const ParticipantCard = ({ participantData, isEven, isLast }) => {
+  const clock = useAgendaClock();
   const { firstName, lastName, role, attendanceRate, eventsAttended, eventsMarked, isCompleted, sessions } = participantData;
   const fullName = `${firstName || 'Unknown'} ${lastName || 'User'}`;
 
@@ -176,7 +177,7 @@ const ParticipantCard = ({ participantData, isEven, isLast }) => {
                 whiteSpace: 'nowrap'
               }}
             >
-              {formatSessionDateTime(session.start)}
+              {formatSessionDateTime(session.start, clock)}
             </Typography>
           ))}
         </Box>
@@ -189,6 +190,7 @@ const ParticipantCard = ({ participantData, isEven, isLast }) => {
  * Unscheduled Participant Row - Compact view for participants who should take the course but aren't scheduled
  */
 const UnscheduledParticipantRow = ({ participant, enrolleeId, courseId, courseEvents, isEven, isLast, onSchedule, onMarkNotNeeded, isScheduling, isMarkingNotNeeded }) => {
+  const clock = useAgendaClock();
   const [anchorEl, setAnchorEl] = useState(null);
   const [moreAnchorEl, setMoreAnchorEl] = useState(null);
   const fullName = `${participant?.firstName || 'Unknown'} ${participant?.lastName || 'User'}`;
@@ -227,9 +229,8 @@ const UnscheduledParticipantRow = ({ participant, enrolleeId, courseId, courseEv
   };
 
   const formatEventOption = (event) => {
-    const date = new Date(event.start);
-    const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    const timeStr = date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const dateStr = clock.print(event.start, { month: 'short', day: 'numeric' });
+    const timeStr = clock.print(event.start, { hour: 'numeric', minute: '2-digit' });
     return `${dateStr} ${timeStr}`;
   };
 

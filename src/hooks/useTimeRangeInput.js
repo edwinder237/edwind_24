@@ -89,33 +89,8 @@ export const useTimeRangeInput = ({
   };
 };
 
-/**
- * Format Date to datetime-local string (YYYY-MM-DDTHH:mm)
- * @param {Date} date - Date object
- * @returns {string} datetime-local formatted string
- */
-export const formatDateTimeLocal = (date) => {
-  const d = new Date(date);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hours = String(d.getHours()).padStart(2, '0');
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
-};
-
-/**
- * Add minutes to a datetime-local string
- * @param {string} dateTimeStr - datetime-local string (YYYY-MM-DDTHH:mm)
- * @param {number} minutes - Minutes to add
- * @returns {string} New datetime-local string
- */
-const addMinutesToDateTime = (dateTimeStr, minutes) => {
-  if (!dateTimeStr) return '';
-  const date = new Date(dateTimeStr);
-  date.setMinutes(date.getMinutes() + minutes);
-  return formatDateTimeLocal(date);
-};
+/** What is typed, such as "2027-01-04T09:00", as a number to count with. Read in UTC, where every day has 24 hours */
+const typedToMs = (dateTime) => Date.parse(`${dateTime}Z`);
 
 /**
  * Custom hook for datetime range inputs with auto-adjustment
@@ -146,14 +121,12 @@ export const useDateTimeRangeInput = ({
         if (!currentEnd || !prevStart || !newStart) {
           return currentEnd;
         }
-        const prevStartMs = new Date(prevStart).getTime();
-        const endMs = new Date(currentEnd).getTime();
-        const durationMs = endMs - prevStartMs;
+        const durationMs = typedToMs(currentEnd) - typedToMs(prevStart);
         // Ensure at least minimum duration
         const minDurationMs = minDurationMinutes * 60 * 1000;
         const effectiveDuration = Math.max(durationMs, minDurationMs);
-        const newEnd = new Date(new Date(newStart).getTime() + effectiveDuration);
-        return formatDateTimeLocal(newEnd);
+        const newEnd = new Date(typedToMs(newStart) + effectiveDuration);
+        return Number.isNaN(newEnd.getTime()) ? currentEnd : newEnd.toISOString().slice(0, 16);
       });
       return newStart;
     });

@@ -14,6 +14,7 @@ import { Dropdown, DropdownMenuItem, DropdownNestedMenuItem } from 'components/D
 import { Remove, ArrowRight, Event as EventIcon } from '@mui/icons-material';
 import { ATTENDANCE_STATUS_CHOICES } from 'constants';
 import MainCard from 'components/MainCard';
+import useAgendaClock from 'hooks/useAgendaClock';
 
 /**
  * ParticipantList - Displays the list of participants with attendance controls
@@ -31,6 +32,10 @@ const ParticipantList = ({
   currentEventId = null,
   currentCourseId = null
 }) => {
+  const clock = useAgendaClock();
+  const dayText = (event) => clock.print(event.start, { year: 'numeric', month: 'numeric', day: 'numeric' }, []);
+  const timeText = (event) => clock.print(event.start, { hour: '2-digit', minute: '2-digit' }, []);
+
   // State for move confirmation dialog
   const [moveConfirmOpen, setMoveConfirmOpen] = useState(false);
   const [pendingMove, setPendingMove] = useState(null);
@@ -312,7 +317,7 @@ const ParticipantList = ({
                                   {event.title || `Event ${event.id}`}
                                 </Typography>
                                 <Typography variant="body2" sx={{ fontSize: '0.7rem', color: 'text.primary', fontWeight: 500 }}>
-                                  {new Date(event.start).toLocaleDateString()} <span style={{ color: '#1976d2' }}>{new Date(event.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                  {dayText(event)} <span style={{ color: '#1976d2' }}>{timeText(event)}</span>
                                 </Typography>
                               </Box>
                             </Box>
@@ -381,8 +386,8 @@ const ParticipantList = ({
             </Typography>
             {pendingMove?.targetEvent && (
               <Typography variant="body2" color="text.secondary">
-                {new Date(pendingMove.targetEvent.start).toLocaleDateString()}{' '}
-                {new Date(pendingMove.targetEvent.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {dayText(pendingMove.targetEvent)}{' '}
+                {timeText(pendingMove.targetEvent)}
               </Typography>
             )}
             <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mt: 2 }}>

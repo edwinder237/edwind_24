@@ -38,7 +38,9 @@ import {
   ContentCopy
 } from '@mui/icons-material';
 import { useSelector } from 'store';
+import useAgendaClock from 'hooks/useAgendaClock';
 import useProjectId from 'hooks/useProjectId';
+import { laterDay } from 'utils/agendaClock';
 import DailyNotes from './DailyNotes';
 import LearningObjectives from './LearningObjectives';
 import { derivedSelectors } from 'store/selectors';
@@ -175,57 +177,24 @@ const ModernOverviewTab = () => {
   const [activeSection, setActiveSection] = useState('needs-analysis');
   const [selectedCourse, setSelectedCourse] = useState('all');
   const [copySnackbarOpen, setCopySnackbarOpen] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return today;
-  });
+  // The day on the screen, on the project's clock, such as "2027-01-04"
+  const clock = useAgendaClock();
+  const today = clock.dayOf(new Date());
+  const [selectedDay, setSelectedDay] = useState(today);
+  const isToday = selectedDay === today;
+  const dayTitle = clock.print(clock.momentOf(selectedDay), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
-  const handlePreviousDay = () => {
-    setSelectedDate(prev => {
-      const newDate = new Date(prev);
-      newDate.setDate(newDate.getDate() - 1);
-      return newDate;
-    });
-  };
-
-  const handleNextDay = () => {
-    setSelectedDate(prev => {
-      const newDate = new Date(prev);
-      newDate.setDate(newDate.getDate() + 1);
-      return newDate;
-    });
-  };
-
-  const handleGoToToday = () => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    setSelectedDate(today);
-  };
-
-  const isToday = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return selectedDate.getTime() === today.getTime();
-  }, [selectedDate]);
+  const handlePreviousDay = () => setSelectedDay((day) => laterDay(day, -1));
+  const handleNextDay = () => setSelectedDay((day) => laterDay(day, 1));
+  const handleGoToToday = () => setSelectedDay(today);
 
   const todaysAttendanceData = useMemo(() => {
-    const dayStart = new Date(selectedDate);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayEnd.getDate() + 1);
-
-    const dayEvents = allEvents.filter(event => {
-      const eventDate = new Date(event.start);
-      return eventDate >= dayStart && eventDate < dayEnd;
-    });
+    const dayEvents = allEvents.filter(event => clock.dayOf(event.start) === selectedDay);
+    const timeText = (moment) => clock.print(moment, { hour: '2-digit', minute: '2-digit' }, []);
 
     const attendanceRecords = [];
     dayEvents.forEach(event => {
-      const eventStart = new Date(event.start);
-      const eventEnd = event.end ? new Date(event.end) : null;
-      const timeStr = eventStart.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
-        (eventEnd ? ' - ' + eventEnd.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+      const timeStr = timeText(event.start) + (event.end ? ' - ' + timeText(event.end) : '');
 
       const instructorName = event.event_instructors?.[0]?.instructor
         ? `${event.event_instructors[0].instructor.firstName || ''} ${event.event_instructors[0].instructor.lastName || ''}`.trim()
@@ -250,7 +219,7 @@ const ModernOverviewTab = () => {
     });
 
     return attendanceRecords;
-  }, [allEvents, selectedDate]);
+  }, [allEvents, selectedDay, clock]);
 
   const uniqueCourses = useMemo(() => {
     const courses = [...new Set(todaysAttendanceData.map(item => item.sessionTitle))];
@@ -271,15 +240,8 @@ const ModernOverviewTab = () => {
   const handleCopyAttendanceReport = () => {
     if (filteredAttendance.length === 0) return;
 
-    const dateStr = selectedDate.toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
-
     let reportText = `DAILY ATTENDANCE REPORT\n`;
-    reportText += `Date: ${dateStr}\n`;
+    reportText += `Date: ${dayTitle}\n`;
     if (selectedCourse !== 'all') {
       reportText += `Course: ${selectedCourse}\n`;
     }
@@ -644,7 +606,7 @@ const ModernOverviewTab = () => {
                   )}
                 </Stack>
                 <Typography variant="caption" color="text.secondary">
-                  {selectedDate.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                  {dayTitle}
                 </Typography>
               </Box>
             </Stack>

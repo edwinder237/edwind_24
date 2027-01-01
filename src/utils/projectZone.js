@@ -21,6 +21,8 @@ export function projectZone(saved, own = browserTimeZone()) {
   return { timeZone: isMissing ? own : timeZone, isMissing };
 }
 
+/** "Toronto" for America/Toronto, "UTC" for UTC. */
+export const placeName = (timeZone) => (ALWAYS_UTC.test(timeZone) ? 'UTC' : timeZone.split('/').at(-1).replaceAll('_', ' '));
+
 /** "Toronto time" for America/Toronto, "UTC" for UTC. */
-export const clockName = (timeZone) =>
-  ALWAYS_UTC.test(timeZone) ? 'UTC' : `${timeZone.split('/').at(-1).replaceAll('_', ' ')} time`;
+export const clockName = (timeZone) => (ALWAYS_UTC.test(timeZone) ? 'UTC' : `${placeName(timeZone)} time`);
