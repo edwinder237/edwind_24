@@ -3,7 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
 import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-import { attendeesStillIn } from '../../../lib/projects/projectMembers.js';
+import { attendeesStillIn, membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 /**
  * API endpoint to force-sync course progress for an event
@@ -86,7 +86,7 @@ export default createHandler({
 
     // Group participants
     event.event_groups?.forEach(eventGroup => {
-      eventGroup.groups?.participants?.forEach(groupParticipant => {
+      membersStillIn(eventGroup.groups?.participants ?? []).forEach(groupParticipant => {
         if (groupParticipant.participant?.id) {
           enrolleeIds.add(groupParticipant.participant.id);
         }

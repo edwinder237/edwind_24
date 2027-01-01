@@ -430,12 +430,9 @@ export const moveParticipantBetweenEvents = createAsyncThunk(
         projectId
       })).unwrap();
 
-      const fromEventTitle = result.eventTitles?.from || 'source event';
-      const toEventTitle = result.eventTitles?.to || 'target event';
-      
       dispatch(openSnackbar({
         open: true,
-        message: `Participant moved from "${fromEventTitle}" to "${toEventTitle}" successfully`,
+        message: result.message || 'Participant moved to the other event', // whether they moved, or stay where they attended
         variant: 'alert',
         alert: { color: 'success' },
         close: false

@@ -11,7 +11,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireId } from '../../../lib/api/requestFields.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
-import { moveParticipantBetweenGroups } from '../../../lib/projects/projectMembers';
+import { membersStillIn, moveParticipantBetweenGroups } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
@@ -52,7 +52,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Participant removed from group successfully',
-      group: updatedGroup,
+      group: { ...updatedGroup, participants: membersStillIn(updatedGroup.participants) },
       affectedEventIds: result.eventsToRemoveFrom
     });
   }

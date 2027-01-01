@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireGroup } from '../../../lib/api/orgGuards.js';
 import { getProgressCache, getCacheDuration } from '../../../utils/progressCache';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 // Use shared cache instance
 const progressCache = getProgressCache();
@@ -91,16 +92,9 @@ async function calculateIndividualParticipantProgress(participantId, projectPart
   }
 }
 
-// Helper function to calculate curriculum progress for a group
-async function calculateGroupCurriculumProgress(groupId, projectId) {
+// Helper function to calculate curriculum progress for a group, from the enrolments of the people in it
+async function calculateGroupCurriculumProgress(groupId, projectId, participantIds) {
   try {
-    // Get all group participants first
-    const groupParticipants = await prisma.group_participants.findMany({
-      where: { groupId: groupId },
-      select: { participantId: true }
-    });
-
-    const participantIds = groupParticipants.map(gp => gp.participantId);
     if (participantIds.length === 0) {
       return 0; // No participants in group
     }
@@ -230,11 +224,12 @@ export default createHandler({
     }
 
     // Calculate group progress
-    const groupProgress = await calculateGroupCurriculumProgress(group.id, group.projectId);
+    const members = membersStillIn(group.participants);
+    const groupProgress = await calculateGroupCurriculumProgress(group.id, group.projectId, members.map((member) => member.participantId));
     
     // Calculate individual participant progress
     const participantsWithProgress = await Promise.all(
-      group.participants.map(async (participantRelation) => {
+      members.map(async (participantRelation) => {
         try {
           const participantId = participantRelation.participant.participant.id; // UUID
           const projectParticipantId = participantRelation.participant.id; // Integer ID

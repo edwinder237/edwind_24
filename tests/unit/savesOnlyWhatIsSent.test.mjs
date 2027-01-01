@@ -141,7 +141,7 @@ const FIXED_FIELDS = `
   internal/organizations/[id]/change-plan internal/role-permissions internal/subscription-limits notifications/mark-read
   participants/bulk-assign-role participants/import-csv participants/update-note
   projects/daily-focus projects/db-create-project_participant projects/db-delete-project projects/instructors
-  projects/markParticipantNotNeeded projects/reassign projects/update-group projects/update-status
+  projects/reassign projects/update-group projects/update-status
   score-cards/configureCurriculumOverride score-cards/configureProjectOverride score-cards/overrideScore score-cards/recordScore score-cards/toggleAssessmentForProject
   subscriptions/change-plan supportActivities/delete training-recipients/delete
 `.trim().split(/\s+/);
