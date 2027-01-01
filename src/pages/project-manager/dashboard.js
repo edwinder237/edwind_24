@@ -4,7 +4,7 @@ import { Grid, Typography, Paper, Box, Stack, MenuItem, Select } from '@mui/mate
 import { DashboardOutlined, ProjectOutlined, TeamOutlined, CalendarOutlined } from '@ant-design/icons';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { DatePicker } from 'components/dates';
 
 // project import
 import Layout from 'layout';

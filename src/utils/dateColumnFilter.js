@@ -2,7 +2,8 @@ import PropTypes from 'prop-types';
 
 // material-ui
 import { FormControl } from '@mui/material';
-import { DatePicker, LocalizationProvider } from '@mui/x-date-pickers';
+import { LocalizationProvider } from '@mui/x-date-pickers';
+import { DatePicker } from 'components/dates';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // third-party

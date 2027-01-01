@@ -25,7 +25,7 @@ import {
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { DatePicker } from 'components/dates';
 import {
   CloseOutlined,
   EditOutlined,
