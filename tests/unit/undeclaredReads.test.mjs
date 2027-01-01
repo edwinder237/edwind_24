@@ -8,14 +8,16 @@ import { readFileSync } from 'node:fs';
 import { findUndeclaredReads, undeclaredReads } from '../helpers/undeclaredReads.mjs';
 
 const root = new URL('../../', import.meta.url);
+const RULE = 'A route says what it reads: createHandler({ accepts: { POST: { body: { title: text(\'The title\', { max: 200 }) } } }, POST: … }). '
+  + 'It then gets only that, in the right form. The kinds of fields, and how to write it, are in src/lib/api/accepts.js.';
 const baseline = JSON.parse(readFileSync(new URL('./undeclaredReads.baseline.json', import.meta.url), 'utf8'));
 
 test('a method that reads a request says what it accepts, or is on the list of those that don\'t yet', async () => {
   const found = await findUndeclaredReads(root);
   const each = (list) => Object.entries(list).flatMap(([file, methods]) => methods.split(' ').map((method) => `${method} ${file}`));
   const [now, listed] = [each(found), each(baseline)];
-  assert.deepEqual(now.filter((one) => !listed.includes(one)), [], 'say in `accepts` what the route reads');
-  assert.deepEqual(listed.filter((one) => !now.includes(one)), [], 'these say it now, or are gone: take them off the list');
+  assert.deepEqual(now.filter((one) => !listed.includes(one)), [], `${RULE} These read a request and don't say what:`);
+  assert.deepEqual(listed.filter((one) => !now.includes(one)), [], 'These say it now, or are gone: take them off tests/unit/undeclaredReads.baseline.json.');
 });
 
 const COUNTED = {

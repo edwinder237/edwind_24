@@ -38,26 +38,14 @@ export default createHandler({
         in: orgContext.subOrganizationIds
       }
     },
-    include: {
-      participants: {
-        include: {
-          participant: {
-            include: {
-              role: true
-            }
-          }
-        }
-      },
-      groups: true,
-      events: {
-        select: {
-          id: true,
-          title: true,
-          start: true,
-          end: true,
-          eventStatus: true
-        }
-      }
+    select: {
+      id: true,
+      title: true,
+      summary: true,
+      projectStatus: true,
+      startDate: true,
+      endDate: true,
+      _count: { select: { participants: true, groups: true, events: true } }
     }
   });
 
@@ -108,7 +96,7 @@ export default createHandler({
           title: enrollment.project.title,
           status: enrollment.project.projectStatus,
           enrollmentStatus: enrollment.status || 'active',
-          role: participant.role?.name || 'Participant'
+          role: participant.role?.title || 'Participant'
         });
       }
     }
@@ -125,7 +113,7 @@ export default createHandler({
     totalProjects: projects?.length || 0,
     activeProjects: projects?.filter(p => p.projectStatus === 'active' || p.projectStatus === 'ongoing' || p.projectStatus === 'started')?.length || 0,
     totalParticipants: allParticipants.length,
-    totalEvents: projects?.reduce((sum, project) => sum + (project.events?.length || 0), 0) || 0
+    totalEvents: projects.reduce((sum, project) => sum + project._count.events, 0)
   };
 
   // Parse location JSON if it exists
@@ -148,26 +136,17 @@ export default createHandler({
       stats
     },
     participants: allParticipants,
-    projects: projects?.map(project => ({
+    projects: projects.map(project => ({
       id: project.id,
       title: project.title,
       status: project.projectStatus,
       startDate: project.startDate,
       endDate: project.endDate,
       description: project.summary,
-      participantCount: project.participants?.length || 0,
-      groupCount: project.groups?.length || 0,
-      eventCount: project.events?.length || 0,
-      participants: project.participants?.map(pp => ({
-        id: pp.participant?.id,
-        firstName: pp.participant?.firstName,
-        lastName: pp.participant?.lastName,
-        email: pp.participant?.email,
-        phone: pp.participant?.phone,
-        role: pp.participant?.role?.name || 'Participant',
-        status: pp.status
-      })) || []
-    })) || []
+      participantCount: project._count.participants,
+      groupCount: project._count.groups,
+      eventCount: project._count.events
+    }))
   };
 
   return res.status(200).json(responseData);

@@ -6,7 +6,7 @@
  * Fetches activity timeline for a training recipient.
  * Aggregates activities from multiple sources:
  * - Training recipient creation/updates
- * - Participant enrollments
+ * - The participants it has
  * - Project associations
  * - Event attendance
  */
@@ -184,34 +184,7 @@ export default createHandler({
     }
   });
 
-  // 5. Fetch enrollment activities (project_participants with trainingRecipientId)
-  const enrollments = await prisma.project_participants.findMany({
-    where: {
-      trainingRecipientId: recipientId
-    },
-    select: {
-      id: true,
-      status: true,
-      participant: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true
-        }
-      },
-      project: {
-        select: {
-          id: true,
-          title: true
-        }
-      }
-    }
-  });
-
-  // Note: project_participants doesn't have createdAt, so we skip individual enrollment activities
-  // If you need these, you'd need to add createdAt to the project_participants table
-
-  // 6. Fetch events for these projects
+  // 5. Fetch events for these projects
   if (projects.length > 0) {
     const projectIds = projects.map(p => p.id);
 
@@ -273,21 +246,10 @@ export default createHandler({
   const totalCount = activities.length;
   const paginatedActivities = activities.slice(offsetNum, offsetNum + limitNum);
 
-  // Group activities by date for better display
-  const groupedActivities = {};
-  paginatedActivities.forEach(activity => {
-    const date = new Date(activity.timestamp).toISOString().split('T')[0];
-    if (!groupedActivities[date]) {
-      groupedActivities[date] = [];
-    }
-    groupedActivities[date].push(activity);
-  });
-
   res.status(200).json({
     success: true,
     data: {
       activities: paginatedActivities,
-      groupedActivities,
       pagination: {
         total: totalCount,
         limit: limitNum,

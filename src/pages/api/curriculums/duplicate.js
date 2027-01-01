@@ -10,6 +10,7 @@
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { contentOfCurriculum } from '../../../lib/learning/copies.js';
 import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique, scopedCreate } from '../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
@@ -37,36 +38,15 @@ export default createHandler({
       throw new NotFoundError('Curriculum not found');
     }
 
-    // Create the duplicated curriculum with org scoping
+    // The copy links the organization's own courses
+    const leftOut = originalCurriculum._count.curriculum_courses - originalCurriculum.curriculum_courses.length;
+
+    // With its courses and support activities, in one go: if one can't be made, none is
     const duplicatedCurriculum = await scopedCreate(orgContext, 'curriculums', {
       title: `${originalCurriculum.title} (Copy)`,
       description: originalCurriculum.description,
       sub_organizationId: originalCurriculum.sub_organizationId, // Keep same sub-org
-    });
-
-    // Duplicate curriculum courses: the copy links the organization's own courses
-    const leftOut = originalCurriculum._count.curriculum_courses - originalCurriculum.curriculum_courses.length;
-    if (originalCurriculum.curriculum_courses.length > 0) {
-      await prisma.curriculum_courses.createMany({
-        data: originalCurriculum.curriculum_courses.map(cc => ({
-          curriculumId: duplicatedCurriculum.id,
-          courseId: cc.courseId
-        }))
-      });
-    }
-
-    // Duplicate support activities
-    if (originalCurriculum.supportActivities.length > 0) {
-      await prisma.supportActivities.createMany({
-        data: originalCurriculum.supportActivities.map(sa => ({
-          title: sa.title,
-          description: sa.description,
-          duration: sa.duration,
-          materials: sa.materials,
-          curriculumId: duplicatedCurriculum.id,
-        }))
-      });
-    }
+    }, { madeTogether: contentOfCurriculum(originalCurriculum, orgContext.userId) });
 
     // Fetch the complete duplicated curriculum for response
     const completeDuplicatedCurriculum = await prisma.curriculums.findUnique({
