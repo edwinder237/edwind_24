@@ -71,3 +71,16 @@ test('the invitations', async (t) => {
   await send();
   assert.deepEqual(made, [['invite', FOCUS]]);
 });
+
+test('the PDF when the browser blocks its window: said, with a second try', async (t) => {
+  await draw(t);
+  const written = [];
+  let isAllowed = false;
+  globalThis.window.open = () => (isAllowed ? { document: { write: (page) => written.push(page), close() {} } } : null);
+  t.after(() => { delete globalThis.window.open; });
+  await press('Download PDF');
+  assert.deepEqual([notices(), isOff('Download PDF')], [['Your browser blocked the window with the PDF. Allow pop-up windows for this page, then try again.'], false]);
+  isAllowed = true;
+  await act(async () => shown('Alert')[0].action.props.onClick());
+  assert.deepEqual([notices(), written.length, made], [[], 1, []]);
+});

@@ -137,6 +137,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
   // PDF download state
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [isWindowBlocked, setIsWindowBlocked] = useState(false);
 
 
   // Load preview on initial mount when in preview mode
@@ -265,6 +266,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
   // PDF download function - uses browser print dialog
   const handleDownloadPdf = async () => {
     setDownloadingPdf(true);
+    setIsWindowBlocked(false);
     const htmlContent = previewHtml || await handleOpenPreview();
     if (!htmlContent) {
       setDownloadingPdf(false);
@@ -347,7 +349,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         setDownloadingPdf(false);
       }, 4000);
     } else {
-      console.error('Could not open print window. Please allow popups.');
+      setIsWindowBlocked(true);
       setDownloadingPdf(false);
     }
   };
@@ -1109,6 +1111,16 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                 </Box>
               </Collapse>
             </Box>
+
+            {isWindowBlocked && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                action={<Button color="inherit" size="small" onClick={handleDownloadPdf}>Try again</Button>}
+              >
+                Your browser blocked the window with the PDF. Allow pop-up windows for this page, then try again.
+              </Alert>
+            )}
 
             {/* Preview Content */}
             {previewProblem && !loadingPreview && (
