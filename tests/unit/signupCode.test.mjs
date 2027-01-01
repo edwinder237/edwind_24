@@ -802,8 +802,10 @@ test('while sign-ups are paused only a platform admin can try one, and nothing o
   const waits = async (userId) => {
     const one = browser(userId);
     for (const path of ['signup/code', 'signup/confirm', 'signup/complete', 'onboarding/confirm-email']) {
-      const { status, body, headers } = await one.post(path, { ...SIGN_UP, code: '123456' });
-      assert.deepEqual([status, body.paused, headers['Retry-After']], [503, true, '3600'], `${path} for ${userId}`);
+      for (const sent of [{ ...SIGN_UP, code: '123456' }, {}, undefined]) {
+        const { status, body, headers } = await one.post(path, sent);
+        assert.deepEqual([status, body.paused, headers['Retry-After']], [503, true, '3600'], `${path} for ${userId}, with ${sent ? Object.keys(sent).length : 'no'} fields`);
+      }
     }
   };
   await person({ email: 'member@one.test', workos_user_id: 'user_member', isActive: true });
