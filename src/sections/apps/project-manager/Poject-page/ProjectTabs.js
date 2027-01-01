@@ -34,7 +34,6 @@ import loadWhenOpened from "components/loadWhenOpened";
 import TabSettings from "./Settings-tab";
 import AgendaTab from "./Agenda-tab";
 import getTabIcons from "utils/getTabIcons";
-import GroupTable from "./Groups";
 import ParticipantsDrawer from "./Participants";
 import ParkingLot from "./ParkingLot";
 
@@ -42,6 +41,7 @@ import ParkingLot from "./ParkingLot";
 const OverviewTab = loadWhenOpened(() => import("./Overview-tab"));
 const ProjectChecklist = loadWhenOpened(() => import("./Project-Checklist-tab"));
 const ProjectAssessmentsTab = loadWhenOpened(() => import("./Assessments-tab"));
+const GroupTable = loadWhenOpened(() => import("./Groups"));
 
 // Tab Panel Component
 function TabPanel(props) {
