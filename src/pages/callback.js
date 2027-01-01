@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { Container, Typography, Box, CircularProgress } from '@mui/material';
-import { WorkOS } from '@workos-inc/node';
 import { serialize } from 'cookie';
 import prisma from '../lib/prisma';
 import { buildAndCacheClaims } from '../lib/auth/claimsManager';
@@ -14,10 +13,12 @@ import { isNewcomer } from '../lib/onboarding/newcomers.js';
 import { addressToKeep } from '../lib/users/addresses.js';
 import { arrivalCookie, clearArrival, isProvenHere } from '../lib/signup/arrivalPass.js';
 import { clearBeforeLinking, needsCode } from '../lib/signup/provenAddress.js';
-import { createUserAtSignIn, invitationService, LIMITS, reasonOf } from '../lib/users/newUsers.js';
+import { createUserAtSignIn, reasonOf } from '../lib/users/newUsers.js';
 import { acceptInvitations, isInvited, isLinked, isShutOut, noteJustAccepted, organizationAtSignIn, recordAtSignIn } from '../lib/users/signInRecord.js';
 import { logFailure } from '../lib/errors/errorLog.js';
 import { getCurrentOrganization } from '../lib/session/organizationSession.js';
+import { withRequestMemory } from '../lib/api/requestMemory.js';
+import { signInService } from '../lib/auth/signInService.js';
 
 // Where a sign-in that could not be completed lands: the home page, which shows a notice
 const SIGN_IN_FAILED_PATH = '/?error=authentication_failed';
@@ -46,16 +47,6 @@ const refuseUnproven = async (res, service, sessionId, arrival) => {
   }
   res.setHeader('Set-Cookie', [...buildClearSessionCookies(), buildClearStateCookie(), arrivalCookie(arrival)]);
   return { redirect: { destination: '/confirm-email', permanent: false } };
-};
-
-// Initialize WorkOS only when needed to avoid build-time errors
-let workos;
-
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
 };
 
 const CallbackPage = () => {
@@ -87,7 +78,7 @@ const CallbackPage = () => {
   );
 };
 
-export async function getServerSideProps(context) {
+async function completeSignIn(context) {
   try {
     const { code } = context.query;
     
@@ -138,7 +129,7 @@ export async function getServerSideProps(context) {
     const isAgain = isSignInAgain(context.query.state);
 
     // Exchange the code for a session
-    const workosInstance = getWorkOS();
+    const workosInstance = signInService();
     const authResult = await workosInstance.userManagement.authenticateWithCode({
       code,
       clientId: process.env.WORKOS_CLIENT_ID,
@@ -182,7 +173,7 @@ export async function getServerSideProps(context) {
     let hasRecord = false; // an active one that is linked to this account
 
     try {
-      const service = invitationService({ ...LIMITS, other: 3000 });
+      const service = signInService();
       const { record: existingUser, isUnproven, isOfAnother } = await recordAtSignIn(prisma, service, user);
       const isFirst = existingUser?.workos_user_id !== user.id;
       if (isFirst && authenticationMethod === 'Impersonation') {
@@ -344,5 +335,8 @@ export async function getServerSideProps(context) {
     };
   }
 }
+
+/** The questions to the sign-in service share one limit with it, as on every route */
+export const getServerSideProps = withRequestMemory(completeSignIn);
 
 export default CallbackPage;

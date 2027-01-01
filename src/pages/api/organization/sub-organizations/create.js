@@ -18,7 +18,6 @@
  * }
  */
 
-import { WorkOS } from '@workos-inc/node';
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
 import { ValidationError } from '../../../../lib/errors/index.js';
@@ -26,8 +25,7 @@ import { invalidateClaimsCache, warmClaimsCache } from '../../../../lib/auth/cla
 import { enforceResourceLimit } from '../../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../../lib/features/featureAccess';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../../lib/auth/signInService.js';
 
 export default createHandler({
   // Managing sub-organizations is for the organization's admins
@@ -77,7 +75,7 @@ export default createHandler({
   if (workosUserId) {
     try {
       await invalidateClaimsCache(workosUserId);
-      await warmClaimsCache(req, workos);
+      await warmClaimsCache(req, signInService());
     } catch (cacheError) {
       logFailure('Error refreshing claims cache:', cacheError, req);
       // Don't fail the request if cache refresh fails

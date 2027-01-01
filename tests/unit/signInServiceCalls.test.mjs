@@ -13,9 +13,15 @@ test('every call to the sign-in service exists in the installed package', () => 
   for (const file of globSync('**/*.js', { cwd: src })) {
     const text = readFileSync(new URL(file.split('/').map(encodeURIComponent).join('/'), src), 'utf8');
     for (const [, name] of text.matchAll(/\buserManagement\??\.(\w+)/g)) used.userManagement.add(name);
-    for (const [, name] of text.matchAll(/\bworkos\w*(?:\(\))?\.organizations\.(\w+)/gi)) used.organizations.add(name);
+    for (const [, name] of text.matchAll(/\b(?:workos\w*|signInService\(\))\.organizations\.(\w+)/gi)) used.organizations.add(name);
   }
   assert.ok(used.userManagement.size > 10 && used.organizations.size > 1, 'they are found');
   for (const [part, names] of Object.entries(used)) for (const name of names) assert.equal(typeof service[part][name], 'function', `${part}.${name}`);
   assert.equal(service.userManagement.listSessions, undefined, 'it can\'t list the sessions of somebody: if it can now, end them when somebody is switched off');
+});
+
+test('only one file makes a client of the service: the one that gives every question a time limit', () => {
+  const makers = globSync('**/*.js', { cwd: src }).filter((file) => readFileSync(new URL(file.split('/').map(encodeURIComponent).join('/'), src), 'utf8').includes('@workos-inc/node'));
+  // Nothing in the app uses the second one
+  assert.deepEqual(makers.sort(), ['lib/auth/signInService.js', 'lib/features/featureMiddleware.js']);
 });

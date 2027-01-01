@@ -4,32 +4,20 @@
  * And seeing to it that an account belongs to the person with the address alone, before they come in.
  */
 import { randomBytes } from 'node:crypto';
-import { WorkOS } from '@workos-inc/node';
+import { signInService, signInServiceFor } from '../auth/signInService.js';
 import { logFailure } from '../errors/errorLog.js';
 import { isSameAddress, toAddress } from '../users/addresses.js';
 import { reasonOf } from '../users/newUsers.js';
 
-/** For one question, and for all that is taken away together, in milliseconds. A request can count on 15 seconds */
-const TIME_LIMIT = 5000;
+/** For all that is taken away together, in milliseconds */
 const CLEAN_UP_LIMIT = 8000;
 /** From making an account to the way back here takes the service a moment, in milliseconds */
 const JUST_MADE = 10000;
 /** The ways to sign in that say themselves whose address it is. Not a password, and not what we don't know */
 const PROVES_ADDRESS = /OAuth$|^SSO$|^MagicAuth$/;
-let service;
 
 /** A password that nobody knows */
 const unknownPassword = () => `Aa1-${randomBytes(32).toString('base64url')}`;
-
-const withLimits = (...whole) => new WorkOS(process.env.WORKOS_API_KEY, {
-  fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.any([AbortSignal.timeout(TIME_LIMIT), ...whole]) }),
-});
-
-/** The sign-in service, with a time limit: its package has none of its own */
-export function signInService() {
-  service ??= withLimits();
-  return service;
-}
 
 /** Whether the sign-in service says that this account has this address, and that it is verified */
 export const isProven = (user, email) => user?.emailVerified === true && isSameAddress(user.email, email);
@@ -86,7 +74,7 @@ async function endSessions(workos, userId, ownId) {
  */
 export async function endSessionsAtService(userId) {
   try {
-    await endSessions(withLimits(AbortSignal.timeout(CLEAN_UP_LIMIT)), userId);
+    await endSessions(signInServiceFor(CLEAN_UP_LIMIT), userId);
     return true;
   } catch (error) {
     logFailure('The sessions at the sign-in service could not be ended:', error);
@@ -133,7 +121,7 @@ async function removeFactors(workos, userId) {
  * @param {{ keepsPassword?: boolean, sessionId?: string }} [own] - What the person just used themselves
  */
 async function takeAway(userId, { keepsPassword = false, sessionId } = {}) {
-  const workos = withLimits(AbortSignal.timeout(CLEAN_UP_LIMIT));
+  const workos = signInServiceFor(CLEAN_UP_LIMIT);
   if (!keepsPassword) await workos.userManagement.updateUser({ userId, password: unknownPassword() });
   await endSessions(workos, userId, sessionId);
   await removeFactors(workos, userId);

@@ -3,7 +3,8 @@ import { appendSetCookie } from '../../../lib/auth/sessionIdentity.js';
 import { arrivalOf } from '../../../lib/signup/arrival.js';
 import { arrivalProvenCookie, hasCode } from '../../../lib/signup/arrivalPass.js';
 import { checkCode, refuseCode, signupStep } from '../../../lib/signup/codeStep.js';
-import { proveArrival, signInService } from '../../../lib/signup/provenAddress.js';
+import { proveArrival } from '../../../lib/signup/provenAddress.js';
+import { signInService } from '../../../lib/auth/signInService.js';
 import { SIGN_IN } from '../../../lib/signup/signupLimits.js';
 
 /**

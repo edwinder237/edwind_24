@@ -6,7 +6,6 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
 import { isOwnOrganization } from '../../../../../lib/middleware/withPlatformScope';
 import prisma from '../../../../../lib/prisma';
-import { WorkOS } from '@workos-inc/node';
 import { getStripe } from '../../../../../lib/stripe/stripeService';
 import { organizationSyncWithin } from '../../../../../lib/stripe/webhookHandlers.js';
 import { invalidateSubscriptionCache } from '../../../../../lib/features/subscriptionService';
@@ -16,8 +15,8 @@ import { accountOf, deleteAccount, deleteSignInOrganization } from '../../../../
 import { isPlatformAdmin } from '../../../../../lib/auth/platformAdmins.js';
 import { changeOrganization } from '../../../../../lib/organization/changeOrganization.js';
 import { MEMBERSHIPS, leaveOrganization, peopleOf, whenRemoved } from '../../../../../lib/organization/organizationPeople.js';
+import { signInService } from '../../../../../lib/auth/signInService.js';
 
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
 // All calls to Stripe together; what is not done by then stops the deletion, and it can be repeated
 const STRIPE_BUDGET_MS = 8000;
 
@@ -123,7 +122,7 @@ async function handleGet(req, res) {
   await Promise.all(
     [...allWorkosUserIds].map(async (wuid) => {
       try {
-        const wUser = await workos.userManagement.getUser(wuid);
+        const wUser = await signInService().userManagement.getUser(wuid);
         lastSignInMap[wuid] = wUser.lastSignInAt || null;
       } catch {
         lastSignInMap[wuid] = null;
@@ -331,12 +330,12 @@ async function handleDelete(req, res) {
       // Looked at again right before: they can have joined or left another organization since
       const [now] = await peopleOf(prisma, orgId, person.id);
       if (!now) continue;
-      const accountId = await accountOf(workos, now.person);
+      const accountId = await accountOf(signInService(), now.person);
       if (now.whenDeleted !== null || isPlatformAdmin(accountId)) {
         await leaveOrganization(prisma, person.id, orgId);
         if (accountId) await invalidateClaimsCache(accountId);
       } else {
-        await deleteAccount(workos, accountId);
+        await deleteAccount(signInService(), accountId);
         // Not an error when another deletion got there first
         await prisma.user.deleteMany({ where: { id: person.id } });
         deletedMembers += 1;
@@ -352,7 +351,7 @@ async function handleDelete(req, res) {
 
   // 3. Delete WorkOS organization
   try {
-    await deleteSignInOrganization(workos, org.workos_org_id);
+    await deleteSignInOrganization(signInService(), org.workos_org_id);
   } catch (workosError) {
     logFailure('Failed to delete WorkOS organization:', workosError, req);
     return stopped('It could not be deleted at the sign-in service.');

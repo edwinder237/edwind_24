@@ -14,7 +14,7 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 register(`data:text/javascript,${encodeURIComponent(`export const load = async (url, context, next) => {
   const loaded = await next(url, context);
   // Of the sign-in callback only what runs on the server, not its screen
-  if (url.endsWith('/pages/callback.js')) return { ...loaded, source: String(loaded.source).replace(/^import .* from '(react|@mui.material)';$/gm, '').replace(/const CallbackPage = [^]*?(?=export async function)/, 'const CallbackPage = null;') };
+  if (url.endsWith('/pages/callback.js')) return { ...loaded, source: String(loaded.source).replace(/^import .* from '(react|@mui.material)';$/gm, '').replace(/const CallbackPage = [^]*?(?=async function completeSignIn)/, 'const CallbackPage = null;') };
   return loaded;
 };`)}`);
 for (const name of ['WORKOS_API_KEY', 'WORKOS_CLIENT_ID', 'STRIPE_SECRET_KEY', 'RESEND_API_KEY']) process.env[name] = 'made-up';
@@ -68,6 +68,7 @@ globalThis.fetch = async (request, options = {}) => {
 };
 useAsSharedClient(() => store);
 const { getServerSideProps } = await import('../../src/pages/callback.js');
+const { LIMITS: QUESTION } = await import('../../src/lib/auth/signInService.js');
 const { createSignInState, stateCookieName } = await import('../../src/lib/auth/signInState.js');
 const { ANSWER_AFTER } = await import('../../src/lib/signup/arrival.js');
 const { ARRIVAL_SECONDS, readArrival } = await import('../../src/lib/signup/arrivalPass.js');
@@ -639,21 +640,28 @@ test('each question of the clean-up has a time limit, and all of it together too
   t.mock.method(AbortSignal, 'timeout', (ms) => { const one = new AbortController(); limits.push([ms, one]); return one.signal; });
   const { fetch } = globalThis;
   t.mock.method(globalThis, 'fetch', (url, options) => Promise.race([fetch(url, options), new Promise((_, reject) => { options?.signal?.addEventListener('abort', () => reject(options.signal.reason)); })]));
-  for (const runsOut of [5000, 8000]) {
-    limits.length = 0;
+  let gone = 0;
+  const { now } = performance;
+  t.mock.method(performance, 'now', () => now.call(performance) + gone);
+  // The password took most of the time for the whole clean-up, or none of it
+  for (const [took, left] of [[0, QUESTION.question], [7500, 500]]) {
+    limits.length = gone = 0;
     for (const name of LOGS) console[name].mock.resetCalls();
     madeBefore();
     await invite();
     const before = everything();
     // The service answers the first question of the clean-up and then no more
-    service.instead = (request) => (request.endsWith('/w-1/sessions') ? new Promise(() => {}) : undefined);
+    service.instead = (request) => {
+      if (request.startsWith('PUT')) gone += took;
+      return request.endsWith('/w-1/sessions') ? new Promise(() => {}) : undefined;
+    };
     const going = browser().signIn();
     await settle();
-    const [whole, ...more] = limits.filter(([ms]) => ms === 8000);
-    assert.deepEqual([more.length, limits.at(-1)[0], limits.indexOf(whole) < limits.length - 2], [0, 5000, true], String(limits.map(([ms]) => ms)));
-    limits.findLast(([ms]) => ms === runsOut)[1].abort(new DOMException('', 'TimeoutError'));
-    assert.deepEqual([await going, everything()], [['/?error=authentication_failed', false], before], String(runsOut));
-    assert.deepEqual(logged().filter((line) => /could not|error/i.test(line)).map((line) => line.replace(/:[^:]*$/, '')), ['[sign-in] No session: what was on the account before could not be taken away'], String(runsOut));
+    const [limit, one] = limits.at(-1);
+    assert.ok(limit <= left && limit > left - 400, `${took}: ${limits.map(([ms]) => ms)}`);
+    one.abort(new DOMException('', 'TimeoutError'));
+    assert.deepEqual([await going, everything()], [['/?error=authentication_failed', false], before], String(took));
+    assert.deepEqual(logged().filter((line) => /could not|error/i.test(line)).map((line) => line.replace(/:[^:]*$/, '')), ['[sign-in] No session: what was on the account before could not be taken away'], String(took));
   }
 });
 

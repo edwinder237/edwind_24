@@ -1,17 +1,9 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
 import { findMembershipForOrganization, listMemberships } from '../../../../lib/auth/workosMemberships';
 import { isDeleted } from '../../../../lib/organization/organizationState.js';
 import { isOffByPlatform } from '../../../../lib/users/signInRecord.js';
-
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
+import { signInService } from '../../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'admin',
@@ -108,7 +100,7 @@ export default createHandler({
       select: { userId: true, organization: { select: { id: true, deletedAt: true, info: true } } }
     })).filter(({ organization }) => organization.id !== organizationId && !isDeleted(organization)).map(({ userId }) => userId));
 
-    const workosInstance = getWorkOS();
+    const workosInstance = signInService();
     const usersWithRoles = await Promise.all(
       users.map(async (user) => {
         let workosRole = null;

@@ -1,8 +1,6 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'public',
@@ -11,7 +9,7 @@ export default createHandler({
     // The session id comes from the verified session only
     const sessionId = req.cookies.workos_session_id;
     if (!sessionId) throw new ValidationError('You aren\'t signed in, so there is nothing to sign out of');
-    const logoutUrl = workos.userManagement.getLogoutUrl({ sessionId });
+    const logoutUrl = signInService().userManagement.getLogoutUrl({ sessionId });
 
     res.status(200).json({ url: logoutUrl });
   }

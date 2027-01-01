@@ -17,7 +17,7 @@ register(`data:text/javascript,${encodeURIComponent(`export const resolve = (spe
 export const load = async (url, context, next) => {
   const loaded = await next(url, context);
   // Of the sign-in callback only what runs on the server, not its screen
-  if (url.endsWith('/pages/callback.js')) return { ...loaded, source: String(loaded.source).replace(/^import .* from '(react|@mui.material)';$/gm, '').replace(/const CallbackPage = [^]*?(?=export async function)/, 'const CallbackPage = null;') };
+  if (url.endsWith('/pages/callback.js')) return { ...loaded, source: String(loaded.source).replace(/^import .* from '(react|@mui.material)';$/gm, '').replace(/const CallbackPage = [^]*?(?=async function completeSignIn)/, 'const CallbackPage = null;') };
   return loaded;
 };`)}`);
 

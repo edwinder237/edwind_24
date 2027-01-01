@@ -1,8 +1,6 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { appAddress } from '../../../lib/appAddress.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'public',
@@ -14,13 +12,13 @@ export default createHandler({
         return res.status(401).json({ error: 'Not authenticated' });
       }
 
-      const user = await workos.userManagement.getUser(userId);
+      const user = await signInService().userManagement.getUser(userId);
 
       if (!user || !user.email) {
         return res.status(404).json({ error: 'User not found' });
       }
 
-      await workos.userManagement.sendPasswordResetEmail({
+      await signInService().userManagement.sendPasswordResetEmail({
         email: user.email,
         passwordResetUrl: `${appAddress()}/password-reset`
       });

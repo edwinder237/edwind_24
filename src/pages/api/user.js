@@ -1,4 +1,3 @@
-import { WorkOS } from '@workos-inc/node';
 import prisma from '../../lib/prisma';
 import { createHandler } from '../../lib/api/createHandler';
 import { getCurrentOrganization, getUserOrganizations, setCurrentOrganization } from '../../lib/session/organizationSession';
@@ -11,8 +10,7 @@ import { readOwnAccount } from '../../lib/auth/ownAccount.js';
 import { listActiveMemberships } from '../../lib/auth/workosMemberships.js';
 import { publicUserInfo } from '../../lib/onboarding/onboardingClaim.js';
 import { logFailure } from '../../lib/errors/errorLog.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'auth',
@@ -25,7 +23,7 @@ export default createHandler({
       return res.status(401).json({ error: 'Not authenticated' });
     }
 
-    const workosUser = await readOwnAccount(workos, userId, { req, res });
+    const workosUser = await readOwnAccount(signInService(), userId, { req, res });
 
     // True when it couldn't be found out who the person is with us, where, or what they have there. The app then offers to
     // try again: it takes this neither for somebody without an organization, nor for somebody who went to another one, who
@@ -39,7 +37,7 @@ export default createHandler({
 
     try {
       // The session check found none for a newcomer, a moment ago
-      memberships = req.isNewcomer ? [] : await listActiveMemberships(workos, workosUser.id);
+      memberships = req.isNewcomer ? [] : await listActiveMemberships(signInService(), workosUser.id);
 
       if (memberships.length > 0) {
         const primaryMembership = memberships[0];
@@ -88,8 +86,8 @@ export default createHandler({
       currentOrgId = await getCurrentOrganization(req);
       if (!currentOrgId && memberships.length > 0) {
         // None is selected, or it is off: on with another one of theirs
-        const [another] = await getUserOrganizations(req, workos);
-        if (another) await setCurrentOrganization(req, res, another.id, workos);
+        const [another] = await getUserOrganizations(req, signInService());
+        if (another) await setCurrentOrganization(req, res, another.id, signInService());
         currentOrgId = another?.id ?? null;
       }
 

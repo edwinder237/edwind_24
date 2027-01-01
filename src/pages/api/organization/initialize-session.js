@@ -1,4 +1,3 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import {
   getCurrentOrganization,
@@ -8,8 +7,7 @@ import {
 import { warmClaimsCache } from '../../../lib/auth/claimsCache.js';
 import { normalizeRole } from '../../../lib/auth/roleNormalization.js';
 import { UnauthorizedError } from '../../../lib/errors/index.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'auth',
@@ -24,7 +22,7 @@ export default createHandler({
     const currentOrgId = await getCurrentOrganization(req);
 
     if (currentOrgId) {
-      const userOrgs = await getUserOrganizations(req, workos);
+      const userOrgs = await getUserOrganizations(req, signInService());
       const currentOrg = userOrgs.find(org => org.id === currentOrgId);
 
       return res.status(200).json({
@@ -41,7 +39,7 @@ export default createHandler({
       });
     }
 
-    const userOrganizations = await getUserOrganizations(req, workos);
+    const userOrganizations = await getUserOrganizations(req, signInService());
 
     if (!userOrganizations || userOrganizations.length === 0) {
       return res.status(403).json({
@@ -52,9 +50,9 @@ export default createHandler({
     }
 
     const firstOrg = userOrganizations[0];
-    const result = await setCurrentOrganization(req, res, firstOrg.id, workos);
+    const result = await setCurrentOrganization(req, res, firstOrg.id, signInService());
 
-    await warmClaimsCache(req, workos);
+    await warmClaimsCache(req, signInService());
 
     return res.status(200).json({
       success: true,

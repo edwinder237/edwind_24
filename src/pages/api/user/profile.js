@@ -1,4 +1,3 @@
-import { WorkOS } from '@workos-inc/node';
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { readOwnAccount } from '../../../lib/auth/ownAccount.js';
@@ -6,8 +5,7 @@ import { listActiveMemberships } from '../../../lib/auth/workosMemberships.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession';
 import { getOrgSubscription, getResourceUsage } from '../../../lib/features/subscriptionService';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 function checkAuth(req, res) {
   const userId = req.cookies.workos_user_id;
@@ -24,7 +22,7 @@ export default createHandler({
     const userId = checkAuth(req, res);
     if (!userId) return;
 
-    const workosUser = await readOwnAccount(workos, userId, { req, res });
+    const workosUser = await readOwnAccount(signInService(), userId, { req, res });
 
     const dbUser = await prisma.user.findUnique({
       where: { workos_user_id: userId },
@@ -42,7 +40,7 @@ export default createHandler({
     let organizationName = '';
 
     try {
-      memberships = await listActiveMemberships(workos, workosUser.id);
+      memberships = await listActiveMemberships(signInService(), workosUser.id);
 
       if (memberships.length > 0) {
         primaryRole = memberships[0].role?.slug || memberships[0].role || 'User';
@@ -173,7 +171,7 @@ export default createHandler({
           const updateOptions = { userId: userId };
           if (firstName !== undefined) updateOptions.firstName = firstName;
           if (lastName !== undefined) updateOptions.lastName = lastName;
-          await workos.userManagement.updateUser(updateOptions);
+          await signInService().userManagement.updateUser(updateOptions);
         }
       } catch (workosError) {
         logFailure('Error updating WorkOS user:', workosError, req);

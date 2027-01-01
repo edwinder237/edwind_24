@@ -15,7 +15,7 @@ import { toAddress } from '../users/addresses.js';
 import { invitationService, reasonOf } from '../users/newUsers.js';
 import { isExpected } from '../users/signInRecord.js';
 import { readArrival } from './arrivalPass.js';
-import { signInService } from './provenAddress.js';
+import { signInService } from '../auth/signInService.js';
 import { cleanUpLimits, reserveEmail, SIGN_IN } from './signupLimits.js';
 import { sendSignupMail } from './signupMail.js';
 

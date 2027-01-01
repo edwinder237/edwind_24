@@ -3,16 +3,8 @@
  * that remembers this browser started it (see signInState.js).
  */
 
-import { WorkOS } from '@workos-inc/node';
 import { createSignInState, buildStateCookie } from './signInState.js';
-
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
+import { signInService } from './signInService.js';
 
 /**
  * @param {Object} [options]
@@ -22,7 +14,7 @@ const getWorkOS = () => {
 export function startSignIn({ retry = false, again = false } = {}) {
   const state = createSignInState({ retry, again });
 
-  const url = getWorkOS().userManagement.getAuthorizationUrl({
+  const url = signInService().userManagement.getAuthorizationUrl({
     provider: 'authkit',
     redirectUri: process.env.NEXT_PUBLIC_WORKOS_REDIRECT_URI,
     clientId: process.env.WORKOS_CLIENT_ID,

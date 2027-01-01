@@ -8,9 +8,7 @@ import prisma from '../../../lib/prisma';
 import { countBillingStates } from '../../../lib/billing/billingCounts.js';
 import { countRoles } from '../../../lib/users/roleCounts.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-import { WorkOS } from '@workos-inc/node';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 /** A count is made only when asked. The list is still shown when it fails: the count is then null */
 const countIf = (wanted, count, what, req) =>
@@ -126,7 +124,7 @@ export default createHandler({
           const lastActiveDates = await Promise.all(
             workosUserIds.map(async (wuid) => {
               try {
-                const wUser = await workos.userManagement.getUser(wuid);
+                const wUser = await signInService().userManagement.getUser(wuid);
                 return wUser.lastSignInAt || null;
               } catch {
                 return null;

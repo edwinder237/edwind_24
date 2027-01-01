@@ -38,7 +38,6 @@
  * - endsSession: false - A public route that only signs out: nothing about the person is asked
  */
 
-import { WorkOS } from '@workos-inc/node';
 import { getCachedClaims } from '../auth/claimsCache.js';
 import { areAllOff, getCurrentOrganization, getOrganizationContext } from '../session/organizationSession.js';
 import { normalizeRole, isAdmin } from '../auth/roleNormalization.js';
@@ -63,8 +62,7 @@ import {
   errorHandler
 } from '../errors/index.js';
 import { logFailure } from '../errors/errorLog.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../auth/signInService.js';
 
 /**
  * Organization scope middleware options
@@ -158,7 +156,7 @@ export function withOrgScope(handler, options = {}) {
       // ============================================
       let claims;
       try {
-        claims = await getCachedClaims(req, workos);
+        claims = await getCachedClaims(req, signInService());
       } catch (error) {
         if (!allowPublic) throw error;
         // A public route doesn't need them. The session stays as it is
