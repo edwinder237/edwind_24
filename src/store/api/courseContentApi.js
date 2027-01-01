@@ -82,12 +82,17 @@ export const useCourseModulesOnOpen = (courseId) => {
   const [asked, setAsked] = useState(() => ({ courseId, at: Date.now() }));
   if (asked.courseId !== courseId) setAsked({ courseId, at: Date.now() }); // another course: wait for its answer again
   const [answeredFor, setAnsweredFor] = useState(null);
-  const { currentData = NO_MODULES, fulfilledTimeStamp = 0, isError, isFetching } = courseContentApi.useGetCourseModulesQuery(
+  const { currentData, fulfilledTimeStamp = 0, isError, isFetching, refetch } = courseContentApi.useGetCourseModulesQuery(
     Number(courseId), { skip: !courseId, refetchOnMountOrArgChange: true }
   );
   const done = asked.courseId === courseId && (!courseId || fulfilledTimeStamp >= asked.at || (isError && !isFetching));
   useEffect(() => { if (done) setAnsweredFor(courseId); }, [done, courseId]);
-  return { modules: currentData, loading: !(answeredFor === courseId || done) };
+  return {
+    modules: currentData ?? NO_MODULES,
+    loading: !(answeredFor === courseId || done) || (isFetching && !currentData),
+    failed: isError && !currentData, // no modules to show: not the same as a course without any
+    askAgain: refetch
+  };
 };
 
 /** A course's modules, for a part of the course page: the page has asked for them already. Never another course's */
@@ -158,8 +163,10 @@ export const editModule = (editedModule, moduleId, modules) => async (dispatch, 
     const answer = await dispatch(send('updateModule', courseId, { editedModule, moduleId }));
     if (editedModule.courseId) newVersion(dispatch, editedModule.courseId, answer);
     dispatch(saved('Module updated successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to update module')));
+    return false;
   }
 };
 
@@ -306,24 +313,24 @@ const sendChecklist = (endpoint, courseId, body, path) => (dispatch) =>
  */
 export const useCourseChecklist = (courseId) => {
   // `currentData`: the checklist of the course of the address, never the one of the course before it
-  const [ask, { currentData = NO_ITEMS, originalArgs }] = courseContentApi.useLazyGetCourseChecklistQuery();
+  const [ask, { currentData, originalArgs, isError }] = courseContentApi.useLazyGetCourseChecklistQuery();
   const [loading, setLoading] = useState(false);
-  const dispatch = useDispatch();
   const open = useCallback(async () => {
     setLoading(true);
     try {
       await ask(Number(courseId)).unwrap();
-    } catch (error) {
-      dispatch(refused(errorMessage(error, 'Failed to load checklist items')));
+    } catch {
+      // The page says so, in the place of the list
     } finally {
       setLoading(false);
     }
-  }, [ask, courseId, dispatch]);
+  }, [ask, courseId]);
   // Opened for one course and the page shows another now: ask for the other one's
   useEffect(() => {
     if (originalArgs !== undefined && courseId && originalArgs !== Number(courseId)) open();
   }, [courseId]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { checklistItems: originalArgs === Number(courseId) ? currentData : NO_ITEMS, checklistLoading: loading, openChecklist: open };
+  const items = originalArgs === Number(courseId) ? currentData : undefined;
+  return { checklistItems: items ?? NO_ITEMS, checklistLoading: loading, checklistFailed: isError && !items, openChecklist: open };
 };
 const NO_ITEMS = [];
 

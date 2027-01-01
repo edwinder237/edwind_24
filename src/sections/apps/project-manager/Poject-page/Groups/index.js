@@ -482,7 +482,11 @@ const Groups = React.memo(({ index }) => {
   // Confirm and execute deletion
   const handleConfirmDelete = useCallback(async () => {
     if (groupToDelete) {
-      await crudOperations.handleRemoveGroup(groupToDelete.id);
+      try {
+        await crudOperations.handleRemoveGroup(groupToDelete.id);
+      } catch {
+        return; // its reason is on the screen, and the question stays open
+      }
       setDeleteDialogOpen(false);
       setGroupToDelete(null);
     }
@@ -496,10 +500,8 @@ const Groups = React.memo(({ index }) => {
 
   // Enhanced CRUD handlers with domain events
   const handleCRUD = useMemo(() => ({
-    handleAddGroup: async (newGroup) => {
-      await crudOperations.handleAddGroup(newGroup);
-      setAdd(false);
-    },
+    // The window closes by itself when everything in it is added: with several groups the first is not the last
+    handleAddGroup: crudOperations.handleAddGroup,
     handleUpdateGroup: crudOperations.handleUpdateGroup,
     handleRemoveGroup: handleDeleteClick, // Show confirmation instead of direct delete
     handleAddParticipantToGroup: crudOperations.handleAddParticipantToGroup,

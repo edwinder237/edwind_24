@@ -26,6 +26,7 @@ import {
   CheckCircleOutlined
 } from '@ant-design/icons';
 import { useDispatch } from 'store';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { refreshAnswers, TAB_ASKS_AFTER, useGetGroupCurriculumsQuery } from 'store/api/projectApi';
 import DeleteCard from 'components/cards/DeleteCard';
 
@@ -94,7 +95,7 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
         })
       });
 
-      const result = await response.json();
+      const result = await answerOf(response);
 
       if (result.success) {
         showNotification('Curriculum removed successfully', 'success');
@@ -106,7 +107,7 @@ const GroupCurriculumWidget = ({ groupId, projectId, onManageCurriculums, refres
       }
     } catch (error) {
       console.error('Error removing curriculum:', error);
-      showNotification('Failed to remove curriculum', 'error');
+      showNotification(refusalText(error, 'Failed to remove curriculum'), 'error');
     } finally {
       handleCloseConfirmDialog();
     }

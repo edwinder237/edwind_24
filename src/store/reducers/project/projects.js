@@ -239,7 +239,7 @@ export function addProject(newProject, isAdding) {
       // Shown by the form: the list of projects is still good
       return {
         success: false,
-        error: getErrorMessage(error)
+        error: getErrorMessage(error, 'The project could not be created')
       };
     }
   };

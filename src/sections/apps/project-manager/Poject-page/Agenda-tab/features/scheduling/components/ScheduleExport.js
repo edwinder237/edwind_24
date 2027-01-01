@@ -48,6 +48,7 @@ import {
 import { format, parseISO } from 'date-fns';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { useSelector } from 'store';
 import useUser from 'hooks/useUser';
 import useProjectId from 'hooks/useProjectId';
@@ -112,6 +113,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
   // The page shown in the preview frame, built once for each loaded preview
   const previewDocument = useMemo(() => buildPreviewDocument(previewHtml), [previewHtml]);
   const [loadingPreview, setLoadingPreview] = useState(false);
+  const [previewProblem, setPreviewProblem] = useState('');
 
   // Preview customization options
   const [showLogo, setShowLogo] = useState(true);
@@ -260,15 +262,12 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         }),
       });
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        setPreviewHtml(result.html);
-      } else {
-        console.error('Failed to generate preview:', result.message);
-      }
+      const result = await answerOf(response);
+      setPreviewHtml(result.html);
+      setPreviewProblem('');
     } catch (error) {
       console.error('Error generating preview:', error);
+      setPreviewProblem(refusalText(error, 'The schedule could not be made. Please try again.'));
     } finally {
       setLoadingPreview(false);
     }
@@ -302,17 +301,13 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
           }),
         });
 
-        const result = await response.json();
-        if (response.ok && result.success) {
-          htmlContent = result.html;
-          setPreviewHtml(result.html);
-        } else {
-          console.error('Failed to generate preview for PDF');
-          setDownloadingPdf(false);
-          return;
-        }
+        const result = await answerOf(response);
+        htmlContent = result.html;
+        setPreviewHtml(result.html);
+        setPreviewProblem('');
       } catch (error) {
         console.error('Error generating preview:', error);
+        setPreviewProblem(refusalText(error, 'The schedule could not be made. Please try again.'));
         setDownloadingPdf(false);
         return;
       }
@@ -576,7 +571,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       } else {
         setTrainerEmailResult({
           type: 'error',
-          message: `Failed to send: ${result.message || 'Unknown error'}`
+          message: refusalText({ status: response.status, data: result }, 'Failed to send schedule. Please try again.')
         });
       }
     } catch (error) {
@@ -665,7 +660,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       } else {
         setInviteResult({
           type: 'error',
-          message: `Failed to send calendar invites: ${result.message || 'Unknown error'}`
+          message: refusalText({ status: response.status, data: result }, 'Failed to send calendar invites. Please try again.')
         });
       }
     } catch (error) {
@@ -1148,6 +1143,15 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
             </Box>
 
             {/* Preview Content */}
+            {previewProblem && !loadingPreview && (
+              <Alert
+                severity="error"
+                sx={{ mb: 2 }}
+                action={<Button color="inherit" size="small" onClick={() => handleOpenPreview()}>Try again</Button>}
+              >
+                {previewProblem}
+              </Alert>
+            )}
             {loadingPreview ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flex: 1, minHeight: 400 }}>
                 <CircularProgress />
@@ -1169,7 +1173,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
               </Box>
             ) : (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flex: 1, minHeight: 400, color: 'text.secondary' }}>
-                <Typography>Loading schedule...</Typography>
+                {!previewProblem && <Typography>Loading schedule...</Typography>}
               </Box>
             )}
           </Box>

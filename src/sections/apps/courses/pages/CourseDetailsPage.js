@@ -1,5 +1,8 @@
 import React, { useState, useEffect, useRef, forwardRef } from "react";
+import { useRouter } from "next/router";
 import Loader from "components/Loader";
+import NotLoaded from "components/NotLoaded";
+import CouldNotLoad from "components/CouldNotLoad";
 import { useGetCoursesQuery, updateCourse } from "store/api/courseApi";
 import { useCourseModulesOnOpen, useCourseChecklist, createChecklistItem, updateChecklistItem, deleteChecklistItem } from "store/api/courseContentApi";
 import { useDispatch } from "store";
@@ -159,6 +162,7 @@ function renderAnalytics() {
 // ==============================|| COURSE EDIT PAGE ||============================== //
 
 const CourseEditPage = ({ courseId }) => {
+  const router = useRouter();
   const dispatch = useDispatch();
   const theme = useTheme();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -176,8 +180,8 @@ const CourseEditPage = ({ courseId }) => {
   const lastRoleAssignmentTabVisit = useRef(0);
   const [itemToDelete, setItemToDelete] = useState(null);
   const textEditorRef = useRef(null);
-  const { checklistItems, checklistLoading, openChecklist } = useCourseChecklist(courseId);
-  const { modules, loading } = useCourseModulesOnOpen(courseId);
+  const { checklistItems, checklistLoading, checklistFailed, openChecklist } = useCourseChecklist(courseId);
+  const { modules, loading, failed: modulesFailed, askAgain: askModulesAgain } = useCourseModulesOnOpen(courseId);
   const { data: courses = NO_COURSES } = useGetCoursesQuery();
 
   const course = courses.find(
@@ -344,6 +348,8 @@ const CourseEditPage = ({ courseId }) => {
         </Box>
       );
     }
+
+    if (checklistFailed) return <NotLoaded what="The checklist" onRetry={openChecklist} />;
 
     // Group items by category
     const groupedItems = checklistItems.reduce((acc, item) => {
@@ -723,6 +729,8 @@ const CourseEditPage = ({ courseId }) => {
   );
 
   if (loading) return <Loader />;
+
+  if (modulesFailed) return <CouldNotLoad what="The modules of this course" onRetry={askModulesAgain} onBack={() => router.push('/courses')} />;
   
   if (!course) {
     return (

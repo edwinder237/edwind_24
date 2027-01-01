@@ -15,6 +15,11 @@ import {
 // assets
 import { CloseOutlined } from '@ant-design/icons';
 
+// project import
+import { useDispatch } from 'store';
+import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
+
 // ==============================|| TOPICS PICKER WITH SUGGESTIONS ||============================== //
 
 const filter = createFilterOptions();
@@ -38,9 +43,15 @@ const titlesOf = (saved) => {
  * @param {(titles: string[]) => void} handleTagsChange - Somebody chose another topic or took one out
  */
 export default function TagsPicker({ handleTagsChange, value }) {
+  const dispatch = useDispatch();
   const [topics, setTopics] = useState([]);
+  const [typed, setTyped] = useState('');
   const [loading, setLoading] = useState(true);
   const selectedTopics = useMemo(() => titlesOf(value), [value]);
+
+  const sayNo = (message) => {
+    dispatch(openSnackbar({ open: true, message, variant: 'alert', alert: { color: 'error' }, close: false }));
+  };
 
   // Load topics from database
   useEffect(() => {
@@ -50,17 +61,13 @@ export default function TagsPicker({ handleTagsChange, value }) {
   const fetchTopics = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/topics');
-      if (response.ok) {
-        const data = await response.json();
-        // Transform topics to match expected format - convert to string array
-        const topicTitles = data.map(topic => topic.title).filter(Boolean);
-        setTopics(topicTitles);
-      } else {
-        console.error('Failed to load topics');
-      }
+      const data = await answerOf(await fetch('/api/topics'));
+      // Transform topics to match expected format - convert to string array
+      const topicTitles = data.map(topic => topic.title).filter(Boolean);
+      setTopics(topicTitles);
     } catch (error) {
       console.error('Failed to fetch topics:', error);
+      sayNo(refusalText(error, 'The list of topics could not be loaded'));
     } finally {
       setLoading(false);
     }
@@ -84,20 +91,16 @@ export default function TagsPicker({ handleTagsChange, value }) {
         }),
       });
 
-      if (response.ok) {
-        const newTopic = await response.json();
-        const topicTitle = newTopic.title;
-        
-        // Add to the topics list
-        setTopics(prev => [...prev, topicTitle]);
-        
-        return topicTitle;
-      } else {
-        const errorData = await response.json();
-        console.error('Failed to create topic:', errorData.error);
-      }
+      const topicTitle = (await answerOf(response)).title;
+
+      // Add to the topics list
+      setTopics(prev => [...prev, topicTitle]);
+
+      return topicTitle;
     } catch (error) {
       console.error('Error creating topic:', error);
+      sayNo(`"${inputValue.trim()}" was not added. ${refusalText(error, 'Please try again.')}`);
+      setTyped(inputValue); // back in the field
     }
     return null;
   };
@@ -108,8 +111,8 @@ export default function TagsPicker({ handleTagsChange, value }) {
     
     for (const item of newValue) {
       if (typeof item === 'string') {
-        // Check if it's a new topic (not in existing topics list)
-        if (!topics.includes(item)) {
+        // Check if it's a new topic (not in existing topics list). What was chosen before is never new
+        if (!topics.includes(item) && !selectedTopics.includes(item)) {
           const newTopic = await handleCreateNewTopic(item);
           if (newTopic) {
             processedValue.push(newTopic);
@@ -156,6 +159,8 @@ export default function TagsPicker({ handleTagsChange, value }) {
         id="topics-picker"
         options={topics}
         value={selectedTopics}
+        inputValue={typed}
+        onInputChange={(event, newText) => setTyped(newText)}
         freeSolo
         autoHighlight
         disableCloseOnSelect

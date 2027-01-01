@@ -179,8 +179,12 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
           deadline: dayToSave(values.deadline, course?.deadline)
         };
         if (course) {
-          await dispatch(updateCourse({ ...values, ...days, id: course.id }));
-          
+          // Not saved: the command says why, and the form stays as it is
+          if (!(await dispatch(updateCourse({ ...values, ...days, id: course.id })))) {
+            setSubmitting(false);
+            return;
+          }
+
           dispatch(
             openSnackbar({
               open: true,
