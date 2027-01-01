@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { LONG, STAYS, anyRecord, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
@@ -48,13 +47,13 @@ export default createHandler({
     const ownTriggerCourseId = await readTriggerCourseId(req.db, triggerCourseId);
 
     // Get next display order
-    const maxOrderSurvey = await prisma.curriculum_surveys.findFirst({
+    const maxOrderSurvey = await req.db.curriculum_surveys.findFirst({
       where: { curriculumId },
       orderBy: { displayOrder: 'desc' }
     });
     const displayOrder = (maxOrderSurvey?.displayOrder || 0) + 1;
 
-    const survey = await prisma.curriculum_surveys.create({
+    const survey = await req.db.curriculum_surveys.create({
       data: {
         curriculumId,
         title: title.trim(),

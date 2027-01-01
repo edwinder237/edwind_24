@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireSurvey } from '../../../lib/learning/ownSurveys';
@@ -13,7 +12,7 @@ export default createHandler({
     await requireSurvey(req.db, surveyId);
 
     // Soft delete - set isActive to false
-    await prisma.curriculum_surveys.update({
+    await req.db.curriculum_surveys.update({
       where: { id: surveyId },
       data: { isActive: false }
     });

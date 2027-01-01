@@ -1,4 +1,3 @@
-import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireCurriculum } from '../../../lib/learning/ownLearning';
@@ -12,7 +11,7 @@ export default createHandler({
     // The curriculum must be the organisation's own
     await requireCurriculum(req.db, curriculumId);
 
-    const supportActivities = await prisma.supportActivities.findMany({
+    const supportActivities = await req.db.supportActivities.findMany({
       where: {
         curriculumId,
         isActive: true

@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { model, callRoute } from '../helpers/stubDb.mjs';
+import { callRoute } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
@@ -13,23 +14,25 @@ const { publicSettings, publicSurvey, readSettings, formLink } = await import('.
 const KEY = 'placeholder-key-value-123';
 const A = { subOrganizationIds: [1, 2], userId: 'user_a', organizationId: 'org-a', isAdmin: false, permissions: [] };
 
-function buildDb() {
+function buildStore() {
   const curriculum = { id: 50, sub_organizationId: 1, title: 'Own' };
-  return {
-    curriculums: model([curriculum]),
+  return createSchemaDb({
+    organizations: [{ id: 'org-a', title: 'A' }, { id: 'org-b', title: 'B' }],
+    sub_organizations: [{ id: 1, title: 'A1', organizationId: 'org-a' }, { id: 2, title: 'A2', organizationId: 'org-a' }, { id: 3, title: 'B1', organizationId: 'org-b' }],
+    curriculums: [curriculum],
     // Course 20 is another organisation's: saved on survey 1 before the checks
-    courses: model([{ id: 10, sub_organizationId: 2 }, { id: 20, sub_organizationId: 3 }]),
-    curriculum_surveys: model([
+    courses: [{ id: 10, sub_organizationId: 2, title: 'C' }, { id: 20, sub_organizationId: 3, title: 'Other course' }],
+    curriculum_surveys: [
       {
-        id: 1, curriculumId: 50, curriculum, title: 'Keyed', provider: 'typeform', isActive: true, displayOrder: 1, triggerCourseId: 20,
+        id: 1, curriculumId: 50, title: 'Keyed', provider: 'typeform', isActive: true, displayOrder: 1, triggerCourseId: 20,
         providerConfig: { formUrl: 'https://forms.example.test/to/abc', apiKey: KEY, answerKey: { q1: 'a' } },
       },
-    ]),
-  };
+    ],
+  });
 }
 
-let db = buildDb();
-globalThis.prisma = new Proxy({}, { get: (_, name) => db[name] });
+let store = buildStore();
+useAsSharedClient(() => store);
 const load = (path) => import(new URL(`../../src/pages/api/${path}`, import.meta.url).href).then((m) => m.default);
 const routes = {
   create: await load('curriculum-surveys/create.js'),
@@ -39,10 +42,10 @@ const routes = {
   results: await load('curriculum-surveys/results/fetch.js'),
 };
 const call = (route, method, args) => callRoute(routes[route], method, { orgContext: A, ...args });
-const stored = () => db.curriculum_surveys.rows.find((s) => s.id === 1).providerConfig;
+const stored = () => store.tables.curriculum_surveys.find((s) => s.id === 1).providerConfig;
 
 test.beforeEach(() => {
-  db = buildDb();
+  store = buildStore();
 });
 
 // ---------- the rule ----------
@@ -96,7 +99,7 @@ test('no survey answer holds the key', async () => {
     assert.ok(!text.includes(KEY) && !text.includes('other-key-456'), text.slice(0, 80));
   }
   assert.equal(answers[0].body.survey.providerConfig.hasApiKey, true);
-  assert.equal(db.curriculum_surveys.rows.at(-1).providerConfig.apiKey, 'other-key-456', 'stored on the server');
+  assert.equal(store.tables.curriculum_surveys.at(-1).providerConfig.apiKey, 'other-key-456', 'stored on the server');
 });
 
 test('update: saving without the key keeps it; clearing removes it; another provider does not keep it', async () => {
@@ -110,7 +113,7 @@ test('update: saving without the key keeps it; clearing removes it; another prov
   assert.equal((await call('update', 'PUT', { body: { id: 1, providerConfig: { formUrl: 'https://forms.example.test/to/abc', apiKey: null } } })).statusCode, 200);
   assert.equal(stored().apiKey, undefined, 'cleared');
 
-  db = buildDb();
+  store = buildStore();
   assert.equal((await call('update', 'PUT', { body: { id: 1, provider: 'surveymonkey' } })).statusCode, 200);
   assert.equal(stored().apiKey, undefined, 'not kept for another provider');
   assert.equal(stored().formUrl, 'https://forms.example.test/to/abc');

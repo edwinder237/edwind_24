@@ -1,8 +1,6 @@
-import prisma from "../../../lib/prisma";
 import { LONG, STAYS, anyRecord, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { withOwn } from '../../../lib/prisma/tenancy.js';
-import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
+import { withoutOlderLinks } from '../../../lib/prisma/olderLinks.js';
 import { requireSurvey, readTriggerCourseId } from '../../../lib/learning/ownSurveys';
 import { readSettings, publicSettings, publicSurvey } from '../../../lib/learning/surveySettings';
 
@@ -41,7 +39,6 @@ export default createHandler({
     } = req.body;
 
     // The survey must be of one of the organisation's own curriculums
-    const ownIds = subOrgIdsOf(req.orgContext);
     const savedSurvey = await requireSurvey(req.db, surveyId);
 
     // What isn't sent is undefined, and stays as it is
@@ -66,15 +63,17 @@ export default createHandler({
       updateData.providerConfig = readSettings(input, { saved: savedSurvey.providerConfig, sameProvider });
     }
     if (triggerCourseId !== undefined) {
-      updateData.triggerCourseId = await readTriggerCourseId(req.db, triggerCourseId, savedSurvey.triggerCourseId ?? null);
+      const courseId = await readTriggerCourseId(req.db, triggerCourseId, savedSurvey.triggerCourseId ?? null);
+      // The saved one isn't written again: it may be one of before the checks, which stays
+      if (courseId !== savedSurvey.triggerCourseId) updateData.triggerCourseId = courseId;
     }
 
-    const survey = await prisma.curriculum_surveys.update({
+    const survey = await req.db.curriculum_surveys.update({
       where: { id: surveyId },
       data: updateData,
       include: {
         triggerCourse: {
-          select: { id: true, title: true, sub_organizationId: true }
+          select: { id: true, title: true }
         }
       }
     });
@@ -82,7 +81,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Survey updated successfully',
-      survey: publicSurvey(withOwn(survey, ['triggerCourse'], ownIds))
+      survey: publicSurvey(withoutOlderLinks(survey, ['triggerCourse']))
     });
   }
 });
