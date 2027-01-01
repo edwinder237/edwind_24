@@ -1,3 +1,4 @@
+-- not-additive: allowed by the owner, plan item M8.2 (a new baseline that replaces the old migration folders)
 -- CreateTable
 CREATE TABLE "users" (
     "id" TEXT NOT NULL,

@@ -21,8 +21,23 @@ jobs:
     timeout-minutes: 30
     env:
       NEXT_TELEMETRY_DISABLED: '1'
+    services:
+      # A throwaway, empty database for the migration replay. Not production; no secret.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The merge commit and its first parent, to see which migrations this pull request changes.
+          fetch-depth: 2
 
       - uses: pnpm/action-setup@v4
         with:
@@ -44,3 +59,13 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+      - name: Migrations replay to the schema
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: bash scripts/check-migrations.sh replay
+
+      - name: Migrations only add
+        run: |
+          if [ "$(git rev-list --parents -n 1 HEAD | wc -w)" -le 2 ]; then git fetch --no-tags --depth=50 origin main; fi
+          bash scripts/check-migrations.sh additive
