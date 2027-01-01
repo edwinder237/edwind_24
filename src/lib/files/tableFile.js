@@ -1,0 +1,105 @@
+import * as XLSX from 'xlsx';
+
+/**
+ * The reader of a table that somebody chooses in a window: a CSV or an Excel file with the names of the columns in its
+ * first row. A value arrives as it is in the file. What can't be read for sure is said, never guessed.
+ */
+
+/** Excel writes a CSV in UTF-8 with a mark at the start, which isn't in the text then, or in the older encoding of Windows */
+function textOf(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+/** Excel separates with the sign of the computer's region: the one that the names of the columns are separated with */
+function separatorOf(text) {
+  const names = text.trimStart().split(/[\r\n]/, 1)[0].replace(/"[^"]*"/g, '');
+  const times = (sign) => names.split(sign).length;
+  return [',', ';', '\t'].reduce((most, sign) => (times(sign) > times(most) ? sign : most));
+}
+
+/**
+ * The cells of a CSV, row by row, as the spreadsheet programs write it: a cell with a separator, a quote or a line break
+ * in it stands in quotes, and a quote in it is doubled. Empty rows are in the list, so that its places are the rows of
+ * the file as a spreadsheet counts them.
+ * @param {string} text
+ * @returns {string[][]}
+ */
+export function csvCells(text) {
+  const separator = separatorOf(text);
+  const quoted = /[ ]*"([^"]*(?:""[^"]*)*)"[ ]*/y;
+  const opened = /[ ]*"/y;
+  const plain = new RegExp(`[^${separator}\r\n]*`, 'y');
+  const lineEnd = /\r\n|\r|\n/y;
+  let at = 0;
+  const take = (pattern) => {
+    pattern.lastIndex = at;
+    const found = pattern.exec(text);
+    if (found) at = pattern.lastIndex;
+    return found;
+  };
+
+  const rows = [];
+  let row = [];
+  while (at < text.length || row.length > 0) {
+    const inQuotes = take(quoted);
+    if (!inQuotes && take(opened)) throw new Error(`Row ${rows.length + 1}: a quote is opened and not closed`);
+    row.push(inQuotes ? inQuotes[1].replaceAll('""', '"') : take(plain)[0]);
+
+    if (text[at] === separator) {
+      at += 1;
+      continue;
+    }
+    if (!take(lineEnd) && at < text.length) throw new Error(`Row ${rows.length + 1}: there is text right after a closing quote`);
+    rows.push(row);
+    row = [];
+  }
+  return rows;
+}
+
+/** The cells of the first sheet. A number is given in full, or as it is shown when that starts with a zero */
+function sheetCells(bytes) {
+  const workbook = XLSX.read(bytes, { type: 'array' });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const cells = (raw) => XLSX.utils.sheet_to_json(sheet, { header: 1, range: 0, blankrows: true, defval: '', raw });
+  const shown = cells(false);
+  return cells(true).map((row, r) => row.map((value, c) => (typeof value === 'number' && !/^0\d+$/.test(shown[r][c]) ? String(value) : String(shown[r][c]))));
+}
+
+const isFilled = (row) => row.some((cell) => cell.trim() !== '');
+
+/**
+ * @param {string} name - Of the file: its ending says what it is
+ * @param {ArrayBuffer} content
+ * @param {{ asWritten?: string[] }} [options] - Columns where a blank at the start or the end is said, and not taken away
+ * @returns {{ headers: string[], rows: Object[], errors: string[] }} Each row by the names of the columns, and its
+ *   number in the file in `_rowIndex`
+ */
+export function readTableFile(name, content, { asWritten = [] } = {}) {
+  const isCsv = /\.csv$/i.test(name);
+  if (!isCsv && !/\.(xlsx|xls|numbers)$/i.test(name)) return { headers: [], rows: [], errors: ['Please select a CSV or Excel file (.csv, .xlsx, .xls, .numbers)'] };
+
+  const bytes = new Uint8Array(content);
+  const filled = (isCsv ? csvCells(textOf(bytes)) : sheetCells(bytes)).map((cells, index) => ({ cells, number: index + 1 })).filter(({ cells }) => isFilled(cells));
+  if (filled.length < 2) return { headers: [], rows: [], errors: ['File must contain at least a header row and one data row'] };
+
+  const [first, ...others] = filled;
+  const headers = first.cells.map((cell) => cell.trim());
+  const errors = [];
+  const rows = others.map(({ cells, number }) => {
+    // A value with a comma that isn't in quotes: the columns after it would be one too far
+    if (isCsv && isFilled(cells.slice(headers.length))) errors.push(`Row ${number}: There are more values than columns. A value with a comma in it must be in quotes`);
+    const row = {};
+    headers.forEach((header, place) => {
+      const value = cells[place] ?? '';
+      row[header] = asWritten.includes(header) && value.trim() !== '' ? value : value.trim();
+      if (row[header] !== value.trim()) errors.push(`Row ${number}: The ${header} starts or ends with a space or an empty line`);
+    });
+    row._rowIndex = number;
+    return row;
+  });
+  return { headers, rows, errors };
+}

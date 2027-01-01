@@ -22,7 +22,9 @@ export async function uploadLoginsInParts(rows, send) {
       skipped.push(...data.skipped.map(inFile));
       for (const count of ['created', 'skipped', 'failed']) summary[count] += data.summary[count];
     } catch (error) {
-      const reason = refusalText(error, 'Please try again in a moment.');
+      // The host's own answer, a text, when a request is over its limit: sending it again wouldn't help
+      const isTooLarge = typeof error === 'string' && /^Body exceeded|too large/i.test(error);
+      const reason = isTooLarge ? 'The next ones are too large to send: look for a very long value.' : refusalText(error, 'Please try again in a moment.');
       const isSafe = 'You can upload the same file again: a login that is there already is skipped.';
       return { errors, skipped, summary, stopped: `The upload stopped after ${start} of ${rows.length} logins. ${reason} ${isSafe}` };
     }

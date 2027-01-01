@@ -180,3 +180,11 @@ test('the instructions in the file say what the window asks for: a row needs an 
   assert.ok(notes.some((line) => /Every row needs an email/.test(line)));
   assert.deepEqual(notes.filter((line) => /externalId/.test(line)), [], 'nothing is matched by it');
 });
+
+test('a part over the limit of a request: that it is too large, and not to try again in a moment', async () => {
+  const { stopped } = await uploadLoginsInParts([{}], async () => { throw 'Body exceeded 1mb limit'; });
+  assert.match(stopped, /too large to send: look for a very long value/);
+  assert.doesNotMatch(stopped, /in a moment/);
+  const lost = await uploadLoginsInParts([{}], async () => { throw 'Network error occurred'; });
+  assert.match(lost.stopped, /in a moment/);
+});

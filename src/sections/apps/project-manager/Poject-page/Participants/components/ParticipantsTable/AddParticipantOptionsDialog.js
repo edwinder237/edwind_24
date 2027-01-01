@@ -38,6 +38,7 @@ import TransferLists from './transferLists';
 import { useGetTrainingRecipientParticipantsQuery, useGetAvailableRolesQuery } from 'store/api/projectApi';
 import { useSelector } from 'store';
 import axios from 'utils/axios';
+import { readTableFile } from 'lib/files/tableFile';
 import useProjectId from 'hooks/useProjectId';
 import * as XLSX from 'xlsx';
 
@@ -338,100 +339,18 @@ const AddParticipantOptionsDialog = ({
     return errors;
   };
 
-  const handleFileSelect = (event) => {
+  const handleFileSelect = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const fileName = file.name.toLowerCase();
-    const isCSV = fileName.endsWith('.csv');
-    const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls') || fileName.endsWith('.numbers');
-
-    if (!isCSV && !isExcel) {
-      setCsvErrors(['Please select a CSV or Excel file (.csv, .xlsx, .xls, .numbers)']);
-      return;
-    }
-
     setFileName(file.name);
-    const reader = new FileReader();
-
-    reader.onload = (e) => {
-      try {
-        let headers, rows;
-
-        if (isExcel) {
-          // Parse Excel/Numbers file using xlsx library
-          const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
-
-          // Get the first sheet (participant_template)
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-
-          // Convert to JSON
-          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-          if (jsonData.length < 2) {
-            setCsvErrors(['File must contain at least a header row and one data row']);
-            return;
-          }
-
-          // First row is headers
-          headers = jsonData[0].map(h => String(h || '').trim());
-          setCsvHeaders(headers);
-
-          // Rest are data rows
-          rows = jsonData.slice(1)
-            .filter(row => row.some(cell => cell !== undefined && cell !== '')) // Filter empty rows
-            .map((row, index) => {
-              const rowObj = {};
-              headers.forEach((header, i) => {
-                rowObj[header] = row[i] !== undefined ? String(row[i]).trim() : '';
-              });
-              rowObj._rowIndex = index + 2;
-              return rowObj;
-            });
-
-        } else {
-          // Parse CSV file
-          const text = e.target.result;
-          const lines = text.split('\n').filter(line => line.trim());
-
-          if (lines.length < 2) {
-            setCsvErrors(['CSV file must contain at least a header row and one data row']);
-            return;
-          }
-
-          // Parse headers
-          headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
-          setCsvHeaders(headers);
-
-          // Parse data rows
-          rows = lines.slice(1).map((line, index) => {
-            const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
-            const row = {};
-            headers.forEach((header, i) => {
-              row[header] = values[i] || '';
-            });
-            row._rowIndex = index + 2;
-            return row;
-          });
-        }
-
-        // Validate data
-        const validationErrors = validateCsvData(headers, rows);
-        setCsvErrors(validationErrors);
-        setCsvData(rows);
-
-      } catch (error) {
-        setCsvErrors(['Error parsing file: ' + error.message]);
-      }
-    };
-
-    // Read as ArrayBuffer for Excel, as text for CSV
-    if (isExcel) {
-      reader.readAsArrayBuffer(file);
-    } else {
-      reader.readAsText(file);
+    try {
+      const { headers, rows, errors } = readTableFile(file.name, await file.arrayBuffer(), { asWritten: ['toolAccess_accessCode'] });
+      setCsvHeaders(headers);
+      setCsvErrors(rows.length > 0 ? [...errors, ...validateCsvData(headers, rows)] : errors);
+      setCsvData(rows);
+    } catch (error) {
+      setCsvErrors(['Error parsing file: ' + error.message]);
     }
   };
 

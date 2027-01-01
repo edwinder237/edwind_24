@@ -27,6 +27,7 @@ import {
 import { CloseOutlined, UploadOutlined, FileTextOutlined, DownOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
 import axios from 'utils/axios';
+import { readTableFile } from 'lib/files/tableFile';
 import { LOGIN_COLUMNS, LOGIN_INSTRUCTIONS, REQUIRED_LOGIN_COLUMNS } from 'lib/participants/loginFile';
 import { uploadLoginsInParts } from 'store/commands/uploadLoginsInParts';
 import * as XLSX from 'xlsx';
@@ -145,87 +146,18 @@ const BulkCredentialUploadDialog = ({
     return errors;
   }, [participantEmailMap]);
 
-  const handleFileSelect = (event) => {
+  const handleFileSelect = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
 
-    const name = file.name.toLowerCase();
-    const isCSV = name.endsWith('.csv');
-    const isExcel = name.endsWith('.xlsx') || name.endsWith('.xls') || name.endsWith('.numbers');
-
-    if (!isCSV && !isExcel) {
-      setCsvErrors(['Please select a CSV or Excel file (.csv, .xlsx, .xls, .numbers)']);
-      return;
-    }
-
     setFileName(file.name);
-    const reader = new FileReader();
-
-    reader.onload = (e) => {
-      try {
-        let headers, rows;
-
-        if (isExcel) {
-          const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-          if (jsonData.length < 2) {
-            setCsvErrors(['File must contain at least a header row and one data row']);
-            return;
-          }
-
-          headers = jsonData[0].map(h => String(h || '').trim());
-          setCsvHeaders(headers);
-
-          rows = jsonData.slice(1)
-            .filter(row => row.some(cell => cell !== undefined && cell !== ''))
-            .map((row, index) => {
-              const rowObj = {};
-              headers.forEach((header, i) => {
-                rowObj[header] = row[i] !== undefined ? String(row[i]).trim() : '';
-              });
-              rowObj._rowIndex = index + 2;
-              return rowObj;
-            });
-        } else {
-          const text = e.target.result;
-          const lines = text.split('\n').filter(line => line.trim());
-
-          if (lines.length < 2) {
-            setCsvErrors(['CSV file must contain at least a header row and one data row']);
-            return;
-          }
-
-          headers = lines[0].split(',').map(h => h.trim().replace(/"/g, ''));
-          setCsvHeaders(headers);
-
-          rows = lines.slice(1).map((line, index) => {
-            const values = line.split(',').map(v => v.trim().replace(/"/g, ''));
-            const row = {};
-            headers.forEach((header, i) => {
-              row[header] = values[i] || '';
-            });
-            row._rowIndex = index + 2;
-            return row;
-          });
-        }
-
-        const validationErrors = validateCredentialData(headers, rows);
-        setCsvErrors(validationErrors);
-        setCsvData(rows);
-
-      } catch (error) {
-        setCsvErrors(['Error parsing file: ' + error.message]);
-      }
-    };
-
-    if (isExcel) {
-      reader.readAsArrayBuffer(file);
-    } else {
-      reader.readAsText(file);
+    try {
+      const { headers, rows, errors } = readTableFile(file.name, await file.arrayBuffer(), { asWritten: ['accessCode'] });
+      setCsvHeaders(headers);
+      setCsvErrors(rows.length > 0 ? [...errors, ...validateCredentialData(headers, rows)] : errors);
+      setCsvData(rows);
+    } catch (error) {
+      setCsvErrors(['Error parsing file: ' + error.message]);
     }
   };
 
@@ -294,7 +226,7 @@ const BulkCredentialUploadDialog = ({
         externalId: row.externalId?.trim() || '',
         toolId: row.toolId ? parseInt(row.toolId, 10) : null,
         username: row.username?.trim() || '',
-        accessCode: row.accessCode?.trim() || '',
+        accessCode: row.accessCode || '', // as it is in the file
       }));
       const data = await uploadLoginsInParts(rows, async (credentials) => (
         (await axios.post('/api/participants/bulk-upload-credentials', { projectId, credentials })).data.data
