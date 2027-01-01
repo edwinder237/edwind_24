@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   Dialog, Box, Typography, IconButton, Stack, Avatar, Divider, Chip,
   Card, CardContent, List, ListItem, ListItemIcon, ListItemText,
@@ -34,6 +34,7 @@ import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
 import { answerOf, refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 // getProjectChecklist removed - RTK Query handles cache updates via invalidation
 
 // The panel's colours besides the theme's page and card backgrounds.
@@ -71,14 +72,19 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   const [activeTab, setActiveTab] = useState(0);
   const [courseChecklists, setCourseChecklists] = useState([]);
   const [checklistLoading, setChecklistLoading] = useState(false);
+  const [checklistFailed, setChecklistFailed] = useState(false);
   const [updatingItems, setUpdatingItems] = useState(new Set());
 
   // Learning activities state
   const [learningActivities, setLearningActivities] = useState([]);
   const [activitiesLoading, setActivitiesLoading] = useState(false);
+  const [activitiesFailed, setActivitiesFailed] = useState(false);
 
   // Note state
   const [note, setNote] = useState('');
+  // 'asking', 'failed' or 'read'. Only a note that was read can be changed and saved: another one isn't known to be empty
+  const [noteState, setNoteState] = useState('asking');
+  const noteAsked = useRef(0);
   const [noteSaving, setNoteSaving] = useState(false);
 
   // Send invite state - tracks which event is currently sending
@@ -108,8 +114,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   // Note: Using projectParticipantId (numeric ID from project_participants table)
   // not the UUID from participants table
   const {
-    data: assessmentData,
-    isLoading: assessmentsLoading,
+    currentData: assessmentData, // this person's: `data` is the person's before, until the answer is here
+    isFetching: assessmentsAsked,
+    isError: assessmentsFailed,
     refetch: refetchAssessments
   } = useGetParticipantAssessmentsQuery(
     { participantId: participant?.projectParticipantId, currentOnly: false },
@@ -118,6 +125,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       refetchOnMountOrArgChange: true
     }
   );
+
+  const assessmentsLoading = assessmentsAsked && !assessmentData;
 
   // RTK Query mutation for toggling assessment status
   const [toggleAssessmentForProject, { isLoading: isTogglingAssessment }] = useToggleAssessmentForProjectMutation();
@@ -181,19 +190,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     if (!participantId || !projectId) return;
     
     setChecklistLoading(true);
+    setChecklistFailed(false);
     try {
-      const response = await fetch(`/api/participants/checklist-items?participantId=${participantId}&projectId=${projectId}`);
-      
-      if (response.ok) {
-        const data = await response.json();
-        setCourseChecklists(data);
-      } else {
-        console.error('Failed to fetch checklist items');
-        setCourseChecklists([]);
-      }
+      setCourseChecklists(await answerOf(await fetch(`/api/participants/checklist-items?participantId=${participantId}&projectId=${projectId}`)));
     } catch (error) {
       console.error('Error fetching checklist items:', error);
       setCourseChecklists([]);
+      setChecklistFailed(true);
     } finally {
       setChecklistLoading(false);
     }
@@ -203,19 +206,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     if (!participantId || !projectId) return;
     
     setActivitiesLoading(true);
+    setActivitiesFailed(false);
     try {
-      const response = await fetch(`/api/participants/learning-activities?participantId=${participantId}&projectId=${projectId}`);
-      
-      if (response.ok) {
-        const data = await response.json();
-        setLearningActivities(data.activities || []);
-      } else {
-        console.error('Failed to fetch learning activities');
-        setLearningActivities([]);
-      }
+      const data = await answerOf(await fetch(`/api/participants/learning-activities?participantId=${participantId}&projectId=${projectId}`));
+      setLearningActivities(data.activities || []);
     } catch (error) {
       console.error('Error fetching learning activities:', error);
       setLearningActivities([]);
+      setActivitiesFailed(true);
     } finally {
       setActivitiesLoading(false);
     }
@@ -445,27 +443,28 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
   }, [open, participant?.id]);
 
   // Fetch note directly from API when drawer opens (bypasses stale cache)
-  useEffect(() => {
-    const fetchNote = async () => {
-      if (!open || !participant?.projectParticipantId) return;
+  const askNote = useCallback(async () => {
+    if (!open || !participant?.projectParticipantId) return;
 
-      try {
-        const response = await fetch(`/api/participants/get-note?projectParticipantId=${participant.projectParticipantId}`);
-        if (response.ok) {
-          const data = await response.json();
-          setNote(data.note || '');
-        } else {
-          // Fallback to prop if API fails
-          setNote(participant.note || '');
-        }
-      } catch (error) {
-        console.error('Error fetching note:', error);
-        setNote(participant.note || '');
-      }
-    };
-
-    fetchNote();
+    noteAsked.current += 1;
+    const question = noteAsked.current;
+    const isLast = () => question === noteAsked.current; // not the note of the person the window showed before
+    setNoteState('asking');
+    try {
+      const data = await answerOf(await fetch(`/api/participants/get-note?projectParticipantId=${participant.projectParticipantId}`));
+      if (!isLast()) return;
+      setNote(data.note || '');
+      setNoteState('read');
+    } catch (error) {
+      console.error('Error fetching note:', error);
+      if (isLast()) setNoteState('failed');
+    }
   }, [open, participant?.projectParticipantId]);
+
+  useEffect(() => {
+    askNote();
+    return () => { noteAsked.current += 1; };
+  }, [askNote]);
 
   // Who is on a session is in its own list, also who came with a group: joining the group puts them there. Somebody who
   // is in the group and not in the list was taken off or moved
@@ -1072,6 +1071,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                         </Typography>
                       </Stack>
                     </Box>
+                  ) : activitiesFailed ? (
+                    <NotLoaded what="The courses" onRetry={() => fetchLearningActivities(participant.id, singleProject.id)} />
                   ) : learningActivities.length === 0 ? (
                     <Box sx={{ textAlign: 'center', py: 3, bgcolor: 'background.default', borderRadius: 1 }}>
                       <School sx={{ fontSize: 32, color: 'text.disabled', mb: 1 }} />
@@ -1295,6 +1296,12 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                       </Typography>
                     </TableCell>
                   </TableRow>
+                ) : assessmentsFailed && !assessmentData ? (
+                  <TableRow>
+                    <TableCell colSpan={7}>
+                      <NotLoaded what="The assessments" onRetry={refetchAssessments} />
+                    </TableCell>
+                  </TableRow>
                 ) : assessments.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={7} align="center" sx={{ py: 4 }}>
@@ -1445,6 +1452,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   </Typography>
                 </Stack>
               </Box>
+            ) : checklistFailed ? (
+              <NotLoaded what="The checklist" onRetry={() => fetchChecklistItems(participant.id, projectId)} />
             ) : courseChecklists.length === 0 ? (
               <Box sx={{ textAlign: 'center', py: 6 }}>
                 <PlaylistAddCheck sx={{ fontSize: 64, color: 'text.disabled', mb: 2 }} />
@@ -1596,13 +1605,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
           </Stack>
         )}
 
-        {activeTab === 4 && (
+        {activeTab === 4 && (noteState === 'failed' ? <NotLoaded what="The note" onRetry={askNote} /> : (
           <Box>
             <TextField
               fullWidth
               multiline
               rows={10}
-              placeholder="Add notes about this participant..."
+              placeholder={noteState === 'read' ? 'Add notes about this participant...' : 'Loading the note...'}
+              disabled={noteState !== 'read'}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               inputProps={{ maxLength: 2000 }}
@@ -1617,14 +1627,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               <Button
                 variant="contained"
                 onClick={handleSaveNote}
-                disabled={noteSaving}
+                disabled={noteSaving || noteState !== 'read'}
                 startIcon={noteSaving ? <CircularProgress size={16} color="inherit" /> : null}
               >
                 {noteSaving ? 'Saving...' : 'Save Note'}
               </Button>
             </Box>
           </Box>
-        )}
+        ))}
 
       </Box>
 

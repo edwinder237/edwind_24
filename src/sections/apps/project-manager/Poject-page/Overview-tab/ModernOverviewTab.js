@@ -43,6 +43,7 @@ import useAgendaClock from 'hooks/useAgendaClock';
 import useProjectId from 'hooks/useProjectId';
 import { laterDay } from 'utils/agendaClock';
 import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import DailyNotes from './DailyNotes';
 import LearningObjectives from './LearningObjectives';
 import { derivedSelectors } from 'store/selectors';
@@ -99,7 +100,7 @@ const ModernOverviewTab = () => {
 
   // Needs Analysis data
   const projectId = useProjectId();
-  const { data: needsAnalysis, isLoading: naLoading } = useGetNeedsAnalysisQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
+  const { currentData: needsAnalysis, isError: naFailed, refetch: askNeedsAnalysis } = useGetNeedsAnalysisQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
   // The attendance and the sessions below are counted from these two answers
   useGetProjectAgendaQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
   useGetProjectParticipantsQuery(projectId, { skip: !projectId, refetchOnMountOrArgChange: TAB_ASKS_AFTER });
@@ -324,8 +325,9 @@ const ModernOverviewTab = () => {
   // --- Section Content Renderers ---
 
   const renderNeedsAnalysis = () => {
-    if (naLoading) {
-      return (
+    // Causes and metrics are saved as whole lists: what wasn't read can't be changed. A project without one answers null
+    if (needsAnalysis === undefined) {
+      return naFailed ? <NotLoaded what="The needs analysis" onRetry={askNeedsAnalysis} /> : (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
           <CircularProgress size={32} />
         </Box>

@@ -66,6 +66,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { calculateCourseDurationFromModules, getModuleDisplayDuration } from 'utils/durationCalculations';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { answerOf, refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import { 
   useCourseObjectives, 
   addCourseObjective, 
@@ -93,6 +94,7 @@ const CourseSyllabus = ({ course, modules }) => {
   // Assessment methods management states - Connected to database API
   const [assessmentMethods, setAssessmentMethods] = useState([]);
   const [loadingAssessments, setLoadingAssessments] = useState(false);
+  const [assessmentsFailed, setAssessmentsFailed] = useState(false);
   const [assessmentDialogOpen, setAssessmentDialogOpen] = useState(false);
   const [currentAssessment, setCurrentAssessment] = useState(null);
   const [assessmentForm, setAssessmentForm] = useState({
@@ -125,6 +127,7 @@ const CourseSyllabus = ({ course, modules }) => {
   const [roleAssignments, setRoleAssignments] = useState([]);
   const [availableRoles, setAvailableRoles] = useState([]);
   const [loadingRoles, setLoadingRoles] = useState(false);
+  const [rolesFailed, setRolesFailed] = useState(false);
   const [showAddRoleField, setShowAddRoleField] = useState(false);
   const [selectedRoleId, setSelectedRoleId] = useState('');
   const [deleteRoleConfirm, setDeleteRoleConfirm] = useState({ open: false, assignmentId: null, anchorEl: null });
@@ -134,6 +137,7 @@ const CourseSyllabus = ({ course, modules }) => {
   const [availableCurriculums, setAvailableCurriculums] = useState([]);
   const [courseCurriculums, setCourseCurriculums] = useState([]);
   const [loadingCurriculums, setLoadingCurriculums] = useState(false);
+  const [curriculumsFailed, setCurriculumsFailed] = useState(false);
   const [savingCurriculums, setSavingCurriculums] = useState(false);
   
   const courseModules = modules || [];
@@ -150,34 +154,16 @@ const CourseSyllabus = ({ course, modules }) => {
     if (!course?.id) return;
     
     setLoadingRoles(true);
+    setRolesFailed(false);
     try {
-      const response = await fetch(`/api/courses/manage-role-assignments?courseId=${course.id}`);
-      const data = await response.json();
-      
-      if (response.ok) {
-        setRoleAssignments(data.assignments || []);
-      } else {
-        console.error('Error fetching role assignments:', data.error);
-      }
+      const data = await answerOf(await fetch(`/api/courses/manage-role-assignments?courseId=${course.id}`));
+      setRoleAssignments(data.assignments || []);
+      setAvailableRoles(data.availableRoles || []);
     } catch (error) {
       console.error('Error fetching role assignments:', error);
+      setRolesFailed(true);
     } finally {
       setLoadingRoles(false);
-    }
-  }, [course?.id]);
-
-  const fetchAvailableRoles = useCallback(async () => {
-    if (!course?.id) return;
-
-    try {
-      const response = await fetch(`/api/courses/manage-role-assignments?courseId=${course.id}`);
-      const data = await response.json();
-
-      if (response.ok) {
-        setAvailableRoles(data.availableRoles || []);
-      }
-    } catch (error) {
-      console.error('Error fetching available roles:', error);
     }
   }, [course?.id]);
 
@@ -185,21 +171,13 @@ const CourseSyllabus = ({ course, modules }) => {
     if (!course?.id) return;
 
     setLoadingAssessments(true);
+    setAssessmentsFailed(false);
     try {
-      const response = await fetch(`/api/score-cards/getCourseAssessments?courseId=${course.id}&includeInactive=true`);
-
-      if (!response.ok) {
-        console.error('Error fetching assessments: HTTP', response.status);
-        setAssessmentMethods([]);
-        setLoadingAssessments(false);
-        return;
-      }
-
-      const data = await response.json();
+      const data = await answerOf(await fetch(`/api/score-cards/getCourseAssessments?courseId=${course.id}&includeInactive=true`));
       setAssessmentMethods(data.assessments || []);
     } catch (error) {
       console.error('Error fetching assessments:', error);
-      setAssessmentMethods([]);
+      setAssessmentsFailed(true);
     } finally {
       setLoadingAssessments(false);
     }
@@ -212,14 +190,6 @@ const CourseSyllabus = ({ course, modules }) => {
       fetchAssessments(); // Fetch assessments from API
     }
   }, [course?.id, dispatch, fetchRoleAssignments, fetchAssessments]);
-
-  // Cache available roles to avoid repeated fetching
-  useEffect(() => {
-    if (availableRoles.length === 0 && course?.id) {
-      fetchAvailableRoles();
-    }
-  }, [course?.id, availableRoles.length, fetchAvailableRoles]);
-
 
   // Calculate totals using dynamic calculation
   const totalDuration = calculateCourseDurationFromModules(courseModules);
@@ -644,19 +614,15 @@ const CourseSyllabus = ({ course, modules }) => {
     
     setCurriculumDialogOpen(true);
     setLoadingCurriculums(true);
-    
+    setCurriculumsFailed(false);
+
     try {
-      const response = await fetch(`/api/courses/curriculum-assignments?courseId=${course.id}`);
-      const data = await response.json();
-      
-      if (response.ok) {
-        setAvailableCurriculums(data.availableCurriculums || []);
-        setCourseCurriculums(data.courseCurriculums || []);
-      } else {
-        console.error('Error fetching curriculums:', data.error);
-      }
+      const data = await answerOf(await fetch(`/api/courses/curriculum-assignments?courseId=${course.id}`));
+      setAvailableCurriculums(data.availableCurriculums || []);
+      setCourseCurriculums(data.courseCurriculums || []);
     } catch (error) {
       console.error('Error fetching curriculums:', error);
+      setCurriculumsFailed(true);
     } finally {
       setLoadingCurriculums(false);
     }
@@ -1178,6 +1144,8 @@ const CourseSyllabus = ({ course, modules }) => {
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                   <CircularProgress />
                 </Box>
+              ) : assessmentsFailed ? (
+                <NotLoaded what="The assessments" onRetry={fetchAssessments} />
               ) : (
                 <Stack spacing={2}>
                   {assessmentMethods.map((method, index) => (
@@ -1288,7 +1256,7 @@ const CourseSyllabus = ({ course, modules }) => {
                     size="small"
                     onClick={handleShowAddRoleField}
                     startIcon={<PlusOutlined />}
-                    disabled={loadingRoles}
+                    disabled={loadingRoles || rolesFailed}
                   >
                     Add
                   </Button>
@@ -1299,6 +1267,8 @@ const CourseSyllabus = ({ course, modules }) => {
                 <Box sx={{ display: 'flex', justifyContent: 'center', py: 2 }}>
                   <CircularProgress size={24} />
                 </Box>
+              ) : rolesFailed ? (
+                <NotLoaded what="The roles" onRetry={fetchRoleAssignments} />
               ) : (
                 <Stack spacing={1}>
                   {roleAssignments.map((assignment) => (
@@ -1592,6 +1562,8 @@ const CourseSyllabus = ({ course, modules }) => {
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
               <CircularProgress />
             </Box>
+          ) : curriculumsFailed ? (
+            <NotLoaded what="The curriculums" onRetry={handleOpenCurriculumDialog} />
           ) : (
             <Stack spacing={2}>
               {availableCurriculums.map((curriculum) => {
@@ -1663,7 +1635,8 @@ const CourseSyllabus = ({ course, modules }) => {
           <Button 
             onClick={handleSaveCurriculumAssignments} 
             variant="contained"
-            disabled={savingCurriculums || loadingCurriculums}
+            // Saved as a whole: a list that wasn't read would take the course out of all its curriculums
+            disabled={savingCurriculums || loadingCurriculums || curriculumsFailed}
             startIcon={savingCurriculums ? <CircularProgress size={16} color="inherit" /> : <SaveOutlined />}
           >
             {savingCurriculums ? 'Saving...' : 'Save Changes'}

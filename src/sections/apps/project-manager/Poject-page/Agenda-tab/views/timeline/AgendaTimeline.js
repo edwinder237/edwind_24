@@ -236,7 +236,7 @@ const DropZoneTimeSlot = ({ time, events, hour, dayDate, isLast, onDrop, onSelec
 
 // ==============================|| DAY FOCUS FIELD ||============================== //
 
-const DayFocusField = ({ value, onSave }) => {
+const DayFocusField = ({ value, isRead, onRetry, onSave }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const saving = useRef(false);
@@ -283,18 +283,17 @@ const DayFocusField = ({ value, onSave }) => {
     );
   }
 
-  return (
+  const words = (text, color, onClick) => (
     <Typography
       variant="caption"
       onClick={(e) => {
         e.stopPropagation();
-        setDraft(value || '');
-        setIsEditing(true);
+        onClick();
       }}
       sx={{
         mt: 0.5,
         display: 'block',
-        color: value ? 'text.secondary' : 'text.disabled',
+        color,
         fontStyle: value ? 'normal' : 'italic',
         cursor: 'pointer',
         '&:hover': {
@@ -303,9 +302,16 @@ const DayFocusField = ({ value, onSave }) => {
         }
       }}
     >
-      {value ? `Focus: ${value}` : '+ Add focus of the day'}
+      {text}
     </Typography>
   );
+
+  if (onRetry) return words('The focus of the day couldn\'t be loaded. Try again', 'error.main', onRetry);
+  if (!isRead) return null;
+  return words(value ? `Focus: ${value}` : '+ Add focus of the day', value ? 'text.secondary' : 'text.disabled', () => {
+    setDraft(value || '');
+    setIsEditing(true);
+  });
 };
 
 // ==============================|| AGENDA VIEW ||============================== //
@@ -331,30 +337,37 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
   const [eventToEdit, setEventToEdit] = useState(null);
 
   // Focus of the day - single bulk fetch for all days
-  const [dayFocusMap, setDayFocusMap] = useState({});
+  const [dayFocusMap, setDayFocusMap] = useState(null); // null until it was read: no day is known to be without one
+  const [focusFailed, setFocusFailed] = useState(false);
+  const focusAsked = useRef(0);
+
+  const fetchAllFocus = useCallback(async () => {
+    if (!project?.id) return;
+    focusAsked.current += 1;
+    const question = focusAsked.current;
+    const isLast = () => question === focusAsked.current;
+    setDayFocusMap(null);
+    setFocusFailed(false);
+    try {
+      const data = await answerOf(await fetch(`/api/projects/daily-focus?projectId=${project.id}`));
+      const map = {};
+      if (Array.isArray(data)) {
+        data.forEach(entry => {
+          const dateKey = dayKeyOf(readDay(entry.date));
+          map[dateKey] = entry.focus;
+        });
+      }
+      if (isLast()) setDayFocusMap(map);
+    } catch (error) {
+      console.error('Error fetching the focus of the days:', error);
+      if (isLast()) setFocusFailed(true);
+    }
+  }, [project?.id]);
 
   useEffect(() => {
-    if (!project?.id) return;
-    let cancelled = false;
-    const fetchAllFocus = async () => {
-      try {
-        const res = await fetch(`/api/projects/daily-focus?projectId=${project.id}`);
-        if (res.ok && !cancelled) {
-          const data = await res.json();
-          const map = {};
-          if (Array.isArray(data)) {
-            data.forEach(entry => {
-              const dateKey = dayKeyOf(readDay(entry.date));
-              map[dateKey] = entry.focus;
-            });
-          }
-          setDayFocusMap(map);
-        }
-      } catch (e) { /* silent */ }
-    };
     fetchAllFocus();
-    return () => { cancelled = true; };
-  }, [project?.id]);
+    return () => { focusAsked.current += 1; };
+  }, [fetchAllFocus]);
 
   const handleSaveFocus = useCallback(async (dateStr, text) => {
     if (!project?.id) return false;
@@ -753,7 +766,9 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                 </Typography>
                 {/* Focus of the Day */}
                 <DayFocusField
-                  value={dayFocusMap[day.key] || ''}
+                  isRead={Boolean(dayFocusMap)}
+                  onRetry={focusFailed ? fetchAllFocus : undefined}
+                  value={dayFocusMap?.[day.key] || ''}
                   onSave={(text) => handleSaveFocus(day.key, text)}
                 />
               </Box>
