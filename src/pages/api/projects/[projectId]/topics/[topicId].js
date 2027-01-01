@@ -1,37 +1,35 @@
 import prisma from "../../../../../lib/prisma";
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { id, optional, text } from '../../../../../lib/api/accepts.js';
 import { scopedFindFirst, scopedUpdate } from '../../../../../lib/prisma/scopedQueries.js';
 import { readSubOrganizationIds } from '../../../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
 import { textToSave } from '../../../../../lib/api/partialUpdate.js';
 
+const query = { projectId: id('The project\'s number'), topicId: id('The topic\'s number') };
+
 export default createHandler({
   scope: 'org',
+  accepts: {
+    PUT: {
+      query,
+      body: {
+        title: text('The title'),
+        description: optional(text('The description')),
+        color: optional(text('The color')),
+        icon: optional(text('The icon'))
+      }
+    },
+    DELETE: { query }
+  },
 
   PUT: async (req, res) => {
     const { projectId, topicId } = req.query;
 
-    if (!projectId || isNaN(parseInt(projectId))) {
-      return res.status(400).json({
-        success: false,
-        error: 'Valid project ID is required'
-      });
-    }
-
-    if (!topicId || isNaN(parseInt(topicId))) {
-      return res.status(400).json({
-        success: false,
-        error: 'Valid topic ID is required'
-      });
-    }
-
-    const projectIdInt = parseInt(projectId);
-    const topicIdInt = parseInt(topicId);
-
     try {
       const { title, description, color, icon } = req.body;
 
-      if (!title?.trim()) {
+      if (!title.trim()) {
         return res.status(400).json({
           success: false,
           error: 'Topic title is required'
@@ -40,7 +38,7 @@ export default createHandler({
 
       // Verify project exists
       const project = await scopedFindFirst(req.orgContext, 'projects', {
-        where: { id: projectIdInt }
+        where: { id: projectId }
       });
 
       if (!project) {
@@ -53,8 +51,8 @@ export default createHandler({
       // Verify topic exists and is associated with the project
       const projectTopic = await prisma.project_topics.findFirst({
         where: {
-          projectId: projectIdInt,
-          topicId: topicIdInt
+          projectId,
+          topicId
         },
         include: {
           topic: true
@@ -71,7 +69,7 @@ export default createHandler({
       // Check if another topic with the same title exists (excluding current topic)
       // The topic itself must be one of the caller's organization
       const ownTopic = await scopedFindFirst(req.orgContext, 'topics', {
-        where: { id: topicIdInt },
+        where: { id: topicId },
         select: { id: true }
       });
 
@@ -86,7 +84,7 @@ export default createHandler({
       const existingTopic = await scopedFindFirst(req.orgContext, 'topics', {
         where: {
           title: title.trim().toUpperCase(),
-          id: { not: topicIdInt }
+          id: { not: topicId }
         }
       });
 
@@ -102,9 +100,9 @@ export default createHandler({
         where: { id: ownTopic.id },
         data: {
           title: title.trim().toUpperCase(),
-          description: textToSave(description?.trim()),
+          description: description && textToSave(description.trim()),
           color: color === undefined ? undefined : color?.trim() || '#1976d2',
-          icon: textToSave(icon?.trim())
+          icon: icon && textToSave(icon.trim())
         }
       });
 
@@ -131,27 +129,10 @@ export default createHandler({
   DELETE: async (req, res) => {
     const { projectId, topicId } = req.query;
 
-    if (!projectId || isNaN(parseInt(projectId))) {
-      return res.status(400).json({
-        success: false,
-        error: 'Valid project ID is required'
-      });
-    }
-
-    if (!topicId || isNaN(parseInt(topicId))) {
-      return res.status(400).json({
-        success: false,
-        error: 'Valid topic ID is required'
-      });
-    }
-
-    const projectIdInt = parseInt(projectId);
-    const topicIdInt = parseInt(topicId);
-
     try {
       // Verify project exists
       const project = await scopedFindFirst(req.orgContext, 'projects', {
-        where: { id: projectIdInt }
+        where: { id: projectId }
       });
 
       if (!project) {
@@ -164,8 +145,8 @@ export default createHandler({
       // Find and verify the project-topic association
       const projectTopic = await prisma.project_topics.findFirst({
         where: {
-          projectId: projectIdInt,
-          topicId: topicIdInt,
+          projectId,
+          topicId,
           topic: { sub_organizationId: { in: readSubOrganizationIds(req.orgContext) } }
         }
       });

@@ -211,15 +211,15 @@ test('somebody else\'s record gets the same answer as one that doesn\'t exist', 
 test('a day that is missing or can\'t be read: 400, and nothing is kept', async () => {
   twoProjects();
   const before = { ...structuredClone(store.tables), daily_focus: [], daily_training_notes: [] };
-  const says = 'The day is missing, or can\'t be read';
+  const says = (date) => (date ? 'The day can\'t be read' : 'The day is missing');
   for (const name of ['projects/daily-focus', 'projects/daily-training-notes']) {
     for (const method of ['POST', 'PUT', 'DELETE']) {
-      for (const date of [undefined, '', '0', 'made-up', '2026-13-45', '2025-02-30', '99999-01-01']) assert.deepEqual(await ask(name, { method, query: { projectId: '10', date }, body: { focus: 'Safety' } }), { status: 400, says }, `${method} ${name} ${date}`);
+      for (const date of [undefined, '', '0', 'made-up', '2026-13-45', '2025-02-30', '99999-01-01']) assert.deepEqual(await ask(name, { method, query: { projectId: '10', date }, body: { focus: 'Safety' } }), { status: 400, says: says(date) }, `${method} ${name} ${date}`);
     }
-    assert.deepEqual(await ask(name, { method: 'GET', query: { projectId: '10', date: 'made-up' } }), { status: 400, says }, name);
+    assert.deepEqual(await ask(name, { method: 'GET', query: { projectId: '10', date: 'made-up' } }), { status: 400, says: says('made-up') }, name);
     assert.deepEqual(await ask(name, { method: 'GET', query: { projectId: '10' } }), { status: 200, body: [] }, `${name}: without a day it is all of them`);
   }
-  for (const focus of [undefined, '', '  ', 5, { trim: 1 }]) assert.deepEqual(await ask('projects/daily-focus', { query: { projectId: '10', date: '2026-12-31' }, body: { focus } }), { status: 400, says: 'Focus text is required' }, String(focus));
+  for (const focus of [undefined, '', '  ', 5, { trim: 1 }]) assert.deepEqual(await ask('projects/daily-focus', { query: { projectId: '10', date: '2026-12-31' }, body: { focus } }), { status: 400, says: `The focus ${typeof focus === 'number' || typeof focus === 'object' ? 'can\'t be read' : 'is missing'}` }, String(focus));
   assert.deepEqual(store.tables, before);
 });
 
