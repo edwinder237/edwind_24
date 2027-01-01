@@ -3,17 +3,18 @@
  * POST /api/projects/removeEventGroup
  * ============================================
  *
- * Removes a group from an event, and its members as attendees: not who is in another group of the event too.
+ * Removes a group from an event, and its members as attendees: not who is in another group of the event too, and not
+ * who has something recorded there.
  * FIXED: Previously accepted any eventId/groupId without validation.
  */
 
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
-import { attendeesToRemoveWhere } from '../../../lib/calendar/eventLinks';
 import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { membersOfGroups, takeOffWithoutGroup } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
@@ -67,16 +68,11 @@ export default createHandler({
       throw new NotFoundError('Group is not assigned to this event');
     }
 
-    const otherGroups = await prisma.event_groups.findMany({
-      where: { eventsId: eventId, groupId: { not: groupId } },
-      select: { groupId: true }
+    // The group leaves, and its members where nothing is recorded of them yet
+    await prisma.$transaction(async (tx) => {
+      await tx.event_groups.delete({ where: { id: existingEventGroup.id } });
+      await takeOffWithoutGroup(tx, { eventIds: [eventId], enrolleeIds: await membersOfGroups(tx, [groupId]) });
     });
-
-    // Its members and the group leave together
-    await prisma.$transaction([
-      prisma.event_attendees.deleteMany({ where: attendeesToRemoveWhere(eventId, [groupId], otherGroups.map((other) => other.groupId)) }),
-      prisma.event_groups.delete({ where: { id: existingEventGroup.id } })
-    ]);
 
     return res.status(200).json({
       message: 'Group removed from event successfully',
