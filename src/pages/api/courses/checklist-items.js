@@ -1,7 +1,8 @@
 import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
-import { subOrgIdsOf, readId, requireCourse } from '../../../lib/learning/ownLearning';
+import { LONG, STAYS, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
+import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
 import { ownContent } from '../../../lib/prisma/tenancy.js';
 import { ITEM_MODULE, requireOwnRecord, withOwnModule } from '../../../lib/learning/ownRecords';
 
@@ -9,12 +10,11 @@ import { ITEM_MODULE, requireOwnRecord, withOwnModule } from '../../../lib/learn
 // update, a module equal to the saved one is kept as it is (an item of a
 // copied course may still point at the original course's module).
 // Such a module isn't shown, so the form sends it back empty: that is not a change.
-async function readItemModuleId(value, courseId, savedModuleId = undefined, ownIds = []) {
-  if (value === undefined || value === null || value === '' || value === 0) {
+async function ownItemModuleId(moduleId, courseId, savedModuleId = undefined, ownIds = []) {
+  if (!moduleId) {
     const isHidden = savedModuleId && !(await prisma.modules.findFirst({ where: { id: savedModuleId, course: ownContent(ownIds) }, select: { id: true } }));
     return isHidden ? savedModuleId : null;
   }
-  const moduleId = readId(value, 'module');
   if (savedModuleId !== undefined && moduleId === savedModuleId) return moduleId;
   const module = await prisma.modules.findFirst({ where: { id: moduleId, courseId }, select: { id: true } });
   if (!module) throw new NotFoundError('Module not found');
@@ -25,17 +25,12 @@ async function readItemModuleId(value, courseId, savedModuleId = undefined, ownI
 async function getChecklistItems(req, res) {
   const { courseId } = req.query;
 
-  if (!courseId) {
-    return res.status(400).json({ error: 'Course ID is required' });
-  }
-
   // The course must be the organisation's own
-  const parsedCourseId = readId(courseId, 'course');
-  await requireCourse(prisma, subOrgIdsOf(req.orgContext), parsedCourseId);
+  await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
 
   const checklistItems = await prisma.course_checklist_items.findMany({
     where: {
-      courseId: parsedCourseId
+      courseId
     },
     include: {
       module: ITEM_MODULE
@@ -61,24 +56,19 @@ async function createChecklistItem(req, res) {
     moduleId,
     itemOrder,
     participantOnly = false
-  } = req.body || {};
-
-  if (!courseId || !title) {
-    return res.status(400).json({ error: 'Course ID and title are required' });
-  }
+  } = req.body;
 
   // The course must be the organisation's own
-  const parsedCourseId = readId(courseId, 'course');
-  await requireCourse(prisma, subOrgIdsOf(req.orgContext), parsedCourseId);
+  await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
 
   const newItem = await prisma.course_checklist_items.create({
     data: {
-      courseId: parsedCourseId,
+      courseId,
       title,
       description,
       category,
       priority,
-      moduleId: await readItemModuleId(moduleId, parsedCourseId),
+      moduleId: await ownItemModuleId(moduleId, courseId),
       itemOrder,
       participantOnly,
       createdBy: req.orgContext.userId
@@ -93,7 +83,7 @@ async function createChecklistItem(req, res) {
 
 // PUT - Update checklist item
 async function updateChecklistItem(req, res) {
-  const { id } = req.query;
+  const { id: itemId } = req.query;
   const {
     title,
     description,
@@ -102,14 +92,9 @@ async function updateChecklistItem(req, res) {
     moduleId,
     itemOrder,
     participantOnly
-  } = req.body || {};
-
-  if (!id) {
-    return res.status(400).json({ error: 'Item ID is required' });
-  }
+  } = req.body;
 
   // The item must be of one of the organisation's own courses
-  const itemId = readId(id, 'item');
   const existingItem = await requireOwnRecord(prisma, 'course_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
 
   const updatedItem = await prisma.course_checklist_items.update({
@@ -120,7 +105,7 @@ async function updateChecklistItem(req, res) {
       category,
       priority,
       // Not sent: the module is left as it is; null or empty clears it
-      moduleId: moduleId === undefined ? undefined : await readItemModuleId(moduleId, existingItem.courseId, existingItem.moduleId, subOrgIdsOf(req.orgContext)),
+      moduleId: moduleId === undefined ? undefined : await ownItemModuleId(moduleId, existingItem.courseId, existingItem.moduleId, subOrgIdsOf(req.orgContext)),
       itemOrder,
       participantOnly,
       updatedBy: req.orgContext.userId,
@@ -136,14 +121,9 @@ async function updateChecklistItem(req, res) {
 
 // DELETE - Delete checklist item
 async function deleteChecklistItem(req, res) {
-  const { id } = req.query;
-
-  if (!id) {
-    return res.status(400).json({ error: 'Item ID is required' });
-  }
+  const { id: itemId } = req.query;
 
   // The item must be of one of the organisation's own courses
-  const itemId = readId(id, 'item');
   await requireOwnRecord(prisma, 'course_checklist_items', subOrgIdsOf(req.orgContext), itemId, 'Checklist item');
 
   await prisma.course_checklist_items.delete({
@@ -153,8 +133,24 @@ async function deleteChecklistItem(req, res) {
   res.status(200).json({ message: 'Checklist item deleted successfully' });
 }
 
+/** What the window of an item has, besides its title */
+const ITEM = {
+  description: optional(text('The description', { max: LONG })),
+  category: optional(text('The category'), { empty: STAYS }),
+  priority: optional(text('The priority'), { empty: STAYS }),
+  moduleId: optional(id('The module\'s number')),
+  itemOrder: optional(number('The order', { whole: true })),
+  participantOnly: optional(yesNo('For participants only'), { empty: STAYS }),
+};
+
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: { courseId: id('The course\'s number') } },
+    POST: { body: { courseId: id('The course\'s number'), title: text('The title'), ...ITEM } },
+    PUT: { query: { id: id('The item\'s number') }, body: { title: optional(text('The title'), { empty: STAYS }), ...ITEM } },
+    DELETE: { query: { id: id('The item\'s number') } },
+  },
   GET: getChecklistItems,
   POST: createChecklistItem,
   PUT: updateChecklistItem,

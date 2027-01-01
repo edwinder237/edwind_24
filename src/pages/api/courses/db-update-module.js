@@ -1,11 +1,9 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
-import { createAuditLog, calculateFieldChanges, TRACKED_FIELDS } from '../../../lib/utils/auditLog';
-import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { LONG, STAYS, id, number, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
 import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { recordChange } from '../../../lib/learning/courseChange.js';
 
 const accepts = {
   body: {
@@ -59,50 +57,13 @@ const handler = async (req, res) => {
     data: updateData,
   });
 
-  // Calculate field changes for audit log
-  const fieldChanges = calculateFieldChanges(existingModule, updatedModule, TRACKED_FIELDS.module);
-
-  // Only bump version for content changes, not title-only changes (renames)
-  // Check if any content-related fields changed (not just title)
-  const contentFields = ['summary', 'content', 'customDuration', 'moduleStatus', 'backgroundImg'];
-  const hasContentChanges = contentFields.some(field => updateData[field] !== undefined);
-
-  let newVersion = null;
-  let previousVersion = course?.version;
-  if (hasContentChanges) {
-    // Bump course version (minor bump for module content changes)
-    const latestCourse = await prisma.courses.findUnique({
-      where: { id: existingModule.courseId },
-      select: { version: true },
-    });
-    previousVersion = latestCourse?.version;
-    newVersion = bumpVersion(previousVersion, 'minor');
-    await prisma.courses.update({
-      where: { id: existingModule.courseId },
-      data: { version: newVersion },
-    });
-  }
-
-  // Log the audit entry (always log, even for title-only changes)
-  await createAuditLog(prisma, {
-    courseId: existingModule.courseId,
-    entityType: 'module',
-    entityId: moduleId,
-    actionType: 'update',
-    fieldChanges,
-    previousVersion,
-    newVersion: newVersion || previousVersion,
-    versionBumpType: hasContentChanges ? 'minor' : null,
-    metadata: { title: updatedModule.title },
-    changedBy: req.orgContext.userId,
-    changedByName: await signedInName(req),
-  });
+  const courseVersion = await recordChange(req, 'module', existingModule.courseId, existingModule, updatedModule);
 
   res.status(200).json({
     success: true,
     message: 'Module updated and saved to database',
     module: updatedModule,
-    courseVersion: newVersion,
+    courseVersion,
   });
 };
 

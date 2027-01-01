@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { model, callRoute } from '../helpers/stubDb.mjs';
+import { model, callRoute, transaction } from '../helpers/stubDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 
@@ -16,13 +16,15 @@ const A = { subOrganizationIds: [1], userId: 'user_a', organizationId: 'org-a', 
 function buildDb() {
   const course = { id: 10, sub_organizationId: 1, version: '1.0.0', authorName: 'A' };
   const module = { id: 101, courseId: 10, course };
-  return {
+  const db = {
     courses: model([course]),
     user: model([]), // the course history looks up the signed-in person's name
     modules: model([module]),
     activities: model([{ id: 1001, moduleId: 101, module, title: 'Old', contentUrl: 'docs/old-page' }]),
     course_audit_logs: model([]),
   };
+  db.$transaction = transaction(db);
+  return db;
 }
 let db = buildDb();
 globalThis.prisma = new Proxy({}, { get: (_, name) => db[name] });
