@@ -1,7 +1,6 @@
-import prisma from '../../../lib/prisma';
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireCurriculum, subOrgIdsOf } from '../../../lib/learning/ownLearning.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
@@ -11,25 +10,11 @@ export default createHandler({
 
     // The curriculum must be one of the caller's organization.
     // Its courses are listed only where they are the caller's too: an assessment belongs to its course.
-    const subOrganizationIds = subOrgIdsOf(req.orgContext);
-    const ownCurriculum = await requireCurriculum(prisma, subOrganizationIds, curriculumId);
-    const curriculum = await prisma.curriculums.findUnique({
-      where: { id: ownCurriculum.id },
-      include: {
-        curriculum_courses: {
-          where: { course: { sub_organizationId: { in: subOrganizationIds } } },
-          include: {
-            course: {
-              select: {
-                id: true,
-                title: true,
-                cuid: true
-              }
-            }
-          }
-        }
-      }
+    const curriculum = await req.db.curriculums.findUnique({
+      where: { id: curriculumId },
+      select: { title: true, curriculum_courses: { select: { courseId: true, course: { select: { title: true, cuid: true } } } } }
     });
+    if (!curriculum) throw new NotFoundError('Curriculum not found');
 
     // Get all course IDs from the curriculum
     const courseIds = curriculum.curriculum_courses.map(cc => cc.courseId);
@@ -43,7 +28,7 @@ export default createHandler({
     }
 
     // Fetch all assessments for these courses
-    const assessments = await prisma.course_assessments.findMany({
+    const assessments = await req.db.course_assessments.findMany({
       where: {
         courseId: {
           in: courseIds
@@ -59,7 +44,7 @@ export default createHandler({
         },
         curriculum_overrides: {
           where: {
-            curriculumId: ownCurriculum.id
+            curriculumId
           }
         }
       },
@@ -121,7 +106,7 @@ export default createHandler({
 
     res.status(200).json({
       success: true,
-      curriculumId: ownCurriculum.id,
+      curriculumId,
       curriculumTitle: curriculum.title,
       assessmentsByCourse: assessmentsByCourseArray,
       totalAssessments: assessments.length,

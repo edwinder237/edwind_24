@@ -22,7 +22,7 @@ function refuseRepeat(seen, key) {
  * Checks every operation before any runs: what its type needs, an own course or
  * module, an active role of the same sub-organisation, and an own assignment.
  */
-async function readOperations(db, subOrganizationIds, operations) {
+async function readOperations(db, operations) {
   const checked = [];
   const seen = new Set();
   for (const operation of operations) {
@@ -30,13 +30,13 @@ async function readOperations(db, subOrganizationIds, operations) {
     if (type === 'CREATE' ? !entityId || !roleId : !assignmentId) throw new ValidationError('Invalid operation');
     if (type === 'CREATE') {
       const subOrganizationId = entityType === 'course'
-        ? await ownCourseSubOrganization(db, subOrganizationIds, entityId)
-        : await ownModuleSubOrganization(db, subOrganizationIds, entityId);
+        ? await ownCourseSubOrganization(db, entityId)
+        : await ownModuleSubOrganization(db, entityId);
       await requireActiveRoleOf(db, subOrganizationId, roleId);
       refuseRepeat(seen, `${type}:${entityType}:${entityId}:${roleId}`);
       checked.push({ operation, type, entityType, entityId, roleId, isRequired });
     } else {
-      await requireOwnRecord(db, ASSIGNMENT_TABLE[entityType], subOrganizationIds, assignmentId, 'Role assignment');
+      await requireOwnRecord(db, ASSIGNMENT_TABLE[entityType], assignmentId, 'Role assignment');
       // One change per assignment in a list
       refuseRepeat(seen, `assignment:${entityType}:${assignmentId}`);
       checked.push({ operation, type, entityType, assignmentId, isRequired });
@@ -182,7 +182,7 @@ export default createHandler({
 
     // All or nothing: every operation is checked before any runs
     const ownIds = subOrgIdsOf(req.orgContext);
-    const checkedOperations = await readOperations(prisma, ownIds, operations);
+    const checkedOperations = await readOperations(req.db, operations);
     const userId = req.orgContext.userId;
 
     const results = [];

@@ -2,7 +2,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { id } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
+import { requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -11,7 +11,7 @@ export default createHandler({
     const { id: courseId } = req.query;
 
     // The course must be the organisation's own
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    await requireCourse(req.db, courseId);
 
     // Check if course exists
     const existingCourse = await prisma.courses.findUnique({

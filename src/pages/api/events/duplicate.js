@@ -5,7 +5,6 @@
  * session and the new time; everything else is read from the session itself.
  */
 
-import prisma from '../../../lib/prisma';
 import { day, id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError, ForbiddenError } from '../../../lib/errors/index.js';
@@ -14,7 +13,7 @@ import { requireOrder } from '../../../lib/calendar/eventTimes.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
 import { canAccessFeature } from '../../../lib/features/featureAccess';
 import { createAuditLog } from '../../../lib/utils/auditLog';
-import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { signedInName, whoHasCalendar } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -39,15 +38,15 @@ export default createHandler({
       throw new ForbiddenError('Event management is not available on your current plan');
     }
 
-    const copy = await copyEvent({ db: prisma, orgContext, eventId, start, end });
+    const copy = await copyEvent({ db: req.db, orgContext, eventId, start, end });
     if (!copy) {
       throw new NotFoundError('Event not found');
     }
 
     // The course's history gets the same line as for a new session
     if (copy.courseId) {
-      const project = await prisma.projects.findUnique({ where: { id: copy.projectId }, select: { title: true } });
-      await createAuditLog(prisma, {
+      const project = await req.db.projects.findUnique({ where: { id: copy.projectId }, select: { title: true } });
+      await createAuditLog(req.db, {
         courseId: copy.courseId,
         entityType: 'event',
         entityId: copy.id,
@@ -66,11 +65,8 @@ export default createHandler({
       });
     }
 
-    const dbUser = await prisma.user.findUnique({
-      where: { workos_user_id: orgContext.userId },
-      select: { id: true, calendar_integrations: { where: { isActive: true, OR: [{ lastSyncError: null }, { lastSyncError: { not: { contains: 'invalid_grant' } } }] }, select: { id: true }, take: 1 } }
-    });
-    const calendarSyncTriggered = dbUser?.calendar_integrations?.length > 0;
+    const dbUser = await whoHasCalendar(req);
+    const calendarSyncTriggered = dbUser !== null;
 
     res.status(200).json({ success: true, eventId: copy.id, calendarSyncTriggered });
 

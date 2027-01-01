@@ -29,7 +29,6 @@ export default createHandler({
 
     const outcome = await moveParticipantBetweenGroups({
       db: req.db,
-      orgContext: req.orgContext,
       participantId,
       fromGroupId,
       toGroupId

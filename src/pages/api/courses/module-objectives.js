@@ -1,7 +1,7 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { LONG, id, text } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { requireModule } from '../../../lib/learning/ownLearning';
 import { requireOwnRecord } from '../../../lib/learning/ownRecords';
 import { placeAtTheEnd } from '../../../lib/learning/places.js';
 
@@ -10,7 +10,7 @@ async function getModuleObjectives(req, res) {
   const { moduleId } = req.query;
 
   // The module must be the organisation's own
-  await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
+  await requireModule(req.db, moduleId);
 
   const objectives = await prisma.module_objectives.findMany({
     where: { moduleId },
@@ -28,7 +28,7 @@ async function createModuleObjective(req, res) {
   const { moduleId, objective } = req.body;
 
   // The module must be the organisation's own
-  await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
+  await requireModule(req.db, moduleId);
 
   // At the end of the module's objectives
   const newObjective = await prisma.$transaction(async (tx) => tx.module_objectives.create({
@@ -52,7 +52,7 @@ async function updateModuleObjective(req, res) {
   const { id: objectiveId, objective } = req.body;
 
   // The objective must be of one of the organisation's own modules
-  const existingObjective = await requireOwnRecord(prisma, 'module_objectives', subOrgIdsOf(req.orgContext), objectiveId, 'Module objective');
+  const existingObjective = await requireOwnRecord(req.db, 'module_objectives', objectiveId, 'Module objective');
 
   const updatedObjective = await prisma.module_objectives.update({
     where: { id: objectiveId },
@@ -74,7 +74,7 @@ async function deleteModuleObjective(req, res) {
   const { id: objectiveId } = req.query;
 
   // The objective must be of one of the organisation's own modules
-  const existingObjective = await requireOwnRecord(prisma, 'module_objectives', subOrgIdsOf(req.orgContext), objectiveId, 'Module objective');
+  const existingObjective = await requireOwnRecord(req.db, 'module_objectives', objectiveId, 'Module objective');
 
   await prisma.module_objectives.delete({
     where: { id: objectiveId }

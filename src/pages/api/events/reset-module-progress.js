@@ -1,4 +1,3 @@
-import prisma from '../../../lib/prisma';
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
@@ -15,7 +14,7 @@ export default createHandler({
     const module = await requireModuleOfEvent(req, event, moduleId, { select: { id: true } });
 
     // Delete module progress for this event and module
-    await prisma.event_module_progress.deleteMany({
+    await req.db.event_module_progress.deleteMany({
       where: {
         eventId: event.id,
         moduleId: module.id
@@ -24,7 +23,7 @@ export default createHandler({
 
     // Delete all activity progress for activities in this module and event
     // First get all activities for this module
-    const activities = await prisma.activities.findMany({
+    const activities = await req.db.activities.findMany({
       where: {
         moduleId: module.id
       },
@@ -36,7 +35,7 @@ export default createHandler({
     const activityIds = activities.map(activity => activity.id);
 
     if (activityIds.length > 0) {
-      await prisma.event_activity_progress.deleteMany({
+      await req.db.event_activity_progress.deleteMany({
         where: {
           eventId: event.id,
           activityId: {

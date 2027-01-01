@@ -141,10 +141,14 @@ export const day = (what, { anyYear = false } = {}) => ({
   },
 });
 
-/** A list of one kind: listOf('The list of modules', id('a module\'s number')). `filled`: with at least one */
-export const listOf = (what, kind, { max = 500, filled = false } = {}) => ({
+/**
+ * A list of one kind: listOf('The list of modules', id('a module\'s number')). `filled`: with at least one.
+ * `inAddress`: for a filter in the address, where a list of one comes as that one, and an empty text is none
+ */
+export const listOf = (what, kind, { max = 500, filled = false, inAddress = false } = {}) => ({
   what,
-  read(value, dropped, path) {
+  read(sent, dropped, path) {
+    const value = inAddress ? [sent].flat().filter((one) => one !== '') : sent;
     if (!Array.isArray(value)) throw new DoesNotFit('not a list', 'can\'t be read');
     if (value.length > max) throw new DoesNotFit('too many', `has more than ${max} in it`);
     if (filled && value.length === 0) throw new DoesNotFit('empty', 'is empty');
@@ -215,8 +219,12 @@ export const orStays = (kind) => ({ ...kind, mayBeLeftOut: true });
 
 // ==============================|| READING A REQUEST ||============================== //
 
+/** In place of a value that is in the address in two ways */
+const TWICE = Symbol('there twice');
+
 /** One value: { value }, or { wrong } with the reason and the sentence */
 function readOne(kind, sent, dropped, path) {
+  if (sent === TWICE) return { wrong: { reason: 'there twice', says: `${kind.what} is there twice` } };
   if (sent === null && kind.mayBeNone) return { value: null };
   if (sent === undefined && kind.mayBeLeftOut) return { value: undefined };
   if (sent === undefined || sent === null || sent === '') {
@@ -256,11 +264,16 @@ export function readFields(fields, record) {
   return wrong.length > 0 ? { says: sentence(wrong) } : { values };
 }
 
+/**
+ * What is asked of every object, and is no field: by JSON.stringify and await, and by Prisma, which looks whether a value
+ * for a JSON column is one of its own or a decimal number
+ */
+const ASKED_OF_EVERYTHING = ['toJSON', 'then', '$type', '__prismaRawParameters__', 'toStringTag', 's'];
+
 /** In development and in the tests: a route that reads a field it didn't declare fails, with the field's name */
 const tellsOnOthers = (values, fields, path) => new Proxy(values, {
   get(target, name) {
-    // What every object has, and what JSON.stringify and await look for, is no field
-    if (typeof name === 'string' && !Object.hasOwn(fields, name) && !(name in Object.prototype) && !['toJSON', 'then'].includes(name)) {
+    if (typeof name === 'string' && !Object.hasOwn(fields, name) && !(name in Object.prototype) && !ASKED_OF_EVERYTHING.includes(name)) {
       throw new Error(`The route reads "${path}${name}", which it doesn't declare in accepts`);
     }
     return Reflect.get(target, name);
@@ -276,6 +289,12 @@ function sayDropped(route, dropped) {
   console.warn(line);
 }
 
+/** Axios writes a list in the address as `name[]`. With a `name` next to it, nobody can say which of the two counts */
+const withoutBrackets = (query) => Object.fromEntries(Object.entries(query ?? {}).map(([name, value]) => {
+  const plain = name.replace(/\[\]$/, '');
+  return [plain, Object.hasOwn(query, plain) && Object.hasOwn(query, `${plain}[]`) ? TWICE : value];
+}));
+
 /**
  * @param {{ query?: Object, body?: Object, onlyLogs?: boolean }} rules
  * @param {Object} req - Its query and body are replaced by what was read
@@ -283,7 +302,7 @@ function sayDropped(route, dropped) {
  */
 export function readRequest(rules, req) {
   const dropped = new Set();
-  const query = readAll(rules.query ?? {}, req.query, dropped, '');
+  const query = readAll(rules.query ?? {}, withoutBrackets(req.query), dropped, '');
   const body = readAll(rules.body ?? {}, req.body, dropped, '');
   const wrong = [...query.wrong, ...body.wrong];
   const route = `${req.method} ${routePatternOf(req)}`;

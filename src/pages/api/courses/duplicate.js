@@ -3,7 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { id } from '../../../lib/api/accepts.js';
 import { copyOfActivity, copyOfChecklistItem, copyOfCourse, copyOfModule } from '../../../lib/learning/copies.js';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
+import { requireCourse } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -12,7 +12,7 @@ export default createHandler({
     const { id: courseId } = req.body;
 
     // The course must be the organisation's own (the copy stays in its sub-organisation)
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    await requireCourse(req.db, courseId);
 
     // Fetch the original course with all related data
     const originalCourse = await prisma.courses.findUnique({

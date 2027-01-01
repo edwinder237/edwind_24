@@ -2,7 +2,7 @@ import prisma from "../../../lib/prisma";
 import { LONG, STAYS, anyRecord, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { ValidationError } from '../../../lib/errors/index.js';
-import { subOrgIdsOf, requireCurriculum } from '../../../lib/learning/ownLearning';
+import { requireCurriculum } from '../../../lib/learning/ownLearning';
 import { readTriggerCourseId } from '../../../lib/learning/ownSurveys';
 import { readSettings, publicSurvey } from '../../../lib/learning/surveySettings';
 
@@ -44,9 +44,8 @@ export default createHandler({
     const settings = readSettings(providerConfig);
 
     // The curriculum, and the trigger course if any, must be the organisation's own
-    const ownIds = subOrgIdsOf(req.orgContext);
-    await requireCurriculum(prisma, ownIds, curriculumId);
-    const ownTriggerCourseId = await readTriggerCourseId(prisma, ownIds, triggerCourseId);
+    await requireCurriculum(req.db, curriculumId);
+    const ownTriggerCourseId = await readTriggerCourseId(req.db, triggerCourseId);
 
     // Get next display order
     const maxOrderSurvey = await prisma.curriculum_surveys.findFirst({

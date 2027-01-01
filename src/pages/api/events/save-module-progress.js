@@ -1,31 +1,28 @@
-import prisma from '../../../lib/prisma';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { id, listOf, optional, orStays, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { modulesDone } from '../../../lib/learning/courseProgress.js';
 import { attendeesStillIn, membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
-  POST: async (req, res) => {
-    const {
-      eventId,
-      moduleId,
-      activityIds: tickedActivityIds, // The activities that were completed, as the agenda sends them
-      activities = tickedActivityIds, // The same list under its other name
-      completed = true
-    } = req.body;
+  accepts: {
+    POST: {
+      body: {
+        eventId: id('The session\'s number'),
+        moduleId: id('The module\'s number'),
+        // The activities that were ticked
+        activityIds: optional(listOf('The list of activities', id('an activity\'s number')), { empty: [] }),
+        completed: orStays(yesNo('Whether the module is done')),
+      },
+    },
+  },
 
-    // Validate required fields
-    if (!eventId || !moduleId) {
-      return res.status(400).json({
-        error: 'Missing required fields',
-        details: 'eventId and moduleId are required'
-      });
-    }
+  POST: async (req, res) => {
+    const { eventId, moduleId, activityIds: ticked = [], completed = true } = req.body;
 
     // The event must belong to a project of the caller's organization,
     // and the module must be one of the course that event delivers
@@ -43,13 +40,10 @@ export default createHandler({
     const module = await requireModuleOfEvent(req, event, moduleId, { select: { id: true } });
 
     // Only activities of that module are marked; anything else in the list is left out
-    const requestedActivityIds = Array.isArray(activities)
-      ? [...new Set(activities.map(toRecordId).filter((id) => id !== null))]
-      : [];
-    const moduleActivities = requestedActivityIds.length === 0
+    const moduleActivities = ticked.length === 0
       ? []
-      : await prisma.activities.findMany({
-          where: { id: { in: requestedActivityIds }, moduleId: module.id },
+      : await req.db.activities.findMany({
+          where: { id: { in: ticked }, moduleId: module.id },
           select: { id: true }
         });
     const activityIds = moduleActivities.map((activity) => activity.id);
@@ -57,38 +51,18 @@ export default createHandler({
     const completionTime = new Date();
     const results = [];
 
-    // Save activity progress for each completed activity
+    // All ticked activities together: one that was ticked before gets the new time, the others are added
     if (activityIds.length > 0) {
-      for (const activityId of activityIds) {
-        try {
-          const activityProgress = await prisma.event_activity_progress.upsert({
-            where: {
-              eventId_activityId: {
-                eventId: event.id,
-                activityId: activityId
-              }
-            },
-            update: {
-              completed: true,
-              completedAt: completionTime,
-              updatedAt: completionTime
-            },
-            create: {
-              eventId: event.id,
-              activityId: activityId,
-              completed: true,
-              completedAt: completionTime
-            }
-          });
-          results.push({ type: 'activity', data: activityProgress });
-        } catch (error) {
-          logFailure(`Error saving activity progress for activity ${activityId}:`, error, req);
-        }
-      }
+      const done = { completed: true, completedAt: completionTime };
+      const these = { eventId: event.id, activityId: { in: activityIds } };
+      await req.db.event_activity_progress.updateMany({ where: these, data: { ...done, updatedAt: completionTime } });
+      await req.db.event_activity_progress.createMany({ data: activityIds.map((activityId) => ({ eventId: event.id, activityId, ...done })), skipDuplicates: true });
+      const saved = await req.db.event_activity_progress.findMany({ where: these, orderBy: { activityId: 'asc' } });
+      results.push(...saved.map((data) => ({ type: 'activity', data })));
     }
 
     // Save module progress
-    const moduleProgress = await prisma.event_module_progress.upsert({
+    const moduleProgress = await req.db.event_module_progress.upsert({
       where: {
         eventId_moduleId: {
           eventId: event.id,
@@ -123,7 +97,7 @@ export default createHandler({
       const courseId = moduleProgress.module.courseId;
 
       // Check if this is the first progress entry for this event/course combination
-      const existingProgressCount = await prisma.event_module_progress.count({
+      const existingProgressCount = await req.db.event_module_progress.count({
         where: {
           eventId: event.id,
           module: { courseId: courseId }
@@ -132,7 +106,7 @@ export default createHandler({
 
       // If this is the first progress (count is 1 after we just created one)
       if (existingProgressCount === 1) {
-        await createAuditLog(prisma, {
+        await createAuditLog(req.db, {
           courseId: courseId,
           entityType: 'event',
           entityId: event.id,
@@ -153,7 +127,7 @@ export default createHandler({
     // Sync course progress for participants in this event
     if (completed && moduleProgress.module?.courseId) {
       try {
-        await saveCourseProgress(event, moduleProgress.module.courseId, completionTime);
+        await saveCourseProgress(req.db, event, moduleProgress.module.courseId, completionTime);
         results.push({ type: 'courseProgressSync', success: true });
       } catch (syncError) {
         logFailure('Error syncing course progress:', syncError, req);
@@ -173,11 +147,11 @@ export default createHandler({
  * After a module is done in a session: for everybody of that session, whether the course is complete now, over all of
  * their sessions of it in the project. Another project counts for itself.
  */
-async function saveCourseProgress(event, courseId, at) {
+async function saveCourseProgress(db, event, courseId, at) {
   const stillHere = { select: { status: true, projectId: true } };
   const [modules, sessions] = await Promise.all([
-    prisma.modules.findMany({ where: { courseId }, select: { id: true, activities: { select: { id: true } } } }),
-    prisma.events.findMany({
+    db.modules.findMany({ where: { courseId }, select: { id: true, activities: { select: { id: true } } } }),
+    db.events.findMany({
       where: { projectId: event.projectId, courseId },
       select: {
         id: true,
@@ -197,14 +171,14 @@ async function saveCourseProgress(event, courseId, at) {
     ])
   }));
   const people = [...(places.find(({ session }) => session.id === event.id)?.people ?? [])];
-  const saved = await prisma.courses_enrollee_progress.findMany({ where: { courseId, enrolleeId: { in: people } }, select: { id: true, enrolleeId: true, completed: true } });
+  const saved = await db.courses_enrollee_progress.findMany({ where: { courseId, enrolleeId: { in: people } }, select: { id: true, enrolleeId: true, completed: true } });
 
   for (const completed of [true, false]) {
     const these = people.filter((id) => modulesDone(modules, places.filter((place) => place.people.has(id)).map(({ session }) => session)).isDone === completed);
     const rows = these.map((id) => saved.filter(({ enrolleeId }) => enrolleeId === id)).filter((own) => own.length > 0);
     const changed = rows.map((own) => (own.find((row) => row.completed === completed) ?? own[0]).id);
     const added = these.filter((id) => !saved.some(({ enrolleeId }) => enrolleeId === id));
-    if (changed.length > 0) await prisma.courses_enrollee_progress.updateMany({ where: { id: { in: changed } }, data: { completed, lastUpdated: at } });
-    if (added.length > 0) await prisma.courses_enrollee_progress.createMany({ data: added.map((enrolleeId) => ({ enrolleeId, courseId, completed, lastUpdated: at })), skipDuplicates: true });
+    if (changed.length > 0) await db.courses_enrollee_progress.updateMany({ where: { id: { in: changed } }, data: { completed, lastUpdated: at } });
+    if (added.length > 0) await db.courses_enrollee_progress.createMany({ data: added.map((enrolleeId) => ({ enrolleeId, courseId, completed, lastUpdated: at })), skipDuplicates: true });
   }
 }

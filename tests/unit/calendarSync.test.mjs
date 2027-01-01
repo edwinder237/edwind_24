@@ -103,6 +103,9 @@ test('one project: an own one, and nothing for another organization\'s', async (
   const { statusCode, body } = await syncNow({ projectId: 90 });
   assert.deepEqual([statusCode, body.synced, globalThis.sentToCalendars.length], [200, 0, 0]);
   for (const projectId of ['90 or more', -1, { gt: 0 }]) assert.equal((await syncNow({ projectId })).statusCode, 400);
+  for (const syncScope of ['past', { all: true }]) assert.equal((await syncNow({ syncScope })).statusCode, 400);
+  // The button of the calendars page has no project
+  for (const projectId of [undefined, null, '']) assert.equal((await syncNow({ projectId, syncScope: 'future' })).body.total, 2);
 });
 
 test('without the right to see all projects, only the projects one created', async () => {
@@ -194,6 +197,24 @@ test('an event that is created, changed, copied and deleted reaches the calendar
     return remove(args);
   };
   assert.deepEqual(await save('calendar/db-delete-event', 'POST', { body: { eventId: id } }), ['google delete', 'microsoft delete']);
+});
+
+test('a session is for a calendar only when one of the person\'s own is connected and works', async () => {
+  const duplicate = (await import('../../src/pages/api/events/duplicate.js')).default;
+  const copy = async (calendars) => {
+    await reset();
+    store.tables.calendar_integrations = calendars.map((one, i) => ({ id: `c${i}`, userId: 'u-a', provider: 'google', isActive: true, lastSyncError: null, ...one }));
+    const { statusCode, body } = await callRoute(duplicate, 'POST', { body: { eventId: 101, start: inDays(6).toISOString(), end: inDays(6.1).toISOString() }, orgContext: { userId: 'user_a', organizationId: 'org-a', subOrganizationIds: [1, 2], isAdmin: true, permissions: [] } });
+    for (let turn = 0; turn < 20; turn += 1) await new Promise(setImmediate);
+    assert.equal(statusCode, 200);
+    return body.calendarSyncTriggered;
+  };
+  const refused = { lastSyncError: 'Token refresh failed: invalid_grant' };
+  assert.equal(await copy([]), false, 'none');
+  assert.equal(await copy([{ isActive: false }]), false, 'switched off');
+  assert.equal(await copy([refused]), false, 'has to be connected again');
+  assert.equal(await copy([{ userId: 'u-b' }]), false, 'somebody else\'s');
+  assert.equal(await copy([refused, { provider: 'microsoft', lastSyncError: 'Too many requests' }]), true, 'the other one works');
 });
 
 test('a project with an older status: a session goes when somebody changes it or presses "Sync now", and never by itself', async () => {

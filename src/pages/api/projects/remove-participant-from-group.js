@@ -19,7 +19,7 @@ export default createHandler({
     const { groupId, participantId } = req.body;
 
     // Out of the group, and off its sessions where nothing is recorded yet
-    const { error, result } = await moveParticipantBetweenGroups({ db: req.db, orgContext: req.orgContext, participantId, fromGroupId: groupId });
+    const { error, result } = await moveParticipantBetweenGroups({ db: req.db, participantId, fromGroupId: groupId });
     if (error) throw new NotFoundError(error.message);
     if (result.operations[0].count === 0) throw new NotFoundError('Participant not found in this group');
 

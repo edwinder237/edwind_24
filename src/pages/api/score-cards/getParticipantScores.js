@@ -1,9 +1,7 @@
-import prisma from '../../../lib/prisma';
 import { STAYS, id, optional, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee } from '../../../lib/api/orgGuards.js';
-import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 
 export default createHandler({
   scope: 'org',
@@ -19,8 +17,6 @@ export default createHandler({
   GET: async (req, res) => {
     const { participantId, courseId, currentOnly } = req.query;
 
-    const subOrganizationIds = readSubOrganizationIds(req.orgContext);
-
     // Get the project participant to find their project and curriculum
     // The enrolment must be in a project of the caller's organization
     const projectParticipant = await requireEnrollee(req, participantId, {
@@ -32,8 +28,6 @@ export default createHandler({
                 curriculum: {
                   include: {
                     curriculum_courses: {
-                      // Only courses of the caller's organization: an assessment belongs to its course
-                      where: { course: { sub_organizationId: { in: subOrganizationIds } } },
                       include: {
                         course: {
                           include: {
@@ -58,7 +52,7 @@ export default createHandler({
     const parsedParticipantId = projectParticipant.id;
 
     // Get project-level assessment overrides for this project
-    const projectOverrides = await prisma.project_assessment_config.findMany({
+    const projectOverrides = await req.db.project_assessment_config.findMany({
       where: {
         projectId: projectParticipant.project.id
       }
@@ -98,15 +92,11 @@ export default createHandler({
     });
 
     // Build where clause for existing scores
-    // Scores of this enrolment, for assessments of the caller's own courses
-    const scoreWhereClause = {
-      participantId: parsedParticipantId,
-      courseAssessment: { course: { sub_organizationId: { in: subOrganizationIds } } }
-    };
+    const scoreWhereClause = { participantId: parsedParticipantId };
 
     // Filter by course if provided
     if (courseId) {
-      scoreWhereClause.courseAssessment.courseId = courseId;
+      scoreWhereClause.courseAssessment = { courseId };
     }
 
     // Only show current scores if requested
@@ -115,7 +105,7 @@ export default createHandler({
     }
 
     // Fetch existing scores
-    const scores = await prisma.participant_assessment_scores.findMany({
+    const scores = await req.db.participant_assessment_scores.findMany({
       where: scoreWhereClause,
       include: {
         courseAssessment: {

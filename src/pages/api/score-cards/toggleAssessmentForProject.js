@@ -1,8 +1,8 @@
-import prisma from '../../../lib/prisma';
 import { id, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireProject, requireAssessment } from '../../../lib/api/orgGuards.js';
+import { madeMeanwhile } from '../../../lib/errors/index.js';
 
 /**
  * Toggle assessment active status for a specific project
@@ -42,7 +42,7 @@ export default createHandler({
     const parsedAssessmentId = assessment.id;
 
     // Check if override already exists
-    const existingOverride = await prisma.project_assessment_config.findUnique({
+    const existingOverride = await req.db.project_assessment_config.findUnique({
       where: {
         unique_project_assessment: {
           projectId: parsedProjectId,
@@ -55,7 +55,7 @@ export default createHandler({
 
     if (existingOverride) {
       // Update existing override
-      result = await prisma.project_assessment_config.update({
+      result = await req.db.project_assessment_config.update({
         where: { id: existingOverride.id },
         data: {
           isActive: isActive,
@@ -77,7 +77,7 @@ export default createHandler({
       });
     } else {
       // Create new override
-      result = await prisma.project_assessment_config.create({
+      result = await req.db.project_assessment_config.create({
         data: {
           projectId: parsedProjectId,
           courseAssessmentId: parsedAssessmentId,
@@ -96,7 +96,7 @@ export default createHandler({
             }
           }
         }
-      });
+      }).catch(madeMeanwhile('This assessment was switched at the same moment. Reload the page to see how it is now'));
     }
 
     const actionText = isActive ? 'enabled' : 'disabled';

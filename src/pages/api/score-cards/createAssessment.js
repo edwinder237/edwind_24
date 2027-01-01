@@ -1,9 +1,8 @@
-import prisma from '../../../lib/prisma';
 import { id, text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { MAX_SCORE, MAY_BE_LEFT_OUT, PASSING_SCORE, requirePoints } from '../../../lib/learning/assessmentFields.js';
-import { requireCourse, subOrgIdsOf } from '../../../lib/learning/ownLearning.js';
+import { requireCourse } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({
   scope: 'org',
@@ -23,9 +22,9 @@ export default createHandler({
     requirePoints(values.maxScore);
 
     // The course must be one of the caller's organization
-    const course = await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
+    const course = await requireCourse(req.db, courseId);
 
-    const assessment = await prisma.course_assessments.create({
+    const assessment = await req.db.course_assessments.create({
       data: {
         ...values,
         courseId: course.id,

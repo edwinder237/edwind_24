@@ -23,6 +23,7 @@
  */
 
 import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { NEW_PROJECT_SETTINGS } from '../../../lib/constants.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
@@ -30,18 +31,13 @@ import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 import { curriculumWithItsCourses } from '../../../lib/projects/projectFields.js';
 import { importablePlans } from '../../../lib/projects/agendaImport.js';
-import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
     const { projectId } = req.body;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
-
     try {
     const ids = readSubOrganizationIds(req.orgContext);
     const own = { sub_organizationId: { in: ids } };
@@ -155,8 +151,8 @@ export default createHandler({
           title: 'asc'
         }
       }),
-      prisma.training_plans.findMany({
-        where: importablePlans(ids, project.id),
+      req.db.training_plans.findMany({
+        where: importablePlans(project.id),
         select: {
           id: true,
           title: true,

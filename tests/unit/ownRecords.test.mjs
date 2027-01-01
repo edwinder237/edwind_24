@@ -96,7 +96,7 @@ test('a new record and a changed link point to own records only, whichever link 
       for (const people of ['CreatedBy', 'integrationId']) delete data[people]; // the route looks a person up
       const isRefused = (error) => [400, 404].includes(error.statusCode);
       await assert.rejects(async () => db[model].create({ data }), isRefused, `${model}.${field} create`);
-      await assert.rejects(async () => db[model].createMany({ data: [data] }), isRefused, `${model}.${field} createMany`);
+      for (const ask of ['createMany', 'createManyAndReturn']) await assert.rejects(async () => db[model][ask]({ data: [data] }), isRefused, `${model}.${field} ${ask}`);
       for (const ask of ['update', 'updateMany']) await assert.rejects(async () => db[model][ask]({ where: { id: own.id }, data: { [field]: twinOf(own[field]) } }), isRefused, `${model}.${field} ${ask}`);
       await assert.rejects(async () => db[model].upsert({ where: { id: own.id }, create: data, update: {} }), isRefused, `${model}.${field} upsert`);
       assert.equal(everything(), before, `${model}.${field}`);

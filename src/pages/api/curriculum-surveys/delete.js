@@ -1,7 +1,6 @@
 import prisma from "../../../lib/prisma";
 import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
 import { requireSurvey } from '../../../lib/learning/ownSurveys';
 
 export default createHandler({
@@ -11,7 +10,7 @@ export default createHandler({
     const { id: surveyId } = req.body;
 
     // The survey must be of one of the organisation's own curriculums
-    await requireSurvey(prisma, subOrgIdsOf(req.orgContext), surveyId);
+    await requireSurvey(req.db, surveyId);
 
     // Soft delete - set isActive to false
     await prisma.curriculum_surveys.update({

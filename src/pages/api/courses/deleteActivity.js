@@ -4,7 +4,7 @@ import { NotFoundError } from '../../../lib/errors/index.js';
 import { bumpVersion } from '../../../lib/utils/versionUtils';
 import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { id } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireActivity } from '../../../lib/learning/ownLearning';
+import { requireActivity } from '../../../lib/learning/ownLearning';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 
@@ -15,7 +15,7 @@ export default createHandler({
     const { id: activityId } = req.query;
 
     // The activity must be in one of the organisation's own courses
-    await requireActivity(prisma, subOrgIdsOf(req.orgContext), activityId);
+    await requireActivity(req.db, activityId);
 
     // Check if activity exists and get course info for version check
     const existingActivity = await prisma.activities.findUnique({

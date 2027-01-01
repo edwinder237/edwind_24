@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { callRoute } from '../helpers/stubDb.mjs';
-import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
+import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 // Not real, and nothing leaves this machine
@@ -94,6 +94,25 @@ test('a new plan: for a project, by title only, and as the page sends it', async
 
   // One for each curriculum and project
   for (const projectId of [undefined, null, '', 10]) await refused(['training-plans/create', 'POST', { curriculumId: 41, projectId, title: 'Again' }], 400, 'A training plan already exists for this curriculum and project combination');
+});
+
+test('a plan of many days takes no more questions than one of a few', async () => {
+  const questions = async (path, method, days, sent) => {
+    const list = Array.from({ length: days }, (_, i) => ({ dayTitle: `Day ${i + 1}`, modules: [{ moduleId: 51 }, { courseId: 5 }, { supportActivityId: 60 }] }));
+    Object.assign(store.tables, { training_plan_days: [], training_plan_modules: [] });
+    const whole = store;
+    const counted = { calls: 0 };
+    store = { ...whole, db: failingAt(whole.db, 0, null, counted) };
+    const { status, body } = await send(path, method, { ...sent, days: list });
+    store = whole;
+    assert.ok(status < 300, JSON.stringify(body));
+    assert.deepEqual(daysOf(body.data.id).map(([number, , , , parts]) => [number, parts.length]), list.map((_, i) => [i + 1, 3]));
+    return counted.calls;
+  };
+  const few = await questions('training-plans/create', 'POST', 2, { curriculumId: 41, title: 'Short' });
+  store.tables.training_plans.pop();
+  assert.equal(await questions('training-plans/create', 'POST', 40, { curriculumId: 41, title: 'Long' }), few);
+  assert.equal(await questions('training-plans/update', 'PUT', 40, { id: 70 }), await questions('training-plans/update', 'PUT', 2, { id: 70 }));
 });
 
 test('a plan that can\'t be saved says why', async () => {

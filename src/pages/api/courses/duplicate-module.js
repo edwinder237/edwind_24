@@ -3,7 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { NotFoundError } from '../../../lib/errors/index.js';
 import { id } from '../../../lib/api/accepts.js';
 import { copyOfActivity, copyOfModule } from '../../../lib/learning/copies.js';
-import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { requireModule } from '../../../lib/learning/ownLearning';
 import { placeAtTheEnd } from '../../../lib/learning/places.js';
 
 export default createHandler({
@@ -13,7 +13,7 @@ export default createHandler({
     const { moduleId } = req.body;
 
     // The module must be in one of the organisation's own courses (the copy stays in that course)
-    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
+    await requireModule(req.db, moduleId);
 
     // First, fetch the original module with its activities
     const originalModule = await prisma.modules.findUnique({

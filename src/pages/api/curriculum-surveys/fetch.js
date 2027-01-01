@@ -13,7 +13,7 @@ export default createHandler({
     const { id: surveyId } = req.query;
 
     // The survey must be of one of the organisation's own curriculums
-    const survey = await requireSurvey(prisma, subOrgIdsOf(req.orgContext), surveyId, {
+    const survey = await requireSurvey(req.db, surveyId, {
       curriculum: {
         select: { id: true, title: true }
       },

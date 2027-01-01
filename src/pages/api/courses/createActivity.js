@@ -4,7 +4,7 @@ import { isVersionLocked } from '../../../lib/utils/versionProtection';
 import { createAuditLog } from '../../../lib/utils/auditLog';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
 import { LONG, id, number, optional, text } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf, requireModule } from '../../../lib/learning/ownLearning';
+import { requireModule } from '../../../lib/learning/ownLearning';
 import { placeAtTheEnd } from '../../../lib/learning/places.js';
 import { readContentUrl } from '../../../lib/learning/activityLinks';
 
@@ -32,7 +32,7 @@ export default createHandler({
     const link = readContentUrl(contentUrl, undefined);
 
     // The activity goes into a module of one of the organisation's own courses
-    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
+    await requireModule(req.db, moduleId);
 
     // Check if the course's current version is locked before creating
     const moduleWithCourse = await prisma.modules.findUnique({

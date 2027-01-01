@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
-import { makeRes } from '../helpers/stubDb.mjs';
+import { callRoute, makeRes } from '../helpers/stubDb.mjs';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 process.env.GOOGLE_GEMINI_API_KEY = 'placeholder';
@@ -60,6 +60,20 @@ test('without a summary the report still comes, with a sentence', async (t) => {
   for (const answers of [says('No JSON'), says('{"days":[]}'), async () => Response.json({ error: { message: 'Gone' } }, { status: 404 }), async () => { throw new TypeError('fetch failed'); }]) {
     assert.deepEqual(await report(t, answers), [[], NOTICE, 1]);
   }
+});
+
+test('the summary is in the language that is asked for, else in the project\'s, else in English', async (t) => {
+  await report(t, says('')); // the project and its note
+  let prompt;
+  service = async (address, { body }) => { prompt = JSON.parse(body).contents[0].parts[0].text; return says(JSON.stringify({ days: DAYS }))(); };
+  const inLanguage = async (own, query) => {
+    prompt = null;
+    store.tables.projects[0].language = own;
+    const { statusCode, body } = await callRoute(route, 'GET', { query: { projectId: '10', ...query }, orgContext: CONTEXT });
+    return statusCode === 200 ? /entire response in (\w+)/.exec(prompt)?.[1] ?? 'as it is' : body.details.fields;
+  };
+  assert.deepEqual([await inLanguage('es', { language: 'fr' }), await inLanguage('es', {}), await inLanguage('es', { language: '' }), await inLanguage(null, {})], ['French', 'Spanish', 'Spanish', 'as it is']);
+  assert.deepEqual([await inLanguage('es', { language: 'Klingon' }), prompt], [{ language: 'The language isn\'t one of: en, fr, es, pt, de' }, null]);
 });
 
 test('a service that never answers is left after ten seconds', async (t) => {

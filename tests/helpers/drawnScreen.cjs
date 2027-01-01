@@ -7,16 +7,22 @@ const load = require('./appModules.cjs');
 const nothing = () => {};
 const node = (props) => ({
   childNodes: [], style: {}, addEventListener: nothing, removeEventListener: nothing, setAttribute: nothing, removeAttribute: nothing,
-  appendChild: nothing, insertBefore: nothing, removeChild: nothing, ...props
+  appendChild: nothing, insertBefore: nothing, removeChild: nothing, querySelector: () => null, ...props
 });
-const element = () => node({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: document });
+const element = () => node({ nodeType: 1, nodeName: 'DIV', tagName: 'DIV', namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: document, sheet: { cssRules: [], insertRule: nothing } });
 const document = node({
-  nodeType: 9, nodeName: '#document', activeElement: null, querySelector: () => null,
-  createElement: element, createElementNS: element, createTextNode: (text) => node({ nodeType: 3, nodeValue: text })
+  nodeType: 9, nodeName: '#document', activeElement: null,
+  createElement: element, createElementNS: element, createTextNode: (text) => node({ nodeType: 3, nodeValue: text }),
+  // Next.js 16 reads the page's deployment id from here when its client code loads
+  documentElement: node({ nodeType: 1, nodeName: 'HTML', dataset: {} })
 });
+document.head = element();
+const wait = setTimeout;
 const location = new URL('http://made-up.test/');
 Object.assign(globalThis, {
-  window: globalThis, document, location, addEventListener: nothing, removeEventListener: nothing, HTMLIFrameElement: class {}, IS_REACT_ACT_ENVIRONMENT: true,
+  window: globalThis, document, location, history: { pushState: nothing }, addEventListener: nothing, removeEventListener: nothing, dispatchEvent: nothing, HTMLIFrameElement: class {}, IS_REACT_ACT_ENVIRONMENT: true,
+  // The data cache keeps an answer for five minutes: a finished test doesn't wait for that
+  setTimeout: (then, ms, ...rest) => { const timer = wait(then, ms, ...rest); return ms >= 60000 ? timer.unref() : timer; },
   Request: class extends Request { constructor(address, init) { super(new URL(address, location), init); } }
 });
 
@@ -25,10 +31,7 @@ const React = require('react');
 const { createRoot } = require('react-dom/client');
 const { act } = React;
 
-// The settings of next.config.js that a card reads
-require('next/config').setConfig({ publicRuntimeConfig: {} });
-
-const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Moving', 'Stepper', 'Step', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'List']);
+const HOLDS_OTHERS = new Set(['Container', 'Box', 'Fade', 'Moving', 'Stepper', 'Step', 'Stack', 'Grid', 'Card', 'CardContent', 'CardHeader', 'Paper', 'Dialog', 'DialogContent', 'DialogActions', 'MainCard', 'Table', 'TableContainer', 'TableHead', 'TableBody', 'TableRow', 'TableCell', 'List', 'ListItemButton', 'Menu']);
 /** Far more than a screen needs to come to rest */
 const TOO_MANY = 10000;
 
@@ -66,6 +69,7 @@ replace('@mui/icons-material');
 replace('@ant-design/icons');
 const Moving = standIn('Moving');
 replace('framer-motion', { motion: new Proxy({}, { get: () => Moving }), AnimatePresence: Moving });
+replace('@fullcalendar/react', { __esModule: true, default: standIn('FullCalendar') });
 replace('../../src/components/MainCard.js', { __esModule: true, default: standIn('MainCard') });
 replace('../../src/layout/index.js'); // the frame around a page
 replace('../../src/components/third-party/ReactTable.js'); // what stands around a table: sorting, pages, export
@@ -88,13 +92,16 @@ async function drawScreen(t, screen) {
   await act(async () => { root.render(screen); });
 }
 
-/** The same for a page or a part that reads the address or the store. Gives the store */
-async function drawInApp(t, file, query = {}) {
+const notDragging = () => ({ setup: nothing, teardown: nothing, connectDragSource: () => nothing, connectDragPreview: () => nothing, connectDropTarget: () => nothing });
+
+/** The same for a page or a part that reads the address or the store, or that can be dragged. Gives the store */
+async function drawInApp(t, file, query = {}, props = {}, address = {}) {
   const { RouterContext } = require('next/dist/shared/lib/router-context.shared-runtime');
   const { Provider } = require('react-redux');
+  const { DndProvider } = require('react-dnd');
   const [{ store }, { default: Screen }] = [await load('store/index.js'), await load(file)];
-  const router = { query, events: { on: nothing, off: nothing }, push: nothing };
-  await drawScreen(t, React.createElement(RouterContext.Provider, { value: router }, React.createElement(Provider, { store }, React.createElement(Screen))));
+  const router = { query, events: { on: nothing, off: nothing }, push: nothing, replace: nothing, ...address };
+  await drawScreen(t, React.createElement(RouterContext.Provider, { value: router }, React.createElement(Provider, { store }, React.createElement(DndProvider, { backend: notDragging }, React.createElement(Screen, props)))));
   return store;
 }
 

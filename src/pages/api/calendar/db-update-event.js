@@ -1,7 +1,7 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { LONG, STAYS, anyRecord, day, id, listOf, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
-import { NotFoundError } from '../../../lib/errors/index.js';
+import { requireEvent } from '../../../lib/api/orgGuards.js';
+import { whoHasCalendar } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import {
   readEventLinks,
@@ -51,25 +51,17 @@ export default createHandler({
   POST: async (req, res) => {
     const { event, eventId } = req.body;
 
-    // Verify the event belongs to a project in the user's org
-    const existingEvent = await prisma.events.findUnique({
-      where: { id: eventId },
-      include: { project: { select: { sub_organizationId: true } } }
-    });
-
-    if (!existingEvent || !req.orgContext.subOrganizationIds.includes(existingEvent.project.sub_organizationId)) {
-      throw new NotFoundError('Event not found');
-    }
+    const existingEvent = await requireEvent(req, eventId);
 
     // The course, support activity and room must be the organisation's own
-    const links = await withoutHiddenLinks(prisma, req.orgContext.subOrganizationIds, readEventLinks(event), existingEvent, event);
-    await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
+    const links = await withoutHiddenLinks(req.db, readEventLinks(event), existingEvent, event);
+    await verifyEventLinks(req.db, links);
 
     // The instructor must be the organisation's own; groups must be this event's project's
     const instructorId = readInstructorId(event);
-    await verifyInstructor(prisma, req.orgContext.subOrganizationIds, instructorId);
+    await verifyInstructor(req.db, instructorId);
     const newGroupIds = readGroupIds(event.selectedGroups);
-    await verifyGroups(prisma, existingEvent.projectId, newGroupIds);
+    await verifyGroups(req.db, existingEvent.projectId, newGroupIds);
 
     const times = readChangedTimes(event, existingEvent);
 
@@ -117,7 +109,7 @@ export default createHandler({
     });
 
     // Use transaction to update both event and groups
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await req.db.$transaction(async (tx) => {
       const updatedEvent = await tx.events.update({
         where: { id: eventId },
         data: updateData,
@@ -206,14 +198,8 @@ export default createHandler({
     const hasCalendarRelevantChanges = calendarRelevantFields.some(field => updateData[field] !== undefined)
       || (updateData.extendedProps && 'location' in updateData.extendedProps);
 
-    // Single query: resolve user and check for active calendar integrations
-    const dbUser = hasCalendarRelevantChanges
-      ? await prisma.user.findUnique({
-          where: { workos_user_id: req.orgContext.userId },
-          select: { id: true, calendar_integrations: { where: { isActive: true, OR: [{ lastSyncError: null }, { lastSyncError: { not: { contains: 'invalid_grant' } } }] }, select: { id: true }, take: 1 } },
-        })
-      : null;
-    const calendarSyncTriggered = hasCalendarRelevantChanges && dbUser?.calendar_integrations?.length > 0;
+    const dbUser = hasCalendarRelevantChanges ? await whoHasCalendar(req) : null;
+    const calendarSyncTriggered = dbUser !== null;
 
     res.status(200).json({
       success: true,

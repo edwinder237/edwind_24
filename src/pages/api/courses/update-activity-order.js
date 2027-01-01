@@ -2,7 +2,7 @@ import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, listOf, recordOf } from '../../../lib/api/accepts.js';
 import { ValidationError } from '../../../lib/errors/index.js';
-import { subOrgIdsOf, requireModule, requireModuleActivities } from '../../../lib/learning/ownLearning';
+import { requireModule, requireModuleActivities } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -20,9 +20,9 @@ export default createHandler({
     const activityIds = activities.map((activity) => activity.id);
 
     // The module must be the organisation's own, and every activity one of its
-    await requireModule(prisma, subOrgIdsOf(req.orgContext), moduleId);
+    await requireModule(req.db, moduleId);
     if (new Set(activityIds).size !== activityIds.length) throw new ValidationError('Each activity may appear only once');
-    await requireModuleActivities(prisma, moduleId, activityIds);
+    await requireModuleActivities(req.db, moduleId, activityIds);
 
     // Update each activity's order in the database, together
     await prisma.$transaction(

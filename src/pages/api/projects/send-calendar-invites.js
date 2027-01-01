@@ -1,3 +1,4 @@
+import { anyRecord, id, listOf, optional, text, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { finishEmailUsage } from '../../../lib/usage/usageLogger';
@@ -15,7 +16,7 @@ import {
 import { reserveEmailSend } from '../../../lib/features/subscriptionService';
 import { logEachEmail } from '../../../lib/email/emailLogger';
 import { answerResults, logText, sendFailure, sendStopped } from '../../../lib/email/sendResults';
-import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, toRecordId, projectLinks } from '../../../lib/projects/ownProject';
+import { findOwnProject, findProjectEvents, eventIdsFrom, countEventsLeftOut, NAMED_EVENTS, projectLinks } from '../../../lib/projects/ownProject';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
 import { projectClock } from '../../../lib/projects/projectClock.js';
 import { safeHttpUrl, safeTimeZone, oneLine } from '../../../lib/email/safeHtml';
@@ -29,12 +30,23 @@ const RATE_LIMIT_DELAY = 600; // 600ms to be safe (slightly more than 500ms)
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        events: NAMED_EVENTS,
+        groupIds: optional(listOf('The list of groups', id('a group\'s number')), { empty: [] }),
+        instructorEmails: optional(listOf('The list of instructors', text('an email address')), { empty: [] }),
+        dailyFocusData: optional(anyRecord('The focus of the days')),
+        includeMeetingLink: optional(yesNo('Whether the meeting link is in it')),
+        customMeetingLink: optional(text('The meeting link')),
+        timezone: optional(text('The time zone')),
+      },
+    },
+  },
   POST: async (req, res) => {
-    const { projectId, dailyFocusData, includeMeetingLink = true } = req.body;
-    const groupIds = (Array.isArray(req.body.groupIds) ? req.body.groupIds : []).map(toRecordId).filter(Boolean);
-    const instructorEmails = (Array.isArray(req.body.instructorEmails) ? req.body.instructorEmails : [])
-      .filter(email => typeof email === 'string')
-      .map(email => email.trim().toLowerCase());
+    const { projectId, dailyFocusData, includeMeetingLink = true, groupIds = [] } = req.body;
+    const instructorEmails = (req.body.instructorEmails ?? []).map(email => email.trim().toLowerCase());
     const timezone = safeTimeZone(req.body.timezone, 'UTC');
 
     // Require either groups or instructors to send to
@@ -59,7 +71,7 @@ export default createHandler({
 
     // A link alone is not enough: group members must be enrolled in this project and not removed,
     // groups must be groups of this project, instructors must belong to this organization
-    const links = projectLinks({ projectId: toRecordId(projectId), orgContext: req.orgContext });
+    const links = projectLinks({ projectId, orgContext: req.orgContext });
 
     // Fetch project details and groups with participants, inside the signed-in organization only
     const project = await findOwnProject({
@@ -219,7 +231,7 @@ export default createHandler({
       const endDate = event.end ? new Date(event.end) : null;
       const dateKey = clock.dayOf(startDate);
       // The day's focus is text from the sender: kept as text, with a length cap
-      const focusText = dailyFocusData && typeof dailyFocusData === 'object' ? dailyFocusData[dateKey] : null;
+      const focusText = dailyFocusData?.[dateKey];
       const dailyFocus = typeof focusText === 'string' ? focusText.slice(0, DAILY_FOCUS_MAX_LENGTH) : null;
 
       // Get group names for this event

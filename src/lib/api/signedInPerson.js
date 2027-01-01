@@ -29,3 +29,17 @@ export async function signedInName(req) {
   const fullName = [person.firstName, person.lastName].filter(Boolean).join(' ').trim();
   return [fullName, person.name].find((name) => name && !name.includes('@') && name !== PLACEHOLDER) || null;
 }
+
+/**
+ * The signed-in person's account, when a session that changes has to go to a calendar of theirs as well.
+ *
+ * @param {Object} req - Request with req.orgContext
+ * @returns {Promise<{ id: string }|null>} null when no calendar is connected, or each one has to be connected again
+ */
+export function whoHasCalendar(req) {
+  const connected = { isActive: true, OR: [{ lastSyncError: null }, { lastSyncError: { not: { contains: 'invalid_grant' } } }] };
+  return prisma.user.findFirst({
+    where: { workos_user_id: req.orgContext.userId, calendar_integrations: { some: connected } },
+    select: { id: true }
+  });
+}

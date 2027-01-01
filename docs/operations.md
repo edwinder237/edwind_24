@@ -94,7 +94,7 @@ Who does it: ops by API when the main session asks, or the owner on the host's w
 - **`signup-limits`** (added by #187, live since 2026-12-31): a POST to `/api/signup/clean-up` at minute 17 of every eighth hour, UTC (00:17, 08:17 and 16:17). It clears old sign-up attempt counts, so the sign-up limits keep working.
 - **Where they run:** schedules from `vercel.json` start active in production. On preview branches they start inactive.
 - **Cost:** no separate fee. Each run is a normal function call, billed like any other.
-- **Seeing the runs:** on the host, Observability, then Schedules, which shows each schedule's run history. CLI: `vercel schedules executions list signup-limits --since 7d`. They are not listed in the project's older cron-jobs field.
+- **Seeing the runs:** on the host, Observability, then Schedules, which shows each schedule's run history. CLI: `vercel schedules executions list signup-limits --since 7d` (add `--json` for the time and status of each run). A run is shown as `succeeded` or `failed`, without the HTTP status code. The host has no REST endpoint for this history. They are not listed in the project's older cron-jobs field.
 - **Switching one off:** on the host, Observability, then Schedules, then the menu next to "Run Schedule", then Disable. Undo it the same way. CLI: `vercel schedules disable signup-limits`. Removing it from `vercel.json` also works, from the next production build. The older "Disable Cron Jobs" button does not affect schedules.
 
 ## Database

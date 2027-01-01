@@ -231,11 +231,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
     return clock.isSameDay(lastEvent.end, date) ? clock.timeOf(lastEvent.end) : '18:00';
   };
 
+  const typedStart = () => clock.momentOf(clock.dayOf(selectedDate), timeInputValue || '09:00');
+
   // The typed start and end, on the project's clock. Without an end, it follows from the minutes.
   const typedTimes = (minutes) => {
-    const day = clock.dayOf(selectedDate);
-    const start = clock.momentOf(day, timeInputValue || '09:00');
-    const end = endTimeInputValue ? clock.momentOf(day, endTimeInputValue) : new Date(start.getTime() + minutes * 60000);
+    const start = typedStart();
+    const end = endTimeInputValue ? clock.momentOf(clock.dayOf(selectedDate), endTimeInputValue) : new Date(start.getTime() + minutes * 60000);
     return { start: start.toISOString(), end: end.toISOString() };
   };
 
@@ -1087,7 +1088,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {/* Timezone Indicator */}
                 <Chip
                   size="small"
-                  label={getTimezoneOffset(clock.timeZone)}
+                  label={getTimezoneOffset(clock.timeZone, typedStart())}
                   variant="outlined"
                   sx={{
                     fontSize: '0.7rem',
