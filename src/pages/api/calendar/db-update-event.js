@@ -52,17 +52,21 @@ export default createHandler({
 
     const times = readChangedTimes(event, existingEvent);
 
-    // Clean the event data to only include database fields
+    // The place of a session is kept together with its notes and with what an import noted. The window of a session
+    // sends the place alone: the others stay then.
+    const sentProps = Object.keys(event.extendedProps ?? {}).length > 0 ? event.extendedProps : undefined;
+    const changesProps = sentProps !== undefined || event.location !== undefined || event.deliveryMode === 'remote';
     const extendedProps = {
-      ...(event.extendedProps || {}),
+      ...(sentProps ?? existingEvent.extendedProps),
       ...(event.location !== undefined && { location: event.location })
     };
 
-    // Clear physical location from extendedProps when switching to remote
+    // A remote session has no place
     if (event.deliveryMode === 'remote') {
       delete extendedProps.location;
     }
 
+    // Only the fields of the database
     const updateData = {
       title: event.title,
       description: event.description,
@@ -75,7 +79,7 @@ export default createHandler({
       borderColor: event.borderColor,
       editable: event.editable,
       eventStatus: event.eventStatus,
-      extendedProps: Object.keys(extendedProps).length > 0 ? extendedProps : undefined,
+      extendedProps: changesProps ? extendedProps : undefined,
       timezone: event.timezone,
       deliveryMode: event.deliveryMode,
       meetingLink: event.meetingLink,
