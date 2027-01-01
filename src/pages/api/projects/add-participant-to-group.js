@@ -7,19 +7,19 @@
  * organization, and the participant must be enrolled in the group's project.
  */
 
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id } from '../../../lib/api/accepts.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { addParticipantToGroup } from '../../../lib/projects/projectMembers';
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { groupId: id('The group\'s number'), participantId: id('The participant\'s number') } } },
   POST: async (req, res) => {
     const { groupId, participantId } = req.body;
 
     const outcome = await addParticipantToGroup({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       groupId,
       participantId
     });

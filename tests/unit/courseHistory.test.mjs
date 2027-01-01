@@ -50,7 +50,7 @@ const load = async (path) => (await import(new URL(`../../src/pages/api/${path}.
 test('every route that writes to the history is in the list', () => {
   const writers = readdirSync(ROUTES, { recursive: true })
     .map((name) => name.replaceAll('\\', '/'))
-    .filter((name) => name.endsWith('.js') && /\b(createAuditLog|recordChange)\(|course_audit_logs\.create/.test(withoutComments(readFileSync(ROUTES + name, 'utf8'))))
+    .filter((name) => name.endsWith('.js') && /\b(createAuditLog|recordChange|recordNew|recordRemoval)\(|course_audit_logs\.create/.test(withoutComments(readFileSync(ROUTES + name, 'utf8'))))
     .map((name) => name.replace(/\.js$/, ''));
   assert.deepEqual(writers.sort(), WRITERS.map(([path]) => path).sort());
 });

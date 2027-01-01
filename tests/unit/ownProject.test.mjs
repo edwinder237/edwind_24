@@ -2,7 +2,14 @@
 // Two organizations in an in-memory stand-in for the database: no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { register } from 'node:module';
+import { createSchemaDb, failingAt, useAsSharedClient } from '../helpers/schemaDb.mjs';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+let store;
+useAsSharedClient(() => store);
+const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+const {
   MAX_EVENTS_PER_REQUEST,
   countEventsLeftOut,
   eventIdsFrom,
@@ -12,7 +19,7 @@ import {
   findProjectEvents,
   ownSubOrganizationIds,
   toRecordId
-} from '../../src/lib/projects/ownProject.js';
+} = await import('../../src/lib/projects/ownProject.js');
 
 // Organization A: sub-organizations 1 and 2. Organization B: sub-organization 9.
 const ORG_A = { organizationId: 'org-a', subOrganizationIds: [1, 2] };
@@ -32,64 +39,27 @@ function setup() {
       { id: 900, title: 'B event', projectId: 90, start: new Date('2026-01-01T10:00:00Z') }
     ],
     participants: [
-      { projectId: 10, status: 'active', participant: { id: 'p-1', email: 'Ana@Example.test', firstName: 'Ana', lastName: 'Diaz' } },
-      { projectId: 10, status: 'removed', participant: { id: 'p-2', email: 'gone@example.test', firstName: 'Gone', lastName: 'Away' } },
-      { projectId: 90, status: 'active', participant: { id: 'p-9', email: 'bo@example.test', firstName: 'Bo', lastName: 'Other' } }
+      { id: 'p-1', email: 'Ana@Example.test', firstName: 'Ana', lastName: 'Diaz', sub_organization: 1 },
+      { id: 'p-2', email: 'gone@example.test', firstName: 'Gone', lastName: 'Away', sub_organization: 1 },
+      { id: 'p-9', email: 'bo@example.test', firstName: 'Bo', lastName: 'Other', sub_organization: 9 }
     ],
-    eventInstructors: [
-      { eventId: 100, instructor: { email: 'lead@example.test', firstName: 'Lee', lastName: 'Lead', sub_organizationId: 1 } },
-      { eventId: 900, instructor: { email: 'other-lead@example.test', firstName: 'Oth', lastName: 'Er', sub_organizationId: 9 } }
+    project_participants: [
+      { id: 1, projectId: 10, status: 'active', participantId: 'p-1' },
+      { id: 2, projectId: 10, status: 'removed', participantId: 'p-2' },
+      { id: 9, projectId: 90, status: 'active', participantId: 'p-9' }
     ],
-    projectInstructors: [
-      { projectId: 10, instructor: { email: 'coach@example.test', firstName: '', lastName: '', sub_organizationId: 2 } }
-    ]
+    instructors: [
+      { id: 51, email: 'lead@example.test', firstName: 'Lee', lastName: 'Lead', sub_organizationId: 1 },
+      { id: 52, email: 'coach@example.test', firstName: '', lastName: '', sub_organizationId: 2 },
+      { id: 59, email: 'other-lead@example.test', firstName: 'Oth', lastName: 'Er', sub_organizationId: 9 }
+    ],
+    event_instructors: [{ id: 1, eventId: 100, instructorId: 51 }, { id: 2, eventId: 900, instructorId: 59 }],
+    project_instructors: [{ id: 1, projectId: 10, instructorId: 52 }]
   };
-
-  const sameEmail = (stored, filter) => stored.toLowerCase() === filter.equals.toLowerCase() && filter.mode === 'insensitive';
-  const calls = [];
-
-  const db = {
-    projects: {
-      findFirst: async ({ where }) => {
-        calls.push(['projects.findFirst', where]);
-        return data.projects.find(p => p.id === where.id && where.sub_organizationId.in.includes(p.sub_organizationId)) || null;
-      }
-    },
-    events: {
-      findFirst: async ({ where }) => {
-        calls.push(['events.findFirst', where]);
-        return data.events.find(e => {
-          const project = data.projects.find(p => p.id === e.projectId);
-          return e.id === where.id &&
-            where.project.sub_organizationId.in.includes(project.sub_organizationId) &&
-            (where.projectId === undefined || e.projectId === where.projectId);
-        }) || null;
-      },
-      findMany: async ({ where, orderBy }) => {
-        calls.push(['events.findMany', where]);
-        assert.deepEqual(orderBy, { start: 'asc' });
-        return data.events
-          .filter(e => where.id.in.includes(e.id) && e.projectId === where.projectId)
-          .sort((a, b) => a.start - b.start);
-      }
-    },
-    project_participants: {
-      findFirst: async ({ where }) =>
-        data.participants.find(row =>
-          row.projectId === where.projectId && row.status !== where.status.not && sameEmail(row.participant.email, where.participant.email)
-        ) || null
-    },
-    event_instructors: {
-      findFirst: async ({ where }) =>
-        data.eventInstructors.find(row => row.eventId === where.eventId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId)) || null
-    },
-    project_instructors: {
-      findFirst: async ({ where }) =>
-        data.projectInstructors.find(row => row.projectId === where.projectId && sameEmail(row.instructor.email, where.instructor.email) && where.instructor.sub_organizationId.in.includes(row.instructor.sub_organizationId)) || null
-    }
-  };
-
-  return { db, calls };
+  const counted = { calls: 0 };
+  const real = createSchemaDb(data);
+  store = { db: failingAt(real.db, 0, null, counted) };
+  return { db: createScopedDb(ORG_A), dbOfB: createScopedDb(ORG_B), data: real.tables, counted };
 }
 
 test('an id from a request must be a positive whole number', () => {
@@ -110,39 +80,37 @@ test('the sub-organizations come from the verified context', () => {
 
 test('a project of the signed-in organization is found', async () => {
   const { db } = setup();
-  assert.equal((await findOwnProject({ db, orgContext: ORG_A, projectId: 10 })).title, 'A project');
-  assert.equal((await findOwnProject({ db, orgContext: ORG_A, projectId: '11' })).title, 'A second project');
+  assert.equal((await findOwnProject({ db, projectId: 10 })).title, 'A project');
+  assert.equal((await findOwnProject({ db, projectId: '11' })).title, 'A second project');
 });
 
 test('a project of another organization is not found', async () => {
-  const { db } = setup();
-  assert.equal(await findOwnProject({ db, orgContext: ORG_A, projectId: 90 }), null);
-  assert.equal(await findOwnProject({ db, orgContext: ORG_B, projectId: 10 }), null);
+  const { db, dbOfB } = setup();
+  assert.equal(await findOwnProject({ db, projectId: 90 }), null);
+  assert.equal(await findOwnProject({ db: dbOfB, projectId: 10 }), null);
 });
 
-test('without sub-organizations or with a bad id, the database is not even asked', async () => {
-  const { db, calls } = setup();
-  assert.equal(await findOwnProject({ db, orgContext: { subOrganizationIds: [] }, projectId: 10 }), null);
-  assert.equal(await findOwnProject({ db, orgContext: ORG_A, projectId: '10 OR 1=1' }), null);
-  assert.equal(await findOwnEvent({ db, orgContext: {}, eventId: 100 }), null);
-  assert.equal(await findOwnEvent({ db, orgContext: ORG_A, eventId: { id: 100 } }), null);
-  assert.deepEqual(calls, []);
+test('with a bad id, the database is not even asked', async () => {
+  const { db, counted } = setup();
+  assert.equal(await findOwnProject({ db, projectId: '10 OR 1=1' }), null);
+  assert.equal(await findOwnEvent({ db, eventId: { id: 100 } }), null);
+  assert.equal(counted.calls, 0);
 });
 
 test('an event is found only inside the signed-in organization', async () => {
-  const { db } = setup();
-  assert.equal((await findOwnEvent({ db, orgContext: ORG_A, eventId: 100 })).title, 'A event');
-  assert.equal(await findOwnEvent({ db, orgContext: ORG_A, eventId: 900 }), null);
-  assert.equal(await findOwnEvent({ db, orgContext: ORG_B, eventId: 100 }), null);
+  const { db, dbOfB } = setup();
+  assert.equal((await findOwnEvent({ db, eventId: 100 })).title, 'A event');
+  assert.equal(await findOwnEvent({ db, eventId: 900 }), null);
+  assert.equal(await findOwnEvent({ db: dbOfB, eventId: 100 }), null);
 });
 
 test('when a project is named, the event must belong to it', async () => {
   const { db } = setup();
-  assert.equal((await findOwnEvent({ db, orgContext: ORG_A, eventId: 100, projectId: 10 })).id, 100);
-  assert.equal(await findOwnEvent({ db, orgContext: ORG_A, eventId: 100, projectId: 11 }), null);
-  assert.equal(await findOwnEvent({ db, orgContext: ORG_A, eventId: 100, projectId: 'x' }), null);
+  assert.equal((await findOwnEvent({ db, eventId: 100, projectId: 10 })).id, 100);
+  assert.equal(await findOwnEvent({ db, eventId: 100, projectId: 11 }), null);
+  assert.equal(await findOwnEvent({ db, eventId: 100, projectId: 'x' }), null);
   // Another organization's event with one's own project named is still not found
-  assert.equal(await findOwnEvent({ db, orgContext: ORG_A, eventId: 900, projectId: 10 }), null);
+  assert.equal(await findOwnEvent({ db, eventId: 900, projectId: 10 }), null);
 });
 
 test('event ids are read from ids or from objects, and entries without a usable id are left out', () => {
@@ -185,6 +153,29 @@ test('an instructor of the event or of the project is found', async () => {
   assert.deepEqual(await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 101, email: 'coach@example.test' }), {
     email: 'coach@example.test', firstName: 'Instructor', lastName: '', type: 'instructor'
   });
+});
+
+test('an address with a "_" is that address, and of two that differ in capitals only the exact one', async () => {
+  const { db, data } = setup();
+  const find = async (email) => (await findInviteRecipient({ db, orgContext: ORG_A, projectId: 10, eventId: 100, email }))?.email ?? null;
+  for (const [i, email] of ['annxlee@example.test', 'ann_lee@example.test', 'Sam@example.test', 'sam@example.test'].entries()) {
+    data.participants.push({ id: `n-${i}`, email, firstName: 'N', lastName: '', sub_organization: 1 });
+    data.project_participants.push({ id: 20 + i, projectId: 10, status: 'active', participantId: `n-${i}` });
+  }
+  assert.equal(await find('ann_lee@example.test'), 'ann_lee@example.test');
+  assert.equal(await find('Ann_Lee@example.test'), 'ann_lee@example.test');
+  assert.equal(await find('lea_@example.test'), null, 'not the instructor "lead@…"');
+  assert.equal(await find('sam@example.test'), 'sam@example.test');
+  assert.equal(await find('SAM@example.test'), null, 'two people have it, in other capitals: nobody is chosen');
+
+  // The same for an instructor
+  for (const [i, email] of ['le_d@example.test', 'Le_d@example.test'].entries()) {
+    data.instructors.push({ id: 60 + i, email, firstName: 'X', lastName: '', sub_organizationId: 1 });
+    data.event_instructors.unshift({ id: 60 + i, eventId: 100, instructorId: 60 + i });
+  }
+  assert.equal(await find('le_d@example.test'), 'le_d@example.test');
+  assert.equal(await find('LE_D@example.test'), null);
+  assert.equal(await find('lead@example.test'), 'lead@example.test');
 });
 
 test('an address that is not in the project records is not a recipient', async () => {

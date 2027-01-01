@@ -80,11 +80,15 @@ export const courseApi = projectApi.enhanceEndpoints({ addTagTypes: ['Course'] }
 
 export const { useGetCoursesQuery } = courseApi;
 
-/** For a page that asks for the list each time it opens, as before: loading until that answer is there */
+/**
+ * For a page that asks for the list each time it opens, as before: loading until that answer is there. `failed`:
+ * there is no list to show. The page then shows that in place of everything that reads the list: each of those
+ * would ask for it again as it appears, the page would wait for that, take them away, and so on without end.
+ */
 export const useCoursesOnOpen = () => {
   const [openedAt] = useState(() => Date.now());
-  const { fulfilledTimeStamp = 0, isError, isFetching } = useGetCoursesQuery(undefined, { refetchOnMountOrArgChange: true });
-  return { loading: !(fulfilledTimeStamp >= openedAt || (isError && !isFetching)) };
+  const { data, fulfilledTimeStamp = 0, isError, isFetching, refetch } = useGetCoursesQuery(undefined, { refetchOnMountOrArgChange: true });
+  return { loading: !(fulfilledTimeStamp >= openedAt || (isError && !isFetching)), failed: isError && !data, askAgain: refetch };
 };
 
 // ==============================|| FOR THE SCREENS ||============================== //

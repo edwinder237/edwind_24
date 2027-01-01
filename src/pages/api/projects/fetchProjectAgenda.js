@@ -1,9 +1,8 @@
-import prisma from "../../../lib/prisma";
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
-import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 /*
@@ -12,15 +11,6 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
  * sub_organizationId, a support activity's curriculum, a room's training recipient) are read by
  * projectAnswer to hide another organization's records, which then takes them out of the answer.
  */
-
-/** A person as the agenda's event and group lists show them. */
-const PERSON_SHOWN = Object.freeze({
-  id: true,
-  firstName: true,
-  lastName: true,
-  sub_organization: true,
-  role: { select: { title: true, sub_organizationId: true } }
-});
 
 /** A person as the project's own list shows them: the pickers search by email and show tags. */
 const PERSON_LISTED = Object.freeze({
@@ -37,177 +27,121 @@ const PERSON_LISTED = Object.freeze({
 /** An instructor: the name, and the email the invitations and schedule emails go to. */
 const INSTRUCTOR_SHOWN = Object.freeze({ id: true, firstName: true, lastName: true, email: true, sub_organizationId: true });
 
-const notRemoved = { status: { not: 'removed' } };
+/** A group as the sessions show it */
+const GROUP_SHOWN = Object.freeze({ id: true, groupName: true, chipColor: true });
+
+/** An enrolment with its person. The status stays on the server */
+const ENROLMENT = Object.freeze({ id: true, status: true, participant: { select: PERSON_LISTED } });
 
 /*
- * People taken out of the project ("removed") are left out of events and groups in code, not in
- * the query: a filter on the joined enrolment's status lets PostgreSQL choose, once a statement has
- * run a few times on a connection, a plan that walks every enrolment of every organization.
- * The query reads by event and group only, with each enrolment's status, which leaves the answer.
+ * The people of a session or a group, and the groups of a session, are read by number only: the project's own people and
+ * groups are in the same answer, and are put in here in code (withPeopleAndGroups). A filter on the joined enrolment,
+ * on its status or on whose it is, lets PostgreSQL choose, once a statement has run a few times on a connection, a plan
+ * that walks every enrolment of the organization.
  */
-const ENROLMENT_STATUS = Object.freeze({ status: true });
-
-/** A group's members, each with their enrolment (and its status) and the person. */
-const groupMembers = (person) => ({
-  orderBy: { id: 'asc' },
-  select: { id: true, participant: { select: { id: true, ...ENROLMENT_STATUS, participant: { select: person } } } }
-});
-
-/** Only enrolments still in the project, without their status. */
-function stillEnrolled(rows, enrolmentOf, withoutStatus) {
-  return rows.filter((row) => {
-    const enrolment = enrolmentOf(row);
-    return enrolment && enrolment.status !== 'removed';
-  }).map(withoutStatus);
-}
-
-const withoutEnrolmentStatus = (enrolment) => {
-  const { status, ...shown } = enrolment;
-  return shown;
-};
-
-/** An event's attendees and a group's members: only people still in the project. */
-export function onlyEnrolled(answer) {
-  return {
-    ...answer,
-    events: answer.events.map((event) => ({
-      ...event,
-      event_attendees: stillEnrolled(event.event_attendees, (row) => row.enrollee, (row) => ({ ...row, enrollee: withoutEnrolmentStatus(row.enrollee) }))
-    })),
-    groups: answer.groups.map((group) => ({
-      ...group,
-      participants: stillEnrolled(group.participants, (row) => row.participant, (row) => ({ ...row, participant: withoutEnrolmentStatus(row.participant) }))
-    }))
-  };
-}
-
-export function agendaFields(own) {
-  return {
-    id: true,
-    title: true,
-    projectStatus: true,
-    startDate: true,
-    endDate: true,
-    trainingRecipientId: true,
-    events: {
-      where: { deletedAt: null },
-      orderBy: { start: 'asc' },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        eventType: true,
-        projectId: true,
-        courseId: true,
-        supportActivityId: true,
-        start: true,
-        end: true,
-        allDay: true,
-        color: true,
-        backgroundColor: true,
-        borderColor: true,
-        extendedProps: true,
-        timezone: true,
-        deliveryMode: true,
-        meetingLink: true,
-        roomId: true,
-        course: {
-          select: {
-            id: true,
-            title: true,
-            courseCategory: true,
-            code: true,
-            version: true,
-            sub_organizationId: true,
-            // The order is kept without sending moduleOrder and ActivityOrder
-            modules: {
-              orderBy: { moduleOrder: 'asc' },
-              select: {
-                id: true,
-                title: true,
-                activities: {
-                  orderBy: { ActivityOrder: 'asc' },
-                  select: { id: true, title: true, summary: true, duration: true, activityType: true, contentUrl: true }
-                }
+export const AGENDA_FIELDS = {
+  id: true,
+  title: true,
+  projectStatus: true,
+  startDate: true,
+  endDate: true,
+  trainingRecipientId: true,
+  events: {
+    where: { deletedAt: null },
+    orderBy: { start: 'asc' },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      eventType: true,
+      projectId: true,
+      courseId: true,
+      supportActivityId: true,
+      start: true,
+      end: true,
+      allDay: true,
+      color: true,
+      backgroundColor: true,
+      borderColor: true,
+      extendedProps: true,
+      timezone: true,
+      deliveryMode: true,
+      meetingLink: true,
+      roomId: true,
+      course: {
+        select: {
+          id: true,
+          title: true,
+          courseCategory: true,
+          code: true,
+          version: true,
+          sub_organizationId: true,
+          // The order is kept without sending moduleOrder and ActivityOrder
+          modules: {
+            orderBy: { moduleOrder: 'asc' },
+            select: {
+              id: true,
+              title: true,
+              activities: {
+                orderBy: { ActivityOrder: 'asc' },
+                select: { id: true, title: true, summary: true, duration: true, activityType: true, contentUrl: true }
               }
-            },
-            course_participant_roles: {
-              where: { role: own },
-              select: { isRequired: true, role: { select: { id: true, sub_organizationId: true } } }
             }
+          },
+          course_participant_roles: {
+            select: { isRequired: true, role: { select: { id: true, sub_organizationId: true } } }
           }
-        },
-        // Owner only: a support activity of another organization hides its id
-        supportActivity: { select: { curriculum: { select: { sub_organizationId: true } } } },
-        event_attendees: {
-          orderBy: { id: 'asc' },
-          select: {
-            id: true,
-            enrolleeId: true,
-            attendance_status: true,
-            enrollee: { select: { id: true, ...ENROLMENT_STATUS, participant: { select: PERSON_SHOWN } } }
-          }
-        },
-        event_groups: {
-          where: { groups: { project: own } },
-          select: { groupId: true, groups: { select: { id: true, groupName: true, chipColor: true } } }
-        },
-        event_instructors: { select: { instructor: { select: INSTRUCTOR_SHOWN } } },
-        room: { select: { name: true, location: true, training_recipient: { select: { sub_organizationId: true } } } }
-      }
-    },
-    groups: {
-      select: {
-        id: true,
-        projectId: true,
-        groupName: true,
-        chipColor: true,
-        participants: groupMembers(PERSON_SHOWN),
-        group_curriculums: {
-          where: { curriculum: own },
-          select: {
-            isActive: true,
-            curriculum: {
-              select: {
-                id: true,
-                title: true,
-                description: true,
-                sub_organizationId: true,
-                curriculum_courses: {
-                  where: { course: own },
-                  select: { courseId: true, course: { select: { id: true, title: true, sub_organizationId: true } } }
-                }
+        }
+      },
+      // Owner only: a support activity of another organization hides its id
+      supportActivity: { select: { curriculum: { select: { sub_organizationId: true } } } },
+      event_attendees: { orderBy: { id: 'asc' }, select: { id: true, enrolleeId: true, attendance_status: true } },
+      event_groups: { select: { groupId: true } },
+      event_instructors: { select: { instructor: { select: INSTRUCTOR_SHOWN } } },
+      room: { select: { name: true, location: true, training_recipient: { select: { sub_organizationId: true } } } }
+    }
+  },
+  groups: {
+    select: {
+      ...GROUP_SHOWN,
+      projectId: true,
+      participants: { orderBy: { id: 'asc' }, select: { id: true, participantId: true } },
+      group_curriculums: {
+        select: {
+          isActive: true,
+          curriculum: {
+            select: {
+              id: true,
+              title: true,
+              description: true,
+              sub_organizationId: true,
+              curriculum_courses: {
+                select: { courseId: true, course: { select: { id: true, title: true, sub_organizationId: true } } }
               }
             }
           }
         }
       }
-    },
-    participants: {
-      where: notRemoved,
-      select: { id: true, participant: { select: PERSON_LISTED } }
-    },
-    project_curriculums: {
-      where: { curriculum: own },
-      select: {
-        curriculum: {
-          select: {
-            id: true,
-            title: true,
-            sub_organizationId: true,
-            curriculum_courses: {
-              where: { course: own },
-              select: {
-                course: {
-                  select: {
-                    id: true,
-                    title: true,
-                    version: true,
-                    sub_organizationId: true,
-                    course_participant_roles: {
-                      where: { role: own },
-                      select: { isRequired: true, role: { select: { id: true, sub_organizationId: true } } }
-                    }
+    }
+  },
+  participants: { select: ENROLMENT },
+  project_curriculums: {
+    select: {
+      curriculum: {
+        select: {
+          id: true,
+          title: true,
+          sub_organizationId: true,
+          curriculum_courses: {
+            select: {
+              course: {
+                select: {
+                  id: true,
+                  title: true,
+                  version: true,
+                  sub_organizationId: true,
+                  course_participant_roles: {
+                    select: { isRequired: true, role: { select: { id: true, sub_organizationId: true } } }
                   }
                 }
               }
@@ -215,10 +149,61 @@ export function agendaFields(own) {
           }
         }
       }
-    },
-    project_instructors: {
-      select: { instructorType: true, instructor: { select: INSTRUCTOR_SHOWN } }
     }
+  },
+  project_instructors: {
+    select: { instructorType: true, instructor: { select: INSTRUCTOR_SHOWN } }
+  }
+};
+
+/**
+ * Records by their number: those that are read already, and the few that an older link leads to in another project.
+ *
+ * @param {Object[]} read
+ * @param {number[]} named
+ * @param {(numbers: number[]) => Promise<Object[]>} readMore
+ */
+async function byNumber(read, named, readMore) {
+  const known = new Map(read.map((record) => [record.id, record]));
+  const others = [...new Set(named.filter((id) => !known.has(id)))];
+  if (others.length > 0) for (const record of await readMore(others)) known.set(record.id, record);
+  return known;
+}
+
+/** The person as sessions and groups show them: no address, and the role by its name */
+function personShown({ id, firstName, lastName, sub_organization, role }) {
+  return { id, firstName, lastName, sub_organization, role: role && { title: role.title, sub_organizationId: role.sub_organizationId } };
+}
+
+/** The agenda with its people and groups where they belong. Who was taken out of the project is in none of them. */
+async function withPeopleAndGroups(db, { events, groups, participants, ...agenda }) {
+  const attendees = events.flatMap((event) => event.event_attendees);
+  const enrolments = await byNumber(
+    participants,
+    [...attendees.map(({ enrolleeId }) => enrolleeId), ...groups.flatMap((group) => group.participants.map(({ participantId }) => participantId))],
+    (ids) => db.project_participants.findMany({ where: { id: { in: ids } }, select: ENROLMENT })
+  );
+  const groupsShown = await byNumber(
+    groups,
+    events.flatMap((event) => event.event_groups.map(({ groupId }) => groupId)),
+    (ids) => db.groups.findMany({ where: { id: { in: ids } }, select: GROUP_SHOWN })
+  );
+  const stillEnrolled = (id) => (enrolments.get(id)?.status ?? 'removed') !== 'removed';
+  const enrolmentShown = (id) => ({ id, participant: personShown(enrolments.get(id).participant) });
+  const groupShown = ({ id, groupName, chipColor }) => ({ id, groupName, chipColor });
+
+  return {
+    ...agenda,
+    events: events.map((event) => ({
+      ...event,
+      event_attendees: event.event_attendees.filter(({ enrolleeId }) => stillEnrolled(enrolleeId)).map((row) => ({ ...row, enrollee: enrolmentShown(row.enrolleeId) })),
+      event_groups: event.event_groups.filter(({ groupId }) => groupsShown.has(groupId)).map(({ groupId }) => ({ groupId, groups: groupShown(groupsShown.get(groupId)) }))
+    })),
+    groups: groups.map((group) => ({
+      ...group,
+      participants: group.participants.filter(({ participantId }) => stillEnrolled(participantId)).map(({ id, participantId }) => ({ id, participant: enrolmentShown(participantId) }))
+    })),
+    participants: participants.filter(({ id }) => stillEnrolled(id)).map(({ status, ...enrolment }) => enrolment)
   };
 }
 
@@ -234,37 +219,29 @@ function withoutOwnerLinks(event) {
 
 export default createHandler({
   scope: 'org',
+  accepts: { POST: { body: { projectId: id('The project\'s number') } } },
   POST: async (req, res) => {
-    const { projectId } = req.body;
-
-    if (!projectId) {
-      throw new ValidationError('Project ID is required');
-    }
-
     // The project must be the caller's organization's
-    const { id } = await requireProject(req, projectId, { select: { id: true } });
-    const ids = readSubOrganizationIds(req.orgContext);
-    const own = { sub_organizationId: { in: ids } };
+    const { id: projectId } = await requireProject(req, req.body.projectId, { select: { id: true } });
 
     try {
-    // One query for the whole agenda, with only the fields its screens read (see agendaFields)
-    const agenda = await prisma.projects.findUnique({
-      where: { id },
-      select: agendaFields(own)
+    // The whole agenda at once, with only the fields its screens read (see AGENDA_FIELDS)
+    const agenda = await req.db.projects.findUnique({
+      where: { id: projectId },
+      select: AGENDA_FIELDS
     });
 
     if (!agenda) {
       return res.status(404).json({ error: 'Project not found' });
     }
-    const agendaData = onlyEnrolled(projectAnswer(agenda, ids));
+    const agendaData = projectAnswer(await withPeopleAndGroups(req.db, agenda), readSubOrganizationIds(req.orgContext));
 
     // Fetch available rooms based on project's training recipient
     let availableRooms = [];
     if (agendaData.trainingRecipientId) {
-      availableRooms = await prisma.rooms.findMany({
+      availableRooms = await req.db.rooms.findMany({
         where: {
           trainingRecipientId: agendaData.trainingRecipientId,
-          training_recipient: own,
           isActive: true
         },
         select: { id: true, name: true, location: true, capacity: true },

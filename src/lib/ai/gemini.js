@@ -5,7 +5,14 @@
  * Used for AI-powered summarization and content generation
  */
 
-import { GoogleGenerativeAI, GoogleGenerativeAIAbortError } from '@google/generative-ai';
+import {
+  GoogleGenerativeAI,
+  GoogleGenerativeAIAbortError,
+  GoogleGenerativeAIError,
+  GoogleGenerativeAIFetchError,
+  GoogleGenerativeAIRequestInputError,
+  GoogleGenerativeAIResponseError
+} from '@google/generative-ai';
 import { AI_MODEL } from '../constants.js';
 import { logFailure } from '../errors/errorLog.js';
 
@@ -16,7 +23,27 @@ const LONGEST_SUMMARY = 10000;
 const isTooLate = (error) => error instanceof GoogleGenerativeAIAbortError || error.name === 'AbortError';
 
 /** An error whose message is written for the person who asked */
-export class AiError extends Error {}
+export class AiError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'AiError';
+  }
+}
+
+/** The SDK's errors set no name, and the build shortens their classes: most specific first */
+const sdkNameOf = (error) => {
+  if (error instanceof GoogleGenerativeAIAbortError) return 'GoogleGenerativeAIAbortError';
+  if (error instanceof GoogleGenerativeAIFetchError) return 'GoogleGenerativeAIFetchError';
+  if (error instanceof GoogleGenerativeAIRequestInputError) return 'GoogleGenerativeAIRequestInputError';
+  if (error instanceof GoogleGenerativeAIResponseError) return 'GoogleGenerativeAIResponseError';
+  return 'GoogleGenerativeAIError';
+};
+
+/** Gives an error of the SDK its name, so its log says which it is */
+export const withSdkName = (error) => {
+  if (error instanceof GoogleGenerativeAIError && !Object.hasOwn(error, 'name')) error.name = sdkNameOf(error);
+  return error;
+};
 
 /**
  * Initialize Gemini AI client
@@ -203,7 +230,7 @@ ${hasParkingLot ? '- Include parking lot insights when relevant (e.g., "Several 
     };
 
   } catch (error) {
-    logFailure('[Gemini AI] Summarization error:', error);
+    logFailure('[Gemini AI] Summarization error:', withSdkName(error));
 
     // Provide helpful user-friendly error messages
     if (isTooLate(error)) {
@@ -368,7 +395,7 @@ Guidelines:
     };
 
   } catch (error) {
-    logFailure('[Gemini AI] Learning summary error:', error);
+    logFailure('[Gemini AI] Learning summary error:', withSdkName(error));
     throw error;
   }
 };
@@ -389,7 +416,7 @@ export const testGeminiConnection = async () => {
 
     return text.includes('OK');
   } catch (error) {
-    logFailure('[Gemini AI] Connection test failed:', error);
+    logFailure('[Gemini AI] Connection test failed:', withSdkName(error));
     return false;
   }
 };

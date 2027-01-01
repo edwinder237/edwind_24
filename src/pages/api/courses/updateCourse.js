@@ -1,9 +1,8 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import prisma from '../../../lib/prisma';
-import { subOrgIdsOf, requireCourse } from '../../../lib/learning/ownLearning';
+import { requireOwnRecord } from '../../../lib/learning/ownRecords';
 import { recordChange } from '../../../lib/learning/courseChange.js';
 import { LONG, STAYS, day, id, number, optional, text, yesNo } from '../../../lib/api/accepts.js';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 
 /** A form sends the dates that it didn't touch as they were saved: only a changed one is asked for its year */
 function changedDay(sent, saved, what) {
@@ -73,17 +72,10 @@ export default createHandler({
     } = req.body;
 
     // The course must be the organisation's own
-    await requireCourse(prisma, subOrgIdsOf(req.orgContext), courseId);
-
-    // Check if course exists
-    const existingCourse = await prisma.courses.findUnique({
-      where: { id: courseId },
-    });
-
-    if (!existingCourse) throw new NotFoundError('Course not found');
+    const existingCourse = await requireOwnRecord(req.db, 'courses', courseId, 'Course');
 
     // Update the course
-    const course = await prisma.courses.update({
+    const course = await req.db.courses.update({
       where: { id: courseId },
       data: {
         title,
@@ -111,11 +103,6 @@ export default createHandler({
         authorName,
         lastUpdated: new Date(),
       },
-    });
-
-    // Fetch the updated course with additional info
-    const fullCourse = await prisma.courses.findUnique({
-      where: { id: courseId },
       include: {
         modules: true,
         course_tags: true,
@@ -127,7 +114,7 @@ export default createHandler({
     res.status(200).json({
       success: true,
       message: 'Course updated successfully',
-      course: fullCourse,
+      course,
     });
   }
 });

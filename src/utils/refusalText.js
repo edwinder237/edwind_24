@@ -27,5 +27,15 @@ export const refusalText = (failure, generalText) => {
   return answer?.message || answer?.error || generalText;
 };
 
+/**
+ * The answer to a fetch. fetch itself is content with a refusal too: here anything but a yes is thrown, the way
+ * refusalText reads it, so that the catch of the caller can say why.
+ */
+export const answerOf = async (response) => {
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw { status: response.status, data };
+  return data;
+};
+
 /** Whether the app's axios was told no because of who asks: 401, 403 or 404. Asking again doesn't help then */
 export const isDenied = (failure) => Boolean(refusalOf(failure)) && !ABOUT_THE_QUESTION.includes(failure.code);

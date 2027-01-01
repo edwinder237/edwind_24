@@ -2,9 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { register } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PERSON_SUMMARY_FIELDS, ORGANIZATION_SUMMARY_FIELDS, USER_FIELDS_NEVER_SENT, withoutRecorderIds } from '../../src/lib/api/responseFields.js';
+import { PERSON_SUMMARY_FIELDS, USER_FIELDS_NEVER_SENT, withoutRecorderIds } from '../../src/lib/api/responseFields.js';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
+const { PROJECT_LIST_FIELDS } = await import('../../src/lib/projects/projectFields.js');
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (path) => readFileSync(join(ROOT, path), 'utf8');
@@ -49,26 +53,14 @@ test('the person summary names real user fields and none of the ones that never 
   assert.deepEqual([...USER_FIELDS_NEVER_SENT].sort(), ['password', 'workos_user_id']);
 });
 
-test('an organisation travelling inside another record is an id and a title', () => {
-  assert.deepEqual(ORGANIZATION_SUMMARY_FIELDS, { id: true, title: true });
-  assert.ok(Object.isFrozen(ORGANIZATION_SUMMARY_FIELDS));
-});
-
-test('the two project answers name the fields they send for the user and the organisation', () => {
-  for (const file of ['src/pages/api/projects/updateProject.js']) {
-    const source = read(file);
-    assert.match(source, /user: \{ select: PERSON_SUMMARY_FIELDS \},/, `${file}: the user by named fields`);
-    assert.match(source, /organization: \{ select: ORGANIZATION_SUMMARY_FIELDS \}/, `${file}: the organisation by named fields`);
-    assert.doesNotMatch(source, /\buser:\s*true\b/, `${file}: never the whole user row`);
-    assert.doesNotMatch(source, /\borganization:\s*true\b/, `${file}: never the whole organisation row`);
+test('the answers about a project name the fields they send: of the user the id and the name, of the organisation the title', () => {
+  const { user, sub_organization } = PROJECT_LIST_FIELDS;
+  assert.deepEqual([user, sub_organization], [{ select: { id: true, name: true } }, { select: { title: true, organization: { select: { title: true } } } }]);
+  for (const name of ['fetchProjects', 'updateProject']) {
+    const source = read(`src/pages/api/projects/${name}.js`);
+    assert.match(source, /select: PROJECT_LIST_FIELDS/, name);
+    assert.doesNotMatch(source, /\binclude:|\b(user|organization|curriculum|instructor|training_recipient|project_settings|participants|events|groups):\s*true\b/, `${name}: no whole row`);
   }
-});
-
-test('the projects list names fewer fields still: the user\'s id and name, the organisation\'s title', () => {
-  const source = read('src/pages/api/projects/fetchProjects.js');
-  assert.match(source, /user: \{ select: \{ id: true, name: true \} \},/);
-  assert.match(source, /organization: \{ select: \{ title: true \} \}/);
-  assert.doesNotMatch(source, /\b(user|organization|curriculum|instructor|training_recipient|project_settings):\s*true\b/);
 });
 
 // The line that opens the object a given line sits in, or -1.

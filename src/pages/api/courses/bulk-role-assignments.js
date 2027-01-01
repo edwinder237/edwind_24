@@ -1,53 +1,93 @@
-import prisma from '../../../lib/prisma';
-import { createHandler } from '../../../lib/api/createHandler';
-import { ownContent, withOwn } from '../../../lib/prisma/tenancy.js';
-import { ValidationError } from '../../../lib/errors/index.js';
-import { STAYS, id, listOf, oneOf, optional, recordOf, yesNo } from '../../../lib/api/accepts.js';
-import { subOrgIdsOf } from '../../../lib/learning/ownLearning';
-import {
-  requireOwnRecord,
-  ownCourseSubOrganization,
-  ownModuleSubOrganization,
-  requireActiveRoleOf,
-} from '../../../lib/learning/ownRecords';
-
-const ASSIGNMENT_TABLE = { course: 'course_participant_roles', module: 'module_participant_roles' };
-
-function refuseRepeat(seen, key) {
-  if (seen.has(key)) throw new ValidationError('Each change may appear only once');
-  seen.add(key);
-}
-
 /**
- * Checks every operation before any runs: what its type needs, an own course or
- * module, an active role of the same sub-organisation, and an own assignment.
+ * The roles of a course and of all its modules, in one request each way.
+ *
+ * GET ?courseId=…
+ *   { course: { id, assignments }, modules: [{ id, title, moduleOrder, assignments }], availableRoles }
+ *   An assignment has its id, roleId, isRequired and role.
+ *
+ * POST { operations: [ … ] }: every change of a screen at once, all of them or none. An operation is one of
+ *   { type: 'CREATE', entityType: 'course' | 'module', entityId, roleId, isRequired }   entityId: of the course or module
+ *   { type: 'UPDATE', entityType, assignmentId, isRequired }
+ *   { type: 'DELETE', entityType, assignmentId }
+ *   Answers { results: [{ operation, result }] } in the same order: the assignment with its role, or { deleted: true }
  */
-async function readOperations(db, subOrganizationIds, operations) {
-  const checked = [];
-  const seen = new Set();
-  for (const operation of operations) {
-    const { type, entityType, entityId, roleId, assignmentId, isRequired } = operation;
-    if (type === 'CREATE' ? !entityId || !roleId : !assignmentId) throw new ValidationError('Invalid operation');
-    if (type === 'CREATE') {
-      const subOrganizationId = entityType === 'course'
-        ? await ownCourseSubOrganization(db, subOrganizationIds, entityId)
-        : await ownModuleSubOrganization(db, subOrganizationIds, entityId);
-      await requireActiveRoleOf(db, subOrganizationId, roleId);
-      refuseRepeat(seen, `${type}:${entityType}:${entityId}:${roleId}`);
-      checked.push({ operation, type, entityType, entityId, roleId, isRequired });
-    } else {
-      await requireOwnRecord(db, ASSIGNMENT_TABLE[entityType], subOrganizationIds, assignmentId, 'Role assignment');
-      // One change per assignment in a list
-      refuseRepeat(seen, `assignment:${entityType}:${assignmentId}`);
-      checked.push({ operation, type, entityType, assignmentId, isRequired });
+import { createHandler } from '../../../lib/api/createHandler';
+import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { STAYS, id, listOf, oneOf, optional, recordOf, yesNo } from '../../../lib/api/accepts.js';
+
+const WITH_ROLE = { role: true };
+const NOT_DELETED = { course: { deletedAt: null } };
+/** Where a role can be assigned: the records it is assigned to, and whose sub-organization they are of. Not in a deleted course */
+const PLACES = {
+  course: {
+    table: 'course_participant_roles', key: 'courseId', missing: 'Course not found', there: NOT_DELETED,
+    find: (db, ids) => db.courses.findMany({ where: { id: { in: ids } }, select: { id: true, sub_organizationId: true } })
+  },
+  module: {
+    table: 'module_participant_roles', key: 'moduleId', missing: 'Module not found', there: { module: NOT_DELETED },
+    find: async (db, ids) => (await db.modules.findMany({ where: { id: { in: ids }, ...NOT_DELETED }, select: { id: true, course: { select: { sub_organizationId: true } } } }))
+      .map((module) => ({ id: module.id, sub_organizationId: module.course.sub_organizationId }))
+  }
+};
+const byNumber = (records) => new Map(records.map((record) => [record.id, record]));
+const numbers = (operations, field) => [...new Set(operations.map((operation) => operation[field]))];
+
+/** What an operation changes. Two operations of a request can't change the same */
+const changed = ({ type, entityType, entityId, roleId, assignmentId }) => (type === 'CREATE' ? `${entityType} ${entityId} ${roleId}` : `${entityType} ${assignmentId}`);
+
+/** Before anything is saved: what a new one needs, an own course or module with an active role of the same sub-organization */
+async function requireOwnOperations(db, operations) {
+  if (operations.some(({ type, entityId, roleId, assignmentId }) => (type === 'CREATE' ? !entityId || !roleId : !assignmentId))) throw new ValidationError('Invalid operation');
+  if (new Set(operations.map(changed)).size !== operations.length) throw new ValidationError('Each change may appear only once');
+
+  const roleIds = numbers(operations.filter(({ type }) => type === 'CREATE'), 'roleId');
+  const roles = byNumber(roleIds.length === 0 ? [] : await db.sub_organization_participant_role.findMany({ where: { id: { in: roleIds }, isActive: true }, select: { id: true, sub_organizationId: true } }));
+  for (const [entityType, { missing, find }] of Object.entries(PLACES)) {
+    const made = operations.filter((operation) => operation.type === 'CREATE' && operation.entityType === entityType);
+    const places = byNumber(made.length === 0 ? [] : await find(db, numbers(made, 'entityId')));
+    for (const { entityId, roleId } of made) {
+      if (!places.has(entityId)) throw new NotFoundError(missing);
+      if (roles.get(roleId)?.sub_organizationId !== places.get(entityId).sub_organizationId) throw new NotFoundError('Role not found');
     }
   }
-  return checked;
+}
+
+/** Saves the operations of one place, and gives each its result. An assignment that isn't the caller's stops them all */
+async function save(db, entityType, operations, userId, results) {
+  const { table, key, there } = PLACES[entityType];
+  const named = (all) => ({ id: { in: numbers(all, 'assignmentId') }, ...there });
+  const of = (type) => operations.filter((operation) => operation.type === type);
+  const requireAll = ({ count }, all) => { if (count !== all.length) throw new NotFoundError('Role assignment not found'); };
+
+  // What goes, goes first: the same role may come back in the same request
+  const removed = of('DELETE');
+  if (removed.length > 0) requireAll(await db[table].deleteMany({ where: named(removed) }), removed);
+  for (const operation of removed) results.set(operation, { deleted: true });
+
+  const updated = of('UPDATE');
+  for (const isRequired of new Set(updated.map((operation) => operation.isRequired))) {
+    const same = updated.filter((operation) => operation.isRequired === isRequired);
+    requireAll(await db[table].updateMany({ where: named(same), data: { isRequired, updatedBy: userId } }), same);
+  }
+  const now = byNumber(updated.length === 0 ? [] : await db[table].findMany({ where: named(updated), include: WITH_ROLE }));
+  for (const operation of updated) {
+    if (!now.has(operation.assignmentId)) throw new NotFoundError('Role assignment not found');
+    results.set(operation, now.get(operation.assignmentId));
+  }
+
+  const made = of('CREATE');
+  if (made.length === 0) return;
+  const rows = await db[table].createManyAndReturn({
+    data: made.map(({ entityId, roleId, isRequired }) => ({ [key]: entityId, roleId, isRequired: isRequired ?? true, createdBy: userId })),
+    include: WITH_ROLE
+  });
+  const place = new Map(rows.map((row) => [`${row[key]} ${row.roleId}`, row]));
+  for (const operation of made) results.set(operation, place.get(`${operation.entityId} ${operation.roleId}`));
 }
 
 const operation = recordOf('an operation', {
   type: oneOf('its type', ['CREATE', 'UPDATE', 'DELETE']),
-  entityType: oneOf('its place', Object.keys(ASSIGNMENT_TABLE)),
+  entityType: oneOf('its place', Object.keys(PLACES)),
   entityId: optional(id('the number of its course or module')),
   roleId: optional(id('its role\'s number')),
   assignmentId: optional(id('its assignment\'s number')),
@@ -58,16 +98,13 @@ export default createHandler({
   scope: 'org',
   accepts: {
     GET: { query: { courseId: id('The course\'s number') } },
-    POST: { body: { operations: listOf('The list of operations', operation, { max: 500 }) } },
+    // A course of 100 modules with 20 roles each
+    POST: { body: { operations: listOf('The list of operations', operation, { max: 2000 }) } },
   },
   GET: async (req, res) => {
-    // Get ALL role assignments for a course and its modules in one efficient query
     const { courseId } = req.query;
-
-    // Get course info with its modules in one query: the organisation's own course only
-    const ownIds = subOrgIdsOf(req.orgContext);
-    const courseWithModules = ownIds.length === 0 ? null : await prisma.courses.findFirst({
-      where: { id: courseId, sub_organizationId: { in: ownIds } },
+    const course = await req.db.courses.findUnique({
+      where: { id: courseId },
       select: {
         id: true,
         sub_organizationId: true,
@@ -84,185 +121,43 @@ export default createHandler({
       }
     });
 
-    if (!courseWithModules) {
+    if (!course) {
       return res.status(404).json({ error: 'Course not found' });
     }
 
-    // Get all module IDs for batch querying
-    const moduleIds = courseWithModules.modules.map(m => m.id);
-
-    // Batch query: Get course assignments, all module assignments, and available roles in parallel
+    const moduleIds = course.modules.map(({ id }) => id);
     const [courseAssignments, moduleAssignments, availableRoles] = await Promise.all([
-      // Course role assignments
-      prisma.course_participant_roles.findMany({
-        where: {
-          courseId,
-          role: ownContent(ownIds)
-        },
-        include: {
-          role: true
-        },
-        orderBy: {
-          role: {
-            title: 'asc'
-          }
-        }
-      }),
-
-      // ALL module role assignments in one query
-      moduleIds.length > 0 ? prisma.module_participant_roles.findMany({
-        where: {
-          moduleId: {
-            in: moduleIds
-          },
-          role: ownContent(ownIds)
-        },
-        include: {
-          role: true,
-          module: {
-            select: {
-              id: true,
-              title: true
-            }
-          }
-        },
-        orderBy: [
-          {
-            moduleId: 'asc'
-          },
-          {
-            role: {
-              title: 'asc'
-            }
-          }
-        ]
+      req.db.course_participant_roles.findMany({ where: { courseId }, include: WITH_ROLE, orderBy: { role: { title: 'asc' } } }),
+      moduleIds.length > 0 ? req.db.module_participant_roles.findMany({
+        where: { moduleId: { in: moduleIds } },
+        include: { ...WITH_ROLE, module: { select: { id: true, title: true } } },
+        orderBy: { role: { title: 'asc' } }
       }) : [],
-
-      // Available roles for the organization
-      prisma.sub_organization_participant_role.findMany({
-        where: {
-          sub_organizationId: courseWithModules.sub_organizationId,
-          isActive: true
-        },
-        orderBy: {
-          title: 'asc'
-        }
-      })
+      req.db.sub_organization_participant_role.findMany({ where: { sub_organizationId: course.sub_organizationId, isActive: true }, orderBy: { title: 'asc' } })
     ]);
 
-    // Group module assignments by moduleId for easier consumption
-    const moduleAssignmentsByModule = {};
-    moduleAssignments.forEach(assignment => {
-      if (!moduleAssignmentsByModule[assignment.moduleId]) {
-        moduleAssignmentsByModule[assignment.moduleId] = [];
-      }
-      moduleAssignmentsByModule[assignment.moduleId].push(assignment);
-    });
-
+    const ofModule = Map.groupBy(moduleAssignments, ({ moduleId }) => moduleId);
     return res.status(200).json({
-      course: {
-        id: courseWithModules.id,
-        assignments: courseAssignments
-      },
-      modules: courseWithModules.modules.map(module => ({
-        id: module.id,
-        title: module.title,
-        moduleOrder: module.moduleOrder,
-        assignments: moduleAssignmentsByModule[module.id] || []
-      })),
-      availableRoles,
-      totalQueries: 3, // Only 3 database queries instead of 1 + N where N = number of modules
-      optimizationNote: 'This endpoint replaces multiple individual calls with bulk data fetching'
+      course: { id: course.id, assignments: courseAssignments },
+      modules: course.modules.map((module) => ({ ...module, assignments: ofModule.get(module.id) ?? [] })),
+      availableRoles
     });
   },
 
   POST: async (req, res) => {
-    // Bulk update multiple assignments at once
     const { operations } = req.body;
+    await requireOwnOperations(req.db, operations);
 
-    // All or nothing: every operation is checked before any runs
-    const ownIds = subOrgIdsOf(req.orgContext);
-    const checkedOperations = await readOperations(prisma, ownIds, operations);
-    const userId = req.orgContext.userId;
-
-    const results = [];
-
-    // All operations in one transaction: if one fails, none is kept and the
-    // request fails
-    await prisma.$transaction(async (tx) => {
-      for (const { operation, type, entityType, entityId, roleId, assignmentId, isRequired } of checkedOperations) {
-
-        switch (type) {
-          case 'CREATE':
-            if (entityType === 'course') {
-              const newAssignment = await tx.course_participant_roles.create({
-                data: {
-                  courseId: entityId,
-                  roleId,
-                  isRequired: isRequired ?? true,
-                  createdBy: userId
-                },
-                include: { role: true }
-              });
-              results.push({ operation, result: newAssignment });
-            } else if (entityType === 'module') {
-              const newAssignment = await tx.module_participant_roles.create({
-                data: {
-                  moduleId: entityId,
-                  roleId,
-                  isRequired: isRequired ?? true,
-                  createdBy: userId
-                },
-                include: { role: true }
-              });
-              results.push({ operation, result: newAssignment });
-            }
-            break;
-
-          case 'UPDATE':
-            if (entityType === 'course') {
-              const updated = await tx.course_participant_roles.update({
-                where: { id: assignmentId },
-                data: {
-                  isRequired,
-                  updatedBy: userId
-                },
-                include: { role: true }
-              });
-              results.push({ operation, result: withOwn(updated, ['role'], ownIds) });
-            } else if (entityType === 'module') {
-              const updated = await tx.module_participant_roles.update({
-                where: { id: assignmentId },
-                data: {
-                  isRequired,
-                  updatedBy: userId
-                },
-                include: { role: true }
-              });
-              results.push({ operation, result: withOwn(updated, ['role'], ownIds) });
-            }
-            break;
-
-          case 'DELETE':
-            if (entityType === 'course') {
-              await tx.course_participant_roles.delete({
-                where: { id: assignmentId }
-              });
-              results.push({ operation, result: { deleted: true } });
-            } else if (entityType === 'module') {
-              await tx.module_participant_roles.delete({
-                where: { id: assignmentId }
-              });
-              results.push({ operation, result: { deleted: true } });
-            }
-            break;
-        }
+    const results = new Map();
+    await req.db.$transaction(async (db) => {
+      for (const entityType of Object.keys(PLACES)) {
+        await save(db, entityType, operations.filter((one) => one.entityType === entityType), req.orgContext.userId, results);
       }
     });
 
     return res.status(200).json({
       message: 'Bulk operations completed',
-      results,
+      results: operations.map((one) => ({ operation: one, result: results.get(one) })),
       totalOperations: operations.length
     });
   }

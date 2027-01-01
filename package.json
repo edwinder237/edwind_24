@@ -3,8 +3,8 @@
   "version": "0.8.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 8081",
-    "build": "prisma generate && next build",
+    "dev": "next dev --webpack -p 8081",
+    "build": "prisma generate && next build --turbopack && node scripts/check-functions.js",
     "start": "next start",
     "test": "node --test 'tests/unit/**/*.test.{js,mjs,cjs}'",
     "seed": "node prisma/seed.js",
@@ -36,10 +36,8 @@
     "@paralleldrive/cuid2": "^2.2.2",
     "@prisma/client": "^6.11.1",
     "@react-google-maps/api": "^2.20.7",
-    "@react-native-async-storage/async-storage": "^1.21.0",
     "@react-pdf/renderer": "^3.1.7",
-    "@reduxjs/toolkit": "^1.8.6",
-    "@tanstack/react-query": "^5.18.1",
+    "@reduxjs/toolkit": "^2.17.0",
     "@workos-inc/node": "^7.58.0",
     "apexcharts": "^3.37.1",
     "autosuggest-highlight": "^3.3.4",
@@ -57,7 +55,7 @@
     "match-sorter": "^6.3.1",
     "micro": "^10.0.1",
     "moment-timezone": "^0.6.0",
-    "next": "15.5.31",
+    "next": "16.5.3",
     "prop-types": "^15.8.1",
     "puppeteer": "^24.34.0",
     "react": "^18.3.1",
@@ -72,13 +70,12 @@
     "react-intersection-observer": "^9.16.0",
     "react-intl": "^6.2.0",
     "react-number-format": "^5.1.4",
-    "react-redux": "^8.0.4",
+    "react-redux": "^9.3.3",
     "react-syntax-highlighter": "^15.5.0",
     "react-table": "^7.8.0",
     "react-timer-hook": "^3.0.5",
     "react-window": "^1.8.7",
-    "redux": "^4.2.0",
-    "redux-persist": "^6.0.0",
+    "redux": "^5.0.1",
     "regenerator-runtime": "^0.14.1",
     "resend": "^4.7.0",
     "sharp": "0.34.3",
@@ -92,6 +89,7 @@
     "yup": "^0.32.11"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
     "eslint": "^8.57.0",
     "eslint-config-next": "^15.3.5",
     "eslint-config-prettier": "^8.5.0",
@@ -100,7 +98,8 @@
     "eslint-plugin-react": "^7.31.10",
     "eslint-plugin-react-hooks": "^4.6.0",
     "prettier": "^2.7.1",
-    "prisma": "6.11.1"
+    "prisma": "6.11.1",
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": "26.x"

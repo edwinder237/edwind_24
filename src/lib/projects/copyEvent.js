@@ -13,11 +13,11 @@
  */
 
 import { ownEventLinks } from '../calendar/eventLinks.js';
-import { findOwnEvent, ownSubOrganizationIds, projectLinks } from './ownProject.js';
+import { findOwnEvent, projectLinks } from './ownProject.js';
 
 /**
  * @param {Object} params
- * @param {Object} params.db - Prisma client (or a stand-in with the same calls)
+ * @param {Object} params.db - req.db
  * @param {Object} params.orgContext - Verified request context
  * @param {unknown} params.eventId - Event id from the request
  * @param {Date} params.start
@@ -27,7 +27,6 @@ import { findOwnEvent, ownSubOrganizationIds, projectLinks } from './ownProject.
 export async function copyEvent({ db, orgContext, eventId, start, end }) {
   const event = await findOwnEvent({
     db,
-    orgContext,
     eventId,
     include: projectId => {
       const { eventInstructors, eventGroups, eventAttendees } = projectLinks({ projectId, orgContext });
@@ -41,7 +40,7 @@ export async function copyEvent({ db, orgContext, eventId, start, end }) {
   });
   if (!event) return null;
 
-  const links = await ownEventLinks(db, ownSubOrganizationIds(orgContext), event);
+  const links = await ownEventLinks(db, event);
   const location = event.extendedProps?.location;
 
   // All of it, or none of it

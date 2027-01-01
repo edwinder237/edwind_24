@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { subOrgIdsOf, trainingPlanWhere } from '../../../lib/learning/ownLearning';
+import { isOwnPlan } from '../../../lib/learning/ownLearning';
 
 export default createHandler({
   scope: 'org',
@@ -14,52 +14,19 @@ export default createHandler({
       });
     }
 
-    // Training plans of the project or its curriculums: the organization's own project,
-    // and only the plans it may read
-    const readablePlans = { ...trainingPlanWhere(subOrgIdsOf(req.orgContext)), status: { in: ['active', 'draft'] } };
-    const project = await requireProject(req, projectId, {
+    // Training plans of the project or its curriculums. Of their days only how many, and how many parts each has
+    const readablePlans = {
+      where: { status: { in: ['active', 'draft'] } },
       include: {
-        project_curriculums: {
-          include: {
-            curriculum: {
-              include: {
-                training_plans: {
-                  where: readablePlans,
-                  include: {
-                    days: {
-                      include: {
-                        modules: {
-                          include: {
-                            course: { select: { title: true } },
-                            module: { select: { title: true } },
-                            supportActivity: { select: { title: true } }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        training_plans: {
-          where: readablePlans,
-          include: {
-            curriculum: { select: { title: true } },
-            days: {
-              include: {
-                modules: {
-                  include: {
-                    course: { select: { title: true } },
-                    module: { select: { title: true } },
-                    supportActivity: { select: { title: true } }
-                  }
-                }
-              }
-            }
-          }
-        }
+        project: { select: { id: true } },
+        curriculum: { select: { title: true } },
+        days: { select: { _count: { select: { modules: true } } } }
+      }
+    };
+    const project = await requireProject(req, projectId, {
+      select: {
+        project_curriculums: { select: { curriculum: { select: { title: true, training_plans: readablePlans } } } },
+        training_plans: readablePlans
       }
     });
 
@@ -67,38 +34,32 @@ export default createHandler({
     const trainingPlansMap = new Map();
 
     // Add training plans directly associated with the project
-    if (project.training_plans) {
-      project.training_plans.forEach(plan => {
-        trainingPlansMap.set(plan.id, {
-          ...plan,
-          source: 'project',
-          curriculumTitle: plan.curriculum?.title || 'Direct Project Plan'
-        });
+    project.training_plans.forEach(plan => {
+      trainingPlansMap.set(plan.id, {
+        ...plan,
+        source: 'project',
+        curriculumTitle: plan.curriculum?.title || 'Direct Project Plan'
       });
-    }
+    });
 
     // Add training plans from project curriculums
-    if (project.project_curriculums) {
-      project.project_curriculums.forEach(pc => {
-        if (pc.curriculum.training_plans) {
-          pc.curriculum.training_plans.forEach(plan => {
-            if (!trainingPlansMap.has(plan.id)) {
-              trainingPlansMap.set(plan.id, {
-                ...plan,
-                source: 'curriculum',
-                curriculumTitle: pc.curriculum.title
-              });
-            }
+    project.project_curriculums.forEach(pc => {
+      pc.curriculum.training_plans.filter(isOwnPlan).forEach(plan => {
+        if (!trainingPlansMap.has(plan.id)) {
+          trainingPlansMap.set(plan.id, {
+            ...plan,
+            source: 'curriculum',
+            curriculumTitle: pc.curriculum.title
           });
         }
       });
-    }
+    });
 
     const trainingPlans = Array.from(trainingPlansMap.values());
 
     // Calculate summary stats for each training plan
     const trainingPlansWithStats = trainingPlans.map(plan => {
-      const totalItems = plan.days.reduce((total, day) => total + day.modules.length, 0);
+      const totalItems = plan.days.reduce((total, day) => total + day._count.modules, 0);
       const totalDays = plan.days.length;
 
       return {

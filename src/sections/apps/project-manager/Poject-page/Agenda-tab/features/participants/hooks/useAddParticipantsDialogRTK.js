@@ -101,7 +101,7 @@ export const useAddParticipantsDialogRTK = (selectedEvent, singleProject, enable
         participants: selectedParticipants,
         groups: selectedGroups,
         projectId: singleProject?.id
-      }));
+      })).unwrap();
 
       closeDialog();
     } catch (error) {

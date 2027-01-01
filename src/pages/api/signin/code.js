@@ -1,5 +1,6 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { optional, yesNo } from '../../../lib/api/accepts.js';
 import { appendSetCookie } from '../../../lib/auth/sessionIdentity.js';
 import { arrivalOf, sendArrivalCode } from '../../../lib/signup/arrival.js';
 import { arrivalCodeCookie, hasCode } from '../../../lib/signup/arrivalPass.js';
@@ -14,10 +15,11 @@ import { makeCode } from '../../../lib/signup/signupPass.js';
  */
 export default createHandler({
   scope: 'public',
+  accepts: { POST: { body: { again: optional(yesNo('Whether a new code is asked for')) } } },
   POST: signupStep(async (req, res) => {
     const { pass, account, refused } = await arrivalOf(req);
     if (refused) return refuseCode(res, { refused });
-    if (req.body?.again !== true && hasCode(pass)) return res.status(200).json({ asked: true });
+    if (req.body.again !== true && hasCode(pass)) return res.status(200).json({ asked: true });
 
     // The limits come first, and count every request, whoever it is for. Not counted is not sent.
     const { emailId, refused: isOver } = await countOnce(prisma, 'send', { email: account.email, req, use: SIGN_IN });

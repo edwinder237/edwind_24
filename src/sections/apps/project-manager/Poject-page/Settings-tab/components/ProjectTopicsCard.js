@@ -19,6 +19,8 @@ import {
 } from '@mui/icons-material';
 import { useDispatch, useSelector } from 'store';
 import MainCard from 'components/MainCard';
+import NotLoaded from 'components/NotLoaded';
+import { answerOf } from 'utils/refusalText';
 import DeleteCard from 'components/cards/DeleteCard';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { selectProjectTopics, selectAvailableTopics, selectProjectInfo, updateProjectTags } from 'store/reducers/project/settings';
@@ -39,6 +41,7 @@ const ProjectTopicsCard = React.memo(({ projectId }) => {
   const [formError, setFormError] = useState('');
   const [topics, setTopics] = useState([]);
   const [availableTopics, setAvailableTopics] = useState([]);
+  const [topicsFailed, setTopicsFailed] = useState(false);
 
   // Fetch project topics from the project's tags field
   const fetchTopics = async () => {
@@ -103,16 +106,12 @@ const ProjectTopicsCard = React.memo(({ projectId }) => {
   const fetchAvailableTopics = async () => {
     if (!singleProject?.sub_organizationId) return;
     
+    setTopicsFailed(false);
     try {
-      const response = await fetch(`/api/topics?sub_organizationId=${singleProject.sub_organizationId}`);
-      if (response.ok) {
-        const data = await response.json();
-        setAvailableTopics(data || []);
-      } else {
-        console.error('Failed to fetch available topics');
-      }
+      setAvailableTopics(await answerOf(await fetch(`/api/topics?sub_organizationId=${singleProject.sub_organizationId}`)));
     } catch (error) {
       console.error('Error fetching available topics:', error);
+      setTopicsFailed(true);
     }
   };
 
@@ -365,7 +364,9 @@ const ProjectTopicsCard = React.memo(({ projectId }) => {
               </Alert>
             )}
 
+            {topicsFailed && <Box sx={{ mb: 2 }}><NotLoaded what="The topics" onRetry={fetchAvailableTopics} /></Box>}
             <Autocomplete
+              disabled={topicsFailed}
               options={availableTopics.filter(topic =>
                 !topics.some(projectTopic => projectTopic.title === topic.title)
               )}

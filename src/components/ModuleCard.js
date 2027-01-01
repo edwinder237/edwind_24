@@ -9,7 +9,8 @@ const ModuleCard = ({ module, index, onUpdateTitle, onCancelEdit, onDelete, onDu
   const [title, setTitle] = useState(module.title);
   const [anchorEl, setAnchorEl] = useState(null);
   const inputRef = useRef(null);
-  
+  const saving = useRef(false);
+
   const isMenuOpen = Boolean(anchorEl);
 
   // Helper function to get importance color
@@ -82,9 +83,18 @@ const ModuleCard = ({ module, index, onUpdateTitle, onCancelEdit, onDelete, onDu
     }
   }, [isEditing]);
 
-  const handleSave = () => {
-    onUpdateTitle(module.id, title);
-    setIsEditing(false);
+  // Enter, the tick and leaving the field can come right after each other: one save at a time.
+  // A title that was not saved stays in its field
+  const handleSave = async () => {
+    if (saving.current) return;
+    if (!title.trim()) {
+      handleCancel();
+      return;
+    }
+    saving.current = true;
+    const isSaved = await onUpdateTitle(module.id, title);
+    saving.current = false;
+    if (isSaved) setIsEditing(false);
   };
 
   const handleCancel = () => {
@@ -228,7 +238,8 @@ const ModuleCard = ({ module, index, onUpdateTitle, onCancelEdit, onDelete, onDu
               <IconButton aria-label="save" size="small" onClick={handleSave} disabled={!title.trim()}>
                 <CheckOutlined fontSize="small" />
               </IconButton>
-              <IconButton aria-label="cancel" size="small" onClick={handleCancel}>
+              {/* Without leaving the field first, because leaving it saves */}
+              <IconButton aria-label="cancel" size="small" onMouseDown={(event) => event.preventDefault()} onClick={handleCancel}>
                 <CloseOutlined fontSize="small" />
               </IconButton>
             </Stack>

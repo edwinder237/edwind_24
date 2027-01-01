@@ -24,7 +24,6 @@ const TRANSLATIONS = {
     noParticipants: 'No participants',
     schedule: 'Schedule',
     focusOfTheDay: 'Focus of the day',
-    availableOnTrainingDay: 'Available on training day',
     individualParticipants: 'Individual',
     // Day names
     monday: 'MONDAY',
@@ -44,7 +43,6 @@ const TRANSLATIONS = {
     noParticipants: 'Aucun participant',
     schedule: 'Horaire',
     focusOfTheDay: 'Focus du jour',
-    availableOnTrainingDay: 'Disponible le jour de la formation',
     individualParticipants: 'Individuel',
     // Day names
     monday: 'LUNDI',
@@ -92,20 +90,15 @@ function translateMonth(englishMonth, language = 'en') {
   return key ? t[key] : englishMonth;
 }
 
-// Helper to get UTC offset string for a timezone (e.g., "GMT-4", "GMT+5:30")
-function getUtcOffsetString(timezone) {
+// The zone's offset on a day, e.g. "GMT-4" or "GMT+5:30" ('' when the zone is unknown). One formatter per zone
+function offsetsIn(timezone) {
+  let format;
   try {
-    const now = new Date();
-    const formatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: timezone,
-      timeZoneName: 'shortOffset'
-    });
-    const parts = formatter.formatToParts(now);
-    const offsetPart = parts.find(p => p.type === 'timeZoneName');
-    return offsetPart ? offsetPart.value : '';
+    format = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'shortOffset' });
   } catch {
-    return '';
+    return () => '';
   }
+  return (date) => format.formatToParts(date).find(p => p.type === 'timeZoneName')?.value ?? '';
 }
 
 function getDefaultProfessionalTemplate() {
@@ -207,7 +200,7 @@ function getDefaultProfessionalTemplate() {
                                                     <table class="image_block block-1" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
                                                         <tr>
                                                             <td class="pad" style="width:100%;padding-right:0px;padding-left:0px;">
-                                                                <div class="alignment" align="center" style="line-height:10px"><img class="big" src="https://d1oco4z2z1fhwp.cloudfront.net/templates/default/1646/top_background.png" style="display: block; height: auto; border: 0; width: 900px; max-width: 100%;" width="900" alt="Alternate text" title="Alternate text"></div>
+                                                                <div class="alignment" align="center" style="line-height:10px"><img class="big" src="https://d1oco4z2z1fhwp.cloudfront.net/templates/default/1646/top_background.png" style="display: block; height: auto; border: 0; width: 900px; max-width: 100%;" width="900" alt=""></div>
                                                             </td>
                                                         </tr>
                                                     </table>
@@ -289,7 +282,7 @@ function getDefaultProfessionalTemplate() {
                                                     <table class="image_block block-1" width="100%" border="0" cellpadding="0" cellspacing="0" role="presentation" style="mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
                                                         <tr>
                                                             <td class="pad" style="width:100%;padding-right:0px;padding-left:0px;">
-                                                                <div class="alignment" align="center" style="line-height:10px"><img class="big" src="https://d1oco4z2z1fhwp.cloudfront.net/templates/default/1646/bottom_background.png" style="display: block; height: auto; border: 0; width: 900px; max-width: 100%;" width="900" alt="Alternate text" title="Alternate text"></div>
+                                                                <div class="alignment" align="center" style="line-height:10px"><img class="big" src="https://d1oco4z2z1fhwp.cloudfront.net/templates/default/1646/bottom_background.png" style="display: block; height: auto; border: 0; width: 900px; max-width: 100%;" width="900" alt=""></div>
                                                             </td>
                                                         </tr>
                                                     </table>
@@ -316,9 +309,17 @@ export function scheduleLabels(language = 'en') {
   return getTranslations(language);
 }
 
-/** The time zone as the schedule shows it, e.g. "America/Edmonton GMT-7". */
-export function timezoneLabel(timezone) {
-  return `${timezone.replace(/_/g, ' ')} ${getUtcOffsetString(timezone)}`;
+/**
+ * The time zone as the schedule shows it, e.g. "America/Toronto GMT-4": the offset of the sessions' own days,
+ * not of the day it is sent. When the sessions fall on both sides of a change of the clocks (or there are none),
+ * the zone's name alone. The mail and the PDF both show this.
+ */
+export function timezoneLabel(timezone, events = []) {
+  const name = timezone.replace(/_/g, ' ');
+  const offsetOn = offsetsIn(timezone);
+  const offsets = new Set(events.filter(evt => evt?.start).map(evt => offsetOn(new Date(evt.start))));
+  const [offset] = offsets;
+  return offsets.size === 1 && offset ? `${name} ${offset}` : name;
 }
 
 /**
@@ -469,15 +470,15 @@ export function buildTrainerScheduleHtml({ projectTitle, projectGroups = [], org
                                                     <p style="margin: 0; font-size: 14px; line-height: 1.5; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #2d2d2d;">${dayName}</p>
                                                 </td>
                                                 <td width="${scheduleColumnWidth}" style="font-weight: 400; text-align: left; background-color: #ffffff; padding: 10px 10px 10px 15px; vertical-align: top;" valign="top">
-                                                    <p style="margin: 0 0 5px 0; font-size: 14px; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif;"><span style="font-weight: bold; color: #cc0a0a;">${t.schedule}</span>${showTimezone ? ` <span style="color: #888; font-size: 12px;">(${escapeHtml(timezoneLabel(timezone))})</span>` : ''}</p>
+                                                    <p style="margin: 0 0 5px 0; font-size: 14px; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif;"><span style="font-weight: bold; color: #cc0a0a;">${t.schedule}</span>${showTimezone ? ` <span style="color: #888; font-size: 12px;">(${escapeHtml(timezoneLabel(timezone, events))})</span>` : ''}</p>
                                                     ${sortedDayEvents.map(({ timeRange, title, withNames }) => {
                                                       const withLabel = withNames.length > 0 ? ` <span style="color: #999; font-size: 12px;">with: ${escapeHtml(withNames.join(', '))}</span>` : '';
                                                       return `<p style="margin: 0 0 3px 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;"><span style="color: #666; font-size: 13px;">${timeRange}</span> ${escapeHtml(title)}${withLabel}</p>`;
                                                     }).join('')}
                                                 </td>
-                                                ${showFocusOfDay ? `<td width="25%" style="font-weight: 400; text-align: center; background-color: #ffffff; padding: 10px; vertical-align: top;" valign="top">
+                                                ${showFocusOfDay ? `<td width="25%" style="font-weight: 400; text-align: center; background-color: #ffffff; padding: 10px; vertical-align: top;" valign="top">${focus ? `
                                                     <p style="margin: 0 0 5px 0; font-size: 14px; font-weight: bold; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${t.focusOfTheDay}</p>
-                                                    <p style="margin: 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${escapeHtmlWithBreaks(focus) || t.availableOnTrainingDay}</p>
+                                                    <p style="margin: 0; font-size: 14px; line-height: 1.4; font-family: Ubuntu, Tahoma, Verdana, Segoe, sans-serif; color: #000000;">${escapeHtmlWithBreaks(focus)}</p>` : ''}
                                                 </td>` : ''}
                                             </tr>
                                         </tbody>

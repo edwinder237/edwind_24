@@ -16,6 +16,7 @@ import { Add as AddIcon, Poll as PollIcon } from '@mui/icons-material';
 import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { refusalText } from 'utils/refusalText';
+import NotLoaded from 'components/NotLoaded';
 import {
   useGetCurriculumSurveysQuery,
   useDeleteCurriculumSurveyMutation
@@ -33,12 +34,14 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
 
   // Fetch surveys
   const {
-    data: surveys = [],
+    data,
     isLoading,
+    isError,
     refetch
   } = useGetCurriculumSurveysQuery(curriculumId, {
     skip: !curriculumId
   });
+  const surveys = data ?? [];
 
   const [deleteSurvey] = useDeleteCurriculumSurveyMutation();
 
@@ -156,7 +159,9 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
         )}
 
         {/* Survey List or Empty State */}
-        {currentSurveys.length === 0 ? (
+        {isError && !data ? (
+          <NotLoaded what="The surveys" onRetry={refetch} />
+        ) : currentSurveys.length === 0 ? (
           <SurveyEmptyState
             onAdd={handleAdd}
             surveyType={tabOptions[selectedTab].key}

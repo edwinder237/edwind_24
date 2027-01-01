@@ -43,9 +43,7 @@ const OrganizationFormTab = ({ inputRef }) => {
   const isLoading = useWaitingSinceOpen(organizationAnswer);
   const [updateOrganization] = useUpdateOrganizationMutation();
   const [uploadLogo] = useUploadLogoMutation();
-  // "Remove Logo" only takes it off this form, as before: undefined shows the saved one
-  const [logoRemoved, setLogoRemoved] = useState(false);
-  const logoUrl = logoRemoved ? null : organization?.logo_url ?? null;
+  const logoUrl = organization?.logo_url ?? null;
 
   const handleLogoUpload = async (file) => {
     if (!file) return;
@@ -98,7 +96,6 @@ const OrganizationFormTab = ({ inputRef }) => {
         contentType: file.type,
         organizationId: organization?.id
       }).unwrap();
-      setLogoRemoved(false);
 
       dispatch(
         openSnackbar({
@@ -213,7 +210,7 @@ const OrganizationFormTab = ({ inputRef }) => {
           }
         }}
       >
-        {({ errors, handleBlur, handleChange, handleSubmit, isSubmitting, setFieldValue, touched, values }) => (
+        {({ errors, handleBlur, handleChange, handleSubmit, isSubmitting, resetForm, setFieldValue, touched, values }) => (
           <form noValidate onSubmit={handleSubmit}>
             {/* Logo Section */}
             <CardHeader title="Organization Logo" />
@@ -315,16 +312,8 @@ const OrganizationFormTab = ({ inputRef }) => {
                       Recommended: 200x200px, PNG or JPEG format, max 2MB
                     </Typography>
                     {logoUrl && (
-                      <Button
-                        variant="text"
-                        color="error"
-                        size="small"
-                        onClick={() => {
-                          setLogoRemoved(true);
-                          // You may want to add logic to remove logo from database
-                        }}
-                      >
-                        Remove Logo
+                      <Button variant="text" color="error" size="small" disabled>
+                        Remove Logo (Not available yet)
                       </Button>
                     )}
                   </Stack>
@@ -494,7 +483,7 @@ const OrganizationFormTab = ({ inputRef }) => {
               </Grid>
 
               <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2} sx={{ mt: 2.5 }}>
-                <Button variant="outlined" color="secondary">
+                <Button variant="outlined" color="secondary" disabled={isSubmitting} onClick={() => resetForm()}>
                   Reset
                 </Button>
                 <Button disabled={isSubmitting || Object.keys(errors).length !== 0} type="submit" variant="contained">

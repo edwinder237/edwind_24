@@ -4,6 +4,7 @@ import Head from 'next/head';
 // polyfills
 import 'core-js/stable';
 import 'regenerator-runtime/runtime';
+import 'utils/clearFailedScripts';
 
 // scroll bar
 import 'simplebar/src/simplebar.css';

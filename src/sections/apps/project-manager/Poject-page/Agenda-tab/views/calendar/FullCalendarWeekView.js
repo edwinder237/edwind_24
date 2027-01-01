@@ -537,7 +537,7 @@ const FullCalendarWeekView = ({ project, events, onEventSelect }) => {
         eventId: parseInt(eventToDelete.id),
         eventTitle: eventToDelete.title,
         projectId: project?.id
-      }));
+      })).unwrap();
 
       setDeleteDialogOpen(false);
       setEventToDelete(null);

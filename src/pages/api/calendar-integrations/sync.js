@@ -5,6 +5,7 @@
  * connected calendars. Optionally limited to one project of that organisation.
  */
 
+import { id, oneOf, optional } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { syncAllProjectEvents } from '../../../lib/calendar/calendarSyncService';
 import { canViewAll } from '../../../lib/auth/permissionService.js';
@@ -13,6 +14,14 @@ import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'auth',
+  accepts: {
+    POST: {
+      body: {
+        projectId: optional(id('The project\'s number')),
+        syncScope: optional(oneOf('What to sync', ['future', 'all'])),
+      },
+    },
+  },
   POST: async (req, res) => {
     const workosUserId = req.orgContext?.userId;
     if (!workosUserId) {
@@ -34,10 +43,7 @@ export default createHandler({
         return res.status(403).json({ error: 'Select an organization before syncing' });
       }
 
-      const { projectId, syncScope = 'future' } = req.body || {};
-      if (projectId !== undefined && projectId !== null && projectId !== '' && !(Number.isInteger(Number(projectId)) && Number(projectId) > 0)) {
-        return res.status(400).json({ error: 'Invalid project' });
-      }
+      const { projectId, syncScope } = req.body;
       const futureOnly = syncScope !== 'all';
 
       // Same rule as the project list: without it, only the caller's own projects
@@ -51,10 +57,13 @@ export default createHandler({
         return res.status(200).json({ success: false, ...result });
       }
 
-      const scopeLabel = futureOnly ? 'upcoming' : '';
+      const sessions = futureOnly ? 'upcoming sessions' : 'sessions';
+      const message = result.total === 0
+        ? `Nothing was sent: ${result.inClosedProjects ? `the ${sessions} are in projects that are on hold, completed, cancelled or archived` : `there are no ${sessions}`}`
+        : `Synced ${result.synced} ${futureOnly ? 'upcoming ' : ''}events${result.errors > 0 ? ` with ${result.errors} errors` : ''}`;
       res.status(200).json({
         success: true,
-        message: `Synced ${result.synced} ${scopeLabel} events${result.errors > 0 ? ` with ${result.errors} errors` : ''}`.replace('  ', ' '),
+        message,
         ...result,
       });
     } catch (error) {

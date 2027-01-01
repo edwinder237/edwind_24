@@ -1,5 +1,3 @@
-import { useState, useEffect } from 'react';
-
 // material-ui
 import {
   Box,
@@ -17,7 +15,6 @@ import {
   ListItemText,
   Paper,
   Stack,
-  Switch,
   Typography,
   alpha,
   useTheme
@@ -113,7 +110,7 @@ const StatusItem = ({ label, value, status = 'normal', description }) => {
 
 // ==============================|| FEATURE FLAG ||============================== //
 
-const FeatureFlag = ({ label, enabled, description, onToggle }) => {
+const FeatureFlag = ({ label, description }) => {
   return (
     <ListItem sx={{ px: 0 }}>
       <ListItemText
@@ -122,12 +119,9 @@ const FeatureFlag = ({ label, enabled, description, onToggle }) => {
         primaryTypographyProps={{ variant: 'body2' }}
         secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
       />
-      <Switch
-        checked={enabled}
-        onChange={onToggle}
-        color="success"
-        size="small"
-      />
+      <Typography variant="caption" color="text.secondary">
+        Switch not available yet
+      </Typography>
     </ListItem>
   );
 };
@@ -138,34 +132,14 @@ const InternalSystemSettingsPage = () => {
   const theme = useTheme();
   const { user, isLoading: userLoading, isAuthenticated } = useUser();
 
-  // Feature flags state
-  const [featureFlags, setFeatureFlags] = useState({
-    maintenanceMode: false,
-    debugMode: false,
-    stripeEnabled: true,
-    emailNotifications: true,
-    aiFeatures: true
-  });
-
   // System info
   const systemInfo = {
-    version: '0.6.0',
-    environment: process.env.NODE_ENV || 'development',
-    nodeVersion: typeof process !== 'undefined' ? process.version : 'N/A',
-    buildDate: new Date().toISOString().split('T')[0]
+    version: typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__, // written in by the build (next.config.js)
+    environment: process.env.NODE_ENV || 'development'
   };
 
   // Check if current user is owner
   const isOwner = user?.isPlatformAdmin === true;
-
-  // Handle feature flag toggle
-  const handleFeatureToggle = (flag) => {
-    setFeatureFlags((prev) => ({
-      ...prev,
-      [flag]: !prev[flag]
-    }));
-    // TODO: Persist to database/API
-  };
 
   // Loading state
   if (userLoading) {
@@ -237,16 +211,6 @@ const InternalSystemSettingsPage = () => {
                   value={systemInfo.environment}
                   status={systemInfo.environment === 'production' ? 'success' : 'warning'}
                 />
-                <Divider />
-                <StatusItem
-                  label="Node Version"
-                  value={systemInfo.nodeVersion}
-                />
-                <Divider />
-                <StatusItem
-                  label="Build Date"
-                  value={systemInfo.buildDate}
-                />
               </List>
             </SystemInfoCard>
           </Grid>
@@ -254,50 +218,36 @@ const InternalSystemSettingsPage = () => {
           {/* Service Status */}
           <Grid item xs={12} md={6}>
             <SystemInfoCard
-              title="Service Status"
+              title="Services"
               icon={<CloudServerOutlined style={{ fontSize: 20, color: theme.palette.primary.main }} />}
             >
               <List disablePadding>
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon sx={{ minWidth: 36 }}>
-                    <DatabaseOutlined style={{ color: theme.palette.success.main }} />
+                    <DatabaseOutlined style={{ color: theme.palette.text.secondary }} />
                   </ListItemIcon>
                   <ListItemText primary="Database" secondary="PostgreSQL" />
-                  <Chip size="small" label="Connected" color="success" variant="outlined" />
                 </ListItem>
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon sx={{ minWidth: 36 }}>
-                    <SafetyCertificateOutlined style={{ color: theme.palette.success.main }} />
+                    <SafetyCertificateOutlined style={{ color: theme.palette.text.secondary }} />
                   </ListItemIcon>
                   <ListItemText primary="Authentication" secondary="WorkOS AuthKit" />
-                  <Chip size="small" label="Active" color="success" variant="outlined" />
                 </ListItem>
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon sx={{ minWidth: 36 }}>
-                    <ApiOutlined style={{ color: theme.palette.success.main }} />
+                    <ApiOutlined style={{ color: theme.palette.text.secondary }} />
                   </ListItemIcon>
                   <ListItemText primary="Stripe" secondary="Payment Processing" />
-                  <Chip
-                    size="small"
-                    label={featureFlags.stripeEnabled ? 'Enabled' : 'Disabled'}
-                    color={featureFlags.stripeEnabled ? 'success' : 'default'}
-                    variant="outlined"
-                  />
                 </ListItem>
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
                   <ListItemIcon sx={{ minWidth: 36 }}>
-                    <CloudOutlined style={{ color: theme.palette.info.main }} />
+                    <CloudOutlined style={{ color: theme.palette.text.secondary }} />
                   </ListItemIcon>
                   <ListItemText primary="AI Services" secondary="Gemini API" />
-                  <Chip
-                    size="small"
-                    label={featureFlags.aiFeatures ? 'Active' : 'Disabled'}
-                    color={featureFlags.aiFeatures ? 'info' : 'default'}
-                    variant="outlined"
-                  />
                 </ListItem>
               </List>
             </SystemInfoCard>
@@ -313,29 +263,21 @@ const InternalSystemSettingsPage = () => {
                 <FeatureFlag
                   label="Maintenance Mode"
                   description="Show maintenance page to all users"
-                  enabled={featureFlags.maintenanceMode}
-                  onToggle={() => handleFeatureToggle('maintenanceMode')}
                 />
                 <Divider />
                 <FeatureFlag
                   label="Stripe Payments"
                   description="Enable payment processing via Stripe"
-                  enabled={featureFlags.stripeEnabled}
-                  onToggle={() => handleFeatureToggle('stripeEnabled')}
                 />
                 <Divider />
                 <FeatureFlag
                   label="AI Features"
                   description="Enable AI-powered features (summarization, etc.)"
-                  enabled={featureFlags.aiFeatures}
-                  onToggle={() => handleFeatureToggle('aiFeatures')}
                 />
                 <Divider />
                 <FeatureFlag
                   label="Email Notifications"
                   description="Send email notifications to users"
-                  enabled={featureFlags.emailNotifications}
-                  onToggle={() => handleFeatureToggle('emailNotifications')}
                 />
               </List>
             </SystemInfoCard>
@@ -351,8 +293,6 @@ const InternalSystemSettingsPage = () => {
                 <FeatureFlag
                   label="Debug Mode"
                   description="Enable verbose logging and debug info"
-                  enabled={featureFlags.debugMode}
-                  onToggle={() => handleFeatureToggle('debugMode')}
                 />
                 <Divider />
                 <ListItem sx={{ px: 0 }}>
@@ -362,8 +302,8 @@ const InternalSystemSettingsPage = () => {
                     primaryTypographyProps={{ variant: 'body2' }}
                     secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
                   />
-                  <Button variant="outlined" size="small" color="warning">
-                    Clear
+                  <Button variant="outlined" size="small" color="warning" disabled>
+                    Clear (Not available yet)
                   </Button>
                 </ListItem>
                 <Divider />
@@ -374,8 +314,8 @@ const InternalSystemSettingsPage = () => {
                     primaryTypographyProps={{ variant: 'body2' }}
                     secondaryTypographyProps={{ variant: 'caption', color: 'text.secondary' }}
                   />
-                  <Button variant="outlined" size="small">
-                    Send
+                  <Button variant="outlined" size="small" disabled>
+                    Send (Not available yet)
                   </Button>
                 </ListItem>
               </List>

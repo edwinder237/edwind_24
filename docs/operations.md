@@ -23,8 +23,14 @@ First filled by the main session at the GOMAD install (2026-12-28). "Not recorde
   `[ "$VERCEL_ENV" != production ] && exit 0; git diff --quiet "$VERCEL_GIT_PREVIOUS_SHA" HEAD -- . ':(exclude)*.md' ':(exclude)docs/' ':(exclude)gomad/' ':(exclude).claude/'`
   or to the setting from before 2026-12-29, which built every production deployment:
   `if [ "$VERCEL_ENV" == "production" ]; then exit 1; else exit 0; fi`
-- **Install and build:** `pnpm install`, then `pnpm build` (which runs `prisma generate && next build`).
+- **Install and build:** `pnpm install`, then `pnpm build` (which runs `prisma generate && next build --turbopack && node scripts/check-functions.js`).
+- **Bundler, and the way back:** production builds with Turbopack (since pull request "faster build", issue 374). If a build fails on the host for a reason that doesn't show up locally, go back to webpack in the same hour: in `package.json`, change `--turbopack` to `--webpack` in the `build` script, one word, and merge. Everything webpack needs is still in `next.config.js` (its `webpack` block, the PDF worker's chunk name and the route's file list), so nothing else changes. The settings check runs with either.
+- **Functions check:** `scripts/check-functions.js`, the build's last step (so in the pull-request check and on the host). The host packs each function from the file list the build writes next to it; a file left out passes the build and fails only on the live site. It stops the build when the database client or engine is missing from a few functions, when the trainer-schedule function lacks the PDF worker or its fonts, or when any function holds a source map. What is live stays live. Works with either bundler. To check another function, add it to `FUNCTIONS` in the script.
+- **Settings check:** `scripts/check-settings.js`, run by `next.config.js` when a production build starts on the host (either bundler), before anything is bundled. It can also be run on its own as the first step of the host's build: `node scripts/check-settings.js` (exit 1 names the missing setting).
 - **Settings:** the production build writes which settings are missing, by name only, on a line that starts with `Settings:`. When one is missing that the app can't work without (`needed: 'always'` in `src/lib/environment.js`), the build stops: what is live stays live. Set it on the host, then redeploy. A setting that only a part of the app needs never stops a build.
+- **`SESSION_SECRET`:** the setting and the version that reads it can arrive in either order; nothing changes until both are live. The first deploy with both asks everybody to sign in once more, and a page that was open can lose typed text: choose a quiet hour.
+- **Afterwards,** taking the setting out, changing it, or rolling back to a version from before it does the same once more. The log says which keys are in use, on a line that starts with `[session]`.
+- **Coming back after a rollback:** give `SESSION_SECRET` a new value first, so that no sign-in from before the rollback counts. With the same value one counts again for as long as it would have: 8 hours from when it was last used (30 minutes with the strict times), and never more than 7 days from when it began.
 - **Node:** 26. `package.json` (`engines`), `.nvmrc` and the host's project setting all say 26 (the host set by ops on 2026-12-30, M0.6). When `engines` and the host disagree, `engines` wins and the build log warns; the build log is where to check what a build really used.
 - **Watching a deploy:** the host's runtime-log API streams the logs of one deployment, with no history and in slices of at most 5 minutes. To watch production, follow the deployment the domain serves (`GET /v13/deployments/edbahn.app`) and switch when it changes. A fixed deployment id goes quiet as soon as the next merge goes live. These lines carry the app's own messages, not each request's status code.
 - **Rolling back:** see "Rolling back production" below.
@@ -91,7 +97,7 @@ Who does it: ops by API when the main session asks, or the owner on the host's w
 - **`signup-limits`** (added by #187, live since 2026-12-31): a POST to `/api/signup/clean-up` at minute 17 of every eighth hour, UTC (00:17, 08:17 and 16:17). It clears old sign-up attempt counts, so the sign-up limits keep working.
 - **Where they run:** schedules from `vercel.json` start active in production. On preview branches they start inactive.
 - **Cost:** no separate fee. Each run is a normal function call, billed like any other.
-- **Seeing the runs:** on the host, Observability, then Schedules, which shows each schedule's run history. CLI: `vercel schedules executions list signup-limits --since 7d`. They are not listed in the project's older cron-jobs field.
+- **Seeing the runs:** on the host, Observability, then Schedules, which shows each schedule's run history. CLI: `vercel schedules executions list signup-limits --since 7d` (add `--json` for the time and status of each run). A run is shown as `succeeded` or `failed`, without the HTTP status code. The host has no REST endpoint for this history. They are not listed in the project's older cron-jobs field.
 - **Switching one off:** on the host, Observability, then Schedules, then the menu next to "Run Schedule", then Disable. Undo it the same way. CLI: `vercel schedules disable signup-limits`. Removing it from `vercel.json` also works, from the next production build. The older "Disable Cron Jobs" button does not affect schedules.
 
 ## Database
@@ -147,6 +153,18 @@ ops makes a restore point: a branch of production with no compute, named `restor
   ```
 
   Each set takes about 3 minutes and works on a copy of the data, removed at the end. Compare only sets made from the same data: made again, some rows come in another order. The same build twice is not always equal to the pixel: the landing page moves by itself, and the letters on the project cards can be drawn a hair differently ("0 changes, 0 elements moved"). If another screen differs for no reason, take it again with `--only <screen>`. The screens are listed in `tests/pictures/screens.mjs`.
+- **By hand, for a change to how a route reads:** the time of 47 reading routes on a big made-up database: 300 organizations, a project of 400 people and 300 sessions, 800,000 attendances. It works only in a database on this machine whose name begins with `timing`, fills only an empty one (an address on this machine can be a tunnel to another server), the database refuses a write while it runs, and it is not part of `pr-check`.
+
+  ```bash
+  createdb -h 127.0.0.1 -U postgres timing                                 # an empty database on this machine
+  export TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/timing
+  node tests/timing/data.mjs                                               # once: fills it, 800 MB, in a minute
+  node tests/timing/take.mjs before --app ../main-copy                     # another copy of the app, installed
+  node tests/timing/take.mjs after                                         # this copy; --only projects/ for a part
+  node tests/timing/compare.mjs before after
+  ```
+
+  Each request runs 12 times on one connection, and the first times and the later ones are shown apart: from the 6th time on PostgreSQL may use one general plan for every value (`docs/lessons.md`, 2027-01-01). A set takes about a minute and a half. Nothing else should run meanwhile; the same code twice then shows "0 to look at". A new route goes into `tests/timing/requests.mjs`.
 
 ## Working on it locally
 

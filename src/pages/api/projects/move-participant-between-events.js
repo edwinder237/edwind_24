@@ -2,7 +2,6 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { id, optional } from '../../../lib/api/accepts.js';
 import { requireProject, requireEvent, requireEnrollee } from '../../../lib/api/orgGuards.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
-import prisma from "../../../lib/prisma";
 import { attendeesStillIn, takeOffUnlessRecorded } from '../../../lib/projects/projectMembers.js';
 
 /**
@@ -35,7 +34,7 @@ export default createHandler({
       ? await requireEvent(req, fromEventId, { projectId: project.id, select: { id: true, title: true } })
       : null;
 
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await req.db.$transaction(async (tx) => {
       const operations = [];
 
       // Step 1: Remove from source event (if specified)

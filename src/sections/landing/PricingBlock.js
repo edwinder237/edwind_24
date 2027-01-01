@@ -60,7 +60,8 @@ const PricingBlock = () => {
       buttonText: intl.formatMessage({ id: 'landing.pricing.startFreeTrial' }),
       buttonVariant: 'outlined',
       popular: false,
-      showTrialChip: true
+      showTrialChip: true,
+      href: '/signup'
     },
     {
       title: intl.formatMessage({ id: 'landing.pricing.professional' }),
@@ -82,7 +83,8 @@ const PricingBlock = () => {
       buttonText: intl.formatMessage({ id: 'landing.pricing.getStarted' }),
       buttonVariant: 'contained',
       popular: true,
-      showTrialChip: false
+      showTrialChip: false,
+      href: '/signup'
     },
     {
       title: intl.formatMessage({ id: 'landing.pricing.enterprise' }),
@@ -104,7 +106,8 @@ const PricingBlock = () => {
       buttonText: intl.formatMessage({ id: 'landing.pricing.contactSales' }),
       buttonVariant: 'outlined',
       popular: false,
-      showTrialChip: false
+      showTrialChip: false,
+      href: '/enterprise'
     }
   ];
 
@@ -297,6 +300,7 @@ const PricingBlock = () => {
 
                         <AnimateButton>
                           <Button
+                            href={plan.href}
                             fullWidth
                             size="large"
                             variant={plan.buttonVariant}
