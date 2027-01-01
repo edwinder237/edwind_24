@@ -1,6 +1,6 @@
 # Status
 
-Kept by pm. Last updated 2027-01-01.
+Kept by pm. Last updated 2027-01-01, after pull request 383 was collected.
 
 ## Done
 
@@ -63,16 +63,32 @@ Kept by pm. Last updated 2027-01-01.
 - 2027-01-01 · Live: the agenda shows and takes hours on the project's clock (366, issue 335 closed), and two answers say their time zone (368).
 - 2027-01-01 · Live: recorded attendance stays when a session's groups change, and "Edit Event" saves the groups only when they were changed (361, 371; issue 359 closed). Copies are whole, and answers say what the database holds (365, issue 360).
 - 2027-01-01 · Live: M5.1 started. A route says what it accepts and gets only that (357), first for a course's modules (370).
+- 2027-01-01 · Live: a course's activities, objectives and checklist say what they accept, and its version counts real changes (373). This is the last change that went live.
+- 2027-01-01 · The owner decided how schema changes reach production: only adding, by the production build, just before a version goes live (`docs/decisions/2027-01-01-schema-changes-reach-production.md`).
+- 2027-01-01 · The owner decided that changes go live in one release, with his yes to it (`docs/decisions/2027-01-01-changes-go-live-in-one-release.md`).
+
+## Collected, not live
+
+Reviewed, tested with the full build, and on the collecting branch. **None of this is live.** It goes live in one release, when the owner says yes to it.
+
+- 376, two parts: deleting a sub-organisation says everything that is still in it; nobody is placed where they have no membership.
+- 377: a course, its instructors and its roles say what they accept, and its history names every field (M5.1).
+- 378 and 381: recorded attendance stays when groups change and when somebody leaves a project (`docs/decisions/2027-01-01-recorded-attendance-stays.md`).
+- 379: migrations, with a baseline, two checks on every pull request, and a build step that applies them (M0.4, M8.2).
+- 380, two parts: a refused change says why, a page that couldn't be loaded can be tried again, and notifications are asked for only while somebody is there (M5.10).
+- 382: only `main` deploys; a push to another branch makes no deployment.
+- 383: the people of a session say what they accept, and recorded attendance stays when somebody moves to another session (M5.1).
+
+Prepared, not collected: 385, functions in the database's region (M2.7). It waits for the owner's yes to it, and costs nothing extra.
 
 ## In progress
 
-Who works on what now:
+Who works on what now, in this order:
 
-- **Front-End:** M5.10, one error shape, its second half (issue 152).
-- **Back-End:** changing groups keeps the attendance already recorded, first. M5.1 (issue 355): a course's activities, objectives and checklist (pull request 373, in the merge line), then the course itself, then projects.
-- **Tenancy and access:** a small change to deleting a sub-organisation, then M5.2 piece a (issue 372): the list of who owns each model. M4.15 (issue 204) is built and waits for the owner's answer on its pictures.
-- **Platform:** M7.2, Redux Toolkit 2 (issue 362), built, its pull request opens next. Then Next.js 16 (M8.1, issue 374).
-- **ops:** prepares M0.4 (schema changes to production) and M8.2 (a migration baseline), locally only.
+- **Platform:** M7.2, Redux Toolkit 2 (issue 362). Then Next.js 16 (M8.1, issue 374).
+- **Back-End:** M5.1 (issue 355): the people of a project.
+- **Tenancy and access:** M5.2 piece a (issue 372): the list of who owns each model.
+- **Front-End:** the screen halves of issue 360, and windows that keep what was typed.
 
 Also open:
 
@@ -96,10 +112,13 @@ Also open:
 
 Questions for the owner are the open issues labelled `needs-owner`. New sign-ups are paused, by the owner's choice.
 
-1. Look at two settings of the sign-in service, then try one sign-up, before sign-ups open again.
-2. The Dashboard: version A or B. Then trying the sign-out, and the storage setting.
-3. Label colours: a question of their own, apart from the MUI 6 update.
-4. The pictures of M4.15: bringing back, at a reactivation, the people switched off with it.
-5. Whether lists hide deleted records (M5.2).
-6. The rest is in "Waiting on the owner" in `docs/plan.md`.
-7. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
+1. Yes to the release that puts the collected changes live.
+2. Removing old packages: asked, no answer yet.
+3. M4.15: bringing back, at a reactivation, the people switched off with it. Its pictures wait for his answer.
+4. Functions in the database's region (M2.7): prepared, nothing extra to pay.
+5. Look at two settings of the sign-in service, then try one sign-up, before sign-ups open again.
+6. The Dashboard: version A or B. Then trying the sign-out, and the storage setting.
+7. Label colours: a question of their own, apart from the MUI 6 update.
+8. Whether lists hide deleted records (M5.2).
+9. The rest is in "Waiting on the owner" in `docs/plan.md`.
+10. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
