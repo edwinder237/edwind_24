@@ -78,6 +78,8 @@ import {
 import { TAB_ASKS_AFTER, useDeleteDailyTrainingNotesMutation, useGetDailyTrainingNotesQuery } from 'store/api/projectApi';
 import { useDateUtils } from 'hooks/useDateUtils';
 import { attendanceOf, NO_ATTENDANCE_YET } from 'utils/attendanceRate';
+import { dayKeyOf, readDay } from 'utils/days';
+import { safeTimeZone } from 'lib/email/safeHtml';
 import axios from 'utils/axios';
 import dynamic from 'next/dynamic';
 
@@ -87,7 +89,7 @@ const ReportDownloadButton = dynamic(
 );
 
 // Function to extract session notes from events and group by date
-const transformEventsToMockDailyNotes = (events, project) => {
+const transformEventsToMockDailyNotes = (events, project, timeZone) => {
   if (!events || !Array.isArray(events)) return [];
 
   // Get lead instructor from project
@@ -104,7 +106,7 @@ const transformEventsToMockDailyNotes = (events, project) => {
   const eventsByDate = {};
   events.forEach(event => {
     if (event?.start) {
-      const dateKey = new Date(event.start).toISOString().split('T')[0];
+      const dateKey = dayKeyOf(event.start, timeZone);
       if (!eventsByDate[dateKey]) {
         eventsByDate[dateKey] = [];
       }
@@ -135,7 +137,8 @@ const transformEventsToMockDailyNotes = (events, project) => {
           const timeStr = eventStart.toLocaleTimeString('en-US', {
             hour: 'numeric',
             minute: '2-digit',
-            hour12: true
+            hour12: true,
+            timeZone
           });
           return `[${timeStr}] ${e.title}:\n${e.extendedProps.notes}`;
         })
@@ -205,6 +208,10 @@ const DailyNotes = ({ project }) => {
   // Get events from normalized Redux store (CQRS architecture)
   const events = useSelector(selectAllEvents);
 
+  // A session belongs to the day it has in the project's time zone, also in the training report
+  const savedTimeZone = useSelector((state) => state.projectSettings?.settings?.timezone);
+  const timeZone = safeTimeZone(savedTimeZone || project?.project_settings?.timezone);
+
   // Fetch daily notes from database via RTK Query
   const { data: dailyNotesData, isLoading: isLoadingNotes } = useGetDailyTrainingNotesQuery(
     { projectId: project?.id },
@@ -217,13 +224,13 @@ const DailyNotes = ({ project }) => {
   // Merge database notes with event-derived session notes
   const notes = useMemo(() => {
     // First, get all event-based notes (which contain session notes from events)
-    const eventNotes = transformEventsToMockDailyNotes(events, project);
+    const eventNotes = transformEventsToMockDailyNotes(events, project, timeZone);
 
     // Create maps for efficient lookup
     const eventNotesMap = new Map(eventNotes.map(note => [note.date, note]));
     const dbNotesMap = new Map(
       (dailyNotesFromDb || []).map(note => {
-        const dateStr = new Date(note.date).toISOString().split('T')[0];
+        const dateStr = dayKeyOf(readDay(note.date));
         return [dateStr, note];
       })
     );
@@ -266,7 +273,7 @@ const DailyNotes = ({ project }) => {
 
     // Sort by date descending (most recent first)
     return mergedNotes.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  }, [dailyNotesFromDb, events, dateUtils, project]);
+  }, [dailyNotesFromDb, events, dateUtils, project, timeZone]);
 
   const [selectedNote, setSelectedNote] = useState(null);
   const [anchorEl, setAnchorEl] = useState(null);
@@ -449,9 +456,7 @@ const DailyNotes = ({ project }) => {
   // Initialize to today's note on first load
   useEffect(() => {
     if (notes.length > 0 && !hasInitialized) {
-      // Use local date to avoid timezone issues (toISOString uses UTC which can shift the date)
-      const now = new Date();
-      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const today = dayKeyOf(new Date());
       const todayIndex = notes.findIndex(note => note.date === today);
 
       if (todayIndex !== -1) {
@@ -679,9 +684,7 @@ const DailyNotes = ({ project }) => {
 
   // Go to today's note
   const goToToday = () => {
-    // Use local date to avoid timezone issues (toISOString uses UTC which can shift the date)
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const today = dayKeyOf(new Date());
     const todayIndex = notes.findIndex(note => note.date === today);
 
     if (todayIndex !== -1) {
@@ -770,17 +773,7 @@ const DailyNotes = ({ project }) => {
     setIsSummarizing(true);
     try {
       // Build attendance data from events for the current note's date
-      const noteDate = currentNote.date;
-      const dayStart = new Date(noteDate);
-      dayStart.setHours(0, 0, 0, 0);
-      const dayEnd = new Date(dayStart);
-      dayEnd.setDate(dayEnd.getDate() + 1);
-
-      // Get events for this day
-      const dayEvents = events.filter(event => {
-        const eventDate = new Date(event.start);
-        return eventDate >= dayStart && eventDate < dayEnd;
-      });
+      const dayEvents = events.filter(event => dayKeyOf(event.start, timeZone) === currentNote.date);
 
       // Calculate attendance stats from events
       let present = 0;
@@ -877,17 +870,7 @@ const DailyNotes = ({ project }) => {
   const currentNoteAttendance = useMemo(() => {
     if (!currentNote || !events) return attendanceOf();
 
-    const noteDate = currentNote.date;
-    const dayStart = new Date(noteDate);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayEnd.getDate() + 1);
-
-    // Get events for this day
-    const dayEvents = events.filter(event => {
-      const eventDate = new Date(event.start);
-      return eventDate >= dayStart && eventDate < dayEnd;
-    });
+    const dayEvents = events.filter(event => dayKeyOf(event.start, timeZone) === currentNote.date);
 
     // Calculate attendance from events
     let present = 0;
@@ -915,19 +898,13 @@ const DailyNotes = ({ project }) => {
   // Check if current note is today
   const isCurrentNoteToday = useMemo(() => {
     if (!currentNote) return false;
-    // Use local date to avoid timezone issues (toISOString uses UTC which can shift the date)
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    return currentNote.date === today;
+    return currentNote.date === dayKeyOf(new Date());
   }, [currentNote]);
 
   // Get the actual database note for the current date to ensure we have latest data
   const currentDbNote = useMemo(() => {
     if (!currentNote || !dailyNotesFromDb) return null;
-    return dailyNotesFromDb.find(note => {
-      const noteDate = new Date(note.date).toISOString().split('T')[0];
-      return noteDate === currentNote.date;
-    });
+    return dailyNotesFromDb.find(note => dayKeyOf(readDay(note.date)) === currentNote.date);
   }, [currentNote, dailyNotesFromDb]);
 
   return (

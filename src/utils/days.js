@@ -1,0 +1,39 @@
+import { format, isValid } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
+import { safeTimeZone } from '../lib/email/safeHtml.js';
+
+/**
+ * Days and moments.
+ *
+ * A DAY has no time: "2027-01-01" is the same day for everybody. JavaScript reads it as midnight in
+ * London, which is still the evening before in Toronto. A day from the database arrives as that
+ * midnight ("2027-01-01T00:00:00.000Z"), so this form is a day too.
+ *
+ * A MOMENT, such as the start of a session, falls on a day only once it is said on which clock.
+ *
+ * Screens read a day with readDay and take the day of a moment with dayKeyOf: never with
+ * toISOString, which gives the day in London.
+ */
+const DAY = /^(\d{4})-(\d\d)-(\d\d)(T00:00:00(\.0+)?Z)?$/;
+
+/**
+ * The start of a day on this clock; something with a time of its own is read as that moment.
+ * Only for what holds a day. A session can start at midnight in London, and that is a moment.
+ */
+export const readDay = (value) => {
+  const [, year, month, day] = DAY.exec(value) ?? [];
+  return year ? new Date(Number(year), Number(month) - 1, Number(day)) : new Date(value);
+};
+
+/**
+ * The day of a moment, as "2027-01-01"; empty when the moment can't be read.
+ *
+ * @param {Date|string|number} moment
+ * @param {string} [timeZone] - On the clock of this time zone, a project's for example (UTC when it is
+ *   unknown, as on the server). Without it, on the clock of who looks
+ */
+export const dayKeyOf = (moment, timeZone) => {
+  const date = new Date(moment);
+  if (!isValid(date)) return '';
+  return timeZone ? formatInTimeZone(date, safeTimeZone(timeZone), 'yyyy-MM-dd') : format(date, 'yyyy-MM-dd');
+};

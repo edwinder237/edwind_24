@@ -55,6 +55,7 @@ import DraggableEventCard from '../../features/events/components/DraggableEventC
 import AddEventDialog from '../../features/events/dialogs/AddEventDialog';
 import EditEventDialog from '../../features/events/dialogs/EditEventDialog';
 import { groupEventsByDay } from '../../utils/eventsByDay';
+import { dayKeyOf, readDay } from 'utils/days';
 import { useDispatch } from 'store';
 import { updateEvent } from 'store/commands/eventCommands';
 
@@ -323,7 +324,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
           const map = {};
           if (Array.isArray(data)) {
             data.forEach(entry => {
-              const dateKey = new Date(entry.date).toISOString().split('T')[0];
+              const dateKey = dayKeyOf(readDay(entry.date));
               map[dateKey] = entry.focus;
             });
           }
@@ -337,7 +338,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
 
   const handleSaveFocus = useCallback(async (date, text) => {
     if (!project?.id) return;
-    const dateStr = date.toISOString().split('T')[0];
+    const dateStr = dayKeyOf(date);
     setDayFocusMap(prev => ({ ...prev, [dateStr]: text }));
     try {
       await fetch(`/api/projects/daily-focus?projectId=${project.id}&date=${dateStr}`, {
@@ -757,7 +758,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                 </Typography>
                 {/* Focus of the Day */}
                 <DayFocusField
-                  value={dayFocusMap[day.date.toISOString().split('T')[0]] || ''}
+                  value={dayFocusMap[dayKeyOf(day.date)] || ''}
                   onSave={(text) => handleSaveFocus(day.date, text)}
                 />
               </Box>

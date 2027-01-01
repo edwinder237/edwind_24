@@ -13,6 +13,7 @@
 
 import { createSlice, createEntityAdapter, createSelector } from '@reduxjs/toolkit';
 import { projectApi } from '../api/projectApi';
+import { dayKeyOf, readDay } from 'utils/days';
 
 // ==============================|| ENTITY ADAPTER ||============================== //
 
@@ -23,7 +24,7 @@ import { projectApi } from '../api/projectApi';
  */
 const dailyNotesAdapter = createEntityAdapter({
   selectId: (note) => {
-    const dateStr = new Date(note.date).toISOString().split('T')[0];
+    const dateStr = dayKeyOf(readDay(note.date));
     return `${note.projectId}-${dateStr}`;
   },
   sortComparer: (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { courseSaved } from 'store/api/courseApi';
+import { readDay } from 'utils/days';
 
 // material-ui
 import {
@@ -70,8 +71,8 @@ const CourseSettings = ({ course, courseId }) => {
         version: course.version || '',
         language: course.language || 'english',
         deliveryMethod: course.deliveryMethod || '',
-        goLiveDate: course.goLiveDate ? new Date(course.goLiveDate) : null,
-        deadline: course.deadline ? new Date(course.deadline) : null,
+        goLiveDate: course.goLiveDate ? readDay(course.goLiveDate) : null,
+        deadline: course.deadline ? readDay(course.deadline) : null,
         maxParticipants: course.maxParticipants || '',
         level: course.level || '',
         courseCategory: course.courseCategory || '',

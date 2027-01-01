@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from './constants';
+import { readDay } from 'utils/days';
 
 /**
  * Creates initial settings state from projectSettings
@@ -19,8 +20,8 @@ export const createInitialState = (projectSettings) => {
   }
 
   return {
-    startDate: projectSettings.startDate ? new Date(projectSettings.startDate) : null,
-    endDate: projectSettings.endDate ? new Date(projectSettings.endDate) : null,
+    startDate: projectSettings.startDate ? readDay(projectSettings.startDate) : null,
+    endDate: projectSettings.endDate ? readDay(projectSettings.endDate) : null,
     startOfDayTime: projectSettings.startOfDayTime || DEFAULT_SETTINGS.START_OF_DAY,
     endOfDayTime: projectSettings.endOfDayTime || DEFAULT_SETTINGS.END_OF_DAY,
     lunchTime: projectSettings.lunchTime || DEFAULT_SETTINGS.LUNCH_TIME,

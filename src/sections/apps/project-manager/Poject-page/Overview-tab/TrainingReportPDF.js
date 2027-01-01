@@ -1,6 +1,7 @@
 import React from 'react';
 import { Document, Page, View, Text, Image, StyleSheet, Svg, Rect, Circle, Line, G, Path } from '@react-pdf/renderer';
 import { attendanceOf } from 'utils/attendanceRate';
+import { dayKeyOf, readDay } from 'utils/days';
 
 // ==============================|| i18n LABELS ||============================== //
 
@@ -24,6 +25,7 @@ const labels = {
     totalSessions: 'Total Sessions',
     overallAttendance: 'Overall Attendance',
     noAttendanceYet: 'No data yet',
+    eightyOrMore: '80% or more',
     present: 'Present',
     late: 'Late',
     absent: 'Absent',
@@ -81,6 +83,7 @@ const labels = {
     totalSessions: 'Sessions totales',
     overallAttendance: 'Présence globale',
     noAttendanceYet: 'Pas encore de données',
+    eightyOrMore: '80 % ou plus',
     present: 'Présent',
     late: 'En retard',
     absent: 'Absent',
@@ -138,6 +141,7 @@ const labels = {
     totalSessions: 'Sesiones totales',
     overallAttendance: 'Asistencia general',
     noAttendanceYet: 'Aún sin datos',
+    eightyOrMore: '80 % o más',
     present: 'Presente',
     late: 'Tarde',
     absent: 'Ausente',
@@ -195,6 +199,7 @@ const labels = {
     totalSessions: 'Sessões totais',
     overallAttendance: 'Presença geral',
     noAttendanceYet: 'Ainda sem dados',
+    eightyOrMore: '80% ou mais',
     present: 'Presente',
     late: 'Atrasado',
     absent: 'Ausente',
@@ -252,6 +257,7 @@ const labels = {
     totalSessions: 'Gesamtsitzungen',
     overallAttendance: 'Gesamtanwesenheit',
     noAttendanceYet: 'Noch keine Daten',
+    eightyOrMore: '80 % oder mehr',
     present: 'Anwesend',
     late: 'Verspätet',
     absent: 'Abwesend',
@@ -365,14 +371,14 @@ const s = StyleSheet.create({
 
 const formatDate = (dateStr, lang) => {
   if (!dateStr) return '—';
-  const d = new Date(dateStr);
+  const d = readDay(dateStr);
   const locales = { en: 'en-US', fr: 'fr-CA', es: 'es-ES', pt: 'pt-BR', de: 'de-DE' };
   return d.toLocaleDateString(locales[lang] || 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 };
 
 const formatShortDate = (dateStr, lang) => {
   if (!dateStr) return '—';
-  const d = new Date(dateStr);
+  const d = readDay(dateStr);
   const locales = { en: 'en-US', fr: 'fr-CA', es: 'es-ES', pt: 'pt-BR', de: 'de-DE' };
   return d.toLocaleDateString(locales[lang] || 'en-US', { month: 'short', day: 'numeric' });
 };
@@ -501,7 +507,7 @@ const CoverPage = ({ data, l, language }) => (
       <Text style={s.coverMeta}>{l.instructor}: {data.leadInstructor.name}</Text>
     )}
     <Text style={[s.coverMeta, { marginTop: 12 }]}>
-      {l.generatedOn} {formatDate(new Date().toISOString(), language)}
+      {l.generatedOn} {formatDate(new Date(), language)}
     </Text>
     <PageFooter l={l} projectTitle={data.project.title} />
   </Page>
@@ -561,7 +567,7 @@ const ExecutiveSummaryPage = ({ data, l, language }) => {
             <BarChart data={barData} />
           </View>
           <View style={s.legendRow}>
-            <View style={s.legendItem}><View style={[s.legendColor, { backgroundColor: COLORS.success }]} /><Text style={s.legendText}>≥80%</Text></View>
+            <View style={s.legendItem}><View style={[s.legendColor, { backgroundColor: COLORS.success }]} /><Text style={s.legendText}>{l.eightyOrMore}</Text></View>
             <View style={s.legendItem}><View style={[s.legendColor, { backgroundColor: COLORS.warning }]} /><Text style={s.legendText}>50-79%</Text></View>
             <View style={s.legendItem}><View style={[s.legendColor, { backgroundColor: COLORS.error }]} /><Text style={s.legendText}>&lt;50%</Text></View>
             {barData.some(d => d.rate === null) && (
@@ -742,13 +748,13 @@ const DailyBreakdownPages = ({ data, l, language }) => {
 
   // Merge notes with attendance dates
   const allDates = new Set([
-    ...notes.map(n => new Date(n.date).toISOString().split('T')[0]),
+    ...notes.map(n => dayKeyOf(readDay(n.date))),
     ...data.attendance.byDate.map(d => d.date)
   ]);
   const sortedDates = Array.from(allDates).sort();
 
   const notesByDate = {};
-  notes.forEach(n => { notesByDate[new Date(n.date).toISOString().split('T')[0]] = n; });
+  notes.forEach(n => { notesByDate[dayKeyOf(readDay(n.date))] = n; });
 
   return (
     <Page size="A4" style={s.page} wrap>

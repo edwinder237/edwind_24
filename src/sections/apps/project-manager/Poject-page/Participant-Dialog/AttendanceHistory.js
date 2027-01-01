@@ -4,6 +4,7 @@ import { CalendarMonth } from '@mui/icons-material';
 
 // project import
 import MainCard from 'components/MainCard';
+import { readDay } from 'utils/days';
 
 // ==============================|| ATTENDANCE HISTORY ||============================== //
 
@@ -33,7 +34,7 @@ function AttendanceHistory({ attendanceHistory = [], getStatusColor }) {
               primary={
                 <Stack direction="row" spacing={1} alignItems="center">
                   <Typography variant="subtitle1" fontWeight={500}>
-                    {new Date(record.date).toLocaleDateString('en-US', {
+                    {readDay(record.date).toLocaleDateString('en-US', {
                       weekday: 'short',
                       year: 'numeric',
                       month: 'short',

@@ -7,10 +7,11 @@
  * constructor interprets them as UTC midnight, which can shift to the previous day
  * in local timezones (e.g., PST/PDT).
  *
- * Solution: Parse date components and create local Date objects.
+ * Solution: utils/days, which reads a day as that day on every clock.
  */
 
 import { useMemo } from 'react';
+import { dayKeyOf, readDay } from 'utils/days';
 
 export const useDateUtils = () => {
   return useMemo(() => ({
@@ -22,8 +23,7 @@ export const useDateUtils = () => {
      * @returns {Date} Local Date object
      */
     parseLocalDate: (dateString) => {
-      const [year, month, day] = dateString.split('-').map(Number);
-      return new Date(year, month - 1, day);
+      return readDay(dateString);
     },
 
     /**
@@ -33,8 +33,7 @@ export const useDateUtils = () => {
      * @returns {string} Formatted date string
      */
     formatDate: (dateString) => {
-      const [year, month, day] = dateString.split('-').map(Number);
-      const date = new Date(year, month - 1, day);
+      const date = readDay(dateString);
 
       const today = new Date();
       const yesterday = new Date(today);
@@ -60,8 +59,7 @@ export const useDateUtils = () => {
      * @returns {string} Long formatted date string
      */
     formatDateLong: (dateString) => {
-      const [year, month, day] = dateString.split('-').map(Number);
-      const date = new Date(year, month - 1, day);
+      const date = readDay(dateString);
 
       return date.toLocaleDateString('en-US', {
         weekday: 'long',
@@ -78,8 +76,7 @@ export const useDateUtils = () => {
      * @returns {string} Standard formatted date string
      */
     formatDateStandard: (dateString) => {
-      const [year, month, day] = dateString.split('-').map(Number);
-      const date = new Date(year, month - 1, day);
+      const date = readDay(dateString);
 
       return date.toLocaleDateString();
     },
@@ -91,7 +88,7 @@ export const useDateUtils = () => {
      * @returns {string} ISO date string (YYYY-MM-DD)
      */
     toISODateString: (date) => {
-      return date.toISOString().split('T')[0];
+      return dayKeyOf(date);
     },
 
     /**
@@ -111,8 +108,7 @@ export const useDateUtils = () => {
      * @returns {string} Current date as ISO string
      */
     getCurrentDateString: () => {
-      const today = new Date();
-      return today.toISOString().split('T')[0];
+      return dayKeyOf(new Date());
     }
   }), []);
 };

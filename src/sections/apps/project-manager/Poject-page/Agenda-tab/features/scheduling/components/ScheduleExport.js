@@ -46,6 +46,7 @@ import {
   Download
 } from '@mui/icons-material';
 import { format, parseISO } from 'date-fns';
+import { dayKeyOf, readDay } from 'utils/days';
 import { useSelector } from 'store';
 import useUser from 'hooks/useUser';
 import useProjectId from 'hooks/useProjectId';
@@ -158,7 +159,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         const focusData = {};
         if (Array.isArray(data)) {
           data.forEach(entry => {
-            const dateKey = new Date(entry.date).toISOString().split('T')[0];
+            const dateKey = dayKeyOf(readDay(entry.date));
             if (entry.focus) {
               focusData[dateKey] = entry.focus;
             }

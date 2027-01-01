@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -27,6 +27,7 @@ import {
   TeamOutlined
 } from '@ant-design/icons';
 import axios from 'utils/axios';
+import { dayKeyOf, readDay } from 'utils/days';
 
 // Icon mapping for different activity types
 const getActivityIcon = (type, iconName) => {
@@ -78,16 +79,14 @@ const formatTimestamp = (timestamp) => {
 
 // Format date header
 const formatDateHeader = (dateString) => {
-  const date = new Date(dateString);
+  const date = readDay(dateString);
   const today = new Date();
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
 
-  const dateOnly = (d) => d.toISOString().split('T')[0];
-
-  if (dateOnly(date) === dateOnly(today)) {
+  if (dateString === dayKeyOf(today)) {
     return 'Today';
-  } else if (dateOnly(date) === dateOnly(yesterday)) {
+  } else if (dateString === dayKeyOf(yesterday)) {
     return 'Yesterday';
   } else {
     return date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
@@ -259,6 +258,15 @@ const ActivityTimeline = ({ recipientId }) => {
   const [offset, setOffset] = useState(0);
   const limit = 30;
 
+  // By day on the clock of who looks: the server groups them by the day in London
+  const activitiesByDay = useMemo(() => {
+    const byDay = {};
+    (data?.activities ?? []).forEach((activity) => {
+      (byDay[dayKeyOf(readDay(activity.timestamp))] ??= []).push(activity);
+    });
+    return byDay;
+  }, [data]);
+
   const fetchActivities = async (isLoadMore = false) => {
     if (!recipientId) return;
 
@@ -280,22 +288,9 @@ const ActivityTimeline = ({ recipientId }) => {
           const existingIds = new Set(data.activities.map(a => a.id));
           const newActivities = response.data.data.activities.filter(a => !existingIds.has(a.id));
 
-          // Merge grouped activities
-          const mergedGrouped = { ...data.groupedActivities };
-          Object.entries(response.data.data.groupedActivities).forEach(([date, activities]) => {
-            if (mergedGrouped[date]) {
-              const existingDateIds = new Set(mergedGrouped[date].map(a => a.id));
-              const newDateActivities = activities.filter(a => !existingDateIds.has(a.id));
-              mergedGrouped[date] = [...mergedGrouped[date], ...newDateActivities];
-            } else {
-              mergedGrouped[date] = activities;
-            }
-          });
-
           setData({
             ...response.data.data,
-            activities: [...data.activities, ...newActivities],
-            groupedActivities: mergedGrouped
+            activities: [...data.activities, ...newActivities]
           });
           setOffset(currentOffset + limit);
         } else {
@@ -376,7 +371,7 @@ const ActivityTimeline = ({ recipientId }) => {
   }
 
   // Sort dates in descending order
-  const sortedDates = Object.keys(data.groupedActivities).sort((a, b) => new Date(b) - new Date(a));
+  const sortedDates = Object.keys(activitiesByDay).sort().reverse();
 
   return (
     <Box>
@@ -415,7 +410,7 @@ const ActivityTimeline = ({ recipientId }) => {
           <DateGroup
             key={date}
             date={date}
-            activities={data.groupedActivities[date]}
+            activities={activitiesByDay[date]}
             defaultExpanded={index < 3}
             theme={theme}
           />
