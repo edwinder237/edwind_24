@@ -5,6 +5,8 @@ import { projectApi } from './projectApi';
 // The header's sub-organisation switcher, the profile menu's organisation switch, and the same switch on the
 // subscription-inactive page. The lists are asked each time they are opened, as before. A switch is followed by a
 // full page load, as before, so it names nothing: nothing of the previous organisation stays on the page.
+// A list shows only the newest answer: nothing of an earlier one while a new one is asked for, and nothing after a
+// refresh that failed (the server refuses a switch it doesn't allow anyway). A list nobody shows is not kept.
 
 export const switchApi = projectApi.injectEndpoints({
   endpoints: (builder) => ({
@@ -38,3 +40,26 @@ export const {
   useSwitchParentOrganizationMutation,
   useSendFeedbackMutation
 } = switchApi;
+
+// What a successful answer lists, or nothing: an answer still on its way, or a failed one, lists nothing
+const listedBy = (answer) => (!answer.isError && answer.currentData?.success ? answer.currentData : null);
+
+/** The header's sub-organisation list: asked once the person is known, and again with refetch */
+export function useSwitchableSubOrganizations({ skip }) {
+  const answer = useGetSwitchableSubOrganizationsQuery(undefined, { skip });
+  const listed = listedBy(answer);
+  return {
+    subOrganizations: listed?.subOrganizations || [],
+    currentSubOrgId: listed?.currentSubOrganizationId ?? null,
+    loading: answer.isFetching,
+    initialLoaded: !answer.isUninitialized,
+    listError: !answer.isFetching && (answer.isError || (answer.currentData && !answer.currentData.success)) ? 'Failed to load sub-organizations' : null,
+    refetch: answer.refetch
+  };
+}
+
+/** The organisations in the profile menu's dialog: asked each time it opens; a failed answer lists none, as before */
+export function useParentOrganizations({ open }) {
+  const answer = useGetParentOrganizationsQuery(undefined, { skip: !open, refetchOnMountOrArgChange: true });
+  return { organizations: (open && listedBy(answer)?.organizations) || [], loading: answer.isFetching };
+}

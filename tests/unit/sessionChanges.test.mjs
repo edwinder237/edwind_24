@@ -300,6 +300,39 @@ test('what a tab holds goes when the person or the organisation changes', async 
     delete globalThis.window;
   });
 
+  await t.test('using a tab while it is already asking adds no question, and doesn\'t lengthen the pause', async () => {
+    const used = new Map();
+    globalThis.window = { addEventListener: (type, listener) => used.set(type, listener), removeEventListener: (type) => used.delete(type), document: { addEventListener() {}, removeEventListener() {} } };
+    let questions = 0;
+    let release = null;
+    const ask = async () => {
+      questions += 1;
+      if (release === 'hold') await new Promise((done) => { release = done; });
+      throw new TypeError('Failed to fetch');
+    };
+    const tab = watch.listenToOtherTabs(() => whoAndWhere(person()), { ask, loadAgain: () => {}, wait: () => {} });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const use = async () => { used.get('pointerdown')(); await rest(); };
+
+    await tab.check(); await rest();
+    assert.equal(questions, 1, 'no answer');
+    // Another tab's mark starts a question that takes its time; meanwhile the person uses this tab
+    release = 'hold';
+    const slow = tab.check();
+    await rest();
+    t.mock.timers.tick(watch.ASKING.whenUsedAtMostEvery);
+    await use(); await use();
+    release(); await slow; await rest();
+    assert.equal(questions, 2, 'used while asking: no question is added');
+    // The pause is still the first one: the question that was running was not asked because of use
+    t.mock.timers.tick(watch.ASKING.whenUsedAtMostEvery);
+    await use();
+    assert.equal(questions, 3, 'used after the first pause: asks');
+    t.mock.timers.reset();
+    tab.stop();
+    delete globalThis.window;
+  });
+
   await t.test('the first sign-in after a sign-out in this browser tells the other tabs', async () => {
     const stored = new Map();
     const marks = [];

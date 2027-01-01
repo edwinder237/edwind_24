@@ -23,7 +23,7 @@ import { StopOutlined } from '@ant-design/icons';
 import Layout from 'layout';
 import useUser from 'hooks/useUser';
 import TryAgainScreen from 'components/TryAgainScreen';
-import { useGetParentOrganizationsQuery, useSwitchParentOrganizationMutation } from 'store/api/switchApi';
+import { useParentOrganizations, useSwitchParentOrganizationMutation } from 'store/api/switchApi';
 import { lockedPage } from 'utils/billingGates';
 import { tellOtherTabs } from 'store/sessionWatch';
 import { SUPPORT_EMAIL } from 'lib/constants';
@@ -50,8 +50,8 @@ const SubscriptionInactivePage = () => {
 
   // Somebody who also belongs to another organization can go on working there
   const organizationId = user?.organizationId;
-  const orgsAnswer = useGetParentOrganizationsQuery(undefined, { skip: !organizationId, refetchOnMountOrArgChange: true });
-  const otherOrganizations = (orgsAnswer.data?.organizations || []).filter(({ id }) => id !== organizationId);
+  const { organizations } = useParentOrganizations({ open: Boolean(organizationId) });
+  const otherOrganizations = organizations.filter(({ id }) => id !== organizationId);
   const [switchParentOrganization] = useSwitchParentOrganizationMutation();
 
   // Nobody is signed in (a real 401 or 403): on to the sign-in, as on every other page, instead of turning for ever

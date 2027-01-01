@@ -47,7 +47,7 @@ import MainCard from 'components/MainCard';
 import Transitions from 'components/@extended/Transitions';
 import useConfig from 'hooks/useConfig';
 import { tellOtherTabs } from 'store/sessionWatch';
-import { useGetParentOrganizationsQuery, useSwitchParentOrganizationMutation, useSendFeedbackMutation } from 'store/api/switchApi';
+import { useParentOrganizations, useSwitchParentOrganizationMutation, useSendFeedbackMutation } from 'store/api/switchApi';
 import { refusalOf } from 'store/api/organizationApi';
 
 // assets
@@ -96,9 +96,7 @@ const Profile = () => {
   };
 
   // The organizations, asked each time the dialog opens; a failed answer shows an empty list, as before
-  const orgsAnswer = useGetParentOrganizationsQuery(undefined, { skip: !orgDialogOpen, refetchOnMountOrArgChange: true });
-  const organizations = (orgDialogOpen && orgsAnswer.currentData?.success && orgsAnswer.currentData.organizations) || [];
-  const loadingOrgs = orgsAnswer.isFetching;
+  const { organizations, loading: loadingOrgs } = useParentOrganizations({ open: orgDialogOpen });
   const [switchParentOrganization] = useSwitchParentOrganizationMutation();
   const [sendFeedback] = useSendFeedbackMutation();
 
