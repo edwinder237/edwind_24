@@ -108,6 +108,7 @@ export default createHandler({
             startDate: true,
             endDate: true,
             trainingRecipientId: true,
+            project_settings: { select: { timezone: true } },
             project_curriculums: {
               include: {
                 curriculum: {
@@ -257,6 +258,7 @@ export default createHandler({
         eventStatus: true,
         courseId: true,
         course: EVENT_NAMES.course,
+        project: { select: { project_settings: { select: { timezone: true } } } },
         event_attendees: {
           where: {
             enrollee: {
@@ -301,6 +303,8 @@ export default createHandler({
         enrollmentStatus: pp.status,
         startDate: pp.project.startDate,
         endDate: pp.project.endDate,
+        // In which its days and hours are shown
+        timezone: pp.project.project_settings?.timezone ?? null,
         groups: pp.group.map(g => ({
           id: g.group.id,
           name: g.group.groupName,
@@ -350,6 +354,7 @@ export default createHandler({
             title: ea.event.title,
             start: ea.event.start,
             end: ea.event.end,
+            timezone: pp.project.project_settings?.timezone ?? null,
             eventType: ea.event.eventType,
             eventStatus: ea.event.eventStatus,
             attendanceStatus: ea.attendance_status,
@@ -371,6 +376,7 @@ export default createHandler({
           title: event.title,
           start: event.start,
           end: event.end,
+          timezone: event.project.project_settings?.timezone ?? null,
           eventType: event.eventType,
           eventStatus: event.eventStatus,
           attendanceStatus: event.event_attendees[0]?.attendance_status || 'scheduled',
