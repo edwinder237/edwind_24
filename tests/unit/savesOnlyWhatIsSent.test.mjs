@@ -41,12 +41,14 @@ const CASES = [
   ['a participant\'s note, emptied', 'participants/checklist-items', { table: 'project_participants_course_checklist_progress', id: 1822, before: { completed: false, completedAt: null, completedBy: null }, body: { participantId: 1401, checklistItemId: 1751, projectId: 1301, completed: false, notes: '' } }, { notes: null }],
 
   ['another highlight in the notes of a day', 'projects/daily-training-notes', { method: 'POST', table: 'daily_training_notes', id: 1961, before: { keyHighlights: ['A highlight'], challenges: ['A challenge'] }, query: { projectId: '1301', date: '2027-01-05' }, body: { keyHighlights: ['A highlight', 'Another'], challenges: ['A challenge'] } }, { keyHighlights: ['A highlight', 'Another'] }],
+  ['only the highlights of a day', 'projects/daily-training-notes', { table: 'daily_training_notes', id: 1961, before: { keyHighlights: ['A highlight'], challenges: ['A challenge'] }, query: { projectId: '1301', date: '2027-01-05' }, body: { keyHighlights: ['Another'] } }, { keyHighlights: ['Another'] }],
   ['the last challenge of a day taken away', 'projects/daily-training-notes', { table: 'daily_training_notes', id: 1961, before: { keyHighlights: ['A highlight'], challenges: ['A challenge'] }, query: { projectId: '1301', date: '2027-01-05' }, body: { challenges: [] } }, { challenges: [] }],
 
   ['a room', 'rooms/[id]', { table: 'rooms', id: 1851, query: { id: '1851' }, body: { name: 'Another room', location: '', capacity: '30', type: 'Virtual', roomType: 'Lab', status: 'Maintenance', notes: 'Another note', trainingRecipientId: 1101 } }, { name: 'Another room', location: null, capacity: 30, type: 'Virtual', roomType: 'Lab', status: 'Maintenance', notes: 'Another note' }],
   ['only a room\'s name', 'rooms/[id]', { table: 'rooms', id: 1851, query: { id: '1851' }, body: { name: 'Another room' } }, { name: 'Another room' }],
 
   ['the days of a training plan', 'training-plans/update', { table: 'training_plans', id: 1831, before: { status: 'active' }, body: { id: 1831, curriculumId: 1801, title: 'Training Plan for Own curriculum', description: '2-day training plan', totalDays: 2, days: [{ dayTitle: 'Day 1', modules: [] }, { dayTitle: 'Day 2', modules: [] }] } }, { title: 'Training Plan for Own curriculum', description: '2-day training plan', totalDays: 2 }],
+  ['only a training plan\'s title', 'training-plans/update', { table: 'training_plans', id: 1831, body: { id: 1831, title: 'Another title' } }, { title: 'Another title' }],
   ['a curriculum\'s topics', 'curriculums/updateCurriculum', { table: 'curriculums', id: 1801, body: { id: 1801, name: 'Own curriculum', selectedCourses: [1701], selectedTopicIds: [1602] } }, {}],
   ['a curriculum\'s name', 'curriculums/update', { table: 'curriculums', id: 1801, body: { id: 1801, title: 'Another name' } }, { title: 'Another name' }],
   ['a sub-organization\'s name', 'organization/sub-organizations/[id]', { table: 'sub_organizations', id: 1001, query: { id: '1001' }, body: { title: 'Another name' } }, { title: 'Another name' }],
@@ -102,6 +104,32 @@ for (const [what, path, { table, id, method = 'PUT', query, body, before }, expe
     }
   });
 }
+
+test('the days of a training plan: kept when they aren\'t sent, replaced when they are', async () => {
+  const { default: route } = await import(new URL('training-plans/update.js', API));
+  store = createSchemaDb(twoOrganizations());
+  const days = () => store.tables.training_plan_days.filter(({ trainingPlanId }) => trainingPlanId === 1831);
+  const save = (body) => callRoute(route, 'PUT', { body: { id: 1831, title: 'Plan', ...body }, orgContext: structuredClone(OWN_CONTEXT) });
+  const before = structuredClone(days());
+  assert.ok(before.length > 0);
+  assert.equal((await save({})).statusCode, 200);
+  assert.deepEqual(days(), before);
+  assert.equal((await save({ days: [{ dayTitle: 'Another day', modules: [] }] })).statusCode, 200);
+  assert.deepEqual(days().map(({ dayTitle }) => dayTitle), ['Another day']);
+  assert.equal((await save({ days: [] })).statusCode, 200);
+  assert.deepEqual(days(), []);
+});
+
+test('a login for a tool still needs its tool, name and code', async () => {
+  const { default: route } = await import(new URL('participants/[participantId]/tool-access/[toolAccessId].js', API));
+  const full = { tool: 'Tool', username: 'name', accessCode: 'code' };
+  for (const name of Object.keys(full)) {
+    store = createSchemaDb(twoOrganizations());
+    const before = structuredClone(store.tables.toolAccesses);
+    const res = await callRoute(route, 'PUT', { query: { participantId: 'own-person', toolAccessId: '1862' }, body: { ...full, [name]: undefined }, orgContext: structuredClone(OWN_CONTEXT) });
+    assert.deepEqual([res.statusCode, res.body.code, store.tables.toolAccesses], [400, 'VALIDATION_ERROR', before], name);
+  }
+});
 
 // Routes that set what their own action says (an order, a role, a switch, a state) and can't empty another field
 const FIXED_FIELDS = `
