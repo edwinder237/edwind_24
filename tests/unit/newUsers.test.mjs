@@ -1002,13 +1002,13 @@ test('who has an onboarding of their own to go on with still comes in, also when
   const onboarding = { state: 'started', startedAt: new Date(0).toISOString(), organizationId: 'own-org' };
   Object.assign(users()[0], { workos_user_id: known.id, email: known.email, sub_organizationId: null, info: { onboardingComplete: false, onboarding } });
   store.tables.organization_memberships = [{ id: 'r-1', userId: users()[0].id, organizationId: 'own-org', workos_membership_id: 'm-1', workos_role: 'admin', status: 'inactive', updatedAt: new Date(0) }];
-  assert.deepEqual([await signIn(known), cookies.some((cookie) => cookie.startsWith('edwind_current_org='))], [['/onboarding', true], false]);
+  assert.deepEqual([await signIn(known), cookies.some((cookie) => /^edwind_current_org=[^;]/.test(cookie))], [['/onboarding', true], false]);
   users()[0].info = { onboardingComplete: true };
   assert.deepEqual(await signIn(known), ['/?error=account_inactive', false], 'without one');
 });
 
 test('the organization at sign-in is the one of the own record, not of another with that address', async () => {
-  const hasOrganization = () => cookies.some((cookie) => cookie.startsWith('edwind_current_org='));
+  const hasOrganization = () => cookies.some((cookie) => /^edwind_current_org=[^;]/.test(cookie));
   Object.assign(users()[0], { workos_user_id: known.id, email: known.email, sub_organizationId: 1001, info: { onboardingComplete: true } });
   assert.deepEqual([await signIn(known), hasOrganization()], [['/projects', true], true]);
   Object.assign(users()[0], { email: 'old@one.test', sub_organizationId: null });
@@ -1016,6 +1016,7 @@ test('the organization at sign-in is the one of the own record, not of another w
   stored(known.email, { sub_organizationId: 1001 });
   users().unshift(users().pop());
   assert.deepEqual([await signIn(known), hasOrganization()], [['/projects', true], false]);
+  assert.ok(cookies.some((cookie) => cookie.startsWith('edwind_current_org=; HttpOnly; Path=/; Max-Age=0')), 'and the choice of whoever used this browser before doesn\'t stay');
 });
 
 test('team invitations: one refused person is passed over; when the service fails the rest is not tried', async () => {

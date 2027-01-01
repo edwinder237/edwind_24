@@ -4,36 +4,29 @@
  */
 
 import crypto from 'crypto';
+import { keyFor } from '../auth/sessionKeys.js';
 import { logFailure } from '../errors/errorLog.js';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 16;
 const AUTH_TAG_LENGTH = 16;
-const SALT_LENGTH = 64;
 
-/**
- * Get encryption key from environment
- * Falls back to derived key in development
- */
-function getEncryptionKey() {
-  const secret = process.env.ENCRYPTION_SECRET || process.env.WORKOS_API_KEY;
-
-  if (!secret) {
-    throw new Error('ENCRYPTION_SECRET or WORKOS_API_KEY must be set');
-  }
-
-  // Derive a 256-bit key from the secret
-  return crypto.scryptSync(secret, 'edwind-salt', 32);
+/** Each cookie has a key of its own (auth/sessionKeys.js) */
+function encryptionKey(job) {
+  const key = keyFor(job);
+  if (!key) throw Object.assign(new Error('No key for a cookie'), { code: 'NO_KEY' });
+  return key;
 }
 
 /**
  * Encrypt data for cookie storage
  * @param {Object} data - Plain object to encrypt
+ * @param {'organization'|'signup'|'arrival'} [job] - Which cookie it is for
  * @returns {string} Base64-encoded encrypted string
  */
-export function encrypt(data) {
+export function encrypt(data, job = 'organization') {
   try {
-    const key = getEncryptionKey();
+    const key = encryptionKey(job);
     const iv = crypto.randomBytes(IV_LENGTH);
 
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
@@ -64,11 +57,12 @@ const unknownFormat = () => Object.assign(new Error('Invalid encrypted data form
 /**
  * Decrypt cookie data
  * @param {string} encryptedData - Base64-encoded encrypted string
+ * @param {'organization'|'signup'|'arrival'} [job] - Which cookie it comes from
  * @returns {Object} Decrypted data object
  */
-export function decrypt(encryptedData) {
+export function decrypt(encryptedData, job = 'organization') {
   try {
-    const key = getEncryptionKey();
+    const key = encryptionKey(job);
 
     // Decode from base64
     const combined = Buffer.from(encryptedData, 'base64').toString('utf8');

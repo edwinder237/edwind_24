@@ -1,6 +1,6 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { appAddress } from '../../../lib/appAddress.js';
-import { buildClearSessionCookies } from '../../../lib/auth/sessionIdentity.js';
+import { buildSignOutCookies } from '../../../lib/auth/sessionIdentity.js';
 import { safeReturnPath } from '../../../lib/auth/returnPath.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { signInService } from '../../../lib/auth/signInService.js';
@@ -19,7 +19,7 @@ export default createHandler({
       const baseUrl = appAddress();
       const returnTo = `${baseUrl}${returnPath}`;
 
-      res.setHeader('Set-Cookie', buildClearSessionCookies());
+      res.setHeader('Set-Cookie', buildSignOutCookies());
 
       if (sessionId) {
         const logoutUrl = signInService().userManagement.getLogoutUrl({
@@ -32,7 +32,7 @@ export default createHandler({
       }
     } catch (error) {
       logFailure('Logout error:', error, req);
-      res.setHeader('Set-Cookie', buildClearSessionCookies());
+      res.setHeader('Set-Cookie', buildSignOutCookies());
       res.redirect(302, DEFAULT_RETURN_PATH);
     }
   }
