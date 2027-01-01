@@ -25,6 +25,7 @@ import {
   CloseOutlined
 } from '@ant-design/icons';
 import axios from 'utils/axios';
+import { projectStatusConfig } from 'utils/projectStatus';
 
 // Debounce hook
 function useDebounce(value, delay) {
@@ -231,7 +232,7 @@ export default function CommandPalette({ open, onClose }) {
                 />
                 {item.projectStatus && (
                   <Chip
-                    label={item.projectStatus}
+                    label={projectStatusConfig(item.projectStatus).label}
                     size="small"
                     sx={{ ml: 1, height: 20, fontSize: '0.65rem' }}
                   />

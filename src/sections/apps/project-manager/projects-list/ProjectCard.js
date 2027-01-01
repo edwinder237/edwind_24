@@ -50,6 +50,7 @@ import IconButton from "components/@extended/IconButton";
 import Loader from "components/Loader";
 import { PROJECT_STATUS, PROJECT_STATUS_CONFIG } from "constants/index";
 import { readProjectDay } from "utils/projectDays";
+import { projectStatusConfig } from "utils/projectStatus";
 
 // ===================|| CONSTANTS ||=================== //
 const { publicRuntimeConfig } = getConfig();
@@ -129,15 +130,6 @@ const cleanImageUrl = (imageUrl) => {
   }
   
   return raw;
-};
-
-/**
- * Get status configuration by value
- * @param {string} status - Status value
- * @returns {Object} Status configuration
- */
-const getStatusConfig = (status) => {
-  return PROJECT_STATUS_CONFIG.find(s => s.value === status) || PROJECT_STATUS_CONFIG[0];
 };
 
 // ===================|| CUSTOM HOOKS ||=================== //
@@ -294,7 +286,7 @@ const StatusDisplay = ({ project, statusEditor }) => {
     );
   }
 
-  const statusConfig = getStatusConfig(project?.projectStatus);
+  const statusConfig = projectStatusConfig(project?.projectStatus);
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
       <Chip 
