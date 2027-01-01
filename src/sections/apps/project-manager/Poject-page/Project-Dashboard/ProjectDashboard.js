@@ -28,6 +28,7 @@ import { countProjectDays, readProjectDay } from 'utils/projectDays';
 import { differenceInCalendarDays } from 'date-fns';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { readDay } from 'utils/days';
+import { refusalText } from 'utils/refusalText';
 
 // ==============================|| PROJECT DASHBOARD ||============================== //
 
@@ -85,6 +86,16 @@ const ProjectDashboard = ({ project, styles }) => {
 
   // Handle status change
   const handleStatusChange = async (newStatus) => {
+    const notUpdated = (failure) => dispatch(openSnackbar({
+      open: true,
+      message: refusalText(failure, 'Failed to update project status'),
+      variant: 'alert',
+      alert: {
+        color: 'error'
+      },
+      close: true
+    }));
+
     try {
       const response = await fetch(`/api/projects/update-status`, {
         method: 'PUT',
@@ -97,9 +108,9 @@ const ProjectDashboard = ({ project, styles }) => {
         }),
       });
 
-      if (response.ok) {
-        const data = await response.json();
+      const data = await response.json();
 
+      if (response.ok) {
         // Update projectSettings store with new status
         // This will automatically update the derived selectors
         dispatch(updateProjectInfo({
@@ -122,18 +133,10 @@ const ProjectDashboard = ({ project, styles }) => {
         // Close the status menu
         handleStatusMenuClose();
       } else {
-        throw new Error('Failed to update status');
+        notUpdated({ status: response.status, data });
       }
     } catch (error) {
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to update project status',
-        variant: 'alert',
-        alert: {
-          color: 'error'
-        },
-        close: true
-      }));
+      notUpdated(error);
     }
 
     handleStatusMenuClose();
