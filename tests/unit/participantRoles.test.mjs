@@ -124,7 +124,26 @@ test('an import of the same file again adds nobody twice', async () => {
   const route = (await import('../../src/pages/api/participants/import-csv.js')).default;
   const { body } = await callRoute(route, 'POST', { body: { projectId: 10, participants: file }, orgContext });
   assert.deepEqual([count(), before], [[3, 2, 1], [3, 2, 1]]);
-  assert.deepEqual([body.data.summary.newParticipants, body.data.summary.existingParticipants], [0, 2]);
+  assert.deepEqual([body.data.summary.newParticipants, body.data.summary.existingParticipants, body.data.alreadyHere], [0, 2, []]);
+});
+
+test('somebody who is here already stays as they are, and the import says what it did not take from the file', async () => {
+  const columns = { middleName: 'M', derpartement: 'Sales', externalId: 'X-1', notes: 'A note' };
+  await importPeople([person('ann', 'Learner', columns), person('bob', 'Learner')]);
+  const before = structuredClone(store.tables.participants);
+  const again = async (...file) => {
+    const route = (await import('../../src/pages/api/participants/import-csv.js')).default;
+    const { statusCode, body } = await callRoute(route, 'POST', { body: { projectId: 10, participants: file }, orgContext });
+    assert.deepEqual([statusCode, body.data.errors, body.data.withoutRole], [200, [], []]);
+    return body.data.alreadyHere;
+  };
+  const says = (...what) => `Was here already, and stays as they are. Not taken from the file: ${what.join(', ')}.`;
+  // What the file leaves out, and what the window fills in itself, is nothing to say
+  const empty = { middleName: '', notes: '', tag: '', roleId: 'participant', participantType: 'instructor', participantStatus: 'archived' };
+  assert.deepEqual(await again(person('ann', 'Learner', empty), person('bob', 'Learner', { notes: 'New' })), [{ email: 'bob@example.test', error: says('note') }]);
+  const other = { firstName: 'Anne', lastName: 'Other', middleName: 'N', derpartement: 'Service', externalId: 'X-2', notes: 'Another' };
+  assert.deepEqual(await again(person('ann', 'No such role', other)), [{ email: 'ann@example.test', error: says('first name', 'last name', 'middle name', 'department', 'external ID', 'note', 'role') }]);
+  assert.deepEqual(store.tables.participants, before);
 });
 
 // The plan's limit counts people who are in a project, each once
@@ -221,7 +240,7 @@ test('an import: when a tool login can not be saved, that person is not either, 
 
 const people = (count) => Array.from({ length: count }, (_, index) => person(`p${index}`));
 const answerTo = (part) => ({ data: {
-  errors: [{ email: part[0].email, error: 'No.' }], withoutRole: [{ email: part[1].email, error: 'No role.' }],
+  errors: [{ email: part[0].email, error: 'No.' }], withoutRole: [{ email: part[1].email, error: 'No role.' }], alreadyHere: [{ email: part[2].email, error: 'Kept.' }],
   summary: { total: part.length, successful: part.length - 1, failed: 1, newParticipants: part.length - 2, existingParticipants: 1 }
 } });
 
@@ -240,8 +259,8 @@ test('a long file goes in parts, one after the other, and gives one result', asy
   assert.deepEqual(sent.map(({ length }) => length), [50, 50, 20]);
   assert.deepEqual(sent.flat(), file);
   assert.deepEqual(result.summary, { total: 120, successful: 117, failed: 3, newParticipants: 114, existingParticipants: 3 });
-  assert.deepEqual([result.errors, result.withoutRole].map((list) => list.map(({ email }) => email)), [
-    ['p0@example.test', 'p50@example.test', 'p100@example.test'], ['p1@example.test', 'p51@example.test', 'p101@example.test']
+  assert.deepEqual([result.errors, result.withoutRole, result.alreadyHere].map((list) => list.map(({ email }) => email)), [
+    ['p0@example.test', 'p50@example.test', 'p100@example.test'], ['p1@example.test', 'p51@example.test', 'p101@example.test'], ['p2@example.test', 'p52@example.test', 'p102@example.test']
   ]);
 });
 

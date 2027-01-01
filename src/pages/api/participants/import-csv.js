@@ -14,7 +14,7 @@ import { enforceResourceLimit } from '../../../lib/features/subscriptionService'
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
-import { IMPORTED_PERSON, takenText } from '../../../lib/participants/personFields.js';
+import { IMPORTED_PERSON, saidOtherwise, takenText } from '../../../lib/participants/personFields.js';
 import { findOwnProject } from '../../../lib/projects/ownProject.js';
 import { enrol } from '../../../lib/projects/projectMembers';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
@@ -66,6 +66,7 @@ export default createHandler({
     const createdParticipants = [];
     const errors = [];
     const withoutRole = [];
+    const alreadyHere = [];
 
     const roles = await prisma.sub_organization_participant_role.findMany({
       where: { isActive: true, sub_organizationId: project.sub_organizationId },
@@ -84,7 +85,7 @@ export default createHandler({
         continue;
       }
       try {
-        const { participant, isNew, roleNotFound } = await prisma.$transaction(async (tx) => {
+        const { participant, isNew, roleNotFound, notTaken } = await prisma.$transaction(async (tx) => {
           // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
           const existingParticipant = await tx.participants.findFirst({
             where: { email: person.email, sub_organization: project.sub_organizationId }
@@ -92,14 +93,18 @@ export default createHandler({
 
           const { toolAccess, roleId: givenRole, ...details } = person;
           let participant = existingParticipant;
+          const isRoleGiven = Boolean(givenRole) && givenRole !== NO_ROLE_GIVEN;
           let roleNotFound = false;
+          let notTaken = [];
 
           if (existingParticipant) {
             // Use existing participant, but update tag if provided
             if (person.tag) await tx.participants.update({ where: { id: participant.id }, data: { tag: person.tag } });
+            notTaken = saidOtherwise(person, existingParticipant);
+            if (isRoleGiven && roleFor(givenRole) !== existingParticipant.roleId) notTaken.push('role');
           } else {
             const roleId = givenRole ? roleFor(givenRole) : null;
-            roleNotFound = !roleId && Boolean(givenRole) && givenRole !== NO_ROLE_GIVEN;
+            roleNotFound = !roleId && isRoleGiven;
 
             // Create new participant
             participant = await tx.participants.create({
@@ -149,7 +154,7 @@ export default createHandler({
           }
 
           await enrol(tx, project, participant.id);
-          return { participant, isNew: !existingParticipant, roleNotFound };
+          return { participant, isNew: !existingParticipant, roleNotFound, notTaken };
         }, {
           timeout: 30000, // 30 second timeout per person
         });
@@ -165,6 +170,12 @@ export default createHandler({
           withoutRole.push({
             email: sent.email,
             error: `Imported without a role: this project has no role "${person.roleId}".`
+          });
+        }
+        if (notTaken.length > 0) {
+          alreadyHere.push({
+            email: sent.email,
+            error: `Was here already, and stays as they are. Not taken from the file: ${notTaken.join(', ')}.`
           });
         }
       } catch (error) {
@@ -185,6 +196,7 @@ export default createHandler({
         imported: result.createdParticipants,
         errors: result.errors,
         withoutRole,
+        alreadyHere, // who keeps what the file says otherwise
         summary: {
           total: participants.length,
           successful: result.createdParticipants.length,
