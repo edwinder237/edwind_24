@@ -6,6 +6,7 @@
     "dev": "next dev --webpack -p 8081",
     "build": "prisma generate && next build --turbopack && node scripts/check-functions.js",
     "start": "next start",
+    "local": "node scripts/local/run.mjs",
     "test": "node --test 'tests/unit/**/*.test.{js,mjs,cjs}'",
     "seed": "node prisma/seed.js",
     "seed:corporate": "node prisma/seed-corporate.js"

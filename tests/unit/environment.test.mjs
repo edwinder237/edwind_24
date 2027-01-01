@@ -37,7 +37,8 @@ function settingsIn(source) {
 }
 
 const files = globSync(['src/**/*.{js,jsx,mjs,cjs,ts,tsx}', 'scripts/**/*.{js,mjs,cjs}', 'prisma/**/*.{js,prisma}', '*.{js,mjs,cjs}'], { cwd: ROOT })
-  .filter((file) => file !== LIST && file !== 'bundle_analyser.js'); // a tool to look at the build by hand
+  // bundle_analyser.js: a tool to look at the build by hand; scripts/local/: runs the app on a computer, not a setting of it
+  .filter((file) => file !== LIST && file !== 'bundle_analyser.js' && !file.startsWith('scripts/local/'));
 const readBy = new Map();
 const unclear = [];
 for (const file of files) {
