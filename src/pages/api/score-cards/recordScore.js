@@ -4,7 +4,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireEnrollee, requireAssessment } from '../../../lib/api/orgGuards.js';
 import { scopedFindFirst } from '../../../lib/prisma/scopedQueries.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { NotFoundError, ValidationError, madeMeanwhile } from '../../../lib/errors/index.js';
 
 /** Marks the attempt that counts by the assessment's strategy. "average" counts the latest one, like "latest". */
 async function recalculateCurrentScore(tx, { courseAssessmentId, participantId, strategy }) {
@@ -145,11 +145,8 @@ export default createHandler({
       });
       await recalculateCurrentScore(tx, { courseAssessmentId: assessment.id, participantId: participant.id, strategy: assessment.scoreStrategy });
       return recorded;
-    }).catch((error) => {
       // Two at the same moment are the same attempt: the first one is saved
-      if (error?.code !== 'P2002') throw error;
-      throw new ConflictError('A score for this person was saved at the same moment. Look at it before you record another one');
-    });
+    }).catch(madeMeanwhile('A score for this person was saved at the same moment. Look at it before you record another one'));
 
     // Fetch the created score with relations
     const createdScore = await prisma.participant_assessment_scores.findUnique({

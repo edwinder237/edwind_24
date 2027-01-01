@@ -158,6 +158,15 @@ test('an assessment is switched off and on again for a curriculum and for a proj
   }
 });
 
+test('a switch used for the first time by two at the same moment: one is saved, and the other answer says so', async () => {
+  for (const [name, table, owner] of [['configureCurriculumOverride', 'curriculum_assessment_config', { curriculumId: 41 }], ['toggleAssessmentForProject', 'project_assessment_config', { projectId: 10 }]]) {
+    const answers = await Promise.all([false, true].map((isActive) => send(name, { ...owner, courseAssessmentId: 71, isActive })));
+    assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 409], name);
+    assert.equal(answers.find(({ status }) => status === 409).body.error, 'This assessment was switched at the same moment. Reload the page to see how it is now');
+    assert.deepEqual(store.tables[table].map(({ isActive }) => isActive), [answers[0].status !== 200], name);
+  }
+});
+
 test('the assessments of a curriculum, with its own switch', async () => {
   await send('configureCurriculumOverride', { curriculumId: 41, courseAssessmentId: 71, isActive: false });
   const switches = async (curriculumId) => (await send('getCurriculumAssessments', { curriculumId })).body.assessmentsByCourse.map(({ courseId, assessments }) => [courseId, assessments.map(({ id, effectiveIsActive }) => [id, effectiveIsActive])]);

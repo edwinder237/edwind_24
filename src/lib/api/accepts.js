@@ -219,8 +219,12 @@ export const orStays = (kind) => ({ ...kind, mayBeLeftOut: true });
 
 // ==============================|| READING A REQUEST ||============================== //
 
+/** In place of a value that is in the address in two ways */
+const TWICE = Symbol('there twice');
+
 /** One value: { value }, or { wrong } with the reason and the sentence */
 function readOne(kind, sent, dropped, path) {
+  if (sent === TWICE) return { wrong: { reason: 'there twice', says: `${kind.what} is there twice` } };
   if (sent === null && kind.mayBeNone) return { value: null };
   if (sent === undefined && kind.mayBeLeftOut) return { value: undefined };
   if (sent === undefined || sent === null || sent === '') {
@@ -285,10 +289,10 @@ function sayDropped(route, dropped) {
   console.warn(line);
 }
 
-/** Axios writes a list in the address as `name[]`. Next to a `name` without brackets, a part of the address too, that one counts */
+/** Axios writes a list in the address as `name[]`. With a `name` next to it, nobody can say which of the two counts */
 const withoutBrackets = (query) => Object.fromEntries(Object.entries(query ?? {}).map(([name, value]) => {
   const plain = name.replace(/\[\]$/, '');
-  return [Object.hasOwn(query, plain) ? name : plain, value];
+  return [plain, Object.hasOwn(query, plain) && Object.hasOwn(query, `${plain}[]`) ? TWICE : value];
 }));
 
 /**

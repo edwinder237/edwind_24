@@ -176,7 +176,7 @@ test('invitations from the card of a session go to those who were chosen, and wi
   assert.equal((await send('send-calendar-invites-batch', { ...CHOSEN, projectId: undefined, participantIds: undefined }))[0], 200);
   assert.deepEqual(gotOne(), ['ann@one.test', 'ben@one.test']);
   mails = [];
-  // An empty list: those who were ticked are gone by now. That is nobody, and not everybody
+  // An empty list is nobody, and not everybody. The window can't send one: its button is off then
   await refuses('send-calendar-invites-batch', CHOSEN, [
     [{ participantIds: [] }, 'Nobody was chosen'], [{ participantIds: null }, 'Nobody was chosen'],
     [{ eventId: undefined }, { eventId: 'The session\'s number is missing' }],

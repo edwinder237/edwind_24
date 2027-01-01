@@ -3,6 +3,7 @@ import { id, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { withoutRecorderIds } from '../../../lib/api/responseFields.js';
 import { requireAssessment } from '../../../lib/api/orgGuards.js';
+import { madeMeanwhile } from '../../../lib/errors/index.js';
 import { requireCurriculum, subOrgIdsOf } from '../../../lib/learning/ownLearning.js';
 
 export default createHandler({
@@ -106,7 +107,7 @@ export default createHandler({
             }
           }
         }
-      });
+      }).catch(madeMeanwhile('This assessment was switched at the same moment. Reload the page to see how it is now'));
     }
 
     res.status(200).json({
