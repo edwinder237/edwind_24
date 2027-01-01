@@ -1695,7 +1695,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               justifyContent: 'space-between',
               gap: 1,
               p: 1,
-              flexWrap: 'nowrap'
+              flexWrap: { xs: 'wrap', sm: 'nowrap' }
             }}>
               {/* Time inputs */}
               <Stack direction="row" spacing={0.5} sx={{
@@ -1751,7 +1751,7 @@ const DraggableEventCard = ({ event, isSelected, isConflicting = false, onSelect
               </Stack>
 
               {/* Action Buttons */}
-              <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0 }}>
+              <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0, ml: 'auto' }}>
                 <Button
                   variant="text"
                   size="small"

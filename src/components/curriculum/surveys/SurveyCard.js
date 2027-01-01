@@ -62,12 +62,14 @@ const SurveyCard = ({ survey, onEdit, onDelete }) => {
             justifyContent: "space-between",
             alignItems: "flex-start"
           }}>
-          <Box sx={{ flex: 1 }}>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
             {/* Title and Status */}
             <Stack
               direction="row"
               spacing={1}
+              useFlexGap
               sx={{
+                flexWrap: { xs: 'wrap', sm: 'nowrap' },
                 alignItems: "center",
                 mb: 1
               }}>

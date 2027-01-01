@@ -28,6 +28,7 @@ import { EditOutlined, DeleteOutlined, SearchOutlined, FilterListOutlined } from
 // project import
 import Layout from 'layout';
 import Page from 'components/Page';
+import ScrollX from 'components/ScrollX';
 import AppTable, { SelectionCell, SelectionHeader } from 'components/AppTable';
 import MainCard from 'components/MainCard';
 import { openSnackbar } from 'store/reducers/snackbar';
@@ -456,17 +457,19 @@ function ParticipantRolesPage() {
           </Alert>
         )}
         
-        <AppTable
-          columns={columns}
-          data={roles || []}
-          handleAdd={handleAdd}
-          addButtonText="Add Role"
-          showAddButton={false}
-          csvFilename="participant-roles-export.csv"
-          emptyMessage={loading ? "Loading participant roles..." : "No participant roles available. Click 'Add Role' to create your first role."}
-          initialPageSize={25}
-          initialSortBy={{ id: 'title', desc: false }}
-        />
+        <ScrollX>
+          <AppTable
+            columns={columns}
+            data={roles || []}
+            handleAdd={handleAdd}
+            addButtonText="Add Role"
+            showAddButton={false}
+            csvFilename="participant-roles-export.csv"
+            emptyMessage={loading ? "Loading participant roles..." : "No participant roles available. Click 'Add Role' to create your first role."}
+            initialPageSize={25}
+            initialSortBy={{ id: 'title', desc: false }}
+          />
+        </ScrollX>
       </MainCard>
 
       {/* Add/Edit Dialog */}

@@ -266,7 +266,7 @@ const ParticipantDetail = () => {
     >
       {/* Header Section */}
       <MainCard sx={{ mb: 3 }}>
-        <Stack direction="row" spacing={3} sx={{
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{
           alignItems: "flex-start"
         }}>
           <Avatar
@@ -281,14 +281,14 @@ const ParticipantDetail = () => {
             {participant.firstName?.[0]}{participant.lastName?.[0]}
           </Avatar>
 
-          <Box sx={{ flex: 1 }}>
+          <Box sx={{ flex: 1, width: { xs: '100%', sm: 'auto' } }}>
             <Stack
               direction="row"
               sx={{
                 justifyContent: "space-between",
                 alignItems: "flex-start"
               }}>
-              <Box>
+              <Box sx={{ minWidth: { xs: 0, sm: 'auto' } }}>
                 <Stack
                   direction="row"
                   spacing={1}
@@ -310,7 +310,9 @@ const ParticipantDetail = () => {
                 <Stack
                   direction="row"
                   spacing={2}
+                  useFlexGap
                   sx={{
+                    flexWrap: { xs: 'wrap', sm: 'nowrap' },
                     alignItems: "center",
                     mb: 1,
                     color: 'text.secondary'
@@ -342,7 +344,7 @@ const ParticipantDetail = () => {
                   </Typography>
                 )}
 
-                <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
+                <Stack direction="row" spacing={2} useFlexGap sx={{ mt: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
                   <Chip
                     icon={<ProjectOutlined />}
                     label={`${stats?.activeProjects || 0} Active Projects`}
@@ -379,7 +381,7 @@ const ParticipantDetail = () => {
 
       {/* Tabs Section */}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-        <Tabs value={tabValue} onChange={handleTabChange} aria-label="participant detail tabs">
+        <Tabs value={tabValue} onChange={handleTabChange} aria-label="participant detail tabs" variant="scrollable" allowScrollButtonsMobile>
           <Tab label="Overview" />
           <Tab label="Courses" />
           <Tab label="Curriculums" />

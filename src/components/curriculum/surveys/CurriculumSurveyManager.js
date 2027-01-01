@@ -155,6 +155,8 @@ const CurriculumSurveyManager = ({ curriculumId, curriculumTitle, courses = [] }
           <Tabs
             value={selectedTab}
             onChange={(e, v) => setSelectedTab(v)}
+            variant="scrollable"
+            allowScrollButtonsMobile
             sx={{ mb: 3 }}
           >
             {tabOptions.map((tab) => (

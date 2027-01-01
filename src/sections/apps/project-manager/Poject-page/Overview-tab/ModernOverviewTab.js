@@ -1182,11 +1182,16 @@ const ModernOverviewTab = () => {
             direction="row"
             divider={<Divider orientation="vertical" flexItem />}
             spacing={2}
+            useFlexGap
             sx={{
+              flexWrap: { xs: 'wrap', sm: 'nowrap' },
               alignItems: "center",
               justifyContent: "space-between"
             }}>
-            <Stack direction="row" spacing={3} sx={{
+            <Stack direction="row" spacing={3} useFlexGap sx={{
+              flexWrap: { xs: 'wrap', sm: 'nowrap' },
+              columnGap: { xs: 2, sm: 3 },
+              rowGap: { xs: 0.5, sm: 3 },
               alignItems: "center"
             }}>
               <Typography
@@ -1219,7 +1224,10 @@ const ModernOverviewTab = () => {
               </Stack>
             </Stack>
 
-            <Stack direction="row" spacing={3} sx={{
+            <Stack direction="row" spacing={3} useFlexGap sx={{
+              flexWrap: { xs: 'wrap', sm: 'nowrap' },
+              columnGap: { xs: 2, sm: 3 },
+              rowGap: { xs: 0.5, sm: 3 },
               alignItems: "center"
             }}>
               <Typography
@@ -1252,14 +1260,15 @@ const ModernOverviewTab = () => {
       )}
 
       {/* Vertical Tabs + Content Layout */}
-      <Stack direction="row" spacing={0} sx={{ minHeight: 500 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={0} sx={{ minHeight: 500 }}>
         {/* Vertical Navigation */}
         <Box
           sx={{
-            width: 200,
-            minWidth: 200,
-            borderRight: '1px solid',
-            borderColor: 'divider',
+            width: { xs: '100%', sm: 200 },
+            minWidth: { sm: 200 },
+            mb: { xs: 3, sm: 0 },
+            borderRight: { sm: '1px solid' },
+            borderColor: { sm: 'divider' },
             pr: 0
           }}
         >
@@ -1296,7 +1305,7 @@ const ModernOverviewTab = () => {
         </Box>
 
         {/* Content Area */}
-        <Box sx={{ flex: 1, pl: 3 }}>
+        <Box sx={{ flex: 1, pl: { xs: 0, sm: 3 } }}>
           {renderActiveSection()}
         </Box>
       </Stack>

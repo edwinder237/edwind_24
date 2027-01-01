@@ -843,7 +843,7 @@ const CurriculumEditPage = () => {
         {/* Tabs */}
         <MainCard>
           <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
-            <Tabs value={activeTab} onChange={handleTabChange}>
+            <Tabs value={activeTab} onChange={handleTabChange} variant="scrollable" allowScrollButtonsMobile>
               <Tab
                 icon={<AssignmentIcon />}
                 label="Overview"

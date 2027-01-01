@@ -633,7 +633,7 @@ const TrainingRecipientDetail = () => {
     >
       {/* Header Section */}
       <MainCard sx={{ mb: 3 }}>
-        <Stack direction="row" spacing={3} sx={{
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{
           alignItems: "flex-start"
         }}>
           <Box sx={{ position: 'relative' }}>
@@ -714,14 +714,14 @@ const TrainingRecipientDetail = () => {
             />
           </Box>
           
-          <Box sx={{ flex: 1 }}>
+          <Box sx={{ flex: 1, width: { xs: '100%', sm: 'auto' } }}>
             <Stack
               direction="row"
               sx={{
                 justifyContent: "space-between",
                 alignItems: "flex-start"
               }}>
-              <Box>
+              <Box sx={{ minWidth: { xs: 0, sm: 'auto' } }}>
                 <Stack direction="row" spacing={1} sx={{
                   alignItems: "center"
                 }}>
@@ -799,7 +799,7 @@ const TrainingRecipientDetail = () => {
                   </Box>
                 </Box>
                 
-                <Stack direction="row" spacing={2} sx={{ mt: 2 }}>
+                <Stack direction="row" spacing={2} useFlexGap sx={{ mt: 2, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
                   <Chip 
                     label={`${recipient.stats?.activeProjects || 0} Active Projects`} 
                     color="primary" 
@@ -837,7 +837,7 @@ const TrainingRecipientDetail = () => {
 
       {/* Tabs Section */}
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
-        <Tabs value={tabValue} onChange={handleTabChange} aria-label="recipient detail tabs">
+        <Tabs value={tabValue} onChange={handleTabChange} aria-label="recipient detail tabs" variant="scrollable" allowScrollButtonsMobile>
           <Tab label="Overview" />
           <Tab label="Projects" />
           <Tab label="Participants" />

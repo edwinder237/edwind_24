@@ -404,7 +404,7 @@ const ActivityTimeline = ({ recipientId }) => {
           alignItems: "center",
           mb: 3
         }}>
-        <Stack direction="row" spacing={2}>
+        <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
           <Chip
             icon={<ClockCircleOutlined />}
             label={`${data.summary.totalActivities} Activities`}

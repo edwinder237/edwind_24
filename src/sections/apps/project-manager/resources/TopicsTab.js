@@ -17,6 +17,7 @@ import {
 import { EditOutlined, DeleteOutlined } from '@ant-design/icons';
 
 // project import
+import ScrollX from 'components/ScrollX';
 import AppTable, { SelectionCell, SelectionHeader } from 'components/AppTable';
 import { DataTableSkeleton } from 'components/DataTable';
 import MainCard from 'components/MainCard';
@@ -328,17 +329,19 @@ function TopicsTab() {
           </Alert>
         )}
 
-        <AppTable
-          columns={columns}
-          data={topics}
-          handleAdd={handleAdd}
-          addButtonText="Add Topic"
-          showAddButton={false}
-          csvFilename="topics-export.csv"
-          emptyMessage={loading ? "Loading topics..." : "No topics available. Click 'Add Topic' to create your first topic."}
-          initialPageSize={25}
-          initialSortBy={BY_TITLE}
-        />
+        <ScrollX>
+          <AppTable
+            columns={columns}
+            data={topics}
+            handleAdd={handleAdd}
+            addButtonText="Add Topic"
+            showAddButton={false}
+            csvFilename="topics-export.csv"
+            emptyMessage={loading ? "Loading topics..." : "No topics available. Click 'Add Topic' to create your first topic."}
+            initialPageSize={25}
+            initialSortBy={BY_TITLE}
+          />
+        </ScrollX>
       </MainCard>
 
       {/* Add/Edit Dialog */}

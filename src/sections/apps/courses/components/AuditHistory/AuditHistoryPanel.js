@@ -172,7 +172,7 @@ const AuditHistoryPanel = ({ course, isOpen }) => {
 
       {/* Tabs */}
       <Paper elevation={0} sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
-        <Tabs value={activeTab} onChange={handleTabChange} aria-label="audit history tabs">
+        <Tabs value={activeTab} onChange={handleTabChange} aria-label="audit history tabs" variant="scrollable" allowScrollButtonsMobile>
           <Tab icon={<HistoryIcon />} iconPosition="start" label="All" />
           <Tab icon={<CourseIcon />} iconPosition="start" label="Course" />
           <Tab icon={<ModuleIcon />} iconPosition="start" label="Modules" />

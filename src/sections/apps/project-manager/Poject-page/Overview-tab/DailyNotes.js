@@ -917,7 +917,10 @@ const DailyNotes = ({ project }) => {
     <Paper sx={{ p: 3, bgcolor: 'background.paper' }}>
       <Stack
         direction="row"
+        useFlexGap
         sx={{
+          flexWrap: { xs: 'wrap', sm: 'nowrap' },
+          rowGap: 2,
           alignItems: "center",
           justifyContent: "space-between",
           mb: 3
@@ -1119,12 +1122,15 @@ const DailyNotes = ({ project }) => {
                       mb: 2
                     }}>
                     <Box sx={{
-                      flex: 1
+                      flex: 1,
+                      minWidth: { xs: 0, sm: 'auto' }
                     }}>
                       <Stack
                         direction="row"
                         spacing={1}
+                        useFlexGap
                         sx={{
+                          flexWrap: { xs: 'wrap', sm: 'nowrap' },
                           alignItems: "center",
                           mb: 1
                         }}>
@@ -1854,6 +1860,7 @@ const DailyNotes = ({ project }) => {
                                 key={item.id}
                                 sx={{
                                   display: 'flex',
+                                  flexWrap: { xs: 'wrap', sm: 'nowrap' },
                                   alignItems: 'center',
                                   gap: 1,
                                   py: 0.5,

@@ -24,6 +24,7 @@ import { Close as CloseIcon } from '@mui/icons-material';
 import { EditOutlined, DeleteOutlined } from '@ant-design/icons';
 
 // project import
+import ScrollX from 'components/ScrollX';
 import AppTable, { SelectionCell, SelectionHeader } from 'components/AppTable';
 import { DataTableSkeleton } from 'components/DataTable';
 import MainCard from 'components/MainCard';
@@ -370,18 +371,20 @@ function ParticipantRolesTab() {
         )}
 
         {/* A new answer draws the table anew, as its own resets did when the list changed before */}
-        <AppTable
-          key={rolesAnswer.fulfilledTimeStamp ?? 'first'}
-          columns={columns}
-          data={roles}
-          handleAdd={handleAdd}
-          addButtonText="Add Role"
-          showAddButton={false}
-          csvFilename="participant-roles-export.csv"
-          emptyMessage={loading ? "Loading participant roles..." : "No participant roles available. Click 'Add Role' to create your first role."}
-          initialPageSize={25}
-          initialSortBy={BY_TITLE}
-        />
+        <ScrollX>
+          <AppTable
+            key={rolesAnswer.fulfilledTimeStamp ?? 'first'}
+            columns={columns}
+            data={roles}
+            handleAdd={handleAdd}
+            addButtonText="Add Role"
+            showAddButton={false}
+            csvFilename="participant-roles-export.csv"
+            emptyMessage={loading ? "Loading participant roles..." : "No participant roles available. Click 'Add Role' to create your first role."}
+            initialPageSize={25}
+            initialSortBy={BY_TITLE}
+          />
+        </ScrollX>
       </MainCard>
 
       {/* Add/Edit Dialog */}

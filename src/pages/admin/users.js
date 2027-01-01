@@ -608,8 +608,9 @@ const AdminUsersPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <MainCard
         title="User Management"
+        sx={{ '& > .MuiCardHeader-root': { flexWrap: { xs: 'wrap', sm: 'nowrap' }, rowGap: 2 }, '& > .MuiCardHeader-root > .MuiCardHeader-action': { flexShrink: { xs: 1, sm: 0 } } }}
         secondary={
-          <Stack direction="row" spacing={2}>
+          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
             <Button
               variant="outlined"
               startIcon={<LockOutlined />}

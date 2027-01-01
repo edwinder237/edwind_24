@@ -997,12 +997,13 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
       </Box>
 
       <Box sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: colors.bar }}>
-        <Tabs value={activeTab} onChange={handleTabChange} centered>
-          <Tab label="Learning Progress" icon={<School />} iconPosition="start" />
+        {/* In the middle as long as they fit; where they don't, they slide */}
+        <Tabs value={activeTab} onChange={handleTabChange} variant="scrollable" allowScrollButtonsMobile>
+          <Tab label="Learning Progress" icon={<School />} iconPosition="start" sx={{ ml: 'auto' }} />
           <Tab label="Assessments" icon={<Quiz />} iconPosition="start" />
           <Tab label="Attendance" icon={<CalendarMonth />} iconPosition="start" />
           <Tab label="Course Checklists" icon={<PlaylistAddCheck />} iconPosition="start" />
-          <Tab label="Note" icon={<NotesIcon />} iconPosition="start" />
+          <Tab label="Note" icon={<NotesIcon />} iconPosition="start" sx={{ mr: 'auto' }} />
         </Tabs>
       </Box>
       <Box sx={{
@@ -1228,12 +1229,15 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                               alignItems: "center"
                             }}>
                             <Box sx={{
-                              flex: 1
+                              flex: 1,
+                              minWidth: { xs: 0, sm: 'auto' }
                             }}>
                               <Stack
                                 direction="row"
                                 spacing={1}
+                                useFlexGap
                                 sx={{
+                                  flexWrap: { xs: 'wrap', sm: 'nowrap' },
                                   alignItems: "center",
                                   mb: 0.5
                                 }}>
@@ -1255,7 +1259,8 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 />
                               </Stack>
                               
-                              <Stack direction="row" spacing={1.5} sx={{
+                              <Stack direction="row" spacing={1.5} useFlexGap sx={{
+                                flexWrap: { xs: 'wrap', sm: 'nowrap' },
                                 alignItems: "center"
                               }}>
                                 <Stack direction="row" spacing={0.5} sx={{

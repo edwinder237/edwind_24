@@ -31,10 +31,10 @@ const ReportHeader = ({
     <Grid item xs={12}>
       <MainCard>
         <Stack
-          direction="row"
+          direction={{ xs: 'column', sm: 'row' }}
           spacing={3}
           sx={{
-            alignItems: "center",
+            alignItems: { xs: 'stretch', sm: 'center' },
             justifyContent: "space-between"
           }}>
           <Box sx={{ flex: 1 }}>
@@ -69,7 +69,7 @@ const ReportHeader = ({
             )}
           </Box>
           <Box>
-            <Stack direction="row" spacing={2}>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
               <Badge badgeContent={getActiveFilterCount()} color="secondary">
                 <Button
                   variant="outlined"
