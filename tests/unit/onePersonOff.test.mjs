@@ -161,7 +161,7 @@ test('who is switched off works in their other organization from now on', async 
     await people({ sam: { [HERE]: 'member', [THERE]: role } });
     await change('sam', { isActive: false });
     assert.equal(row('sam').sub_organizationId, place, `${role} there, with two places`);
-    assert.deepEqual(row('sam').info, { kept: 'sam', ...(place === null && { onboardingComplete: true }) });
+    assert.deepEqual(row('sam').info, { kept: 'sam', places: { 'm-sam-own-org': 1001 }, ...(place === null && { onboardingComplete: true }) });
   }
   // Working there already, or with nowhere else to work: nothing moves
   await people(undefined, { sam: { sub_organizationId: 1002 + SHIFT } });
@@ -175,6 +175,10 @@ test('who is switched off works in their other organization from now on', async 
 
 test('who is switched on and works nowhere works here again, when it is clear where', async () => {
   await people();
+  await change('sam', { isActive: false });
+  await change('sam', { isActive: true });
+  assert.deepEqual([row('sam').sub_organizationId, row('sam').info.places], [1001, undefined], 'where they worked before');
+  await people(undefined, { sam: { sub_organizationId: null } });
   await change('sam', { isActive: false });
   await change('sam', { isActive: true });
   assert.equal(row('sam').sub_organizationId, null, 'two places here, and nobody said which');
@@ -228,7 +232,7 @@ test('who was switched off here and belongs to another organization by now: that
     assert.deepEqual([row('sam').isActive, statusOf('sam'), statusOf('sam', THERE), atService('sam')], [true, 'inactive', 'active', 'inactive']);
     assert.deepEqual([await worksIn('sam', HERE), await worksIn('sam', THERE), row('sam').sub_organizationId], [false, true, place], 'and they work there now');
     assert.equal((await change('sam', { isActive: true })).status, 200);
-    assert.deepEqual([await worksIn('sam', HERE), await worksIn('sam', THERE), row('sam').sub_organizationId], [true, true, place ?? null]);
+    assert.deepEqual([await worksIn('sam', HERE), await worksIn('sam', THERE), row('sam').sub_organizationId], [true, true, place ?? 1001], 'somebody without a place finds their own here again');
   }
 });
 

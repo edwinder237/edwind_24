@@ -38,10 +38,10 @@ export function onboardingOf(user) {
   return record && typeof record === 'object' && !Array.isArray(record) ? record : null;
 }
 
-/** A person's info as answers show it: without the onboarding record, the memberships that just ended, who switched them off, and the mark of their sign-ins. */
+/** A person's info as answers show it: without the onboarding record, the memberships that just ended, who switched them off, the mark of their sign-ins, and their places elsewhere. */
 export function publicUserInfo(info) {
   if (!info || typeof info !== 'object' || Array.isArray(info)) return info ?? {};
-  const { onboarding, endedMemberships, switchedOffBy, signInMark, ...shown } = info;
+  const { onboarding, endedMemberships, switchedOffBy, signInMark, places, ...shown } = info;
   return shown;
 }
 
