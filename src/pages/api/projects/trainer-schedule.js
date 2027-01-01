@@ -80,7 +80,6 @@ async function buildSchedule(req, emptyMessage) {
 
   const project = await findOwnProject({
     db: req.db,
-    orgContext: req.orgContext,
     projectId,
     include: {
       groups: {

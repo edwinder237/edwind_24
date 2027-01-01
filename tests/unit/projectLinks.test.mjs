@@ -132,7 +132,6 @@ test('a group gives only members enrolled in the project and not removed', async
   const links = projectLinks({ projectId: 10, orgContext: ORG_A });
   const project = await findOwnProject({
     db,
-    orgContext: ORG_A,
     projectId: 10,
     include: { groups: { include: { participants: links.groupMembers } }, project_instructors: links.projectInstructors }
   });

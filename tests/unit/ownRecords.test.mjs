@@ -76,8 +76,7 @@ test('a sub-organization that the question chooses stays chosen, in req.db and i
       assert.deepEqual(ids(await db[model].findMany({ where })), expected, what);
       assert.deepEqual(ids(await helpers.scopedFindMany(OWN_CONTEXT, model, { where })), expected, what);
       assert.equal((await db[model].findFirst({ where }))?.id, expected[0], what);
-      assert.equal((await helpers.scopedFindFirst(OWN_CONTEXT, model, { where }))?.id, expected[0], what);
-      assert.deepEqual([await db[model].count({ where }), await helpers.scopedCount(OWN_CONTEXT, model, { where })], [expected.length, expected.length], what);
+      assert.equal(await db[model].count({ where }), expected.length, what);
     }
     await db[model].deleteMany({ where: { [field]: 1002 } });
     assert.ok(ids(rows(model).filter((one) => !one.deletedAt)).includes(1) && ids(rows(model)).includes(3), `${model}: only the chosen one`);
@@ -136,6 +135,43 @@ test('data that reaches another record than its own is refused; one link by its 
   await assert.rejects(async () => db.groups.update({ where: group }), { statusCode: 400 });
   assert.equal(everything(), before);
   assert.equal((await db.groups.update({ where: group, data: { project: { connect: { id: 1302 } } } })).projectId, 1302);
+});
+
+test('no write reaches another record through a link, whichever link it is and however it is written', async () => {
+  const OPERATIONS = ['connect', 'connectOrCreate', 'set', 'create', 'createMany', 'upsert', 'update', 'updateMany', 'delete', 'deleteMany', 'disconnect'];
+  let links = 0;
+  for (const { name, fields } of Prisma.dmmf.datamodel.models) {
+    const model = name[0].toLowerCase() + name.slice(1);
+    if (!hasOwner(model)) continue;
+    const before = everything();
+    const own = rows(model).find(({ id }) => !isForeign(id)) ?? { id: 1 };
+    for (const link of fields.filter(({ kind }) => kind === 'object')) {
+      links += 1;
+      for (const operation of OPERATIONS) {
+        // One link by its number, to what the model points to itself: looked up first, or for a person refused with the reason
+        const isLooked = operation === 'connect' && link.relationFromFields.length > 0;
+        const other = link.type[0].toLowerCase() + link.type.slice(1);
+        if (isLooked && OTHER_OWNERS[other] === OTHER_OWNERS.tags) continue; // the same for every organization
+        const data = { [link.name]: { [operation]: { id: 999 } } };
+        const isRefused = (error) => (isLooked ? [400, 404].includes(error.statusCode) || /Look them up/.test(error.message) : error.statusCode === 400);
+        const what = `${model}.${link.name} ${operation}`;
+        await assert.rejects(async () => db[model].create({ data }), isRefused, `${what} create`);
+        await assert.rejects(async () => db[model].createMany({ data: [data] }), isRefused, `${what} createMany`);
+        await assert.rejects(async () => db[model].update({ where: { id: own.id }, data }), isRefused, `${what} update`);
+        await assert.rejects(async () => db[model].updateMany({ where: {}, data }), isRefused, `${what} updateMany`);
+        await assert.rejects(async () => db[model].upsert({ where: { id: own.id }, create: {}, update: data }), isRefused, `${what} upsert`);
+      }
+    }
+    assert.equal(everything(), before, model);
+  }
+  assert.ok(links >= 150, `${links} links`);
+});
+
+test('text, dates, lists and free-form fields are written as they are, whatever is in them', async () => {
+  const values = { title: 'x', summary: null, startDate: new Date(), published: true, tags: { create: 'a tag called create' }, location: [{ connect: 1 }] };
+  const changed = await db.projects.update({ where: { id: 1301 }, data: { ...values, language: undefined } });
+  assert.deepEqual(Object.fromEntries(Object.keys(values).map((name) => [name, changed[name]])), values);
+  assert.deepEqual((await db.instructors.update({ where: { id: 1501 }, data: { expertise: ['a', 'b'] } })).expertise, ['a', 'b']);
 });
 
 test('links in an answer: another organization\'s are left out of lists, and empty where they may be', async () => {

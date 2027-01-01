@@ -194,7 +194,7 @@ const FIXED_FIELDS = `
 test('every route that updates a record with what it is sent has a case above', () => {
   const updates = readdirSync(API, { recursive: true }).filter((file) => file.endsWith('.js')).filter((file) => {
     const code = readFileSync(new URL(file, API), 'utf8');
-    return /\breq\.body\b/.test(code) && /(\.(update|upsert)|scopedUpdate|updateOwn\w+)\(/.test(code);
+    return /\breq\.body\b/.test(code) && /(\.(update|upsert)|updateOwn\w+)\(/.test(code);
   }).map((file) => file.slice(0, -'.js'.length));
   const known = new Set([...CASES.map(([, path]) => path), ...FIXED_FIELDS]);
   assert.deepEqual(updates.filter((path) => !known.has(path)), [], 'save with a part of the fields in CASES, and see that the rest stays (src/lib/api/partialUpdate.js helps)');

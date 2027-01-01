@@ -31,7 +31,6 @@ export default createHandler({
     // they are enrolled in that project, and the group gets the project's curriculums: one step
     const outcome = await createGroupWithMembers({
       db: req.db,
-      orgContext: req.orgContext,
       projectId: req.body.projectId,
       newGroup: req.body.newGroup
     });

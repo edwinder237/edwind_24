@@ -80,20 +80,19 @@ test('the sub-organizations come from the verified context', () => {
 
 test('a project of the signed-in organization is found', async () => {
   const { db } = setup();
-  assert.equal((await findOwnProject({ db, orgContext: ORG_A, projectId: 10 })).title, 'A project');
-  assert.equal((await findOwnProject({ db, orgContext: ORG_A, projectId: '11' })).title, 'A second project');
+  assert.equal((await findOwnProject({ db, projectId: 10 })).title, 'A project');
+  assert.equal((await findOwnProject({ db, projectId: '11' })).title, 'A second project');
 });
 
 test('a project of another organization is not found', async () => {
-  const { db } = setup();
-  assert.equal(await findOwnProject({ db, orgContext: ORG_A, projectId: 90 }), null);
-  assert.equal(await findOwnProject({ db, orgContext: ORG_B, projectId: 10 }), null);
+  const { db, dbOfB } = setup();
+  assert.equal(await findOwnProject({ db, projectId: 90 }), null);
+  assert.equal(await findOwnProject({ db: dbOfB, projectId: 10 }), null);
 });
 
-test('without sub-organizations or with a bad id, the database is not even asked', async () => {
+test('with a bad id, the database is not even asked', async () => {
   const { db, counted } = setup();
-  assert.equal(await findOwnProject({ db, orgContext: { subOrganizationIds: [] }, projectId: 10 }), null);
-  assert.equal(await findOwnProject({ db, orgContext: ORG_A, projectId: '10 OR 1=1' }), null);
+  assert.equal(await findOwnProject({ db, projectId: '10 OR 1=1' }), null);
   assert.equal(await findOwnEvent({ db, eventId: { id: 100 } }), null);
   assert.equal(counted.calls, 0);
 });

@@ -326,7 +326,6 @@ test('a new group takes only members enrolled in its project', async () => {
   const { db, data } = setup();
   const outcome = await createGroupWithMembers({
     db,
-    orgContext: ORG_A,
     projectId: '10',
     newGroup: { groupName: '  Team\x00 one  ', chipColor: '#ff0000', employees: [{ id: 1 }, { id: 2 }, { id: 9 }, { id: 5 }] }
   });
@@ -339,7 +338,7 @@ test('a new group takes only members enrolled in its project', async () => {
 test('a group is not created in another organization\'s project, or from bad input', async () => {
   const { db, data } = setup();
   const before = JSON.stringify([data.groups, data.group_participants]);
-  const create = values => createGroupWithMembers({ db, orgContext: ORG_A, projectId: 10, newGroup: { groupName: 'G' }, ...values });
+  const create = values => createGroupWithMembers({ db, projectId: 10, newGroup: { groupName: 'G' }, ...values });
   assert.deepEqual(await create({ projectId: 90 }), { error: { status: 404, message: 'Project not found' } });
   assert.equal((await create({ projectId: undefined })).error.status, 400);
   assert.equal((await create({ newGroup: { groupName: '   ' } })).error.message, 'Group name is required');
@@ -373,7 +372,7 @@ test('the enrolment list asks only for the fields a list needs', async () => {
 
 test('the group and enrolment routes use the shared module', () => {
   const group = readFileSync(`${root}src/pages/api/projects/add-group.js`, 'utf8');
-  assert.match(group, /await createGroupWithMembers\(\{\s*db: req\.db,\s*orgContext: req\.orgContext,/);
+  assert.match(group, /await createGroupWithMembers\(\{\s*db: req\.db,/);
   assert.ok(!/\.groups\.create\(|group_participants\.createMany\(|group_curriculums\.createMany\(/.test(group), 'the group, its members and its curriculums are written by the shared module');
   assert.ok(!/parseInt\(/.test(group));
   assert.match(group, /where: \{ participant: \{ projectId, status: \{ not: 'removed' \} \} \},/);
@@ -394,7 +393,7 @@ test('a person removed from the project is not put on an event, in a group, or i
   assert.deepEqual(bulk.results, { addedParticipants: [], addedGroups: [], errors: [{ type: 'participant', id: 3, error: 'Not found in this project' }] });
   assert.equal(snapshot(data), before);
 
-  const created = await createGroupWithMembers({ db, orgContext: ORG_A, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 3 }, { id: 2 }] } });
+  const created = await createGroupWithMembers({ db, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 3 }, { id: 2 }] } });
   assert.equal(created.skippedMembers, 1);
   assert.deepEqual(membersOf(data, created.groupId), [2]);
 });
@@ -456,7 +455,7 @@ test('joining a group keeps the attendance already recorded on its events', asyn
 
 test('a new group gets the curriculums of its own project', async () => {
   const { db, data } = setup();
-  const outcome = await createGroupWithMembers({ db, orgContext: ORG_A, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 1 }] } });
+  const outcome = await createGroupWithMembers({ db, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 1 }] } });
   const links = data.group_curriculums.filter(link => link.groupId === outcome.groupId);
   assert.deepEqual(links.map(link => link.curriculumId).sort(), [70, 71]);
   assert.ok(links.every(link => link.isActive === true && link.assignedBy === 'system' && link.assignedAt instanceof Date));
@@ -476,7 +475,7 @@ test('when a later write fails, nothing of the step is kept', async () => {
   ({ db, data } = setup());
   store.db.group_curriculums.createMany = fail;
   before = JSON.stringify([data.groups, data.group_participants, data.group_curriculums]);
-  await assert.rejects(createGroupWithMembers({ db, orgContext: ORG_A, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 1 }] } }));
+  await assert.rejects(createGroupWithMembers({ db, projectId: 10, newGroup: { groupName: 'G', employees: [{ id: 1 }] } }));
   assert.equal(JSON.stringify([data.groups, data.group_participants, data.group_curriculums]), before);
 
   // The bulk route: people and groups already written are not kept when the members cannot be written

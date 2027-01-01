@@ -593,14 +593,13 @@ export async function joinGroup(tx, { projectId, groupId, enrolleeIds }) {
  *
  * @param {Object} params
  * @param {Object} params.db
- * @param {Object} params.orgContext
  * @param {number} params.projectId
  * @param {number[]} params.participantIds - Ids of the people's enrolments in the project
  * @param {number|null} params.groupId - null: out of all of them
  * @returns {Promise<{ result: { assignedCount: number, removedCount: number } }|{ error: Object }>}
  */
-export async function assignParticipantsToGroup({ db, orgContext, projectId, participantIds, groupId }) {
-  const project = await findOwnProject({ db, orgContext, projectId, select: { id: true } });
+export async function assignParticipantsToGroup({ db, projectId, participantIds, groupId }) {
+  const project = await findOwnProject({ db, projectId, select: { id: true } });
   if (!project) return notFound('Project not found or not accessible');
 
   // As when one person is moved: a removed person can leave a group, but not join one
@@ -679,12 +678,11 @@ function chipColour(value) {
  *
  * @param {Object} params
  * @param {Object} params.db
- * @param {Object} params.orgContext
  * @param {unknown} params.projectId
  * @param {Object} params.newGroup - `{ groupName, chipColor, employees: [{ id }] }` as the screen sends it
  * @returns {Promise<{ projectId: number, groupId: number, skippedMembers: number }|{ error: Object }>}
  */
-export async function createGroupWithMembers({ db, orgContext, projectId, newGroup }) {
+export async function createGroupWithMembers({ db, projectId, newGroup }) {
   if (!projectId) return invalid('Project ID is required');
 
   const groupName = typeof newGroup?.groupName === 'string' ? newGroup.groupName.replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/ {2,}/g, ' ').trim().slice(0, 100) : '';
@@ -693,7 +691,7 @@ export async function createGroupWithMembers({ db, orgContext, projectId, newGro
   const memberIds = recordIdsFrom(newGroup.employees);
   if (!memberIds) return invalid('Group members must be a list of ids');
 
-  const project = await findOwnProject({ db, orgContext, projectId, select: { id: true } });
+  const project = await findOwnProject({ db, projectId, select: { id: true } });
   if (!project) return notFound('Project not found');
 
   const ownMembers = await enrolmentsOfProject(db, project.id, memberIds);

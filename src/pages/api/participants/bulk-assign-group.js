@@ -38,7 +38,7 @@ export default createHandler({
   POST: async (req, res) => {
     const { participantIds, projectId, groupId } = req.body;
 
-    const { error, result } = await assignParticipantsToGroup({ db: req.db, orgContext: req.orgContext, projectId, participantIds, groupId });
+    const { error, result } = await assignParticipantsToGroup({ db: req.db, projectId, participantIds, groupId });
     if (error) throw new NotFoundError(error.message);
 
     return res.status(200).json({

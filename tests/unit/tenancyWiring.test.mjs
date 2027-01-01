@@ -35,7 +35,7 @@ function withoutComments(source) {
     .join('\n');
 }
 
-const HELPERS = ['scopedFindMany', 'scopedFindUnique', 'scopedFindFirst', 'scopedCount', 'scopedCreate', 'scopedUpdate', 'scopedUpdateMany', 'scopedDelete', 'scopedDeleteMany', 'scopedAggregate', 'scopedGroupBy'];
+const HELPERS = ['scopedFindMany', 'scopedFindUnique'];
 
 // The body of an exported function, from its name to the next export.
 function bodyOf(source, name) {

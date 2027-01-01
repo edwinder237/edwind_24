@@ -1,19 +1,15 @@
 /**
  * Projects and events of the signed-in organization.
  *
- * A project or event id from a request is only ever looked up together with
- * the sub-organizations of the verified request context, so a record of
- * another organization is simply not found.
+ * The database that is passed in is req.db, so a record of another organization is simply not found
+ * (lib/api/scopedDb.js). Only instructors are asked for with a filter here: req.db lets a visitor stay in a project.
  *
- * The rules (what is an id, which records are the caller's) are those of
- * lib/prisma/tenancy.js, shared with the route guards. Unlike a guard, a
+ * What is an id is said in lib/prisma/tenancy.js, as for the route guards. Unlike a guard, a
  * lookup here answers null, and can filter linked records by the project it found.
- *
- * The database is passed in, so the unit tests run without one.
  */
 
 import { listOf, optional } from '../api/accepts.js';
-import { projectWhere, readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
+import { readSubOrganizationIds, scopeWhere, toRecordId } from '../prisma/tenancy.js';
 import { inAnyCapitals } from '../users/addresses.js';
 
 export { toRecordId };
@@ -76,20 +72,18 @@ export function countEventsLeftOut(list, found) {
  * A project of the signed-in organization.
  *
  * @param {Object} params
- * @param {Object} params.db - Prisma client (or a stand-in with the same calls)
- * @param {Object} params.orgContext - Verified request context
+ * @param {Object} params.db - req.db
  * @param {unknown} params.projectId - Project id from the request
  * @param {Object} [params.include]
  * @param {Object} [params.select]
  * @returns {Promise<Object|null>} The project, or null when it does not exist in this organization
  */
-export async function findOwnProject({ db, orgContext, projectId, include, select }) {
+export async function findOwnProject({ db, projectId, include, select }) {
   const id = toRecordId(projectId);
-  const subOrganizationIds = ownSubOrganizationIds(orgContext);
-  if (!id || subOrganizationIds.length === 0) return null;
+  if (!id) return null;
 
   return db.projects.findFirst({
-    where: projectWhere(id, subOrganizationIds),
+    where: { id },
     ...(include ? { include } : {}),
     ...(select ? { select } : {})
   });
@@ -260,18 +254,16 @@ export function participantIdsFrom(list) {
  * People of another organization, and deleted ones, are left out.
  *
  * @param {Object} params
- * @param {Object} params.db
- * @param {Object} params.orgContext
+ * @param {Object} params.db - req.db
  * @param {string[]} params.participantIds
  * @param {number} [params.enrolledInProjectId] - When given, only people enrolled in this project and not removed from it
  * @param {Object} [params.select]
  * @returns {Promise<Object[]>}
  */
-export async function findOwnParticipants({ db, orgContext, participantIds, enrolledInProjectId, select }) {
-  const subOrganizationIds = ownSubOrganizationIds(orgContext);
-  if (!Array.isArray(participantIds) || participantIds.length === 0 || subOrganizationIds.length === 0) return [];
+export async function findOwnParticipants({ db, participantIds, enrolledInProjectId, select }) {
+  if (!Array.isArray(participantIds) || participantIds.length === 0) return [];
 
-  const where = scopeWhere('participants', subOrganizationIds, { id: { in: participantIds }, deletedAt: null });
+  const where = { id: { in: participantIds }, deletedAt: null };
   if (enrolledInProjectId !== undefined && enrolledInProjectId !== null) {
     // The same rule as everywhere else: an enrolment in the project that is not marked as removed
     where.projects = { some: { projectId: enrolledInProjectId, status: { not: 'removed' } } };

@@ -82,7 +82,6 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
   if (body?.projectId !== undefined && body?.projectId !== null && body?.projectId !== '') {
     project = await findOwnProject({
       db,
-      orgContext,
       projectId: body.projectId,
       select: {
         id: true,
@@ -117,7 +116,6 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
   // When the request names a project, only people enrolled in it (and not removed) get the email
   const people = await findOwnParticipants({
     db,
-    orgContext,
     participantIds,
     enrolledInProjectId: project ? project.id : undefined,
     select: withToolAccesses
@@ -133,7 +131,6 @@ export async function loadBatchEmailContext({ db, orgContext, body, withToolAcce
     const found = new Set(people.map(person => person.id));
     notInProject = await findOwnParticipants({
       db,
-      orgContext,
       participantIds: participantIds.filter(id => !found.has(id)),
       select: { id: true, firstName: true, lastName: true }
     });

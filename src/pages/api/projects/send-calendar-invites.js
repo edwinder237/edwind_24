@@ -75,7 +75,6 @@ export default createHandler({
     // Fetch project details and groups with participants, inside the signed-in organization only
     const project = await findOwnProject({
       db: req.db,
-      orgContext: req.orgContext,
       projectId,
       include: {
         project_settings: { select: { timezone: true } },

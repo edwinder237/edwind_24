@@ -24,7 +24,7 @@ import { OTHER_OWNERS, TENANCY_FIELDS, readSubOrganizationIds, subOrganizationFo
 
 const ASKS = ['findMany', 'findFirst', 'findFirstOrThrow', 'findUnique', 'findUniqueOrThrow', 'count', 'aggregate', 'groupBy', 'delete', 'deleteMany'];
 
-/** For the first routes on req.db: how many records a filtered link leaves out, once for each kind. Only the number */
+/** How many records a filtered link leaves out, once for each kind. Only the number. Until the log has been read: docs/maintenance.md */
 const counted = new Set();
 function countLeftOut(links, ids) {
   for (const [model, name] of links) {

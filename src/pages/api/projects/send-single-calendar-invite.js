@@ -39,7 +39,6 @@ export default createHandler({
     // The project and the event are looked up inside the signed-in organization only
     const project = await findOwnProject({
       db: req.db,
-      orgContext: req.orgContext,
       projectId,
       select: {
         id: true,

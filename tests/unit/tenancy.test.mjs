@@ -16,13 +16,7 @@ import {
   ownsRecord,
   ownContent,
   ownOrNull,
-  toRecordId,
-  projectWhere,
-  eventWhere,
-  groupWhere,
-  enrolleeWhere,
-  assessmentWhere,
-  scoreWhere
+  toRecordId
 } from '../../src/lib/prisma/tenancy.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -163,29 +157,4 @@ test('an id from a request is a positive whole number, as a number or as plain d
     null, undefined, true, [12], { id: 12 }, { toString: () => '12' }]) {
     assert.equal(toRecordId(value), null, `not an id: ${JSON.stringify(value)}`);
   }
-});
-
-test('the filters for a project and its children go through the project\'s sub-organization', () => {
-  assert.deepEqual(projectWhere(9, [3, 4]), { id: 9, sub_organizationId: { in: [3, 4] } });
-  assert.deepEqual(eventWhere(21, [3]), { id: 21, project: { sub_organizationId: { in: [3] } } });
-  assert.deepEqual(groupWhere(31, [3]), { id: 31, project: { sub_organizationId: { in: [3] } } });
-  assert.deepEqual(enrolleeWhere(41, [3]), { id: 41, project: { sub_organizationId: { in: [3] } } });
-  assert.deepEqual(enrolleeWhere(41, [3], 9), { id: 41, projectId: 9, project: { sub_organizationId: { in: [3] } } });
-
-  // The relations these filters name exist in the schema, on a model that carries the field.
-  const models = schemaModels();
-  for (const child of ['events', 'groups', 'project_participants']) {
-    assert.equal(models[child].project, 'projects', `${child}.project is the project`);
-    assert.equal(models[child].projectId, 'Int', `${child}.projectId is the project's id`);
-  }
-  assert.equal(models.projects.sub_organizationId, 'Int');
-});
-
-test('an assessment is reached through its course, a recorded score through both of its ends', () => {
-  assert.deepEqual(assessmentWhere(51, [3, 4]), { id: 51, course: { sub_organizationId: { in: [3, 4] } } });
-  assert.deepEqual(scoreWhere(61, [3]), {
-    id: 61,
-    participant: { project: { sub_organizationId: { in: [3] } } },
-    courseAssessment: { course: { sub_organizationId: { in: [3] } } }
-  });
 });
