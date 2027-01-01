@@ -224,9 +224,13 @@ test('a code: wrong, too old, or replaced by a newer one; and what is no code is
   assert.equal((await one.confirm(wrongFor())).body.reason, 'wrong');
   const count = service.asked.length;
   store.db.$transaction = async () => { throw new Error('counted'); };
-  for (const code of ['', '12345', '1234567', 'abcdef', undefined, null, 123456, ['123456'], { length: 6 }]) {
+  for (const code of ['', '12345', '1234567', 'abcdef', undefined, null]) {
     const { status, body } = await one.confirm(code);
     assert.deepEqual([status, body.reason], [400, 'wrong'], String(code));
+  }
+  for (const code of [123456, ['123456'], { length: 6 }]) {
+    const { status, body } = await one.confirm(code);
+    assert.deepEqual([status, body.error], [400, 'The code can\'t be read'], String(code));
   }
   delete store.db.$transaction;
   store = { ...store, db: createSchemaDb(twoOrganizations()).db };
@@ -405,10 +409,37 @@ test('sending a code says the same to everybody; only the email tells who has an
   assert.equal(service.accounts.length, 0);
 });
 
+test('a field of another kind: the same answer to everybody, without what was sent; no email, no try, nobody asked', async () => {
+  await person({ workos_user_id: 'w-1' });
+  newAccount({ email: SAM, password: 'their own' });
+  const one = browser('w-1');
+  await one.code();
+  const before = [structuredClone(store.tables), service.asked.length]; // with what the limits count
+  const WRONG = [5, true, ['made-up'], { a: 'made-up' }, 'made-up\0', 'made-up'.repeat(2000)];
+  for (const [path, fields] of [['signup/code', ['email']], ['signup/confirm', ['email', 'code']], ['onboarding/confirm-email', ['email', 'code']], ['signin/confirm', ['code']]]) {
+    for (const field of fields) {
+      for (const value of WRONG) {
+        const said = [];
+        for (const [who, email] of [[one, SAM], [browser(), SAM], [browser(), 'nobody@two.test']]) {
+          const { status, body, headers } = await who.post(path, { ...(path !== 'signin/confirm' && { email }), ...(path !== 'signup/code' && { code: codeFor() }), [field]: value });
+          assert.deepEqual([status, Object.keys(body.details?.fields ?? {})], [400, [field]], `${path} ${field} ${inspect(value).slice(0, 30)}`);
+          said.push(JSON.stringify([body, headers]));
+        }
+        assert.equal(new Set(said).size, 1, said.join('\n'));
+        assert.ok(!said[0].includes('made-up'));
+      }
+    }
+  }
+  assert.deepEqual([store.tables, service.asked.length], before);
+  assert.ok(!JSON.stringify(LOGS.flatMap((name) => console[name].mock.calls.map((call) => call.arguments))).includes('made-up'));
+  assert.equal((await one.post('onboarding/confirm-email', { email: SAM, code: codeFor() })).status, 200, 'and the code still works');
+});
+
 test('only what a browser takes for an address: nobody chooses a name in our email, or a second address', async () => {
   for (const email of [
     undefined, '', 'sam', 'sam@two', 'a b@two.test', ['sam@two.test'], `${'a'.repeat(250)}@two.test`, 'Win<sam@two.test', 'Win<sam@two.test>', '"Win"sam@two.test', 'a@two.test,sam@two.test', 'sam@two.test,x.test', 'sam@two.test;x', 'sam@two..test', 'sam@-two.test', 'sam@two.test\nBcc:x', '\u212Aim@two.test', 'sam@tw\u00f6.test',
   ]) assert.equal((await browser().post('signup/code', { email })).status, 400, String(email));
+  for (const email of [undefined, null, '', ' ', 'sam']) assert.equal((await browser().post('signup/code', { email })).body.error, 'Please enter a valid email address');
   assert.equal(service.asked.length, 0);
   assert.equal((store.tables.usage_logs ?? []).length, 0, 'and it is not counted');
   const [one, email] = [browser(), "o'Neil+tag_1@mail.two-1.test"];
