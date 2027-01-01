@@ -26,6 +26,11 @@
     "src/pages/api/subscriptions/plans.js",
     "src/pages/api/subscriptions/sync.js"
   ],
+  "of the signed-in person: their account, their sign-ins and the organization they just made": [
+    "src/pages/api/auth/sign-out-everywhere.js",
+    "src/pages/api/onboarding/complete.js",
+    "src/pages/api/onboarding/invitations.js"
+  ],
   "chooses the current organization, from the memberships the sign-in service gives": [
     "src/pages/api/organization/list-organizations.js",
     "src/pages/api/organization/list-parent-organizations.js",

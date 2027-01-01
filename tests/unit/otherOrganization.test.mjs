@@ -424,7 +424,7 @@ async function send(name, values, failure, prepare = (rows) => rows, through = (
   const query = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value !== null && typeof value === 'object' ? value : String(value)]));
   await quietly(() => current.run(store, async () => {
     try {
-      await route[method]({ method, url: '/', query: watched(query, [], missing), body: watched(structuredClone(values), [], missing), orgContext, headers: {}, cookies: { workos_user_id: orgContext.userId }, db: createScopedDb(orgContext) }, res);
+      await route[method]({ method, url: '/', query: watched(query, [], missing), body: watched(structuredClone(values), [], missing), orgContext, headers: {}, cookies: { workos_user_id: orgContext.userId }, auth: { userId: orgContext.userId }, db: createScopedDb(orgContext) }, res);
     } catch (error) {
       // As createHandler answers: an error with a status of its own, or a record the database did not find
       const status = error?.statusCode ?? (error?.code === 'P2025' ? 404 : undefined);
@@ -786,9 +786,14 @@ test('the filter of req.db changes no answer and nothing that is saved, in any r
 // the organization itself. So each question has to say whose: the caller's organization, their sub-organizations, they
 // themselves, a record that the request names, which is swapped above, or one that an earlier question of this kind found.
 const STAYS_SHARED = JSON.parse(readFileSync(new URL('./sharedClient.stays.json', import.meta.url), 'utf8'));
-const [OF_THE_ORGANIZATION, CHOOSES, OF_THE_PLATFORM] = Object.keys(STAYS_SHARED);
+const [OF_THE_ORGANIZATION, OF_THE_PERSON, CHOOSES, OF_THE_PLATFORM] = Object.keys(STAYS_SHARED);
 /** Those that name no record and so aren't in REQUESTS */
-const ALSO_ASKED = { 'POST organization/sub-organizations/create': { title: 'N' } };
+const ALSO_ASKED = {
+  'POST organization/sub-organizations/create': { title: 'N' },
+  'POST auth/sign-out-everywhere': {},
+  'POST onboarding/complete': { organizationName: 'N' },
+  'POST onboarding/invitations': { teamInvites: [{ email: 'n@example.test', role: 'member' }] }
+};
 /** And the questions that are about everybody, with the reason */
 const ABOUT_EVERYBODY = {
   'POST admin/users/invite: user.findUnique {"email":"n@example.test"}': 'an address has one account, whatever the organization',
@@ -818,10 +823,10 @@ function questioned(db, known, unclear) {
 }
 const OWN = [OWN_CONTEXT.organizationId, OWN_CONTEXT.workosOrgId, OWN_CONTEXT.userId, ...OWN_CONTEXT.subOrganizationIds];
 
-test('a route that stays on the shared client for the organization itself asks with the caller\'s own organization', async () => {
+test('a route that stays on the shared client for the organization itself, or for the person, asks with the caller\'s own', async () => {
   const every = { ...REQUESTS, ...ALSO_ASKED };
   const problems = [];
-  for (const file of STAYS_SHARED[OF_THE_ORGANIZATION]) {
+  for (const file of [...STAYS_SHARED[OF_THE_ORGANIZATION], ...STAYS_SHARED[OF_THE_PERSON]]) {
     const code = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
     const path = file.replace(/^src\/pages\/api\/|\.js$/g, '');
     const served = [...code.matchAll(/\b(?:prisma|tx|\$raw)\.(\w+)\.\w+\(/g)].map(([, model]) => model).filter(hasOwner);
