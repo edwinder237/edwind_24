@@ -1,31 +1,29 @@
 import prisma from '../../../lib/prisma';
 import { createAuditLog } from '../../../lib/utils/auditLog';
+import { id, listOf, optional, orStays, yesNo } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent, requireModuleOfEvent } from '../../../lib/api/orgGuards.js';
 import { signedInName } from '../../../lib/api/signedInPerson.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 import { modulesDone } from '../../../lib/learning/courseProgress.js';
 import { attendeesStillIn, membersStillIn } from '../../../lib/projects/projectMembers.js';
 
 export default createHandler({
   scope: 'org',
-  POST: async (req, res) => {
-    const {
-      eventId,
-      moduleId,
-      activityIds: tickedActivityIds, // The activities that were completed, as the agenda sends them
-      activities = tickedActivityIds, // The same list under its other name
-      completed = true
-    } = req.body;
+  accepts: {
+    POST: {
+      body: {
+        eventId: id('The session\'s number'),
+        moduleId: id('The module\'s number'),
+        // The activities that were ticked
+        activityIds: optional(listOf('The list of activities', id('an activity\'s number')), { empty: [] }),
+        completed: orStays(yesNo('Whether the module is done')),
+      },
+    },
+  },
 
-    // Validate required fields
-    if (!eventId || !moduleId) {
-      return res.status(400).json({
-        error: 'Missing required fields',
-        details: 'eventId and moduleId are required'
-      });
-    }
+  POST: async (req, res) => {
+    const { eventId, moduleId, activityIds: ticked = [], completed = true } = req.body;
 
     // The event must belong to a project of the caller's organization,
     // and the module must be one of the course that event delivers
@@ -43,13 +41,10 @@ export default createHandler({
     const module = await requireModuleOfEvent(req, event, moduleId, { select: { id: true } });
 
     // Only activities of that module are marked; anything else in the list is left out
-    const requestedActivityIds = Array.isArray(activities)
-      ? [...new Set(activities.map(toRecordId).filter((id) => id !== null))]
-      : [];
-    const moduleActivities = requestedActivityIds.length === 0
+    const moduleActivities = ticked.length === 0
       ? []
       : await prisma.activities.findMany({
-          where: { id: { in: requestedActivityIds }, moduleId: module.id },
+          where: { id: { in: ticked }, moduleId: module.id },
           select: { id: true }
         });
     const activityIds = moduleActivities.map((activity) => activity.id);
