@@ -8,6 +8,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'utils/axios';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 import {
   dailyNoteUpserted,
   keyHighlightAdded as keyHighlightAddedToStore,
@@ -130,7 +131,7 @@ export const addKeyHighlight = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.response?.data?.error || 'Failed to add key highlight',
+        message: refusalText(error, 'Failed to add key highlight'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -194,7 +195,7 @@ export const removeKeyHighlight = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.response?.data?.error || 'Failed to remove key highlight',
+        message: refusalText(error, 'Failed to remove key highlight'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -254,7 +255,7 @@ export const addChallenge = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.response?.data?.error || 'Failed to add challenge',
+        message: refusalText(error, 'Failed to add challenge'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -318,7 +319,7 @@ export const removeChallenge = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.response?.data?.error || 'Failed to remove challenge',
+        message: refusalText(error, 'Failed to remove challenge'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -384,7 +385,7 @@ export const updateKeyHighlight = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.response?.data?.error || 'Failed to update key highlight',
+        message: refusalText(error, 'Failed to update key highlight'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
@@ -450,7 +451,7 @@ export const updateChallenge = createAsyncThunk(
 
       dispatch(openSnackbar({
         open: true,
-        message: error.response?.data?.error || 'Failed to update challenge',
+        message: refusalText(error, 'Failed to update challenge'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false

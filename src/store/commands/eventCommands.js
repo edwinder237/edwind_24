@@ -9,6 +9,7 @@
 import { createAsyncThunk } from '@reduxjs/toolkit';
 import { projectApi } from '../api/projectApi';
 import { openSnackbar } from '../reducers/snackbar';
+import { refusalText } from '../../utils/refusalText';
 import { eventAdded, eventUpdated, eventRemoved } from '../entities/eventsSlice';
 
 // ==============================|| EVENT COMMANDS ||============================== //
@@ -70,13 +71,13 @@ export const createEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to create event',
+        message: refusalText(error, 'Failed to create event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to create event');
+      return rejectWithValue(refusalText(error, 'Failed to create event'));
     }
   }
 );
@@ -133,13 +134,13 @@ export const updateEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update event',
+        message: refusalText(error, 'Failed to update event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to update event');
+      return rejectWithValue(refusalText(error, 'Failed to update event'));
     }
   }
 );
@@ -193,13 +194,13 @@ export const deleteEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to delete event',
+        message: refusalText(error, 'Failed to delete event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to delete event');
+      return rejectWithValue(refusalText(error, 'Failed to delete event'));
     }
   }
 );
@@ -250,13 +251,13 @@ export const updateAttendanceStatus = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update attendance',
+        message: refusalText(error, 'Failed to update attendance'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to update attendance');
+      return rejectWithValue(refusalText(error, 'Failed to update attendance'));
     }
   }
 );
@@ -299,13 +300,13 @@ export const addParticipantToEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to add participant to event',
+        message: refusalText(error, 'Failed to add participant to event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to add participant to event');
+      return rejectWithValue(refusalText(error, 'Failed to add participant to event'));
     }
   }
 );
@@ -346,13 +347,13 @@ export const removeParticipantFromEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to remove participant from event',
+        message: refusalText(error, 'Failed to remove participant from event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to remove participant from event');
+      return rejectWithValue(refusalText(error, 'Failed to remove participant from event'));
     }
   }
 );
@@ -394,13 +395,13 @@ export const addGroupToEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to add group to event',
+        message: refusalText(error, 'Failed to add group to event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to add group to event');
+      return rejectWithValue(refusalText(error, 'Failed to add group to event'));
     }
   }
 );
@@ -447,13 +448,13 @@ export const moveParticipantBetweenEvents = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to move participant between events',
+        message: refusalText(error, 'Failed to move participant between events'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to move participant between events');
+      return rejectWithValue(refusalText(error, 'Failed to move participant between events'));
     }
   }
 );
@@ -498,13 +499,13 @@ export const addMultipleToEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to add participants/groups to event',
+        message: refusalText(error, 'Failed to add participants/groups to event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to add participants/groups to event');
+      return rejectWithValue(refusalText(error, 'Failed to add participants/groups to event'));
     }
   }
 );
@@ -546,13 +547,13 @@ export const duplicateEvent = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to duplicate event',
+        message: refusalText(error, 'Failed to duplicate event'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to duplicate event');
+      return rejectWithValue(refusalText(error, 'Failed to duplicate event'));
     }
   }
 );
@@ -595,13 +596,13 @@ export const importCurriculumSchedule = createAsyncThunk(
       
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to import curriculum schedule',
+        message: refusalText(error, 'Failed to import curriculum schedule'),
         variant: 'alert',
         alert: { color: 'error' },
         close: false
       }));
       
-      return rejectWithValue(error.message || 'Failed to import curriculum schedule');
+      return rejectWithValue(refusalText(error, 'Failed to import curriculum schedule'));
     }
   }
 );
