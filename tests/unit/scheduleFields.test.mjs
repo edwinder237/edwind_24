@@ -85,6 +85,7 @@ test('the preview, as the window asks for it, and with nothing but the project a
   assert.ok(/lundi/i.test(french.html) && !french.html.includes('Safety first'));
   const [shortest, { html: usual }] = await send('trainer-schedule', { projectId: 10, events: [101] });
   assert.ok(shortest === 200 && usual.includes('Session 101') && !usual.includes('Session 102'));
+  assert.ok(/monday/i.test(usual) && !/lundi/i.test(usual), 'in English, when no language is asked for');
   assert.deepEqual(mails, [], 'looking sends nothing');
 });
 
@@ -103,6 +104,8 @@ test('the schedule goes to the addresses that were typed, under the subject that
   assert.deepEqual([mails[0].to, mails[0].subject, mails[0].cc, mails[0].bcc], [['ida@one.test'], 'Training Schedule - Spring', undefined, undefined]);
   await send('trainer-schedule', { ...MAIL, trainerEmails: ['Ida@One.test', 'ida@one.test'], ccEmails: ['copy@one.test'], bccEmails: ['hidden@one.test'], customSubject: '  Your week\n ' });
   assert.deepEqual([mails[1].to, mails[1].cc, mails[1].bcc, mails[1].subject], [['ida@one.test'], ['copy@one.test'], ['hidden@one.test'], 'Your week']);
+  for (const customSubject of ['', '  ', undefined]) await send('trainer-schedule', { ...MAIL, customSubject });
+  assert.deepEqual(mails.slice(2).map(({ subject }) => subject), Array(3).fill('Training Schedule - Spring'), 'never without a subject');
 });
 
 test('a schedule that can\'t be made or sent says why', async () => {
@@ -134,7 +137,10 @@ test('invitations for a group, as the window sends them', async () => {
   assert.deepEqual([status, summary.successCount, eventsLeftOut, [...new Set(gotOne())]], [200, 1, 1, ['ann@one.test']]);
   assert.match(textOf(mails[0]), /Safety first/);
   assert.match(textOf(mails[0]), /meet\.example\.test\/own/);
-  // With another link, and with none
+  // The session's own link is in it unless it is turned off; with another link, and with none
+  mails = [];
+  await send('send-calendar-invites', { ...GROUPS, includeMeetingLink: undefined });
+  assert.match(textOf(mails[0]), /meet\.example\.test\/own/);
   mails = [];
   await send('send-calendar-invites', { ...GROUPS, customMeetingLink: 'https://meet.example.test/typed' });
   assert.match(textOf(mails[0]), /meet\.example\.test\/typed/);
@@ -144,7 +150,7 @@ test('invitations for a group, as the window sends them', async () => {
 });
 
 test('invitations for the instructors alone: by the address that the project has', async () => {
-  const [status] = await send('send-calendar-invites', { ...GROUPS, groupIds: [], instructorEmails: ['ida@one.test', 'somebody@else.test'] });
+  const [status] = await send('send-calendar-invites', { ...GROUPS, groupIds: [], instructorEmails: [' IDA@one.test', 'somebody@else.test'] });
   assert.deepEqual([status, [...new Set(gotOne())]], [200, ['ida@one.test']]);
 });
 
