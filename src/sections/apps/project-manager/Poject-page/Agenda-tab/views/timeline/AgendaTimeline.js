@@ -324,6 +324,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
   const clock = useAgendaClock();
   const matchDownSM = useMediaQuery(theme.breakpoints.down('sm'));
   const [expandedDays, setExpandedDays] = useState([]);
+  const [isTodayAsked, setIsTodayAsked] = useState(false); // "Today" was pressed, and today is none of the days
   const [selectedTimeSlot, setSelectedTimeSlot] = useState(null);
   const [localEvents, setLocalEvents] = useState(events);
   const [viewMode, setViewMode] = useState('compact'); // 'detailed' or 'compact'
@@ -583,9 +584,13 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
       }
     };
 
+    const handleNoToday = () => setIsTodayAsked(true);
+
     window.addEventListener('agenda:expandDay', handleExpandDay);
+    window.addEventListener('agenda:noToday', handleNoToday);
     return () => {
       window.removeEventListener('agenda:expandDay', handleExpandDay);
+      window.removeEventListener('agenda:noToday', handleNoToday);
     };
   }, [onEventSelect]);
 
@@ -666,6 +671,12 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
       return false;
     }
   }, [project?.id, dispatch]);
+
+  const noEventsToday = (
+    <Typography id="agenda-no-today" role="status" variant="body2" sx={{ color: 'text.secondary', textAlign: 'center', p: 2 }}>
+      No events today
+    </Typography>
+  );
 
   // Draws one day. Called, and not used as a component: a component made in here would be a new one each time this
   // view draws itself, and what somebody was typing in the day would be gone
@@ -831,6 +842,7 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
         {/* Day Content */}
         <Collapse in={isExpanded}>
           <Divider />
+          {day.isToday && dayEvents.length === 0 && noEventsToday}
           {isCompact ? (
             /* Compact Mode - Timeline with event cards but no gaps */
             <Box sx={{ p: 3, bgcolor: theme.palette.background.default }}>
@@ -1386,11 +1398,13 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
         ) : viewMode === 'compact' ? (
           /* Compact View - Same cards, no gaps */
           <Box>
+            {isTodayAsked && !eventsByDay.some((day) => day.isToday) && noEventsToday}
             {eventsByDay.map((day) => drawDay(day, { isCompact: true }))}
           </Box>
         ) : (
           /* Detailed View */
           <Box>
+            {isTodayAsked && !eventsByDay.some((day) => day.isToday) && noEventsToday}
             {eventsByDay.map((day) => drawDay(day))}
           </Box>
         )}

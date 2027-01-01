@@ -61,7 +61,7 @@ const ToDoList = ({
   const toggleGroup = (groupKey) => {
     setExpandedGroups(prev => ({
       ...prev,
-      [groupKey]: !prev[groupKey]
+      [groupKey]: prev[groupKey] === false // a group that nobody has pressed yet is open
     }));
   };
 

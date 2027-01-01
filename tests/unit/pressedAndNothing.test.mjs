@@ -88,3 +88,42 @@ test('the password page doesn\'t say that it changed one', async (t) => {
   await drawInApp(t, 'sections/apps/profiles/account/TabPassword.js');
   assert.deepEqual([buttons().length, shown('OutlinedInput').length, wordsIn(shown('Typography')[0].children)], [0, 0, "Your password belongs to the sign-in service, so it can't be changed here."]);
 });
+
+test('a section of the checklist folds at the first press, and opens at the next', async (t) => {
+  await drawInApp(t, 'sections/widget/data/ToDoList.js', {}, { groupedItems: { Before: [{ id: 1, title: 'Book the room' }], After: [{ id: 2, title: 'Send the survey' }] } });
+  const open = () => shown('Collapse').map((part) => part.in);
+  const head = () => shown('Box').filter(({ onClick, children }) => onClick && inside(children, 'Avatar').length > 0)[0];
+  assert.deepEqual(open(), [true, true]);
+  await act(async () => head().onClick());
+  assert.deepEqual(open(), [false, true]);
+  await act(async () => head().onClick());
+  assert.deepEqual(open(), [true, true]);
+});
+
+test('"Today" in the agenda says so when nothing is on today: in that day, or above the first one when today is none of them', async (t) => {
+  const heard = {};
+  t.mock.method(globalThis, 'addEventListener', (name, then) => { heard[name] = then; });
+  t.mock.method(globalThis, 'dispatchEvent', (event) => heard[event.type]?.(event));
+  t.mock.method(globalThis, 'fetch', async () => Response.json([]));
+  document.getElementById = () => null;
+  const AGENDA = 'sections/apps/project-manager/Poject-page/Agenda-tab';
+  const [{ store }, { projectApi }, { agendaClock }, { groupEventsByDay }, { useAgendaState }] = await Promise.all(['store/index.js', 'store/api/projectApi.js', 'utils/agendaClock.js', `${AGENDA}/utils/eventsByDay.js`, `${AGENDA}/hooks/useAgendaState.js`].map(load));
+  await store.dispatch(projectApi.util.upsertQueryData('getProjectSettings', 7, { settings: { timezone: 'UTC' } }));
+  const clock = agendaClock('UTC');
+  const project = { id: 7, title: 'Made up', project_settings: {} };
+  const on = (days) => { const start = new Date(Date.now() + days * 86400000); return { id: days + 10, title: `in ${days} days`, start: start.toISOString(), end: start.toISOString(), event_groups: [], event_attendees: [] }; };
+  const says = () => shown('Typography').filter(({ children }) => children === 'No events today').length;
+
+  for (const [name, days, before, after] of [['a day with events', [0, 1], 0, 0], ['a day between two others', [-1, 1], 1, 1], ['before the first day', [2, 3], 0, 1], ['after the last day', [-3, -2], 0, 1]]) {
+    await t.test(name, async (one) => {
+      const events = days.map(on);
+      let goToToday;
+      const Header = () => { ({ goToToday } = useAgendaState()); return null; };
+      await drawInApp(one, `${AGENDA}/views/timeline/AgendaTimeline.js`, { id: '7' }, { project, events, onEventSelect() {} });
+      await drawScreen(one, React.createElement(Header));
+      assert.equal(says(), before);
+      await act(async () => goToToday(events, groupEventsByDay(project, events, clock), clock));
+      assert.equal(says(), after);
+    });
+  }
+});
