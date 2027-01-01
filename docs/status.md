@@ -57,21 +57,33 @@ Kept by pm. Last updated 2027-01-01.
 - 2027-01-01 · Live: days and hours on the project's clock. The training report, the training records, the invitations and the trainer schedule put each session on its day in the project (340, 342, 348; issue 331 closed). The import plans on the project's clock, can give a project its time zone and says which one it uses (337, 339, 343).
 - 2027-01-01 · Live: saving part of a record keeps the rest, for a course and every other route that updates a record (346, 350; issue 344 closed). The attendance rate counts only people who are marked (332; issue 326 closed).
 - 2027-01-01 · Live: sub-organisations, my team and the configuration tabs are on the shared cache (330, 338, 349), and a table with a computed column exports instead of crashing (351).
+- 2027-01-01 · Live: the last of M7.5, issue 293 closed. The header's switcher and feedback are on the shared cache, and its lists show only the newest answer (354, 364). The tests for automatic sign-out watch two more rules (353).
+- 2027-01-01 · Live: M4.3, issue 50 closed. One client for the sign-in service, with time limits (358). The older sign-in module is gone, and a new course names its author (367). One's own name is saved only when the sign-in service has it (363). The hand-over of the sign-in code (M4.2, issue 49) is closed.
+- 2027-01-01 · Live: a person keeps their place in each organisation they belong to (369, M4.16, issue 214 closed).
+- 2027-01-01 · Live: the agenda shows and takes hours on the project's clock (366, issue 335 closed), and two answers say their time zone (368).
+- 2027-01-01 · Live: recorded attendance stays when a session's groups change, and "Edit Event" saves the groups only when they were changed (361, 371; issue 359 closed). Copies are whole, and answers say what the database holds (365, issue 360).
+- 2027-01-01 · Live: M5.1 started. A route says what it accepts and gets only that (357), first for a course's modules (370).
 
 ## In progress
 
-- In the merge line: the tests for automatic sign-out (pull request 353), and the header's switcher and feedback on the shared cache (354), the last piece of M7.5. Issue 293 is done when 354 is in.
-- The agenda shows and takes hours on the project's clock (issue 335), at Front-End. The second half of M5.10 (issue 152) comes after it.
-- M5.1, issue 355: the shared route wrapper checks what a request sends, without a new package. A trial is built at Back-End. It goes before the permission option (M4.4), which waits for the owner's role table.
-- M4.3, issue 50: one access module, at Tenancy and access, in two parts. The hand-over of the sign-in code (M4.2, issue 49) is done in practice.
+Who works on what now:
+
+- **Front-End:** M5.10, one error shape, its second half (issue 152).
+- **Back-End:** changing groups keeps the attendance already recorded, first. M5.1 (issue 355): a course's activities, objectives and checklist (pull request 373, in the merge line), then the course itself, then projects.
+- **Tenancy and access:** a small change to deleting a sub-organisation, then M5.2 piece a (issue 372): the list of who owns each model. M4.15 (issue 204) is built and waits for the owner's answer on its pictures.
+- **Platform:** M7.2, Redux Toolkit 2 (issue 362), built, its pull request opens next. Then Next.js 16 (M8.1, issue 374).
+- **ops:** prepares M0.4 (schema changes to production) and M8.2 (a migration baseline), locally only.
+
+Also open:
+
+- Issue 306: sign out everywhere and automatic sign-out are live; it closes after the owner's try.
 - Issue 180 stays open until the owner has tried a sign-up.
 - M1.12: one unused route is left. Deleting it is the owner's decision.
 - M1.7, one key per job, is built and tested on the branch `claude/session-keys`, without a pull request. It waits for the owner: one new setting on the host first, then the merge, then everyone signs in once more.
 
 ## Next
 
-- M7.2, Redux Toolkit 2, at Platform, which holds the package slot, after issue 335.
-- M4.15, issue 204: a reactivation brings back the people switched off with it. A picture goes to the owner first. M4.16, issue 214: only a look for now.
+- After Next.js 16: MUI 6 straight to 9 in one piece of work (M6.2 to M6.4), then a look at what Next.js can take over so that heavy packages can go (`docs/decisions/2027-01-01-next-16-before-mui-7-and-9.md`).
 - The real Dashboard, when the owner has chosen A or B.
 - M4.19, issue 312: the page for a new password, after two readings at the sign-in service.
 - The rest of wave 1 in `docs/plan.md`: M0 (a protected `main`, M0.2, is still open), M1 and M2.
@@ -87,5 +99,7 @@ Questions for the owner are the open issues labelled `needs-owner`. New sign-ups
 1. Look at two settings of the sign-in service, then try one sign-up, before sign-ups open again.
 2. The Dashboard: version A or B. Then trying the sign-out, and the storage setting.
 3. Label colours: a question of their own, apart from the MUI 6 update.
-4. The rest is in "Waiting on the owner" in `docs/plan.md`.
-5. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.
+4. The pictures of M4.15: bringing back, at a reactivation, the people switched off with it.
+5. Whether lists hide deleted records (M5.2).
+6. The rest is in "Waiting on the owner" in `docs/plan.md`.
+7. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.

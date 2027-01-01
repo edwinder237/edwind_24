@@ -12,7 +12,7 @@ Security detail is not written here: the repository is public. Where an issue sa
 - **Then the locked doors:** the urgent security fixes, split between the Tenancy and access session and the Back-End session, merged one at a time with the owner logging in after each sign-in change.
 - **At the same time:** security patches for the libraries, the hosting settings, and MUI step 1, through one queue for package changes.
 - **Then two big tracks side by side:** the server work ("one way to do each thing", with the new tenancy and access service) and the MUI upgrade to 9. They touch different files.
-- **Then the browser side:** one way to fetch data, once MUI is done. Then Next.js 16 and the database clean-up.
+- **Then the browser side:** one way to fetch data. Next.js 16 comes before MUI 7 and 9, by the owner's choice on 2027-01-01; the database clean-up after.
 
 ## Story
 
@@ -38,11 +38,11 @@ Counts are the issues on GitHub on 2027-01-01. Later epics get their issues when
 | M1 | Locked doors: the urgent security fixes | Tenancy + Back end | M0.1–M0.5 for most merges | needs-security, needs-owner | 18 | 11 of 18 done. The sign-up and first sign-in codes (issues 180 and 244) are live |
 | M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is live and waits for one real Microsoft calendar connection |
 | M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 2 | Done, 2 of 2 |
-| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 19 | 3 of 19 done (M4.5, M4.8 and M4.12). More work is live while its issues stay open |
-| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 5 | 0 of 5 done. 6 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs. M5.1 (issue 355) is being tried |
-| M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 3 | 1 of 3 done. 3 more plan items have no issue yet. MUI 6 is live; its issue closes after the owner's look |
-| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 21 | 16 of 21 done. 5 plan items have no issue yet. Started early, data part only: see M7 below |
-| M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6 | needs-owner, needs-security | None yet (7 plan items, no milestone on GitHub) | Not started |
+| M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 19 | 6 of 19 done (M4.2, M4.3, M4.5, M4.8, M4.12 and M4.16). More work is live while its issues stay open |
+| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 7 | 0 of 7 done. 5 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs. M5.1 (issue 355) goes area by area; M5.2 (issue 372) has an agreed design |
+| M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 3 | 1 of 3 done. 3 more plan items have no issue yet. MUI 6 is live; its issue closes after the owner's look. MUI 7 and 9 wait for Next.js 16 |
+| M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 22 | 17 of 22 done. 4 plan items have no issue yet. Started early, data part only: see M7 below. M7.2 (issue 362) is built and opens next |
+| M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6; M8.1 only M7.2 | needs-owner, needs-security | 1 | 0 of 1 done. 6 more plan items have no issue yet. M8.1, Next.js 16 (issue 374), moved up: after M7.2, before MUI 7 and 9 |
 | Release | Live payments | Tenancy | Only if the owner asks | needs-security, needs-owner | None yet (2 plan items) | Not planned yet |
 
 ## Waves
@@ -50,9 +50,9 @@ Counts are the issues on GitHub on 2027-01-01. Later epics get their issues when
 | Wave | Runs at the same time | Starts when |
 | --- | --- | --- |
 | 1 | M0, M1, M2, M3, and M4's Stripe webhook items | The owner approves the plan. M1's parts that have a go already started |
-| 2 | M4 (the rest), M5, M6 | M1 is done. M6 also needs M3, previews (M0.13) and the key-screen list (M0.14) |
+| 2 | M4 (the rest), M5, M6 | M1 is done. M6 also needs M3, previews (M0.13) and the key-screen list (M0.14). MUI 7 and 9 (M6.2 to M6.4) wait for Next.js 16 (M8.1) |
 | 3 | M7, alongside the end of M5 | M6 is done. M7's data part started early: see M7 |
-| 4 | M8 | M5 and M6 are done. Next.js 16 may move earlier: see Risks |
+| 4 | M8 | M5 and M6 are done. Next.js 16 (M8.1) moved up on 2027-01-01: right after M7.2, before MUI 7 and 9 (`docs/decisions/2027-01-01-next-16-before-mui-7-and-9.md`) |
 
 Why this order:
 
@@ -60,6 +60,7 @@ Why this order:
 - **M4 before M5's route move.** The route move touches every API route once, adding the database client, the input check and the permission. The permission option (M4.4) must exist first, or every route is touched twice.
 - **M6 beside M5.** MUI changes screen files; M5 changes API and server files. They don't collide.
 - **M7 after M6.** Both touch the same screen files. See "UI-wide changes" below.
+- **Next.js 16 before MUI 7 and 9** (the owner, 2027-01-01). Redux Toolkit 2 (M7.2) first, then Next.js 16 (M8.1), then MUI 6 straight to 9 in one piece of work (M6.2 to M6.4).
 
 ### The package queue
 
@@ -76,12 +77,14 @@ Only one open pull request at a time may change `package.json` or `pnpm-lock.yam
 | P7 | Error tracking library (may jump ahead once the owner picks a provider) | M0.12 |
 | P8 | Microsoft calendar library and uuid | M2.5 |
 | P9 | Spreadsheet parser (once the owner picks one) | M2.6 |
-| P10 | Input validation library | M5.1 |
+| P10 | Input validation library: not needed, M5.1 uses no package | M5.1 |
 | P11–P14 | MUI 6, MUI 7, MUI 9, MUI X | M6.1–M6.4 |
 | P15 | Background job library (once the owner picks a provider) | M5.5 |
 | P16 | Redux Toolkit 2, packages removed | M7.2 |
 | P17 | Next.js 16 | M8.1 |
 | P18 | Prisma | M8.3 |
+
+Since 2027-01-01 the order is P16 (M7.2), then P17 (Next.js 16, M8.1), then P12 to P14 (MUI 7, 9 and MUI X) in one piece of work.
 
 ### Sign-in and roles: who goes first
 
@@ -209,12 +212,15 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 25. **An instructor who teaches for several organisations** (M4.17, issue 245): a change to the production database.
 26. **Label colours,** apart from the MUI 6 update.
 27. **The Dashboard:** version A or B.
-28. **The look of "Sign out everywhere"** (M4.18), before it goes live.
+28. ~~The look of "Sign out everywhere" (M4.18).~~ "Sign-out looks OK", 2027-01-01 (`docs/decisions/2027-01-01-sign-out-looks-ok.md`). Trying it is left.
 29. **One storage setting** on the host, so that logos and pictures can be saved.
 30. **Two new fields on courses** for the import (`docs/decisions/2026-12-31-import-goes-on-after-lunch.md`): a change to the production database.
 31. **"% Complete" on a project:** with attendance in it, as today, or without.
 32. **Two readings at the sign-in service** for Change Password (M4.19, issue 312).
-33. **The parked items** below, and live payments (Release).
+33. **The pictures of a reactivation** that brings back the people switched off with it (M4.15, issue 204).
+34. **Lists hide deleted records** or not (M5.2, issue 372, piece c).
+35. **Each package Next.js 16 could replace:** removing it needs a yes (M8.1).
+36. **The parked items** below, and live payments (Release).
 
 ## Risks
 
@@ -227,7 +233,7 @@ Most urgent first. Once the plan is approved, each becomes an issue labelled `ne
 | A merge breaks production with no check | M0.1 and M0.2 before anything else |
 | MUI regressions are visual and the build misses them | Previews on a separate database (M0.13), the key-screen list (M0.14), one MUI version per pull request |
 | Security detail ends up in a public file | This plan names purposes only; findings go to the main session; the owner decides on visibility (M1.14) |
-| Next.js 15 stops getting security patches before M8 | ops confirms the end date. If it lands before M8 is reached, Next.js 16 (M8.1) moves up after M6 |
+| Next.js 15 stops getting security patches | Next.js 16 (M8.1) moved up on 2027-01-01, right after M7.2 and before MUI 7 and 9. Undo is the host's previous deployment |
 
 ## Rough size
 
@@ -306,8 +312,8 @@ One service for sign-in, organisations, roles, permissions and Stripe, as the ow
 The boundary with M5: this service answers "who is calling, for which organisation, with which role, may they do this, and is the organisation paid up". M5's database client uses that answer to filter every query.
 
 1. Who may do what: the role and permission table, starting from `docs/ROLES_AND_PERMISSIONS.md`. Drafted by the Tenancy and access session. **pm** · `needs-owner` · Done when the owner approves it and it is recorded in `docs/decisions/`.
-2. Hand-over: Back-End hands the sign-in, organisation-context and platform-admin code to Tenancy and access, with a short note on the issue (issue 49; done in practice, and the file table above is updated). **eng** (Back-End) · Done when the note is on the issue and the file table above is updated.
-3. One access module: caller, organisation, role and billing state from the verified session; one WorkOS client; the older auth code removed (issue 50; in progress at Tenancy and access, in two parts). **eng** · `needs-security` · Done when WorkOS is created in one place, the auth tests pass and the older middleware is gone.
+2. Hand-over: Back-End hands the sign-in, organisation-context and platform-admin code to Tenancy and access, with a short note on the issue (issue 49, done 2027-01-01; the file table above is updated). **eng** (Back-End) · Done when the note is on the issue and the file table above is updated.
+3. One access module: caller, organisation, role and billing state from the verified session; one WorkOS client; the older auth code removed (issue 50, done 2027-01-01: one client for the sign-in service with time limits, 358; the older sign-in module removed, 367; a name is saved only when the sign-in service has it, 363). **eng** · `needs-security` · Done when WorkOS is created in one place, the auth tests pass and the older middleware is gone.
 4. A permission option on the shared route wrapper, read from the approved table. It comes after M5.1 on the same wrapper, and waits for the owner's role table (M4.1). **eng** · `needs-security` · Done when a test shows a role without the permission is refused.
 5. No per-instance caches for roles or subscription state (issue 52, done 2026-12-31: pull requests 301, 303 and 316). **eng** · `needs-security` · Done when a role change takes effect on the next request.
 6. Subscription status checked by the server on every request that needs it. **eng** · `needs-security` · Done when a test shows an unpaid organisation refused by the API and an exempt one let through.
@@ -319,10 +325,10 @@ The boundary with M5: this service answers "who is calling, for which organisati
 12. Screens use the signed-in organisation, with no fixed defaults. **eng** · `needs-security` · Done when a second test organisation sees only its own people in those screens.
 13. Emails carry no single customer's wording. **eng** · `needs-owner` (wording of messages sent to people) · Done when every organisation's emails use the wording the owner approved.
 14. The organisations the old code marked canceled: finish checkout or mark exempt. **pm** · `needs-owner` · Done when each is active or exempt.
-15. A reactivation can bring back the people switched off with it (issue 204). Next at Tenancy and access after M4.3, with a picture to the owner first. **eng** · `needs-security`.
-16. A person's place is kept per organisation (issue 214). For now only a look, nothing built. **eng** · `needs-security`.
+15. A reactivation can bring back the people switched off with it (issue 204). Built; it waits for the owner's answer on its pictures. **eng** · `needs-security`.
+16. A person's place is kept per organisation (issue 214, done 2027-01-01, pull request 369). **eng** · `needs-security`.
 17. An instructor can teach for several organisations, each with its own record (issue 245). **eng** · `needs-security`, `needs-owner` (a change to the production database).
-18. Sign-in rules, all in one module (issue 306, `docs/decisions/2026-12-31-sign-in-rules.md`): "Sign out everywhere", then automatic sign-out with its warning. **eng** · `needs-security`, `needs-owner` (the screens) · Done when both are live and the owner has tried them. Both are live: "Sign out everywhere" (pull request 324) and automatic sign-out with its warning (347; its tests, 353, are in the merge line). The owner said the sign-out looks OK (`docs/decisions/2027-01-01-sign-out-looks-ok.md`); the issue closes after his try.
+18. Sign-in rules, all in one module (issue 306, `docs/decisions/2026-12-31-sign-in-rules.md`): "Sign out everywhere", then automatic sign-out with its warning. **eng** · `needs-security`, `needs-owner` (the screens) · Done when both are live and the owner has tried them. Both are live: "Sign out everywhere" (pull request 324) and automatic sign-out with its warning (347, and its tests, 353). The owner said the sign-out looks OK (`docs/decisions/2027-01-01-sign-out-looks-ok.md`); the issue closes after his try.
 19. Change Password: the link in the mail gets its page (issue 312). **eng** · `needs-security` · Done when a changed password works at the next sign-in.
 
 Also live on 2026-12-31, ahead of their items: one person switched off in one organisation, with a way back (pull request 239); the last admin who is on stays an admin (269); inviting somebody holds nothing while the sign-in service is asked (272). For M4.12 (issue 59): screens use the signed-in organisation (pull request 186), and new records go into the selected sub-organisation (pull request 288, merged 2026-12-31).
@@ -337,10 +343,10 @@ Items 9, 10 and 11 (issues 151, 152 and 153) have first halves that started befo
 
 Since then, live: one shape for every refusal, the first step of item 10 (pull request 259); one address for help in one constant, part of item 9 (pull request 261, `docs/decisions/2026-12-31-one-support-address.md`); item 7's PDFs made without a browser (pull requests 194 and 219, issue 192). The import of a training plan answers when it is done, keeps to the working hours, goes on after lunch and never overlaps (pull requests 291, 305 and 328, `docs/decisions/2026-12-31-import-goes-on-after-lunch.md`). Fixed values are written once, and a build says which settings are missing (304 and 320, item 9). The sign-in code logs the facts of a failure only (322, item 10).
 
-Live on 2027-01-01: a build on the host stops when a needed setting is missing (333, item 9). Item 10: a failed lookup in the session check answers "try again" (334), one's own account tells "no longer there" from "the service didn't answer" (341), the usage log keeps a short reason for a failure (345), and every screen says why the server refused (352); its second half comes after the agenda's clock (issue 335). The import plans on the project's own clock, can give a project its time zone, and says which one it uses (337, 339, 343). Saving part of a record keeps the rest, for a course (346) and every other route that updates a record (350, issue 344).
+Live on 2027-01-01: a build on the host stops when a needed setting is missing (333, item 9). Item 10: a failed lookup in the session check answers "try again" (334), one's own account tells "no longer there" from "the service didn't answer" (341), the usage log keeps a short reason for a failure (345), and every screen says why the server refused (352); its second half comes after the agenda's clock (issue 335). The import plans on the project's own clock, can give a project its time zone, and says which one it uses (337, 339, 343). Saving part of a record keeps the rest, for a course (346) and every other route that updates a record (350, issue 344). Copies are whole and answers say what the database holds (365, issue 360).
 
-1. [P10] The shared route wrapper checks a declared input schema (issue 355, no new package: `docs/decisions/2027-01-01-input-checks-without-a-package.md`; a trial is built at Back-End). It goes before M4.4 on the same wrapper. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
-2. Organisation filter and soft delete in one database-client extension, using M4's organisation context, nested reads included. It replaces the old middleware. **eng** · `needs-security` · Done when tests show both apply to nested reads.
+1. [P10] The shared route wrapper checks a declared input schema (issue 355, no new package: `docs/decisions/2027-01-01-input-checks-without-a-package.md`). The wrapper takes what a route accepts (357, live). Area by area: a course's modules are done (370); its activities, objectives and checklist are next. It goes before M4.4 on the same wrapper. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
+2. Organisation filter and soft delete in one database-client extension, using M4's organisation context, nested reads included. It replaces the old middleware (issue 372; design agreed in two parts: the organisation filter stays in `req.db`, soft delete becomes an extension of the shared client; `docs/decisions/2027-01-01-organisation-filter-and-soft-delete.md`. Whether lists hide deleted records waits for the owner). **eng** · `needs-security` · Done when tests show both apply to nested reads.
 3. (split) Move the routes onto it, one area per pull request: the scoped client, an input schema and a declared permission, so each route is touched once. Ultracode on. **eng** · `needs-security` · Done when no route imports the raw database client and the route lint fails on one that does.
 4. Background jobs: pick a provider, as a short spike with a time limit the owner sets. **pm** · `needs-owner`, `needs-security` · Done when the decision is in `docs/decisions/`.
 5. [P15] Bulk email through the job queue and the provider's batch sending. **eng** · Done when a send larger than one request can hold completes.
@@ -358,7 +364,7 @@ Live on 2027-01-01: a build on the host stops when a needed setting is missing (
 Led by the Front-End session. Each stage: run the codemods, fix what they miss, check the theme overrides, click through the key screens on a preview.
 
 1. [P11] MUI 6, taking the second Emotion copy along (issue 195, live since 2026-12-31: the date pickers 298, MUI 6 itself 321). **eng** · Done when the build passes and the key-screen list passes on a preview.
-2. [P12] MUI 7. **eng** · Same check.
+2. [P12] MUI 7. **eng** · Same check. Items 2 to 4 are one piece of work, from 6 straight to 9, after Next.js 16 (M8.1).
 3. [P13] MUI 9: new Grid sizes, spacing props into `sx`, `slotProps`, the `@mui/lab` replacements. **eng** · Same check.
 4. [P14] MUI X to the matching version: one date-picker version, the tree view, the temporary pin dropped. **eng** · Same check, and only one date-picker version installed.
 
@@ -373,10 +379,10 @@ Led by the Front-End session, with the Back-End session's report as the brief.
 **Note:** M7 started before M6 is finished, for the data part only: narrower reads, paging and one ID type. No screens change in it until M6 is done.
 
 1. Project page: one ID type, narrower cache invalidation (issue 228; steps 1 to 3 are live: one ID type, a change refreshes only its own project, a tab asks again after a minute, pull requests 240, 247 and 253). **eng** · Done when a cold load makes no duplicate project requests and one attendance change refreshes only that project.
-2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. Next at Platform, which holds the package slot, after the agenda's clock (issue 335). **eng** · Done when the build and the key-screen list pass.
+2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. Issue 362: built at Platform, which holds the package slot; its pull request opens next. **eng** · Done when the build and the key-screen list pass.
 3. Courses on RTK Query; its old reducer deleted (issue 255, done 2026-12-31: pull requests 256, 264, 265, 270, 273, 280, 284 and 285). **eng** · Done when courses screens work on a preview and the old reducer is gone.
 4. Projects list on RTK Query. **eng** · Same.
-5. Admin and organisation screens on RTK Query, no direct fetch calls (issue 293; live: the organisation and its subscription 295, the owner console 313, users and roles 318, other tabs follow a change 309 and 315; sub-organisations 330, my team 338, configuration 349 and 351; a failed answer about the signed-in person is not a sign-out 323 and 336. The last piece, the header's switcher and feedback, is pull request 354, in the merge line; the issue is done when it is in). **eng** · Same.
+5. Admin and organisation screens on RTK Query, no direct fetch calls (issue 293; live: the organisation and its subscription 295, the owner console 313, users and roles 318, other tabs follow a change 309 and 315; sub-organisations 330, my team 338, configuration 349 and 351; a failed answer about the signed-in person is not a sign-out 323 and 336; the header's switcher and feedback 354 and 364. Done 2027-01-01). **eng** · Same.
 6. Project page reads RTK Query hooks directly; the copied entity state deleted. **eng** (Fable 5.2) · Same.
 7. The commands layer and the event bus deleted. **eng** (Fable 5.2) · Done when neither exists and the project page passes the key-screen list.
 8. Agenda: a date window and narrower reads (issue 230; 8a, narrower reads, is live, pull requests 234 and 248. 8b and 8c were measured, nothing built; the advice is to measure again if one project passes about 1,000 events). **eng** · Done when the agenda request is bounded and the page still shows the right events.
@@ -392,13 +398,13 @@ Also in M7 on GitHub, found along the way:
 - Done: the attendance rate counts only people who are marked (issue 326, pull request 332).
 - Open: Groups tab, "Individual Progress" always shows 0% (issue 221).
 
-Outside any milestone on GitHub: the front page shows the contact form's answer in the form (issue 289, pull request 290, live). A day is the same day on every clock, in the training report, the training records, the invitations and the trainer schedule (issue 331, pull requests 340, 342 and 348, live; `docs/decisions/2027-01-01-a-project-has-one-clock.md`). The agenda shows and takes hours on the project's clock (issue 335): in progress at Front-End.
+Outside any milestone on GitHub: the front page shows the contact form's answer in the form (issue 289, pull request 290, live). A day is the same day on every clock, in the training report, the training records, the invitations and the trainer schedule (issue 331, pull requests 340, 342 and 348, live; `docs/decisions/2027-01-01-a-project-has-one-clock.md`). The agenda shows and takes hours on the project's clock (issue 335, pull requests 366 and 368, live). Recorded attendance stays when a session's groups change, and "Edit Event" saves the groups only when they were changed (issue 359, pull requests 361 and 371, live).
 
 **M7 is done when** server data is read only through RTK Query hooks.
 
 ### M8 · Platform and schema
 
-1. [P17] Next.js 16: the webpack block ported or kept with a flag, outdated settings removed, matching lint and analyzer packages. **eng** · Done when production runs 16 and the key-screen list passes.
+1. [P17] Next.js 16: the webpack block ported or kept with a flag, outdated settings removed, matching lint and analyzer packages (issue 374; moved up by the owner on 2027-01-01, after M7.2 and before MUI 7 and 9). Then a look at what Next.js can take over, so that heavy packages can go: each replacement its own pull request, and removing things needs the owner's yes. **eng** · Done when production runs 16 and the key-screen list passes.
 2. A migration baseline that replays on an empty database, without changing production data. **ops** with eng · `needs-owner` (production database) · Done when migrations replay on an empty copy and production's history matches.
 3. [P18] Prisma to the current version. **eng** · Done when the build, tests and key screens pass.
 4. Status and type columns as enums. **eng** · `needs-owner` (production database) · Done when the migration runs on a copy, then production.
