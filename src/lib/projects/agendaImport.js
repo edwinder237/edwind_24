@@ -66,7 +66,7 @@ export function readTrainingPlan(db, id, subOrganizationIds, projectId) {
   });
 }
 
-/** The groups of a project, each with the people in it: their enrolment in the project, and their role. */
+/** The groups of a project, each with the people in it who are still in the project: their enrolment, and their role. */
 export async function readGroups(db, projectId) {
   const groups = await db.groups.findMany({
     where: { projectId },
@@ -75,12 +75,12 @@ export async function readGroups(db, projectId) {
       id: true,
       groupName: true,
       chipColor: true,
-      participants: { select: { participant: { select: { id: true, participant: { select: { roleId: true } } } } } }
+      participants: { select: { participant: { select: { id: true, status: true, participant: { select: { roleId: true } } } } } }
     }
   });
   return groups.map(({ participants, ...group }) => ({
     ...group,
-    people: participants.map(({ participant }) => ({ enrolleeId: participant.id, roleId: participant.participant.roleId }))
+    people: participants.filter(({ participant }) => participant.status !== 'removed').map(({ participant }) => ({ enrolleeId: participant.id, roleId: participant.participant.roleId }))
   }));
 }
 

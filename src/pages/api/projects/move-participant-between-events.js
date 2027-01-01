@@ -1,6 +1,7 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject, requireEvent, requireEnrollee } from '../../../lib/api/orgGuards.js';
 import prisma from "../../../lib/prisma";
+import { attendeesStillIn } from '../../../lib/projects/projectMembers.js';
 
 /**
  * API endpoint for moving a participant between events
@@ -101,7 +102,7 @@ export default createHandler({
             }
           }
         });
-        updatedEvents.push({ type: 'from', event: fromEventUpdated });
+        updatedEvents.push({ type: 'from', event: { ...fromEventUpdated, event_attendees: attendeesStillIn(fromEventUpdated.event_attendees) } });
       }
       
       const toEventUpdated = await tx.events.findUnique({
@@ -114,7 +115,7 @@ export default createHandler({
           }
         }
       });
-      updatedEvents.push({ type: 'to', event: toEventUpdated });
+      updatedEvents.push({ type: 'to', event: { ...toEventUpdated, event_attendees: attendeesStillIn(toEventUpdated.event_attendees) } });
 
       return {
         operations,

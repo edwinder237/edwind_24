@@ -20,6 +20,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
+import { attendeesStillIn } from '../../../lib/projects/projectMembers.js';
 import { ValidationError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
@@ -75,6 +76,7 @@ export default createHandler({
             include: {
               enrollee:{
                 select:{
+                  status:true,
                   participant:true
                 }
               }
@@ -98,7 +100,8 @@ export default createHandler({
       
     });
 
-    res.status(200).json({ events: projectAnswer(events, ids) });
+    const shown = events.map((event) => ({ ...event, event_attendees: attendeesStillIn(event.event_attendees) }));
+    res.status(200).json({ events: projectAnswer(shown, ids) });
     } catch (error) {
       logFailure('[fetchEvents] Error:', error, req);
       throw error;

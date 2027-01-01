@@ -3,6 +3,7 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
 import { ownsRecord, readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
+import { attendeesStillIn } from '../../../lib/projects/projectMembers.js';
 
 /**
  * API endpoint to force-sync course progress for an event
@@ -77,7 +78,7 @@ export default createHandler({
     const enrolleeIds = new Set();
 
     // Direct attendees
-    event.event_attendees?.forEach(attendee => {
+    attendeesStillIn(event.event_attendees).forEach(attendee => {
       if (attendee.enrolleeId) {
         enrolleeIds.add(attendee.enrolleeId);
       }
