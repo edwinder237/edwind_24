@@ -46,7 +46,7 @@ import { placeName, projectZone } from 'utils/projectZone';
 import TimezoneSelect from 'components/TimezoneSelect';
 import { knownEmail } from 'utils/placeholderEmail';
 import AttendanceStats from '../../participants/components/AttendanceStats';
-import { emptyEventForm } from './editEventForm';
+import { changedGroups, emptyEventForm, groupIdsOf } from './editEventForm';
 import { ATTENDANCE_STATUS_CHOICES } from 'constants';
 
 const EditEventDialog = ({ open, onClose, event, project }) => {
@@ -239,7 +239,7 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
         backgroundColor: event.backgroundColor || event.color || theme.palette.primary.main,
         courseId: courseId,
         supportActivityId: event.supportActivityId || null,
-        selectedGroups: event.event_groups?.map(eg => eg.groupId || eg.groups?.id).filter(Boolean) || [],
+        selectedGroups: groupIdsOf(event),
         timezone: event.timezone || project?.project_settings?.timezone || 'UTC',
         roomId: event.roomId || null,
         deliveryMode: event.deliveryMode || 'in_person',
@@ -375,11 +375,13 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
 
     setLoading(true);
     try {
+      const { selectedGroups, ...fields } = formData;
       // CQRS: Use semantic command for updating event
       await dispatch(eventCommands.updateEvent({
         eventId: parseInt(event.id),
         updates: {
-          ...formData,
+          ...fields,
+          ...changedGroups(event, selectedGroups),
           start: clock.momentOf(...startDateTime.split('T')).toISOString(),
           end: clock.momentOf(...endDateTime.split('T')).toISOString(),
           textColor: '#fff' // Default text color for contrast

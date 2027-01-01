@@ -9,7 +9,7 @@ import { register } from 'node:module';
 
 register('../helpers/routeLoader.mjs', import.meta.url);
 const folder = new URL('../../src/sections/apps/project-manager/Poject-page/Agenda-tab/features/events/dialogs/', import.meta.url);
-const { emptyEventForm } = await import(new URL('editEventForm.js', folder).href);
+const { changedGroups, emptyEventForm, groupIdsOf } = await import(new URL('editEventForm.js', folder).href);
 const dialog = readFileSync(new URL('EditEventDialog.js', folder), 'utf8');
 
 /** The top-level keys of the object literal that starts at `start` ("{"). */
@@ -54,4 +54,17 @@ test('the dialog starts and closes with the whole empty form, and loads every fi
   const whole = [...dialog.matchAll(/setFormData\(\{/g)];
   assert.ok(whole.length > 0, 'the event is loaded into the form');
   for (const set of whole) assert.deepEqual(keysOf(dialog, set.index + 'setFormData('.length).sort(), fields, `setFormData at line ${dialog.slice(0, set.index).split('\n').length}`);
+});
+
+test('the groups go along only when somebody changed them in the form', () => {
+  const event = { event_groups: [{ groupId: 1 }, { groups: { id: 2 } }, { groupId: null }] };
+  assert.deepEqual(groupIdsOf(event), [1, 2]);
+  assert.deepEqual(groupIdsOf({}), []);
+  for (const same of [[1, 2], [2, 1]]) assert.deepEqual(changedGroups(event, same), {});
+  assert.deepEqual(changedGroups({}, []), {}, 'an event whose groups the screen does not know keeps them');
+  for (const other of [[1, 2, 3], [1], [], [1, 3]]) assert.deepEqual(changedGroups(event, other), { selectedGroups: other });
+  const save = dialog.slice(dialog.indexOf('const handleSubmit = async () => {'), dialog.indexOf('const handleDeleteClick'));
+  assert.match(save, /const \{ selectedGroups, \.\.\.fields \} = formData;/);
+  assert.match(save, /\.\.\.fields,\s+\.\.\.changedGroups\(event, selectedGroups\)/);
+  assert.doesNotMatch(save, /\.\.\.formData/);
 });
