@@ -158,8 +158,10 @@ export const editModule = (editedModule, moduleId, modules) => async (dispatch, 
     const answer = await dispatch(send('updateModule', courseId, { editedModule, moduleId }));
     if (editedModule.courseId) newVersion(dispatch, editedModule.courseId, answer);
     dispatch(saved('Module updated successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to update module')));
+    return false;
   }
 };
 

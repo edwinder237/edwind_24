@@ -64,6 +64,8 @@ import {
 } from '@ant-design/icons';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { calculateCourseDurationFromModules, getModuleDisplayDuration } from 'utils/durationCalculations';
+import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { 
   useCourseObjectives, 
   addCourseObjective, 
@@ -430,7 +432,7 @@ const CourseSyllabus = ({ course, modules }) => {
         setDeleteAssessmentConfirm({ open: false, assessment: null, anchorEl: null });
         fetchAssessments(); // Refresh list
       } else {
-        alert(data.message || 'Failed to delete assessment. It may have participant scores.');
+        alert(data.message || 'Failed to delete assessment. Please try again.');
       }
     } catch (error) {
       console.error('Error deleting assessment:', error);
@@ -453,14 +455,11 @@ const CourseSyllabus = ({ course, modules }) => {
         })
       });
 
-      if (response.ok) {
-        fetchAssessments(); // Refresh list
-      } else {
-        alert('Failed to update assessment status');
-      }
+      await answerOf(response);
+      fetchAssessments(); // Refresh list
     } catch (error) {
       console.error('Error updating assessment status:', error);
-      alert('Failed to update assessment status. Please try again.');
+      alert(refusalText(error, 'Failed to update assessment status. Please try again.'));
     }
   };
 
@@ -520,6 +519,15 @@ const CourseSyllabus = ({ course, modules }) => {
   };
 
   // Role assignments management functions
+  const sayRoleNotSaved = useCallback((error, generalText) => {
+    dispatch(openSnackbar({
+      open: true,
+      message: refusalText(error, generalText),
+      variant: 'alert',
+      alert: { color: 'error' }
+    }));
+  }, [dispatch]);
+
   const handleAddRole = useCallback(async () => {
     if (!selectedRoleId || !course?.id) return;
     
@@ -558,26 +566,18 @@ const CourseSyllabus = ({ course, modules }) => {
         })
       });
       
-      if (response.ok) {
-        // Refresh to get the real ID from server
-        await fetchRoleAssignments();
-      } else {
-        // Rollback optimistic update on error
-        setRoleAssignments(prev => prev.filter(assignment => assignment.id !== optimisticAssignment.id));
-        setSelectedRoleId(roleIdToAdd);
-        setShowAddRoleField(true);
-        
-        const data = await response.json();
-        console.error('Error adding role:', data.error);
-      }
+      await answerOf(response);
+      // Refresh to get the real ID from server
+      await fetchRoleAssignments();
     } catch (error) {
       // Rollback optimistic update on error
       setRoleAssignments(prev => prev.filter(assignment => assignment.id !== optimisticAssignment.id));
       setSelectedRoleId(roleIdToAdd);
       setShowAddRoleField(true);
       console.error('Error adding role:', error);
+      sayRoleNotSaved(error, 'The role could not be added');
     }
-  }, [selectedRoleId, course?.id, availableRoles, fetchRoleAssignments]);
+  }, [selectedRoleId, course?.id, availableRoles, fetchRoleAssignments, sayRoleNotSaved]);
 
   const handleDeleteRole = useCallback(async () => {
     const { assignmentId } = deleteRoleConfirm;
@@ -593,23 +593,16 @@ const CourseSyllabus = ({ course, modules }) => {
         method: 'DELETE'
       });
       
-      if (!response.ok) {
-        // Rollback optimistic update on error
-        if (assignmentToDelete) {
-          setRoleAssignments(prev => [...prev, assignmentToDelete]);
-        }
-        
-        const data = await response.json();
-        console.error('Error deleting role:', data.error);
-      }
+      await answerOf(response);
     } catch (error) {
       // Rollback optimistic update on error
       if (assignmentToDelete) {
         setRoleAssignments(prev => [...prev, assignmentToDelete]);
       }
       console.error('Error deleting role:', error);
+      sayRoleNotSaved(error, 'The role could not be taken away');
     }
-  }, [deleteRoleConfirm, roleAssignments]);
+  }, [deleteRoleConfirm, roleAssignments, sayRoleNotSaved]);
 
   const handleDeleteRoleClick = (event, assignmentId) => {
     setDeleteRoleConfirm({
@@ -706,17 +699,12 @@ const CourseSyllabus = ({ course, modules }) => {
         })
       });
       
-      if (response.ok) {
-        alert('Curriculum assignments updated successfully!');
-        handleCloseCurriculumDialog();
-      } else {
-        const data = await response.json();
-        console.error('Error saving curriculum assignments:', data.error);
-        alert('Failed to update curriculum assignments. Please try again.');
-      }
+      await answerOf(response);
+      alert('Curriculum assignments updated successfully!');
+      handleCloseCurriculumDialog();
     } catch (error) {
       console.error('Error saving curriculum assignments:', error);
-      alert('Failed to update curriculum assignments. Please try again.');
+      alert(refusalText(error, 'Failed to update curriculum assignments. Please try again.'));
     } finally {
       setSavingCurriculums(false);
     }
