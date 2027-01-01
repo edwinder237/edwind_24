@@ -9,7 +9,7 @@ import {
 } from '@mui/material';
 import {
   Close, Email, Phone, School, CheckCircle, RadioButtonUnchecked,
-  AccessTime, CalendarMonth, Grade, EmojiEvents, Quiz, Event, SwapHoriz,
+  AccessTime, CalendarMonth, Grade, EmojiEvents, Quiz, Event,
   Schedule, Group as GroupIcon, PlaylistAddCheck, Edit, Delete, Person,
   Notes as NotesIcon, Send, ExpandMore
 } from '@mui/icons-material';
@@ -29,6 +29,7 @@ import { recordAssessmentScore } from 'store/commands/assessmentCommands';
 import { participantUpdated } from 'store/entities/participantsSlice';
 import AttendanceHistory from './AttendanceHistory';
 import AttendanceSummary from './AttendanceSummary';
+import MoveToEvent from './MoveToEvent';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { PARTICIPANT_STATUS_CONFIG } from 'constants/index';
@@ -82,6 +83,9 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
 
   // Send invite state - tracks which event is currently sending
   const [sendingInviteEventId, setSendingInviteEventId] = useState(null);
+
+  // The list of sessions begins with the first four
+  const [showAllEvents, setShowAllEvents] = useState(false);
 
   // Assessment score recording state
   const [scoreDialogOpen, setScoreDialogOpen] = useState(false);
@@ -463,40 +467,23 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
     fetchNote();
   }, [open, participant?.projectParticipantId]);
 
+  // Who is on a session is in its own list, also who came with a group: joining the group puts them there. Somebody who
+  // is in the group and not in the list was taken off or moved
   const participantEvents = useMemo(() => {
     if (!singleProject?.events || !participant) return [];
-    
-    return singleProject.events.filter(event => {
-      const isDirectAttendee = event.event_attendees?.some(attendee => 
-        attendee.enrollee?.participant?.id === participant.id
-      );
-      
-      const isInGroupAttendee = event.event_groups?.some(eventGroup => {
-        const group = singleProject.groups?.find(g => g.id === eventGroup.groupId);
-        return group?.participants?.some(gp => 
-          gp.participant?.participant?.id === participant.id
-        );
-      });
-      
-      return isDirectAttendee || isInGroupAttendee;
-    }).map(event => {
-      const attendeeRecord = event.event_attendees?.find(attendee => 
-        attendee.enrollee?.participant?.id === participant.id
-      );
-      
-      const assignedGroup = event.event_groups?.find(eventGroup => {
-        const group = singleProject.groups?.find(g => g.id === eventGroup.groupId);
-        return group?.participants?.some(gp => 
-          gp.participant?.participant?.id === participant.id
-        );
-      });
-      
-      return {
+
+    return singleProject.events.flatMap((event) => {
+      const attendee = event.event_attendees?.find(({ enrollee }) => enrollee?.participant?.id === participant.id);
+      if (!attendee) return [];
+      const group = singleProject.groups?.find(({ id, participants }) =>
+        event.event_groups?.some(({ groupId }) => groupId === id) &&
+        participants?.some((member) => member.participant?.participant?.id === participant.id));
+      return [{
         ...event,
-        attendanceStatus: attendeeRecord?.attendance_status || 'scheduled',
-        assignmentType: attendeeRecord ? 'direct' : 'group',
-        assignedGroupName: assignedGroup ? singleProject.groups?.find(g => g.id === assignedGroup.groupId)?.groupName : null
-      };
+        enrolleeId: attendee.enrolleeId,
+        attendanceStatus: attendee.attendance_status || 'scheduled',
+        assignedGroupName: group?.groupName ?? null
+      }];
     });
   }, [singleProject?.events, singleProject?.groups, participant]);
 
@@ -1181,7 +1168,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   </Typography>
                   {participantEvents.length > 0 ? (
                     <Stack spacing={1.5}>
-                      {participantEvents.slice(0, 4).map((event) => (
+                      {(showAllEvents ? participantEvents : participantEvents.slice(0, 4)).map((event) => (
                         <Box
                           key={event.id}
                           sx={{
@@ -1233,7 +1220,7 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 
                                 <Chip
                                   size="small"
-                                  label={event.assignmentType === 'direct' ? 'Direct' : 'Group'}
+                                  label={event.assignedGroupName ? 'Group' : 'Direct'}
                                   variant="outlined"
                                   sx={{ height: 16, fontSize: '0.65rem' }}
                                 />
@@ -1254,18 +1241,21 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                                 )}
                               </IconButton>
                             </Tooltip>
-                            <Tooltip title="Move to another event">
-                              <IconButton
-                                size="small"
-                                onClick={() => {}}
-                                disabled={availableEvents.length === 0}
-                              >
-                                <SwapHoriz sx={{ fontSize: 18 }} />
-                              </IconButton>
-                            </Tooltip>
+                            <MoveToEvent
+                              event={event}
+                              others={availableEvents}
+                              enrolleeId={event.enrolleeId}
+                              name={`${participant.firstName || ''} ${participant.lastName || ''}`.trim() || 'this participant'}
+                              projectId={projectId}
+                            />
                           </Stack>
                         </Box>
                       ))}
+                      {participantEvents.length > 4 && (
+                        <Button size="small" onClick={() => setShowAllEvents(!showAllEvents)} sx={{ alignSelf: 'flex-start' }}>
+                          {showAllEvents ? 'Show fewer' : `Show all ${participantEvents.length} events`}
+                        </Button>
+                      )}
                     </Stack>
                   ) : (
                     <Box sx={{ textAlign: 'center', py: 3, bgcolor: 'background.default', borderRadius: 1 }}>
