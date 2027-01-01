@@ -282,13 +282,15 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                     onChange={(date) => setFieldValue('start', date)}
                     slotProps={{
                       textField: {
-                        InputProps: {
+                        slotProps: {
+                          input: {
                           endAdornment: (
                             <InputAdornment position="end" sx={{ cursor: 'pointer' }}>
                               <CalendarOutlined />
                             </InputAdornment>
                           )
-                        }
+                          },
+                        },
                       }
                     }}
                   />
@@ -308,13 +310,15 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                     onChange={(date) => setFieldValue('end', date)}
                     slotProps={{
                       textField: {
-                        InputProps: {
+                        slotProps: {
+                          input: {
                           endAdornment: (
                             <InputAdornment position="end" sx={{ cursor: 'pointer' }}>
                               <CalendarOutlined />
                             </InputAdornment>
                           )
-                        }
+                          },
+                        },
                       }
                     }}
                   />

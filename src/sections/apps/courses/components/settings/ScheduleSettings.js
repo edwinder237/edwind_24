@@ -50,12 +50,16 @@ const ScheduleSettings = ({ formData, onInputChange }) => {
               slotProps={{
                 textField: {
                   fullWidth: true,
+
                   helperText: hasGoLiveDate 
                     ? `Course becomes available on ${formatDate(formData.goLiveDate)}`
                     : "When should this course become available to learners?",
-                  InputProps: {
+
+                  slotProps: {
+                    input: {
                     startAdornment: <LaunchIcon sx={{ mr: 1, color: 'action.active' }} />
-                  }
+                    },
+                  },
                 }
               }}
             />
@@ -70,12 +74,16 @@ const ScheduleSettings = ({ formData, onInputChange }) => {
               slotProps={{
                 textField: {
                   fullWidth: true,
+
                   helperText: hasDeadline 
                     ? `Last enrollment date: ${formatDate(formData.deadline)}`
                     : "Optional: Set a cutoff date for new enrollments",
-                  InputProps: {
+
+                  slotProps: {
+                    input: {
                     startAdornment: <DeadlineIcon sx={{ mr: 1, color: 'action.active' }} />
-                  }
+                    },
+                  },
                 }
               }}
             />
