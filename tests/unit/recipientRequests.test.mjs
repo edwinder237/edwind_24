@@ -66,13 +66,14 @@ test('the form of an existing one sends back the whole record: only its own fiel
   assert.equal(row('training_recipients', 1101).img.length, 200_022);
 });
 
-test('deleting one: its own people go along, and a project, also a deleted one, keeps it', async () => {
+test('deleting one: its own people go along, and a project, also a deleted one, whoever\'s it is, keeps it', async () => {
   const project = { ...rows('projects').find(({ id }) => id < SHIFT), id: 1399, trainingRecipientId: 1102 };
   const person = rows('participants').find(({ sub_organization: part }) => part < SHIFT);
   rows('participants').push({ ...person, id: 'own-there', trainingRecipientId: 1102, deletedAt: null }, { ...person, id: 'own-gone', trainingRecipientId: 1102, deletedAt: new Date(0), deletedBy: 'earlier' });
   const others = structuredClone(rows('participants').filter(({ trainingRecipientId }) => trainingRecipientId !== 1102));
-  for (const deletedAt of [null, new Date(0)]) {
-    store.tables.projects = [...rows('projects').filter(({ id }) => id !== 1399), { ...project, deletedAt }];
+  const foreign = { sub_organizationId: 1001 + SHIFT };
+  for (const change of [{ deletedAt: null }, { deletedAt: new Date(0) }, { deletedAt: null, ...foreign }]) {
+    store.tables.projects = [...rows('projects').filter(({ id }) => id !== 1399), { ...project, ...change }];
     const [status, { error }] = await call('delete', 'DELETE', { body: { id: 1102 } });
     assert.deepEqual([status, error], [400, 'Cannot delete training recipient. It has 1 associated project(s). Please remove or reassign projects first.']);
     assert.equal(row('participants', 'own-there').deletedAt, null);

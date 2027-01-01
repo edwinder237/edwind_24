@@ -7,6 +7,7 @@
  * Verifies recipient belongs to user's organization before deleting.
  */
 
+import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
 import { NotFoundError } from '../../../lib/errors/index.js';
@@ -25,8 +26,9 @@ export default createHandler({
     throw new NotFoundError('Training recipient not found');
   }
 
-  // Check if recipient has associated projects, deleted ones as well
-  const projectCount = await req.db.projects.count({ where: { trainingRecipientId: recipientId, deletedAt: {} } });
+  // Check if recipient has associated projects, deleted ones as well. By the link and not through req.db: nothing is
+  // deleted underneath a project, whoever's it is
+  const projectCount = await prisma.projects.count({ where: { trainingRecipientId: recipientId, deletedAt: {} } });
   if (projectCount > 0) {
     return res.status(400).json({
       error: `Cannot delete training recipient. It has ${projectCount} associated project(s). Please remove or reassign projects first.`

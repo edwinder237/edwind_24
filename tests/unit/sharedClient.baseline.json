@@ -160,6 +160,7 @@
   "src/pages/api/training-plans/delete.js",
   "src/pages/api/training-plans/fetch.js",
   "src/pages/api/training-plans/update.js",
+  "src/pages/api/training-recipients/delete.js",
   "src/pages/api/training-recipients/fetch-participants.js",
   "src/pages/api/training-recipients/fetchActivity.js",
   "src/pages/api/training-recipients/fetchSingle.js",
