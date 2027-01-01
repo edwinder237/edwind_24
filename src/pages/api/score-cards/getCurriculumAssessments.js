@@ -1,21 +1,18 @@
 import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireCurriculum, subOrgIdsOf, readId } from '../../../lib/learning/ownLearning.js';
+import { requireCurriculum, subOrgIdsOf } from '../../../lib/learning/ownLearning.js';
 
-export default createHandler({ scope: 'org', GET: async (req, res) => {
-  const { curriculumId } = req.query;
-
-    if (!curriculumId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Curriculum ID is required'
-      });
-    }
+export default createHandler({
+  scope: 'org',
+  accepts: { GET: { query: { curriculumId: id('The curriculum\'s number') } } },
+  GET: async (req, res) => {
+    const { curriculumId } = req.query;
 
     // The curriculum must be one of the caller's organization.
     // Its courses are listed only where they are the caller's too: an assessment belongs to its course.
     const subOrganizationIds = subOrgIdsOf(req.orgContext);
-    const ownCurriculum = await requireCurriculum(prisma, subOrganizationIds, readId(curriculumId, 'curriculum'));
+    const ownCurriculum = await requireCurriculum(prisma, subOrganizationIds, curriculumId);
     const curriculum = await prisma.curriculums.findUnique({
       where: { id: ownCurriculum.id },
       include: {
@@ -33,13 +30,6 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
         }
       }
     });
-
-    if (!curriculum) {
-      return res.status(404).json({
-        success: false,
-        message: 'Curriculum not found'
-      });
-    }
 
     // Get all course IDs from the curriculum
     const courseIds = curriculum.curriculum_courses.map(cc => cc.courseId);
@@ -137,5 +127,5 @@ export default createHandler({ scope: 'org', GET: async (req, res) => {
       totalAssessments: assessments.length,
       totalCourses: courseIds.length
     });
-}
+  }
 });
