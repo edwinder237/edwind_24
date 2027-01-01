@@ -59,6 +59,15 @@ export default createHandler({
     if (subOrgId) {
       if (subOrganizationIds.includes(subOrgId)) conditions.push({ sub_organizationId: subOrgId });
     }
+    // By the role that is stored here. The sign-in service's can be newer, and is shown for who has none stored: they count as members
+    if (role) {
+      const has = { organization_memberships: { some: { organizationId, workos_role: { equals: role, mode: 'insensitive' } } } };
+      const hasNone = { organization_memberships: { none: { organizationId } } };
+      conditions.push(role.toLowerCase() === 'member' ? { OR: [has, hasNone] } : has);
+    }
+    if (appRole) {
+      conditions.push({ role_assignments: { some: { organizationId, isActive: true, role: { slug: { equals: appRole, mode: 'insensitive' } } } } });
+    }
     const where = { AND: conditions };
 
     const [users, totalCount] = await Promise.all([
@@ -94,7 +103,7 @@ export default createHandler({
             }
           }
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], // the second, so that nobody is on two pages or on none
         skip,
         take: limit
       }),
@@ -175,21 +184,8 @@ export default createHandler({
       })
     );
 
-    let filteredUsers = usersWithRoles;
-    if (role) {
-      filteredUsers = usersWithRoles.filter(
-        user => user.role?.toLowerCase() === role.toLowerCase()
-      );
-    }
-
-    if (appRole) {
-      filteredUsers = filteredUsers.filter(
-        user => user.appRole?.slug?.toLowerCase() === appRole.toLowerCase()
-      );
-    }
-
     return res.status(200).json({
-      users: filteredUsers,
+      users: usersWithRoles,
       pagination: {
         page,
         limit,

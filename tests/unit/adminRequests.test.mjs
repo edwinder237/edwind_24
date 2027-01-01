@@ -102,6 +102,45 @@ test('the list of people: a page of a size that the screen offers', async () => 
   assert.deepEqual([ids(await ask({ subOrgId: '1002' })), ids(await ask({ subOrgId: '1001' })).includes(PERSON)], [[PERSON], false]);
 });
 
+test('the list of people by their role: over all pages, and the total says how many', async () => {
+  const { tables } = store;
+  const [one] = tables.user.filter(({ id }) => id === PERSON);
+  const membership = tables.organization_memberships.find(({ organizationId }) => organizationId === OWN_CONTEXT.organizationId);
+  tables.organization_memberships = tables.organization_memberships.filter(({ organizationId }) => organizationId !== OWN_CONTEXT.organizationId);
+  tables.user_role_assignments = [];
+  tables.user = tables.user.filter(({ id }) => id.startsWith('foreign'));
+  // Twelve people, all made at one moment: every third is an admin, number 12 has no membership stored
+  for (let n = 1; n <= 12; n += 1) {
+    const id = `own-${String(n).padStart(2, '0')}`;
+    tables.user.push({ ...one, id, email: `${id}@example.test`, username: id, workos_user_id: null, sub_organizationId: 1001, createdAt: new Date(0) });
+    if (n < 12) tables.organization_memberships.push({ ...membership, id: `m-${id}`, workos_membership_id: `at-${id}`, userId: id, workos_role: n % 3 === 0 ? 'Admin' : 'member', status: 'active' });
+    if (n > 6) tables.user_role_assignments.push({ id: n, userId: id, roleId: n === 7 ? 1 : 2, organizationId: OWN_CONTEXT.organizationId, assignedBy: 'x', isActive: n !== 8 });
+  }
+  // What they are elsewhere doesn't count here
+  tables.organization_memberships.push({ ...membership, id: 'm-x', workos_membership_id: 'at-x', userId: 'own-01', organizationId: 'foreign-org', workos_role: 'owner' });
+  tables.user_role_assignments.push({ id: 99, userId: 'own-01', roleId: 2, organizationId: 'foreign-org', assignedBy: 'x', isActive: true });
+  const people = async (query) => {
+    const pages = [];
+    let pagination;
+    do {
+      const [status, body] = await call('users/index', 'GET', { query: { limit: '2', page: String(pages.length + 1), ...query } });
+      assert.equal(status, 200);
+      pages.push(body.users.map(({ id }) => Number(id.slice(4))));
+      pagination = body.pagination;
+    } while (pages.length < pagination.totalPages);
+    assert.ok(pages.slice(0, -1).every((page) => page.length === 2), 'every page is full but the last');
+    assert.equal(pagination.total, pages.flat().length);
+    return pages.flat();
+  };
+  assert.deepEqual(await people({ role: 'admin' }), [3, 6, 9]);
+  assert.deepEqual(await people({ role: 'member' }), [1, 2, 4, 5, 7, 8, 10, 11, 12]);
+  assert.deepEqual(await people({ role: 'owner' }), []);
+  assert.deepEqual(await people({ appRole: 'trainer' }), [9, 10, 11, 12]);
+  assert.deepEqual(await people({ appRole: 'Manager' }), [7]);
+  assert.deepEqual(await people({ appRole: 'trainer', role: 'admin' }), [9]);
+  assert.deepEqual(await people({ search: 'own-1', role: 'member' }), [10, 11, 12]);
+});
+
 test('an invitation: a role that is sent empty isn\'t "member"', async () => {
   const invite = (body) => errorOf('users/invite', 'POST', { body: { email: 'new@example.test', ...body } });
   assert.match((await invite({ role: '' }))[1], /^Invalid role/);
