@@ -11,6 +11,8 @@
  *   (lib/prisma/ownRecords.js says exactly what).
  * - A new record, and a changed link, can only point to the caller's own records. Otherwise it is "not found".
  * - A `where` is the route's own words: what it asks of links isn't filtered. So never build one from the request.
+ * - The condition on a link is put into every list, also an inner one. On a big inner list (the people of each session)
+ *   that can be slow, and only from the 6th time on: docs/lessons.md (2027-01-01) says how to see it and what to do.
  * - Left to the route: what of a visitor may be shown (lib/projects/projectAnswer.js), and ids without a link in the schema.
  * - Refused: people, organizations and lists that everybody shares; a write that reaches another record than its own.
  * - `$raw`: the unfiltered client, in a transaction the transaction's. Only after a check of one's own.

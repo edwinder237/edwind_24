@@ -150,6 +150,17 @@ ops makes a restore point: a branch of production with no compute, named `restor
   ```
 
   Each set takes about 3 minutes and works on a copy of the data, removed at the end. Compare only sets made from the same data: made again, some rows come in another order. The same build twice is not always equal to the pixel: the landing page moves by itself, and the letters on the project cards can be drawn a hair differently ("0 changes, 0 elements moved"). If another screen differs for no reason, take it again with `--only <screen>`. The screens are listed in `tests/pictures/screens.mjs`.
+- **By hand, for a change to how a route reads:** the time of 47 reading routes on a big made-up database: 300 organizations, a project of 400 people and 300 sessions, 800,000 attendances. It refuses a database elsewhere, the database refuses a write while it runs, and it is not part of `pr-check`.
+
+  ```bash
+  export TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:5432/postgres   # a server on this machine
+  node tests/timing/data.mjs                                               # once: makes the database "edwind_timing", 800 MB, in a minute
+  node tests/timing/take.mjs before --app ../main-copy                     # another copy of the app, installed
+  node tests/timing/take.mjs after                                         # this copy; --only projects/ for a part
+  node tests/timing/compare.mjs before after
+  ```
+
+  Each request runs 12 times on one connection, and the first times and the later ones are shown apart: from the 6th time on PostgreSQL may use one general plan for every value (`docs/lessons.md`, 2027-01-01). A set takes about a minute and a half. Nothing else should run meanwhile; the same code twice then shows "0 to look at". A new route goes into `tests/timing/requests.mjs`.
 
 ## Working on it locally
 
