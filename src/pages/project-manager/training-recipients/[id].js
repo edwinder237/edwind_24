@@ -175,53 +175,54 @@ const TrainingRecipientDetail = () => {
     setIsUploadingImage(true);
 
     try {
-      // Convert file to base64
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64Data = reader.result;
-        
-        // Upload to R2 via API
-        const response = await axios.post('/api/images/upload', {
-          image: base64Data,
-          fileName: file.name,
-          prefix: 'training-recipients'
-        });
+      // Convert file to base64. Everything is waited for here, so that a failure is said, and the button shows
+      // that it is busy until the picture is there
+      const base64Data = await new Promise((done, failed) => {
+        const reader = new FileReader();
+        reader.onload = () => done(reader.result);
+        reader.onerror = () => failed(reader.error);
+        reader.readAsDataURL(file);
+      });
 
-        if (response.data.success) {
-          const imageUrl = response.data.data.r2Url;
-          
-          // Update training recipient with new image
-          await dispatch(updateTrainingRecipient({
-            id: recipient.id,
-            name: recipient.name,
-            contactPerson: recipient.contactPerson,
-            description: recipient.description || '',
-            email: recipient.email || '',
-            phone: recipient.phone || '',
-            address: recipient.address || '',
-            website: recipient.website || '',
-            industry: recipient.industry || '',
-            notes: recipient.notes || '',
-            location: recipient.location,
-            img: imageUrl
-          }));
+      // Upload to R2 via API
+      const response = await axios.post('/api/images/upload', {
+        image: base64Data,
+        fileName: file.name,
+        prefix: 'training-recipients'
+      });
 
-          dispatch(openSnackbar({
-            open: true,
-            message: 'Image uploaded successfully',
-            variant: 'alert',
-            alert: { color: 'success' },
-            close: false,
-          }));
+      if (response.data.success) {
+        const imageUrl = response.data.data.r2Url;
 
-          // Refresh the data
-          await dispatch(getSingleTrainingRecipient(id));
-        } else {
-          throw new Error(response.data.message || 'Upload failed');
-        }
-      };
+        // Update training recipient with new image
+        await dispatch(updateTrainingRecipient({
+          id: recipient.id,
+          name: recipient.name,
+          contactPerson: recipient.contactPerson,
+          description: recipient.description || '',
+          email: recipient.email || '',
+          phone: recipient.phone || '',
+          address: recipient.address || '',
+          website: recipient.website || '',
+          industry: recipient.industry || '',
+          notes: recipient.notes || '',
+          location: recipient.location,
+          img: imageUrl
+        }));
 
-      reader.readAsDataURL(file);
+        dispatch(openSnackbar({
+          open: true,
+          message: 'Image uploaded successfully',
+          variant: 'alert',
+          alert: { color: 'success' },
+          close: false,
+        }));
+
+        // Refresh the data. The picture is saved by now: when this fails, its own message says so
+        await dispatch(getSingleTrainingRecipient(id)).catch(() => {});
+      } else {
+        throw new Error(response.data.message || 'Upload failed');
+      }
     } catch (error) {
       console.error('Error uploading image:', error);
       dispatch(openSnackbar({
@@ -531,7 +532,8 @@ const TrainingRecipientDetail = () => {
     );
   }
 
-  if (error || (!recipient && !loading)) {
+  // Only a recipient that couldn't be read closes the page. A failed save says so, and leaves it as it is
+  if (!recipient || (error && recipient.id !== parseInt(id))) {
     return (
       <Page title="Access Denied">
         <Box
