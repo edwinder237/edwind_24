@@ -10,11 +10,22 @@
  */
 
 import { createHandler } from '../../../../lib/api/createHandler';
+import { day, optional, text } from '../../../../lib/api/accepts.js';
 import prisma from '../../../../lib/prisma';
 import { LIMIT_PROVIDER, onlyUsage } from '../../../../lib/usage/limitRows.js';
 
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    GET: {
+      query: {
+        startDate: optional(day('The first day', { anyYear: true })),
+        endDate: optional(day('The last day', { anyYear: true })),
+        provider: optional(text('The provider')),
+        organizationId: optional(text('The organization\'s number'))
+      }
+    }
+  },
   GET: async (req, res) => {
     // Parse query parameters
     const { startDate, endDate, provider, organizationId } = req.query;
@@ -24,8 +35,8 @@ export default createHandler({
 
     const dateFilter = {
       createdAt: {
-        gte: startDate ? new Date(startDate) : thirtyDaysAgo,
-        lte: endDate ? new Date(endDate) : now
+        gte: startDate ?? thirtyDaysAgo,
+        lte: endDate ?? now
       }
     };
 

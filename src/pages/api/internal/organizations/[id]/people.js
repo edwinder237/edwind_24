@@ -6,11 +6,13 @@
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { text } from '../../../../../lib/api/accepts.js';
 import prisma from '../../../../../lib/prisma';
 import { countPeople, peopleOf } from '../../../../../lib/organization/organizationPeople.js';
 
 export default createHandler({
   scope: 'platform',
+  accepts: { GET: { query: { id: text('The organization\'s number') } } },
   GET: async (req, res) => {
     const { id } = req.query;
     if (!(await prisma.organizations.findUnique({ where: { id }, select: { id: true } }))) {
