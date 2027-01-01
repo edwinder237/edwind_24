@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'utils/axios';
 import { refusalText } from 'utils/refusalText';
+import { assignmentsAfter, roleChanges } from 'utils/roleChanges';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 
@@ -139,6 +140,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
   const [moduleRoleRequirements, setModuleRoleRequirements] = useState({});
   const [error, setError] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [expandedModules, setExpandedModules] = useState(new Set());
   const loadingRef = useRef(false);
   const dataLoadedRef = useRef(false);
@@ -152,11 +154,12 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
     };
   }, []);
 
+  // Answers true once the roles on the screen are the saved ones
   const loadData = useCallback(async () => {
     // Prevent multiple simultaneous calls and too frequent calls (min 2 seconds between calls)
     const now = Date.now();
     if (loadingRef.current || !courseId || (now - lastLoadTime.current < 2000)) {
-      return;
+      return false;
     }
 
     try {
@@ -289,7 +292,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
       setCourseSelectedRoles(courseAssignedRoleIds);
       setCourseRoleRequirements(courseRequirements);
       setHasChanges(false);
-      
+      return true;
     } catch (error) {
       console.error('Error loading role assignments:', error);
       dispatch(openSnackbar({
@@ -301,6 +304,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
         }
       }));
       setError('Failed to load role assignments');
+      return false;
     } finally {
       setLoading(false);
       loadingRef.current = false;
@@ -324,7 +328,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
     loadingRef.current = false;
     lastLoadTime.current = 0; // Reset time limit
     apiCache.clearCourse(courseId); // Clear course-specific cache
-    loadData();
+    return loadData();
   }, [loadData, courseId]);
 
   // Expose refresh method to parent component
@@ -436,124 +440,50 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
     setHasChanges(true);
   };
 
+  const say = (message, color) => dispatch(openSnackbar({ open: true, message, variant: 'alert', alert: { color } }));
+
+  // Every change in one request: all of them are saved, or none
   const handleSave = async () => {
+    const course = { entityType: 'course', entityId: Number(courseId), saved: courseAssignments, chosen: courseSelectedRoles, required: courseRoleRequirements };
+    const ofModules = modules.map(({ id }) => ({
+      entityType: 'module',
+      entityId: id,
+      saved: moduleAssignments[id] || [],
+      chosen: moduleSelectedRoles[id] || new Set(),
+      required: moduleRoleRequirements[id] || new Map()
+    }));
+    const operations = roleChanges([course, ...ofModules]);
+    setError('');
+    if (operations.length === 0) {
+      setHasChanges(false);
+      say('Nothing to save: the roles are as they were', 'info');
+      return;
+    }
+
+    setSaving(true);
     try {
-      setError('');
-      const promises = [];
-      
-      // Handle course assignments
-      const currentCourseAssignedRoles = new Set(courseAssignments.map(a => a.roleId));
-      const coursesToAdd = Array.from(courseSelectedRoles).filter(roleId => !currentCourseAssignedRoles.has(roleId));
-      const coursesToRemove = Array.from(currentCourseAssignedRoles).filter(roleId => !courseSelectedRoles.has(roleId));
-      const coursesToUpdate = courseAssignments.filter(assignment => 
-        courseSelectedRoles.has(assignment.roleId) && 
-        assignment.isRequired !== courseRoleRequirements.get(assignment.roleId)
-      );
-      
-      // Course operations
-      coursesToAdd.forEach(roleId => {
-        promises.push(
-          axios.post('/api/courses/manage-role-assignments', {
-            courseId: courseId,
-            roleId: roleId,
-            isRequired: courseRoleRequirements.get(roleId)
-          })
-        );
-      });
-      
-      coursesToRemove.forEach(roleId => {
-        const assignment = courseAssignments.find(a => a.roleId === roleId);
-        if (assignment) {
-          promises.push(axios.delete(`/api/courses/manage-role-assignments?id=${assignment.id}`));
-        }
-      });
-      
-      coursesToUpdate.forEach(assignment => {
-        promises.push(
-          axios.put('/api/courses/manage-role-assignments', {
-            id: assignment.id,
-            isRequired: courseRoleRequirements.get(assignment.roleId)
-          })
-        );
-      });
-      
-      // Handle module assignments
-      for (const module of modules) {
-        const currentModuleAssignedRoles = new Set((moduleAssignments[module.id] || []).map(a => a.roleId));
-        const moduleSelected = moduleSelectedRoles[module.id] || new Set();
-        const moduleRequirements = moduleRoleRequirements[module.id] || new Map();
-        
-        const modulesToAdd = Array.from(moduleSelected).filter(roleId => !currentModuleAssignedRoles.has(roleId));
-        const modulesToRemove = Array.from(currentModuleAssignedRoles).filter(roleId => !moduleSelected.has(roleId));
-        const modulesToUpdate = (moduleAssignments[module.id] || []).filter(assignment => 
-          moduleSelected.has(assignment.roleId) && 
-          assignment.isRequired !== moduleRequirements.get(assignment.roleId)
-        );
-        
-        modulesToAdd.forEach(roleId => {
-          promises.push(
-            axios.post('/api/courses/manage-module-role-assignments', {
-              moduleId: module.id,
-              roleId: roleId,
-              isRequired: moduleRequirements.get(roleId)
-            })
-          );
-        });
-        
-        modulesToRemove.forEach(roleId => {
-          const assignment = (moduleAssignments[module.id] || []).find(a => a.roleId === roleId);
-          if (assignment) {
-            promises.push(axios.delete(`/api/courses/manage-module-role-assignments?id=${assignment.id}`));
-          }
-        });
-        
-        modulesToUpdate.forEach(assignment => {
-          promises.push(
-            axios.put('/api/courses/manage-module-role-assignments', {
-              id: assignment.id,
-              isRequired: moduleRequirements.get(assignment.roleId)
-            })
-          );
-        });
-      }
-      
-      await Promise.all(promises);
-      await loadData();
-      
-      // Success message
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Role assignments saved successfully',
-        variant: 'alert',
-        alert: {
-          color: 'success'
-        }
-      }));
-      
-    } catch (error) {
-      const errorMessage = refusalText(error, 'Failed to save role assignments');
-      setError(errorMessage);
-      dispatch(openSnackbar({
-        open: true,
-        message: errorMessage,
-        variant: 'alert',
-        alert: {
-          color: 'error'
-        }
-      }));
+      const { data: { results } } = await axios.post('/api/courses/bulk-role-assignments', { operations });
+      apiCache.clearCourse(courseId); // what it holds is from before
+      setCourseAssignments(assignmentsAfter(course, results));
+      setModuleAssignments((held) => ({ ...held, ...Object.fromEntries(ofModules.map((place) => [place.entityId, assignmentsAfter(place, results)])) }));
+      setHasChanges(false);
+      say('Role assignments saved successfully', 'success');
+    } catch (failure) {
+      // An assignment that is gone, or there already: somebody else was faster, or an earlier answer got lost
+      const overtaken = ['NOT_FOUND', 'CONFLICT'].includes(failure?.code) && await refreshData();
+      const message = overtaken
+        ? 'The roles have changed in the meantime, so this was not saved. You see them as they are now.'
+        : refusalText(failure, 'The roles could not be saved. Please try again.');
+      setError(message);
+      say(message, 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDiscard = () => {
-    loadData(); // Reload original data
-    dispatch(openSnackbar({
-      open: true,
-      message: 'Changes discarded successfully',
-      variant: 'alert',
-      alert: {
-        color: 'info'
-      }
-    }));
+  const handleDiscard = async () => {
+    setError('');
+    if (await refreshData()) say('Changes discarded successfully', 'info');
   };
 
   const toggleModuleExpansion = (moduleId) => {
@@ -605,6 +535,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Checkbox
                 checked={selectedRoles.has(role.id)}
                 onChange={() => onRoleToggle(role.id)}
+                disabled={saving}
                 color="primary"
                 sx={{ 
                   '& .MuiSvgIcon-root': { 
@@ -659,7 +590,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
                   checked={roleRequirements.get(role.id) || false}
                   onChange={() => onRequirementToggle(role.id)}
                   color="primary"
-                  disabled={!selectedRoles.has(role.id)}
+                  disabled={saving || !selectedRoles.has(role.id)}
                   sx={{
                     '& .MuiSwitch-track': {
                       backgroundColor: !selectedRoles.has(role.id) ? 'grey.300' : undefined
@@ -737,7 +668,7 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Button
                 variant="outlined"
                 onClick={handleDiscard}
-                disabled={!hasChanges}
+                disabled={!hasChanges || saving}
                 sx={{ 
                   minWidth: 100,
                   fontWeight: 500
@@ -748,14 +679,14 @@ const UnifiedRoleAssignmentManager = ({ courseId, modules = [], onRefresh }) => 
               <Button
                 variant="contained"
                 onClick={handleSave}
-                disabled={!hasChanges}
+                disabled={!hasChanges || saving}
                 sx={{ 
                   minWidth: 120,
                   fontWeight: 500,
                   boxShadow: hasChanges ? 2 : 1
                 }}
               >
-                Save All Changes
+                {saving ? 'Saving...' : 'Save All Changes'}
               </Button>
             </Box>
           }
