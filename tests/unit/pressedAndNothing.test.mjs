@@ -24,3 +24,14 @@ test('the prices on the public page: to the sign-up, and to the page for larger 
   await drawScreen(t, React.createElement(IntlProvider, { locale: 'en', onError() {} }, React.createElement(Asked)));
   assert.deepEqual(inside(page, 'Button').map(({ href }) => href), ['/signup', '/signup', '/enterprise']);
 });
+
+test('the system page shows no state that nobody has read, and nothing to press that does nothing', async (t) => {
+  await signIn();
+  await drawInApp(t, 'pages/internal/system.js');
+  const everything = shown('ListItem').map(({ children }) => children);
+  assert.ok(everything.length > 8, 'the page is there');
+  assert.deepEqual(everything.flatMap((children) => [...inside(children, 'Switch'), ...inside(children, 'Chip')]), []);
+  const off = everything.flatMap((children) => inside(children, 'Button'));
+  assert.deepEqual(off.map(({ disabled, children }) => [disabled, children]), [[true, 'Clear (Not available yet)'], [true, 'Send (Not available yet)']]);
+  assert.ok(buttons().every(({ onClick, disabled }) => onClick || disabled));
+});
