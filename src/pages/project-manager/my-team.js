@@ -59,10 +59,12 @@ const MyTeam = () => {
   }, [answer.error]);
 
   const handleClickOpen = () => {
+    setError(null); // each window starts without an earlier refusal, as before
     setOpen(true);
   };
 
   const handleClose = () => {
+    setError(null);
     setOpen(false);
     resetForm();
   };
@@ -80,6 +82,7 @@ const MyTeam = () => {
   };
 
   const handleEditClickOpen = (instructor) => {
+    setError(null);
     setCurrentInstructor(instructor);
     setFormData({
       firstName: instructor.firstName,
@@ -94,6 +97,7 @@ const MyTeam = () => {
   };
 
   const handleEditClose = () => {
+    setError(null);
     setEditOpen(false);
     setCurrentInstructor(null);
     resetForm();
