@@ -1,8 +1,6 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
 import { id } from '../../../lib/api/accepts.js';
 import { NotFoundError, AdminRequiredError } from '../../../lib/errors/index.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
 
 export default createHandler({
   accepts: { POST: { body: { projectCUID: id('The project\'s number') } } },
@@ -15,9 +13,7 @@ export default createHandler({
     const { projectCUID: projectId } = req.body;
 
     // Verify the project belongs to the user's organization
-    const project = await scopedFindUnique(req.orgContext, 'projects', {
-      where: { id: projectId }
-    });
+    const project = await req.db.projects.findUnique({ where: { id: projectId }, select: { id: true } });
 
     if (!project) {
       throw new NotFoundError('Project not found');
@@ -27,7 +23,7 @@ export default createHandler({
     const now = new Date();
     const deletedBy = req.orgContext.userId;
 
-    await prisma.$transaction(async (tx) => {
+    await req.db.$transaction(async (tx) => {
       // Soft-delete child events
       await tx.events.updateMany({
         where: { projectId, deletedAt: null },

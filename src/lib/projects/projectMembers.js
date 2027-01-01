@@ -13,7 +13,7 @@
  */
 
 import { countNewPlaces } from '../participants/newPlaces.js';
-import { findOwnEvent, findOwnParticipants, findOwnProject, participantIdsFrom, toRecordId } from './ownProject.js';
+import { findOwnEvent, findOwnProject, participantIdsFrom, toRecordId } from './ownProject.js';
 
 /** Most people or groups one request may name. */
 export const MAX_LINKS_PER_REQUEST = 500;
@@ -481,24 +481,25 @@ export async function enrol(tx, project, participantId) {
  * not. Ids that are not people of this organization are counted and skipped.
  *
  * @param {Object} params
- * @param {Object} params.db
- * @param {Object} params.orgContext
- * @param {unknown} params.projectId
+ * @param {Object} params.db - req.db
+ * @param {number} params.projectId
  * @param {unknown} params.participants - Participant ids, or objects with one
  * @param {Function} [params.checkLimit] - `count => ({ allowed, status, body })` for the people who take a new place in the plan
  * @returns {Promise<{ projectId: number, created: number, reactivated: number, notFound: number }|{ error: Object }>}
  */
-export async function enrolParticipants({ db, orgContext, projectId, participants, checkLimit }) {
+export async function enrolParticipants({ db, projectId, participants, checkLimit }) {
   const participantIds = participantIdsFrom(participants);
   if (!participantIds) return invalid('Participants must be a list of participant ids');
 
-  const project = await findOwnProject({ db, orgContext, projectId, select: { id: true, trainingRecipientId: true } });
+  // The client as the project's page shows it: an older link to another organization's is none
+  const project = await db.projects.findUnique({ where: { id: projectId }, select: { id: true, training_recipient: { select: { id: true } } } });
   if (!project) return notFound('Project not found');
-  if (!project.trainingRecipientId) {
+  const trainingRecipientId = project.training_recipient?.id;
+  if (!trainingRecipientId) {
     return invalid('Cannot add participants: project must be linked to a training recipient');
   }
 
-  const people = await findOwnParticipants({ db, orgContext, participantIds, select: { id: true } });
+  const people = await db.participants.findMany({ where: { id: { in: participantIds } }, select: { id: true } });
   const ownIds = people.map(person => person.id);
 
   const enrolments = ownIds.length > 0
@@ -521,7 +522,7 @@ export async function enrolParticipants({ db, orgContext, projectId, participant
   if (toReactivate.length > 0) {
     const updated = await db.project_participants.updateMany({
       where: { id: { in: toReactivate }, projectId: project.id },
-      data: { status: 'active', trainingRecipientId: project.trainingRecipientId }
+      data: { status: 'active', trainingRecipientId }
     });
     reactivated = updated.count;
   }
@@ -532,7 +533,7 @@ export async function enrolParticipants({ db, orgContext, projectId, participant
       data: toCreate.map(participantId => ({
         projectId: project.id,
         participantId,
-        trainingRecipientId: project.trainingRecipientId,
+        trainingRecipientId,
         status: 'active'
       })),
       skipDuplicates: true

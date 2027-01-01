@@ -17,10 +17,9 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, key } from '../../../lib/api/accepts.js';
-import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
+import { findColleague } from '../../../lib/api/signedInPerson.js';
 import { withOwn } from '../../../lib/prisma/tenancy.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 
@@ -31,7 +30,7 @@ export default createHandler({
     const { orgContext, body: { projectId, newUserId } } = req;
 
     // Verify project exists and belongs to the organization
-    const existingProject = await scopedFindUnique(orgContext, 'projects', {
+    const existingProject = await req.db.projects.findUnique({
       where: { id: projectId },
       include: {
         user: {
@@ -50,19 +49,7 @@ export default createHandler({
 
     // Verify the new user exists and belongs to the same organization
     // Users are linked to organizations via their sub_organization
-    const newUser = await prisma.user.findFirst({
-      where: {
-        id: newUserId,
-        sub_organizationId: {
-          in: orgContext.subOrganizationIds
-        }
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true
-      }
-    });
+    const newUser = await findColleague(req, newUserId);
 
     if (!newUser) {
       throw new NotFoundError('User not found in your organization');
@@ -73,17 +60,10 @@ export default createHandler({
       throw new ValidationError('User is already the owner of this project');
     }
 
-    // Update the project owner using Prisma relation connect syntax
-    // The projects model uses 'CreatedBy' as the FK and 'user' as the relation name
-    const updatedProject = await scopedUpdate(orgContext, 'projects', {
-      where: {
-        id: projectId
-      },
-      data: {
-        user: {
-          connect: { id: newUserId }
-        }
-      },
+    // Both were found above, in the caller's organization: req.db can't check a person
+    const updatedProject = await req.db.$raw.projects.update({
+      where: { id: existingProject.id },
+      data: { CreatedBy: newUser.id },
       include: {
         user: {
           select: {

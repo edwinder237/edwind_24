@@ -273,10 +273,13 @@ test('the settings: what is refused, and a time zone that was saved before there
   assert.equal(settingsOf(10).startOfDayTime, '10:00');
 });
 
+/** What each transaction did, without the questions with which req.db looks at every link before it is written */
+const written = (steps) => steps.map((one) => one.map(([what]) => what).filter((what) => !what.endsWith('.count')));
+
 test('a time zone goes to the settings and to the sessions, or to neither', async () => {
   const steps = stepsOfTransactions(store.db);
   await done('settings', { projectId: 10, timezone: 'Europe/Paris' });
-  assert.deepEqual(steps.map((one) => one.map(([what]) => what)), [['project_settings.upsert', 'events.updateMany']]);
+  assert.deepEqual(written(steps), [['project_settings.upsert', 'events.updateMany']]);
   const before = structuredClone([store.tables.project_settings, store.tables.events]);
   store.db.events.updateMany = async () => { throw new Error('the database stopped'); };
   await assert.rejects(send('settings', { projectId: 10, timezone: 'Asia/Tokyo' }), /the database stopped/);
@@ -336,7 +339,7 @@ test('a curriculum is in all of its places, or in none', async () => {
   const steps = stepsOfTransactions(store.db);
   await done('addCurriculum', { projectId: 10, curriculumId: 41 });
   await done('removeCurriculum', { projectId: 10, curriculumId: 41 });
-  assert.deepEqual(steps.map((one) => one.map(([what]) => what)), [['project_curriculums.create', 'groups.findMany', 'group_curriculums.createMany'], ['project_curriculums.deleteMany', 'group_curriculums.deleteMany']]);
+  assert.deepEqual(written(steps), [['project_curriculums.create', 'groups.findMany', 'group_curriculums.createMany'], ['project_curriculums.deleteMany', 'group_curriculums.deleteMany']]);
   const before = structuredClone([store.tables.project_curriculums, store.tables.group_curriculums]);
   for (const [name, curriculumId] of [['addCurriculum', 41], ['removeCurriculum', 40]]) {
     for (const op of ['createMany', 'deleteMany']) store.db.group_curriculums[op] = async () => { throw new Error('the database stopped'); };

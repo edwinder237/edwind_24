@@ -258,8 +258,7 @@ test('people of the organization are enrolled; a former one is made active again
   const limits = [];
   const outcome = await enrolParticipants({
     db,
-    orgContext: ORG_A,
-    projectId: '10',
+    projectId: 10,
     participants: [{ id: 'a-new' }, { id: 'a-back' }, { id: 'p' }],
     checkLimit: count => { limits.push(count); return { allowed: true }; }
   });
@@ -276,7 +275,7 @@ test('who is in another project already takes no new place in the plan', async (
   for (const [status, participants, isEnrolled] of [['active', ['a-new'], true], ['removed', ['a-new'], true], [null, ['a-new'], false]]) {
     const { db, data } = setup();
     if (status) data.project_participants.push({ id: 30, projectId: 11, participantId: 'a-new', status });
-    const outcome = await enrolParticipants({ db, orgContext: ORG_A, projectId: 10, participants, checkLimit: full });
+    const outcome = await enrolParticipants({ db, projectId: 10, participants, checkLimit: full });
     assert.deepEqual([outcome.created ?? outcome.error.status, enrolledIn(data, 10).includes('a-new:active')], isEnrolled ? [1, true] : [403, false]);
   }
 });
@@ -284,7 +283,7 @@ test('who is in another project already takes no new place in the plan', async (
 test('people of another organization, and deleted people, are not enrolled', async () => {
   const { db, data } = setup();
   const before = enrolledIn(data, 10);
-  const outcome = await enrolParticipants({ db, orgContext: ORG_A, projectId: 10, participants: [{ id: 'b-person' }, { id: 'a-deleted' }, { id: 'nobody' }] });
+  const outcome = await enrolParticipants({ db, projectId: 10, participants: [{ id: 'b-person' }, { id: 'a-deleted' }, { id: 'nobody' }] });
   assert.deepEqual(outcome, { projectId: 10, created: 0, reactivated: 0, notFound: 3 });
   assert.deepEqual(enrolledIn(data, 10), before);
 });
@@ -293,7 +292,7 @@ test('a project of another organization takes no enrolment and gives nothing bac
   const { db, data } = setup();
   const before = JSON.stringify(data.project_participants);
   for (const participants of [[{ id: 'b-person' }], [{ id: 'a-new' }]]) {
-    assert.deepEqual(await enrolParticipants({ db, orgContext: ORG_A, projectId: 90, participants }), { error: { status: 404, message: 'Project not found' } });
+    assert.deepEqual(await enrolParticipants({ db, projectId: 90, participants }), { error: { status: 404, message: 'Project not found' } });
   }
   assert.equal(JSON.stringify(data.project_participants), before);
 });
@@ -302,19 +301,22 @@ test('enrolment refuses a bad list, a project without a training recipient, and 
   const { db, data } = setup();
   const before = JSON.stringify(data.project_participants);
   for (const participants of [undefined, [], 'a-new', [{ id: { in: ['a-new'] } }], [{ id: 'a b' }]]) {
-    assert.equal((await enrolParticipants({ db, orgContext: ORG_A, projectId: 10, participants })).error.status, 400);
+    assert.equal((await enrolParticipants({ db, projectId: 10, participants })).error.status, 400);
   }
-  assert.equal((await enrolParticipants({ db, orgContext: ORG_A, projectId: 11, participants: [{ id: 'a-new' }] })).error.message, 'Cannot add participants: project must be linked to a training recipient');
-  const full = await enrolParticipants({ db, orgContext: ORG_A, projectId: 10, participants: [{ id: 'a-new' }], checkLimit: () => ({ allowed: false, status: 403, body: { limit: true } }) });
+  assert.equal((await enrolParticipants({ db, projectId: 11, participants: [{ id: 'a-new' }] })).error.message, 'Cannot add participants: project must be linked to a training recipient');
+  // An older link to another organization's client is none: that client's number goes to nobody
+  data.projects[1].trainingRecipientId = 8;
+  assert.equal((await enrolParticipants({ db, projectId: 11, participants: [{ id: 'a-new' }] })).error.message, 'Cannot add participants: project must be linked to a training recipient');
+  const full = await enrolParticipants({ db, projectId: 10, participants: [{ id: 'a-new' }], checkLimit: () => ({ allowed: false, status: 403, body: { limit: true } }) });
   assert.deepEqual(full, { error: { status: 403, body: { limit: true } } });
   assert.equal(JSON.stringify(data.project_participants), before);
 });
 
 test('the enrolment route finds its project and people through the shared module', () => {
   const source = readFileSync(`${root}src/pages/api/projects/db-create-multiple-participants.js`, 'utf8');
-  assert.match(source, /await enrolParticipants\(\{\s*db: prisma,\s*orgContext: req\.orgContext,/);
+  assert.match(source, /await enrolParticipants\(\{\s*db: req\.db,\s*projectId: req\.body\.projectId,/);
   assert.match(source, /enforceResourceLimit\(req\.orgContext\.organizationId, RESOURCES\.PARTICIPANTS, count\)/);
-  assert.ok(!/prisma\.projects\./.test(source), 'the project must not be read by id alone');
+  assert.ok(!/\.projects\./.test(source), 'the project is read by the shared module');
   assert.ok(!/project_participants\.(create|createMany|update)\(/.test(source), 'enrolments are written by the shared module');
   assert.match(source, /const projectId = outcome\.projectId;/);
   assert.ok(source.indexOf('const projectId = outcome.projectId;') < source.indexOf('listProjectEnrolments('), 'the list is read only after the project was found');
@@ -376,8 +378,8 @@ test('the group and enrolment routes use the shared module', () => {
   assert.ok(!/parseInt\(/.test(group));
   assert.match(group, /where: \{ participant: \{ projectId, status: \{ not: 'removed' \} \} \},/);
   const enrol = readFileSync(`${root}src/pages/api/projects/db-create-multiple-participants.js`, 'utf8');
-  assert.match(enrol, /await listProjectEnrolments\(\{ db: prisma, projectId \}\);/);
-  assert.ok(!/prisma\.project_participants\./.test(enrol), 'the list is read by the shared module');
+  assert.match(enrol, /await listProjectEnrolments\(\{ db: req\.db, projectId \}\);/);
+  assert.ok(!/\.project_participants\./.test(enrol), 'the list is read by the shared module');
 });
 
 test('a person removed from the project is not put on an event, in a group, or in a new group', async () => {

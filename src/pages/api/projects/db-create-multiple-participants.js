@@ -1,6 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { id, listOf } from '../../../lib/api/accepts.js';
-import prisma from '../../../lib/prisma';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { CHOSEN_PERSON } from '../../../lib/participants/personFields.js';
@@ -22,8 +21,7 @@ export default createHandler({
   POST: async (req, res) => {
     // The project and the people are looked up inside the signed-in organization before anything is written
     const outcome = await enrolParticipants({
-      db: prisma,
-      orgContext: req.orgContext,
+      db: req.db,
       projectId: req.body.projectId,
       participants: req.body.newParticipants,
       checkLimit: count => enforceResourceLimit(req.orgContext.organizationId, RESOURCES.PARTICIPANTS, count)
@@ -43,7 +41,7 @@ export default createHandler({
     const reactivatedCount = outcome.reactivated;
 
     // The list of this project's enrolments, without tool logins or other private fields
-    const enrolments = await listProjectEnrolments({ db: prisma, projectId });
+    const enrolments = await listProjectEnrolments({ db: req.db, projectId });
     const allProjectParticipants = projectAnswer(enrolments, readSubOrganizationIds(req.orgContext));
 
     // Build success message

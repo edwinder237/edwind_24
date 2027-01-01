@@ -39,7 +39,7 @@ function buildDb() {
       { id: 91, projectId: 10, project: projectA },
       { id: 92, projectId: 20, project: projectB },
     ]),
-    group_participants: model([{ id: 1, groupId: 71, participantId: 501 }, { id: 2, groupId: 71, participantId: 503 }]),
+    group_participants: model([501, 503].map((participantId, index) => ({ id: index + 1, groupId: 71, group: { project: projectA }, participantId }))),
     event_attendees: model([
       { id: 1, eventsId: 91, event: { project: projectA }, enrolleeId: 501, attendance_status: 'scheduled', enrollee: { id: 501, projectId: 10, project: projectA, status: 'active', participant: pa } },
       // Enrolled in project 10 from organisation B

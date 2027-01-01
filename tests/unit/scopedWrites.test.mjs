@@ -80,12 +80,11 @@ test('the organization relation is refused on every model that has one', () => {
   }
 });
 
-test('the two relation writes routes need are accepted, in exactly that form', async () => {
+test('the one relation write that a route needs is accepted, in exactly that form', async () => {
   reset();
-  await scopedUpdate(A, 'projects', { where: { id: 10 }, data: { user: { connect: { id: 'u-1' } } } });
   await scopedUpdate(A, 'participants', { where: { id: 10 }, data: { role: { connect: { id: 61 } } } });
   await scopedUpdate(A, 'participants', { where: { id: 10 }, data: { role: { disconnect: true } } });
-  assert.equal(wrote().length, 3);
+  assert.equal(wrote().length, 2);
   for (const role of [
     { connect: { id: 61 }, create: { title: 'x' } },
     { connect: { id: 61, sub_organizationId: 3 } },
@@ -98,7 +97,7 @@ test('the two relation writes routes need are accepted, in exactly that form', a
   ]) {
     assert.equal(fieldWritingElsewhere('participants', { role }), 'role', JSON.stringify(role));
   }
-  assert.equal(fieldWritingElsewhere('projects', { user: { disconnect: true } }), 'user');
+  assert.equal(fieldWritingElsewhere('projects', { user: { connect: { id: 'u-1' } } }), 'user');
 });
 
 test('records to make together with a new one come apart from its data, and change nothing that was checked', async () => {
@@ -111,13 +110,8 @@ test('records to make together with a new one come apart from its data, and chan
   // Only what a route puts together itself, from records it read as the caller's own
   const routes = readdirSync(new URL('../../src/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.js') && !file.endsWith('scopedQueries.js'));
   const sourceOf = (file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
-  const NEW_PROJECT = 'pages/api/projects/db-create-project.js';
-  const given = routes.filter((file) => file !== NEW_PROJECT).flatMap((file) => sourceOf(file).match(/\bmadeTogether\b[^()]*\(?/g) ?? []);
+  const given = routes.flatMap((file) => sourceOf(file).match(/\bmadeTogether\b[^()]*\(?/g) ?? []);
   assert.deepEqual([...new Set(given)], ['madeTogether: contentOfCurriculum(']);
-  // A new project: its settings, and links to a curriculum and an instructor that were looked up (projectFields.test.mjs)
-  const project = sourceOf(NEW_PROJECT);
-  assert.equal(project.match(/\bmadeTogether\b/g).length, 1);
-  assert.doesNotMatch(project, /\.\.\.(newProject|req\.body)\b|(curriculumId|instructorId): newProject\b/);
 });
 
 test('plain values, dates, lists and JSON fields are written as before', async () => {

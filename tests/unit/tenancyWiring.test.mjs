@@ -88,10 +88,11 @@ test('project creation takes its owner and its organization from the session', (
   const source = withoutComments(read('src/pages/api/projects/db-create-project.js'));
 
   // The creator: the signed-in user, looked up by the verified id. No stand-in, no new user.
-  assert.match(source, /const creator = await prisma\.user\.findUnique\(\{\s*where: \{ workos_user_id: orgContext\.userId \}/);
+  assert.match(source, /const creator = await signedInPerson\(req\);/);
+  assert.match(withoutComments(read('src/lib/api/signedInPerson.js')), /export const signedInPerson = \(req\) => prisma\.user\.findUnique\(\{ where: \{ workos_user_id: req\.orgContext\.userId \}/);
   assert.match(source, /if \(!creator\) \{\s*return res\.status\(403\)/);
   assert.doesNotMatch(source, /newProject\.createdBy|req\.body\.createdBy/, 'the creator is never read from the request');
-  assert.doesNotMatch(source, /prisma\.user\.(create|upsert|findFirst|findMany)\(/, 'no other user is looked for or made');
+  assert.doesNotMatch(source, /\.user\.|findColleague/, 'no other user is looked for or made');
   assert.match(source, /CreatedBy: creator\.id,/);
   assert.match(source, /updatedby: creator\.id,/);
 
@@ -100,13 +101,14 @@ test('project creation takes its owner and its organization from the session', (
   assert.match(source, /sub_organizationId: subOrganizationId,/);
   assert.equal((source.match(/newProject\.sub_organizationId/g) || []).length, 1, 'read only where it is checked');
 
-  // Created through the scoped helper, after every linked record was found in the caller's organization.
-  const create = source.indexOf("await scopedCreate(orgContext, 'projects', projectData, {");
-  assert.ok(create > 0, 'the project is created through the scoped helper');
-  assert.doesNotMatch(source, /prisma\.(projects|curriculums)\.(create|findUnique|findFirst)\(/, 'no project or curriculum is read or made past the scoped helpers');
+  // Created after every linked record was found in the caller's organization. This is the one question past req.db, which
+  // can't check the person who makes it.
+  const create = source.indexOf('await req.db.$raw.projects.create({');
+  assert.ok(create > 0, 'the project is created in one place');
+  assert.equal(source.match(/\$raw/g).length, 1, 'nothing else is read or made past req.db');
   for (const model of ['training_recipients', 'curriculums', 'instructors']) {
-    const check = source.indexOf(`scopedFindFirst(orgContext, '${model}'`);
+    const check = source.indexOf(`req.db.${model}.findUnique(`);
     assert.ok(check > 0 && check < create, `${model}: looked up in the caller's organization before anything is created`);
   }
-  assert.doesNotMatch(source, /(trainingRecipientId|curriculumId|instructorId): (parseInt\()?newProject\./, 'no linked id goes from the request into a record');
+  assert.doesNotMatch(source, /(trainingRecipientId|curriculumId|instructorId): (parseInt\()?newProject\b|\.\.\.(newProject|req\.body)\b/, 'no linked id goes from the request into a record');
 });
