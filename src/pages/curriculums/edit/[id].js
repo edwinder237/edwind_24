@@ -1340,9 +1340,11 @@ const CurriculumEditPage = () => {
                             event.preventDefault(); // or the same key presses the button of the question
                             handleTrainingDaysLeft();
                           }}
-                          inputProps={{ min: 1, max: 30 }}
                           size="small"
                           sx={{ width: 100 }}
+                          slotProps={{
+                            htmlInput: { min: 1, max: 30 }
+                          }}
                         />
                         <Typography variant="body2" color="text.secondary">
                           (1-30 days)

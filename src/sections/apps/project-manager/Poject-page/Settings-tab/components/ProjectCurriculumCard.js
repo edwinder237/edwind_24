@@ -325,7 +325,8 @@ const ProjectCurriculumCard = ({ projectId }) => {
                     <TextField
                       {...params}
                       placeholder="Search curriculums..."
-                      InputProps={{
+                      slotProps={{
+                        input: {
                         ...params.InputProps,
                         startAdornment: (
                           <>
@@ -335,6 +336,7 @@ const ProjectCurriculumCard = ({ projectId }) => {
                             {params.InputProps.startAdornment}
                           </>
                         )
+                        }
                       }}
                     />
                   )}

@@ -207,9 +207,11 @@ const PlanLimitCard = ({ plan, editedLimits, editedFeatures, onLimitChange, onTo
                       onLimitChange(plan.planId, key, val);
                     }
                   }}
-                  inputProps={{ min: 0, style: { textAlign: 'right' } }}
                   sx={{ width: 100 }}
                   placeholder={isUnlimited ? 'Unlimited' : '0'}
+                  slotProps={{
+                    htmlInput: { min: 0, style: { textAlign: 'right' } }
+                  }}
                 />
                 <Tooltip title={isUnlimited ? 'Set to limited' : 'Set to unlimited'} arrow>
                   <Stack direction="row" alignItems="center" spacing={0.5}>

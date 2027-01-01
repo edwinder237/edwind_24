@@ -611,7 +611,8 @@ const AddParticipantOptionsDialog = ({
                   onBlur={formik.handleBlur}
                   error={formik.touched.group && Boolean(formik.errors.group)}
                   helperText={formik.touched.group && formik.errors.group}
-                  SelectProps={{
+                  slotProps={{
+                    select: {
                     renderValue: (selected) => {
                       if (!selected) return 'No Group';
                       const selectedGroup = groups.find(g => g.groupName === selected);
@@ -629,6 +630,7 @@ const AddParticipantOptionsDialog = ({
                         );
                       }
                       return selected;
+                    }
                     }
                   }}
                 >

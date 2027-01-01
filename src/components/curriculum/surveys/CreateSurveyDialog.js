@@ -559,7 +559,9 @@ const CreateSurveyDialog = ({ open, onClose, curriculumId, editingSurvey, course
                 error={!!errors.customTriggerDays}
                 helperText={errors.customTriggerDays || 'Survey will be sent X days after participant enrollment'}
                 fullWidth
-                inputProps={{ min: 1 }}
+                slotProps={{
+                  htmlInput: { min: 1 }
+                }}
               />
             )}
           </Stack>

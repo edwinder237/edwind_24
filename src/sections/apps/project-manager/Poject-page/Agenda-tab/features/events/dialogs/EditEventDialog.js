@@ -650,7 +650,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                 onChange={(e) => setStartDateTime(e.target.value)}
                 disabled={formData.allDay}
                 helperText={`${projectZone(project?.project_settings?.timezone).isMissing ? 'Your own time' : 'Project time'} (${placeName(clock.timeZone)})`}
-                InputLabelProps={{ shrink: true }}
+                slotProps={{
+                  inputLabel: { shrink: true }
+                }}
               />
             </Grid>
 
@@ -666,7 +668,9 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                 disabled={formData.allDay}
                 error={endTimeError}
                 helperText={endTimeHelperText}
-                InputLabelProps={{ shrink: true }}
+                slotProps={{
+                  inputLabel: { shrink: true }
+                }}
               />
             </Grid>
 
@@ -750,8 +754,10 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                   value={formData.meetingLink}
                   onChange={(e) => handleInputChange('meetingLink', e.target.value)}
                   placeholder="https://zoom.us/j/..."
-                  InputProps={{
+                  slotProps={{
+                    input: {
                     startAdornment: <LinkIcon sx={{ mr: 1, color: 'text.secondary', fontSize: '1.2rem' }} />
+                    }
                   }}
                 />
               </Grid>

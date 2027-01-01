@@ -710,12 +710,14 @@ const AddCourseMultiStep = ({ course, onCancel }) => {
                             placeholder="Search roles..."
                             value={roleSearchTerm}
                             onChange={(e) => setRoleSearchTerm(e.target.value)}
-                            InputProps={{
+                            slotProps={{
+                              input: {
                               startAdornment: (
                                 <InputAdornment position="start">
                                   <SearchOutlined style={{ fontSize: '1rem' }} />
                                 </InputAdornment>
                               ),
+                              }
                             }}
                           />
                           

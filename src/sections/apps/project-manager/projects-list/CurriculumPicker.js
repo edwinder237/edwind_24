@@ -215,8 +215,10 @@ export default function CurriculumPicker({
           placeholder="Select a curriculum"
           error={error}
           helperText={helperText}
-          InputProps={{
+          slotProps={{
+            input: {
             ...params.InputProps,
+            }
           }}
         />
       )}

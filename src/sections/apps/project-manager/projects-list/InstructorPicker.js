@@ -289,10 +289,12 @@ export default function InstructorPicker({
           placeholder="Select or create instructor"
           error={error || Boolean(problem)}
           helperText={problem || helperText}
-          InputProps={{
+          slotProps={{
+            input: {
             ...params.InputProps,
-          }}
-          inputProps={{
+            },
+
+            htmlInput: {
             ...params.inputProps,
             onChange: (e) => {
               // Convert to camel case in real-time
@@ -310,8 +312,8 @@ export default function InstructorPicker({
                 params.inputProps.onChange(e);
               }
             }
-          }}
-        />
+            }
+          }} />
       )}
     />
   );

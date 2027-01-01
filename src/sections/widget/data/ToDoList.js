@@ -236,7 +236,6 @@ const ToDoList = ({
                                 value={noteValue}
                                 onChange={(e) => onNoteValueChange && onNoteValueChange(e.target.value)}
                                 placeholder="Add a note (max 160 characters)"
-                                inputProps={{ maxLength: 160 }}
                                 autoFocus
                                 disabled={savingNote}
                                 sx={{
@@ -244,6 +243,9 @@ const ToDoList = ({
                                     fontSize: '0.75rem',
                                     py: 0.5
                                   }
+                                }}
+                                slotProps={{
+                                  htmlInput: { maxLength: 160 }
                                 }}
                               />
                               <IconButton

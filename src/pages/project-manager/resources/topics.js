@@ -443,7 +443,9 @@ function TopicsPage() {
               onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value.toUpperCase() }))}
               placeholder="Enter topic name (e.g., DATA SCIENCE, WEB DEVELOPMENT, etc.)"
               sx={{ mb: 3 }}
-              inputProps={{ style: { textTransform: 'uppercase' } }}
+              slotProps={{
+                htmlInput: { style: { textTransform: 'uppercase' } }
+              }}
             />
             
             <TextField
@@ -466,8 +468,10 @@ function TopicsPage() {
                 onChange={(e) => setFormData(prev => ({ ...prev, icon: e.target.value }))}
                 placeholder="🌐"
                 sx={{ width: '120px' }}
-                inputProps={{ maxLength: 2, style: { textAlign: 'center', fontSize: '18px' } }}
                 helperText="Emoji or icon"
+                slotProps={{
+                  htmlInput: { maxLength: 2, style: { textAlign: 'center', fontSize: '18px' } }
+                }}
               />
               <TextField
                 label="Color (Hex)"

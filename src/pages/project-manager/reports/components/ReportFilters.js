@@ -409,8 +409,10 @@ const ReportFilters = ({
                   type="date"
                   value={filters.startDate}
                   onChange={(e) => handleFilterChange('startDate', e.target.value)}
-                  InputLabelProps={{ shrink: true }}
                   fullWidth
+                  slotProps={{
+                    inputLabel: { shrink: true }
+                  }}
                 />
                 <TextField
                   label="End Date"
@@ -418,8 +420,10 @@ const ReportFilters = ({
                   value={filters.endDate}
                   onChange={(e) => handleFilterChange('endDate', e.target.value)}
                   helperText="Includes the whole end date. Days are in UTC."
-                  InputLabelProps={{ shrink: true }}
                   fullWidth
+                  slotProps={{
+                    inputLabel: { shrink: true }
+                  }}
                 />
               </Stack>
             </Grid>

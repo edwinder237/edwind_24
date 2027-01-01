@@ -865,7 +865,6 @@ const TrainingRecipients = () => {
         </Box>
       )}
 
-
       {/* Edit Training Recipient Dialog */}
       <Dialog 
         open={editOpen} 
@@ -1182,8 +1181,10 @@ const TrainingRecipients = () => {
                   label="Training Recipient"
                   fullWidth
                   value={currentParticipant?.participant?.training_recipient?.name || 'None'}
-                  InputProps={{ readOnly: true }}
                   helperText="Can't be changed here"
+                  slotProps={{
+                    input: { readOnly: true }
+                  }}
                 />
               </Stack>
             </Stack>

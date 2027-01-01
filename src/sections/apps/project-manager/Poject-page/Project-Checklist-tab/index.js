@@ -205,14 +205,16 @@ const ProjectChecklist = ({
           placeholder="Search checklist items..."
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          InputProps={{
+          sx={{ maxWidth: 400 }}
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <SearchOutlined style={{ color: theme.palette.text.secondary }} />
               </InputAdornment>
             ),
+            }
           }}
-          sx={{ maxWidth: 400 }}
         />
       </Box>
 

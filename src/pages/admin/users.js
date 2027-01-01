@@ -610,12 +610,14 @@ const AdminUsersPage = () => {
               placeholder="Search users..."
               value={search}
               onChange={handleSearchChange}
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <SearchOutlined />
                   </InputAdornment>
                 )
+                }
               }}
             />
           </Grid>

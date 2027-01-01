@@ -56,11 +56,12 @@ const SequentialGroupForm = React.memo(({
               id="sequential-count"
               type="number"
               placeholder="3"
-              inputProps={{ min: 1, max: 50 }}
               {...getFieldProps('sequentialCount')}
               error={Boolean(touched.sequentialCount && errors.sequentialCount)}
               helperText={touched.sequentialCount && errors.sequentialCount}
-            />
+              slotProps={{
+                htmlInput: { min: 1, max: 50 }
+              }} />
           </Stack>
         </Grid>
       </Grid>

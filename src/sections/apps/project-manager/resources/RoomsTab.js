@@ -508,8 +508,10 @@ const EditableNotesCell = ({ value, row, onSave }) => {
           autoFocus
           fullWidth
           sx={{ minWidth: 150 }}
-          inputProps={{ maxLength: 200 }}
           helperText={`${editValue.length}/200`}
+          slotProps={{
+            htmlInput: { maxLength: 200 }
+          }}
         />
       </ClickAwayListener>
     );
@@ -956,7 +958,9 @@ function RoomsTab() {
               type="number"
               value={filters.minCapacity}
               onChange={(e) => handleFilterChange('minCapacity', e.target.value)}
-              inputProps={{ min: 0 }}
+              slotProps={{
+                htmlInput: { min: 0 }
+              }}
             />
           </Grid>
           <Grid item xs={6} sm={3} md={1.5}>
@@ -967,7 +971,9 @@ function RoomsTab() {
               type="number"
               value={filters.maxCapacity}
               onChange={(e) => handleFilterChange('maxCapacity', e.target.value)}
-              inputProps={{ min: 0 }}
+              slotProps={{
+                htmlInput: { min: 0 }
+              }}
             />
           </Grid>
           <Grid item xs={12} sm={6} md={2}>
@@ -1084,7 +1090,9 @@ function RoomsTab() {
                 type="number"
                 value={editFormData.capacity}
                 onChange={(e) => handleEditFormChange('capacity', e.target.value)}
-                inputProps={{ min: 0 }}
+                slotProps={{
+                  htmlInput: { min: 0 }
+                }}
               />
             </Grid>
             <Grid item xs={12} sm={4}>
@@ -1141,8 +1149,10 @@ function RoomsTab() {
                 onChange={(e) => handleEditFormChange('notes', e.target.value.slice(0, 200))}
                 multiline
                 rows={2}
-                inputProps={{ maxLength: 200 }}
                 helperText={`${editFormData.notes.length}/200`}
+                slotProps={{
+                  htmlInput: { maxLength: 200 }
+                }}
               />
             </Grid>
           </Grid>

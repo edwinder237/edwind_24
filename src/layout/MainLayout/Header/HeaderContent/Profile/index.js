@@ -576,7 +576,9 @@ const Profile = () => {
               onChange={(e) => setFeedbackMessage(e.target.value)}
               placeholder="Describe your feedback in detail..."
               helperText={`${feedbackMessage.length}/2000 characters (minimum 10)`}
-              inputProps={{ maxLength: 2000 }}
+              slotProps={{
+                htmlInput: { maxLength: 2000 }
+              }}
             />
           </Stack>
         </DialogContent>

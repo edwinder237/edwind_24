@@ -513,7 +513,9 @@ function ParticipantRolesPage() {
               helperText={formErrors.title}
               disabled={submitting}
               sx={{ mb: 3 }}
-              inputProps={{ maxLength: 50 }}
+              slotProps={{
+                htmlInput: { maxLength: 50 }
+              }}
             />
             
             <TextField
@@ -534,7 +536,9 @@ function ParticipantRolesPage() {
               helperText={formErrors.description || `${formData.description?.length || 0}/255 characters`}
               disabled={submitting}
               sx={{ mb: 3 }}
-              inputProps={{ maxLength: 255 }}
+              slotProps={{
+                htmlInput: { maxLength: 255 }
+              }}
             />
 
             {/* Preview */}

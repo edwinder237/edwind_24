@@ -79,8 +79,10 @@ const AuditLogFilters = ({ filters, onFilterChange, onClearFilters }) => {
           label="From Date"
           value={filters.startDate || ''}
           onChange={(e) => handleChange('startDate', e.target.value)}
-          InputLabelProps={{ shrink: true }}
           sx={{ minWidth: 140 }}
+          slotProps={{
+            inputLabel: { shrink: true }
+          }}
         />
 
         <TextField
@@ -89,8 +91,10 @@ const AuditLogFilters = ({ filters, onFilterChange, onClearFilters }) => {
           label="To Date"
           value={filters.endDate || ''}
           onChange={(e) => handleChange('endDate', e.target.value)}
-          InputLabelProps={{ shrink: true }}
           sx={{ minWidth: 140 }}
+          slotProps={{
+            inputLabel: { shrink: true }
+          }}
         />
 
         {/* Clear Filters Button */}

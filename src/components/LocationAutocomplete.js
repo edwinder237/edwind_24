@@ -219,7 +219,8 @@ const LocationAutocomplete = ({
           helperText={helperText}
           variant={variant}
           size={size}
-          InputProps={{
+          slotProps={{
+            input: {
             ...params.InputProps,
             startAdornment: (
               <>
@@ -235,6 +236,7 @@ const LocationAutocomplete = ({
                 {params.InputProps.endAdornment}
               </>
             ),
+            }
           }}
         />
       )}

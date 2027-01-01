@@ -233,14 +233,16 @@ const CurriculumManageDialog = ({ open, onClose, group, projectId, onRefresh }) 
             placeholder="Search curriculums..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            InputProps={{
+            sx={{ mb: 3 }}
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <SearchOutlined />
                 </InputAdornment>
               ),
+              }
             }}
-            sx={{ mb: 3 }}
           />
 
           {/* Content */}

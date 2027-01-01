@@ -431,8 +431,10 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => 
                     value={formData.duration}
                     onChange={(e) => handleInputChange('duration', e.target.value)}
                     placeholder="e.g., 45"
-                    InputProps={{
+                    slotProps={{
+                      input: {
                       endAdornment: <Typography variant="body2" color="text.secondary">min</Typography>
+                      }
                     }}
                   />
                 </Grid>

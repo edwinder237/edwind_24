@@ -207,14 +207,16 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
                 placeholder="Filter events..."
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                InputProps={{
+                fullWidth
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <SearchIcon fontSize="small" />
                     </InputAdornment>
                   ),
+                  }
                 }}
-                fullWidth
               />
               
               <FormControlLabel

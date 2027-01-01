@@ -1603,12 +1603,14 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
               disabled={noteState !== 'read'}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              inputProps={{ maxLength: 2000 }}
               helperText={`${note.length}/2000 characters`}
               sx={{
                 '& .MuiOutlinedInput-root': {
                   bgcolor: 'background.paper'
                 }
+              }}
+              slotProps={{
+                htmlInput: { maxLength: 2000 }
               }}
             />
             <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
@@ -1680,14 +1682,16 @@ const ParticipantDrawer = ({ open, onClose, participant, projectId }) => {
                   placeholder="Enter score earned"
                   value={scoreForm.scoreEarned}
                   onChange={(e) => setScoreForm({ ...scoreForm, scoreEarned: e.target.value })}
-                  inputProps={{
-                    min: 0,
-                    max: selectedAssessment?.maxScore || 100,
-                    step: 0.1
-                  }}
                   sx={{
                     '& .MuiOutlinedInput-root': {
                       bgcolor: colors.raised
+                    }
+                  }}
+                  slotProps={{
+                    htmlInput: {
+                      min: 0,
+                      max: selectedAssessment?.maxScore || 100,
+                      step: 0.1
                     }
                   }}
                 />

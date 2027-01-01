@@ -727,14 +727,16 @@ const OnboardingPage = () => {
               label="Your Name"
               value={displayName}
               disabled
-              InputProps={{
+              helperText="Your account will be created under your name."
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <UserOutlined />
                   </InputAdornment>
                 )
+                }
               }}
-              helperText="Your account will be created under your name."
             />
           </Grid>
         ) : (
@@ -747,12 +749,14 @@ const OnboardingPage = () => {
                 value={formData.organizationName}
                 onChange={handleChange('organizationName')}
                 placeholder="e.g., Acme Training Corp"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <BankOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
@@ -763,12 +767,14 @@ const OnboardingPage = () => {
                 value={formData.industry}
                 onChange={handleChange('industry')}
                 placeholder="e.g., Healthcare, Technology"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <TeamOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
@@ -779,12 +785,14 @@ const OnboardingPage = () => {
                 label="Team Size (Optional)"
                 value={formData.teamSize}
                 onChange={handleChange('teamSize')}
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <UserOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               >
                 <MenuItem value="">Select...</MenuItem>
@@ -803,12 +811,14 @@ const OnboardingPage = () => {
             label="Contact Email"
             value={formData.contactEmail}
             onChange={handleChange('contactEmail')}
-            InputProps={{
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <MailOutlined />
                 </InputAdornment>
               )
+              }
             }}
           />
         </Grid>
@@ -837,12 +847,14 @@ const OnboardingPage = () => {
               value={invite.email}
               onChange={handleInviteChange(index, 'email')}
               placeholder="colleague@company.com"
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <MailOutlined />
                   </InputAdornment>
                 )
+                }
               }}
             />
             <Select

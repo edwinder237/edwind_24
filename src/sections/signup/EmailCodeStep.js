@@ -103,16 +103,18 @@ const EmailCodeStep = ({
         // Also takes a code that was pasted with spaces
         onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
         placeholder="123456"
-        inputProps={{ inputMode: 'numeric', autoComplete: 'one-time-code' }}
-        InputProps={{
+        sx={{ mb: 3 }}
+        slotProps={{
+          input: {
           startAdornment: (
             <InputAdornment position="start">
               <MailOutlined />
             </InputAdornment>
           )
-        }}
-        sx={{ mb: 3 }}
-      />
+          },
+
+          htmlInput: { inputMode: 'numeric', autoComplete: 'one-time-code' }
+        }} />
 
       <Button
         type="submit"

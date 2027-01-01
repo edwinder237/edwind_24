@@ -215,10 +215,12 @@ export default function TrainingRecipientPicker({
           placeholder="Select or create training recipient"
           error={error}
           helperText={helperText}
-          InputProps={{
+          slotProps={{
+            input: {
             ...params.InputProps,
-          }}
-          inputProps={{
+            },
+
+            htmlInput: {
             ...params.inputProps,
             onChange: (e) => {
               // Convert to camel case in real-time
@@ -236,8 +238,8 @@ export default function TrainingRecipientPicker({
                 params.inputProps.onChange(e);
               }
             }
-          }}
-        />
+            }
+          }} />
       )}
       sx={{
         '& .MuiOutlinedInput-root': {

@@ -1690,8 +1690,10 @@ const CourseSyllabus = ({ course, modules }) => {
                 type="number"
                 value={assessmentForm.maxScore}
                 onChange={(e) => setAssessmentForm({ ...assessmentForm, maxScore: e.target.value })}
-                inputProps={{ min: 1, step: 1 }}
                 required
+                slotProps={{
+                  htmlInput: { min: 1, step: 1 }
+                }}
               />
               <TextField
                 fullWidth
@@ -1699,8 +1701,10 @@ const CourseSyllabus = ({ course, modules }) => {
                 type="number"
                 value={assessmentForm.passingScore}
                 onChange={(e) => setAssessmentForm({ ...assessmentForm, passingScore: e.target.value })}
-                inputProps={{ min: 0, max: 100, step: 0.1 }}
                 required
+                slotProps={{
+                  htmlInput: { min: 0, max: 100, step: 0.1 }
+                }}
               />
             </Stack>
 
@@ -1724,8 +1728,10 @@ const CourseSyllabus = ({ course, modules }) => {
                   placeholder="Leave empty for unlimited"
                   value={assessmentForm.maxAttempts}
                   onChange={(e) => setAssessmentForm({ ...assessmentForm, maxAttempts: e.target.value })}
-                  inputProps={{ min: 1, step: 1 }}
                   helperText="Leave blank for unlimited retakes"
+                  slotProps={{
+                    htmlInput: { min: 1, step: 1 }
+                  }}
                 />
                 <FormControl fullWidth>
                   <InputLabel>Score Strategy</InputLabel>
@@ -1750,8 +1756,10 @@ const CourseSyllabus = ({ course, modules }) => {
               placeholder="Optional - determines display order"
               value={assessmentForm.assessmentOrder}
               onChange={(e) => setAssessmentForm({ ...assessmentForm, assessmentOrder: e.target.value })}
-              inputProps={{ min: 1, step: 1 }}
               helperText="Leave blank to add at the end"
+              slotProps={{
+                htmlInput: { min: 1, step: 1 }
+              }}
             />
           </Stack>
         </DialogContent>

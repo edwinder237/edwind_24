@@ -277,13 +277,6 @@ const AddParticipantsDialog = ({
         value={searchTerm}
         onChange={(e) => onSearchChange(e.target.value)}
         autoComplete="off"
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <Search sx={{ color: 'text.secondary', fontSize: '1.5rem' }} />
-            </InputAdornment>
-          ),
-        }}
         sx={{
           '& .MuiOutlinedInput-root': {
             borderRadius: 2,
@@ -305,6 +298,15 @@ const AddParticipantsDialog = ({
             fontSize: '1rem',
             padding: '12px 14px',
           },
+        }}
+        slotProps={{
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <Search sx={{ color: 'text.secondary', fontSize: '1.5rem' }} />
+              </InputAdornment>
+            ),
+          }
         }}
       />
 

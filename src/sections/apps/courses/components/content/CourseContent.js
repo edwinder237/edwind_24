@@ -256,9 +256,11 @@ const EditActivityDialog = ({ open, onClose, onSave, activity }) => {
               onChange={(e) => handleInputChange('duration', e.target.value)}
               fullWidth
               variant="outlined"
-              inputProps={{
+              slotProps={{
+                htmlInput: {
                 min: 0,
                 max: 9999
+                }
               }}
             />
 
@@ -544,7 +546,9 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                         },
                       }}
                       helperText={`${formData.description.length}/500 characters`}
-                      inputProps={{ maxLength: 500 }}
+                      slotProps={{
+                        htmlInput: { maxLength: 500 }
+                      }}
                     />
 
                     <TextField
@@ -587,16 +591,18 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                         onChange={(e) => handleInputChange('duration', e.target.value)}
                         fullWidth
                         variant="outlined"
-                        inputProps={{
-                          min: 1,
-                          max: 999
-                        }}
                         sx={{
                           '& .MuiOutlinedInput-root': {
                             borderRadius: 2,
                           },
                         }}
                         helperText="Estimated time to complete this activity"
+                        slotProps={{
+                          htmlInput: {
+                            min: 1,
+                            max: 999
+                          }
+                        }}
                       />
                     </Box>
                   </Stack>

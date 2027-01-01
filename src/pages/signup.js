@@ -371,12 +371,14 @@ const SignupForm = () => {
           value={formData.firstName}
           onChange={handleChange('firstName')}
           placeholder="John"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <UserOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
@@ -387,12 +389,14 @@ const SignupForm = () => {
           value={formData.lastName}
           onChange={handleChange('lastName')}
           placeholder="Doe"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <UserOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
@@ -405,12 +409,14 @@ const SignupForm = () => {
           value={formData.email}
           onChange={handleChange('email')}
           placeholder="john@company.com"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <MailOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
@@ -423,7 +429,8 @@ const SignupForm = () => {
           value={formData.password}
           onChange={handleChange('password')}
           placeholder="Minimum 10 characters"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <LockOutlined />
@@ -436,6 +443,7 @@ const SignupForm = () => {
                 </IconButton>
               </InputAdornment>
             )
+            }
           }}
         />
         {formData.password && (
@@ -466,12 +474,14 @@ const SignupForm = () => {
           value={formData.organizationName}
           onChange={handleChange('organizationName')}
           placeholder="e.g., Acme Training Corp"
-          InputProps={{
+          slotProps={{
+            input: {
             startAdornment: (
               <InputAdornment position="start">
                 <BankOutlined />
               </InputAdornment>
             )
+            }
           }}
         />
       </Grid>
@@ -718,14 +728,16 @@ const SignupForm = () => {
               label="Your Name"
               value={displayName}
               disabled
-              InputProps={{
+              helperText="Your account will be created under your name."
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <UserOutlined />
                   </InputAdornment>
                 )
+                }
               }}
-              helperText="Your account will be created under your name."
             />
           </Grid>
         ) : (
@@ -738,12 +750,14 @@ const SignupForm = () => {
                 value={formData.organizationName}
                 onChange={handleChange('organizationName')}
                 placeholder="e.g., Acme Training Corp"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <BankOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
@@ -754,12 +768,14 @@ const SignupForm = () => {
                 value={formData.industry}
                 onChange={handleChange('industry')}
                 placeholder="e.g., Healthcare, Technology"
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <TeamOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               />
             </Grid>
@@ -770,12 +786,14 @@ const SignupForm = () => {
                 label="Team Size (Optional)"
                 value={formData.teamSize}
                 onChange={handleChange('teamSize')}
-                InputProps={{
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <UserOutlined />
                     </InputAdornment>
                   )
+                  }
                 }}
               >
                 <MenuItem value="">Select...</MenuItem>
@@ -794,12 +812,14 @@ const SignupForm = () => {
             label="Contact Email"
             value={formData.contactEmail}
             onChange={handleChange('contactEmail')}
-            InputProps={{
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <MailOutlined />
                 </InputAdornment>
               )
+              }
             }}
           />
         </Grid>
@@ -828,12 +848,14 @@ const SignupForm = () => {
               value={invite.email}
               onChange={handleInviteChange(index, 'email')}
               placeholder="colleague@company.com"
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <MailOutlined />
                   </InputAdornment>
                 )
+                }
               }}
             />
             <Select

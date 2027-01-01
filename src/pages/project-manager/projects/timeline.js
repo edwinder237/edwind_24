@@ -564,8 +564,10 @@ const ProjectsTimeline = ({ googleMapsApiKey }) => {
                         placeholder="Search projects..."
                         value={filters.searchText}
                         onChange={handleSearchChange}
-                        InputProps={{
+                          slotProps={{
+                            input: {
                           startAdornment: <SearchOutlined style={{ marginRight: 8 }} />
+                            }
                         }}
                       />
                     </Grid>

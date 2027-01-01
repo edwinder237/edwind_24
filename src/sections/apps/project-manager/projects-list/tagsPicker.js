@@ -218,8 +218,10 @@ export default function TagsPicker({ handleTagsChange, value }) {
           <TextField
             {...params}
             placeholder="Add topics for your project"
-            InputProps={{
+            slotProps={{
+              input: {
               ...params.InputProps,
+              }
             }}
           />
         )}

@@ -109,8 +109,10 @@ const CustomEventForm = ({ onSubmit, onCancel, isSubmitting, theme, onFormStateC
           required
           fullWidth
           placeholder="Enter event title..."
-          inputProps={{ maxLength: 100 }}
           size="small"
+          slotProps={{
+            htmlInput: { maxLength: 100 }
+          }}
         />
 
         {/* Description */}
@@ -124,8 +126,10 @@ const CustomEventForm = ({ onSubmit, onCancel, isSubmitting, theme, onFormStateC
           rows={2}
           fullWidth
           placeholder="Add a description (optional)..."
-          inputProps={{ maxLength: 500 }}
           size="small"
+          slotProps={{
+            htmlInput: { maxLength: 500 }
+          }}
         />
 
         {/* Duration */}

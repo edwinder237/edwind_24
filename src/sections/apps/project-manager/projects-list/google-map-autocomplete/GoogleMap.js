@@ -211,7 +211,8 @@ const GoogleMaps = React.memo(({ formik, disabled, handleLocationChange }) => {
           {...params}
           placeholder="Search your company address"
           fullWidth
-          InputProps={{
+          slotProps={{
+            input: {
             ...params.InputProps,
             endAdornment: (
               <>
@@ -219,6 +220,7 @@ const GoogleMaps = React.memo(({ formik, disabled, handleLocationChange }) => {
                 {params.InputProps.endAdornment}
               </>
             ),
+            }
           }}
         />
       )}

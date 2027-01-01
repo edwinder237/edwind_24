@@ -158,14 +158,16 @@ const TransferLists = ({ learners, enrolled, handleSelectedEnrollee }) => {
             placeholder="Search..."
             value={searchValue}
             onChange={(e) => onSearchChange(e.target.value)}
-            InputProps={{
+            sx={{ mb: 2 }}
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <Search fontSize="small" />
                 </InputAdornment>
               ),
+              }
             }}
-            sx={{ mb: 2 }}
           />
           <List sx={{ height: 280, overflow: 'auto', border: 1, borderColor: 'divider', borderRadius: 1 }}>
             {items.map((item) => {

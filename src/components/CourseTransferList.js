@@ -196,12 +196,14 @@ const CourseTransferList = ({ allCourses, assignedCourseIds, onAssignmentChange 
             placeholder="Search by name, code, or version..."
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            InputProps={{
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <Search fontSize="small" color="action" />
                 </InputAdornment>
               ),
+              }
             }}
           />
         </Box>

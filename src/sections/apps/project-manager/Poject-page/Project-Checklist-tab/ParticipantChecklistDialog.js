@@ -254,13 +254,6 @@ const ParticipantChecklistDialog = ({
                 placeholder="Search participants by name or role..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
-                    </InputAdornment>
-                  ),
-                }}
                 sx={{
                   '& .MuiOutlinedInput-root': {
                     bgcolor: theme.palette.background.paper,
@@ -269,6 +262,15 @@ const ParticipantChecklistDialog = ({
                         borderColor: theme.palette.primary.main,
                       }
                     }
+                  }
+                }}
+                slotProps={{
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
+                      </InputAdornment>
+                    ),
                   }
                 }}
               />

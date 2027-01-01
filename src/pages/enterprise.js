@@ -220,8 +220,10 @@ const EnterprisePage = () => {
                           label="Full Name"
                           value={formData.name}
                           onChange={handleChange('name')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <UserOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
@@ -233,8 +235,10 @@ const EnterprisePage = () => {
                           type="email"
                           value={formData.email}
                           onChange={handleChange('email')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <MailOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
@@ -245,8 +249,10 @@ const EnterprisePage = () => {
                           label="Company Name"
                           value={formData.company}
                           onChange={handleChange('company')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <BankOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
@@ -256,8 +262,10 @@ const EnterprisePage = () => {
                           label="Phone (Optional)"
                           value={formData.phone}
                           onChange={handleChange('phone')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <PhoneOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
@@ -268,8 +276,10 @@ const EnterprisePage = () => {
                           label="Team Size"
                           value={formData.teamSize}
                           onChange={handleChange('teamSize')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <TeamOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         >
                           <MenuItem value="">Select...</MenuItem>

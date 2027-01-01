@@ -954,11 +954,13 @@ const EmailTemplateEditor = ({
                   }
                 }}
                 variant="outlined"
-                InputProps={{
+                    slotProps={{
+                        input: {
                   style: {
                     height: '100%',
                     overflow: 'hidden'
                   }
+                        }
                 }}
               />
             </Box>

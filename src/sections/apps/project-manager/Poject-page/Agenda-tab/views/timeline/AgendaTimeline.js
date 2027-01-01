@@ -1037,7 +1037,14 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                       setSearchOpen(false);
                     }
                   }}
-                  InputProps={{
+                  sx={{
+                    width: { xs: 160, sm: 220 },
+                    '& .MuiOutlinedInput-root': {
+                      height: 32
+                    }
+                  }}
+                  slotProps={{
+                    input: {
                     startAdornment: (
                       <InputAdornment position="start">
                         <Search sx={{ fontSize: 18, color: 'text.secondary' }} />
@@ -1056,11 +1063,6 @@ const AgendaViewContent = ({ project, events, curriculums = [], onEventSelect })
                         </IconButton>
                       </InputAdornment>
                     )
-                  }}
-                  sx={{
-                    width: { xs: 160, sm: 220 },
-                    '& .MuiOutlinedInput-root': {
-                      height: 32
                     }
                   }}
                 />

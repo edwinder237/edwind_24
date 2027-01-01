@@ -979,10 +979,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                         value={editableTime}
                         onClick={handleTimeEditStart}
                         size="small"
-                        InputProps={{
-                          readOnly: true,
-                          sx: { cursor: 'pointer' }
-                        }}
                         sx={{
                           width: 100,
                           '& .MuiInputBase-input': {
@@ -999,6 +995,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                                 borderColor: theme.palette.primary.main
                               }
                             }
+                          }
+                        }}
+                        slotProps={{
+                          input: {
+                            readOnly: true,
+                            sx: { cursor: 'pointer' }
                           }
                         }}
                       />
@@ -1061,10 +1063,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                         value={editableEndTime}
                         onClick={handleEndTimeEditStart}
                         size="small"
-                        InputProps={{
-                          readOnly: true,
-                          sx: { cursor: 'pointer' }
-                        }}
                         sx={{
                           width: 100,
                           '& .MuiInputBase-input': {
@@ -1081,6 +1079,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                                 borderColor: theme.palette.primary.main
                               }
                             }
+                          }
+                        }}
+                        slotProps={{
+                          input: {
+                            readOnly: true,
+                            sx: { cursor: 'pointer' }
                           }
                         }}
                       />
@@ -1172,7 +1176,21 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             placeholder={getPlaceholderText()}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            InputProps={{
+            sx={{
+              '& .MuiOutlinedInput-root': {
+                '& fieldset': {
+                  borderColor: 'transparent'
+                },
+                '&:hover fieldset': {
+                  borderColor: 'transparent'
+                },
+                '&.Mui-focused fieldset': {
+                  borderColor: theme.palette.primary.main
+                }
+              }
+            }}
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <Search sx={{ color: 'text.secondary' }} />
@@ -1188,18 +1206,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                   backgroundColor: 'background.paper'
                 }
               }
-            }}
-            sx={{
-              '& .MuiOutlinedInput-root': {
-                '& fieldset': {
-                  borderColor: 'transparent'
-                },
-                '&:hover fieldset': {
-                  borderColor: 'transparent'
-                },
-                '&.Mui-focused fieldset': {
-                  borderColor: theme.palette.primary.main
-                }
               }
             }}
           />

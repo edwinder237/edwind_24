@@ -220,9 +220,11 @@ const DailyFocus = React.memo(({ selectedDate }) => {
               value={focus}
               onChange={(e) => setFocus(e.target.value)}
               placeholder="What's the main focus for this day?"
-              inputProps={{ maxLength: 500 }}
               helperText={`${focus.length}/500 characters`}
               sx={{ mb: 2 }}
+            slotProps={{
+              htmlInput: { maxLength: 500 }
+            }}
             />
             <Stack direction="row" spacing={1} justifyContent="flex-end">
               <Button
