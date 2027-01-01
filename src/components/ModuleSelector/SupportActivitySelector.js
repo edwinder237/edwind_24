@@ -163,8 +163,10 @@ const SupportActivitySelector = ({
                   }
                 }}
                 slotProps={{
+                  ...params.slotProps,
+
                   input: {
-                  ...params.InputProps,
+                  ...params.slotProps.input,
                   startAdornment: (
                     <SearchIcon sx={{ 
                       fontSize: '18px', 

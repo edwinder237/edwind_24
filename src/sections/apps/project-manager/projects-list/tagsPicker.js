@@ -191,9 +191,9 @@ export default function TagsPicker({ handleTagsChange, value }) {
             </Box>
           );
         }}
-        renderTags={(value, getTagProps) =>
+        renderValue={(value, getItemProps) =>
           value.map((option, index) => {
-            const { key, ...tagProps } = getTagProps({ index });
+            const { key, ...tagProps } = getItemProps({ index });
             return (
               <Chip
                 key={key || index}
@@ -229,8 +229,10 @@ export default function TagsPicker({ handleTagsChange, value }) {
             {...params}
             placeholder="Add topics for your project"
             slotProps={{
+              ...params.slotProps,
+
               input: {
-              ...params.InputProps,
+              ...params.slotProps.input,
               }
             }}
           />

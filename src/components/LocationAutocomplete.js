@@ -220,20 +220,22 @@ const LocationAutocomplete = ({
           variant={variant}
           size={size}
           slotProps={{
+            ...params.slotProps,
+
             input: {
-            ...params.InputProps,
+            ...params.slotProps.input,
             startAdornment: (
               <>
                 <InputAdornment position="start">
                   <EnvironmentOutlined style={{ fontSize: '20px', color: '#666' }} />
                 </InputAdornment>
-                {params.InputProps.startAdornment}
+                {params.slotProps.input.startAdornment}
               </>
             ),
             endAdornment: (
               <>
                 {loading ? <CircularProgress color="inherit" size={20} /> : null}
-                {params.InputProps.endAdornment}
+                {params.slotProps.input.endAdornment}
               </>
             ),
             }

@@ -212,12 +212,14 @@ const GoogleMaps = React.memo(({ formik, disabled, handleLocationChange }) => {
           placeholder="Search your company address"
           fullWidth
           slotProps={{
+            ...params.slotProps,
+
             input: {
-            ...params.InputProps,
+            ...params.slotProps.input,
             endAdornment: (
               <>
                 {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
-                {params.InputProps.endAdornment}
+                {params.slotProps.input.endAdornment}
               </>
             ),
             }

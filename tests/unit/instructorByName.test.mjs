@@ -19,7 +19,7 @@ axios.defaults.adapter = async (config) => {
 };
 
 const field = () => shown('Autocomplete').at(-1);
-const shownIn = () => { const { helperText, error } = field().renderInput({ InputProps: {}, inputProps: {} }).props; return [field().inputValue, error, helperText]; };
+const shownIn = () => { const { helperText, error } = field().renderInput({ slotProps: { input: {}, htmlInput: {} } }) /* the params of MUI 9's Autocomplete */.props; return [field().inputValue, error, helperText]; };
 const type = (text) => act(async () => field().onInputChange({}, text, 'input'));
 const confirm = (value) => act(async () => field().onChange({}, value));
 const leave = () => act(async () => field().onBlur({}));

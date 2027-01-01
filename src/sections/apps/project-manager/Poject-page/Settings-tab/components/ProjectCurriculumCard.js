@@ -348,14 +348,16 @@ const ProjectCurriculumCard = ({ projectId }) => {
                       {...params}
                       placeholder="Search curriculums..."
                       slotProps={{
+                        ...params.slotProps,
+
                         input: {
-                        ...params.InputProps,
+                        ...params.slotProps.input,
                         startAdornment: (
                           <>
                             <InputAdornment position="start">
                               <SearchIcon color="action" fontSize="small" />
                             </InputAdornment>
-                            {params.InputProps.startAdornment}
+                            {params.slotProps.input.startAdornment}
                           </>
                         )
                         }

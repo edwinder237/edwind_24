@@ -85,10 +85,10 @@ const ReportFilters = ({
                   handleFilterChange('courses', newValue.map(course => course.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"
@@ -128,10 +128,10 @@ const ReportFilters = ({
                   handleFilterChange('participants', newValue.map(participant => participant.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={`${option.firstName} ${option.lastName}`}
                       size="small"
@@ -180,10 +180,10 @@ const ReportFilters = ({
                   handleFilterChange('instructors', newValue.map(instructor => instructor.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"
@@ -232,10 +232,10 @@ const ReportFilters = ({
                   handleFilterChange('status', newValue);
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option}
                       label={option}
                       size="small"
@@ -275,10 +275,10 @@ const ReportFilters = ({
                   handleFilterChange('topics', newValue.map(topic => typeof topic === 'string' ? topic : topic.title));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={typeof option === 'string' ? option : option.title}
                       label={typeof option === 'string' ? option : option.title}
                       size="small"
@@ -318,10 +318,10 @@ const ReportFilters = ({
                   handleFilterChange('assessments', newValue.map(assessment => assessment.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"
@@ -370,10 +370,10 @@ const ReportFilters = ({
                   handleFilterChange('companies', newValue);
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option}
                       label={option}
                       size="small"
@@ -413,10 +413,10 @@ const ReportFilters = ({
                   handleFilterChange('projects', newValue.map(project => project.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"

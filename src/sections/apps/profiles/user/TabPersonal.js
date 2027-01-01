@@ -404,11 +404,11 @@ const TabPersonal = () => {
                   setFieldValue('skill', newValue);
                 }}
                 renderInput={(params) => <TextField {...params} name="skill" placeholder="Add Skills" />}
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <span key={index}>
                       <Chip
-                        {...getTagProps({ index })}
+                        {...getItemProps({ index })}
                         variant="combined"
                         label={option}
                         deleteIcon={<CloseOutlined style={{ fontSize: '0.75rem' }} />}

@@ -295,12 +295,14 @@ export default function InstructorPicker({
           error={error || Boolean(problem)}
           helperText={problem || helperText}
           slotProps={{
+            ...params.slotProps,
+
             input: {
-            ...params.InputProps,
+            ...params.slotProps.input,
             },
 
             htmlInput: {
-            ...params.inputProps,
+            ...params.slotProps.htmlInput,
             onChange: (e) => {
               // Convert to camel case in real-time
               const camelCaseValue = e.target.value
@@ -313,8 +315,8 @@ export default function InstructorPicker({
               e.target.value = camelCaseValue;
 
               // Call the original onChange if it exists
-              if (params.inputProps.onChange) {
-                params.inputProps.onChange(e);
+              if (params.slotProps.htmlInput.onChange) {
+                params.slotProps.htmlInput.onChange(e);
               }
             }
             }

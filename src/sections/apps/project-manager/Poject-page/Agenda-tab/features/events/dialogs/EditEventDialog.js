@@ -857,10 +857,10 @@ const EditEventDialog = ({ open, onClose, event, project }) => {
                 onChange={(_, newValue) => handleInputChange('selectedGroups', newValue.map(g => g.id))}
                 disableCloseOnSelect
                 isOptionEqualToValue={(option, value) => option.id === value.id}
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((group, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={group.id}
                       label={group.groupName}
                       size="small"
