@@ -1,6 +1,6 @@
 # Status
 
-Kept by pm. Last updated 2026-12-31.
+Kept by pm. Last updated 2027-01-01.
 
 ## Done
 
@@ -51,20 +51,27 @@ Kept by pm. Last updated 2026-12-31.
 - 2026-12-31 · Live: screens. MUI 6 with date pickers 7 (298, 321). Pages with example numbers say "Example" (311). The contact form's answer shows in the form (290). Dates stay and a refusal gives its reason (302). Each notice stays six seconds (327).
 - 2026-12-31 · Live: the organisation, its subscription, the owner console, and users and roles are on the shared cache (295, 313, 318).
 - 2026-12-31 · Live: server. Every call goes to a route that takes it (296). Fixed values are written once, and a build says which settings are missing (304, 320). The logo follows the rules of every other picture (308). The AI summary says when it couldn't be made or takes too long (310, 317). The sign-up counter ends its step when it is stopped halfway (314).
+- 2027-01-01 · Live: sign-in rules (issue 306). "Sign out everywhere", for the person and for an admin (324). Automatic sign-out, with a warning, and signing in again over the page so that what was typed stays (347). The owner said the sign-out looks OK; the issue closes after his try.
+- 2027-01-01 · Live: the signed-in person. A failed answer about them is not a sign-out, and only a person counts as an answer (323, 336). A failed lookup in the session check answers "try again" (334). One's own account tells "no longer there" from "the service didn't answer" (341).
+- 2027-01-01 · Live: refusals and failures. Every screen says why the server refused (352). The usage log keeps a short reason for a failure (345). A build stops when a needed setting is missing, and a failed picture upload is said (333).
+- 2027-01-01 · Live: days and hours on the project's clock. The training report, the training records, the invitations and the trainer schedule put each session on its day in the project (340, 342, 348; issue 331 closed). The import plans on the project's clock, can give a project its time zone and says which one it uses (337, 339, 343).
+- 2027-01-01 · Live: saving part of a record keeps the rest, for a course and every other route that updates a record (346, 350; issue 344 closed). The attendance rate counts only people who are marked (332; issue 326 closed).
+- 2027-01-01 · Live: sub-organisations, my team and the configuration tabs are on the shared cache (330, 338, 349), and a table with a computed column exports instead of crashing (351).
 
 ## In progress
 
-- M4.18, issue 306: "Sign out everywhere" is built and security-reviewed (pull request 324). It waits for the owner's look. Automatic sign-out is being built and goes live together with its warning.
-- A failed answer about the signed-in person is not a sign-out (pull request 323). In review.
-- M7.5, issue 293: sub-organisations, my team, configuration and the header's switcher are left.
-- Issue 326: attendance counts only people who are marked.
-- M5.9 and M5.10, issues 151 and 152: the next steps are being built.
+- In the merge line: the tests for automatic sign-out (pull request 353), and the header's switcher and feedback on the shared cache (354), the last piece of M7.5. Issue 293 is done when 354 is in.
+- The agenda shows and takes hours on the project's clock (issue 335), at Front-End. The second half of M5.10 (issue 152) comes after it.
+- M5.1, issue 355: the shared route wrapper checks what a request sends, without a new package. A trial is built at Back-End. It goes before the permission option (M4.4), which waits for the owner's role table.
+- M4.3, issue 50: one access module, at Tenancy and access, in two parts. The hand-over of the sign-in code (M4.2, issue 49) is done in practice.
 - Issue 180 stays open until the owner has tried a sign-up.
 - M1.12: one unused route is left. Deleting it is the owner's decision.
 - M1.7, one key per job, is built and tested on the branch `claude/session-keys`, without a pull request. It waits for the owner: one new setting on the host first, then the merge, then everyone signs in once more.
 
 ## Next
 
+- M7.2, Redux Toolkit 2, at Platform, which holds the package slot, after issue 335.
+- M4.15, issue 204: a reactivation brings back the people switched off with it. A picture goes to the owner first. M4.16, issue 214: only a look for now.
 - The real Dashboard, when the owner has chosen A or B.
 - M4.19, issue 312: the page for a new password, after two readings at the sign-in service.
 - The rest of wave 1 in `docs/plan.md`: M0 (a protected `main`, M0.2, is still open), M1 and M2.
@@ -78,7 +85,7 @@ Kept by pm. Last updated 2026-12-31.
 Questions for the owner are the open issues labelled `needs-owner`. New sign-ups are paused, by the owner's choice.
 
 1. Look at two settings of the sign-in service, then try one sign-up, before sign-ups open again.
-2. The Dashboard: version A or B. Then the look of "Sign out everywhere", and the storage setting.
+2. The Dashboard: version A or B. Then trying the sign-out, and the storage setting.
 3. Label colours: a question of their own, apart from the MUI 6 update.
 4. The rest is in "Waiting on the owner" in `docs/plan.md`.
 5. Finish checkout for the organisations the old code had marked canceled. Their names are not written here: the repository is public.

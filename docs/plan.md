@@ -30,7 +30,7 @@ Security detail is not written here: the repository is public. Where an issue sa
 
 In GOMAD an epic is a milestone. Streams: **Platform** (safety net, hosting, packages), **Tenancy** (sign-in, roles, Stripe), **Back end** (API, server services, data layer), **Front end** (MUI and screens).
 
-Counts are the issues on GitHub on 2026-12-31, at the end of the evening. Later epics get their issues when their wave starts, so some plan items have none yet.
+Counts are the issues on GitHub on 2027-01-01. Later epics get their issues when their wave starts, so some plan items have none yet.
 
 | Epic | What it is | Stream | Depends on | Gates | Issues on GitHub | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ Counts are the issues on GitHub on 2026-12-31, at the end of the evening. Later 
 | M2 | Patched and lean: library patches, unused packages, hosting settings | Platform | M0.1 | needs-owner, needs-security | 9 | 4 of 9 done. M2.5 is live and waits for one real Microsoft calendar connection |
 | M3 | MUI step 1: 5.18, paid date-picker package removed | Front end | M0.1 | None | 2 | Done, 2 of 2 |
 | M4 | Tenancy and access service: sign-in, roles, permissions and Stripe in one place | Tenancy | M1 | needs-security, needs-owner | 19 | 3 of 19 done (M4.5, M4.8 and M4.12). More work is live while its issues stay open |
-| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 4 | 0 of 4 done. 7 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs |
+| M5 | One way on the server: input checks, one database client, background jobs, one error shape | Back end | M1; M4.4 before the route move | needs-security, needs-owner | 5 | 0 of 5 done. 6 more plan items have no issue yet. The first halves of M5.9, M5.10 and M5.11 are live, and M5.7's PDFs. M5.1 (issue 355) is being tried |
 | M6 | MUI 6, 7 and 9 | Front end | M3, M0.13, M0.14 | None | 3 | 1 of 3 done. 3 more plan items have no issue yet. MUI 6 is live; its issue closes after the owner's look |
 | M7 | One way to fetch data in the browser | Front end | M6 | needs-owner (1) | 21 | 16 of 21 done. 5 plan items have no issue yet. Started early, data part only: see M7 below |
 | M8 | Platform and schema: Next.js 16, Prisma, database clean-up, first TypeScript | Back end + Platform | M5, M6 | needs-owner, needs-security | None yet (7 plan items, no milestone on GitHub) | Not started |
@@ -90,14 +90,14 @@ Two sessions work in sign-in code during M1. The order:
 1. **Tenancy and access merges first.** Its two changes in review now, then the billing-exempt flag. They are small, already approved, and they unlock the owner.
 2. **Back-End rebases on them**, then merges verified sessions, then platform-admin access, then the organisation checks area by area.
 3. **During M1, Back-End holds the shared sign-in files** (the API scope wrapper, the page guard, the sign-in callback). Tenancy and access works on Stripe files meanwhile (M4.9, M4.10).
-4. **After M1, ownership moves.** Back-End hands the sign-in, organisation-context and platform-admin code to the Tenancy and access session (M4.2), which leads M4.
+4. **After M1, ownership moves.** Back-End hands the sign-in, organisation-context and platform-admin code to the Tenancy and access session (M4.2), which leads M4. Done in practice on 2027-01-01: that code belongs to Tenancy and access.
 
 | Files | Owner during M1 | Owner from M4 on |
 | --- | --- | --- |
-| Sign-in, sessions, organisation context, page guard | Back-End (after Tenancy's merges) | Tenancy and access |
-| Roles, permissions, platform admin, owner console | Back-End (platform admin), Tenancy (role choices) | Tenancy and access |
+| Sign-in, sessions, organisation context, page guard | Back-End (after Tenancy's merges) | Tenancy and access (handed over, M4.2) |
+| Roles, permissions, platform admin, owner console | Back-End (platform admin), Tenancy (role choices) | Tenancy and access (handed over, M4.2) |
 | Stripe, subscriptions, plans, signup and onboarding | Tenancy and access | Tenancy and access |
-| The shared route wrapper (`createHandler`) | Back-End | Shared: one open pull request on it at a time. Permission option (M4.4) first, then input checks (M5.1) |
+| The shared route wrapper (`createHandler`) | Back-End | Shared: one open pull request on it at a time. Input checks (M5.1) first, then the permission option (M4.4), which waits for the owner's role table (M4.1) |
 | Database client, API routes, server services | Back-End | Back-End |
 | Screens, components, themes | Front-End | Front-End |
 
@@ -306,9 +306,9 @@ One service for sign-in, organisations, roles, permissions and Stripe, as the ow
 The boundary with M5: this service answers "who is calling, for which organisation, with which role, may they do this, and is the organisation paid up". M5's database client uses that answer to filter every query.
 
 1. Who may do what: the role and permission table, starting from `docs/ROLES_AND_PERMISSIONS.md`. Drafted by the Tenancy and access session. **pm** · `needs-owner` · Done when the owner approves it and it is recorded in `docs/decisions/`.
-2. Hand-over: Back-End hands the sign-in, organisation-context and platform-admin code to Tenancy and access, with a short note on the issue. **eng** (Back-End) · Done when the note is on the issue and the file table above is updated.
-3. One access module: caller, organisation, role and billing state from the verified session; one WorkOS client; the older auth code removed. **eng** · `needs-security` · Done when WorkOS is created in one place, the auth tests pass and the older middleware is gone.
-4. A permission option on the shared route wrapper, read from the approved table. **eng** · `needs-security` · Done when a test shows a role without the permission is refused.
+2. Hand-over: Back-End hands the sign-in, organisation-context and platform-admin code to Tenancy and access, with a short note on the issue (issue 49; done in practice, and the file table above is updated). **eng** (Back-End) · Done when the note is on the issue and the file table above is updated.
+3. One access module: caller, organisation, role and billing state from the verified session; one WorkOS client; the older auth code removed (issue 50; in progress at Tenancy and access, in two parts). **eng** · `needs-security` · Done when WorkOS is created in one place, the auth tests pass and the older middleware is gone.
+4. A permission option on the shared route wrapper, read from the approved table. It comes after M5.1 on the same wrapper, and waits for the owner's role table (M4.1). **eng** · `needs-security` · Done when a test shows a role without the permission is refused.
 5. No per-instance caches for roles or subscription state (issue 52, done 2026-12-31: pull requests 301, 303 and 316). **eng** · `needs-security` · Done when a role change takes effect on the next request.
 6. Subscription status checked by the server on every request that needs it. **eng** · `needs-security` · Done when a test shows an unpaid organisation refused by the API and an exempt one let through.
 7. The billing-exempt setting in the owner console, behind platform-admin access. **eng** · `needs-security` · Done when a listed account can set it and a test shows no one else can.
@@ -319,10 +319,10 @@ The boundary with M5: this service answers "who is calling, for which organisati
 12. Screens use the signed-in organisation, with no fixed defaults. **eng** · `needs-security` · Done when a second test organisation sees only its own people in those screens.
 13. Emails carry no single customer's wording. **eng** · `needs-owner` (wording of messages sent to people) · Done when every organisation's emails use the wording the owner approved.
 14. The organisations the old code marked canceled: finish checkout or mark exempt. **pm** · `needs-owner` · Done when each is active or exempt.
-15. A reactivation can bring back the people switched off with it (issue 204). **eng** · `needs-security`.
-16. A person's place is kept per organisation (issue 214). **eng** · `needs-security`.
+15. A reactivation can bring back the people switched off with it (issue 204). Next at Tenancy and access after M4.3, with a picture to the owner first. **eng** · `needs-security`.
+16. A person's place is kept per organisation (issue 214). For now only a look, nothing built. **eng** · `needs-security`.
 17. An instructor can teach for several organisations, each with its own record (issue 245). **eng** · `needs-security`, `needs-owner` (a change to the production database).
-18. Sign-in rules, all in one module (issue 306, `docs/decisions/2026-12-31-sign-in-rules.md`): "Sign out everywhere", then automatic sign-out with its warning. **eng** · `needs-security`, `needs-owner` (the screens) · Done when both are live and the owner has tried them.
+18. Sign-in rules, all in one module (issue 306, `docs/decisions/2026-12-31-sign-in-rules.md`): "Sign out everywhere", then automatic sign-out with its warning. **eng** · `needs-security`, `needs-owner` (the screens) · Done when both are live and the owner has tried them. Both are live: "Sign out everywhere" (pull request 324) and automatic sign-out with its warning (347; its tests, 353, are in the merge line). The owner said the sign-out looks OK (`docs/decisions/2027-01-01-sign-out-looks-ok.md`); the issue closes after his try.
 19. Change Password: the link in the mail gets its page (issue 312). **eng** · `needs-security` · Done when a changed password works at the next sign-in.
 
 Also live on 2026-12-31, ahead of their items: one person switched off in one organisation, with a way back (pull request 239); the last admin who is on stays an admin (269); inviting somebody holds nothing while the sign-in service is asked (272). For M4.12 (issue 59): screens use the signed-in organisation (pull request 186), and new records go into the selected sub-organisation (pull request 288, merged 2026-12-31).
@@ -337,7 +337,9 @@ Items 9, 10 and 11 (issues 151, 152 and 153) have first halves that started befo
 
 Since then, live: one shape for every refusal, the first step of item 10 (pull request 259); one address for help in one constant, part of item 9 (pull request 261, `docs/decisions/2026-12-31-one-support-address.md`); item 7's PDFs made without a browser (pull requests 194 and 219, issue 192). The import of a training plan answers when it is done, keeps to the working hours, goes on after lunch and never overlaps (pull requests 291, 305 and 328, `docs/decisions/2026-12-31-import-goes-on-after-lunch.md`). Fixed values are written once, and a build says which settings are missing (304 and 320, item 9). The sign-in code logs the facts of a failure only (322, item 10).
 
-1. [P10] The shared route wrapper checks a declared input schema. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
+Live on 2027-01-01: a build on the host stops when a needed setting is missing (333, item 9). Item 10: a failed lookup in the session check answers "try again" (334), one's own account tells "no longer there" from "the service didn't answer" (341), the usage log keeps a short reason for a failure (345), and every screen says why the server refused (352); its second half comes after the agenda's clock (issue 335). The import plans on the project's own clock, can give a project its time zone, and says which one it uses (337, 339, 343). Saving part of a record keeps the rest, for a course (346) and every other route that updates a record (350, issue 344).
+
+1. [P10] The shared route wrapper checks a declared input schema (issue 355, no new package: `docs/decisions/2027-01-01-input-checks-without-a-package.md`; a trial is built at Back-End). It goes before M4.4 on the same wrapper. **eng** · Done when a route with a schema refuses bad input in the one error shape, with tests.
 2. Organisation filter and soft delete in one database-client extension, using M4's organisation context, nested reads included. It replaces the old middleware. **eng** · `needs-security` · Done when tests show both apply to nested reads.
 3. (split) Move the routes onto it, one area per pull request: the scoped client, an input schema and a declared permission, so each route is touched once. Ultracode on. **eng** · `needs-security` · Done when no route imports the raw database client and the route lint fails on one that does.
 4. Background jobs: pick a provider, as a short spike with a time limit the owner sets. **pm** · `needs-owner`, `needs-security` · Done when the decision is in `docs/decisions/`.
@@ -371,10 +373,10 @@ Led by the Front-End session, with the Back-End session's report as the brief.
 **Note:** M7 started before M6 is finished, for the data part only: narrower reads, paging and one ID type. No screens change in it until M6 is done.
 
 1. Project page: one ID type, narrower cache invalidation (issue 228; steps 1 to 3 are live: one ID type, a change refreshes only its own project, a tab asks again after a minute, pull requests 240, 247 and 253). **eng** · Done when a cold load makes no duplicate project requests and one attendance change refreshes only that project.
-2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. **eng** · Done when the build and the key-screen list pass.
+2. [P16] Redux Toolkit 2, react-redux 9, redux 5; remove redux-persist, its storage package and the unused query library. Next at Platform, which holds the package slot, after the agenda's clock (issue 335). **eng** · Done when the build and the key-screen list pass.
 3. Courses on RTK Query; its old reducer deleted (issue 255, done 2026-12-31: pull requests 256, 264, 265, 270, 273, 280, 284 and 285). **eng** · Done when courses screens work on a preview and the old reducer is gone.
 4. Projects list on RTK Query. **eng** · Same.
-5. Admin and organisation screens on RTK Query, no direct fetch calls (issue 293; live: the organisation and its subscription 295, the owner console 313, users and roles 318, other tabs follow a change 309 and 315). **eng** · Same.
+5. Admin and organisation screens on RTK Query, no direct fetch calls (issue 293; live: the organisation and its subscription 295, the owner console 313, users and roles 318, other tabs follow a change 309 and 315; sub-organisations 330, my team 338, configuration 349 and 351; a failed answer about the signed-in person is not a sign-out 323 and 336. The last piece, the header's switcher and feedback, is pull request 354, in the merge line; the issue is done when it is in). **eng** · Same.
 6. Project page reads RTK Query hooks directly; the copied entity state deleted. **eng** (Fable 5.2) · Same.
 7. The commands layer and the event bus deleted. **eng** (Fable 5.2) · Done when neither exists and the project page passes the key-screen list.
 8. Agenda: a date window and narrower reads (issue 230; 8a, narrower reads, is live, pull requests 234 and 248. 8b and 8c were measured, nothing built; the advice is to measure again if one project passes about 1,000 events). **eng** · Done when the agenda request is bounded and the page still shows the right events.
@@ -387,9 +389,10 @@ Also in M7 on GitHub, found along the way:
 
 - Done: Groups tab, "Manage Group" adds and removes (issue 220); a second edit of an event in a row (232); removing people from a project asks first (237); the course list sends only what the screens show (249); "Duplicate" in a session's menu makes a copy (254); the public pages' header fits a phone (257) and reads in light mode (262); a project shows its real number of days (263); making a project sends one call (274); the timeline's date filters no longer crash (275); the clients page saves people (276); a failed change keeps the project list (281).
 - Done: pages with example numbers say so (issue 307, pull request 311, `docs/decisions/2026-12-31-example-numbers-are-labelled.md`).
-- Open: Groups tab, "Individual Progress" always shows 0% (issue 221). Attendance counts sessions still to come as missed (issue 326).
+- Done: the attendance rate counts only people who are marked (issue 326, pull request 332).
+- Open: Groups tab, "Individual Progress" always shows 0% (issue 221).
 
-Outside any milestone on GitHub: the front page shows the contact form's answer in the form (issue 289, pull request 290, live).
+Outside any milestone on GitHub: the front page shows the contact form's answer in the form (issue 289, pull request 290, live). A day is the same day on every clock, in the training report, the training records, the invitations and the trainer schedule (issue 331, pull requests 340, 342 and 348, live; `docs/decisions/2027-01-01-a-project-has-one-clock.md`). The agenda shows and takes hours on the project's clock (issue 335): in progress at Front-End.
 
 **M7 is done when** server data is read only through RTK Query hooks.
 
