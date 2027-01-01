@@ -213,7 +213,7 @@ test('a row that can\'t be written: then no memberships are kept, and nobody wor
   await people('admin', 'member');
   const { updateMany } = store.db.organization_memberships;
   store.db.organization_memberships.updateMany = async () => { throw new Error('no answer'); };
-  assert.equal(await opensAdmin(), 401);
+  assert.equal(await opensAdmin(), 503);
   store.db.organization_memberships.updateMany = updateMany;
   assert.equal(await opensAdmin(), 200, 'the next request asks again');
 });

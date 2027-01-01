@@ -128,8 +128,8 @@ async function keepClaims(cacheKey, claims) {
 
 /**
  * Whether a kept "no organization" doesn't count, because our own records have a membership: the
- * onboarding was finished or they joined since, on whichever instance, or the organization could not
- * be read just then. A look-up ends the ones that the sign-in service doesn't list.
+ * onboarding was finished or they joined since, on whichever instance. A look-up ends the ones that the
+ * sign-in service doesn't list.
  */
 async function isOutdated(claims) {
   if (claims.organizations?.length) return false;
@@ -145,6 +145,7 @@ async function isOutdated(claims) {
  * 3. WorkOS API - warm both caches
  *
  * What is kept can be some minutes old, so whatever our own records have taken away since is left out.
+ * Null says that there is no such person. When it can't be found out, the failure is thrown.
  *
  * @param {Object} req - Next.js request object
  * @param {Object} workos - WorkOS SDK client instance
@@ -163,41 +164,35 @@ async function lookUpClaims(req, workos) {
 
   const cacheKey = getClaimsCacheKey(workosUserId);
 
-  try {
-    // L1: Check in-memory cache first (fastest)
-    const l1Claims = l1Cache.get(cacheKey);
-    if (l1Claims && !await isOutdated(l1Claims)) {
-      // console.log(`🚀 L1 cache hit for user: ${workosUserId}`);
-      return l1Claims;
-    }
+  // L1: Check in-memory cache first (fastest)
+  const l1Claims = l1Cache.get(cacheKey);
+  if (l1Claims && !await isOutdated(l1Claims)) {
+    // console.log(`🚀 L1 cache hit for user: ${workosUserId}`);
+    return l1Claims;
+  }
 
-    // L2: Check Redis cache
-    const l2ClaimsJson = await cache.get(cacheKey);
-    if (l2ClaimsJson) {
-      // console.log(`📦 L2 cache hit for user: ${workosUserId}`);
-      const l2Claims = JSON.parse(l2ClaimsJson);
+  // L2: Check Redis cache
+  const l2ClaimsJson = await cache.get(cacheKey);
+  if (l2ClaimsJson) {
+    // console.log(`📦 L2 cache hit for user: ${workosUserId}`);
+    const l2Claims = JSON.parse(l2ClaimsJson);
 
-      // Warm L1 cache
-      l1Cache.set(cacheKey, l2Claims);
+    // Warm L1 cache
+    l1Cache.set(cacheKey, l2Claims);
 
-      return l2Claims;
-    }
+    return l2Claims;
+  }
 
-    // L3: Fetch from WorkOS API (via claimsManager)
-    const freshClaims = await getKeptClaims(req, workos);
+  // L3: Fetch from WorkOS API (via claimsManager)
+  const freshClaims = await getKeptClaims(req, workos);
 
-    if (!freshClaims) {
-      return null;
-    }
-
-    await keepClaims(cacheKey, freshClaims);
-
-    return freshClaims;
-
-  } catch (error) {
-    logFailure('Error in getCachedClaims:', error);
+  if (!freshClaims) {
     return null;
   }
+
+  await keepClaims(cacheKey, freshClaims);
+
+  return freshClaims;
 }
 
 /**

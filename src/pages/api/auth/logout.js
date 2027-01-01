@@ -11,6 +11,7 @@ const DEFAULT_RETURN_PATH = '/auth/post-logout';
 
 export default createHandler({
   scope: 'public',
+  endsSession: true,
   GET: async (req, res) => {
     try {
       // Set by the session check from the verified session
