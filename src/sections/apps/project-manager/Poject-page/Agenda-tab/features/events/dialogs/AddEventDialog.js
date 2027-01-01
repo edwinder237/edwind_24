@@ -147,6 +147,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
   const creationInProgressRef = operationInProgressRef || localRef;
 
   // Helper function to handle event creation using CQRS architecture
+  /** Answers true once the session is there. After a refusal the window stays, with what was typed */
   const createEventWithStateUpdate = async (eventData) => {
     // CRITICAL: Check ref FIRST - it's synchronous and prevents race conditions
     if (creationInProgressRef.current) {
@@ -175,7 +176,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       await dispatch(eventCommands.createEvent({
         projectId: project.id,
         eventData: eventData
-      }));
+      })).unwrap();
 
       // Update the next available time slot based on the event we just created
       // This ensures subsequent events don't overlap
@@ -206,6 +207,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
 
       // Close dialog after successful creation
       onClose();
+      return true;
 
     } catch (error) {
       console.error('[AddEventDialog] Error creating event:', error);
@@ -883,7 +885,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       };
 
       // Use the helper function to create event with proper state updates
-      await createEventWithStateUpdate(eventData);
+      if (await createEventWithStateUpdate(eventData)) setShowCustomForm(false);
 
     } catch (error) {
       console.error('Error creating custom event:', error);
@@ -901,7 +903,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       );
     } finally {
       setIsCreatingEvent(false);
-      setShowCustomForm(false);
     }
   };
 

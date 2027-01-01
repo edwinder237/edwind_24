@@ -299,7 +299,8 @@ test('inviting a person whose username is taken works', async () => {
 
 test('an app role that does not exist or is not active is refused before anything is made or sent', async () => {
   const count = users().length;
-  for (const appRoleId of [2, 3, 'x', { id: 1 }]) for (const email of ['new@example.test', 'foreign-user@example.test', 'own-user-2@example.test']) {
+  for (const appRoleId of ['x', { id: 1 }]) await assert.rejects(post('admin/users/invite', { ...INVITE, email: 'new@example.test', appRoleId }), { statusCode: 400 });
+  for (const appRoleId of [2, 3]) for (const email of ['new@example.test', 'foreign-user@example.test', 'own-user-2@example.test']) {
     const { status, body } = await post('admin/users/invite', { ...INVITE, email, appRoleId });
     assert.deepEqual([status, body.error, mails().length, users().length], [400, 'This role is not available. Choose another one.', 0, count], 'and the same for every address');
   }

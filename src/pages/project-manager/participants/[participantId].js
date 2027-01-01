@@ -49,10 +49,13 @@ import {
 } from '@ant-design/icons';
 import axios from 'utils/axios';
 import { readDay } from 'utils/days';
+import { browserTimeZone, clockName, projectZone } from 'utils/projectZone';
+import { isDenied, refusalText } from 'utils/refusalText';
 
 // project imports
 import Layout from 'layout';
 import Page from 'components/Page';
+import CouldNotLoad from 'components/CouldNotLoad';
 import MainCard from 'components/MainCard';
 
 // ==============================|| PARTICIPANT DETAIL PAGE ||============================== //
@@ -63,6 +66,7 @@ const ParticipantDetail = () => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [couldNotLoad, setCouldNotLoad] = useState(false);
   const [tabValue, setTabValue] = useState(0);
   const [data, setData] = useState({
     participant: null,
@@ -85,6 +89,7 @@ const ParticipantDetail = () => {
   const fetchParticipantData = async () => {
     setLoading(true);
     setError(null);
+    setCouldNotLoad(false);
     try {
       const response = await axios.get(`/api/participants/fetchSingle?participantId=${participantId}`);
       if (response.data.success) {
@@ -103,7 +108,8 @@ const ParticipantDetail = () => {
       }
     } catch (err) {
       console.error('Error fetching participant:', err);
-      setError(err.response?.data?.message || 'Failed to fetch participant data');
+      if (isDenied(err)) setError(refusalText(err, 'Participant Not Found'));
+      else setCouldNotLoad(true);
     } finally {
       setLoading(false);
     }
@@ -151,15 +157,21 @@ const ParticipantDetail = () => {
     });
   };
 
-  const formatDateTime = (date) => {
+  // On the clock of its project, which is named when it isn't the clock of who looks
+  const formatDateTime = (date, timezone) => {
     if (!date) return 'N/A';
     return new Date(date).toLocaleString('en-US', {
+      timeZone: projectZone(timezone).timeZone,
       year: 'numeric',
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit'
     });
+  };
+  const otherClock = (timezone) => {
+    const { timeZone } = projectZone(timezone);
+    return timeZone === browserTimeZone() ? '' : `, ${clockName(timeZone)}`;
   };
 
   if (loading) {
@@ -171,6 +183,14 @@ const ParticipantDetail = () => {
             <Typography>Loading participant details...</Typography>
           </Stack>
         </Box>
+      </Page>
+    );
+  }
+
+  if (couldNotLoad) {
+    return (
+      <Page title="Participant">
+        <CouldNotLoad what="This participant" onRetry={fetchParticipantData} onBack={handleBackNavigation} />
       </Page>
     );
   }
@@ -752,9 +772,9 @@ const ParticipantDetail = () => {
                       </TableCell>
                       <TableCell>{event.courseTitle || '-'}</TableCell>
                       <TableCell>
-                        <Typography variant="body2">{formatDateTime(event.start)}</Typography>
+                        <Typography variant="body2">{formatDateTime(event.start, event.timezone)}</Typography>
                         <Typography variant="caption" color="text.secondary">
-                          to {formatDateTime(event.end)}
+                          to {formatDateTime(event.end, event.timezone)}{otherClock(event.timezone)}
                         </Typography>
                       </TableCell>
                       <TableCell>

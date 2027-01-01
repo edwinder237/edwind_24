@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { knownEmail } from 'utils/placeholderEmail';
+import { refusalText } from 'utils/refusalText';
 
 // material-ui
 import {
@@ -69,13 +70,13 @@ const InstructorSettings = ({ courseId }) => {
       if (data.success) {
         setCourseInstructors(data.instructors);
       } else {
-        throw new Error(data.message || 'Failed to fetch instructors');
+        throw { status: response.status, data };
       }
     } catch (error) {
       console.error('Error fetching course instructors:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to fetch course instructors',
+        message: refusalText(error, 'Failed to fetch course instructors'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -134,13 +135,13 @@ const InstructorSettings = ({ courseId }) => {
         setSelectedRole('main');
         fetchCourseInstructors();
       } else {
-        throw new Error(result.message || 'Failed to add instructor');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error adding instructor:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to add instructor',
+        message: refusalText(error, 'Failed to add instructor'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -178,13 +179,13 @@ const InstructorSettings = ({ courseId }) => {
         setSelectedInstructor(null);
         fetchCourseInstructors();
       } else {
-        throw new Error(result.message || 'Failed to update instructor role');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error updating instructor role:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to update instructor role',
+        message: refusalText(error, 'Failed to update instructor role'),
         variant: 'alert',
         alert: { color: 'error' }
       }));
@@ -215,13 +216,13 @@ const InstructorSettings = ({ courseId }) => {
         
         fetchCourseInstructors();
       } else {
-        throw new Error(result.message || 'Failed to remove instructor');
+        throw { status: response.status, data: result };
       }
     } catch (error) {
       console.error('Error removing instructor:', error);
       dispatch(openSnackbar({
         open: true,
-        message: error.message || 'Failed to remove instructor',
+        message: refusalText(error, 'Failed to remove instructor'),
         variant: 'alert',
         alert: { color: 'error' }
       }));

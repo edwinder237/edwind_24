@@ -1,6 +1,7 @@
 // third-party
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 
 // ==============================|| USER SLICE ||============================== //
 
@@ -52,7 +53,7 @@ export const logoutUser = createAsyncThunk(
       await axios.post('/api/logout');
       return null;
     } catch (error) {
-      return rejectWithValue(error.response?.data || { error: 'Failed to logout' });
+      return rejectWithValue({ error: refusalText(error, 'Failed to logout') });
     }
   }
 );
@@ -65,7 +66,7 @@ export const refreshUser = createAsyncThunk(
       const response = await axios.post('/api/auth/refresh-user');
       return response.data.user;
     } catch (error) {
-      return rejectWithValue(error.response?.data || { error: 'Failed to refresh user from WorkOS' });
+      return rejectWithValue({ error: refusalText(error, 'Failed to refresh user from WorkOS') });
     }
   }
 );
@@ -78,7 +79,7 @@ export const fetchUserProfile = createAsyncThunk(
       const response = await axios.get('/api/user/profile');
       return response.data;
     } catch (error) {
-      return rejectWithValue(error.response?.data || { error: 'Failed to fetch user profile' });
+      return rejectWithValue({ error: refusalText(error, 'Failed to fetch user profile') });
     }
   }
 );

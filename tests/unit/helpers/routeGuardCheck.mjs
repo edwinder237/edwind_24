@@ -22,7 +22,9 @@ const GUARD = new RegExp(
       // the caller's sub-organizations, read for a filter the route builds itself
       'readSubOrganizationIds', 'subOrgIdsOf',
       // scoped helpers
-      'scopedFindFirst', 'scopedFindUnique', 'scopedFindMany', 'scopedCreate', 'scopedUpdate', 'scopedDelete'
+      'scopedFindFirst', 'scopedFindUnique', 'scopedFindMany', 'scopedCreate', 'scopedUpdate', 'scopedDelete',
+      // a question through req.db, which has the filter. Not req.db.$raw, which has none
+      'req\\.db\\.(?!\\$)\\w+\\.\\w+'
     ].join('|') +
     ')\\('
 );

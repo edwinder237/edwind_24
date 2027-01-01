@@ -7,34 +7,22 @@
  * FIXED: Previously updated any project without org validation.
  */
 
-import prisma from '../../../lib/prisma';
-import { PROJECT_STATUS } from '../../../constants';
 import { createHandler } from '../../../lib/api/createHandler';
+import { id } from '../../../lib/api/accepts.js';
 import { scopedFindUnique, scopedUpdate } from '../../../lib/prisma/scopedQueries.js';
-import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
-import { logFailure } from '../../../lib/errors/errorLog.js';
+import { STATUS } from '../../../lib/projects/projectFields.js';
+import { NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { PUT: { body: { projectId: id('The project\'s number'), status: STATUS } } },
   PUT: async (req, res) => {
-    const { orgContext } = req;
-
-    try {
-    const { projectId, status } = req.body;
-
-    if (!projectId || !status) {
-      throw new ValidationError('Project ID and status are required');
-    }
-
-    // Validate status
-    const validStatuses = Object.values(PROJECT_STATUS);
-    if (!validStatuses.includes(status)) {
-      throw new ValidationError('Invalid status value');
-    }
+    const { orgContext, body: { projectId, status } } = req;
 
     // Verify project ownership
     const project = await scopedFindUnique(orgContext, 'projects', {
-      where: { id: parseInt(projectId) }
+      where: { id: projectId },
+      select: { id: true }
     });
 
     if (!project) {
@@ -43,7 +31,7 @@ export default createHandler({
 
     // Update project status with org scoping
     const updatedProject = await scopedUpdate(orgContext, 'projects', {
-      where: { id: parseInt(projectId) },
+      where: { id: projectId },
       data: {
         projectStatus: status,
         lastUpdated: new Date()
@@ -58,10 +46,5 @@ export default createHandler({
         lastUpdated: updatedProject.lastUpdated
       }
     });
-
-    } catch (error) {
-      logFailure('Error updating project status:', error, req);
-      throw error;
-    }
   }
 });

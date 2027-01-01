@@ -324,7 +324,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
       index,
       participants,
       groups
-    }));
+    })).unwrap();
   }, [dispatch, projectId, index, participants, groups]);
 
   // Taking people out of the project asks first
@@ -555,7 +555,7 @@ const ParticipantsTable = React.memo(({ index, initialAction = null }) => {
         onClose={handleCancelRemove}
         onDelete={handleConfirmRemove}
         title={peopleToRemove.ids.length === 1 ? 'Remove Participant' : 'Remove Participants'}
-        message={`Are you sure you want to remove ${peopleToRemove.who} from this project? This also takes them out of its groups and sessions, with their attendance.`}
+        message={`Are you sure you want to remove ${peopleToRemove.who} from this project? This also takes them out of its groups and planned sessions. The sessions they attended stay in the training records.`}
         deleteLabel="Remove"
       />
 

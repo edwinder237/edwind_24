@@ -1,6 +1,7 @@
 // Run with: node --test tests/unit/attendanceKept.test.mjs
-// What is recorded of somebody at a session (present, late, absent) stays when the session's groups change,
-// for as long as the person belongs to the session.
+// What is recorded of somebody at a session (present, late, absent, not needed) stays when the session's groups
+// change. Only who was planned with a group that leaves goes with it. groupChanges.test.mjs has the other side:
+// somebody who leaves a group.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
@@ -69,16 +70,27 @@ test('a title saved in a window that opened before somebody else changed the gro
   assert.deepEqual([await rows(), await groups()], [before, [RED, BLUE]]);
 });
 
-test('one group in the place of another: who is in both stays as recorded', async () => {
+/** Nothing is recorded yet of anybody at the session */
+const onlyPlanned = () => store.db.event_attendees.updateMany({ where: {}, data: { attendance_status: 'scheduled' } });
+
+test('one group in the place of another: what is recorded stays, and who is only planned goes, but not who is in both', async () => {
   assert.equal((await save([BLUE])).statusCode, 200);
-  assert.deepEqual(await attendance(), { [BEN]: 'late', [CAS]: 'scheduled', [DEE]: 'present' }, 'Ann was only in the one that left');
+  assert.deepEqual(await attendance(), { [ANN]: 'present', [BEN]: 'late', [CAS]: 'scheduled', [DEE]: 'present' });
   assert.deepEqual(await groups(), [BLUE]);
+  reset();
+  await onlyPlanned();
+  assert.equal((await save([BLUE])).statusCode, 200);
+  assert.deepEqual(Object.keys(await attendance()).map(Number), [BEN, CAS, DEE], 'Ann was only in the one that left');
 });
 
-test('without its groups, a session keeps only who came without one', async () => {
+test('without its groups, a session keeps what is recorded, and who came without one', async () => {
+  const before = await rows();
   assert.equal((await save([])).statusCode, 200);
-  assert.deepEqual(await attendance(), { [DEE]: 'present' });
-  assert.deepEqual(await groups(), []);
+  assert.deepEqual([await rows(), await groups()], [before, []]);
+  reset();
+  await onlyPlanned();
+  assert.equal((await save([])).statusCode, 200);
+  assert.deepEqual([await attendance(), await groups()], [{ [DEE]: 'scheduled' }, []]);
 });
 
 test('a group without members comes and goes without a change', async () => {
@@ -92,22 +104,22 @@ test('a group without members comes and goes without a change', async () => {
 test('a group taken off in the calendar follows the same rule', async () => {
   await save([RED, BLUE]);
   assert.equal((await takeOff(RED)).statusCode, 200);
-  assert.deepEqual(await attendance(), { [BEN]: 'late', [CAS]: 'scheduled', [DEE]: 'present' });
+  assert.deepEqual(await attendance(), { [ANN]: 'present', [BEN]: 'late', [CAS]: 'scheduled', [DEE]: 'present' });
   assert.equal((await takeOff(BLUE)).statusCode, 200);
-  assert.deepEqual(await attendance(), { [DEE]: 'present' });
+  assert.deepEqual(await attendance(), { [ANN]: 'present', [BEN]: 'late', [DEE]: 'present' }, 'Cas was only planned');
   assert.equal((await takeOff(RED)).statusCode, 404, 'it is not on the session any more');
 });
 
 test('another session keeps its people, and its groups hold nobody here', async () => {
+  await onlyPlanned();
   await store.db.events.create({ data: { id: 102, title: 'Next', projectId: 10, start: new Date('2027-01-07T14:00:00Z'), end: new Date('2027-01-07T15:00:00Z') } });
   for (const groupId of [RED, BLUE]) await store.db.event_groups.create({ data: { eventsId: 102, groupId } });
-  for (const enrolleeId of [ANN, BEN]) await store.db.event_attendees.create({ data: { eventsId: 102, enrolleeId, attendance_status: 'absent' } });
-  const people = async (eventsId) => (await rows()).filter((one) => one.eventsId === eventsId).map((one) => [one.enrolleeId, one.attendance_status]);
-  const next = [[ANN, 'absent'], [BEN, 'absent']];
+  for (const enrolleeId of [ANN, BEN]) await store.db.event_attendees.create({ data: { eventsId: 102, enrolleeId, attendance_status: 'scheduled' } });
+  const people = async (eventsId) => (await rows()).filter((one) => one.eventsId === eventsId).map((one) => one.enrolleeId);
   for (const without of [() => save([]), () => takeOff(RED)]) {
     const before = structuredClone(store.tables);
     await without();
-    assert.deepEqual([await people(EVENT), await people(102)], [[[DEE, 'present']], next]);
+    assert.deepEqual([await people(EVENT), await people(102)], [[DEE], [ANN, BEN]]);
     Object.assign(store.tables, before);
   }
 });

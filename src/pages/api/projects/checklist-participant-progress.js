@@ -34,6 +34,7 @@ export default createHandler({
       const participantsInCourseEvents = await prisma.project_participants.findMany({
         where: {
           projectId: project.id,
+          status: { not: 'removed' }, // who left keeps the sessions that they attended, and isn't asked for the rest
           OR: [
             // Find participants who are in groups that are assigned to events with this courseId
             {
