@@ -68,7 +68,6 @@
   "src/pages/api/events/reset-module-progress.js",
   "src/pages/api/events/save-module-progress.js",
   "src/pages/api/events/sync-course-progress.js",
-  "src/pages/api/instructors/fetchInstructors.js",
   "src/pages/api/needs-analysis/index.js",
   "src/pages/api/notifications/sync.js",
   "src/pages/api/onboarding/complete.js",
