@@ -1,13 +1,24 @@
 import { createHandler } from '../../../lib/api/createHandler';
+import { id, listOf } from '../../../lib/api/accepts.js';
 import prisma from '../../../lib/prisma';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
+import { CHOSEN_PERSON } from '../../../lib/participants/personFields.js';
+import { MAX_PEOPLE_PER_REQUEST } from '../../../lib/projects/ownProject.js';
 import { enrolParticipants, listProjectEnrolments } from '../../../lib/projects/projectMembers';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
 import { projectAnswer } from '../../../lib/projects/projectAnswer.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    POST: {
+      body: {
+        projectId: id('The project\'s number'),
+        newParticipants: listOf('The list of people', CHOSEN_PERSON, { max: MAX_PEOPLE_PER_REQUEST, filled: true })
+      }
+    }
+  },
   POST: async (req, res) => {
     // The project and the people are looked up inside the signed-in organization before anything is written
     const outcome = await enrolParticipants({

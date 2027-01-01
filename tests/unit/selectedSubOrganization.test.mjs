@@ -77,7 +77,7 @@ const NEW = [
   ['curriculums', 'curriculums/ensureDefault', {}, 'curriculums/fetchCurriculums'],
   ['instructors', 'instructors/createInstructor', { firstName: 'New', lastName: 'N', email: 'new@example.test' }, 'instructors/fetchInstructors'],
   ['organization_tools', 'organization-tools/index', { name: 'New' }, 'organization-tools/index'],
-  ['projects', 'projects/db-create-project', { newProject: { title: 'New' } }, 'projects/fetchProjects'],
+  ['projects', 'projects/db-create-project', { newProject: { cuid: 'new', title: 'New' } }, 'projects/fetchProjects'],
   ['sub_organization_participant_role', 'participant-roles/index', { title: 'New' }, 'participant-roles/index'],
   ['topics', 'topics/index', { title: 'New' }, 'topics/index'],
   ['training_recipients', 'training-recipients/create', { name: 'New' }, 'training-recipients/fetchAll'],
