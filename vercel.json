@@ -4,5 +4,11 @@
       "schedule": "17 */8 * * *",
       "path": "/api/signup/clean-up"
     }
+  },
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "**": false
+    }
   }
 }
