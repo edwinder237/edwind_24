@@ -14,6 +14,7 @@ import AnimateButton from 'components/@extended/AnimateButton';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
 import LegalModal from 'components/LegalModal';
 import Logo from 'components/logo';
+import publicPagePart from 'utils/publicPagePart';
 
 // assets
 import { SendOutlined } from '@ant-design/icons';
@@ -114,7 +115,7 @@ const FooterBlock = ({ isFull }) => {
                           variant="contained"
                           endIcon={<SendOutlined />}
                           component={Link}
-                          href="#contact"
+                          {...publicPagePart('contact')}
                         >
                           Contact Us
                         </Button>
@@ -163,12 +164,8 @@ const FooterBlock = ({ isFull }) => {
                     </Typography>
                     <Stack spacing={{ xs: 1.5, md: 2.5 }}>
                       <FooterLink
-                        href="#contact"
+                        {...publicPagePart('contact')}
                         underline="none"
-                        onClick={(e) => {
-                          e.preventDefault();
-                          document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-                        }}
                       >
                         Contact Us
                       </FooterLink>

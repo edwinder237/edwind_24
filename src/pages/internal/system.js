@@ -41,7 +41,6 @@ import Layout from 'layout';
 import Page from 'components/Page';
 import MainCard from 'components/MainCard';
 import useUser from 'hooks/useUser';
-import packageJson from '../../../package.json';
 
 // ==============================|| SYSTEM INFO CARD ||============================== //
 
@@ -135,7 +134,7 @@ const InternalSystemSettingsPage = () => {
 
   // System info
   const systemInfo = {
-    version: packageJson.version,
+    version: typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__, // written in by the build (next.config.js)
     environment: process.env.NODE_ENV || 'development'
   };
 
