@@ -32,6 +32,7 @@ test.beforeEach(reset);
 
 const orgContext = { subOrganizationIds: [1], userId: 'user_a', organizationId: 'org-a' };
 const load = async (path) => (await import(new URL(`../../src/pages/api/${path}.js`, import.meta.url).href)).default;
+const { changedGroups } = await import(new URL('../../src/sections/apps/project-manager/Poject-page/Agenda-tab/features/events/dialogs/editEventForm.js', import.meta.url).href);
 const [update, removeGroup] = [await load('calendar/db-update-event'), await load('projects/removeEventGroup')];
 const save = (selectedGroups) => callRoute(update, 'POST', { orgContext, body: { eventId: EVENT, event: { title: 'Session', ...(selectedGroups && { selectedGroups }) } } });
 const takeOff = (groupId) => callRoute(removeGroup, 'POST', { orgContext, body: { eventId: EVENT, groupId } });
@@ -57,6 +58,15 @@ test('a session that is saved with the same groups, or without a word about them
     assert.deepEqual(await rows(), before);
     assert.deepEqual(await groups(), [RED]);
   }
+});
+
+test('a title saved in a window that opened before somebody else changed the groups leaves those groups alone', async () => {
+  const opened = { event_groups: [{ groupId: RED }] }; // What the Edit window read when it opened
+  await save([RED, BLUE]);
+  await store.db.event_attendees.updateMany({ where: { enrolleeId: CAS }, data: { attendance_status: 'present' } });
+  const before = await rows();
+  assert.equal((await save(changedGroups(opened, [RED]).selectedGroups)).statusCode, 200);
+  assert.deepEqual([await rows(), await groups()], [before, [RED, BLUE]]);
 });
 
 test('one group in the place of another: who is in both stays as recorded', async () => {
