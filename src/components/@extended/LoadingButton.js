@@ -2,7 +2,7 @@ import PropTypes from 'prop-types';
 import { forwardRef } from 'react';
 
 // material-ui
-import MuiLoadingButton from '@mui/lab/LoadingButton';
+import MuiLoadingButton from '@mui/material/Button'; // Button's own loading, without @mui/lab
 import { alpha, styled, useTheme } from '@mui/material/styles';
 
 // project imports
@@ -19,7 +19,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
   const shadows = getShadow(theme, buttonShadow);
 
   const loadingIndicator = {
-    '& .MuiLoadingButton-loadingIndicator': {
+    '& .MuiButton-loadingIndicator': {
       color: main
     }
   };
@@ -52,7 +52,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
           loadingPosition !== 'center' && {
             color: contrastText
           }),
-        '& .MuiLoadingButton-loadingIndicator': {
+        '& .MuiButton-loadingIndicator': {
           color: contrastText
         },
         '&:hover': {
@@ -68,7 +68,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
           loadingPosition !== 'center' && {
             color: contrastText
           }),
-        '& .MuiLoadingButton-loadingIndicator': {
+        '& .MuiButton-loadingIndicator': {
           color: contrastText
         },
         '&:hover': {
@@ -85,7 +85,7 @@ function getColorStyle({ variant, theme, color, loadingPosition }) {
           loadingPosition !== 'center' && {
             color: contrastText
           }),
-        '& .MuiLoadingButton-loadingIndicator': {
+        '& .MuiButton-loadingIndicator': {
           color: contrastText
         },
         '&:hover': {
