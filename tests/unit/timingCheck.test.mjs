@@ -1,15 +1,16 @@
 // The timing check (tests/timing) fills a database and asks the routes that read. These tests hold its limits: this
-// machine only, and never part of the app. The times themselves are taken by hand.
+// machine only, in a database that is made for it, and never part of the app. The times themselves are taken by hand.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { changes } from '../timing/changes.mjs';
+import { readingAddress, requireEmpty, requireReading } from '../timing/database.mjs';
 import { REQUESTS } from '../timing/requests.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const LOCAL = 'postgresql://postgres@127.0.0.1:5432/postgres';
+const LOCAL = 'postgresql://postgres@127.0.0.1:5432/timing';
 const run = (args, env = {}) => spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
 
 for (const [script, ...args] of [['data.mjs'], ['take.mjs', 'before']]) {
@@ -21,8 +22,32 @@ for (const [script, ...args] of [['data.mjs'], ['take.mjs', 'before']]) {
     const own = run([`tests/timing/${script}`, ...args], { DATABASE_URL: LOCAL });
     assert.notEqual(own.status, 0);
     assert.match(own.stderr, /Set TEST_DATABASE_URL/);
+    // An address on this machine can be a tunnel to another server
+    for (const name of ['postgres', 'edwind', 'my_timing', '', 'timing/x', 'timing%2Fx']) {
+      const other = run([`tests/timing/${script}`, ...args], { TEST_DATABASE_URL: `postgresql://user:hunter2@127.0.0.1:5432/${name}` });
+      assert.notEqual(other.status, 0);
+      assert.match(other.stderr, /has to name a database that begins with "timing"\. Nothing was written/, name);
+      assert.doesNotMatch(other.stdout + other.stderr, /hunter2/);
+    }
   });
 }
+
+test('the data goes only into an empty database', async () => {
+  await requireEmpty({ $queryRaw: async () => [{ tables: 0 }] });
+  await assert.rejects(requireEmpty({ $queryRaw: async () => [{ tables: 1 }] }), /isn't empty.*Nothing was written/);
+  assert.match(readFileSync(`${ROOT}tests/timing/data.mjs`, 'utf8'), /^await withDatabase\(address, name, requireEmpty\)\.catch\(fail\);$[\s\S]*execFileSync\(/m, 'before anything is written');
+});
+
+test('the check only reads: the database refuses a write on its one connection, and it stops when it would not', async () => {
+  const { searchParams, pathname } = new URL(readingAddress(LOCAL));
+  assert.deepEqual([pathname, Object.fromEntries(searchParams)], ['/timing', { connection_limit: '1', options: '-c default_transaction_read_only=on' }]);
+  await requireReading({ $queryRaw: async () => [{ value: 'on' }] });
+  await assert.rejects(requireReading({ $queryRaw: async () => [{ value: 'off' }] }), /would accept a write/);
+  const take = readFileSync(`${ROOT}tests/timing/take.mjs`, 'utf8');
+  assert.match(take, /^const address = readingAddress\(process\.env\.TEST_DATABASE_URL\);$/m);
+  assert.match(take, /^await requireReading\(client\);$[\s\S]*callRoute\(/m, 'before the first route');
+  assert.deepEqual(take.match(/new PrismaClient\([^)]*/g).map((made) => /datasourceUrl: address,/.test(made)), [true]);
+});
 
 test('every route it asks is there, with that method', () => {
   for (const [name, requests] of Object.entries(REQUESTS)) {
@@ -35,7 +60,7 @@ test('every route it asks is there, with that method', () => {
 test('no file of the app mentions it', () => {
   const files = readdirSync(`${ROOT}src`, { recursive: true }).filter((name) => /\.[cm]?[jt]sx?$/.test(name));
   assert.ok(files.length > 500, `files read (${files.length})`);
-  assert.deepEqual(files.filter((name) => /tests\/timing|edwind_timing/.test(readFileSync(`${ROOT}src/${name}`, 'utf8'))), []);
+  assert.deepEqual(files.filter((name) => /tests\/timing/.test(readFileSync(`${ROOT}src/${name}`, 'utf8'))), []);
 });
 
 test('the comparison names another answer, more questions and clearly more time, also when only the later runs are slow', () => {

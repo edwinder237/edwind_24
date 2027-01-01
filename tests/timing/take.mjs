@@ -8,7 +8,7 @@ import { createRequire, register } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { databaseAddress, requireLocalDatabase } from '../pictures/localDatabase.mjs';
+import { readingAddress, requireReading } from './database.mjs';
 import { PERSON, REQUESTS } from './requests.mjs';
 
 const TIMES = 12;
@@ -16,10 +16,7 @@ const { values: { app = fileURLToPath(new URL('../../', import.meta.url)), only 
 if (!/^[\w-]+$/.test(label ?? '')) throw new Error('Give the set a name, for example: node tests/timing/take.mjs before');
 const inApp = (file) => pathToFileURL(path.resolve(app, file)).href;
 
-// One connection, and the database itself refuses a write on it
-const address = new URL(databaseAddress(requireLocalDatabase(process.env.TEST_DATABASE_URL), 'edwind_timing'));
-address.searchParams.set('connection_limit', '1');
-address.searchParams.set('options', '-c default_transaction_read_only=on');
+const address = readingAddress(process.env.TEST_DATABASE_URL);
 
 const print = console.log;
 for (const name of ['log', 'info', 'warn', 'error']) console[name] = () => {}; // the routes' own lines
@@ -30,10 +27,11 @@ globalThis.fetch = () => Promise.reject(new Error('Nothing leaves this machine')
 const { PrismaClient } = createRequire(inApp('package.json'))('@prisma/client');
 const { OMITTED_FIELDS } = await import(inApp('src/lib/prisma/omittedFields.js'));
 const { keepDeletedRecords } = await import(inApp('src/lib/prisma/softDelete.js'));
-const client = new PrismaClient({ datasourceUrl: address.href, log: [{ emit: 'event', level: 'query' }], omit: OMITTED_FIELDS });
+const client = new PrismaClient({ datasourceUrl: address, log: [{ emit: 'event', level: 'query' }], omit: OMITTED_FIELDS });
 const asked = [];
 client.$on('query', ({ duration, query }) => asked.push({ ms: duration, query }));
 globalThis.prisma = client.$extends(keepDeletedRecords);
+await requireReading(client);
 
 register(inApp('tests/helpers/routeLoader.mjs'));
 const { callRoute } = await import(inApp('tests/helpers/stubDb.mjs'));
