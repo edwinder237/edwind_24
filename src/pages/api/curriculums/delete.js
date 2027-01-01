@@ -8,16 +8,17 @@
  */
 
 import prisma from '../../../lib/prisma';
+import { id } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireId } from '../../../lib/api/requestFields.js';
 import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
-import { NotFoundError } from '../../../lib/errors/index.js';
+import { ConflictError, NotFoundError } from '../../../lib/errors/index.js';
 
 export default createHandler({
   scope: 'org',
+  accepts: { DELETE: { body: { id: id('The curriculum\'s number') } } },
   DELETE: async (req, res) => {
     const { orgContext } = req;
-    const curriculumId = requireId(req.body.id, 'The curriculum\'s number');
+    const { id: curriculumId } = req.body;
 
     // Check if curriculum exists and belongs to org
     const existingCurriculum = await scopedFindUnique(orgContext, 'curriculums', {
@@ -34,10 +35,7 @@ export default createHandler({
 
     // Prevent deletion if curriculum is used in any projects
     if (existingCurriculum.project_curriculums.length > 0) {
-      return res.status(409).json({
-        success: false,
-        message: `Cannot delete curriculum. It is currently used in ${existingCurriculum.project_curriculums.length} project(s). Please remove the curriculum from those projects first.`
-      });
+      throw new ConflictError(`Cannot delete curriculum. It is currently used in ${existingCurriculum.project_curriculums.length} project(s). Please remove the curriculum from those projects first.`);
     }
 
     // Delete related records first (cascade should handle this, but being explicit)
